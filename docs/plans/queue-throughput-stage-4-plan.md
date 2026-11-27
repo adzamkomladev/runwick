@@ -16,19 +16,17 @@
 
 ## Who does what
 
-Same split as Stage 3.
+Opus writes code, Sonnet runs tests, DeepSeek takes the long runs.
 
 | Role | Model | Used for |
 |---|---|---|
-| Write code | **GPT Sol 6.2 medium** | new Lua/SQL/C# paths, anything that changes stored data, replies or replay rules |
-| Write code, small | **GPT Sol 6.2 light** | harness flags, counters, summary scripts, doc/report edits |
-| Run tests, short | **Terra 6.1 light** | build + unit tests for one project, one smoke benchmark (< 10 min) |
-| Run tests, normal | **Terra 6.1 medium** | full store suite, crash/replay suites, 5-round A/B screens (30–90 min) |
-| Run tests, long | **Terra 6.1 high** | long daytime runs (retained history, slot sweeps, open-loop rates), diagnosing failures |
-| Run tests, overnight | **DeepSeek V4.1 on opencode** | 7-pair confirmations, disk-backed runs, the SQLite 18-minute soak with kills |
-| Review and merge | Opus (this session) | reads diffs at each gate, merges, never runs suites |
+| Write code | **Opus 5.5 medium** | new Lua/SQL/C# paths, anything that changes stored data, replies or replay rules |
+| Write code, small | **Opus 5.5 low** | harness flags, counters, summary scripts, doc/report edits |
+| Run tests | **Sonnet 5.5 medium** | builds, unit tests, full store suites, crash/replay suites, smoke runs and 5-round A/B screens (up to about 90 min) |
+| Run tests, long | **DeepSeek V4.1 on opencode** | anything longer: repeated-failure hunts, safety sweeps, traces, 7-pair confirmations, disk-backed runs, open-loop rates, the SQLite 18-minute soak with kills |
+| Review and merge | Opus 5.5 (this session) | reads diffs at each gate, merges, never runs suites |
 
-Handoffs work as before: one short `context.md` per task in the worktree, and the prompt is "read context.md, do X, report Y". Coders hand test runs to a Terra runner and stop. Runners report numbers and failures; they never change product code.
+Handoffs work as before: one short `context.md` per task in the worktree, and the prompt is "read context.md, do X, report Y". Coders never run suites themselves: they hand test runs to a Sonnet runner (or DeepSeek for long runs) and stop. Runners report numbers and failures; they never change product code.
 
 ## Ground rules for every change
 
@@ -40,9 +38,9 @@ Handoffs work as before: one short `context.md` per task in the worktree, and th
 
 ## Step 0: harness for worker A/B (all stores)
 
-- **Code (Sol light):** extend the Stage 3 `--fast-path` switch to `stage2.py worker` and [`Stage2Worker.cs`](../../tests/Runwick.Workloads/Stage2Worker.cs). Add worker settings as arm options (`--claim-ahead`, `--claims-in-flight`, `--buffered-finish`, `--finish-cap`). Record per run: jobs/claim, jobs/finish, local waiting age, oldest lease margin, renewal p99, duplicate invocations. Extend `stage3-ab-summary.py` to read worker results; don't write a new driver.
+- **Code (Opus low):** extend the Stage 3 `--fast-path` switch to `stage2.py worker` and [`Stage2Worker.cs`](../../tests/Runwick.Workloads/Stage2Worker.cs). Add worker settings as arm options (`--claim-ahead`, `--claims-in-flight`, `--buffered-finish`, `--finish-cap`). Record per run: jobs/claim, jobs/finish, local waiting age, oldest lease margin, renewal p99, duplicate invocations. Extend `stage3-ab-summary.py` to read worker results; don't write a new driver.
 - **Finish cap:** the `exp/finish-batch-64` worktree has an uncommitted environment-variable override for the 32-item finish limit. Turn it into the test-only `--finish-cap` option and remove the worktree.
-- **Test (Terra light):** build, then one public-worker smoke run per store at 16 slots, switch off, within noise of Stage 2.
+- **Test (Sonnet medium):** build, then one public-worker smoke run per store at 16 slots, switch off, within noise of Stage 2.
 - **Done when:** one command gives a worker A/B table for any store, slot count and setting.
 
 After Step 0, the three store tracks are independent: **one worktree each, run at the same time.**
@@ -53,16 +51,16 @@ After Step 0, the three store tracks are independent: **one worktree each, run a
 
 `Kill_9 DispatchMany60` in [`RedisCrashTests.cs`](../../tests/Runwick.Redis.Tests/RedisCrashTests.cs) hangs on the control. A hang here can hide a real recovery bug, and R2–R3 need this test as evidence.
 
-- **Test (Terra high):** reproduce it 20 times on main, capturing Redis `MONITOR`/slowlog and the client's stack dump on timeout.
-- **Code (Sol medium):** fix the cause, in the test or the product.
+- **Test (DeepSeek V4.1, long run):** reproduce it 20 times on main, capturing Redis `MONITOR`/slowlog and the client's stack dump on timeout.
+- **Code (Opus medium):** fix the cause, in the test or the product.
 - **Done when:** 20 runs in a row pass.
 
 ### R1. Qualify the existing fast-worker settings (no new code)
 
 The settings `BufferedFinish`, `ClaimAhead = 16` and `ClaimsInFlight = 2` already exist and are opt-in. The question is whether they are safe enough to recommend, not whether they are fast.
 
-- **Test (Terra medium):** at 16 slots, cross buffered finish on/off with claim ahead 0/16, then one vs two claims in flight; repeat the best at 64. Disk AOF plus a tmpfs+AOF diagnostic.
-- **Safety checks (Terra high):** kill the worker mid-drain and count duplicate handler calls. Also check cancel-before-handler, two worker instances (does one starve the other?), mixed short and long handlers, and pickup delay at a steady 100 and 500 jobs/s.
+- **Test (Sonnet medium):** at 16 slots, cross buffered finish on/off with claim ahead 0/16, then one vs two claims in flight; repeat the best at 64. Disk AOF plus a tmpfs+AOF diagnostic.
+- **Safety checks (DeepSeek V4.1, long run):** kill the worker mid-drain and count duplicate handler calls. Also check cancel-before-handler, two worker instances (does one starve the other?), mixed short and long handlers, and pickup delay at a steady 100 and 500 jobs/s.
 - **Gate:** duplicates only for jobs whose finish was not yet stored, no starvation beyond what the docs already describe, renewal p99 inside the lease margin.
 - **Outcome:** a measured, documented opt-in profile. The defaults stay as they are.
 
@@ -70,17 +68,17 @@ The settings `BufferedFinish`, `ClaimAhead = 16` and `ClaimsInFlight = 2` alread
 
 The claim script builds the full historical reply for every job it hands out. A historical profile spent 371 µs per 8-job claim on building replies, against 229 µs on choosing jobs.
 
-- **Profile first (Terra medium):** current claim and finish separately at 1, 8 and 32 jobs per call, disk and tmpfs.
-- **Code (Sol medium):** a versioned compact reply for first-send claims, with typed fields plus payload, read by [`RxRunner.cs`](../../src/Runwick.Redis/Store/RxRunner.cs). Resolve, recovery and older clients keep the exact existing reply.
-- **Test (Terra medium):** the differential runner [`diffcheck.py`](../../eng/bench-compare/redis-group/diffcheck.py) at fixed command time, a failure injected after every write, a lost final reply, replay from a fresh client, SIGKILL/AOF restart, then the A/B.
+- **Profile first (Sonnet medium):** current claim and finish separately at 1, 8 and 32 jobs per call, disk and tmpfs.
+- **Code (Opus medium):** a versioned compact reply for first-send claims, with typed fields plus payload, read by [`RxRunner.cs`](../../src/Runwick.Redis/Store/RxRunner.cs). Resolve, recovery and older clients keep the exact existing reply.
+- **Test (Sonnet medium):** the differential runner [`diffcheck.py`](../../eng/bench-compare/redis-group/diffcheck.py) at fixed command time, a failure injected after every write, a lost final reply, replay from a fresh client, SIGKILL/AOF restart, then the A/B.
 - **Gate:** ≥1.15× confirmed finishes/s at 16 slots on disk, renewal p99 no worse, every diffcheck case identical.
 
 ### R3. Read only the fields finish needs
 
 Finish reads the whole job hash, which grows with every retry. Read fixed fields (`HMGET`) for a plain first-generation claim and an ordinary fenced finish, with explicit generation and attempt checks. Other shapes keep the generic read.
 
-- **Code (Sol medium)**, independent of R2.
-- **Test (Terra medium):** fresh jobs and jobs with a long attempt history, disk and tmpfs, plus the R2 safety list.
+- **Code (Opus medium)**, independent of R2.
+- **Test (Sonnet medium):** fresh jobs and jobs with a long attempt history, disk and tmpfs, plus the R2 safety list.
 - **Gate:** ≥1.10× at 16 slots on fresh jobs, no regression on long-history jobs.
 
 The mixed-contract selector (4.16× only when 1,500 incompatible jobs sit ahead) stays a separate workload. It is not part of the plain-drain gate.
@@ -91,29 +89,29 @@ The mixed-contract selector (4.16× only when 1,500 incompatible jobs sit ahead)
 
 This is the largest effect Stage 2 measured: +101% at 16 slots and +66% at 64.
 
-- **Test (Terra medium):** at 16 and 64 slots, claim ahead 0/16/32 crossed with claims in flight 1/2. Then the R1 safety list, with PostgreSQL killed and restarted instead of Redis.
+- **Test (Sonnet medium):** at 16 and 64 slots, claim ahead 0/16/32 crossed with claims in flight 1/2. Then the R1 safety list, with PostgreSQL killed and restarted instead of Redis.
 - **Gate:** as R1. If it passes cleanly, Opus brings a separate **default-change proposal** to the user with the numbers. It isn't flipped in this plan.
 
 ### P2. Clean trace before any SQL change
 
 The November trace mixed seeding and drain counters. Repeat it on a private server: reset counters after seeding, `pg_stat_statements.track=all`, function self-time, WAL per job, full-page images, HOT updates, lock and commit waits, real batch sizes, handler-return-to-confirmed p99. Diagnostic sampling stays off for timing runs.
 
-- **Test (Terra high).**
+- **Test (DeepSeek V4.1, long run).**
 - **Done when:** a table says which of receipt admission, the decided trigger, claim and finish dominates **drain** time.
 
 ### P3. Usage-at-close (only if P2 shows attempt rewrites matter)
 
 An existing patch writes usage when the attempt closes, instead of updating already-closed rows. Earlier: 2.78% less WAL, +1.0% drain, wide spread.
 
-- **Code (Sol medium):** rebase the patch.
-- **Test (Terra medium):** usage on/off, exact replay, stale token, retry/failure, rollback, mixed items.
+- **Code (Opus medium):** rebase the patch.
+- **Test (Sonnet medium):** usage on/off, exact replay, stale token, retry/failure, rollback, mixed items.
 - **Gate:** ships as a **storage saving** if WAL per job drops ≥2.5% and drain p99 is no more than 5% worse. It isn't a speed claim.
 
 ### P4. Receipt batching: proof first, no SQL yet
 
 Batching receipt inserts could let a lower-ID command wait behind a higher one, changing what a replay sees. That would be a protocol change.
 
-- **Test only (Terra high, Sol medium writes the test):** two sessions with fault barriers reproduce a higher-ID wait while (a) the lower deadline expires, (b) the lower ID commits in the other class, (c) the higher holder rolls back. Compare every item's status, effect, decision time and replay answer.
+- **Test only (Sonnet medium runs it, Opus medium writes the test):** two sessions with fault barriers reproduce a higher-ID wait while (a) the lower deadline expires, (b) the lower ID commits in the other class, (c) the higher holder rolls back. Compare every item's status, effect, decision time and replay answer.
 - **Stop point:** if the order can't be kept, P4 ends here with a written note. A new protocol needs the user's explicit approval. If the order can be kept, a follow-up keeps per-ID admission and speeds up only the expensive per-item work P2 identified.
 
 ## Track S: SQLite
@@ -122,16 +120,16 @@ Today about 23 writer statements per finished job; Stage 2 showed no worker sett
 
 ### S1. One read for all payloads in a claim
 
-- **Code (Sol medium):** replace the per-job payload `SELECT` with one bounded keyed read. Rebuild order by ID and position, because SQLite gives no `RETURNING` order guarantee.
-- **Test (Terra medium):** suite, plus replayed claims.
+- **Code (Opus medium):** replace the per-job payload `SELECT` with one bounded keyed read. Rebuild order by ID and position, because SQLite gives no `RETURNING` order guarantee.
+- **Test (Sonnet medium):** suite, plus replayed claims.
 - **Gate:** statements per job down by ~1, throughput no worse.
 
 ### S2. Claim straight to "running" for a fully plain page
 
 When every job on a claim page is plain (supported contract, not cancelled, budget available, no rate or concurrency rules), insert each attempt once and move the job straight to running with revision +2, writing both events in the original order. Anything mixed uses the existing code.
 
-- **Code (Sol medium).**
-- **Test (Terra medium):** suite, crash/replay, mixed pages, cursor resume, the A/B.
+- **Code (Opus medium).**
+- **Test (Sonnet medium):** suite, crash/replay, mixed pages, cursor resume, the A/B.
 - **Gate (S1+S2 together):** ≤16 writer statements per finished job **and** ≥1.25× confirmed finishes/s at 16 slots, single-caller throughput no more than 5% worse, p99 no more than 10% worse.
 
 ### S3. Bulk finish (only if finish still dominates after S2)
@@ -142,10 +140,10 @@ Already tried and rejected, so not repeated: mixed-kind group commit, overlappin
 
 ## Step 4: close Stage 4
 
-- **Finish cap (Terra medium):** only on a store where the screens show finishes regularly filling all 32 items, compare caps 32 and 64 with the same byte and age limits. Report fill, expiry and renewal p99. Look at 100 only if 64 fills and helps.
-- **Overnight (DeepSeek V4.1 on opencode), one store at a time:** every passing change gets 7 matched pairs on memory-backed storage and one on disk. Run a 20k fresh backlog and 50k+ retained history at 16 and 64 slots, then steady arrivals at 100 and 500 jobs/s, reporting offered, refused and finished-in-window separately. For SQLite, also the 18-minute retained soak: dashboard reads, cleanup, scheduler and outbox running, 50 ms handlers, kills during active attempts. It must show no lost accepted jobs, reruns only from recovery, identical receipts and histories, bounded WAL, and no refusals at 100 jobs/s.
-- **Code (Sol light):** per-store Stage 4 reports in `docs/reports/` (same layout as Stage 3), a status line in the engineering plan, and the docs site (`configuration.mdx` worker settings, the store pages' throughput tables), then `bun run generate:docs`.
-- **Opus:** review, flip passing switches, merge. Default changes to worker settings go to the user first.
+- **Finish cap (Sonnet medium):** only on a store where the screens show finishes regularly filling all 32 items, compare caps 32 and 64 with the same byte and age limits. Report fill, expiry and renewal p99. Look at 100 only if 64 fills and helps.
+- **Long runs (DeepSeek V4.1 on opencode), one store at a time:** every passing change gets 7 matched pairs on memory-backed storage and one on disk. Run a 20k fresh backlog and 50k+ retained history at 16 and 64 slots, then steady arrivals at 100 and 500 jobs/s, reporting offered, refused and finished-in-window separately. For SQLite, also the 18-minute retained soak: dashboard reads, cleanup, scheduler and outbox running, 50 ms handlers, kills during active attempts. It must show no lost accepted jobs, reruns only from recovery, identical receipts and histories, bounded WAL, and no refusals at 100 jobs/s.
+- **Code (Opus low):** per-store Stage 4 reports in `docs/reports/` (same layout as Stage 3), a status line in the engineering plan, and the docs site (`configuration.mdx` worker settings, the store pages' throughput tables), then `bun run generate:docs`.
+- **Opus (this session):** review, flip passing switches, merge. Default changes to worker settings go to the user first.
 
 **Exit:** each store has 16- and 64-slot drain A/B results with confirmed finishes and duplicate counts, and a separate keep/drop decision for each change.
 
@@ -158,4 +156,4 @@ Already tried and rejected, so not repeated: mixed-kind group commit, overlappin
    - **S1 → S2 → S3**
 3. Step 4: overnight confirmations, finish cap, reports.
 
-R1 and P1 need no new code, so Terra can run them while Sol writes Step 0's counters, as long as both arms use the existing harness.
+R1 and P1 need no new code, so Sonnet can run them while Opus writes Step 0's counters, as long as both arms use the existing harness.
