@@ -465,7 +465,7 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
     public async Task<StoreReply<FinishedMany>> FinishManyAsync(StoreCommand<FinishManyRequest> command, CancellationToken ct)
     {
         var items = command.Body.Items;
-        if (items.Count is 0 or > IFinishManyStore.MaxItems
+        if (items.Count == 0 || items.Count > IFinishManyStore.MaxItems
             || items.Any(i => i.Application != command.Application || i.Body.RequestedRetryDelay < TimeSpan.Zero)
             || items.Select(i => i.CommandId).Distinct().Count() != items.Count
             || items.Select(i => i.Body.Lease.JobId).Distinct().Count() != items.Count)

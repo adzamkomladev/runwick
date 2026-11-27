@@ -7,6 +7,8 @@ logging CPU idle before each run, arms in alternating order, one fresh store per
   stage2.py worker   --store ... --slots 16 --out DIR [--rounds 5] [--n 20000]
   stage2.py concurrent --store postgres --out DIR --store-tmpfs --fast-path pg-no-group --producer-calls 8
   stage2.py dispatch --store sqlite --out DIR --store-tmpfs --fast-path off
+  stage2.py worker --store redis --slots 16 --out DIR --fast-path ca16 --claim-ahead 16 --claims-in-flight 2 [--buffered-finish] [--finish-cap 64]
+    (Stage 4 worker A/B: public worker, control "off" with default settings vs the candidate with the given settings; rows are stage4-*.json)
 
 Stores are the throwaway containers bench-pg (55499) and bench-redis (56392), started like eng/bench-compare/ci/run.py reset_store; --tmpfs puts their data
 and the SQLite file in memory. Nothing here talks to GitHub.
@@ -22,6 +24,8 @@ p.add_argument("--renew-every-ms", type=int, default=0)
 p.add_argument("--payload", type=int, default=1024); p.add_argument("--mixed-payload", action="store_true", help="make every fifth bulk job 64 KiB")
 p.add_argument("--workloads-dll", help="use a prebuilt workload binary for every arm")
 p.add_argument("--rounds", type=int, default=5); p.add_argument("--slots", type=int, default=16); p.add_argument("--n", type=int, default=None)
+p.add_argument("--claim-ahead", type=int); p.add_argument("--claims-in-flight", type=int)
+p.add_argument("--buffered-finish", action="store_true"); p.add_argument("--finish-cap", type=int)
 p.add_argument("--tmpfs", "--store-tmpfs", action="store_true"); p.add_argument("--variants", default="claim-ahead,claims-in-flight,flush")
 a = p.parse_args()
 DLL = a.workloads_dll or os.path.join(os.path.dirname(__file__), "../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll")
@@ -64,8 +68,13 @@ def run(name, args):
         json.dump(j, open(path, "w"), indent=1)
     return json.load(open(path)) if os.path.exists(path) else None
 
+CANDIDATE = [x for opt, v in (("claim-ahead", a.claim_ahead), ("claims-in-flight", a.claims_in_flight), ("finish-cap", a.finish_cap)) if v is not None for x in ("--" + opt, str(v))] \
+    + (["--buffered-finish"] if a.buffered_finish else [])
+if CANDIDATE and (a.part != "worker" or a.fast_path in (None, "off")):
+    p.error("--claim-ahead/--claims-in-flight/--buffered-finish/--finish-cap set the candidate arm of a worker --fast-path run")
+
 if a.fast_path is not None:
-    if a.part not in ("dispatch", "concurrent") or a.store not in ("postgres", "redis", "sqlite"):
+    if a.part not in ("dispatch", "concurrent", "worker") or a.store not in ("postgres", "redis", "sqlite"):
         p.error("--fast-path requires dispatch or concurrent and a known store")
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", a.fast_path):
         p.error("--fast-path must contain lower-case letters, digits or hyphens")
@@ -79,6 +88,23 @@ if a.fast_path is not None:
             ["docker", "inspect", "-f", "{{json .HostConfig.Tmpfs}}", CONTAINER], text=True)) or {}
         if (mount in mounts) != a.tmpfs:
             p.error(f"{CONTAINER} storage does not match --store-tmpfs")
+    if a.part == "worker":
+        failed = False
+        storage = "tmpfs" if a.tmpfs else "disk"
+        N = str(a.n if a.n is not None else 20000)
+        base = ["--part", "worker", "--arm", "public", "--slots", str(a.slots), "--n", N, "--producer-calls", "8"]
+        for round_number in range(1, a.rounds + 1):
+            arms = ["off"] if a.fast_path == "off" else ["off", a.fast_path]
+            if round_number % 2 == 0:
+                arms.reverse()
+            with open("/tmp/runwick-bench.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                for arm in arms:
+                    name = f"stage4-{a.store}-{storage}-worker-s{a.slots}-n{N}-{arm}-r{round_number}"
+                    result = run(name, base + ["--fast-path", arm] + (CANDIDATE if arm != "off" else []))
+                    failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
+        summary_result = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py"), a.out])
+        sys.exit(int(failed or summary_result.returncode != 0))
     workloads = (a.callers or ("1,16" if a.part == "concurrent" else "1")).split(",")
     if not all(c.isdecimal() and int(c) > 0 for c in workloads):
         p.error("--callers must be a comma-separated list of positive integers")

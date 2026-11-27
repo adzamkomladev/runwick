@@ -18,7 +18,9 @@ namespace Runwick.Workloads;
 /// with the same slots, payloads, leases and no-op handler. Both arms go through the same <see cref="TimingStore"/> decoration, which records claim and
 /// finish batch sizes and call durations. Timing runs from the first claim to the last confirmed finish; startup is a separate clock.
 /// Direct driver knobs: <c>--claim-size c</c> (jobs per claim, up to 32), <c>--claims-in-flight f</c>, <c>--finish-size b</c>, <c>--flush-ms t</c>, <c>--buffered true|false</c>.
-/// Public knobs: <c>--claim-ahead k</c>, <c>--claims-in-flight f</c>, <c>--buffered true|false</c>. Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
+/// Public knobs: <c>--claim-ahead k</c>, <c>--claims-in-flight f</c>, <c>--buffered true|false</c> (or <c>--buffered-finish</c>), <c>--finish-cap m</c>
+/// (test-only FinishMany item limit, default 32), <c>--fast-path name</c> (a label for a Stage 4 A/B arm: <c>off</c> is the control; a candidate is the set
+/// of knobs passed with it). Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
 /// (public records resource usage; the direct driver sends none, so the matched pair runs without it).
 /// </summary>
 internal static class Stage2Worker
@@ -34,7 +36,13 @@ internal static class Stage2Worker
         var timing = new Metrics();
         var claimAhead = a.Int("claim-ahead", 0);
         var inFlight = a.Int("claims-in-flight", 1);
-        bool? buffered = a.OptStr("buffered") is { } b ? bool.Parse(b) : null;
+        bool? buffered = a.Has("buffered-finish") ? true : a.OptStr("buffered") is { } b ? bool.Parse(b) : null;
+        if (a.OptInt("finish-cap") is { } cap)
+        {
+            if (cap < 1) { Console.Error.WriteLine("--finish-cap must be positive"); return 2; }
+            IFinishManyStore.MaxItems = cap;
+        }
+
         await using var setup = await Stage2Mode.BuildAsync(a, store, o =>
         {
             o.LeaseDuration = lease;
@@ -82,6 +90,11 @@ internal static class Stage2Worker
         var clock = Stopwatch.StartNew();
         long firstClaim = -1, lastFinish = 0, confirmed = 0, handlerRuns = 0;
         var handlerAt = new ConcurrentDictionary<Guid, long>();
+        var reservedAt = new ConcurrentDictionary<Guid, long>();
+        var handlerCalls = new ConcurrentDictionary<Guid, int>();
+        var localWait = new LatencyReservoir();
+        var leaseMarginMinMs = double.MaxValue;
+        var marginGate = new Lock();
         var returnToConfirm = new LatencyReservoir();
         var idle = new IdleSampler();
         var swStart = Stopwatch.GetTimestamp();
@@ -100,15 +113,33 @@ internal static class Stage2Worker
                     Interlocked.CompareExchange(ref firstClaim, now, -1);
                 }
 
+                if (name == "reserved" && entry is not null)
+                {
+                    reservedAt[entry.Reserved.Position.JobId] = now;
+                }
+
                 if (name == "handlerInvoked" && entry is not null)
                 {
+                    var id = entry.Reserved.Position.JobId;
                     Interlocked.Increment(ref handlerRuns);
-                    handlerAt[entry.Reserved.Position.JobId] = now;
+                    handlerAt[id] = now;
+                    handlerCalls.AddOrUpdate(id, 1, (_, c) => c + 1);
+                    if (reservedAt.TryRemove(id, out var r))
+                    {
+                        localWait.Add((now - r) * 1000.0 / Stopwatch.Frequency);
+                    }
                 }
                 else if (name is "finished" or "finishReplayed")
                 {
                     Interlocked.Exchange(ref lastFinish, now);
                     Interlocked.Increment(ref confirmed);
+                    if (entry is not null)
+                    {
+                        // Margin against the lease granted at claim; a renewal only widens it, so this is a lower bound.
+                        var margin = (entry.Reserved.Lease.ExpiresAt - DateTimeOffset.UtcNow).TotalMilliseconds;
+                        lock (marginGate) { leaseMarginMinMs = Math.Min(leaseMarginMinMs, margin); }
+                    }
+
                     if (entry is not null && handlerAt.TryRemove(entry.Reserved.Position.JobId, out var h))
                     {
                         returnToConfirm.Add((now - h) * 1000.0 / Stopwatch.Frequency);
@@ -123,6 +154,8 @@ internal static class Stage2Worker
             }
 
             extra = new JsonObject { ["handlerRuns"] = Interlocked.Read(ref handlerRuns) };
+            // Stop the hooks first so late events cannot race the summaries below.
+            engine.Hooks.Event = null;
             foreach (var s in Enumerable.Reverse(hosted)) { await s.StopAsync(CancellationToken.None).ConfigureAwait(false); }
         }
         else
@@ -137,6 +170,12 @@ internal static class Stage2Worker
         var wallSeconds = (Interlocked.Read(ref lastFinish) - Interlocked.Read(ref firstClaim)) / (double)Stopwatch.Frequency;
         var rc = returnToConfirm.Summarize();
         var counters = timing.CountersJson();
+        var lat = timing.LatenciesJson();
+        double? Mean(string k) => (double?)lat[k]?["meanMs"];
+        long Calls(string k) => (long?)lat[k]?["count"] ?? 0;
+        var finishCalls = Calls("finish") + Calls("finishMany");
+        var renewP99 = new[] { "renew", "renewMany" }.Select(k => (double?)lat[k]?["p99Ms"]).Where(x => x is not null).DefaultIfEmpty(null).Max();
+        var lw = localWait.Summarize();
         var after = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
         var result = new JsonObject
         {
@@ -147,8 +186,14 @@ internal static class Stage2Worker
             ["drainSeconds"] = Math.Round(wallSeconds, 3), ["jobsPerSec"] = Math.Round(n / wallSeconds, 1),
             ["handlerReturnToConfirmMs"] = new JsonObject { ["p50"] = Math.Round(rc.P50Ms, 2), ["p95"] = Math.Round(rc.P95Ms, 2), ["p99"] = Math.Round(rc.P99Ms, 2) },
             ["clientCpuMsPerJob"] = Math.Round((ProcCpu() - cpu0) / n, 4), ["storeCpuMsPerJob"] = Math.Round((StoreCpu() - s0) / n, 4),
-            ["storeCallLatencies"] = timing.LatenciesJson(), ["storeCallCounts"] = counters, ["idleWithBacklog"] = idle.ToJson(),
+            ["storeCallLatencies"] = lat, ["storeCallCounts"] = counters, ["idleWithBacklog"] = idle.ToJson(),
             ["direct"] = extra,
+            ["fastPath"] = a.OptStr("fast-path") ?? "off", ["finishCap"] = IFinishManyStore.MaxItems,
+            ["jobsPerClaim"] = Mean("reserveAndBeginSize"), ["jobsPerFinish"] = finishCalls == 0 ? null : Math.Round((double)Interlocked.Read(ref confirmed) / finishCalls, 3),
+            ["localWaitP99Ms"] = arm == "public" ? Math.Round(lw.P99Ms, 2) : null,
+            ["leaseMarginMinMs"] = arm == "public" && leaseMarginMinMs != double.MaxValue ? Math.Round(leaseMarginMinMs, 1) : null,
+            ["renewP99Ms"] = renewP99,
+            ["duplicateHandlerCalls"] = arm == "public" ? handlerCalls.Values.Sum(c => c - 1) : null,
         };
         _ = swStart;
         if (before is not null && after is not null)

@@ -439,7 +439,8 @@ internal sealed record FinishedMany(IReadOnlyList<StoreReply<FinishedAttempt>> O
 internal interface IFinishManyStore
 {
     /// <summary>The most Finish commands one call may carry.</summary>
-    const int MaxItems = 32;
+    // Test-only override: Runwick.Workloads `--finish-cap` sets it before building a store; nothing else writes it.
+    static int MaxItems = 32;
 
     Task<StoreReply<FinishedMany>> FinishManyAsync(StoreCommand<FinishManyRequest> command, CancellationToken ct);
 }
