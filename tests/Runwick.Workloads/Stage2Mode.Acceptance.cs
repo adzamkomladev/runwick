@@ -25,6 +25,11 @@ internal static partial class Stage2Mode
         var batch = bulk ? a.Int("batch", 100) : 1;
         var ops = bulk ? a.Int("batch-n", store == "postgres" ? 15 : 30) : a.Int("n", store == "redis" ? 12000 : 3000);
         var payload = a.Int("payload", 1024);
+        var mixedPayload = a.Has("mixed-payload");
+        if (mixedPayload && !bulk)
+        {
+            throw new ArgumentException("--mixed-payload requires dispatch.");
+        }
         var slots = a.Int("producer-calls", callers);
         if (ops < 1 || callers < 1 || batch < 1 || slots < 1)
         {
@@ -37,7 +42,11 @@ internal static partial class Stage2Mode
         var pg = setup.Provider.GetRequiredService<IRunwickStore>() as PgStore;
         await setup.Provider.GetRequiredService<RunwickRuntime>().EnsureReadyAsync(CancellationToken.None).ConfigureAwait(false);
         long seq = 0;
-        LoadJob Job() => LoadJob.Create(Interlocked.Increment(ref seq), payload);
+        LoadJob Job()
+        {
+            var id = Interlocked.Increment(ref seq);
+            return LoadJob.Create(id, mixedPayload && id % 2 == 0 ? 65536 : payload);
+        }
         List<BatchDispatchItem> Items() => [.. Enumerable.Range(0, batch).Select(_ => new BatchDispatchItem(Job()))];
         for (var i = 0; i < 20; i++)
         {
@@ -115,7 +124,7 @@ internal static partial class Stage2Mode
         var resultJson = new JsonObject
         {
             ["store"] = store, ["fastPath"] = fastPath, ["callers"] = callers, ["batchItems"] = batch,
-            ["producerCalls"] = slots, ["payloadBytes"] = payload, ["jobs"] = expected, ["confirmed"] = matched,
+            ["producerCalls"] = slots, ["payloadBytes"] = payload, ["mixedPayload"] = mixedPayload, ["jobs"] = expected, ["confirmed"] = matched,
             ["uniqueJobIds"] = ids.Count, ["expectedReceipts"] = ops, ["confirmedReceipts"] = receipts,
             ["jobsPerSec"] = matched / clock.Elapsed.TotalSeconds, ["p95Ms"] = Percentile(0.95), ["p99Ms"] = Percentile(0.99),
             ["storeCpuMsPerJob"] = storeCpuMs / expected, ["dispatchGroups"] = (pg?.DispatchGroups ?? 0) - groups,

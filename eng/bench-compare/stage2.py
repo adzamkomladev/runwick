@@ -18,7 +18,7 @@ p.add_argument("part"); p.add_argument("--store", required=True); p.add_argument
 p.add_argument("--fast-path", help="run a Stage 3 A/B against off; pass off for a control-only run")
 p.add_argument("--callers", default=None); p.add_argument("--producer-calls", type=int)
 p.add_argument("--batch", type=int, default=100); p.add_argument("--batch-n", type=int)
-p.add_argument("--payload", type=int, default=1024)
+p.add_argument("--payload", type=int, default=1024); p.add_argument("--mixed-payload", action="store_true")
 p.add_argument("--rounds", type=int, default=5); p.add_argument("--slots", type=int, default=16); p.add_argument("--n", type=int, default=None)
 p.add_argument("--tmpfs", "--store-tmpfs", action="store_true"); p.add_argument("--variants", default="claim-ahead,claims-in-flight,flush")
 a = p.parse_args()
@@ -67,6 +67,8 @@ if a.fast_path is not None:
         p.error("--fast-path requires dispatch or concurrent and a known store")
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", a.fast_path):
         p.error("--fast-path must contain lower-case letters, digits or hyphens")
+    if a.mixed_payload and a.part != "dispatch":
+        p.error("--mixed-payload requires dispatch")
     if a.rounds < 1:
         p.error("--rounds must be positive")
     if CONTAINER:
@@ -82,6 +84,8 @@ if a.fast_path is not None:
     for callers in workloads:
         base = ["--part", a.part, "--callers", callers, "--batch", str(a.batch),
                 "--payload", str(a.payload)]
+        if a.mixed_payload:
+            base += ["--mixed-payload"]
         options = {"producer-calls": a.producer_calls, "batch-n": a.batch_n,
                    "n": a.n}
         for option, value in options.items():
@@ -96,7 +100,8 @@ if a.fast_path is not None:
                 slots = a.producer_calls if a.producer_calls is not None else callers
                 batch = a.batch if a.part == "dispatch" else 1
                 count = a.batch_n if a.part == "dispatch" else a.n
-                name = f"stage3-{a.store}-{storage}-{a.part}-c{callers}-b{batch}-s{slots}-p{a.payload}-n{count or 'default'}-{arm}-r{round_number}"
+                payload = f"{a.payload}-65536" if a.mixed_payload else str(a.payload)
+                name = f"stage3-{a.store}-{storage}-{a.part}-c{callers}-b{batch}-s{slots}-p{payload}-n{count or 'default'}-{arm}-r{round_number}"
                 result = run(name, base + ["--fast-path", arm])
                 failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
     summary = os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py")
