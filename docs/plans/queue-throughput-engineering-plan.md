@@ -88,6 +88,8 @@ In the second pair change only claim/refill or finish-flush timing, one at a tim
 
 ## Stage 3 — Improve job acceptance
 
+> **Status, 27 November 2026.** The [acceptance harness](../reports/queue-stage3-harness.md) reconciled jobs and receipts on all three stores. Store experiments are in progress.
+
 ### Shared producer optimization
 
 The code already reuses the payload's canonical value, caches repeated policy encodings within a batch, and streams the batch command digest. If preparation limits throughput, compare stock with a direct canonical writer for stable envelope fields and a pre-encoded immutable registered default policy. Keep exact bytes and domain-separated digests. Compare custom converters, Unicode, numeric equivalence, reordered keys, imports, old receipts, and export-after-lost-reply against the existing implementation. Evaluate source-generated user serialization only for profiles that support it. If preparation accounts for 10% of total service time, eliminating it entirely can yield at most ~1.11× on a serial path. Prioritize the store when that is the measured bound. [Serialization specification](../spec/02-serialization-and-wire.md) · [System.Text.Json modes and fallback](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/source-generation-modes)
