@@ -1,0 +1,28 @@
+{
+ "store": "sqlite",
+ "fastPath": "off",
+ "callers": 16,
+ "batchItems": 100,
+ "producerCalls": 16,
+ "payloadBytes": 1024,
+ "mixedPayload": true,
+ "jobs": 3000,
+ "confirmed": 2900,
+ "uniqueJobIds": 2900,
+ "expectedReceipts": 30,
+ "confirmedReceipts": 29,
+ "jobsPerSec": 2343.302361071057,
+ "p95Ms": 629.526,
+ "p99Ms": 670.096,
+ "storeCpuMsPerJob": null,
+ "dispatchGroups": 0,
+ "groupedDispatches": 0,
+ "groupFallbacks": 0,
+ "failures": {
+  "DispatchValidationException": 1
+ },
+ "cpuIdlePctBefore": 95,
+ "idleGateTimedOut": false,
+ "returncode": 1,
+ "storage": "tmpfs"
+}

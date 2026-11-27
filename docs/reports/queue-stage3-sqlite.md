@@ -13,6 +13,18 @@ The candidate uses fixed 32-, 16-, 8- and 1-row insert statements on the writer 
 
 Both batch-100 workloads cleared the throughput threshold. In the single-add regression check, paired throughput was 1.076× (0.911–1.092) at one caller and 1.008× (0.681–1.593) at 16 callers. Single adds use the same path in both arms. All 12,000 single adds and receipts reconciled. B1 advances to seven-pair tmpfs and disk-backed confirmation.
 
+### Batch size and payload checks
+
+| Batch | Payload | Paired throughput at 1 caller | Paired throughput at 16 callers |
+| ---: | --- | ---: | ---: |
+| 1 | 1 KiB | 1.355× | 0.797× |
+| 10 | 1 KiB | 1.257× | 1.284× |
+| 32 | 1 KiB | 1.136× | 1.548× |
+| 10 | 64 KiB | 0.929× | 1.191× |
+| 100 | 1 KiB with 20% 64 KiB | 1.207× | 1.626× |
+
+Each cell used five matched pairs. Batch 1 uses the existing path in both arms. The initial mixed fixture shared a payload-size counter across callers, which let concurrent batches exceed the envelope limit and led to 13 refused operations across both arms. The corrected fixture fixes the mix within each batch and ran on the later SQLite worktree binary with B2 disabled in both arms. It reconciled all 60,000 jobs and 600 receipts. The original measurements remain archived as invalid.
+
 ### Confirmation
 
 | Storage | Workload | Paired throughput at 1 caller | Paired throughput at 16 callers |
