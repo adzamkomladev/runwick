@@ -1,0 +1,206 @@
+{
+  "system": "runwick",
+  "store": "postgres",
+  "mode": "enqueue",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "enqueueManagedAllocatedBytes": 49017048,
+  "jobs": 300,
+  "warmupJobs": 0,
+  "calls": 1,
+  "insertsPerSec": 92.4,
+  "insertLatencyMs": {
+    "p50": 8.77,
+    "p95": 14.09,
+    "p99": 22.03
+  },
+  "producerCalls": 2,
+  "pgGroup": {
+    "groups": 0,
+    "groupedCommands": 0,
+    "fallbacks": 0,
+    "meanGroupSize": 0
+  },
+  "finishReplayed": 0,
+  "batchClaims": 0,
+  "reservesSent": 0,
+  "claimsInFlightHighWater": 0,
+  "invocations": 0,
+  "finishesSent": 0,
+  "finishManyCalls": 0,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 108134400,
+  "trace": {
+    "phase:Dispatch:commit": {
+      "count": 300,
+      "meanMs": 1.562,
+      "minMs": 0.701,
+      "p01Ms": 0.743,
+      "p50Ms": 1.444,
+      "p95Ms": 2.618,
+      "p99Ms": 3.942,
+      "maxMs": 7.004
+    },
+    "phase:Dispatch:driverLane": {
+      "count": 300,
+      "meanMs": 0.001,
+      "minMs": 0.001,
+      "p01Ms": 0.001,
+      "p50Ms": 0.001,
+      "p95Ms": 0.002,
+      "p99Ms": 0.003,
+      "maxMs": 0.006
+    },
+    "phase:Dispatch:function": {
+      "count": 300,
+      "meanMs": 7.024,
+      "minMs": 3.702,
+      "p01Ms": 3.881,
+      "p50Ms": 6.242,
+      "p95Ms": 10.392,
+      "p99Ms": 19.164,
+      "maxMs": 44.912
+    },
+    "phase:Dispatch:open": {
+      "count": 300,
+      "meanMs": 0.022,
+      "minMs": 0.009,
+      "p01Ms": 0.013,
+      "p50Ms": 0.019,
+      "p95Ms": 0.034,
+      "p99Ms": 0.088,
+      "maxMs": 0.218
+    },
+    "phase:RegisterApplication:commit": {
+      "count": 1,
+      "meanMs": 5.828,
+      "minMs": 5.828,
+      "p01Ms": 5.828,
+      "p50Ms": 5.828,
+      "p95Ms": 5.828,
+      "p99Ms": 5.828,
+      "maxMs": 5.828
+    },
+    "phase:RegisterApplication:driverLane": {
+      "count": 1,
+      "meanMs": 0.388,
+      "minMs": 0.388,
+      "p01Ms": 0.388,
+      "p50Ms": 0.388,
+      "p95Ms": 0.388,
+      "p99Ms": 0.388,
+      "maxMs": 0.388
+    },
+    "phase:RegisterApplication:open": {
+      "count": 1,
+      "meanMs": 0.461,
+      "minMs": 0.461,
+      "p01Ms": 0.461,
+      "p50Ms": 0.461,
+      "p95Ms": 0.461,
+      "p99Ms": 0.461,
+      "maxMs": 0.461
+    },
+    "phase:RegisterApplication:statements": {
+      "count": 1,
+      "meanMs": 75.2,
+      "minMs": 75.2,
+      "p01Ms": 75.2,
+      "p50Ms": 75.2,
+      "p95Ms": 75.2,
+      "p99Ms": 75.2,
+      "maxMs": 75.2
+    },
+    "phase:RegisterQueue:commit": {
+      "count": 1,
+      "meanMs": 1.787,
+      "minMs": 1.787,
+      "p01Ms": 1.787,
+      "p50Ms": 1.787,
+      "p95Ms": 1.787,
+      "p99Ms": 1.787,
+      "maxMs": 1.787
+    },
+    "phase:RegisterQueue:driverLane": {
+      "count": 1,
+      "meanMs": 0.002,
+      "minMs": 0.002,
+      "p01Ms": 0.002,
+      "p50Ms": 0.002,
+      "p95Ms": 0.002,
+      "p99Ms": 0.002,
+      "maxMs": 0.002
+    },
+    "phase:RegisterQueue:open": {
+      "count": 1,
+      "meanMs": 0.029,
+      "minMs": 0.029,
+      "p01Ms": 0.029,
+      "p50Ms": 0.029,
+      "p95Ms": 0.029,
+      "p99Ms": 0.029,
+      "maxMs": 0.029
+    },
+    "phase:RegisterQueue:statements": {
+      "count": 1,
+      "meanMs": 36.613,
+      "minMs": 36.613,
+      "p01Ms": 36.613,
+      "p50Ms": 36.613,
+      "p95Ms": 36.613,
+      "p99Ms": 36.613,
+      "maxMs": 36.613
+    }
+  },
+  "traceCounters": {},
+  "writerQueueMs": {},
+  "gc": {
+    "pauseTotalMs": 18.7,
+    "pauseTimePercentage": 0.51,
+    "gen0": 10,
+    "gen1": 3,
+    "gen2": 2,
+    "allocatedMB": 54,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "postgres",
+    "mode": "enqueue",
+    "payloadBytes": 1024,
+    "callers": 1,
+    "workerSlots": 16,
+    "producerSlots": 2,
+    "bulkChunk": 100,
+    "pgGroup": true,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 301,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 301,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}
