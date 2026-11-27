@@ -88,7 +88,7 @@ In the second pair change only claim/refill or finish-flush timing, one at a tim
 
 ## Stage 3 — Improve job acceptance
 
-> **Status, 27 November 2026.** The [acceptance harness](../reports/queue-stage3-harness.md) reconciled jobs and receipts on all three stores. Store experiments are in progress.
+> **Status, 27 November 2026.** The [acceptance harness](../reports/queue-stage3-harness.md) reconciled jobs and receipts on all three stores. The [PostgreSQL bulk candidate](../reports/queue-stage3-postgresql.md) missed the warm throughput gate, and both [Redis single-add candidates](../reports/queue-stage3-redis.md) missed the 16-caller throughput gate. PostgreSQL grouping and SQLite acceptance qualification continue.
 
 ### Shared producer optimization
 

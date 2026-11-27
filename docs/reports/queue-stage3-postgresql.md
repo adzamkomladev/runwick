@@ -1,0 +1,30 @@
+# Stage 3, PostgreSQL acceptance
+
+27 November 2026 · PostgreSQL 18, data on tmpfs · [Method](queue-stage3-harness.md)
+
+## A1. Bulk profile validation
+
+Five rounds at batch 100 for each retained size and all four schema/statistics combinations. Every run reconciled 10,000 jobs, 100 receipts and 10,000 drain completions.
+
+| Retained jobs | Cold validation hits/job, control → composite | Warm validation hits/job, analyzed → composite | Matched cold throughput change | Matched warm throughput change | Matched warm drain p99 change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 119.48 → 4.44 | 118.60 → 4.44 | +59.46% | +61.74% | +2.79% |
+| 1,000 | 168.68 → 4.00 | 3.00 → 4.00 | +108.27% | −12.64% | +8.99% |
+
+At 1,000 retained jobs, the composite arm added about 105 WAL bytes per job. The analyzed shipped schema reduced validation hits to three per job on that fixture. At zero retained jobs the analyzed control still had 118.60 hits per job.
+
+**Decision.** Keep the composite foreign key experimental. Warm bulk throughput at 1,000 retained jobs missed the 10% regression limit. Batch sizes 1 and 1,000 and the 200,000-retained fixture remain unmeasured.
+
+## A2. Existing single-add grouping
+
+| Callers | Producer slots | Payload | Paired throughput, grouping on/off | p99 ms, off → on | Groups across five on runs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 4 | 1 KiB | 2.054× | 86.51 → 63.15 | 603 |
+| 16 | 8 | 1 KiB | 1.276× | 79.28 → 110.54 | 447 |
+| 16 | 16 | 1 KiB | 1.159× | 98.49 → 90.54 | 0 |
+| 1 | 8 | 1 KiB | 1.036× | 31.89 → 33.18 | 0 |
+| 1 | 8 | 64 KiB | 1.026× | 50.60 → 44.29 | 0 |
+| 32 | 8 | 1 KiB | 2.342× | 113.25 → 88.00 | 259 |
+| 32 | 8 | 64 KiB | 1.446× | 159.44 → 189.69 | 248 |
+
+All 70 runs reconciled all offered jobs and receipts. The 4-slot configuration cleared the 16-caller throughput target. Its lone-caller p99 comparison is pending.
