@@ -31,3 +31,9 @@ At 1,000 retained jobs, the composite arm added about 105 WAL bytes per job. The
 All 80 runs reconciled all offered jobs and receipts, with zero group fallbacks or recorded add failures. At 16 callers with four slots the mean group contained 4.20 jobs. Median p95 improved from 68.74 to 39.57 ms. At one caller and four slots p95 was 17.24 ms ungrouped and 16.62 ms grouped.
 
 Four slots cleared the original screen against ungrouped admission at the same slot count. The shipped configuration uses eight slots with grouping enabled. A direct, matched four-versus-eight comparison is underway before proposing a default change.
+
+## A3. Scalar inserts for fresh singles
+
+The default-off candidate uses scalar inserts for the job, payload, generation and event, with the same gate and commit semantics. An eligible request writes its known receipt result up front. It corrects the receipt timestamp only when the actual decision occurs in a different millisecond. The existing dispatch function handles ineligible requests and replay on an existing receipt key.
+
+Twenty-eight focused PostgreSQL tests passed, including historic receipt replay, both wake paths and rollback on expiry after writes. An earlier full-suite run passed 445 of 447. One failure was a historical migration fixture that assumed the previous function inventory, and the corrected fixture passed in the focused run. The event cursor failure passed when rerun in isolation with either arm. The corrected candidate-enabled full suite, statement attribution and throughput screen are pending.
