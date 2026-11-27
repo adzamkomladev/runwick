@@ -9,8 +9,9 @@ The candidate uses fixed 32-, 16-, 8- and 1-row insert statements on the writer 
 | Callers | Batch | Control median jobs/s | Candidate median jobs/s | Paired throughput ratio | Jobs reconciled | Receipts reconciled |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 100 | 2,261 | 3,984 | 1.811 (1.628–1.886) | 30,000/30,000 | 300/300 |
+| 16 | 100 | 2,814 | 5,871 | 1.968 (1.573–2.099) | 30,000/30,000 | 300/300 |
 
-The one-caller batch-100 screen cleared the throughput threshold. Complete the 16-caller workload and the single-add regression check before qualification.
+Both batch-100 workloads cleared the throughput threshold. The single-add regression check is still in progress.
 
 ## B2. Prepared single inserts and a completed receipt write
 
