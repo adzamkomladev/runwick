@@ -30,7 +30,7 @@ At 1,000 retained jobs, the composite arm added about 105 WAL bytes per job. The
 
 All 80 runs reconciled all offered jobs and receipts, with zero group fallbacks or recorded add failures. At 16 callers with four slots the mean group contained 4.20 jobs. Median p95 improved from 68.74 to 39.57 ms. At one caller and four slots p95 was 17.24 ms ungrouped and 16.62 ms grouped.
 
-Four slots cleared the original screen against ungrouped admission at the same slot count. The shipped configuration uses eight slots with grouping enabled. A direct, matched four-versus-eight comparison is underway before proposing a default change.
+Four slots cleared the original screen against ungrouped admission at the same slot count. The shipped configuration uses eight slots with grouping enabled. In a direct five-pair comparison with grouping enabled in both arms, four slots reached 0.870× throughput at one caller (0.739–1.067), and median p99 rose from 28.87 to 35.54 ms. Keep eight slots as the default. The direct 16-caller characterization is still in progress.
 
 ## A3. Scalar inserts for fresh singles
 
