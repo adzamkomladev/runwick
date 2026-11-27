@@ -1,0 +1,141 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using Runwick.Dispatching;
+using Runwick.Hosting;
+using Runwick.Postgres.Store;
+using Runwick.Protocol;
+
+namespace Runwick.Workloads;
+
+internal static partial class Stage2Mode
+{
+    static async Task<int> AcceptanceAsync(Args a)
+    {
+        var store = a.Str("store");
+        var fastPath = a.Str("fast-path");
+        if (store is not ("sqlite" or "postgres" or "redis") ||
+            (fastPath != "off" && !(store == "postgres" && fastPath == "pg-no-group" && !a.Has("no-pg-group"))))
+        {
+            throw new ArgumentException($"Unsupported acceptance configuration: {store}/{fastPath}.");
+        }
+
+        var bulk = a.OptStr("part") != "concurrent";
+        var callers = a.Int("callers", 1);
+        var batch = bulk ? a.Int("batch", 100) : 1;
+        var ops = bulk ? a.Int("batch-n", store == "postgres" ? 15 : 30) : a.Int("n", store == "redis" ? 12000 : 3000);
+        var payload = a.Int("payload", 1024);
+        var slots = a.Int("producer-calls", callers);
+        if (ops < 1 || callers < 1 || batch < 1 || slots < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(a), "Callers, slots, batch size and operations must be positive.");
+        }
+
+        await using var setup = await BuildAsync(new Args([.. a.Raw, "--producer-calls", slots.ToString()]), store).ConfigureAwait(false);
+        var dispatcher = setup.Provider.GetRequiredService<JobDispatcher>();
+        var queries = setup.Provider.GetRequiredService<IManagementQueryStore>();
+        var pg = setup.Provider.GetRequiredService<IRunwickStore>() as PgStore;
+        await setup.Provider.GetRequiredService<RunwickRuntime>().EnsureReadyAsync(CancellationToken.None).ConfigureAwait(false);
+        long seq = 0;
+        LoadJob Job() => LoadJob.Create(Interlocked.Increment(ref seq), payload);
+        List<BatchDispatchItem> Items() => [.. Enumerable.Range(0, batch).Select(_ => new BatchDispatchItem(Job()))];
+        for (var i = 0; i < 20; i++)
+        {
+            if (bulk) { await dispatcher.DispatchManyAsync(Items()).ConfigureAwait(false); }
+            else { await dispatcher.DispatchAsync(Job()).ConfigureAwait(false); }
+        }
+
+        var singles = new DispatchReceipt?[ops];
+        var batches = new BatchDispatchReceipt?[ops];
+        var failures = new string?[ops];
+        var latency = new double[ops];
+        var next = -1;
+        var groups = pg?.DispatchGroups ?? 0;
+        var grouped = pg?.GroupedDispatches ?? 0;
+        var fallbacks = pg?.GroupFallbacks ?? 0;
+        var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
+        var cgroup = a.OptStr("container") is { } container ? CgroupCpuFile(container) : null;
+        var cpu = cgroup is null ? 0 : ReadCgroupUsec(cgroup);
+        var clock = Stopwatch.StartNew();
+        await Task.WhenAll(Enumerable.Range(0, callers).Select(_ => Task.Run(async () =>
+        {
+            for (var i = Interlocked.Increment(ref next); i < ops; i = Interlocked.Increment(ref next))
+            {
+                var started = Stopwatch.GetTimestamp();
+                try
+                {
+                    if (bulk) { batches[i] = await dispatcher.DispatchManyAsync(Items()).ConfigureAwait(false); }
+                    else { singles[i] = await dispatcher.DispatchAsync(Job()).ConfigureAwait(false); }
+                }
+                catch (Exception ex)
+                {
+                    failures[i] = ex.GetType().Name;
+                }
+                latency[i] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            }
+        }))).ConfigureAwait(false);
+        clock.Stop();
+        var storeCpuMs = cgroup is null ? (double?)null : (ReadCgroupUsec(cgroup) - cpu) / 1000.0;
+        var after = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
+
+        int receipts = 0, matched = 0;
+        var ids = new HashSet<JobId>();
+        async Task CountJobAsync(DispatchReceipt? receipt)
+        {
+            if (receipt?.Disposition == DispatchDisposition.Created && ids.Add(receipt.JobId) &&
+                (await queries.GetJobAsync("bench", receipt.JobId.Value, CancellationToken.None).ConfigureAwait(false)).Value is not null)
+            {
+                matched++;
+            }
+        }
+
+        foreach (var single in singles.OfType<DispatchReceipt>())
+        {
+            var resolved = await dispatcher.ResolveAsync(single.OperationId).ConfigureAwait(false);
+            if (resolved.Receipt == single) { receipts++; }
+            await CountJobAsync(single).ConfigureAwait(false);
+        }
+
+        foreach (var result in batches.OfType<BatchDispatchReceipt>())
+        {
+            var resolved = (await dispatcher.ResolveAsync(result.OperationId).ConfigureAwait(false)).BatchReceipt;
+            if (resolved is not null && resolved.OperationId == result.OperationId &&
+                resolved.ConfirmedAcknowledgementProfile == result.ConfirmedAcknowledgementProfile &&
+                result.Items.Count == batch && result.Items.SequenceEqual(resolved.Items))
+            {
+                receipts++;
+            }
+            foreach (var item in result.Items) { await CountJobAsync(item.Receipt).ConfigureAwait(false); }
+        }
+
+        var expected = checked(ops * batch);
+        var errors = failures.OfType<string>().GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        Array.Sort(latency);
+        double Percentile(double p) => latency[(int)Math.Ceiling(p * ops) - 1];
+        var resultJson = new JsonObject
+        {
+            ["store"] = store, ["fastPath"] = fastPath, ["callers"] = callers, ["batchItems"] = batch,
+            ["producerCalls"] = slots, ["payloadBytes"] = payload, ["jobs"] = expected, ["confirmed"] = matched,
+            ["uniqueJobIds"] = ids.Count, ["expectedReceipts"] = ops, ["confirmedReceipts"] = receipts,
+            ["jobsPerSec"] = matched / clock.Elapsed.TotalSeconds, ["p95Ms"] = Percentile(0.95), ["p99Ms"] = Percentile(0.99),
+            ["storeCpuMsPerJob"] = storeCpuMs / expected, ["dispatchGroups"] = (pg?.DispatchGroups ?? 0) - groups,
+            ["groupedDispatches"] = (pg?.GroupedDispatches ?? 0) - grouped, ["groupFallbacks"] = (pg?.GroupFallbacks ?? 0) - fallbacks,
+            ["failures"] = System.Text.Json.JsonSerializer.SerializeToNode(errors),
+        };
+        if (before is not null && after is not null)
+        {
+            foreach (var key in new[] { "commandCalls", "cpuSeconds", "walBytes" })
+            {
+                if (before[key] is not null && after[key] is not null)
+                {
+                    resultJson[key + "PerJob"] = ((double?)after[key] - (double?)before[key]) / expected;
+                }
+            }
+        }
+
+        var json = resultJson.ToJsonString(Json.Indented);
+        if (a.OptStr("out") is { } file) { await File.WriteAllTextAsync(file, json).ConfigureAwait(false); }
+        else { Console.WriteLine(json); }
+        return matched == expected && receipts == ops && errors.Count == 0 ? 0 : 1;
+    }
+}

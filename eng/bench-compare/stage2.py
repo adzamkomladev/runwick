@@ -5,16 +5,22 @@ logging CPU idle before each run, arms in alternating order, one fresh store per
   stage2.py dispatch --store redis|postgres|sqlite --out DIR [--rounds 5]
   stage2.py concurrent --store ... --out DIR [--rounds 5]
   stage2.py worker   --store ... --slots 16 --out DIR [--rounds 5] [--n 20000]
+  stage2.py concurrent --store postgres --out DIR --store-tmpfs --fast-path pg-no-group --producer-calls 8
+  stage2.py dispatch --store sqlite --out DIR --store-tmpfs --fast-path off
 
 Stores are the throwaway containers bench-pg (55499) and bench-redis (56392), started like eng/bench-compare/ci/run.py reset_store; --tmpfs puts their data
 and the SQLite file in memory. Nothing here talks to GitHub.
 """
-import argparse, json, os, subprocess, sys, time
+import argparse, json, os, re, subprocess, sys, time
 
 p = argparse.ArgumentParser()
 p.add_argument("part"); p.add_argument("--store", required=True); p.add_argument("--out", required=True)
-p.add_argument("--rounds", type=int, default=5); p.add_argument("--slots", type=int, default=16); p.add_argument("--n", type=int, default=20000)
-p.add_argument("--tmpfs", action="store_true"); p.add_argument("--variants", default="claim-ahead,claims-in-flight,flush")
+p.add_argument("--fast-path", help="run a Stage 3 A/B against off; pass off for a control-only run")
+p.add_argument("--callers", default=None); p.add_argument("--producer-calls", type=int)
+p.add_argument("--batch", type=int, default=100); p.add_argument("--batch-n", type=int)
+p.add_argument("--payload", type=int, default=1024)
+p.add_argument("--rounds", type=int, default=5); p.add_argument("--slots", type=int, default=16); p.add_argument("--n", type=int, default=None)
+p.add_argument("--tmpfs", "--store-tmpfs", action="store_true"); p.add_argument("--variants", default="claim-ahead,claims-in-flight,flush")
 a = p.parse_args()
 DLL = os.path.join(os.path.dirname(__file__), "../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll")
 ENV = dict(os.environ, DOTNET_gcServer="1", DOTNET_NOLOGO="1", PATH=os.path.expanduser("~/.dotnet") + ":" + os.environ["PATH"], DOTNET_ROOT=os.path.expanduser("~/.dotnet"))
@@ -37,20 +43,65 @@ def wait_idle(limit=1500):
 
 def run(name, args):
     path = f"{a.out}/{name}.json"
-    if os.path.exists(path):  # a finished run is kept, so re-running the script only fills the gaps
+    if a.fast_path is None and os.path.exists(path):  # a finished run is kept, so re-running the script only fills the gaps
         j = json.load(open(path))
         if j.get("returncode") == 0 and j.get("confirmed", j.get("jobs")) == j.get("jobs"): return j
     i, gated_out = wait_idle()
+    if gated_out and a.fast_path is not None:
+        print(f"{name}: CPU idle gate timed out at {i}%", flush=True)
+        return None
     t = time.time()
     cmd = ["dotnet", DLL, "stage2", *args, "--store", a.store, "--out", path] + (["--container", CONTAINER] if CONTAINER else [])
+    if os.path.exists(path): os.unlink(path)
     r = subprocess.run(cmd, env=ENV, capture_output=True, text=True)
     open(f"{a.out}/{name}.log", "w").write(r.stdout + r.stderr)
-    ok = os.path.exists(path) and r.returncode == 0
     print(f"{time.strftime('%H:%M:%S')} {name} idle={i}%{' (GATE TIMED OUT)' if gated_out else ''} rc={r.returncode} {time.time()-t:.0f}s", flush=True)
     if os.path.exists(path):
         j = json.load(open(path)); j["cpuIdlePctBefore"] = i; j["idleGateTimedOut"] = gated_out; j["returncode"] = r.returncode
+        if a.fast_path is not None: j["storage"] = "tmpfs" if a.tmpfs else "disk"
         json.dump(j, open(path, "w"), indent=1)
     return json.load(open(path)) if os.path.exists(path) else None
+
+if a.fast_path is not None:
+    if a.part not in ("dispatch", "concurrent") or a.store not in ("postgres", "redis", "sqlite"):
+        p.error("--fast-path requires dispatch or concurrent and a known store")
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", a.fast_path):
+        p.error("--fast-path must contain lower-case letters, digits or hyphens")
+    if a.rounds < 1:
+        p.error("--rounds must be positive")
+    if CONTAINER:
+        mount = "/var/lib/postgresql" if a.store == "postgres" else "/data"
+        mounts = json.loads(subprocess.check_output(
+            ["docker", "inspect", "-f", "{{json .HostConfig.Tmpfs}}", CONTAINER], text=True)) or {}
+        if (mount in mounts) != a.tmpfs:
+            p.error(f"{CONTAINER} storage does not match --store-tmpfs")
+    workloads = (a.callers or ("1,16" if a.part == "concurrent" else "1")).split(",")
+    if not all(c.isdecimal() and int(c) > 0 for c in workloads):
+        p.error("--callers must be a comma-separated list of positive integers")
+    failed = False
+    for callers in workloads:
+        base = ["--part", a.part, "--callers", callers, "--batch", str(a.batch),
+                "--payload", str(a.payload)]
+        options = {"producer-calls": a.producer_calls, "batch-n": a.batch_n,
+                   "n": a.n}
+        for option, value in options.items():
+            if value is not None:
+                base += ["--" + option, str(value)]
+        for round_number in range(1, a.rounds + 1):
+            arms = ["off"] if a.fast_path == "off" else ["off", a.fast_path]
+            if round_number % 2 == 0:
+                arms.reverse()
+            for arm in arms:
+                storage = "tmpfs" if a.tmpfs else "disk"
+                slots = a.producer_calls if a.producer_calls is not None else callers
+                batch = a.batch if a.part == "dispatch" else 1
+                count = a.batch_n if a.part == "dispatch" else a.n
+                name = f"stage3-{a.store}-{storage}-{a.part}-c{callers}-b{batch}-s{slots}-p{a.payload}-n{count or 'default'}-{arm}-r{round_number}"
+                result = run(name, base + ["--fast-path", arm])
+                failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
+    summary = os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py")
+    summary_result = subprocess.run([sys.executable, summary, a.out])
+    sys.exit(int(failed or summary_result.returncode != 0))
 
 if a.part == "concurrent":
     run(f"concurrent-{a.store}", ["--part", "concurrent", "--rounds", str(a.rounds)])
@@ -60,7 +111,7 @@ if a.part == "dispatch":
     sys.exit()
 
 # worker: calibration run of the public worker, then matched pairs, then one-knob variants
-S, N = str(a.slots), str(a.n)
+S, N = str(a.slots), str(a.n if a.n is not None else 20000)
 base = ["--part", "worker", "--slots", S, "--n", N, "--producer-calls", "8"]  # seeding uses 4 callers; two producer slots made it fail now and then
 cal = run(f"w{S}-calibration-public", base + ["--arm", "public"])
 if not cal: sys.exit("calibration failed")

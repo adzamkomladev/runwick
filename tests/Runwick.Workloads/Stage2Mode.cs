@@ -24,10 +24,11 @@ namespace Runwick.Workloads;
 /// Usage: <c>stage2 --part dispatch --store postgres|redis|sqlite [--redis host:port] [--conn admin-cs] [--container name] [--n 1500] [--batch 100]
 /// [--batch-n 30] [--rounds 5] [--payload 1024] [--out file.json]</c>.
 /// </summary>
-internal static class Stage2Mode
+internal static partial class Stage2Mode
 {
     public static Task<int> RunAsync(Args a) => (a.OptStr("part") ?? "dispatch") switch
     {
+        "dispatch" or "concurrent" when a.Has("fast-path") => AcceptanceAsync(a),
         "dispatch" => DispatchPartAsync(a),
         "worker" => Stage2Worker.RunAsync(a),
         "redis-replay" => RedisReplayAsync(a),
@@ -97,7 +98,7 @@ internal static class Stage2Mode
             }.ConnectionString;
             var counterCs = new NpgsqlConnectionStringBuilder(adminCs) { Database = database, ApplicationName = "bench:counters", Pooling = false }.ConnectionString;
             counters = () => BenchMode.PostgresCountersAsync(counterCs, database);
-            use = r => r.UsePostgres(cs, o => o.GroupProducerAdmission = !a.Has("no-pg-group"));
+            use = r => r.UsePostgres(cs, o => o.GroupProducerAdmission = !a.Has("no-pg-group") && a.OptStr("fast-path") != "pg-no-group");
         }
 
         var sc = new ServiceCollection();
