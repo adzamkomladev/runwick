@@ -22,7 +22,9 @@ Both batch-100 workloads cleared the throughput threshold. In the single-add reg
 | tmpfs, seven pairs | Single adds | 1.041× (0.918–1.693) | 0.921× (0.835–1.187) |
 | ext4, one pair | Single adds | 1.168× | 1.100× |
 
-All 115,200 jobs and 20,160 receipts reconciled across the 64 runs. The batch-100 gains reproduced on both storage classes. The 16-caller tmpfs single-add result fell below control even though neither arm invokes prepared bulk inserts. A seven-pair repeat with the same binary is in progress.
+All 115,200 jobs and 20,160 receipts reconciled across the 64 runs. The batch-100 gains reproduced on both storage classes. The 16-caller tmpfs single-add result fell below control even though neither arm invokes prepared bulk inserts. A seven-pair repeat with the same binary reached 0.982× (0.806–1.368) at 16 callers, with all 8,400 jobs and receipts reconciled.
+
+**Decision.** Keep B1 off. The bulk improvement is consistent, but the tmpfs confirmation and repeat did not establish the required no-regression result for 16-caller single adds. Since the single-add code path is shared, the timing difference alone does not establish that the candidate caused the slowdown.
 
 ## B2. Prepared single inserts and a completed receipt write
 
