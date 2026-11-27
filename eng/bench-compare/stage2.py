@@ -18,11 +18,13 @@ p.add_argument("part"); p.add_argument("--store", required=True); p.add_argument
 p.add_argument("--fast-path", help="run a Stage 3 A/B against off; pass off for a control-only run")
 p.add_argument("--callers", default=None); p.add_argument("--producer-calls", type=int)
 p.add_argument("--batch", type=int, default=100); p.add_argument("--batch-n", type=int)
+p.add_argument("--renew-every-ms", type=int, default=0)
 p.add_argument("--payload", type=int, default=1024); p.add_argument("--mixed-payload", action="store_true", help="make every fifth bulk job 64 KiB")
+p.add_argument("--workloads-dll", help="use a prebuilt workload binary for every arm")
 p.add_argument("--rounds", type=int, default=5); p.add_argument("--slots", type=int, default=16); p.add_argument("--n", type=int, default=None)
 p.add_argument("--tmpfs", "--store-tmpfs", action="store_true"); p.add_argument("--variants", default="claim-ahead,claims-in-flight,flush")
 a = p.parse_args()
-DLL = os.path.join(os.path.dirname(__file__), "../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll")
+DLL = a.workloads_dll or os.path.join(os.path.dirname(__file__), "../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll")
 ENV = dict(os.environ, DOTNET_gcServer="1", DOTNET_NOLOGO="1", PATH=os.path.expanduser("~/.dotnet") + ":" + os.environ["PATH"], DOTNET_ROOT=os.path.expanduser("~/.dotnet"))
 if a.tmpfs: os.makedirs("/dev/shm/s2", exist_ok=True); ENV["TMPDIR"] = "/dev/shm/s2"
 os.makedirs(a.out, exist_ok=True)
@@ -83,7 +85,7 @@ if a.fast_path is not None:
     failed = False
     for callers in workloads:
         base = ["--part", a.part, "--callers", callers, "--batch", str(a.batch),
-                "--payload", str(a.payload)]
+                "--payload", str(a.payload), "--renew-every-ms", str(a.renew_every_ms)]
         if a.mixed_payload:
             base += ["--mixed-payload"]
         options = {"producer-calls": a.producer_calls, "batch-n": a.batch_n,
@@ -103,7 +105,7 @@ if a.fast_path is not None:
                     batch = a.batch if a.part == "dispatch" else 1
                     count = a.batch_n if a.part == "dispatch" else a.n
                     payload = f"{a.payload}-65536" if a.mixed_payload else str(a.payload)
-                    name = f"stage3-{a.store}-{storage}-{a.part}-c{callers}-b{batch}-s{slots}-p{payload}-n{count or 'default'}-{arm}-r{round_number}"
+                    name = f"stage3-{a.store}-{storage}-{a.part}-c{callers}-b{batch}-s{slots}-p{payload}-renew{a.renew_every_ms}-n{count or 'default'}-{arm}-r{round_number}"
                     result = run(name, base + ["--fast-path", arm])
                     failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
     summary = os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py")
