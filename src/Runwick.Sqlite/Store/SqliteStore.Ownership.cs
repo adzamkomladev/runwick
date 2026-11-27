@@ -750,17 +750,18 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             CommandEnvelopes.ReserveAndBegin(request));
         var tokens = Enumerable.Range(0, request.MaxJobs).Select(_ => NewToken()).ToArray();
         var jitters = Enumerable.Range(0, request.MaxJobs).Select(_ => Random.Shared.Next(0, MaxDeferJitterMs + 1)).ToArray();
+        var oneRead = runner.Options.OneReadClaimPayloads;
         return runner.CallAsync(
             Op(command.Application, command.CommandId, Operations.ReserveAndBegin, command.NotAfter, fingerprint, SqLane.Admission),
-            tx => ReserveAndBeginBody(tx, request, contracts, tokens, jitters),
+            tx => ReserveAndBeginBody(tx, request, contracts, tokens, jitters, oneRead),
             row => row.HasValue ? row.Applied(ReadClaimed(row)) : row.Reject<ClaimedJobs>(),
             ct,
             (tx, replay) => WithPayloads(tx, replay, replay.Result!["items"]!.AsArray()
-                .Where(i => i!["status"]!.GetValue<string>() == "Applied").Select(i => Guid.Parse(i!["jobId"]!.GetValue<string>()))));
+                .Where(i => i!["status"]!.GetValue<string>() == "Applied").Select(i => Guid.Parse(i!["jobId"]!.GetValue<string>())).ToList(), oneRead));
     }
 
     /// <summary>reserve_and_begin_v1: candidates of Reserve/1 (up to MaxJobs), then per job, in order, Reserve then Begin at one decision time.</summary>
-    static SqRow ReserveAndBeginBody(SqTx tx, ReserveAndBeginRequest request, JobContract[] contracts, Guid[] tokens, int[] jitters)
+    static SqRow ReserveAndBeginBody(SqTx tx, ReserveAndBeginRequest request, JobContract[] contracts, Guid[] tokens, int[] jitters, bool oneRead)
     {
         if (QueueGate(tx, request.Queue) is { } gate)
         {
@@ -821,11 +822,39 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             return SqRow.NoEffect("CapacityBlocked", "capacity_blocked", tx.Now, blockedScopeId: firstBlocked, resumeEligibleAt: last.EligibleAt, resumeJobId: last.JobId);
         }
 
-        return WithPayloads(tx, SqRow.Applied("Applied", null, tx.Now, new JsonObject { ["items"] = items }), begun);
+        return WithPayloads(tx, SqRow.Applied("Applied", null, tx.Now, new JsonObject { ["items"] = items }), begun, oneRead);
     }
 
-    static SqRow WithPayloads(SqTx tx, SqRow row, IEnumerable<Guid> jobIds)
+    /// <summary>One Payload row per job, in <paramref name="jobIds"/> order. <paramref name="oneRead"/> (S1, SqliteOptions.OneReadClaimPayloads)
+    /// reads a whole claim page in one keyed SELECT and maps rows back by job ID; more IDs than a claim page take the per-job reads.</summary>
+    static SqRow WithPayloads(SqTx tx, SqRow row, IReadOnlyList<Guid> jobIds, bool oneRead)
     {
+        if (oneRead && jobIds.Count is > 0 and <= IReserveAndBeginStore.MaxJobs)
+        {
+            var cmd = tx.Sql("");
+            cmd.CommandText = $"""
+                SELECT p.job_id, p.payload_utf8, p.headers, j.created_at FROM runwick_job_payloads AS p
+                JOIN runwick_jobs AS j ON j.application = p.application AND j.job_id = p.job_id
+                WHERE p.application = @application AND p.job_id IN {cmd.In("id", jobIds)}
+                """;
+            var rows = tx.Query(cmd, r => (Id: r.Uuid(0), Payload: r.Blob(1), Headers: r.GetString(2), CreatedAt: r.Time(3)))
+                .ToDictionary(x => x.Id);
+            foreach (var id in jobIds)
+            {
+                if (!rows.TryGetValue(id, out var p))
+                {
+                    throw new InvalidOperationException("payload row missing for a waiting job");
+                }
+
+                row.More.Add(new SqRow
+                {
+                    Status = "Payload", Effect = "Applied", ConflictingJobId = id, Payload = p.Payload, Headers = p.Headers, CreatedAt = p.CreatedAt,
+                });
+            }
+
+            return row;
+        }
+
         foreach (var id in jobIds)
         {
             var p = WithPayload(tx, SqRow.NoEffect("Payload", "payload", null), id);
