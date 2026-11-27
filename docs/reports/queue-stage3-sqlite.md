@@ -13,6 +13,17 @@ The candidate uses fixed 32-, 16-, 8- and 1-row insert statements on the writer 
 
 Both batch-100 workloads cleared the throughput threshold. In the single-add regression check, paired throughput was 1.076× (0.911–1.092) at one caller and 1.008× (0.681–1.593) at 16 callers. Single adds use the same path in both arms. All 12,000 single adds and receipts reconciled. B1 advances to seven-pair tmpfs and disk-backed confirmation.
 
+### Confirmation
+
+| Storage | Workload | Paired throughput at 1 caller | Paired throughput at 16 callers |
+| --- | --- | ---: | ---: |
+| tmpfs, seven pairs | Batch 100 | 1.714× (1.420–2.007) | 2.220× (1.828–2.543) |
+| ext4, one pair | Batch 100 | 1.433× | 1.965× |
+| tmpfs, seven pairs | Single adds | 1.041× (0.918–1.693) | 0.921× (0.835–1.187) |
+| ext4, one pair | Single adds | 1.168× | 1.100× |
+
+All 115,200 jobs and 20,160 receipts reconciled across the 64 runs. The batch-100 gains reproduced on both storage classes. The 16-caller tmpfs single-add result fell below control even though neither arm invokes prepared bulk inserts. A seven-pair repeat with the same binary is in progress.
+
 ## B2. Prepared single inserts and a completed receipt write
 
 A default-off candidate reuses prepared inserts for eligible plain single adds and writes the completed receipt after the job writes in the same transaction. Replay and deadline checks still run under the writer lock. The 15 focused SQLite tests passed, including grouping, rollback and lost-reply checks. At one caller, five matched pairs reached 1.174× throughput (1.099–1.622). The control median was 340 jobs/s and the candidate median was 400 jobs/s. All 12,000 jobs and receipts reconciled. At 16 callers, the candidate reached 1.600× (1.310–1.980). Median throughput rose from 821 to 1,247 jobs/s, and median dispatch p99 fell from 42.46 to 34.70 ms. All 12,000 jobs and receipts reconciled at 16 callers. The throughput criterion is met. The full Release suite passed all 67 tests using the repository’s normal test output layout. The first run used an isolated layout and ten peer-process tests could not find their peer assembly. The renewal sweep ran five matched pairs at each caller count with one claimed job renewed on a 5 ms cadence. All 60,000 jobs and receipts reconciled.
