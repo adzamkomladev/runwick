@@ -1,6 +1,6 @@
 # Stage 3, PostgreSQL acceptance
 
-27 November 2026 · PostgreSQL 18, data on tmpfs · [Method](queue-stage3-harness.md)
+27 November 2026 · PostgreSQL 18, data on tmpfs · [Method](queue-stage3-harness.md) · [Raw screen results](evidence/stage3/postgres/)
 
 ## A1. Bulk profile validation
 

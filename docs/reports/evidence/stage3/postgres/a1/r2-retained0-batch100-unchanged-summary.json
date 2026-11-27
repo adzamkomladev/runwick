@@ -1,0 +1,23 @@
+{
+  "retained": 0,
+  "batchItems": 100,
+  "round": 2,
+  "arm": "unchanged",
+  "jobs": 10000,
+  "cpuIdlePctBefore": 80,
+  "bulkJobsPerSec": 864.4,
+  "reportedAccepted": 10000,
+  "validationCalls": 100,
+  "validationHitsPerJob": 119.9845,
+  "validationReadsPerJob": 0.0,
+  "walBytesPerJob": 2914.8616,
+  "allReceipts": 100,
+  "matchedJobs": 10000,
+  "pendingJobs": 10000,
+  "receiptItems": 10000,
+  "uniqueJobIds": 10000,
+  "confirmedReceipts": 100,
+  "drainCpuIdlePctBefore": 87,
+  "drainFinished": 10000,
+  "drainP99Ms": 25153.548
+}

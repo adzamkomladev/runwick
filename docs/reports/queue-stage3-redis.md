@@ -1,6 +1,6 @@
 # Stage 3, Redis acceptance
 
-27 November 2026 · Redis 8.2, AOF always, data on tmpfs · [Method](queue-stage3-harness.md)
+27 November 2026 · Redis 8.2, AOF always, data on tmpfs · [Method](queue-stage3-harness.md) · [Raw screen results](evidence/stage3/redis/)
 
 | Candidate | 1 caller, paired throughput ratio | 16 callers, paired throughput ratio | Commands/add at 16 callers, control → candidate | Redis CPU ms/add at 16 callers, control → candidate |
 | --- | ---: | ---: | ---: | ---: |
