@@ -75,7 +75,7 @@ if CANDIDATE and (a.part != "worker" or a.fast_path in (None, "off")):
 
 if a.fast_path is not None:
     if a.part not in ("dispatch", "concurrent", "worker") or a.store not in ("postgres", "redis", "sqlite"):
-        p.error("--fast-path requires dispatch or concurrent and a known store")
+        p.error("--fast-path requires dispatch, concurrent or worker and a known store")
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", a.fast_path):
         p.error("--fast-path must contain lower-case letters, digits or hyphens")
     if a.mixed_payload and a.part != "dispatch":
@@ -89,7 +89,15 @@ if a.fast_path is not None:
         if (mount in mounts) != a.tmpfs:
             p.error(f"{CONTAINER} storage does not match --store-tmpfs")
     if a.part == "worker":
+        if a.fast_path in ("pg-no-group", "pg-four-slots"):
+            p.error("--fast-path pg-no-group and pg-four-slots are Stage 3 dispatch arms; pick another name for a worker arm")
+        if a.finish_cap is not None and a.finish_cap > 32 and a.store == "postgres":
+            p.error("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change")
         failed = False
+        # Settings and a run id go into the names and rows, so a later sweep never overwrites or pairs with this one.
+        run_id = time.strftime("%Y%m%d%H%M%S")
+        tag = "".join(CANDIDATE).replace("--", "-") or "-default"
+        base_id = ["--run-id", run_id]
         storage = "tmpfs" if a.tmpfs else "disk"
         N = str(a.n if a.n is not None else 20000)
         base = ["--part", "worker", "--arm", "public", "--slots", str(a.slots), "--n", N, "--producer-calls", "8"]
@@ -100,8 +108,8 @@ if a.fast_path is not None:
             with open("/tmp/runwick-bench.lock", "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 for arm in arms:
-                    name = f"stage4-{a.store}-{storage}-worker-s{a.slots}-n{N}-{arm}-r{round_number}"
-                    result = run(name, base + ["--fast-path", arm] + (CANDIDATE if arm != "off" else []))
+                    name = f"stage4-{a.store}-{storage}-worker-s{a.slots}-n{N}-{run_id}-{arm}{tag if arm != 'off' else ''}-r{round_number}"
+                    result = run(name, base + base_id + ["--fast-path", arm] + (CANDIDATE if arm != "off" else []))
                     failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
         summary_result = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py"), a.out])
         sys.exit(int(failed or summary_result.returncode != 0))

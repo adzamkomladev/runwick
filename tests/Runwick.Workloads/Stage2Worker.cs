@@ -37,10 +37,23 @@ internal static class Stage2Worker
         var claimAhead = a.Int("claim-ahead", 0);
         var inFlight = a.Int("claims-in-flight", 1);
         bool? buffered = a.Has("buffered-finish") ? true : a.OptStr("buffered") is { } b ? bool.Parse(b) : null;
+        // Stage 3 dispatch arms also change producer behaviour (Stage2Mode.BuildAsync), so a worker arm may not use their names.
+        if (a.OptStr("fast-path") is "pg-no-group" or "pg-four-slots")
+        {
+            Console.Error.WriteLine("--fast-path pg-no-group and pg-four-slots are Stage 3 dispatch arms; pick another name for a worker arm");
+            return 2;
+        }
+
         if (a.OptInt("finish-cap") is { } cap)
         {
             if (cap < 1) { Console.Error.WriteLine("--finish-cap must be positive"); return 2; }
-            IFinishManyStore.MaxItems = cap;
+            if (cap > 32 && store == "postgres")
+            {
+                Console.Error.WriteLine("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change");
+                return 2;
+            }
+
+            IFinishManyStore.OverrideMaxItemsForBenchmark(cap);
         }
 
         await using var setup = await Stage2Mode.BuildAsync(a, store, o =>
@@ -93,8 +106,6 @@ internal static class Stage2Worker
         var reservedAt = new ConcurrentDictionary<Guid, long>();
         var handlerCalls = new ConcurrentDictionary<Guid, int>();
         var localWait = new LatencyReservoir();
-        var leaseMarginMinMs = double.MaxValue;
-        var marginGate = new Lock();
         var returnToConfirm = new LatencyReservoir();
         var idle = new IdleSampler();
         var swStart = Stopwatch.GetTimestamp();
@@ -133,13 +144,6 @@ internal static class Stage2Worker
                 {
                     Interlocked.Exchange(ref lastFinish, now);
                     Interlocked.Increment(ref confirmed);
-                    if (entry is not null)
-                    {
-                        // Margin against the lease granted at claim; a renewal only widens it, so this is a lower bound.
-                        var margin = (entry.Reserved.Lease.ExpiresAt - DateTimeOffset.UtcNow).TotalMilliseconds;
-                        lock (marginGate) { leaseMarginMinMs = Math.Min(leaseMarginMinMs, margin); }
-                    }
-
                     if (entry is not null && handlerAt.TryRemove(entry.Reserved.Position.JobId, out var h))
                     {
                         returnToConfirm.Add((now - h) * 1000.0 / Stopwatch.Frequency);
@@ -148,9 +152,18 @@ internal static class Stage2Worker
             };
             var hosted = sp.GetServices<IHostedService>().ToList();
             foreach (var s in hosted) { await s.StartAsync(CancellationToken.None).ConfigureAwait(false); }
-            while (Interlocked.Read(ref confirmed) < n)
+            // An incomplete drain fails the run instead of hanging the A/B.
+            var limit = Stopwatch.StartNew();
+            var timeout = TimeSpan.FromSeconds(Math.Max(120, n / 50.0));
+            while (Interlocked.Read(ref confirmed) < n && limit.Elapsed < timeout)
             {
                 await Task.Delay(20).ConfigureAwait(false);
+            }
+
+            if (Interlocked.Read(ref confirmed) < n)
+            {
+                Console.Error.WriteLine($"drain timed out after {timeout.TotalSeconds:F0}s with {Interlocked.Read(ref confirmed)} of {n} finishes confirmed");
+                Interlocked.Exchange(ref lastFinish, clock.ElapsedTicks);
             }
 
             extra = new JsonObject { ["handlerRuns"] = Interlocked.Read(ref handlerRuns) };
@@ -171,10 +184,9 @@ internal static class Stage2Worker
         var rc = returnToConfirm.Summarize();
         var counters = timing.CountersJson();
         var lat = timing.LatenciesJson();
-        double? Mean(string k) => (double?)lat[k]?["meanMs"];
-        long Calls(string k) => (long?)lat[k]?["count"] ?? 0;
-        var finishCalls = Calls("finish") + Calls("finishMany");
-        var renewP99 = new[] { "renew", "renewMany" }.Select(k => (double?)lat[k]?["p99Ms"]).Where(x => x is not null).DefaultIfEmpty(null).Max();
+        long Calls(params string[] ks) => ks.Sum(k => (long?)lat[k]?["count"] ?? 0);
+        var claimCalls = Calls("reserveAndBegin", "reserveAndBegin:error", "reserve", "reserve:error");
+        var finishCalls = Calls("finish", "finish:error", "finishMany", "finishMany:error");
         var lw = localWait.Summarize();
         var after = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
         var result = new JsonObject
@@ -188,11 +200,12 @@ internal static class Stage2Worker
             ["clientCpuMsPerJob"] = Math.Round((ProcCpu() - cpu0) / n, 4), ["storeCpuMsPerJob"] = Math.Round((StoreCpu() - s0) / n, 4),
             ["storeCallLatencies"] = lat, ["storeCallCounts"] = counters, ["idleWithBacklog"] = idle.ToJson(),
             ["direct"] = extra,
-            ["fastPath"] = a.OptStr("fast-path") ?? "off", ["finishCap"] = IFinishManyStore.MaxItems,
-            ["jobsPerClaim"] = Mean("reserveAndBeginSize"), ["jobsPerFinish"] = finishCalls == 0 ? null : Math.Round((double)Interlocked.Read(ref confirmed) / finishCalls, 3),
+            ["fastPath"] = a.OptStr("fast-path") ?? "off", ["runId"] = a.OptStr("run-id"), ["finishCap"] = IFinishManyStore.MaxItems,
+            ["claimedJobs"] = timing.Counter("claimedJobs"), ["claimCalls"] = claimCalls, ["finishCalls"] = finishCalls,
+            ["jobsPerClaim"] = claimCalls == 0 ? null : Math.Round((double)timing.Counter("claimedJobs") / claimCalls, 3), ["jobsPerFinish"] = finishCalls == 0 ? null : Math.Round((double)Interlocked.Read(ref confirmed) / finishCalls, 3),
             ["localWaitP99Ms"] = arm == "public" ? Math.Round(lw.P99Ms, 2) : null,
-            ["leaseMarginMinMs"] = arm == "public" && leaseMarginMinMs != double.MaxValue ? Math.Round(leaseMarginMinMs, 1) : null,
-            ["renewP99Ms"] = renewP99,
+            ["leaseMarginMinMs"] = (double?)lat["finishLeaseMargin"]?["minMs"],
+            ["renewP99Ms"] = (double?)lat["renewalCall"]?["p99Ms"],
             ["duplicateHandlerCalls"] = arm == "public" ? handlerCalls.Values.Sum(c => c - 1) : null,
         };
         _ = swStart;

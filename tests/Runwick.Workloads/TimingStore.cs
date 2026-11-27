@@ -45,6 +45,10 @@ internal sealed class TimingStore(IRunwickStore inner, Metrics metrics, bool det
             var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             metrics.Observe(op, elapsed);
             metrics.Count($"{op}:{status(result)}");
+            if (op is "renew" or "renewMany")
+            {
+                metrics.Observe("renewalCall", elapsed); // one reservoir over single and batch renewals
+            }
             if (detailed)
             {
                 // G-2 only: latency per reply status (P-06 rate decision latency, Begin Applied vs RateLimited).
@@ -55,6 +59,11 @@ internal sealed class TimingStore(IRunwickStore inner, Metrics metrics, bool det
         catch (Exception ex)
         {
             metrics.Observe(op + ":error", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            if (op is "renew" or "renewMany")
+            {
+                metrics.Observe("renewalCall", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
+
             metrics.Count($"{op}:{ex.GetType().Name}");
             throw;
         }
@@ -92,6 +101,7 @@ internal sealed class TimingStore(IRunwickStore inner, Metrics metrics, bool det
         {
             _expiry[job.Lease.Handle.AttemptId] = job.Lease.ExpiresAt;
             _eligible[job.Lease.Handle.AttemptId] = job.Cursor.EligibleAt;
+            metrics.Count("claimedJobs");
         }
 
         return reply;
@@ -132,6 +142,11 @@ internal sealed class TimingStore(IRunwickStore inner, Metrics metrics, bool det
             foreach (var x in claimed.Outcomes)
             {
                 metrics.Count($"reserveAndBegin.item:{x.Status}");
+                if (x is { Status: StoreStatus.Applied, Reserved: not null, Begun: not null })
+                {
+                    metrics.Count("claimedJobs");
+                }
+
                 if (x is { Reserved: { } job, Begun: { } begun })
                 {
                     _expiry[job.Lease.Handle.AttemptId] = begun.Lease.ExpiresAt;
@@ -207,6 +222,10 @@ internal sealed class TimingStore(IRunwickStore inner, Metrics metrics, bool det
     public async Task<StoreReply<FinishedAttempt>> FinishAsync(StoreCommand<FinishRequest> command, CancellationToken ct)
     {
         var reply = await Timed("finish", () => inner.FinishAsync(command, ct), S).ConfigureAwait(false);
+        if (reply.Status == StoreStatus.Applied)
+        {
+            FinishMargin(command.Body.Lease.AttemptId, reply.DecidedAt);
+        }
         if (reply.Status is StoreStatus.Applied or StoreStatus.StaleLease or StoreStatus.InvalidState)
         {
             Forget(command.Body.Lease.AttemptId);
@@ -235,6 +254,10 @@ internal sealed class TimingStore(IRunwickStore inner, Metrics metrics, bool det
             {
                 var o = value.Outcomes[i];
                 metrics.Count($"finishMany.item:{S(o)}");
+                if (o.Status == StoreStatus.Applied)
+                {
+                    FinishMargin(command.Body.Items[i].Body.Lease.AttemptId, reply.DecidedAt);
+                }
                 if (o.Status is StoreStatus.Applied or StoreStatus.StaleLease or StoreStatus.InvalidState)
                 {
                     Forget(command.Body.Items[i].Body.Lease.AttemptId);
@@ -263,6 +286,15 @@ internal sealed class TimingStore(IRunwickStore inner, Metrics metrics, bool det
 
     public Task<IReadOnlyList<ExpiredLease>> ListExpiredLeasesAsync(string application, int limit, CancellationToken ct) =>
         Timed("listExpired", () => inner.ListExpiredLeasesAsync(application, limit, ct), r => r.Count == 0 ? "none" : "found");
+
+    // Lease margin at confirmed finish, against the latest deadline seen (Reserve, Begin or Renew reply).
+    void FinishMargin(Guid attempt, DateTimeOffset decidedAt)
+    {
+        if (_expiry.TryGetValue(attempt, out var deadline))
+        {
+            metrics.Observe("finishLeaseMargin", (deadline - decidedAt).TotalMilliseconds);
+        }
+    }
 
     void Forget(Guid attempt)
     {

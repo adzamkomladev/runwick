@@ -16,7 +16,8 @@ fmt = lambda xs, digits: f"{statistics.median(xs):.{digits}f} ({min(xs):.{digits
 for path in sorted(a.directory.glob("stage4-*.json")):
     with path.open() as stream:
         row = json.load(stream)
-    workers[row["store"], row["storage"], row["slots"], row["jobs"]][row["fastPath"]][int(path.stem.rsplit("-r", 1)[1])] = row
+    arm = row["fastPath"] + (f" ca{row['claimAhead']} cif{row['claimsInFlightSetting']} buf{int(row['buffered'])} cap{row['finishCap']}" if row["fastPath"] != "off" else "")
+    workers[row["store"], row["storage"], row["slots"], row["jobs"], row.get("runId")][arm][int(path.stem.rsplit("-r", 1)[1])] = row
 for path in sorted(a.directory.glob("stage3-*.json")):
     with path.open() as stream:
         row = json.load(stream)
@@ -29,7 +30,7 @@ if not workloads and not workers:
 
 if workers:
     print("Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates")
-for (store, storage, slots, _), arms in sorted(workers.items()):
+for (store, storage, slots, _, _), arms in sorted(workers.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
     valid = lambda r: r["returncode"] == 0 and not r["idleGateTimedOut"] and r["confirmed"] == r["jobs"]
     for arm, rounds in sorted(arms.items(), key=lambda item: (item[0] != "off", item[0])):
         rows = list(rounds.values())
