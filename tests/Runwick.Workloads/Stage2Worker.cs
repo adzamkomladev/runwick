@@ -102,6 +102,7 @@ internal static class Stage2Worker
         var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
         var clock = Stopwatch.StartNew();
         long firstClaim = -1, lastFinish = 0, confirmed = 0, handlerRuns = 0;
+        var timedOut = false;
         var handlerAt = new ConcurrentDictionary<Guid, long>();
         var reservedAt = new ConcurrentDictionary<Guid, long>();
         var handlerCalls = new ConcurrentDictionary<Guid, int>();
@@ -162,6 +163,7 @@ internal static class Stage2Worker
 
             if (Interlocked.Read(ref confirmed) < n)
             {
+                timedOut = true; // latched: a completion that lands after this still fails the round
                 Console.Error.WriteLine($"drain timed out after {timeout.TotalSeconds:F0}s with {Interlocked.Read(ref confirmed)} of {n} finishes confirmed");
                 Interlocked.Exchange(ref lastFinish, clock.ElapsedTicks);
             }
@@ -200,7 +202,7 @@ internal static class Stage2Worker
             ["clientCpuMsPerJob"] = Math.Round((ProcCpu() - cpu0) / n, 4), ["storeCpuMsPerJob"] = Math.Round((StoreCpu() - s0) / n, 4),
             ["storeCallLatencies"] = lat, ["storeCallCounts"] = counters, ["idleWithBacklog"] = idle.ToJson(),
             ["direct"] = extra,
-            ["fastPath"] = a.OptStr("fast-path") ?? "off", ["runId"] = a.OptStr("run-id"), ["finishCap"] = IFinishManyStore.MaxItems,
+            ["drainTimedOut"] = timedOut, ["fastPath"] = a.OptStr("fast-path") ?? "off", ["runId"] = a.OptStr("run-id"), ["finishCap"] = IFinishManyStore.MaxItems,
             ["claimedJobs"] = timing.Counter("claimedJobs"), ["claimCalls"] = claimCalls, ["finishCalls"] = finishCalls,
             ["jobsPerClaim"] = claimCalls == 0 ? null : Math.Round((double)timing.Counter("claimedJobs") / claimCalls, 3), ["jobsPerFinish"] = finishCalls == 0 ? null : Math.Round((double)Interlocked.Read(ref confirmed) / finishCalls, 3),
             ["localWaitP99Ms"] = arm == "public" ? Math.Round(lw.P99Ms, 2) : null,
@@ -226,7 +228,7 @@ internal static class Stage2Worker
 
         var json = result.ToJsonString(Json.Indented);
         if (a.OptStr("out") is { } file) { await File.WriteAllTextAsync(file, json).ConfigureAwait(false); } else { Console.WriteLine(json); }
-        return Interlocked.Read(ref confirmed) == n ? 0 : 1;
+        return Interlocked.Read(ref confirmed) == n && !timedOut ? 0 : 1;
     }
 
     /// <summary>Counts how long a free slot and unclaimed backlog existed together (sampled every 2 ms).</summary>

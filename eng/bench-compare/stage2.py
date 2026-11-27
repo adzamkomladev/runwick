@@ -13,7 +13,7 @@ logging CPU idle before each run, arms in alternating order, one fresh store per
 Stores are the throwaway containers bench-pg (55499) and bench-redis (56392), started like eng/bench-compare/ci/run.py reset_store; --tmpfs puts their data
 and the SQLite file in memory. Nothing here talks to GitHub.
 """
-import argparse, fcntl, json, os, re, subprocess, sys, time
+import argparse, fcntl, json, os, re, subprocess, sys, time, uuid
 
 p = argparse.ArgumentParser()
 p.add_argument("part"); p.add_argument("--store", required=True); p.add_argument("--out", required=True)
@@ -95,7 +95,7 @@ if a.fast_path is not None:
             p.error("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change")
         failed = False
         # Settings and a run id go into the names and rows, so a later sweep never overwrites or pairs with this one.
-        run_id = time.strftime("%Y%m%d%H%M%S")
+        run_id = time.strftime("%Y%m%d%H%M%S") + f"-{os.getpid()}-{uuid.uuid4().hex[:6]}"
         tag = "".join(CANDIDATE).replace("--", "-") or "-default"
         base_id = ["--run-id", run_id]
         storage = "tmpfs" if a.tmpfs else "disk"
@@ -111,7 +111,7 @@ if a.fast_path is not None:
                     name = f"stage4-{a.store}-{storage}-worker-s{a.slots}-n{N}-{run_id}-{arm}{tag if arm != 'off' else ''}-r{round_number}"
                     result = run(name, base + base_id + ["--fast-path", arm] + (CANDIDATE if arm != "off" else []))
                     failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
-        summary_result = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py"), a.out])
+        summary_result = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py"), a.out, "--run-id", run_id])
         sys.exit(int(failed or summary_result.returncode != 0))
     workloads = (a.callers or ("1,16" if a.part == "concurrent" else "1")).split(",")
     if not all(c.isdecimal() and int(c) > 0 for c in workloads):
@@ -143,7 +143,7 @@ if a.fast_path is not None:
                     result = run(name, base + ["--fast-path", arm])
                     failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
     summary = os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py")
-    summary_result = subprocess.run([sys.executable, summary, a.out])
+    summary_result = subprocess.run([sys.executable, summary, a.out, "--only-stage3"])
     sys.exit(int(failed or summary_result.returncode != 0))
 
 if a.part == "concurrent":

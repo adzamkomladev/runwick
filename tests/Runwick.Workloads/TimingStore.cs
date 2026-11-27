@@ -256,7 +256,7 @@ internal sealed class TimingStore(IRunwickStore inner, Metrics metrics, bool det
                 metrics.Count($"finishMany.item:{S(o)}");
                 if (o.Status == StoreStatus.Applied)
                 {
-                    FinishMargin(command.Body.Items[i].Body.Lease.AttemptId, reply.DecidedAt);
+                    FinishMargin(command.Body.Items[i].Body.Lease.AttemptId, o.DecidedAt);
                 }
                 if (o.Status is StoreStatus.Applied or StoreStatus.StaleLease or StoreStatus.InvalidState)
                 {

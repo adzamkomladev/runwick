@@ -8,17 +8,21 @@ import statistics
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("directory", type=Path)
+p.add_argument("--run-id", help="report only the Stage 4 worker rows of this stage2.py invocation")
+p.add_argument("--only-stage3", action="store_true", help="ignore Stage 4 worker rows")
 a = p.parse_args()
 workloads = defaultdict(lambda: defaultdict(dict))
 workers = defaultdict(lambda: defaultdict(dict))
 failed = False
 fmt = lambda xs, digits: f"{statistics.median(xs):.{digits}f} ({min(xs):.{digits}f}–{max(xs):.{digits}f})" if xs else "—"
-for path in sorted(a.directory.glob("stage4-*.json")):
+for path in [] if a.only_stage3 else sorted(a.directory.glob("stage4-*.json")):
     with path.open() as stream:
         row = json.load(stream)
+    if a.run_id is not None and row.get("runId") != a.run_id:
+        continue
     arm = row["fastPath"] + (f" ca{row['claimAhead']} cif{row['claimsInFlightSetting']} buf{int(row['buffered'])} cap{row['finishCap']}" if row["fastPath"] != "off" else "")
-    workers[row["store"], row["storage"], row["slots"], row["jobs"], row.get("runId")][arm][int(path.stem.rsplit("-r", 1)[1])] = row
-for path in sorted(a.directory.glob("stage3-*.json")):
+    workers[row["store"], row["storage"], row["slots"], row["jobs"], row.get("runId") or path.stem][arm]  # a row without a run id pairs with nothing[int(path.stem.rsplit("-r", 1)[1])] = row
+for path in [] if a.run_id is not None else sorted(a.directory.glob("stage3-*.json")):
     with path.open() as stream:
         row = json.load(stream)
     payload = str(row["payloadBytes"]) + ("/65536@20%" if row.get("mixedPayload") else "")
@@ -31,7 +35,7 @@ if not workloads and not workers:
 if workers:
     print("Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates")
 for (store, storage, slots, _, _), arms in sorted(workers.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
-    valid = lambda r: r["returncode"] == 0 and not r["idleGateTimedOut"] and r["confirmed"] == r["jobs"]
+    valid = lambda r: r["returncode"] == 0 and not r["idleGateTimedOut"] and r["confirmed"] == r["jobs"] and not r.get("drainTimedOut")
     for arm, rounds in sorted(arms.items(), key=lambda item: (item[0] != "off", item[0])):
         rows = list(rounds.values())
         good = [r for r in rows if valid(r)]
