@@ -101,7 +101,7 @@ A process can have at most `ProducerOptions.MaxConcurrentCalls` dispatch calls (
 - A call that waits too long is refused with `LocalCapacityExceededException`, and nothing is sent for it. A call cancelled while waiting sends nothing. A call cancelled after its group was sent throws `DispatchCanceledAfterSendException`; resolve its operation ID.
 - Only plain single dispatches are grouped. A dispatch with a uniqueness key, concurrency or rate scopes, `DispatchManyAsync`, and dispatches on your own transaction always go alone.
 
-It helps when many callers dispatch at once from one process, more than its producer slots. In our measurements (jobs per second, without and with grouping): 1 caller 77 and 74, 4 callers 228 and 238, 8 callers 388 and 448, 16 callers 409 and 622, 32 callers 453 and 1,022. To send every call alone, turn it off:
+It helps when many callers dispatch at once from one process, more than its producer slots. In our measurements (jobs per second, without and with grouping): 1 caller 77 and 74, 4 callers 228 and 238, 8 callers 388 and 448, 16 callers 409 and 622, 32 callers 453 and 1,022. A re-check on 27 November 2026 (memory-backed storage, five paired runs each) found grouping about 2.3 times as fast at 32 callers and 8 slots, and about level with one caller. With 64 KiB jobs the gain at 32 callers was smaller (about 1.4 times) and the slowest 1% of calls took longer. To send every call alone, turn it off:
 
 ```csharp
 runwick.UsePostgres(connectionString, o => o.GroupProducerAdmission = false);
