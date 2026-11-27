@@ -11,7 +11,7 @@ logging CPU idle before each run, arms in alternating order, one fresh store per
 Stores are the throwaway containers bench-pg (55499) and bench-redis (56392), started like eng/bench-compare/ci/run.py reset_store; --tmpfs puts their data
 and the SQLite file in memory. Nothing here talks to GitHub.
 """
-import argparse, json, os, re, subprocess, sys, time
+import argparse, fcntl, json, os, re, subprocess, sys, time
 
 p = argparse.ArgumentParser()
 p.add_argument("part"); p.add_argument("--store", required=True); p.add_argument("--out", required=True)
@@ -95,15 +95,17 @@ if a.fast_path is not None:
             arms = ["off"] if a.fast_path == "off" else ["off", a.fast_path]
             if round_number % 2 == 0:
                 arms.reverse()
-            for arm in arms:
-                storage = "tmpfs" if a.tmpfs else "disk"
-                slots = a.producer_calls if a.producer_calls is not None else callers
-                batch = a.batch if a.part == "dispatch" else 1
-                count = a.batch_n if a.part == "dispatch" else a.n
-                payload = f"{a.payload}-65536" if a.mixed_payload else str(a.payload)
-                name = f"stage3-{a.store}-{storage}-{a.part}-c{callers}-b{batch}-s{slots}-p{payload}-n{count or 'default'}-{arm}-r{round_number}"
-                result = run(name, base + ["--fast-path", arm])
-                failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
+            with open("/tmp/runwick-bench.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                for arm in arms:
+                    storage = "tmpfs" if a.tmpfs else "disk"
+                    slots = a.producer_calls if a.producer_calls is not None else callers
+                    batch = a.batch if a.part == "dispatch" else 1
+                    count = a.batch_n if a.part == "dispatch" else a.n
+                    payload = f"{a.payload}-65536" if a.mixed_payload else str(a.payload)
+                    name = f"stage3-{a.store}-{storage}-{a.part}-c{callers}-b{batch}-s{slots}-p{payload}-n{count or 'default'}-{arm}-r{round_number}"
+                    result = run(name, base + ["--fast-path", arm])
+                    failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
     summary = os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py")
     summary_result = subprocess.run([sys.executable, summary, a.out])
     sys.exit(int(failed or summary_result.returncode != 0))
