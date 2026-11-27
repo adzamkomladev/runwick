@@ -1,0 +1,17 @@
+# Stage 3, SQLite acceptance
+
+27 November 2026 · SQLite WAL, synchronous FULL, database on tmpfs · [Method](queue-stage3-harness.md) · [Raw screen results](evidence/stage3/sqlite/)
+
+## B1. Prepared bulk inserts
+
+The candidate uses fixed 32-, 16-, 8- and 1-row insert statements on the writer connection. Seven focused tests passed, including key conflict, receipt and event parity, lost reply, rollback, and statement disposal. The full suite passed 63 of 64. Its single writer-timing failure passed on an isolated rerun.
+
+| Callers | Batch | Control median jobs/s | Candidate median jobs/s | Paired throughput ratio | Jobs reconciled | Receipts reconciled |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 100 | 2,261 | 3,984 | 1.811 (1.628–1.886) | 30,000/30,000 | 300/300 |
+
+The one-caller batch-100 screen cleared the throughput threshold. Complete the 16-caller workload and the single-add regression check before qualification.
+
+## B2. Prepared single inserts and a completed receipt write
+
+A default-off candidate reuses prepared inserts for eligible plain single adds and writes the completed receipt after the job writes in the same transaction. Replay and deadline checks still run under the writer lock. The 15 focused SQLite tests passed, including grouping, rollback and lost-reply checks. The throughput screen and the lease renewal sweep are pending.
