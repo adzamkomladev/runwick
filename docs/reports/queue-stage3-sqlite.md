@@ -15,4 +15,14 @@ Both batch-100 workloads cleared the throughput threshold. In the single-add reg
 
 ## B2. Prepared single inserts and a completed receipt write
 
-A default-off candidate reuses prepared inserts for eligible plain single adds and writes the completed receipt after the job writes in the same transaction. Replay and deadline checks still run under the writer lock. The 15 focused SQLite tests passed, including grouping, rollback and lost-reply checks. At one caller, five matched pairs reached 1.174× throughput (1.099–1.622). The control median was 340 jobs/s and the candidate median was 400 jobs/s. All 12,000 jobs and receipts reconciled. At 16 callers, the candidate reached 1.600× (1.310–1.980). Median throughput rose from 821 to 1,247 jobs/s, and median dispatch p99 fell from 42.46 to 34.70 ms. All 12,000 jobs and receipts reconciled at 16 callers. The throughput criterion is met. The full Release suite passed all 67 tests using the repository’s normal test output layout. The first run used an isolated layout and ten peer-process tests could not find their peer assembly. The renewal sweep remains pending.
+A default-off candidate reuses prepared inserts for eligible plain single adds and writes the completed receipt after the job writes in the same transaction. Replay and deadline checks still run under the writer lock. The 15 focused SQLite tests passed, including grouping, rollback and lost-reply checks. At one caller, five matched pairs reached 1.174× throughput (1.099–1.622). The control median was 340 jobs/s and the candidate median was 400 jobs/s. All 12,000 jobs and receipts reconciled. At 16 callers, the candidate reached 1.600× (1.310–1.980). Median throughput rose from 821 to 1,247 jobs/s, and median dispatch p99 fell from 42.46 to 34.70 ms. All 12,000 jobs and receipts reconciled at 16 callers. The throughput criterion is met. The full Release suite passed all 67 tests using the repository’s normal test output layout. The first run used an isolated layout and ten peer-process tests could not find their peer assembly. The renewal sweep ran five matched pairs at each caller count with one claimed job renewed on a 5 ms cadence. All 60,000 jobs and receipts reconciled.
+
+| Callers | Paired add throughput ratio | Median renew p99 ms, control → candidate | Median paired renew p99 ratio |
+| ---: | ---: | ---: | ---: |
+| 1 | 1.214× | 8.54 → 7.77 | 0.933× |
+| 2 | 1.347× | 12.45 → 9.43 | 0.835× |
+| 8 | 1.333× | 18.69 → 18.90 | 1.103× |
+| 16 | 1.399× | 24.12 → 18.03 | 0.681× |
+| 32 | 1.581× | 27.15 → 18.07 | 0.542× |
+
+**Decision.** Keep B2 off. The candidate improved add throughput and typically lowered renewal p99. At eight callers renewal p99 increased on the paired median, so it missed the no-regression gate. At 32 callers the candidate also had a 160.54 ms p99 in one round. The existing grouping path was unchanged.
