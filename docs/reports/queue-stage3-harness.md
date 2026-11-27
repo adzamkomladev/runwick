@@ -22,3 +22,7 @@ python3 eng/bench-compare/stage2.py concurrent --store postgres \
 ```
 
 The driver prints the A/B table and writes per-arm JSON and logs. In this example the control uses the shipped grouping setting and the candidate disables it. For bulk workloads use `dispatch`, with `--batch 100` by default. `--fast-path off` runs the control alone.
+
+Use `--renew-every-ms 5` to renew one claimed warmup job during a producer run. The report counts completed renewals and shows renewal p99. The workload keeps the same renewal cadence for both arms. Use `--workloads-dll` to pin both arms to a prebuilt workload while development continues in the worktree.
+
+For PostgreSQL `--fast-path pg-four-slots --producer-calls 8` compares the eight-slot default to four slots with grouping enabled in both arms. Results record the common control setting as `producerCalls` and the actual setting in each arm as `effectiveProducerCalls`.
