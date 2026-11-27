@@ -11,7 +11,7 @@ The candidate uses fixed 32-, 16-, 8- and 1-row insert statements on the writer 
 | 1 | 100 | 2,261 | 3,984 | 1.811 (1.628–1.886) | 30,000/30,000 | 300/300 |
 | 16 | 100 | 2,814 | 5,871 | 1.968 (1.573–2.099) | 30,000/30,000 | 300/300 |
 
-Both batch-100 workloads cleared the throughput threshold. The single-add regression check is still in progress.
+Both batch-100 workloads cleared the throughput threshold. In the single-add regression check, paired throughput was 1.076× (0.911–1.092) at one caller and 1.008× (0.681–1.593) at 16 callers. Single adds use the same path in both arms. All 12,000 single adds and receipts reconciled. B1 advances to seven-pair tmpfs and disk-backed confirmation.
 
 ## B2. Prepared single inserts and a completed receipt write
 
