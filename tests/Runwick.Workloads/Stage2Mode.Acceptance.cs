@@ -54,16 +54,13 @@ internal static partial class Stage2Mode
         var pg = driver as PgStore;
         await setup.Provider.GetRequiredService<RunwickRuntime>().EnsureReadyAsync(CancellationToken.None).ConfigureAwait(false);
         long seq = 0;
-        LoadJob Job()
-        {
-            var id = Interlocked.Increment(ref seq);
-            return LoadJob.Create(id, mixedPayload && id % 5 == 0 ? 65536 : payload);
-        }
-        List<BatchDispatchItem> Items() => [.. Enumerable.Range(0, batch).Select(_ => new BatchDispatchItem(Job()))];
+        LoadJob Job(int bytes) => LoadJob.Create(Interlocked.Increment(ref seq), bytes);
+        List<BatchDispatchItem> Items() =>
+            [.. Enumerable.Range(1, batch).Select(i => new BatchDispatchItem(Job(mixedPayload && i % 5 == 0 ? 65536 : payload)))];
         for (var i = 0; i < 20; i++)
         {
             if (bulk) { await dispatcher.DispatchManyAsync(Items()).ConfigureAwait(false); }
-            else { await dispatcher.DispatchAsync(Job()).ConfigureAwait(false); }
+            else { await dispatcher.DispatchAsync(Job(payload)).ConfigureAwait(false); }
         }
 
         var renewal = renewEveryMs == 0 ? null : await PrepareRenewalAsync(driver,
@@ -92,7 +89,7 @@ internal static partial class Stage2Mode
                 try
                 {
                     if (bulk) { batches[i] = await dispatcher.DispatchManyAsync(Items()).ConfigureAwait(false); }
-                    else { singles[i] = await dispatcher.DispatchAsync(Job()).ConfigureAwait(false); }
+                    else { singles[i] = await dispatcher.DispatchAsync(Job(payload)).ConfigureAwait(false); }
                 }
                 catch (Exception ex)
                 {
