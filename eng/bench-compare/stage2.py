@@ -18,7 +18,7 @@ p.add_argument("part"); p.add_argument("--store", required=True); p.add_argument
 p.add_argument("--fast-path", help="run a Stage 3 A/B against off; pass off for a control-only run")
 p.add_argument("--callers", default=None); p.add_argument("--producer-calls", type=int)
 p.add_argument("--batch", type=int, default=100); p.add_argument("--batch-n", type=int)
-p.add_argument("--payload", type=int, default=1024); p.add_argument("--mixed-payload", action="store_true")
+p.add_argument("--payload", type=int, default=1024); p.add_argument("--mixed-payload", action="store_true", help="make every fifth bulk job 64 KiB")
 p.add_argument("--rounds", type=int, default=5); p.add_argument("--slots", type=int, default=16); p.add_argument("--n", type=int, default=None)
 p.add_argument("--tmpfs", "--store-tmpfs", action="store_true"); p.add_argument("--variants", default="claim-ahead,claims-in-flight,flush")
 a = p.parse_args()

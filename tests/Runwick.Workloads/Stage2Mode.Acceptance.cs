@@ -45,7 +45,7 @@ internal static partial class Stage2Mode
         LoadJob Job()
         {
             var id = Interlocked.Increment(ref seq);
-            return LoadJob.Create(id, mixedPayload && id % 2 == 0 ? 65536 : payload);
+            return LoadJob.Create(id, mixedPayload && id % 5 == 0 ? 65536 : payload);
         }
         List<BatchDispatchItem> Items() => [.. Enumerable.Range(0, batch).Select(_ => new BatchDispatchItem(Job()))];
         for (var i = 0; i < 20; i++)
