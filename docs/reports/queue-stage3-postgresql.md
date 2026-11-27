@@ -22,9 +22,12 @@ At 1,000 retained jobs, the composite arm added about 105 WAL bytes per job. The
 | 16 | 4 | 1 KiB | 2.054× | 86.51 → 63.15 | 603 |
 | 16 | 8 | 1 KiB | 1.276× | 79.28 → 110.54 | 447 |
 | 16 | 16 | 1 KiB | 1.159× | 98.49 → 90.54 | 0 |
+| 1 | 4 | 1 KiB | 1.094× | 33.61 → 23.00 | 0 |
 | 1 | 8 | 1 KiB | 1.036× | 31.89 → 33.18 | 0 |
 | 1 | 8 | 64 KiB | 1.026× | 50.60 → 44.29 | 0 |
 | 32 | 8 | 1 KiB | 2.342× | 113.25 → 88.00 | 259 |
 | 32 | 8 | 64 KiB | 1.446× | 159.44 → 189.69 | 248 |
 
-All 70 runs reconciled all offered jobs and receipts. The 4-slot configuration cleared the 16-caller throughput target. Its lone-caller p99 comparison is pending.
+All 80 runs reconciled all offered jobs and receipts, with zero group fallbacks or recorded add failures. At 16 callers with four slots the mean group contained 4.20 jobs. Median p95 improved from 68.74 to 39.57 ms. At one caller and four slots p95 was 17.24 ms ungrouped and 16.62 ms grouped.
+
+Four slots cleared the original screen against ungrouped admission at the same slot count. The shipped configuration uses eight slots with grouping enabled. A direct, matched four-versus-eight comparison is underway before proposing a default change.
