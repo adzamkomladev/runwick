@@ -16,12 +16,15 @@ workers = defaultdict(lambda: defaultdict(dict))
 failed = False
 fmt = lambda xs, digits: f"{statistics.median(xs):.{digits}f} ({min(xs):.{digits}f}–{max(xs):.{digits}f})" if xs else "—"
 for path in [] if a.only_stage3 else sorted(a.directory.glob("stage4-*.json")):
+    if a.run_id is not None and f"-{a.run_id}-" not in path.name:  # filter by name first: an archived broken file cannot fail this sweep
+        continue
     with path.open() as stream:
         row = json.load(stream)
     if a.run_id is not None and row.get("runId") != a.run_id:
         continue
     arm = row["fastPath"] + (f" ca{row['claimAhead']} cif{row['claimsInFlightSetting']} buf{int(row['buffered'])} cap{row['finishCap']}" if row["fastPath"] != "off" else "")
-    workers[row["store"], row["storage"], row["slots"], row["jobs"], row.get("runId") or path.stem][arm]  # a row without a run id pairs with nothing[int(path.stem.rsplit("-r", 1)[1])] = row
+    # a row without a run id pairs with nothing
+    workers[row["store"], row["storage"], row["slots"], row["jobs"], row.get("runId") or path.stem][arm][int(path.stem.rsplit("-r", 1)[1])] = row
 for path in [] if a.run_id is not None else sorted(a.directory.glob("stage3-*.json")):
     with path.open() as stream:
         row = json.load(stream)
