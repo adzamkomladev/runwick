@@ -14,4 +14,4 @@ The one-caller batch-100 screen cleared the throughput threshold. Complete the 1
 
 ## B2. Prepared single inserts and a completed receipt write
 
-A default-off candidate reuses prepared inserts for eligible plain single adds and writes the completed receipt after the job writes in the same transaction. Replay and deadline checks still run under the writer lock. The 15 focused SQLite tests passed, including grouping, rollback and lost-reply checks. The throughput screen and the lease renewal sweep are pending.
+A default-off candidate reuses prepared inserts for eligible plain single adds and writes the completed receipt after the job writes in the same transaction. Replay and deadline checks still run under the writer lock. The 15 focused SQLite tests passed, including grouping, rollback and lost-reply checks. At one caller, five matched pairs reached 1.174× throughput (1.099–1.622). The control median was 340 jobs/s and the candidate median was 400 jobs/s. All 12,000 jobs and receipts reconciled. The 16-caller screen and the renewal sweep are pending.
