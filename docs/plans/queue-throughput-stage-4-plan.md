@@ -16,7 +16,7 @@
 
 ## Who does what
 
-Opus writes code, Sonnet runs tests, DeepSeek takes the long runs.
+Opus writes code, Sonnet runs tests, DeepSeek takes the long runs, Sol reviews.
 
 | Role | Model | Used for |
 |---|---|---|
@@ -24,7 +24,8 @@ Opus writes code, Sonnet runs tests, DeepSeek takes the long runs.
 | Write code, small | **Opus 5.5 low** | harness flags, counters, summary scripts, doc/report edits |
 | Run tests | **Sonnet 5.5 medium** | builds, unit tests, full store suites, crash/replay suites, smoke runs and 5-round A/B screens (up to about 90 min) |
 | Run tests, long | **DeepSeek V4.1 on opencode** | anything longer: repeated-failure hunts, safety sweeps, traces, 7-pair confirmations, disk-backed runs, open-loop rates, the SQLite 18-minute soak with kills |
-| Review and merge | Opus 5.5 (this session) | reads diffs at each gate, merges, never runs suites |
+| Review | **GPT Sol 6.2 light** | reads each diff at its gate against this plan's rules and gates; reports problems, changes no code |
+| Merge | Opus 5.5 (this session) | merges after a clean review, never runs suites |
 
 Handoffs work as before: one short `context.md` per task in the worktree, and the prompt is "read context.md, do X, report Y". Coders never run suites themselves: they hand test runs to a Sonnet runner (or DeepSeek for long runs) and stop. Runners report numbers and failures; they never change product code.
 
@@ -143,7 +144,7 @@ Already tried and rejected, so not repeated: mixed-kind group commit, overlappin
 - **Finish cap (Sonnet medium):** only on a store where the screens show finishes regularly filling all 32 items, compare caps 32 and 64 with the same byte and age limits. Report fill, expiry and renewal p99. Look at 100 only if 64 fills and helps.
 - **Long runs (DeepSeek V4.1 on opencode), one store at a time:** every passing change gets 7 matched pairs on memory-backed storage and one on disk. Run a 20k fresh backlog and 50k+ retained history at 16 and 64 slots, then steady arrivals at 100 and 500 jobs/s, reporting offered, refused and finished-in-window separately. For SQLite, also the 18-minute retained soak: dashboard reads, cleanup, scheduler and outbox running, 50 ms handlers, kills during active attempts. It must show no lost accepted jobs, reruns only from recovery, identical receipts and histories, bounded WAL, and no refusals at 100 jobs/s.
 - **Code (Opus low):** per-store Stage 4 reports in `docs/reports/` (same layout as Stage 3), a status line in the engineering plan, and the docs site (`configuration.mdx` worker settings, the store pages' throughput tables), then `bun run generate:docs`.
-- **Opus (this session):** review, flip passing switches, merge. Default changes to worker settings go to the user first.
+- **Review (Sol light), then Opus (this session):** Sol reviews each diff; Opus flips passing switches and merges. Default changes to worker settings go to the user first.
 
 **Exit:** each store has 16- and 64-slot drain A/B results with confirmed finishes and duplicate counts, and a separate keep/drop decision for each change.
 
