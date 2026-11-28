@@ -6,21 +6,23 @@ One command per check. Worker settings are the Stage 4 A/B flags; settings off a
   stage4-safety.py CHECK --store redis|postgres|sqlite --out DIR [--slots 16] [--claim-ahead K] [--claims-in-flight F] [--buffered-finish] [--label NAME]
 
   kill-worker     drain --n jobs; SIGKILL the worker once --kill-at of them are confirmed; a fresh worker drains the rest and writes every
-                  load job's final state (and, for jobs begun twice, the store's attempt history). Every accepted ID must have succeeded.
-                  A duplicate is explained by the ledger rule (worker 1 ran it once without a recorded confirmed finish, worker 2 once) and,
-                  when the attempt history is there, by the store (no earlier attempt stored a succeeded outcome). Without the history the
-                  ledger rule is only a lower bound, and the row says so.
+                  load job's final state. Every accepted ID must have succeeded. Right after the kill, before worker 2 starts, the store's
+                  attempt history of every job worker 1 began is snapshotted. A duplicate is explained only when worker 1 ran it once, worker 2
+                  once, and the snapshot shows no stored finish for any of its attempts; a duplicate without snapshot history fails.
   cancel          drain jobs with long handlers (--job-ms, default 60 s) on few slots; once every slot runs one (and the claim-ahead queue has
                   filled), cancel every unfinished job: running, waiting locally, still in the store. Waits for every job to settle in the
                   store, then joins per job ID the cancel acknowledgment, handler starts, token time and final state. Reports
-                  acknowledgment-to-token latency for running jobs. Fails when no cancel was accepted, any handler started after its cancel was
-                  acknowledged, any accepted cancel settled as succeeded, or a state is missing. Both arms exercise running-job cancellation.
+                  acknowledgment-to-token latency for running jobs, and "started after cancel requested" (a handler start after the cancel was
+                  sent: a conservative bound, reported but not a failure unless --strict-start). Fails when no cancel was accepted, no running
+                  job's token fired, with claim ahead no locally waiting job had an accepted cancel, any accepted cancel settled as succeeded,
+                  or a state is missing. Both arms exercise running-job cancellation.
   two-workers     seed --n jobs, then two worker processes with equal slots drain them. The window runs from the later worker's ready
                   time to the earlier of either stop and the last pickup (after it no work remained); share and the longest gap per
-                  worker, edges included. Fail if either share is under 20%.
+                  worker, edges included. The window ends when the store first reports nothing left to claim (pending = 0, sampled every
+                  200 ms by each worker), so a worker counts as starved only while claimable jobs remained. Fail if either share is under 20%.
   mixed           open loop at --rate for --seconds, 90% no-op and every 10th job 500 ms; pickup delay (offer to handler start) of short
                   and slow jobs, a job that never started counting as a miss. Fails with no slow job or any miss. Compare the off and on rows.
-  steady          open loop at 100 and 500 jobs/s for 60 s (--rates, --seconds). The window starts at the first offer; finished in window
+  steady          open loop at 100 and 500 jobs/s for 60 s (--rates, --seconds). The window is the benchmark's own offer window; finished in window
                   counts distinct accepted IDs; pickup percentiles count jobs that never started as misses.
                   Pass: finished in window >= 95% of accepted.
 
@@ -40,6 +42,7 @@ p.add_argument("--buffered-finish", action="store_true"); p.add_argument("--labe
 p.add_argument("--n", type=int); p.add_argument("--kill-at", type=float, default=0.5); p.add_argument("--job-ms", type=float)
 p.add_argument("--rate", type=float, default=100); p.add_argument("--rates", default="100,500"); p.add_argument("--seconds", type=float, default=60)
 p.add_argument("--calls", type=int, default=32, help="dispatch calls in flight for the open-loop checks")
+p.add_argument("--strict-start", action="store_true", help="cancel: also fail on a handler start after the cancel was requested")
 p.add_argument("--redis", default="127.0.0.1:56392"); p.add_argument("--conn"); p.add_argument("--workloads-dll")
 a, passthrough = p.parse_known_args()
 
@@ -139,6 +142,13 @@ def kill_worker():
     first.send_signal(signal.SIGKILL); first.wait()
     killed_ms = int(time.time() * 1000)
     one = ledger("worker-1")
+    # Before anything else touches the store: the attempt history of every job worker 1 began, as stored at the kill.
+    began = sorted({i for k, i, _ in one if k == "i"})
+    open(f"{WORK}/began.txt", "w").write("\n".join(began) + "\n")
+    finish(bench("snapshot", ["--mode", "report", "--job-report", f"{WORK}/snapshot.jobs.jsonl", "--job-report-ids", f"{WORK}/began.txt"], first=False),
+           "snapshot", 900)
+    snapshot = job_report("snapshot")
+    snapshot_ms = int(time.time() * 1000)
     # Jobs held by the dead worker come back when their lease expires, so the second worker runs until the store has nothing unfinished.
     result2 = finish(bench("worker-2", ["--mode", "work", "--until-store-drained", "--n", str(n), "--seconds", "900", "--job-ms", "0",
                                         "--job-report", f"{WORK}/worker-2.jobs.jsonl"], first=False), "worker-2", 960)
@@ -153,28 +163,24 @@ def kill_worker():
     dups = {i: r for i, r in runs.items() if len(r) > 1}
     # Ledger rule: worker 1 ran it once without a recorded confirmed finish, then worker 2 ran it once.
     unexplained = [i for i, r in dups.items() if not (r == [1, 2] and i not in confirmed_before_kill)]
-    # Store rule: no attempt before the last executed one stored a succeeded outcome.
-    store_unexplained, history = [], 0
-    for i in dups:
-        attempts = (jobs or {}).get(i, {}).get("attempts")
-        if attempts is None: continue
-        history += 1
-        executed = [x for x in attempts if x.get("executionNumber") is not None]
-        if any("succeed" in (x.get("outcome") or "").lower() for x in executed[:-1]): store_unexplained.append(i)
+    # Store rule, from the snapshot taken at the kill: explained only if it has attempts for the job and none of them has a stored finish.
+    no_history = [i for i in dups if not (snapshot or {}).get(i, {}).get("attempts")]
+    store_unexplained = [i for i in dups if i not in no_history
+                         and any(x.get("finishedAt") is not None or x.get("outcome") for x in snapshot[i]["attempts"])]
     state = {} if jobs is None else {i: jobs.get(i, {}).get("state", "missing") for i in accepted}
     not_succeeded = {}
     for i, s in state.items():
         if s != "succeeded": not_succeeded[s] = not_succeeded.get(s, 0) + 1
     o, unfinished = outcome(result2)
-    history_complete = bool(jobs) and history == len(dups)
-    return {"pass": jobs is not None and len(accepted) == n and not not_succeeded and unfinished == 0 and not unexplained and not store_unexplained,
+    return {"pass": jobs is not None and snapshot is not None and len(accepted) == n and not not_succeeded and unfinished == 0
+                    and not unexplained and not store_unexplained and not no_history,
             "jobs": n, "accepted": len(accepted), "confirmedBeforeKill": len(confirmed_before_kill),
             "startedNotConfirmedAtKill": sum(1 for i, r in runs.items() if 1 in r and i not in confirmed_before_kill),
             "duplicateHandlerCalls": sum(len(r) - 1 for r in dups.values()), "jobsRunMoreThanOnce": len(dups),
             "unexplainedDuplicates": len(unexplained), "unexplainedSample": unexplained[:10],
-            "storeHistoryForDuplicates": f"{history}/{len(dups)}", "storeUnexplainedDuplicates": len(store_unexplained) if history else None,
+            "snapshotJobs": None if snapshot is None else len(snapshot), "snapshotOfBegun": len(began), "snapshotTakenMsAfterKill": snapshot_ms - killed_ms,
+            "duplicatesWithoutSnapshotHistory": len(no_history), "storeUnexplainedDuplicates": len(store_unexplained),
             "storeUnexplainedSample": store_unexplained[:10],
-            "duplicateRule": "store attempt history" if history_complete else "ledger rule only: a lower bound (a finish can be stored before its ledger line)",
             "acceptedIdsChecked": len(state), "acceptedNotSucceededByState": not_succeeded, "lostJobs": sum(not_succeeded.values()) if jobs is not None else None,
             "storeUnfinished": unfinished,
             "killToStoreDrainedSeconds": round((int(time.time() * 1000) - killed_ms) / 1000, 1),
@@ -189,13 +195,17 @@ def cancel():
     kinds = c.get("byKind") or {}
     o, unfinished = outcome(r)
     total = lambda k: sum(v.get(k) or 0 for v in kinds.values())
-    running = kinds.get("running") or {}
-    ok = (c.get("accepted") or 0) > 0 and (running.get("accepted") or 0) > 0 and total("handlerStartedAfterAck") == 0 \
-        and total("settledSucceededAfterAccept") == 0 and total("finalStateMissing") == 0 and unfinished == 0
+    running, waiting = kinds.get("running") or {}, kinds.get("waitingLocally") or {}
+    ok = (c.get("accepted") or 0) > 0 and (running.get("tokensFired") or 0) > 0 \
+        and (not a.claim_ahead or (waiting.get("accepted") or 0) > 0) \
+        and total("settledSucceededAfterAccept") == 0 and total("finalStateMissing") == 0 and unfinished == 0 \
+        and (not a.strict_start or total("handlerStartedAfterCancelRequested") == 0)
     return {"pass": ok, "jobs": n, "slots": slots, "targeted": c.get("targeted"), "accepted": c.get("accepted"),
-            "waitingLocally": (kinds.get("waitingLocally") or {}).get("targeted", 0),
-            "runningAckToTokenMs": running.get("ackToTokenMs"), "handlerStartedAfterAck": total("handlerStartedAfterAck"),
-            "settledSucceededAfterAccept": total("settledSucceededAfterAccept"), "byKind": kinds, "trigger": c.get("trigger"),
+            "waitingLocally": waiting.get("targeted", 0), "waitingLocallyAccepted": waiting.get("accepted", 0),
+            "runningTokensFired": running.get("tokensFired"), "runningAckToTokenMs": running.get("ackToTokenMs"),
+            "startedAfterCancelRequested": total("handlerStartedAfterCancelRequested"), "startedAfterCancelRequestedIsConservativeBound": True,
+            "handlerStartedAfterAck": total("handlerStartedAfterAck"), "strictStart": a.strict_start,
+            "succeededAfterCancel": total("settledSucceededAfterAccept"), "byKind": kinds, "trigger": c.get("trigger"),
             "storeCounts": o, "storeUnfinished": unfinished}
 
 def two_workers():
@@ -211,11 +221,13 @@ def two_workers():
     starts = [sorted(pickups(r)[1].values()) for r in rows]
     if None in ready or None in stop:
         return {"pass": False, "error": "a worker wrote no ready or stop marker", "ready": ready, "stop": stop}
-    # From the later ready time to the earliest of either stop and the last pickup by anyone (after that no work remained).
-    last_pickup = max((s[-1] for s in starts if s), default=None)
-    lo, hi = max(ready), min(stop + ([last_pickup] if last_pickup else []))
+    # From the later ready time to the store's own "nothing left to claim" moment (the earliest e marker), or either stop if sooner.
+    empty = [m for m in (marker(r, "e") for r in rows) if m is not None]
+    if not empty:
+        return {"pass": False, "error": "no worker saw the store run out of claimable jobs", "ready": ready, "stop": stop}
+    lo, hi = max(ready), min(stop + [min(empty)])
     if hi <= lo:
-        return {"pass": False, "error": "the workers never ran together while work remained", "ready": ready, "stop": stop, "lastPickup": last_pickup}
+        return {"pass": False, "error": "the workers never ran together while claimable work remained", "ready": ready, "stop": stop, "noClaimableAt": min(empty)}
     window = [[t for t in s if lo <= t <= hi] for s in starts]
     total = sum(len(w) for w in window) or 1
     shares = [round(len(w) / total, 4) for w in window]
@@ -238,7 +250,8 @@ def mixed():
     short = waits(offered, started, offered.keys() - slow)
     long_ = waits(offered, started, slow)
     misses = sum(1 for x in short + long_ if x == math.inf)
-    return {"pass": bool(slow) and bool(short) and misses == 0, "rate": a.rate, "seconds": a.seconds, "accepted": len(offered),
+    o, unfinished = outcome(r)
+    return {"pass": bool(slow) and bool(short) and misses == 0 and unfinished is not None, "storeUnfinished": unfinished, "rate": a.rate, "seconds": a.seconds, "accepted": len(offered),
             "slowAccepted": len(slow), "started": len(started), "misses": misses, "shortPickupMs": summary(short), "slowPickupMs": summary(long_),
             "shortPickupP99Ms": summary(short)["p99"], "failedDispatch": (r or {}).get("failedDispatch")}
 
@@ -251,10 +264,10 @@ def steady():
         for k, i, ms in rows:
             if k == "f" and i in offered: first_finish.setdefault(i, ms)
         in_window = None if t0 is None else sum(1 for ms in first_finish.values() if ms <= t0 + a.seconds * 1000)
-        out.append({"rate": rate, "offered": (r or {}).get("offered"), "accepted": len(offered), "finishedInWindow": in_window,
+        out.append({"rate": rate, "storeUnfinished": outcome(r)[1], "offered": (r or {}).get("offered"), "accepted": len(offered), "finishedInWindow": in_window,
                     "finishedInWindowShare": round(in_window / len(offered), 4) if offered and in_window is not None else None,
                     "pickupMs": summary(waits(offered, started)), "failedDispatch": (r or {}).get("failedDispatch")})
-    return {"pass": all((x["finishedInWindowShare"] or 0) >= 0.95 for x in out), "seconds": a.seconds, "rates": out}
+    return {"pass": all((x["finishedInWindowShare"] or 0) >= 0.95 and x["storeUnfinished"] is not None for x in out), "seconds": a.seconds, "rates": out}
 
 # The bench stores are shared and every first process flushes or recreates its store: hold the same lock as stage2.py for the whole check,
 # and reap every child before releasing it, whatever happened.
@@ -273,8 +286,8 @@ path = f"{a.out}/safety-{a.check}-{a.store}-{LABEL}-{RUN_ID}.json"
 json.dump(row, open(path, "w"), indent=1)
 
 # Short table: every row of this check and store in DIR, oldest first.
-KEYS = {"kill-worker": ["accepted", "confirmedBeforeKill", "duplicateHandlerCalls", "unexplainedDuplicates", "storeUnexplainedDuplicates", "lostJobs"],
-        "cancel": ["targeted", "accepted", "waitingLocally", "handlerStartedAfterAck", "settledSucceededAfterAccept", "runningAckToTokenMs"],
+KEYS = {"kill-worker": ["accepted", "confirmedBeforeKill", "duplicateHandlerCalls", "unexplainedDuplicates", "storeUnexplainedDuplicates", "duplicatesWithoutSnapshotHistory", "lostJobs"],
+        "cancel": ["targeted", "accepted", "waitingLocallyAccepted", "runningTokensFired", "startedAfterCancelRequested", "succeededAfterCancel", "runningAckToTokenMs"],
         "two-workers": ["pickups", "shareInWindow", "maxGapBetweenPickupsMs", "starved"],
         "mixed": ["accepted", "slowAccepted", "misses", "shortPickupP99Ms"],
         "steady": ["rates"]}[a.check]

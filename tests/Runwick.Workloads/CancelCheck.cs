@@ -13,7 +13,8 @@ namespace Runwick.Workloads;
 /// timestamp their cancellation token. Once every slot runs a handler (and, with claim ahead, the local queue has filled), every unfinished load job
 /// is cancelled: running ones, ones claimed and waiting locally, and ones still in the store. The drain then waits until the store holds no
 /// unfinished load job, and the result joins, per job ID, the cancel reply time, handler starts, token time and the job's final state in the store.
-/// Token latency is measured from the client's cancel acknowledgment (the store keeps no separate acceptance timestamp); a token that fires before
+/// "Started after cancel requested" counts a handler start after the cancel was sent: a conservative bound, since the store accepts it somewhere
+/// between send and acknowledgment. Token latency is measured from the client's cancel acknowledgment (the store keeps no separate acceptance timestamp); a token that fires before
 /// the reply arrived is kept and shows as a negative latency.
 /// </summary>
 internal sealed class CancelCheck
@@ -29,7 +30,7 @@ internal sealed class CancelCheck
     sealed class Target
     {
         public required string Kind { get; init; }
-        public double SentMs { get; init; }
+        public double SentMs { get; set; }
         public double? AckMs { get; set; }
         public string? Result { get; set; }
     }
@@ -89,6 +90,7 @@ internal sealed class CancelCheck
             {
                 // The position the worker saw may be stale (claim and begin move the revision); read the store's own before cancelling.
                 var job = (await session.GetJobAsync(reader, t.Id).ConfigureAwait(false)).Job;
+                _targets[t.Id].SentMs = NowMs;
                 var r = await control.CancelAsync(new JobTarget(new JobId(t.Id), job.Generation, job.Revision), actor).ConfigureAwait(false);
                 if (!r.Succeeded && r.Revision is { } actual && actual != job.Revision)
                 {
@@ -119,7 +121,7 @@ internal sealed class CancelCheck
         {
             var accepted = group.Where(t => t.Value.Result?.StartsWith("accepted:", StringComparison.Ordinal) == true).ToList();
             var tokenLatency = new List<double>();
-            long startedAfterAck = 0, tokenBeforeAck = 0, noToken = 0, succeededAfterAccept = 0, missingState = 0;
+            long startedAfterAck = 0, startedAfterSent = 0, tokensFired = 0, tokenBeforeAck = 0, noToken = 0, succeededAfterAccept = 0, missingState = 0;
             var finalStates = new SortedDictionary<string, long>(StringComparer.Ordinal);
             foreach (var (id, t) in accepted)
             {
@@ -128,9 +130,17 @@ internal sealed class CancelCheck
                     startedAfterAck++;
                 }
 
+                // Conservative bound: the store accepted the cancel somewhere between send and acknowledgment, so a start after the send may
+                // still have preceded acceptance.
+                if (starts is not null && starts.Any(s => s > t.SentMs))
+                {
+                    startedAfterSent++;
+                }
+
                 var ran = _entered.ContainsKey(id);
                 if (_token.TryGetValue(id, out var tokenMs))
                 {
+                    tokensFired++;
                     tokenLatency.Add(tokenMs - t.AckMs!.Value);
                     tokenBeforeAck += tokenMs < t.AckMs ? 1 : 0;
                 }
@@ -161,6 +171,8 @@ internal sealed class CancelCheck
                 ["accepted"] = accepted.Count,
                 ["results"] = new JsonObject([.. results.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
                 ["handlerStartedAfterAck"] = startedAfterAck,
+                ["handlerStartedAfterCancelRequested"] = startedAfterSent,
+                ["tokensFired"] = tokensFired,
                 ["ranWithoutTokenFiring"] = noToken,
                 ["ackToTokenMs"] = SteadyCrashRun.Percentiles(tokenLatency),
                 ["tokenBeforeAck"] = tokenBeforeAck,
@@ -218,7 +230,7 @@ internal sealed class CancelCheck
     /// <c>--job-report path</c>: one JSON line per load job (state, executions) and, for jobs begun more than once, the attempt history, so the
     /// safety runner can check every accepted ID and explain each duplicate from the store.
     /// </summary>
-    public static async Task<bool> WriteJobReportAsync(IServiceProvider provider, string path)
+    public static async Task<bool> WriteJobReportAsync(IServiceProvider provider, string path, IReadOnlySet<Guid>? only = null)
     {
         var jobs = await ListLoadJobsAsync(provider).ConfigureAwait(false);
         if (jobs is null)
@@ -229,10 +241,10 @@ internal sealed class CancelCheck
         var session = provider.GetRequiredService<IManagementSession>();
         var caller = new ManagementCaller(new ManagementActor("svc:bench-jobs", null, "host"), [new(ManagementPermissions.JobsRead)]);
         await using var file = new StreamWriter(path, append: false);
-        foreach (var job in jobs.Values)
+        foreach (var job in jobs.Values.Where(j => only is null || only.Contains(j.JobId)))
         {
             var line = new JsonObject { ["id"] = job.JobId.ToString("N"), ["state"] = job.State, ["executions"] = job.ExecutionCount, ["terminalReason"] = job.TerminalReason };
-            if (job.ExecutionCount > 1)
+            if (job.ExecutionCount > 1 || only is not null)
             {
                 var detail = await BenchMode.RetryBudgetAsync(() => session.GetJobAsync(caller, job.JobId)).ConfigureAwait(false);
                 line["attempts"] = new JsonArray([.. detail.Attempts.OrderBy(x => x.ReservedAt).Select(x => (JsonNode?)new JsonObject

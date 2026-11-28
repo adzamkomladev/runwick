@@ -48,7 +48,8 @@ namespace Runwick.Workloads;
 /// <c>--lease-crash</c> kills a worker and times how long its jobs take to reach a second one (<see cref="LeaseCrashRun"/>).
 /// Stage 4 safety checks (eng/bench-compare/stage4-safety.py): drain writes accepted jobs to <c>--ledger</c>; <c>--mode work --until-store-drained</c>
 /// stops when the store holds no unfinished load job (ledger lines r and x mark ready and stop); <c>--cancel-check</c> (drain, <see cref="CancelCheck"/>);
-/// <c>--job-report path</c> writes every load job's final state; steady writes an o line at the first offer;
+/// <c>--job-report path [--job-report-ids file]</c> writes load jobs' final states (<c>--mode report</c> only reads the store); steady writes an o line
+/// when it fixes the offer deadline (deadline = o + --seconds); work writes e when the store first has nothing left to claim;
 /// <c>--slow-every k --slow-ms m</c> makes every k-th job slow and marks it in the steady ledger.
 /// Trace adds per-job stage gaps, held-job and settlement-queue samples, and store call phases. Writes the same JSON shape as the River and pg-boss
 /// benches: <c>system</c>, <c>mode</c>, <c>completionsPerSec</c>, <c>latencyMs {p50, p95, p99, max}</c> (steady).
@@ -90,9 +91,9 @@ internal static class BenchMode
         }
 
         var mode = a.OptStr("mode") ?? "drain";
-        if (mode is not ("drain" or "steady" or "enqueue" or "bulk" or "work"))
+        if (mode is not ("drain" or "steady" or "enqueue" or "bulk" or "work" or "report"))
         {
-            Console.Error.WriteLine("--mode must be drain, steady, enqueue, bulk or work");
+            Console.Error.WriteLine("--mode must be drain, steady, enqueue, bulk, work or report");
             return 2;
         }
 
@@ -941,6 +942,10 @@ internal static class BenchMode
             clocks["firstClaimJobsPerSec"] = elapsed > 0 ? Math.Round(done / elapsed, 1) : 0;
             clocks["workerStartJobsPerSec"] = fromStart > 0 ? Math.Round(done / fromStart, 1) : 0;
         }
+        else if (mode == "report")
+        {
+            // --mode report (with a reuse flag and --job-report): read the store as it is, start nothing; the kill-worker check's snapshot.
+        }
         else if (mode == "work")
         {
             // --mode work (the second worker of a --lease-crash run): no dispatch; work what the store holds until --n load jobs
@@ -951,10 +956,30 @@ internal static class BenchMode
             // killed worker held count as unfinished until their lease expires.
             var untilDrained = a.Has("until-store-drained");
             Ledger('r', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // worker ready (two-workers check)
-            while ((untilDrained ? await UnfinishedLoadJobsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false) != 0 : Interlocked.Read(ref finished) < n)
-                && clock.Elapsed < until)
+            var claimableGone = false;
+            while (clock.Elapsed < until)
             {
-                await Task.Delay(untilDrained ? 1000 : 50).ConfigureAwait(false);
+                if (untilDrained)
+                {
+                    var (unfinished, claimable) = await LoadJobCountsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
+                    if (!claimableGone && claimable == 0)
+                    {
+                        // The store's own "nothing left to claim" moment (sampled every 200 ms): jobs still held, locally or running, do not count.
+                        claimableGone = true;
+                        Ledger('e', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    }
+
+                    if (unfinished == 0)
+                    {
+                        break;
+                    }
+                }
+                else if (Interlocked.Read(ref finished) >= n)
+                {
+                    break;
+                }
+
+                await Task.Delay(untilDrained ? 200 : 50).ConfigureAwait(false);
             }
 
             Ledger('x', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // worker stops taking work
@@ -996,6 +1021,7 @@ internal static class BenchMode
             var interval = TimeSpan.FromSeconds(1 / rate);
             var startTicks = clock.ElapsedTicks;
             var stopAt = clock.Elapsed + TimeSpan.FromSeconds(seconds);
+            Ledger('o', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // the offer window starts here: its deadline is this + --seconds
             long snapshots = 0, snapshotsWithDiagnostics = 0, dispatched = 0;
             var viewers = Task.WhenAll(Enumerable.Range(0, storeViewers).Select(i => Task.Run(() => PollStoreAsync(i))));
             long outboxStaged = 0, outboxStageErrors = 0;
@@ -1014,7 +1040,6 @@ internal static class BenchMode
             // (a slow call delays the next arrival; the schedule catches up). --calls n: open loop, each arrival sent on
             // schedule with up to n calls in flight (beyond that the producer's local admission refuses it).
             Phase("timed-start");
-            Ledger('o', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // first offer: the start of the offer window
             await OfferAsync(() => clock.Elapsed < stopAt).ConfigureAwait(false);
             var completedByEndOfOffers = Interlocked.Read(ref finished);
             // A crashing segment keeps offering until it is killed, so the kill lands with jobs queued and (with --job-ms)
@@ -1526,7 +1551,11 @@ internal static class BenchMode
         result["outcome"] = await StoreJobCountsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
         if (a.OptStr("job-report") is { } jobReport) // --job-report path: every load job's final state (and attempts when begun twice), one JSON line each
         {
-            result["jobReportWritten"] = await CancelCheck.WriteJobReportAsync(provider, jobReport).ConfigureAwait(false);
+            // --job-report-ids file: only these jobs (one N-format ID per line), each with its full attempt history.
+            var only = a.OptStr("job-report-ids") is { } idsFile
+                ? (await File.ReadAllLinesAsync(idsFile).ConfigureAwait(false)).Where(l => l.Length == 32).Select(l => Guid.ParseExact(l, "N")).ToHashSet()
+                : null;
+            result["jobReportWritten"] = await CancelCheck.WriteJobReportAsync(provider, jobReport, only).ConfigureAwait(false);
         }
 
         var json = result.ToJsonString(Json.Indented);
@@ -1608,18 +1637,22 @@ internal static class BenchMode
     }
 
     /// <summary>Load jobs not yet terminal, from <see cref="StoreJobCountsAsync"/>; -1 when the count is unavailable.</summary>
-    static async Task<long> UnfinishedLoadJobsAsync(IServiceProvider provider, string? sqliteFile)
+    static async Task<long> UnfinishedLoadJobsAsync(IServiceProvider provider, string? sqliteFile) =>
+        (await LoadJobCountsAsync(provider, sqliteFile).ConfigureAwait(false)).Unfinished;
+
+    /// <summary>Load jobs not yet terminal, and those the store could hand out now (pending); -1 each when the count is unavailable.</summary>
+    static async Task<(long Unfinished, long Claimable)> LoadJobCountsAsync(IServiceProvider provider, string? sqliteFile)
     {
         var counts = await StoreJobCountsAsync(provider, sqliteFile).ConfigureAwait(false);
         if (counts is null || counts.ContainsKey("error"))
         {
-            return -1;
+            return (-1, -1);
         }
 
         var live = counts.Where(kv => kv.Key.StartsWith("now:", StringComparison.Ordinal)).ToList();
         return live.Count > 0
-            ? live.Sum(kv => (long)kv.Value!)
-            : new[] { "pending", "reserved", "running", "retrying" }.Sum(k => (long?)counts[k] ?? 0);
+            ? (live.Sum(kv => (long)kv.Value!), (long?)counts["now:pending"] ?? 0)
+            : (new[] { "pending", "reserved", "running", "retrying" }.Sum(k => (long?)counts[k] ?? 0), (long?)counts["pending"] ?? 0);
     }
 
     static double Ms(long stopwatchTicks) => stopwatchTicks * 1000.0 / Stopwatch.Frequency;
