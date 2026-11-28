@@ -10,6 +10,10 @@ Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retent
 
 - `PostgresOptions.GroupProducerAdmission` now defaults to **true** (06 Changes 2026-11-23). The rules of the grouped producer admission entry below are unchanged; set it to false to send every call alone through `dispatch_v4`.
 
+## Changes (2026-11-29, usage at close)
+
+- Migration `0031_usage_at_close`, schema revision 31, adds `finish_v4` and `finish_many_v4` (with helpers `rw_close_v2`, `rw_finish_job_v2`, `rw_finish_plain_v2`). They are the v2 finish bodies with resource usage written in the same fenced update that closes the attempt, instead of the second `UPDATE runwick.job_attempts SET usage` that `finish_v3` / `finish_many_v3` run after the close. An exact replay still fills a missing usage only where it is NULL. Replies, receipts, rows, lock order and fault points are unchanged; the manifest changes only its schema revision. Off by default: the driver calls the v4 functions only with the internal switch `PostgresOptions.UsageAtClose` (Stage 4 P3 A/B, `--fast-path pg-usage-at-close`); `finish_v3` and `finish_many_v3` stay the default.
+
 ## Changes (2026-11-23, receipt compaction)
 
 - Migration `0030_receipt_by_key`, schema revision 30. Rows, receipt results, replies, replay and the receipt codec are unchanged; the manifest changes only its schema revision. On by default (a migration, not an option).

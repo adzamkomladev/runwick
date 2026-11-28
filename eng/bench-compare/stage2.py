@@ -95,6 +95,8 @@ if a.fast_path is not None:
             p.error(f"--fast-path {a.fast_path} requires --store sqlite")
         if a.fast_path in ("sqlite-one-read", "sqlite-direct-run") and CANDIDATE:  # the arms must differ only by the switches
             p.error(f"--fast-path {a.fast_path} takes no --claim-ahead/--claims-in-flight/--buffered-finish/--finish-cap")
+        if a.fast_path == "pg-usage-at-close" and (a.store != "postgres" or CANDIDATE):
+            p.error("--fast-path pg-usage-at-close requires --store postgres and takes no other worker knobs")
         if a.finish_cap is not None and a.finish_cap > 32 and a.store == "postgres":
             p.error("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change")
         failed = False
@@ -105,6 +107,8 @@ if a.fast_path is not None:
         storage = "tmpfs" if a.tmpfs else "disk"
         N = str(a.n if a.n is not None else 20000)
         base = ["--part", "worker", "--arm", "public", "--slots", str(a.slots), "--n", N, "--producer-calls", "8"]
+        if a.fast_path == "pg-usage-at-close":
+            base += ["--usage"]  # both arms record usage: without it the two finish paths write the same rows
         for round_number in range(1, a.rounds + 1):
             arms = ["off"] if a.fast_path == "off" else ["off", a.fast_path]
             if round_number % 2 == 0:
