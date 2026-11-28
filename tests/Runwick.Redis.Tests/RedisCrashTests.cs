@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Faults;
@@ -9,6 +10,7 @@ using Runwick.Protocol;
 using Runwick.Redis.Store;
 using Runwick.ReferenceModel;
 using StackExchange.Redis;
+using StackExchange.Redis.Configuration;
 
 namespace Runwick.Redis.Tests;
 
@@ -20,10 +22,23 @@ public sealed class R01Server : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Node = await RedisNode.StartAsync(namePrefix: "runwick-redis-r01-");
+        // ~39 kill -9 restarts: with the default reconnect back-off (ConnectTimeout/2 = 2.5 s between attempts, checked once per 1 s
+        // heartbeat) every client sat ~3 s per restart after Redis was already ready. Only the timing of the retries changes.
+        DefaultOptionsProvider.AddProvider(new PromptReconnect(Node.Port));
         await RunwickRedisMigrations.MigrateAsync(Node.Configuration, TestContext.Current.CancellationToken);
     }
 
     public async ValueTask DisposeAsync() => await Node.DisposeAsync();
+}
+
+/// <summary>Reconnect attempts every 100 ms (heartbeat 200 ms) for connections to this class's server only; every other default unchanged.</summary>
+sealed class PromptReconnect(int port) : DefaultOptionsProvider
+{
+    public override bool IsMatch(EndPoint endpoint) => endpoint is IPEndPoint { Port: var p } && p == port || endpoint is DnsEndPoint { Port: var d } && d == port;
+
+    public override IReconnectRetryPolicy ReconnectRetryPolicy => new LinearRetry(100);
+
+    public override TimeSpan HeartbeatInterval => TimeSpan.FromMilliseconds(200);
 }
 
 /// <summary>
