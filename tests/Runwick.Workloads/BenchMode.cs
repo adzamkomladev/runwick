@@ -49,7 +49,7 @@ namespace Runwick.Workloads;
 /// Stage 4 safety checks (eng/bench-compare/stage4-safety.py): drain writes accepted jobs to <c>--ledger</c>; <c>--mode work --until-store-drained</c>
 /// stops when the store holds no unfinished load job (ledger lines r and x mark ready and stop); <c>--cancel-check</c> (drain, <see cref="CancelCheck"/>);
 /// <c>--job-report path [--job-report-ids file]</c> writes load jobs' final states (<c>--mode report</c> only reads the store); steady writes an o line
-/// when it fixes the offer deadline (deadline = o + --seconds); work writes e when the store first has nothing left to claim;
+/// a d line holding the wall-clock offer deadline; <c>--job-report-attempts</c> adds every job's attempt history;
 /// <c>--slow-every k --slow-ms m</c> makes every k-th job slow and marks it in the steady ledger.
 /// Trace adds per-job stage gaps, held-job and settlement-queue samples, and store call phases. Writes the same JSON shape as the River and pg-boss
 /// benches: <c>system</c>, <c>mode</c>, <c>completionsPerSec</c>, <c>latencyMs {p50, p95, p99, max}</c> (steady).
@@ -95,6 +95,26 @@ internal static class BenchMode
         {
             Console.Error.WriteLine("--mode must be drain, steady, enqueue, bulk, work or report");
             return 2;
+        }
+
+        // --mode report only reads: it always reuses the store as it is, never migrates, flushes, drops or reseeds it, and never starts or
+        // stops a worker. A flag that would reset or rewrite the store is refused.
+        var reportOnly = mode == "report";
+        if (reportOnly)
+        {
+            var resets = new[] { "sqlite-seed", "pg-no-events", "pg-no-receipts", "retention-hours", "schedule", "outbox-rate", "crash", "crash-cycles", "lease-crash" }
+                .Where(a.Has).ToList();
+            if (resets.Count > 0 || !a.Has("job-report"))
+            {
+                Console.Error.WriteLine("--mode report needs --job-report and refuses store-changing flags: " + string.Join(", ", resets.Select(f => "--" + f)));
+                return 2;
+            }
+
+            if ((a.OptStr("store") ?? "postgres") == "sqlite" && (a.OptStr("sqlite-reuse") is not { } file || !File.Exists(file)))
+            {
+                Console.Error.WriteLine("--mode report --store sqlite needs --sqlite-reuse naming an existing file");
+                return 2;
+            }
         }
 
         var n = a.Int("n", 20000);
@@ -192,7 +212,11 @@ internal static class BenchMode
                 source.BackupDatabase(destination);
             }
 
-            await RunwickSqliteMigrations.MigrateAsync(sqliteCs).ConfigureAwait(false);
+            if (!reportOnly)
+            {
+                await RunwickSqliteMigrations.MigrateAsync(sqliteCs).ConfigureAwait(false);
+            }
+
             if (seed is not null)
             {
                 using var copy = new SqliteConnection(sqliteCs);
@@ -227,7 +251,7 @@ internal static class BenchMode
             // or the cluster's nodes. Every primary the connection reaches is flushed.
             var topology = a.OptStr("redis-topology") ?? "standalone";
             // --redis-reuse: keep what is there (the second worker of a --lease-crash run).
-            if (!a.Has("redis-reuse"))
+            if (!a.Has("redis-reuse") && !reportOnly)
             {
                 using var adminRedis = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redisCfg + ",allowAdmin=true").ConfigureAwait(false);
                 foreach (var server in adminRedis.GetServers().Where(s => s.IsConnected && !s.IsReplica))
@@ -238,6 +262,7 @@ internal static class BenchMode
 
             // --redis-everysec: the opt-in appendfsync everysec profile (the server must run it); default is appendfsync always.
             var persistence = a.Has("redis-everysec") ? RedisPersistence.AofEverySecond : RedisPersistence.AofAlways;
+            if (!reportOnly)
             await RunwickRedisMigrations.MigrateAsync(redisCfg, new RedisOptions
             {
                 Persistence = persistence,
@@ -262,13 +287,14 @@ internal static class BenchMode
         else
         {
             var admin = new NpgsqlConnectionStringBuilder(adminCs) { ApplicationName = "bench:admin", Pooling = false }.ConnectionString;
-            if (!a.Has("db-reuse"))
+            if (!a.Has("db-reuse") && !reportOnly)
             {
                 // --db-reuse: run against an existing database (for example one cloned from a retained-data template); it is only migrated.
                 await G2Orchestrator.ExecAsync(admin, $"DROP DATABASE IF EXISTS {database} WITH (FORCE)").ConfigureAwait(false);
                 await G2Orchestrator.ExecAsync(admin, $"CREATE DATABASE {database}").ConfigureAwait(false);
             }
 
+            if (!reportOnly)
             await RunwickPostgresMigrations.MigrateAsync(new NpgsqlConnectionStringBuilder(adminCs)
                 { Database = database, ApplicationName = "bench:migrate", Pooling = false }.ConnectionString).ConfigureAwait(false);
             if (a.Has("pg-no-events"))
@@ -956,30 +982,10 @@ internal static class BenchMode
             // killed worker held count as unfinished until their lease expires.
             var untilDrained = a.Has("until-store-drained");
             Ledger('r', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // worker ready (two-workers check)
-            var claimableGone = false;
-            while (clock.Elapsed < until)
+            while ((untilDrained ? await UnfinishedLoadJobsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false) != 0 : Interlocked.Read(ref finished) < n)
+                && clock.Elapsed < until)
             {
-                if (untilDrained)
-                {
-                    var (unfinished, claimable) = await LoadJobCountsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
-                    if (!claimableGone && claimable == 0)
-                    {
-                        // The store's own "nothing left to claim" moment (sampled every 200 ms): jobs still held, locally or running, do not count.
-                        claimableGone = true;
-                        Ledger('e', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    }
-
-                    if (unfinished == 0)
-                    {
-                        break;
-                    }
-                }
-                else if (Interlocked.Read(ref finished) >= n)
-                {
-                    break;
-                }
-
-                await Task.Delay(untilDrained ? 200 : 50).ConfigureAwait(false);
+                await Task.Delay(untilDrained ? 1000 : 50).ConfigureAwait(false);
             }
 
             Ledger('x', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // worker stops taking work
@@ -1020,8 +1026,10 @@ internal static class BenchMode
 
             var interval = TimeSpan.FromSeconds(1 / rate);
             var startTicks = clock.ElapsedTicks;
+            // The offer deadline on both clocks, read back to back; the ledger's d line is the wall-clock deadline itself (the reader's cutoff).
+            var wallNow = DateTimeOffset.UtcNow;
             var stopAt = clock.Elapsed + TimeSpan.FromSeconds(seconds);
-            Ledger('o', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // the offer window starts here: its deadline is this + --seconds
+            Ledger('d', Guid.Empty, (wallNow + TimeSpan.FromSeconds(seconds)).ToUnixTimeMilliseconds());
             long snapshots = 0, snapshotsWithDiagnostics = 0, dispatched = 0;
             var viewers = Task.WhenAll(Enumerable.Range(0, storeViewers).Select(i => Task.Run(() => PollStoreAsync(i))));
             long outboxStaged = 0, outboxStageErrors = 0;
@@ -1497,7 +1505,7 @@ internal static class BenchMode
             Process.GetCurrentProcess().Kill();
         }
 
-        if (mode is not ("enqueue" or "bulk")) // those never started the worker
+        if (mode is not ("enqueue" or "bulk" or "report")) // those never started the worker
         {
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await hosted.StopAsync(stop.Token).ConfigureAwait(false);
@@ -1555,7 +1563,7 @@ internal static class BenchMode
             var only = a.OptStr("job-report-ids") is { } idsFile
                 ? (await File.ReadAllLinesAsync(idsFile).ConfigureAwait(false)).Where(l => l.Length == 32).Select(l => Guid.ParseExact(l, "N")).ToHashSet()
                 : null;
-            result["jobReportWritten"] = await CancelCheck.WriteJobReportAsync(provider, jobReport, only).ConfigureAwait(false);
+            result["jobReportWritten"] = await CancelCheck.WriteJobReportAsync(provider, jobReport, only, a.Has("job-report-attempts")).ConfigureAwait(false);
         }
 
         var json = result.ToJsonString(Json.Indented);
@@ -1641,7 +1649,7 @@ internal static class BenchMode
         (await LoadJobCountsAsync(provider, sqliteFile).ConfigureAwait(false)).Unfinished;
 
     /// <summary>Load jobs not yet terminal, and those the store could hand out now (pending); -1 each when the count is unavailable.</summary>
-    static async Task<(long Unfinished, long Claimable)> LoadJobCountsAsync(IServiceProvider provider, string? sqliteFile)
+    static async Task<(long Unfinished, long Pending)> LoadJobCountsAsync(IServiceProvider provider, string? sqliteFile)
     {
         var counts = await StoreJobCountsAsync(provider, sqliteFile).ConfigureAwait(false);
         if (counts is null || counts.ContainsKey("error"))

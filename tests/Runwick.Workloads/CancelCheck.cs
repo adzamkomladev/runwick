@@ -29,13 +29,15 @@ internal sealed class CancelCheck
 
     sealed class Target
     {
-        public required string Kind { get; init; }
+        public required string Kind { get; set; }
         public double SentMs { get; set; }
         public double? AckMs { get; set; }
         public string? Result { get; set; }
     }
 
     public ConcurrentBag<Guid> Accepted { get; } = [];
+
+    string Classify(Guid id) => _entered.ContainsKey(id) ? "running" : _reserved.ContainsKey(id) ? "waitingLocally" : "inStore";
 
     public void Entered(Guid id) => _entered.GetOrAdd(id, _ => []).Add(NowMs);
 
@@ -75,7 +77,7 @@ internal sealed class CancelCheck
         var session = provider.GetRequiredService<IManagementSession>();
         var reader = new ManagementCaller(new ManagementActor("svc:bench-cancel", null, "host"), [new(ManagementPermissions.JobsRead)]);
         var actor = new ManagementActor("svc:bench-cancel", null, "host");
-        var snapshot = accepted.Select(id => (Id: id, Kind: _entered.ContainsKey(id) ? "running" : _reserved.ContainsKey(id) ? "waitingLocally" : "inStore"))
+        var snapshot = accepted.Select(id => (Id: id, Kind: Classify(id)))
             .Where(t => !_settledAtWorker.ContainsKey(t.Id)).ToList();
         foreach (var (id, kind) in snapshot)
         {
@@ -90,6 +92,8 @@ internal sealed class CancelCheck
             {
                 // The position the worker saw may be stale (claim and begin move the revision); read the store's own before cancelling.
                 var job = (await session.GetJobAsync(reader, t.Id).ConfigureAwait(false)).Job;
+                // Classify at the moment this request goes out: a job may have started (or been claimed) since the snapshot.
+                _targets[t.Id].Kind = Classify(t.Id);
                 _targets[t.Id].SentMs = NowMs;
                 var r = await control.CancelAsync(new JobTarget(new JobId(t.Id), job.Generation, job.Revision), actor).ConfigureAwait(false);
                 if (!r.Succeeded && r.Revision is { } actual && actual != job.Revision)
@@ -230,7 +234,7 @@ internal sealed class CancelCheck
     /// <c>--job-report path</c>: one JSON line per load job (state, executions) and, for jobs begun more than once, the attempt history, so the
     /// safety runner can check every accepted ID and explain each duplicate from the store.
     /// </summary>
-    public static async Task<bool> WriteJobReportAsync(IServiceProvider provider, string path, IReadOnlySet<Guid>? only = null)
+    public static async Task<bool> WriteJobReportAsync(IServiceProvider provider, string path, IReadOnlySet<Guid>? only = null, bool allAttempts = false)
     {
         var jobs = await ListLoadJobsAsync(provider).ConfigureAwait(false);
         if (jobs is null)
@@ -244,7 +248,7 @@ internal sealed class CancelCheck
         foreach (var job in jobs.Values.Where(j => only is null || only.Contains(j.JobId)))
         {
             var line = new JsonObject { ["id"] = job.JobId.ToString("N"), ["state"] = job.State, ["executions"] = job.ExecutionCount, ["terminalReason"] = job.TerminalReason };
-            if (job.ExecutionCount > 1 || only is not null)
+            if (job.ExecutionCount > 1 || only is not null || allAttempts)
             {
                 var detail = await BenchMode.RetryBudgetAsync(() => session.GetJobAsync(caller, job.JobId)).ConfigureAwait(false);
                 line["attempts"] = new JsonArray([.. detail.Attempts.OrderBy(x => x.ReservedAt).Select(x => (JsonNode?)new JsonObject
