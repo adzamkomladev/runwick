@@ -251,10 +251,13 @@ def two_workers():
     if hi <= lo:
         return {"pass": False, "error": "the workers never ran together while claimable work remained", "ready": ready, "stop": stop, "lastClaimAt": last_claim}
 
+    def starved_counts(counts):
+        return 5 * min(counts) < sum(counts)  # a share under 20%, compared exactly
+
     def shares_until(end):
         window = [[t for t in s if lo <= t <= end] for s in starts]
         total = sum(len(w) for w in window)
-        return window, [round(len(w) / total, 4) for w in window] if total else None
+        return window, [len(w) for w in window] if total else None  # exact counts; shares are rounded only for display
 
     window, shares = shares_until(hi)
     gaps = [max(y - x for x, y in zip([lo, *w], [*w, hi])) for w in window]  # edge gaps included
@@ -264,11 +267,12 @@ def two_workers():
     cutoffs = sorted({*bounds, *(t for st in starts for t in st if bounds[0] <= t <= bounds[1])})
     def verdict(end):
         sh = None if end <= lo else shares_until(end)[1]
-        return None if not sh else min(sh) < 0.2
+        return None if not sh else starved_counts(sh)
     all_verdicts = {verdict(end) for end in cutoffs}
     verdicts = [verdict(end) for end in bounds]
     inconclusive = None in all_verdicts or len(all_verdicts) > 1
-    starved = bool(shares is None or min(shares) < 0.2)
+    starved = bool(shares is None or starved_counts(shares))
+    shares = None if shares is None else [round(c / sum(shares), 4) for c in shares]
     unfinished = [outcome(r)[1] for r in results]
     return {"pass": not starved and not inconclusive and all(u == 0 for u in unfinished), "jobs": n, "pickups": [len(s) for s in starts],
             "storeClock": clock_row, "windowSeconds": round((hi - lo) / 1000, 2), "windowEnd": "lastStoreReservation" if hi == last_claim else "workerStop",
