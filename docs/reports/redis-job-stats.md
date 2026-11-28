@@ -1,6 +1,6 @@
-# Redis job stats: why they are slow, a small fix, and what a real fix needs
+# Redis job stats: why they were slow, and the stored ended-job rows that fix them
 
-2026-11-28. Branch `claude/redis-stats-pages`, based on `codex/stage4-drain` (1efe91d).
+2026-11-28. Branch `claude/redis-stats-pages`, based on `codex/stage4-drain` (1efe91d). Step 1 (commit 84ed8b7) made the walk cheaper and shorter per script. Step 2 stores a stats row per ended job. The numbers for both are below.
 
 ## The problem
 
@@ -22,7 +22,9 @@ These are Redis's own timings (slowlog) for one 5,000-job step on the 20,000-job
 
 So the cost is reading whole job hashes, about 70 to 80 µs per job. The index walk itself costs almost nothing. The created-in-range walk never used attempt data (start time, error codes, worker) unless the caller filtered by worker, but it still read and decoded the whole hash. The ended walk does need attempt data for every job, to get its duration and error codes.
 
-## The change on this branch (small, same results)
+## Step 1: a cheaper created walk and shorter scripts
+
+Step 2 later removed the 7-field read below, because the created walk no longer runs without a worker filter. The 1,000-job steps stay.
 
 1. **Created walk reads 7 fields, not the whole hash.** When the walk has no worker filter and no error range (the created walk), it reads only queue, name, state, created, terminal and eligible times and execution count with `HMGET`. This is about 2.4 times cheaper per job in practice.
 2. **1,000 jobs per script instead of 5,000.** Each script now holds Redis for about 30 ms (created) or 80 ms (ended) instead of 350 to 600 ms. Other commands run between steps. The total amount of work is the same, with about 5 times more round trips, which cost little next to the per-job work.
@@ -56,8 +58,51 @@ How it was measured: `bench --mode drain` seeded a throwaway Redis 8.2 (`appendf
 
 So the change fixes the blocking that broke the health probe and workers. At 20,000 jobs, two dashboards now get an answer, just inside the limit. At 100,000 jobs a 12-hour chart still cannot be read in 5 seconds, because the ended walk alone takes about 80 µs × 100,000 = 8 seconds.
 
-## What a real fix needs (a decision for you)
+## Step 2: a stored stats row per ended job (chosen: option A)
 
+You chose option A, the compact ended index. It is built like this:
+
+- **When a job ends** (succeeded, failed or cancelled), the same script writes one short JSON row into the job's hash, field `es`. The row holds the end time, id, queue, name, state, creation time, execution count, the current generation's first start, and every attempt error code with its finish time. One function in a new shared file, `src/Runwick.Redis/Lua/ended.lua`, builds it, and both the generic path (`U.set_state`) and the lean finish (`L.finish_write`) call it. So the two paths still write exactly the same after-image. A field in the job hash, not a separate index, means retention needs no change: deleting the job deletes the row.
+- **The read** walks `idx:terminal` from the range start and returns each job's stored row as it is (new sub-command `escan`), with no attempt decoding. If the row is missing (the job ended before this version) or stale (it does not start with the job's current end time, which happens if an older binary ended the job again), the read rebuilds it from the hash with the same function.
+- **No separate created walk.** A job created in the range that has ended must have ended at or after the range start, so it is in the ended walk. A job that has not ended is in the live walks. So "created in range" now comes from those two sets, and a job seen in both counts once. The read takes the live walks first, then the ended walk. The old created walk now runs only when the chart is filtered by worker, together with the old per-job ended walk.
+- **Clock steps.** `created` and the end time both come from Redis's clock, which can step back. `idx:terminal` is now scored by the later of the end time and the creation time. So a job whose end time came out earlier than its creation is still found by every range that holds its creation. The ended counts still filter on the real end time.
+- **.NET side.** At 100,000 jobs, the time on the .NET side had become the larger share. It came from rebuilding an error list on every parsed row and reading `JsonObject` fields many times over. Each row is now read once into a small record (`StatsRow`), and the error codes are taken straight from the stored list.
+
+Tests: JST-01 to JST-06 pass on Redis, and the new JST-07 checks that stored rows, stale rows and missing rows all give the same figures. These also pass: the whole Redis contract suite (183 pass; the 4 "failures" are "No data found", the theories for other stores when only Redis is selected), and 76 Redis store tests (lean against generic after-images, write-prefix interruption, compact receipts, Functions, upgrades). RC-03, which imitates the previous version by editing the script text, needed the shared file placed at the very top of the lean script. A direct check on 5,000 jobs ended by the lean path: the stored row and a fresh rebuild were byte for byte equal for all of them.
+
+### Final numbers
+
+The same method as above. The store was seeded by the new binary, and the before (1efe91d) and after binaries alternated on the same store. Host load was 3 to 5.
+
+| 20,000 jobs, 12-hour read | Before | Step 1 only | Final |
+|---|---:|---:|---:|
+| One reader (median) | 3.5 to 4.0 s | 2.9 s | 0.6 s |
+| Two readers at once, reads that succeeded | 0 of 12 | 16 of 18 | 12 of 12 |
+| Two readers at once, read time | (all failed) | 4.7 to 5.2 s | 0.83 to 0.87 s |
+| Longest `PING` wait | 420 to 780 ms | 90 to 385 ms | 12 to 37 ms |
+| Longest single script | 420 to 480 ms | 160 to 380 ms | 24 to 27 ms |
+
+| 100,000 jobs, 12-hour read | Before | Final |
+|---|---:|---:|
+| One reader (median) | all failed (past 5 s) | 1.8 to 2.3 s (first read 3.1 to 3.4 s) |
+| Two readers at once | all failed | 3.1 to 3.8 s, 12 of 12 succeeded |
+| Longest `PING` wait | 420 to 1,045 ms | 44 to 83 ms |
+| Longest single script | 530 to 570 ms | 40 to 52 ms |
+
+At 100,000 jobs, Redis spends about 1 second per read (100 steps of about 10 ms). The rest is .NET parsing and grouping.
+
+### What it costs on the write side
+
+Building the row costs about 18 to 20 µs of Redis time per finished job on this host. I timed it directly in Redis by reading 5,000 job hashes with and without building the row, three times. That is about 3% of the 570 to 780 µs of script time a job already takes in a drain. Drain throughput (20,000 jobs, `appendfsync everysec`, 4 alternating pairs) was too noisy to show a difference this small: before 940 to 1,540 jobs a second, after 865 to 1,365, with pairs from 16% faster to 29% slower while the host load moved between 3 and 14. Two speedups of the builder (a byte check before the field patterns, and reading the attempt numbers by pattern instead of decoding) made no measurable difference, so they are not in.
+
+### Known limits
+
+- Jobs that ended before the upgrade have no stored row. A read rebuilds theirs from the hash, at about 8 times the Redis cost per job. Only ranges that start before the upgrade read them, so a 12-hour chart is at full speed 12 hours after upgrading. No backfill was added. If one is wanted, the `StatsIndex` walk is the model.
+- Filtering a chart by worker still uses the old full walk (created and ended, about 80 µs a job), because the stored row does not record which workers ran the attempts.
+- The live walks (pending, retrying, reserved, running) still read each job's whole hash. A backlog of 100,000 waiting jobs would make a chart read slow again. That was true before as well.
+- The walks are not one snapshot. A job retried by hand between the live and the ended walk can be missed from the created count of that one read. Before, the created count had its own walk, but the ended and live counts already had the same kind of gap.
+
+## The options that were offered
 An exact count that reads each job's hash cannot fit 5 seconds much past about 30,000 jobs in range. Faster Lua does not change that. Three options, smallest first:
 
 **A. A compact "ended" index, written once when a job ends (recommended).** When a job reaches succeeded, failed or cancelled, the same script adds one short member to a sorted set scored by end time, for example `id|queue|name|state|created|executions|durationMs|errorCodes`. The ended walk then reads only that set, never the job hashes. I measured reading 5,000 such members in one script at 4 to 8 ms, against about 400 ms for the hash walk, about 70 times cheaper. The created walk stays on `HMGET` (about 30 µs a job, about 3 s at 100,000). It could get the same treatment, but a job's state changes after creation, so it is harder.
@@ -73,6 +118,7 @@ My recommendation: merge this branch now (it fixes the blocking, and two readers
 
 ## Not checked
 
-- Reference-host or quiet-host numbers: all timings are from a shared host with other work running.
-- Cluster and Sentinel topologies: same scripts, not timed.
-- The cost on the .NET side (parsing rows, about 1 s of the 2.9 s read at 20,000 jobs) was not profiled.
+- Reference-host or quiet-host numbers: all timings are from a shared 8-core host with other work running.
+- Cluster and Sentinel topologies: the same scripts, not timed. The REDIS-22 lean/generic comparison and the Functions tests pass.
+- The crash suites (REDIS-01 kill -9, soak, HA): not run. The write-prefix tests (RedisPrefixTests) pass.
+- Postgres and SQLite are unchanged.

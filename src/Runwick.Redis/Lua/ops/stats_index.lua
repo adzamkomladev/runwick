@@ -22,10 +22,10 @@ function M.decide()
     for i = 1, #page, 2 do
       local id, score = page[i], tonumber(page[i + 1])
       if not (from and score == from and not U.blt(after, id)) then
-        local v = redis.call('HMGET', P .. 'job:' .. id, 'queue', 'name', 'state', 'terminalat')
+        local v = redis.call('HMGET', P .. 'job:' .. id, 'queue', 'name', 'state', 'terminalat', 'created')
         if v[1] then
           U.jobtype(v[1], v[2], 1)
-          if U.TERMINAL[v[3]] and v[4] then U.zadd('idx:terminal', tonumber(v[4]), id) end
+          if U.TERMINAL[v[3]] and v[4] then U.zadd('idx:terminal', math.max(tonumber(v[4]), tonumber(v[5]) or 0), id) end
         end
         n, ca, ck = n + 1, score, id
         if n >= rows then break end

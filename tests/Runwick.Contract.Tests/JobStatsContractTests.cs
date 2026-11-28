@@ -295,6 +295,47 @@ public sealed class JobStatsContractTests
         Assert.True((await Session(fresh).ListJobTypesAsync(Admin, Ct)).Single(t => t.Name == "test.other").SeenInStore);
     }
 
+    static string Figures(JobStats x) => System.Text.Json.JsonSerializer.Serialize(x with { ObservedAt = default });
+
+    [Theory]
+    [MemberData(nameof(RedisOnly))]
+    [Trait("Case", "JST-07")]
+    public async Task Redis_stats_read_the_same_from_stored_ended_rows_as_from_the_job_hashes(StoreKind kind)
+    {
+        // Each ended job stores its stats row ('es') when it ends; the read rebuilds the row from the hash when it is missing (a job
+        // ended by an older binary) or stale (does not start with the job's terminal time). All three must give the same figures.
+        var (f, c) = await OpenAsync(kind, "jst07", Jobs);
+        await using var _ = f;
+        var jobs = await SeedAsync(c);
+        var now = DateTimeOffset.UtcNow;
+        var query = new JobStatsQuery(now.AddHours(-1), now.AddHours(1), ByQueue: true, ByJobName: true);
+        var s = Session(c);
+        var stored = Figures(await s.GetJobStatsAsync(Admin, query, Ct));
+
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var p = Runwick.Redis.Store.RxClient.KeyPrefix(c.Application);
+        Guid[] ended = [jobs.Ok, jobs.Failed, jobs.Retried, jobs.Cancelled];
+        foreach (var id in ended)
+        {
+            var row = (string?)await db.HashGetAsync(p + "job:" + id.ToString("N"), "es");
+            Assert.StartsWith("{\"t\":" + (string?)await db.HashGetAsync(p + "job:" + id.ToString("N"), "terminalat") + ",", row);
+        }
+
+        foreach (var id in ended)
+        {
+            await db.HashSetAsync(p + "job:" + id.ToString("N"), "es", "{\"t\":1,\"id\":\"stale\"}");
+        }
+
+        Assert.Equal(stored, Figures(await s.GetJobStatsAsync(Admin, query, Ct)));
+        foreach (var id in ended)
+        {
+            await db.HashDeleteAsync(p + "job:" + id.ToString("N"), "es");
+        }
+
+        Assert.Equal(stored, Figures(await s.GetJobStatsAsync(Admin, query, Ct)));
+        Assert.Contains(new JobErrorCount("flaky", 1), (await s.GetJobStatsAsync(Admin, query, Ct)).ErrorCodes);
+    }
+
     [Theory]
     [MemberData(nameof(Kinds))]
     [Trait("Case", "JST-06")]

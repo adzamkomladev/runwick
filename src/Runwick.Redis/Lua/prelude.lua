@@ -417,9 +417,13 @@ function U.set_state(j, state)
   else
     U.zrem('leases', j.id)
   end
-  -- idx:terminal orders ended jobs by end time for the job stats read (16 §2.4); callers write terminalat first.
+  -- idx:terminal orders ended jobs for the job stats read (16 §2.4), and 'es' is each one's stats row (ended.lua); callers write
+  -- terminalat and the attempt first. The score is the later of end and creation, so a store clock that stepped back between the two
+  -- still puts the job in every range that holds its creation. A stale 'es' on a job that left the terminal states stays: the read
+  -- checks it against terminalat.
   if U.TERMINAL[state] and j.terminalat then
-    U.zadd('idx:terminal', tonumber(j.terminalat), j.id)
+    U.jw(j, 'es', ENDED_ROW(j))
+    U.zadd('idx:terminal', math.max(tonumber(j.terminalat), tonumber(j.created) or 0), j.id)
   else
     U.zrem('idx:terminal', j.id)
   end

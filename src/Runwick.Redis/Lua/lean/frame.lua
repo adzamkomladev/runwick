@@ -498,13 +498,14 @@ function L.finish_write(p)
   L.jw(j, 'rev', p.rev)
   L.jw(j, 'updated', NOWS)
   L.jw(j, 'state', state)
+  if terminal then L.jw(j, 'es', ENDED_ROW(j)) end
   -- U.set_state from running. A running job is in no ready set and not in idx:terminal (every state change goes through
   -- U.set_state), so the generic path's removals from those change nothing and are not sent.
   L.zrem('idx:created:s:' .. old, id)
   L.zadd('idx:created:s:' .. state, j.created, id)
   if state == 'retrying' then L.zadd('ready:' .. j.queue .. ':' .. j.priority, j.eligible, id) end
   L.zrem('leases', id)
-  if terminal then L.zadd('idx:terminal', NOWS, id) end
+  if terminal then L.zadd('idx:terminal', tonumber(j.created) > NOW and j.created or NOWS, id) end
   if terminal and j.akey then
     local f = j.name .. '\0' .. j.akey
     if redis.call('HGET', P .. 'keys:active', f) == id then L.hdel('keys:active', f) end

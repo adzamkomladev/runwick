@@ -142,10 +142,13 @@ internal sealed partial class RedisStore : IManagementQueryStore
     }
 
     /// <summary>
-    /// Exact by scan, in pages of at most 1,000 index entries (one script each, so Redis serves other commands between pages): jobs created in range (<c>idx:created</c> or the queue's), jobs
-    /// ended since From (<c>idx:terminal</c>; those before To are the ended set, all of them carry error codes) and live jobs
-    /// (<c>idx:created:s:</c> of the four live states). Each page is atomic; the whole read is bounded by <see cref="StatsBudget"/>
-    /// and answers <c>statement_timeout</c> past it, never a partial figure.
+    /// Exact by scan, in pages of at most 1,000 index entries (one script each, so Redis serves other commands between pages). Without a
+    /// worker filter: live jobs first (<c>idx:created:s:</c> of the four live states), then every job ended since From (<c>idx:terminal</c>),
+    /// each as the stats row it stored when it ended; jobs created in range are those two sets' jobs created in range, since a job created
+    /// at or after From that has ended is in <c>idx:terminal</c> from From on. A job seen in both counts once, as ended. With a worker
+    /// filter each job's attempts are read again for that worker, and the created range is walked on its own (<c>idx:created</c> or the
+    /// queue's). Each page is atomic; the whole read is bounded by <see cref="StatsBudget"/> and answers <c>statement_timeout</c> past it,
+    /// never a partial figure.
     /// </summary>
     public async Task<StoreRead<JobStatsCells>> GetJobStatsAsync(string application, JobStatsFilter f, CancellationToken ct)
     {
@@ -155,9 +158,9 @@ internal sealed partial class RedisStore : IManagementQueryStore
         var worker = f.Worker is { } w ? Hex(w) : "";
         string fromMs = FloorMs(f.From), toMs = FloorMs(f.To);
 
-        async Task<List<JsonObject>> Scan(string key, string min, string max, bool errors)
+        async Task<List<StatsRow>> Scan(string sub, Func<string, string, RedisValue[]> args)
         {
-            var rows = new List<JsonObject>();
+            var rows = new List<StatsRow>();
             string afterScore = "", afterId = "";
             while (true)
             {
@@ -166,50 +169,79 @@ internal sealed partial class RedisStore : IManagementQueryStore
                     throw new StoreNotAppliedException("statement_timeout");
                 }
 
-                var read = await ManagementReadAsync(application, "jscan", [key, min, max, afterScore, afterId, worker, errors ? fromMs : "", errors ? toMs : ""],
-                    r => Rows(r).ToList(), ct).ConfigureAwait(false);
+                var read = await ManagementReadAsync(application, sub, args(afterScore, afterId), r => Rows(r).ToList(), ct).ConfigureAwait(false);
                 observed = read.ObservedAt;
-                if (read.Value.Count > 0 && read.Value[^1]["more"] is not null)
+                var page = read.Value;
+                if (page.Count > 0 && page[^1]["more"] is not null)
                 {
-                    var cursor = read.Value[^1];
-                    (afterScore, afterId) = (cursor["sc"]!.ToJsonString(), cursor["id"]!.GetValue<string>());
-                    rows.AddRange(read.Value.SkipLast(1));
+                    (afterScore, afterId) = (page[^1]["sc"]!.ToJsonString(), page[^1]["id"]!.GetValue<string>());
+                    page.RemoveAt(page.Count - 1);
+                    rows.AddRange(page.Select(StatsRow.Of));
                 }
                 else
                 {
-                    rows.AddRange(read.Value);
+                    rows.AddRange(page.Select(StatsRow.Of));
                     return rows;
                 }
             }
         }
 
-        bool Keep(JsonObject j, bool byWorker = true) =>
-            f.Allows(j["q"]!.GetValue<string>()) && (f.JobName is null || j["n"]!.GetValue<string>() == f.JobName) && (!byWorker || f.Worker is null || j["w"]!.GetValue<bool>());
+        Task<List<StatsRow>> JobScan(string key, string min, string max, bool errors) =>
+            Scan("jscan", (sc, id) => [key, min, max, sc, id, worker, errors ? fromMs : "", errors ? toMs : ""]);
 
-        var created = (await Scan(f.Queue is { } q ? "idx:created:q:" + q : "idx:created", fromMs, "(" + toMs, false).ConfigureAwait(false)).Where(j => Keep(j));
-        var ended = await Scan("idx:terminal", fromMs, "+inf", true).ConfigureAwait(false);
-        var live = new List<JsonObject>();
+        bool Keep(StatsRow j, bool byWorker = true) =>
+            f.Allows(j.Queue) && (f.JobName is null || j.Name == f.JobName) && (!byWorker || f.Worker is null || j.Ran);
+
+        var live = new List<StatsRow>();
         foreach (var state in (string[])["pending", "retrying", "reserved", "running"])
         {
-            live.AddRange(await Scan("idx:created:s:" + state, "-inf", "+inf", true).ConfigureAwait(false));
+            live.AddRange(await JobScan("idx:created:s:" + state, "-inf", "+inf", true).ConfigureAwait(false));
+        }
+
+        IEnumerable<StatsRow> created;
+        List<StatsRow> ended;
+        if (f.Worker is null)
+        {
+            ended = await Scan("escan", (sc, id) => [fromMs, sc, id]).ConfigureAwait(false);
+            created = ended.Concat(live).DistinctBy(j => j.Id, StringComparer.Ordinal).Where(j => j.Created is { } c && f.Contains(Ms(c)) && Keep(j));
+        }
+        else
+        {
+            created = (await JobScan(f.Queue is { } q ? "idx:created:q:" + q : "idx:created", fromMs, "(" + toMs, false).ConfigureAwait(false)).Where(j => Keep(j));
+            ended = await JobScan("idx:terminal", fromMs, "+inf", true).ConfigureAwait(false);
         }
 
         var now = observed;
+        long fromAt = f.FromMs, toAt = f.To.ToUnixTimeMilliseconds();
         var cells = JobStatsCells.From(f,
-            created.Select(j => (j["q"]!.GetValue<string>(), j["n"]!.GetValue<string>(), j["s"]!.GetValue<string>(), MsTime(j["c"]), j["x"]?.GetValue<long>() ?? 0,
-                Guid.Parse(j["id"]!.GetValue<string>()))),
-            ended.Where(j => Keep(j) && j["t"] is not null && f.Contains(MsTime(j["t"])) && j["s"]!.GetValue<string>() is "succeeded" or "failed" or "cancelled")
-                .Select(j => (j["q"]!.GetValue<string>(), j["n"]!.GetValue<string>(), j["s"]!.GetValue<string>(), MsTime(j["t"]),
-                    j["st"] is { } st ? (double?)(j["t"]!.GetValue<long>() - st.GetValue<long>()) : null)),
+            created.Select(j => (j.Queue, j.Name, j.State, Ms(j.Created!.Value), j.Executions, Guid.Parse(j.Id))),
+            ended.Where(j => Keep(j) && j.Terminal is { } t && f.Contains(Ms(t)) && j.State is "succeeded" or "failed" or "cancelled")
+                .Select(j => (j.Queue, j.Name, j.State, Ms(j.Terminal!.Value), j.Start is { } st ? (double?)(j.Terminal!.Value - st) : null)),
             live.Where(j => Keep(j)).Select(j =>
             {
-                var state = j["s"]!.GetValue<string>();
-                var eligible = MsTime(j["e"]);
-                return (j["q"]!.GetValue<string>(), j["n"]!.GetValue<string>(), state is "reserved" or "running" ? state : eligible <= now ? "pending" : "scheduled",
-                    eligible);
+                var eligible = Ms(j.Eligible!.Value);
+                return (j.Queue, j.Name, j.State is "reserved" or "running" ? j.State : eligible <= now ? "pending" : "scheduled", eligible);
             }),
-            ended.Concat(live).Where(j => Keep(j, byWorker: false)).SelectMany(j => j["err"]!.AsArray().Select(e => e!.GetValue<string>())));
+            // A stored ended row keeps every error code with its attempt's finish time ("ef"): those that finished in range count.
+            ended.Concat(live).Where(j => Keep(j, byWorker: false))
+                .SelectMany(j => j.Errors ?? j.TimedErrors!.Where(e => e.At >= fromAt && e.At < toAt).Select(e => e.Code)));
         return new StoreRead<JobStatsCells>(cells, observed);
+
+        static DateTimeOffset Ms(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms);
+    }
+
+    /// <summary>
+    /// One job of a stats walk, read out of its JSON row once: a <c>jscan</c> row carries the error codes already in range
+    /// (<see cref="Errors"/>), a stored ended row (<c>escan</c>) every code with its attempt's finish time (<see cref="TimedErrors"/>).
+    /// </summary>
+    sealed record StatsRow(string Id, string Queue, string Name, string State, long? Created, long? Terminal, long? Eligible, long Executions,
+        long? Start, bool Ran, string[]? Errors, (long At, string Code)[]? TimedErrors)
+    {
+        public static StatsRow Of(JsonObject j) => new(j["id"]!.GetValue<string>(), j["q"]!.GetValue<string>(), j["n"]!.GetValue<string>(),
+            j["s"]!.GetValue<string>(), j["c"]?.GetValue<long>(), j["t"]?.GetValue<long>(), j["e"]?.GetValue<long>(), j["x"]?.GetValue<long>() ?? 0,
+            j["st"]?.GetValue<long>(), j["w"]?.GetValue<bool>() ?? false,
+            j["err"] is JsonArray err ? [.. err.Select(e => e!.GetValue<string>())] : null,
+            j["ef"] is JsonArray ef ? [.. ef.Select(e => (e![0]!.GetValue<long>(), e[1]!.GetValue<string>()))] : null);
     }
 
     public async Task<StoreRead<JobNamesRead>> ListJobNamesAsync(string application, CancellationToken ct)

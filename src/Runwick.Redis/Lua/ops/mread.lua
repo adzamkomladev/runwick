@@ -168,23 +168,27 @@ elseif SUB == 'schedules' then
       if #out - 3 >= limit then break end
     end
   end
-elseif SUB == 'jscan' then
-  -- 16 §2.4 job stats: one row per job of an index range in score order. 2 index key, 3 min score, 4 max score ('(' = exclusive),
-  -- 5 after score ('' = none), 6 after id, 7 worker id ('' = any), 8 error range from ms ('' = no error codes), 9 to ms (exclusive).
-  -- A row: id, queue, name, state, created, terminal and eligible times, executions, the current generation's first start
-  -- (earliest authorization, else earliest reservation), whether worker 7 ran an attempt, and the error codes of attempts
-  -- (by worker 7 when given) that finished in [8, 9). After PAGE entries the last row is the cursor { more, sc, id }.
-  -- A page is 1,000 jobs, not BUDGET: a whole-hash read costs about 70 microseconds a job, so one script stays near 70 ms and
-  -- the health probe and workers get Redis between pages. Without a worker or error range (the created scan) no attempt is read:
-  -- seven fields by HMGET cost about a quarter of HGETALL, and the row leaves out the start time, which that scan does not use.
+elseif SUB == 'jscan' or SUB == 'escan' then
+  -- 16 §2.4 job stats: one row per job of an index range in score order, after PAGE entries the cursor { more, sc, id }. A page is
+  -- 1,000 jobs, not BUDGET: a whole-hash read costs about 70 microseconds a job, so one script stays near 70 ms and the health probe
+  -- and workers get Redis between pages.
+  -- escan: 2 min score, 3 after score ('' = none), 4 after id. The ended jobs (idx:terminal), each as its stored stats row 'es'
+  -- (ended.lua), rebuilt from the hash when 'es' is missing or does not start with the job's terminal time.
+  -- jscan: 2 index key, 3 min score, 4 max score ('(' = exclusive), 5 after score, 6 after id, 7 worker id ('' = any), 8 error range
+  -- from ms ('' = no error codes), 9 to ms (exclusive). A row: id, queue, name, state, created, terminal and eligible times,
+  -- executions, the current generation's first start (earliest authorization, else earliest reservation), whether worker 7 ran an
+  -- attempt, and the error codes of attempts (by worker 7 when given) that finished in [8, 9).
   local PAGE = 1000
-  local from, after, worker = tonumber(ARGS(5)), ARGS(6), ARGS(7)
+  local ended = SUB == 'escan'
+  local key, maxScore, afterAt
+  if ended then key, maxScore, afterAt = 'idx:terminal', '+inf', 3 else key, maxScore, afterAt = ARGS(2), ARGS(4), 5 end
+  local from, after = tonumber(ARGS(afterAt)), ARGS(afterAt + 1)
+  local worker = ended and '' or ARGS(7)
   local ef, et = tonumber(ARGS(8)), tonumber(ARGS(9))
-  local plain = worker == '' and not ef
-  local min = ARGS(5) ~= '' and ARGS(5) or ARGS(3)
+  local min = ARGS(afterAt) ~= '' and ARGS(afterAt) or (ended and ARGS(2) or ARGS(3))
   local offset, examined = 0, 0
   while true do
-    local page = redis.call('ZRANGE', P .. ARGS(2), min, ARGS(4), 'BYSCORE', 'LIMIT', offset, 200, 'WITHSCORES')
+    local page = redis.call('ZRANGE', P .. key, min, maxScore, 'BYSCORE', 'LIMIT', offset, 200, 'WITHSCORES')
     if #page == 0 then return out end
     offset = offset + #page / 2
     for i = 1, #page, 2 do
@@ -196,11 +200,16 @@ elseif SUB == 'jscan' then
           return out
         end
         examined = examined + 1
-        if plain then
-          local v = redis.call('HMGET', P .. 'job:' .. id, 'queue', 'name', 'state', 'created', 'terminalat', 'eligible', 'xcount')
-          if v[3] then
-            add(U.enc({ id = id, sc = U.raw(score), q = v[1], n = v[2], s = v[3], c = num(v[4]), t = num(v[5]), e = num(v[6]), x = num(v[7]),
-              st = NULL, w = false, err = U.arr() }))
+        if ended then
+          local v = redis.call('HMGET', P .. 'job:' .. id, 'es', 'terminalat')
+          if v[2] then
+            local row = v[1]
+            if not (row and string.sub(row, 1, #v[2] + 6) == '{"t":' .. v[2] .. ',') then
+              local j = U.hgetall('job:' .. id)
+              j.id = id
+              row = ENDED_ROW(j)
+            end
+            add(row)
           end
         else
           local j = U.hgetall('job:' .. id)
