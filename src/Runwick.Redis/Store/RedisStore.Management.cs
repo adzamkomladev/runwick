@@ -142,7 +142,7 @@ internal sealed partial class RedisStore : IManagementQueryStore
     }
 
     /// <summary>
-    /// Exact by scan, in pages of at most 5,000 index entries: jobs created in range (<c>idx:created</c> or the queue's), jobs
+    /// Exact by scan, in pages of at most 1,000 index entries (one script each, so Redis serves other commands between pages): jobs created in range (<c>idx:created</c> or the queue's), jobs
     /// ended since From (<c>idx:terminal</c>; those before To are the ended set, all of them carry error codes) and live jobs
     /// (<c>idx:created:s:</c> of the four live states). Each page is atomic; the whole read is bounded by <see cref="StatsBudget"/>
     /// and answers <c>statement_timeout</c> past it, never a partial figure.

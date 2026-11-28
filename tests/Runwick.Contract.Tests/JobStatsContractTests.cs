@@ -300,7 +300,7 @@ public sealed class JobStatsContractTests
     [Trait("Case", "JST-06")]
     public async Task Job_stats_count_every_job_across_scan_pages(StoreKind kind)
     {
-        // Redis scans its creation index 5,000 entries at a time and resumes from a cursor: a job on a page boundary must be counted once, not skipped.
+        // Redis scans its creation index 1,000 entries at a time and resumes from a cursor: a job on a page boundary must be counted once, not skipped.
         var (f, c) = await OpenAsync(kind, "jst06", Jobs);
         await using var _ = f;
         const int total = 5_300;

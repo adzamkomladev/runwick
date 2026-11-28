@@ -173,9 +173,14 @@ elseif SUB == 'jscan' then
   -- 5 after score ('' = none), 6 after id, 7 worker id ('' = any), 8 error range from ms ('' = no error codes), 9 to ms (exclusive).
   -- A row: id, queue, name, state, created, terminal and eligible times, executions, the current generation's first start
   -- (earliest authorization, else earliest reservation), whether worker 7 ran an attempt, and the error codes of attempts
-  -- (by worker 7 when given) that finished in [8, 9). After BUDGET entries the last row is the cursor { more, sc, id }.
+  -- (by worker 7 when given) that finished in [8, 9). After PAGE entries the last row is the cursor { more, sc, id }.
+  -- A page is 1,000 jobs, not BUDGET: a whole-hash read costs about 70 microseconds a job, so one script stays near 70 ms and
+  -- the health probe and workers get Redis between pages. Without a worker or error range (the created scan) no attempt is read:
+  -- seven fields by HMGET cost about a quarter of HGETALL, and the row leaves out the start time, which that scan does not use.
+  local PAGE = 1000
   local from, after, worker = tonumber(ARGS(5)), ARGS(6), ARGS(7)
   local ef, et = tonumber(ARGS(8)), tonumber(ARGS(9))
+  local plain = worker == '' and not ef
   local min = ARGS(5) ~= '' and ARGS(5) or ARGS(3)
   local offset, examined = 0, 0
   while true do
@@ -186,31 +191,39 @@ elseif SUB == 'jscan' then
       local id, score = page[i], page[i + 1]
       -- The cursor row is the first job NOT yet examined, so only jobs strictly before it (same score, smaller id) were seen on the last page.
       if not (from and tonumber(score) == from and U.blt(id, after)) then
-        if examined >= BUDGET then
+        if examined >= PAGE then
           add(U.enc({ more = true, sc = U.raw(score), id = id }))
           return out
         end
         examined = examined + 1
-        local j = U.hgetall('job:' .. id)
-        if j.state then
-          local auth, res, ran, errs = nil, nil, false, U.arr()
-          for _, a in ipairs(U.attempts(j)) do
-            local by = a.worker == worker
-            if by then ran = true end
-            if a.gen == j.gen then
-              local x, r = tonumber(a.auth), tonumber(a.reserved)
-              if x and (not auth or x < auth) then auth = x end
-              if r and (not res or r < res) then res = r end
-            end
-            local fin = tonumber(a.fin)
-            if ef and fin and fin >= ef and fin < et and a.error and (worker == '' or by) then
-              local ok, e = pcall(cjson.decode, a.error)
-              if ok and type(e) == 'table' and type(U.nn(e.code)) == 'string' then errs[#errs + 1] = e.code end
-            end
+        if plain then
+          local v = redis.call('HMGET', P .. 'job:' .. id, 'queue', 'name', 'state', 'created', 'terminalat', 'eligible', 'xcount')
+          if v[3] then
+            add(U.enc({ id = id, sc = U.raw(score), q = v[1], n = v[2], s = v[3], c = num(v[4]), t = num(v[5]), e = num(v[6]), x = num(v[7]),
+              st = NULL, w = false, err = U.arr() }))
           end
-          local st = auth or res
-          add(U.enc({ id = id, sc = U.raw(score), q = j.queue, n = j.name, s = j.state, c = num(j.created), t = num(j.terminalat),
-            e = num(j.eligible), x = num(j.xcount), st = st and U.raw(U.S(st)) or NULL, w = ran, err = errs }))
+        else
+          local j = U.hgetall('job:' .. id)
+          if j.state then
+            local auth, res, ran, errs = nil, nil, false, U.arr()
+            for _, a in ipairs(U.attempts(j)) do
+              local by = a.worker == worker
+              if by then ran = true end
+              if a.gen == j.gen then
+                local x, r = tonumber(a.auth), tonumber(a.reserved)
+                if x and (not auth or x < auth) then auth = x end
+                if r and (not res or r < res) then res = r end
+              end
+              local fin = tonumber(a.fin)
+              if ef and fin and fin >= ef and fin < et and a.error and (worker == '' or by) then
+                local ok, e = pcall(cjson.decode, a.error)
+                if ok and type(e) == 'table' and type(U.nn(e.code)) == 'string' then errs[#errs + 1] = e.code end
+              end
+            end
+            local st = auth or res
+            add(U.enc({ id = id, sc = U.raw(score), q = j.queue, n = j.name, s = j.state, c = num(j.created), t = num(j.terminalat),
+              e = num(j.eligible), x = num(j.xcount), st = st and U.raw(U.S(st)) or NULL, w = ran, err = errs }))
+          end
         end
       end
     end

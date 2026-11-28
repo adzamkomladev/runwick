@@ -919,6 +919,11 @@
           "depth": 2
         },
         {
+          "id": "dashboard-charts-on-a-large-store",
+          "text": "Dashboard charts on a large store",
+          "depth": 3
+        },
+        {
           "id": "what-redis-does-not-promise",
           "text": "What Redis does not promise",
           "depth": 2
