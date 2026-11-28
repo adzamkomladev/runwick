@@ -88,17 +88,25 @@ internal sealed class CancelCheck
         await Task.WhenAll(snapshot.Select(async t =>
         {
             await gate.WaitAsync().ConfigureAwait(false);
+
+            // Every attempt: the send timestamp first, then the local state, then the request. A handler start between the two reads lands
+            // after the timestamp (counted as started after the request) and makes the job "running"; the safe direction both ways.
+            async Task<JobControlResult> SendAsync(int generation, long revision)
+            {
+                var target = _targets[t.Id];
+                target.SentMs = NowMs;
+                target.Kind = Classify(t.Id);
+                return await control.CancelAsync(new JobTarget(new JobId(t.Id), generation, revision), actor).ConfigureAwait(false);
+            }
+
             try
             {
                 // The position the worker saw may be stale (claim and begin move the revision); read the store's own before cancelling.
                 var job = (await session.GetJobAsync(reader, t.Id).ConfigureAwait(false)).Job;
-                // Classify at the moment this request goes out: a job may have started (or been claimed) since the snapshot.
-                _targets[t.Id].Kind = Classify(t.Id);
-                _targets[t.Id].SentMs = NowMs;
-                var r = await control.CancelAsync(new JobTarget(new JobId(t.Id), job.Generation, job.Revision), actor).ConfigureAwait(false);
+                var r = await SendAsync(job.Generation, job.Revision).ConfigureAwait(false);
                 if (!r.Succeeded && r.Revision is { } actual && actual != job.Revision)
                 {
-                    r = await control.CancelAsync(new JobTarget(new JobId(t.Id), job.Generation, actual), actor).ConfigureAwait(false);
+                    r = await SendAsync(job.Generation, actual).ConfigureAwait(false); // the revision retry is classified and timestamped afresh
                 }
 
                 var target = _targets[t.Id];
@@ -125,7 +133,7 @@ internal sealed class CancelCheck
         {
             var accepted = group.Where(t => t.Value.Result?.StartsWith("accepted:", StringComparison.Ordinal) == true).ToList();
             var tokenLatency = new List<double>();
-            long startedAfterAck = 0, startedAfterSent = 0, tokensFired = 0, tokenBeforeAck = 0, noToken = 0, succeededAfterAccept = 0, missingState = 0;
+            long startedAfterAck = 0, startedAfterSent = 0, tokensFired = 0, tokenBeforeAck = 0, notStartedAtAcceptedSend = 0, noToken = 0, succeededAfterAccept = 0, missingState = 0;
             var finalStates = new SortedDictionary<string, long>(StringComparer.Ordinal);
             foreach (var (id, t) in accepted)
             {
@@ -133,6 +141,9 @@ internal sealed class CancelCheck
                 {
                     startedAfterAck++;
                 }
+
+                // Waiting locally when the accepted attempt was sent: no handler start at or before that attempt's send timestamp.
+                notStartedAtAcceptedSend += starts is null || starts.All(x => x > t.SentMs) ? 1 : 0;
 
                 // Conservative bound: the store accepted the cancel somewhere between send and acknowledgment, so a start after the send may
                 // still have preceded acceptance.
@@ -177,6 +188,7 @@ internal sealed class CancelCheck
                 ["handlerStartedAfterAck"] = startedAfterAck,
                 ["handlerStartedAfterCancelRequested"] = startedAfterSent,
                 ["tokensFired"] = tokensFired,
+                ["acceptedNotStartedAtSend"] = notStartedAtAcceptedSend,
                 ["ranWithoutTokenFiring"] = noToken,
                 ["ackToTokenMs"] = SteadyCrashRun.Percentiles(tokenLatency),
                 ["tokenBeforeAck"] = tokenBeforeAck,

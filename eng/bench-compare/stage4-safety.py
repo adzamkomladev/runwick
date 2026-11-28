@@ -14,13 +14,15 @@ One command per check. Worker settings are the Stage 4 A/B flags; settings off a
                   store, then joins per job ID the cancel acknowledgment, handler starts, token time and final state. Reports
                   acknowledgment-to-token latency for running jobs, and "started after cancel requested" (a handler start after the cancel was
                   sent: a conservative bound, reported but not a failure unless --strict-start). Each target is classified as running,
-                  waiting locally or in the store at the moment its own cancel request is sent. Fails when no cancel was accepted, no running
+                  waiting locally or in the store on every attempt (revision retries included): the send time is taken first, then the
+                  local state. A locally waiting job counts only if no handler had started by the send time of its accepted attempt. Fails when no cancel was accepted, no running
                   job's token fired, with claim ahead no locally waiting job had an accepted cancel, any accepted cancel settled as succeeded,
                   or a state is missing. Both arms exercise running-job cancellation.
   two-workers     seed --n jobs, then two worker processes with equal slots drain them. The window runs from the later worker's ready
                   time to the earlier of either stop and the last pickup (after it no work remained); share and the longest gap per
                   worker, edges included. The window ends at the store's latest reservation of any job (from its attempt history, read after
-                  the run), so a worker counts as starved only while claimable jobs remained. Fail if either share is under 20%.
+                  the run), put on the host clock with the store clock offset measured before and after the run (fails above 50 ms of
+                  uncertainty), so a worker counts as starved only while claimable jobs remained. Fail if either share is under 20%.
   mixed           open loop at --rate for --seconds, 90% no-op and every 10th job 500 ms; pickup delay (offer to handler start) of short
                   and slow jobs, a job that never started counting as a miss. Fails with no slow job or any miss. Compare the off and on rows.
   steady          open loop at 100 and 500 jobs/s for 60 s (--rates, --seconds). The window is the benchmark's own offer window; finished in window
@@ -149,7 +151,8 @@ def kill_worker():
     snap_result = finish(bench("snapshot", ["--mode", "report", "--job-report", f"{WORK}/snapshot.jobs.jsonl", "--job-report-ids", f"{WORK}/began.txt"],
                                first=False), "snapshot", 900)
     snapshot = job_report("snapshot") if snap_result and snap_result.get("jobReportWritten") else None
-    snapshot_counts_ok = outcome(snap_result)[1] is not None
+    # A Redis Recovering reply makes the reader finish a pending intent first, so the snapshot would not be the store as the kill left it.
+    snapshot_counts_ok = outcome(snap_result)[1] is not None and not (snap_result or {}).get("redisRecoveringReplies")
     snapshot_ms = int(time.time() * 1000)
     # Jobs held by the dead worker come back when their lease expires, so the second worker runs until the store has nothing unfinished.
     result2 = finish(bench("worker-2", ["--mode", "work", "--until-store-drained", "--n", str(n), "--seconds", "900", "--job-ms", "0",
@@ -180,7 +183,8 @@ def kill_worker():
             "startedNotConfirmedAtKill": sum(1 for i, r in runs.items() if 1 in r and i not in confirmed_before_kill),
             "duplicateHandlerCalls": sum(len(r) - 1 for r in dups.values()), "jobsRunMoreThanOnce": len(dups),
             "unexplainedDuplicates": len(unexplained), "unexplainedSample": unexplained[:10],
-            "snapshotJobs": None if snapshot is None else len(snapshot), "snapshotStoreCountOk": snapshot_counts_ok, "snapshotOfBegun": len(began), "snapshotTakenMsAfterKill": snapshot_ms - killed_ms,
+            "snapshotJobs": None if snapshot is None else len(snapshot), "snapshotStoreCountOk": snapshot_counts_ok,
+            "snapshotRedisRecoveringReplies": (snap_result or {}).get("redisRecoveringReplies"), "snapshotOfBegun": len(began), "snapshotTakenMsAfterKill": snapshot_ms - killed_ms,
             "duplicatesWithoutSnapshotHistory": len(no_history), "storeUnexplainedDuplicates": len(store_unexplained),
             "storeUnexplainedSample": store_unexplained[:10],
             "acceptedIdsChecked": len(state), "acceptedNotSucceededByState": not_succeeded, "lostJobs": sum(not_succeeded.values()) if jobs is not None else None,
@@ -199,11 +203,11 @@ def cancel():
     total = lambda k: sum(v.get(k) or 0 for v in kinds.values())
     running, waiting = kinds.get("running") or {}, kinds.get("waitingLocally") or {}
     ok = (c.get("accepted") or 0) > 0 and (running.get("tokensFired") or 0) > 0 \
-        and (not a.claim_ahead or (waiting.get("accepted") or 0) > 0) \
+        and (not a.claim_ahead or (waiting.get("acceptedNotStartedAtSend") or 0) > 0) \
         and total("settledSucceededAfterAccept") == 0 and total("finalStateMissing") == 0 and unfinished == 0 \
         and (not a.strict_start or total("handlerStartedAfterCancelRequested") == 0)
     return {"pass": ok, "jobs": n, "slots": slots, "targeted": c.get("targeted"), "accepted": c.get("accepted"),
-            "waitingLocally": waiting.get("targeted", 0), "waitingLocallyAccepted": waiting.get("accepted", 0),
+            "waitingLocally": waiting.get("targeted", 0), "waitingLocallyAccepted": waiting.get("acceptedNotStartedAtSend", 0),
             "runningTokensFired": running.get("tokensFired"), "runningAckToTokenMs": running.get("ackToTokenMs"),
             "startedAfterCancelRequested": total("handlerStartedAfterCancelRequested"), "startedAfterCancelRequestedIsConservativeBound": True,
             "handlerStartedAfterAck": total("handlerStartedAfterAck"), "strictStart": a.strict_start,
@@ -215,6 +219,8 @@ def two_workers():
     seed = finish(bench("seed", ["--mode", "bulk", "--n", str(n)], first=True), "seed", 900)
     if not seed or seed.get("failedDispatch"):
         return {"pass": False, "error": f"seeding failed; see {WORK}/seed.log"}
+    # Store clock against this host's, before and after the run, to put store reservation times on the workers' clock.
+    clock_start = finish(bench("clock-start", ["--mode", "report", "--store-clock"], first=False), "clock-start", 300)
     procs = [bench(f"worker-{k}", ["--mode", "work", "--until-store-drained", "--n", str(n), "--seconds", "900", "--job-ms", str(a.job_ms or 1)], first=False)
              for k in (1, 2)]
     results = [finish(pr, f"worker-{k}", 960) for k, pr in zip((1, 2), procs)]
@@ -224,12 +230,21 @@ def two_workers():
     if None in ready or None in stop:
         return {"pass": False, "error": "a worker wrote no ready or stop marker", "ready": ready, "stop": stop}
     # The end of claimable work, from the store itself: the latest reservation of any load job in its attempt history.
-    rep_result = finish(bench("report", ["--mode", "report", "--job-report", f"{WORK}/report.jobs.jsonl", "--job-report-attempts"], first=False), "report", 900)
+    rep_result = finish(bench("report", ["--mode", "report", "--store-clock", "--job-report", f"{WORK}/report.jobs.jsonl", "--job-report-attempts"], first=False),
+                        "report", 900)
+    clocks = [(r or {}).get("storeClock") for r in (clock_start, rep_result)]
+    if None in clocks:
+        return {"pass": False, "error": "no store clock reading", "storeClock": clocks}
+    offset = (clocks[0]["offsetMs"] + clocks[1]["offsetMs"]) / 2  # store minus host
+    uncertainty = max(c["uncertaintyMs"] for c in clocks) + abs(clocks[0]["offsetMs"] - clocks[1]["offsetMs"]) / 2
+    clock_row = {"offsetMs": round(offset, 3), "uncertaintyMs": round(uncertainty, 3), "start": clocks[0], "end": clocks[1]}
+    if uncertainty > 50:
+        return {"pass": False, "error": "store clock uncertainty above 50 ms", "storeClock": clock_row}
     jobs = job_report("report") if rep_result and rep_result.get("jobReportWritten") else None
     reservations = [x["reservedAt"] for j in (jobs or {}).values() for x in j.get("attempts") or []]
     if not reservations or outcome(rep_result)[1] is None:
         return {"pass": False, "error": "no attempt history or store count from the store", "ready": ready, "stop": stop}
-    last_claim = max(reservations)
+    last_claim = max(reservations) - offset  # on the host clock
     lo, hi = max(ready), min(stop + [last_claim])
     if hi <= lo:
         return {"pass": False, "error": "the workers never ran together while claimable work remained", "ready": ready, "stop": stop, "lastClaimAt": last_claim}
@@ -239,7 +254,7 @@ def two_workers():
     gaps = [max(y - x for x, y in zip([lo, *w], [*w, hi])) for w in window]  # edge gaps included
     unfinished = [outcome(r)[1] for r in results]
     return {"pass": min(shares) >= 0.2 and all(u == 0 for u in unfinished), "jobs": n, "pickups": [len(s) for s in starts],
-            "windowSeconds": round((hi - lo) / 1000, 2), "windowEnd": "lastStoreReservation" if hi == last_claim else "workerStop", "readyToFirstPickupMs": [s[0] - r if s else None for s, r in zip(starts, ready)],
+            "storeClock": clock_row, "windowSeconds": round((hi - lo) / 1000, 2), "windowEnd": "lastStoreReservation" if hi == last_claim else "workerStop", "readyToFirstPickupMs": [s[0] - r if s else None for s, r in zip(starts, ready)],
             "shareInWindow": shares, "maxGapBetweenPickupsMs": gaps, "starved": min(shares) < 0.2, "storeUnfinished": unfinished}
 
 def open_loop(name, rate, extra):

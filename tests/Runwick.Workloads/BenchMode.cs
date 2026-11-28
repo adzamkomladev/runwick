@@ -80,6 +80,27 @@ internal static class BenchMode
 
     public static async Task<int> RunAsync(Args a)
     {
+        // Report mode is checked before anything that could spawn a child or reset a store (crash runs re-launch bench without the reuse flags).
+        // --mode report only reads: it always reuses the store as it is, never migrates, flushes, drops or reseeds it, and never starts or
+        // stops a worker. A flag that would reset or rewrite the store is refused.
+        var reportOnly = a.OptStr("mode") == "report";
+        if (reportOnly)
+        {
+            var resets = new[] { "sqlite-seed", "pg-no-events", "pg-no-receipts", "retention-hours", "schedule", "outbox-rate", "crash", "crash-cycles", "lease-crash", "segment", "outage-container" }
+                .Where(a.Has).ToList();
+            if (resets.Count > 0 || !(a.Has("job-report") || a.Has("store-clock")))
+            {
+                Console.Error.WriteLine("--mode report needs --job-report or --store-clock and refuses store-changing and child-spawning flags: " + string.Join(", ", resets.Select(f => "--" + f)));
+                return 2;
+            }
+
+            if ((a.OptStr("store") ?? "postgres") == "sqlite" && (a.OptStr("sqlite-reuse") is not { } file || !File.Exists(file)))
+            {
+                Console.Error.WriteLine("--mode report --store sqlite needs --sqlite-reuse naming an existing file");
+                return 2;
+            }
+        }
+
         if (a.Has("crash-cycles") && !a.Has("segment"))
         {
             return await SteadyCrashRun.RunAsync(a).ConfigureAwait(false);
@@ -95,26 +116,6 @@ internal static class BenchMode
         {
             Console.Error.WriteLine("--mode must be drain, steady, enqueue, bulk, work or report");
             return 2;
-        }
-
-        // --mode report only reads: it always reuses the store as it is, never migrates, flushes, drops or reseeds it, and never starts or
-        // stops a worker. A flag that would reset or rewrite the store is refused.
-        var reportOnly = mode == "report";
-        if (reportOnly)
-        {
-            var resets = new[] { "sqlite-seed", "pg-no-events", "pg-no-receipts", "retention-hours", "schedule", "outbox-rate", "crash", "crash-cycles", "lease-crash" }
-                .Where(a.Has).ToList();
-            if (resets.Count > 0 || !a.Has("job-report"))
-            {
-                Console.Error.WriteLine("--mode report needs --job-report and refuses store-changing flags: " + string.Join(", ", resets.Select(f => "--" + f)));
-                return 2;
-            }
-
-            if ((a.OptStr("store") ?? "postgres") == "sqlite" && (a.OptStr("sqlite-reuse") is not { } file || !File.Exists(file)))
-            {
-                Console.Error.WriteLine("--mode report --store sqlite needs --sqlite-reuse naming an existing file");
-                return 2;
-            }
         }
 
         var n = a.Int("n", 20000);
@@ -189,6 +190,8 @@ internal static class BenchMode
         Action<RunwickBuilder> useStore;
         // G5 lease report: cumulative counters the store itself reports (Redis INFO, PostgreSQL pg_stat_database); null for SQLite.
         Func<Task<JsonObject>>? storeCounters = null;
+        // --store-clock (report mode): the store server's clock against this host's; null for SQLite, whose clock is this host's.
+        Func<Task<JsonObject>>? storeClock = null;
         var keepSqlite = a.Has("sqlite-keep");
         using var sqliteDirectory = store == "sqlite"
             ? new SqliteBenchDirectory(a.OptStr("sqlite-dir") ?? Path.GetTempPath(), keepSqlite, a.OptStr("sqlite-reuse"))
@@ -274,6 +277,12 @@ internal static class BenchMode
             var groupItems = a.Int("group-items", 8);
             var groupSlots = a.Int("group-slots", 2);
             storeCounters = () => RedisCountersAsync(redisCfg);
+            storeClock = async () =>
+            {
+                using var m = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redisCfg).ConfigureAwait(false);
+                var server = m.GetServers().First(x => x.IsConnected && !x.IsReplica);
+                return await ClockOffsetAsync(async () => new DateTimeOffset(DateTime.SpecifyKind(await server.TimeAsync().ConfigureAwait(false), DateTimeKind.Utc))).ConfigureAwait(false);
+            };
             useStore = r => r.UseRedis(redisCfg, o =>
             {
                 o.Persistence = persistence;
@@ -344,6 +353,13 @@ internal static class BenchMode
                 Options = a.Has("trace") ? "-c track_functions=all" : null, // --trace: per-function server time in pg_stat_user_functions
             }.ConnectionString;
             var counterCs = new NpgsqlConnectionStringBuilder(adminCs) { Database = database, ApplicationName = "bench:counters", Pooling = false }.ConnectionString;
+            storeClock = async () =>
+            {
+                await using var c = new NpgsqlConnection(counterCs);
+                await c.OpenAsync().ConfigureAwait(false);
+                await using var cmd = new NpgsqlCommand("SELECT clock_timestamp()", c);
+                return await ClockOffsetAsync(async () => new DateTimeOffset(DateTime.SpecifyKind((DateTime)(await cmd.ExecuteScalarAsync().ConfigureAwait(false))!, DateTimeKind.Utc))).ConfigureAwait(false);
+            };
             storeCounters = () => PostgresCountersAsync(counterCs, database);
             // Grouped producer admission (PF2-B1) is on by default; --no-pg-group turns it off (--pg-group is kept as a no-op).
             // It only groups callers beyond the producer slots (--producer-calls).
@@ -1026,10 +1042,21 @@ internal static class BenchMode
 
             var interval = TimeSpan.FromSeconds(1 / rate);
             var startTicks = clock.ElapsedTicks;
-            // The offer deadline on both clocks, read back to back; the ledger's d line is the wall-clock deadline itself (the reader's cutoff).
-            var wallNow = DateTimeOffset.UtcNow;
-            var stopAt = clock.Elapsed + TimeSpan.FromSeconds(seconds);
-            Ledger('d', Guid.Empty, (wallNow + TimeSpan.FromSeconds(seconds)).ToUnixTimeMilliseconds());
+            // The offer deadline on both clocks from one monotonic read bracketed by two wall reads (retried until the bracket is under 2 ms), so
+            // a pause cannot shift one clock against the other; the ledger's d line is the wall-clock deadline itself (the reader's cutoff).
+            DateTimeOffset w1, w2;
+            TimeSpan monoNow;
+            var bracketTries = 0;
+            do
+            {
+                w1 = DateTimeOffset.UtcNow;
+                monoNow = clock.Elapsed;
+                w2 = DateTimeOffset.UtcNow;
+            }
+            while (w2 - w1 > TimeSpan.FromMilliseconds(2) && ++bracketTries < 50);
+            var stopAt = monoNow + TimeSpan.FromSeconds(seconds);
+            var wallDeadline = w1 + (w2 - w1) / 2 + (stopAt - monoNow);
+            Ledger('d', Guid.Empty, wallDeadline.ToUnixTimeMilliseconds());
             long snapshots = 0, snapshotsWithDiagnostics = 0, dispatched = 0;
             var viewers = Task.WhenAll(Enumerable.Range(0, storeViewers).Select(i => Task.Run(() => PollStoreAsync(i))));
             long outboxStaged = 0, outboxStageErrors = 0;
@@ -1556,6 +1583,11 @@ internal static class BenchMode
             ["claimAhead"] = a.OptInt("claim-ahead"), ["claimsInFlight"] = a.OptInt("claims-in-flight"), ["usage"] = !a.Has("no-usage"),
             ["jobMs"] = a.Double("job-ms", 0), ["slowEvery"] = slowEvery, ["slowMs"] = a.Double("slow-ms", 0), ["serverGC"] = System.Runtime.GCSettings.IsServerGC, ["cores"] = Environment.ProcessorCount,
         };
+        if (reportOnly && a.Has("store-clock"))
+        {
+            result["storeClock"] = storeClock is null ? new JsonObject { ["offsetMs"] = 0.0, ["uncertaintyMs"] = 0.0, ["source"] = "host" } : await storeClock().ConfigureAwait(false);
+        }
+
         result["outcome"] = await StoreJobCountsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
         if (a.OptStr("job-report") is { } jobReport) // --job-report path: every load job's final state (and attempts when begun twice), one JSON line each
         {
@@ -1564,6 +1596,13 @@ internal static class BenchMode
                 ? (await File.ReadAllLinesAsync(idsFile).ConfigureAwait(false)).Where(l => l.Length == 32).Select(l => Guid.ParseExact(l, "N")).ToHashSet()
                 : null;
             result["jobReportWritten"] = await CancelCheck.WriteJobReportAsync(provider, jobReport, only, a.Has("job-report-attempts")).ConfigureAwait(false);
+        }
+
+        if (reportOnly && driver is RedisStore redisRead)
+        {
+            // A Recovering reply makes the client finish a pending intent before reading, so what was read is no longer the store as the
+            // kill left it; the safety runner fails the check when this is non-zero.
+            result["redisRecoveringReplies"] = Interlocked.Read(ref redisRead.Runner.RecoveringReplies);
         }
 
         var json = result.ToJsonString(Json.Indented);
@@ -1661,6 +1700,29 @@ internal static class BenchMode
         return live.Count > 0
             ? (live.Sum(kv => (long)kv.Value!), (long?)counts["now:pending"] ?? 0)
             : (new[] { "pending", "reserved", "running", "retrying" }.Sum(k => (long?)counts[k] ?? 0), (long?)counts["pending"] ?? 0);
+    }
+
+    /// <summary>
+    /// The store clock minus this host's, from the read with the shortest round trip of eight; uncertainty is half that round trip.
+    /// </summary>
+    static async Task<JsonObject> ClockOffsetAsync(Func<Task<DateTimeOffset>> read)
+    {
+        await read().ConfigureAwait(false); // warm the connection
+        double bestRtt = double.MaxValue, offset = 0;
+        for (var i = 0; i < 8; i++)
+        {
+            var t0 = DateTimeOffset.UtcNow;
+            var server = await read().ConfigureAwait(false);
+            var t1 = DateTimeOffset.UtcNow;
+            var rtt = (t1 - t0).TotalMilliseconds;
+            if (rtt < bestRtt)
+            {
+                bestRtt = rtt;
+                offset = (server - (t0 + (t1 - t0) / 2)).TotalMilliseconds;
+            }
+        }
+
+        return new JsonObject { ["offsetMs"] = Math.Round(offset, 3), ["uncertaintyMs"] = Math.Round(bestRtt / 2, 3), ["source"] = "store" };
     }
 
     static double Ms(long stopwatchTicks) => stopwatchTicks * 1000.0 / Stopwatch.Frequency;
