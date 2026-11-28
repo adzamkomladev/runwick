@@ -91,10 +91,10 @@ if a.fast_path is not None:
     if a.part == "worker":
         if a.fast_path in ("pg-no-group", "pg-four-slots"):
             p.error("--fast-path pg-no-group and pg-four-slots are Stage 3 dispatch arms; pick another name for a worker arm")
-        if a.fast_path == "sqlite-one-read" and a.store != "sqlite":
-            p.error("--fast-path sqlite-one-read requires --store sqlite")
-        if a.fast_path == "sqlite-one-read" and CANDIDATE:  # the arms must differ only by the switch
-            p.error("--fast-path sqlite-one-read takes no --claim-ahead/--claims-in-flight/--buffered-finish/--finish-cap")
+        if a.fast_path in ("sqlite-one-read", "sqlite-direct-run") and a.store != "sqlite":
+            p.error(f"--fast-path {a.fast_path} requires --store sqlite")
+        if a.fast_path in ("sqlite-one-read", "sqlite-direct-run") and CANDIDATE:  # the arms must differ only by the switches
+            p.error(f"--fast-path {a.fast_path} takes no --claim-ahead/--claims-in-flight/--buffered-finish/--finish-cap")
         if a.finish_cap is not None and a.finish_cap > 32 and a.store == "postgres":
             p.error("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change")
         failed = False

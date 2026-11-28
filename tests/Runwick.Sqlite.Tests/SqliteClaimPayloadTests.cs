@@ -18,9 +18,9 @@ public sealed record EmptyJob : IQueueJob;
 [Trait("Category", "Contract")]
 public sealed class SqliteClaimPayloadTests
 {
-    static CancellationToken Ct => TestContext.Current.CancellationToken;
+    internal static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    static void Register(RunwickBuilder r)
+    internal static void Register(RunwickBuilder r)
     {
         TestJobs.Register(r);
         r.AddJob<EmptyJob>().Named("test.empty").ToQueue("default");
@@ -30,7 +30,7 @@ public sealed class SqliteClaimPayloadTests
     /// n ready jobs: payloads cycle through {} (2 bytes), small, 1 KiB and 64 KiB; every other job carries its own business metadata; each job gets its
     /// own creation time, and eligibility runs against job-ID order, so the claim order is the reverse of the job-ID order.
     /// </summary>
-    static async Task<DriverFixture> SeedAsync(string name, int n)
+    internal static async Task<DriverFixture> SeedAsync(string name, int n)
     {
         var f = await DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
         var c = await f.OpenClient(configure: Register);
@@ -48,14 +48,14 @@ public sealed class SqliteClaimPayloadTests
         return f;
     }
 
-    static SqliteConnection Open(string path)
+    internal static SqliteConnection Open(string path)
     {
         var conn = new SqliteConnection($"Data Source={path};Pooling=False");
         conn.Open();
         return conn;
     }
 
-    static void Exec(SqliteConnection conn, string sql)
+    internal static void Exec(SqliteConnection conn, string sql)
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
@@ -63,7 +63,7 @@ public sealed class SqliteClaimPayloadTests
     }
 
     /// <summary>A fresh fixture holding a copy of <paramref name="source"/>'s database (same application, jobs and IDs).</summary>
-    static async Task<DriverFixture> CopyAsync(DriverFixture source)
+    internal static async Task<DriverFixture> CopyAsync(DriverFixture source)
     {
         var f = await DriverFixture.StartAsync("s1copy_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
         SqliteConnection.ClearAllPools();
@@ -85,25 +85,28 @@ public sealed class SqliteClaimPayloadTests
         return f;
     }
 
-    static string Bytes(StoreReply<ClaimedJobs> reply) => JsonSerializer.Serialize(reply.Value);
+    internal static string Bytes(StoreReply<ClaimedJobs> reply) => JsonSerializer.Serialize(reply.Value);
 
     /// <summary>Replaces the values each command draws at random (worker ID, attempt IDs, ownership tokens) with their positions.</summary>
-    static string Mask(string text, TestClient c, StoreReply<ClaimedJobs> reply)
+    internal static string Mask(string text, TestClient c, StoreReply<ClaimedJobs> reply)
     {
-        text = text.Replace(c.WorkerInstanceId.ToString("D"), "worker", StringComparison.OrdinalIgnoreCase);
+        text = text.Replace(c.WorkerInstanceId.ToString("D"), "worker", StringComparison.OrdinalIgnoreCase)
+            .Replace(Convert.ToHexString(SqUuid.Bytes(c.WorkerInstanceId)), "worker", StringComparison.OrdinalIgnoreCase);
         var i = 0;
         foreach (var o in reply.Value!.Outcomes)
         {
             var h = o.Reserved!.Lease.Handle;
             text = text.Replace(h.AttemptId.ToString("D"), "attempt" + i, StringComparison.OrdinalIgnoreCase)
-                .Replace(h.OwnershipToken.ToString("D"), "token" + i, StringComparison.OrdinalIgnoreCase);
+                .Replace(h.OwnershipToken.ToString("D"), "token" + i, StringComparison.OrdinalIgnoreCase)
+                .Replace(Convert.ToHexString(SqUuid.Bytes(h.AttemptId)), "attempt" + i, StringComparison.OrdinalIgnoreCase)
+                .Replace(Convert.ToHexString(SqUuid.Bytes(h.OwnershipToken)), "token" + i, StringComparison.OrdinalIgnoreCase);
             i++;
         }
 
         return text;
     }
 
-    static string Receipt(DriverFixture f, Guid commandId)
+    internal static string Receipt(DriverFixture f, Guid commandId)
     {
         using var conn = Open(f.SqlitePath);
         using var cmd = conn.CreateCommand();

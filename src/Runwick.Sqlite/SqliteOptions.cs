@@ -11,4 +11,7 @@ public sealed class SqliteOptions
 
     /// <summary>Stage 4 S1 switch (test-only, off): read every payload of a claim page in one keyed SELECT instead of one per job.</summary>
     internal bool OneReadClaimPayloads { get; set; }
+
+    /// <summary>Stage 4 S2 switch (test-only, off): a claim page of only plain jobs is reserved and begun in one pass, straight to running.</summary>
+    internal bool DirectRunClaims { get; set; }
 }

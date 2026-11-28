@@ -65,7 +65,11 @@ internal static partial class Stage2Mode
             dir = Directory.CreateDirectory(Path.Combine(a.OptStr("sqlite-dir") ?? Path.GetTempPath(), "bench-runwick-s2-" + Guid.NewGuid().ToString("N"))).FullName;
             var cs = new SqliteConnectionStringBuilder { DataSource = Path.Combine(dir, "runwick.db"), Pooling = false }.ConnectionString;
             await RunwickSqliteMigrations.MigrateAsync(cs).ConfigureAwait(false);
-            use = r => r.UseSqlite(cs, o => o.OneReadClaimPayloads = a.OptStr("fast-path") == "sqlite-one-read");
+            use = r => r.UseSqlite(cs, o =>
+            {
+                o.OneReadClaimPayloads = a.OptStr("fast-path") is "sqlite-one-read" or "sqlite-direct-run";
+                o.DirectRunClaims = a.OptStr("fast-path") == "sqlite-direct-run"; // S2 on top of S1
+            });
         }
         else if (store == "redis")
         {

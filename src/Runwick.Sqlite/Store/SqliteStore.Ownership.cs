@@ -751,9 +751,10 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         var tokens = Enumerable.Range(0, request.MaxJobs).Select(_ => NewToken()).ToArray();
         var jitters = Enumerable.Range(0, request.MaxJobs).Select(_ => Random.Shared.Next(0, MaxDeferJitterMs + 1)).ToArray();
         var oneRead = runner.Options.OneReadClaimPayloads;
+        var directRun = runner.Options.DirectRunClaims;
         return runner.CallAsync(
             Op(command.Application, command.CommandId, Operations.ReserveAndBegin, command.NotAfter, fingerprint, SqLane.Admission),
-            tx => ReserveAndBeginBody(tx, request, contracts, tokens, jitters, oneRead),
+            tx => ReserveAndBeginBody(tx, request, contracts, tokens, jitters, oneRead, directRun),
             row => row.HasValue ? row.Applied(ReadClaimed(row)) : row.Reject<ClaimedJobs>(),
             ct,
             (tx, replay) => WithPayloads(tx, replay, replay.Result!["items"]!.AsArray()
@@ -761,7 +762,8 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
     }
 
     /// <summary>reserve_and_begin_v1: candidates of Reserve/1 (up to MaxJobs), then per job, in order, Reserve then Begin at one decision time.</summary>
-    static SqRow ReserveAndBeginBody(SqTx tx, ReserveAndBeginRequest request, JobContract[] contracts, Guid[] tokens, int[] jitters, bool oneRead)
+    static SqRow ReserveAndBeginBody(SqTx tx, ReserveAndBeginRequest request, JobContract[] contracts, Guid[] tokens, int[] jitters, bool oneRead,
+        bool directRun)
     {
         if (QueueGate(tx, request.Queue) is { } gate)
         {
@@ -772,6 +774,11 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         if (candidates.Count == 0)
         {
             return SqRow.NoEffect("NoWork", "no_work", null);
+        }
+
+        if (directRun && DirectRun(tx, request, candidates, tokens) is { } direct)
+        {
+            return direct.HasValue ? WithPayloads(tx, direct, candidates.Select(c => c.JobId), oneRead) : direct;
         }
 
         var items = new JsonArray();
@@ -823,6 +830,115 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         }
 
         return WithPayloads(tx, SqRow.Applied("Applied", null, tx.Now, new JsonObject { ["items"] = items }), begun, oneRead);
+    }
+
+    sealed record DirectRow(Guid JobId, bool Plain, DateTimeOffset Eligible, int Generation, long Revision, long Reservations, string Name, int Version,
+        string ProfileId, int ProfileVersion, long Executions, GenerationRow G);
+
+    /// <summary>
+    /// S2 (SqliteOptions.DirectRunClaims): when every candidate is plain (pending or retrying, no cancel request, execution budget left, no
+    /// concurrency or rate requirements), one read checks the page, each attempt is inserted once already authorized and each job moves straight to
+    /// running at revision +2, with attempt_reserved and attempt_started per job in candidate order: the rows, events and items Reserve then Begin
+    /// write for that page. Null, before any write, when any candidate is not plain: the caller then takes the per-job path.
+    /// </summary>
+    static SqRow? DirectRun(SqTx tx, ReserveAndBeginRequest request, List<(Guid JobId, DateTimeOffset EligibleAt)> candidates, Guid[] tokens)
+    {
+        var now = tx.Now;
+        var cmd = tx.Sql("");
+        cmd.CommandText = $"""
+            SELECT j.job_id,
+                   j.state IN ('pending', 'retrying') AND j.cancel_requested_at IS NULL AND g.started_count < g.max_executions
+                   AND NOT EXISTS (SELECT 1 FROM runwick_job_concurrency_requirements AS c WHERE c.application = j.application AND c.job_id = j.job_id)
+                   AND NOT EXISTS (SELECT 1 FROM runwick_job_rate_requirements AS r WHERE r.application = j.application AND r.job_id = j.job_id),
+                   j.eligible_at, j.generation, j.revision, j.reservation_count, j.job_name, j.payload_version, j.serializer_profile_id,
+                   j.serializer_profile_version, j.execution_count,
+                   g.max_executions, g.max_unstarted_abandonments, g.execution_timeout_ms, g.retry_policy, g.unstarted_retry_policy, g.started_count,
+                   g.consecutive_unstarted_count
+            FROM runwick_jobs AS j
+            JOIN runwick_job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
+            WHERE j.application = @application AND j.job_id IN {cmd.In("id", candidates.Select(c => c.JobId).ToList())}
+            """;
+        var rows = tx.Query(cmd, r => new DirectRow(r.Uuid(0), r.Bool(1), r.Time(2), r.GetInt32(3), r.GetInt64(4), r.GetInt64(5), r.GetString(6),
+            r.GetInt32(7), r.GetString(8), r.GetInt32(9), r.GetInt64(10),
+            new GenerationRow(r.GetInt32(11), r.GetInt32(12), r.LongN(13), r.GetString(14), r.GetString(15), r.GetInt32(16), r.GetInt32(17))))
+            .ToDictionary(x => x.JobId);
+        if (rows.Count != candidates.Count || rows.Values.Any(x => !x.Plain))
+        {
+            return null;
+        }
+
+        var expiry = SqTime.Floor(now + request.LeaseDuration);
+        var worker = request.WorkerInstanceId;
+        var jobs = candidates.Select(c => rows[c.JobId]).ToList();
+        var attempts = jobs.Select(_ => Guid.CreateVersion7(now)).ToList();
+        InsertRows(tx, "runwick_job_attempts",
+            ["application", "attempt_id", "job_id", "generation", "reservation_number", "worker_instance_id", "ownership_token", "reserved_at",
+             "execution_number", "authorized_at"],
+            jobs.Select((j, i) => new object?[]
+            {
+                tx.Application, attempts[i], j.JobId, j.Generation, j.Reservations + 1, worker, tokens[i], now, j.G.Started + 1, now,
+            }));
+
+        var items = new JsonArray();
+        var events = new List<object?[]>();
+        for (var i = 0; i < jobs.Count; i++)
+        {
+            var (job, g, attempt, token) = (jobs[i], jobs[i].G, attempts[i], tokens[i]);
+            var j = tx.Query(tx.Sql("""
+                UPDATE runwick_jobs
+                SET state = 'running', reservation_count = reservation_count + 1, execution_count = execution_count + 1, revision = revision + 2,
+                    current_attempt_id = @attempt_id, worker_instance_id = @worker, ownership_token = @token, lease_expires_at = @expiry, updated_at = @now
+                WHERE application = @application AND job_id = @job_id AND state IN ('pending', 'retrying')
+                RETURNING revision, execution_count
+                """).P("attempt_id", attempt).P("worker", worker).P("token", token).P("expiry", expiry).P("now", now).P("job_id", job.JobId),
+                r => (Revision: r.GetInt64(0), Executions: r.GetInt64(1)), mutation: true);
+            var started = tx.Query(tx.Sql("""
+                UPDATE runwick_job_generations SET started_count = started_count + 1, consecutive_unstarted_count = 0
+                WHERE application = @application AND job_id = @job_id AND generation = @generation AND started_count < max_executions
+                RETURNING started_count
+                """).P("job_id", job.JobId).P("generation", job.Generation), r => r.GetInt32(0), mutation: true);
+            if (j.Count != 1 || j[0].Revision != job.Revision + 2 || j[0].Executions != job.Executions + 1 || started.Count != 1 || started[0] != g.Started + 1)
+            {
+                return SqRow.NoEffect("InvariantFault", "invalid_transition", now);
+            }
+
+            events.Add([tx.Application, job.JobId, attempt, tx.Op.CommandId, "attempt_reserved", now,
+                new JsonObject { ["generation"] = job.Generation, ["reservationNumber"] = job.Reservations + 1 }]);
+            events.Add([tx.Application, job.JobId, attempt, tx.Op.CommandId, "attempt_started", now,
+                new JsonObject { ["generation"] = job.Generation, ["executionNumber"] = g.Started + 1 }]);
+
+            // The same keys in the same order as ReserveJob's and BeginJob's results (the S2 tests compare receipts byte for byte).
+            var reserve = new JsonObject
+            {
+                ["jobId"] = job.JobId, ["generation"] = job.Generation, ["revision"] = job.Revision + 1, ["state"] = "reserved",
+                ["attemptId"] = attempt, ["workerInstanceId"] = worker, ["ownershipToken"] = token,
+                ["leaseExpiresAt"] = SqTime.Ms(expiry), ["reservationNumber"] = job.Reservations + 1,
+                ["contract"] = new JsonObject
+                {
+                    ["name"] = job.Name, ["payloadVersion"] = job.Version, ["serializerProfileId"] = job.ProfileId,
+                    ["serializerProfileVersion"] = job.ProfileVersion,
+                },
+                ["queue"] = request.Queue, ["priority"] = request.Priority,
+                ["cursor"] = new JsonObject { ["eligibleAt"] = SqTime.Ms(job.Eligible), ["jobId"] = job.JobId },
+                ["policy"] = new JsonObject
+                {
+                    ["executionTimeout"] = g.TimeoutMs, ["fingerprintVersion"] = 1, ["maxConsecutiveUnstartedAbandonments"] = g.MaxUnstarted,
+                    ["maxExecutions"] = g.MaxExecutions, ["retry"] = JsonNode.Parse(g.Retry), ["unstartedRetry"] = JsonNode.Parse(g.UnstartedRetry),
+                },
+                ["fences"] = new JsonArray(),
+            };
+            var begin = new JsonObject
+            {
+                ["jobId"] = job.JobId, ["generation"] = job.Generation, ["revision"] = j[0].Revision, ["state"] = "running",
+                ["attemptId"] = attempt, ["workerInstanceId"] = worker, ["ownershipToken"] = token,
+                ["leaseExpiresAt"] = SqTime.Ms(expiry), ["executionNumber"] = g.Started + 1, ["totalExecutionNumber"] = j[0].Executions,
+                ["authorizedAt"] = SqTime.Ms(now),
+            };
+            items.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = job.JobId, ["status"] = "Applied", ["code"] = null, ["reserve"] = reserve, ["begin"] = begin });
+        }
+
+        InsertRows(tx, "runwick_queue_events", ["application", "job_id", "attempt_id", "command_id", "event_kind", "occurred_at", "details"], events);
+        return SqRow.Applied("Applied", null, now, new JsonObject { ["items"] = items });
     }
 
     /// <summary>One Payload row per job, in <paramref name="jobIds"/> order. <paramref name="oneRead"/> (S1, SqliteOptions.OneReadClaimPayloads)
