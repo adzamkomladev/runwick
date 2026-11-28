@@ -259,13 +259,9 @@ public sealed class RedisCrashTests(R01Server server) : IClassFixture<R01Server>
     {
         var db = await DbAsync();
         var keys = await KeysAsync(app);
-        var list = new List<(string, byte[])>();
-        foreach (var k in keys)
-        {
-            list.Add((k[RxClient.KeyPrefix(app).Length..], (await db.KeyDumpAsync(k))!));
-        }
-
-        return list;
+        // Pipelined (one await for all keys): DispatchMany60 reaches ~9k keys, and one round trip per key made the case take ~17 min.
+        var dumps = await Task.WhenAll(keys.Select(k => db.KeyDumpAsync(k)));
+        return [.. keys.Select((k, i) => (k[RxClient.KeyPrefix(app).Length..], dumps[i]!))];
     }
 
     async Task<List<string>> KeysAsync(string app)
@@ -273,7 +269,7 @@ public sealed class RedisCrashTests(R01Server server) : IClassFixture<R01Server>
         var mux = _admin!;
         var srv = mux.GetServer(mux.GetEndPoints()[0]);
         var keys = new List<string>();
-        await foreach (var k in srv.KeysAsync(pattern: RxClient.KeyPrefix(app) + "*"))
+        await foreach (var k in srv.KeysAsync(pattern: RxClient.KeyPrefix(app) + "*", pageSize: 1000))
         {
             keys.Add(k!);
         }
@@ -289,9 +285,10 @@ public sealed class RedisCrashTests(R01Server server) : IClassFixture<R01Server>
     {
         var db = await DbAsync();
         var prefix = RxClient.KeyPrefix(app);
-        var lines = new List<string>();
-        foreach (var key in await KeysAsync(app))
+        // Every key is read concurrently so the commands pipeline; the lines are sorted below, so the order they arrive in is irrelevant.
+        var perKey = await Task.WhenAll((await KeysAsync(app)).Select(async key =>
         {
+            var lines = new List<string>();
             var k = key[prefix.Length..];
             static string H(RedisValue v) => Convert.ToHexString((byte[])v!);
             switch (await db.KeyTypeAsync(key))
@@ -322,10 +319,12 @@ public sealed class RedisCrashTests(R01Server server) : IClassFixture<R01Server>
                     lines.Add($"{k}|type {other}");
                     break;
             }
-        }
 
-        lines.Sort(StringComparer.Ordinal);
-        return lines;
+            return lines;
+        }));
+        var all = perKey.SelectMany(l => l).ToList();
+        all.Sort(StringComparer.Ordinal);
+        return all;
     }
 
     static string FirstDifference(List<string> a, List<string> b)
@@ -445,10 +444,7 @@ public sealed class RedisCrashTests(R01Server server) : IClassFixture<R01Server>
             // The clean run: the start state under a second prefix, the same intent stored (write 1 exactly), projected uninterrupted.
             var reference = "r01ref_" + Guid.NewGuid().ToString("N")[..8];
             var refMeta = RxClient.Meta(reference);
-            foreach (var (k, dump) in before)
-            {
-                await db.KeyRestoreAsync(RxClient.KeyPrefix(reference) + k, dump);
-            }
+            await Task.WhenAll(before.Select(e => db.KeyRestoreAsync(RxClient.KeyPrefix(reference) + e.Key, e.Dump)));
 
             await db.HashSetAsync(refMeta, [new("guard", held[0]), new("intent", held[1]), new("intentsha", held[2]), new("ipos", "1")]);
             var cleanReply = (RedisResult[])(await db.ScriptEvaluateAsync("return cmsgpack.unpack(redis.call('HGET', KEYS[1], 'intent')).reply", [refMeta]))!;
@@ -487,10 +483,7 @@ public sealed class RedisCrashTests(R01Server server) : IClassFixture<R01Server>
             var clean = await StateAsync(reference, markers);
             Assert.True(clean.SequenceEqual(recovered), $"{name} n={n}: {FirstDifference(recovered, clean)}");
             compared++;
-            foreach (var k in await KeysAsync(reference))
-            {
-                await db.KeyDeleteAsync(k);
-            }
+            await Task.WhenAll((await KeysAsync(reference)).Chunk(500).Select(ks => db.KeyDeleteAsync([.. ks.Select(k => (RedisKey)k)])));
         }
 
         store.Runner.Client.Traced = null;
