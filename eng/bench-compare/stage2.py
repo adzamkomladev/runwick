@@ -91,6 +91,10 @@ if a.fast_path is not None:
     if a.part == "worker":
         if a.fast_path in ("pg-no-group", "pg-four-slots"):
             p.error("--fast-path pg-no-group and pg-four-slots are Stage 3 dispatch arms; pick another name for a worker arm")
+        if a.fast_path in ("sqlite-one-read", "sqlite-direct-run") and a.store != "sqlite":
+            p.error(f"--fast-path {a.fast_path} requires --store sqlite")
+        if a.fast_path in ("sqlite-one-read", "sqlite-direct-run") and CANDIDATE:  # the arms must differ only by the switches
+            p.error(f"--fast-path {a.fast_path} takes no --claim-ahead/--claims-in-flight/--buffered-finish/--finish-cap")
         if a.finish_cap is not None and a.finish_cap > 32 and a.store == "postgres":
             p.error("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change")
         failed = False
@@ -110,7 +114,7 @@ if a.fast_path is not None:
                 for arm in arms:
                     name = f"stage4-{a.store}-{storage}-worker-s{a.slots}-n{N}-{run_id}-{arm}{tag if arm != 'off' else ''}-r{round_number}"
                     result = run(name, base + base_id + ["--fast-path", arm] + (CANDIDATE if arm != "off" else []))
-                    failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"]
+                    failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"] or bool(result.get("writerCountsIncomplete"))
         summary_result = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py"), a.out, "--run-id", run_id])
         sys.exit(int(failed or summary_result.returncode != 0))
     workloads = (a.callers or ("1,16" if a.part == "concurrent" else "1")).split(",")

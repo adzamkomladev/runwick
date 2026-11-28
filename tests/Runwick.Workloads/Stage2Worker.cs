@@ -20,7 +20,7 @@ namespace Runwick.Workloads;
 /// Direct driver knobs: <c>--claim-size c</c> (jobs per claim, up to 32), <c>--claims-in-flight f</c>, <c>--finish-size b</c>, <c>--flush-ms t</c>, <c>--buffered true|false</c>.
 /// Public knobs: <c>--claim-ahead k</c>, <c>--claims-in-flight f</c>, <c>--buffered true|false</c> (or <c>--buffered-finish</c>), <c>--finish-cap m</c>
 /// (test-only FinishMany item limit, default 32), <c>--fast-path name</c> (a label for a Stage 4 A/B arm: <c>off</c> is the control; a candidate is the set
-/// of knobs passed with it). Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
+/// of knobs passed with it; <c>sqlite-one-read</c> also turns on the SQLite one-read claim payloads, <c>sqlite-direct-run</c> those plus the straight-to-running claim). Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
 /// (public records resource usage; the direct driver sends none, so the matched pair runs without it).
 /// </summary>
 internal static class Stage2Worker
@@ -41,6 +41,12 @@ internal static class Stage2Worker
         if (a.OptStr("fast-path") is "pg-no-group" or "pg-four-slots")
         {
             Console.Error.WriteLine("--fast-path pg-no-group and pg-four-slots are Stage 3 dispatch arms; pick another name for a worker arm");
+            return 2;
+        }
+
+        if (a.OptStr("fast-path") is "sqlite-one-read" or "sqlite-direct-run" && store != "sqlite")
+        {
+            Console.Error.WriteLine("--fast-path sqlite-one-read and sqlite-direct-run are SQLite arms");
             return 2;
         }
 
@@ -100,6 +106,31 @@ internal static class Stage2Worker
         var proc = Process.GetCurrentProcess();
         double ProcCpu() { proc.Refresh(); return proc.TotalProcessorTime.TotalMilliseconds; }
         var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
+        // SQLite: count writer-connection statements over the timed window by first keyword (both arms, same hook).
+        long sqlReads = 0, sqlWrites = 0, sqlControl = 0;
+        var sqlite = sp.GetService<Runwick.Sqlite.Store.SqliteStore>(); // the IRunwickStore here is the TimingStore decoration
+        if (sqlite is not null)
+        {
+            await BenchMode.HookSqliteWriterAsync(sqlite, (_, sql, _) =>
+            {
+                // First keyword (statement texts start at it): SELECT/WITH read; BEGIN, COMMIT, ROLLBACK, RELEASE, SAVEPOINT, PRAGMA control;
+                // INSERT, UPDATE, DELETE write.
+                ref var c = ref System.Runtime.CompilerServices.Unsafe.AsRef(in sql.GetPinnableReference());
+                while (c is (byte)' ' or (byte)'\t' or (byte)'\n' or (byte)'\r') // the second statement of a multi-statement text starts after a space
+                {
+                    c = ref System.Runtime.CompilerServices.Unsafe.Add(ref c, 1);
+                }
+
+                var first = (char)(c | 0x20);
+                var second = (char)(System.Runtime.CompilerServices.Unsafe.Add(ref c, 1) | 0x20);
+                if ((first == 's' && second == 'e') || first == 'w') { Interlocked.Increment(ref sqlReads); }
+                else if (first is 'b' or 'c' or 'r' or 's' or 'p') { Interlocked.Increment(ref sqlControl); }
+                else { Interlocked.Increment(ref sqlWrites); }
+            }).ConfigureAwait(false);
+        }
+
+        var writerConnections = sqlite?.Executor.WriterConnectionsOpened; // a replaced writer connection (20 §4.3) is not hooked
+
         var clock = Stopwatch.StartNew();
         long firstClaim = -1, lastFinish = 0, confirmed = 0, handlerRuns = 0;
         var timedOut = false;
@@ -211,6 +242,18 @@ internal static class Stage2Worker
             ["duplicateHandlerCalls"] = arm == "public" ? handlerCalls.Values.Sum(c => c - 1) : null,
         };
         _ = swStart;
+        if (sqlite is not null)
+        {
+            long reads = Interlocked.Read(ref sqlReads), writes = Interlocked.Read(ref sqlWrites), control = Interlocked.Read(ref sqlControl), all = reads + writes + control;
+            var done = Interlocked.Read(ref confirmed);
+            result["writerStatements"] = all;
+            result["writerReads"] = reads;
+            result["writerWrites"] = writes;
+            result["writerControl"] = control;
+            result["writerStatementsPerJob"] = done == 0 ? null : Math.Round((double)all / done, 3);
+            result["writerCountsIncomplete"] = sqlite.Executor.WriterConnectionsOpened != writerConnections;
+        }
+
         if (before is not null && after is not null)
         {
             var d = new JsonObject();

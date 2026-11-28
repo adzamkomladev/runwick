@@ -507,14 +507,13 @@ internal static class BenchMode
         var countSqliteStatements = sqlite is not null && (a.Has("sqlite-count-statements") || sqliteStatementProfile is not null);
         if (countSqliteStatements)
         {
-            await sqlite!.Executor.WriteAsync(SqLane.Background, conn =>
+            if (sqliteStatementProfile is null)
             {
-                if (sqliteStatementProfile is null)
-                {
-                    SQLitePCL.raw.sqlite3_profile(conn.Handle, (SQLitePCL.delegate_profile)((_, _, _) =>
-                        Interlocked.Increment(ref sqliteStatements)), null);
-                }
-                else
+                await HookSqliteWriterAsync(sqlite!, (_, _, _) => Interlocked.Increment(ref sqliteStatements)).ConfigureAwait(false);
+            }
+            else
+            {
+                await sqlite!.Executor.WriteAsync(SqLane.Background, conn =>
                 {
                     SQLitePCL.raw.sqlite3_profile(conn.Handle, (SQLitePCL.strdelegate_profile)((_, sql, ns) =>
                     {
@@ -525,10 +524,9 @@ internal static class BenchMode
                         sqliteStatementProfile.AddOrUpdate(prefix, static (_, elapsed) => (1, elapsed),
                             static (_, sample, elapsed) => (sample.Count + 1, sample.Nanoseconds + elapsed), ns);
                     }), null);
-                }
-
-                return true;
-            }, CancellationToken.None).ConfigureAwait(false);
+                    return true;
+                }, CancellationToken.None).ConfigureAwait(false);
+            }
         }
 
         // Event hook: first claim, finish count, last finish, per-job dispatch-to-finish latency (steady).
@@ -1638,6 +1636,15 @@ internal static class BenchMode
 
         return 0;
     }
+
+    /// <summary>Installs <paramref name="onStatement"/> as sqlite3_profile on the store's writer connection: it runs once per finished
+    /// statement there. Nothing is installed unless a run asks, so an uncounted run pays nothing.</summary>
+    internal static Task HookSqliteWriterAsync(SqliteStore sqlite, SQLitePCL.delegate_profile onStatement) =>
+        sqlite.Executor.WriteAsync(SqLane.Background, conn =>
+        {
+            SQLitePCL.raw.sqlite3_profile(conn.Handle, onStatement, null);
+            return true;
+        }, CancellationToken.None);
 
     /// <summary>A phase marker on stderr (stdout is the result JSON); ci/run.py reads the store and process counters when it sees one.</summary>
     internal static void Phase(string name) => Console.Error.WriteLine($"@@PHASE {name} {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
