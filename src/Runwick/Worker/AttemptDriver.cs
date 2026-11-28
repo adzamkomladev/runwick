@@ -264,7 +264,19 @@ internal sealed partial class WorkerEngine
                 return;
             }
 
-            if (admitted || (entry.Deadline is { } d && d - Clock.Now >= Options.MinimumInvocationMargin))
+            if (admitted)
+            {
+                // The margin was decided in the check; authority is still rechecked here, as the safety deadline may have passed since.
+                if (entry.Deadline is { } da && Clock.Now < da)
+                {
+                    break;
+                }
+
+                LoseAuthority(entry, LossCause.SafetyDeadline);
+                return;
+            }
+
+            if (entry.Deadline is { } d && d - Clock.Now >= Options.MinimumInvocationMargin)
             {
                 break;
             }
@@ -318,6 +330,17 @@ internal sealed partial class WorkerEngine
     {
         for (var attempt = 0; !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff; attempt++)
         {
+            // Draining with less time left than a Renew may take: no Renew, wait out the cutoff so admission settles it as interrupted.
+            if (StopSignalAt is { } stopping && stopping + Options.ShutdownDrain - Clock.Now is var left && left < Options.ControlRequestTimeout)
+            {
+                if (left > TimeSpan.Zero)
+                {
+                    await Clock.Delay(left, ControlStop).ConfigureAwait(false);
+                }
+
+                return false;
+            }
+
             switch (await Lease.RenewOnceAsync(entry).ConfigureAwait(false))
             {
                 case LeaseCoordinator.RenewResult.Fresh when entry.Deadline is { } d && d - Clock.Now >= Options.MinimumInvocationMargin:
@@ -327,20 +350,16 @@ internal sealed partial class WorkerEngine
                     return false;
             }
 
+            // One stop-state snapshot for both decisions: the cap and whether the drain start must wake the sleep.
             var wait = Backoff(attempt);
-            if (StopSignalAt is not null)
+            if (StopSignalAt is { } t0)
             {
-                wait = Min(wait, DrainCutoff - Clock.Now);
-            }
+                wait = Min(wait, t0 + Options.ShutdownDrain - Clock.Now);
+                if (wait > TimeSpan.Zero)
+                {
+                    await Clock.Delay(wait, ControlStop).ConfigureAwait(false);
+                }
 
-            if (wait <= TimeSpan.Zero)
-            {
-                continue;
-            }
-
-            if (Draining)
-            {
-                await Clock.Delay(wait, ControlStop).ConfigureAwait(false);
                 continue;
             }
 
