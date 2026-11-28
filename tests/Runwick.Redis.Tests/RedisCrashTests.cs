@@ -56,12 +56,17 @@ sealed class PromptReconnect(int port) : DefaultOptionsProvider
     public override TimeSpan HeartbeatInterval => TimeSpan.FromMilliseconds(200);
 }
 
+/// <summary>Runs alone: each kill frees the server's port until the restart, and nothing else may bind it and inherit <see cref="PromptReconnect"/>.</summary>
+[CollectionDefinition(nameof(RedisCrashTests), DisableParallelization = true)]
+public sealed class RedisCrashCollection;
+
 /// <summary>
 /// REDIS-01 (22 §12) with kill -9: every write prefix of each operation is interrupted, the server is killed and restarted from the
 /// AOF, reads must answer Recovering, and the resend must give the state and reply of a clean run byte for byte. The clean run is the
 /// same stored decision (an intent fixes the decision time and every ID) projected with no interruption on a copy of the state the
 /// command started from, under a second application prefix of the same server.
 /// </summary>
+[Collection(nameof(RedisCrashTests))]
 [Trait("Category", "Contract")]
 [Trait("Item", "SP-025")]
 public sealed class RedisCrashTests(R01Server server) : IClassFixture<R01Server>
