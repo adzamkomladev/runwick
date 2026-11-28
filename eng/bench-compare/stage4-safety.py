@@ -23,7 +23,8 @@ One command per check. Worker settings are the Stage 4 A/B flags; settings off a
                   worker, edges included. The window ends at the store's latest reservation of any job (from its attempt history, read after
                   the run), put on the host clock with the store clock offset measured before and after the run (fails above 50 ms of
                   uncertainty), so a worker counts as starved only while claimable jobs remained. Fail if either share is under 20%; the verdict is
-                  also taken at cutoff minus and plus the uncertainty, and if those disagree the row is "inconclusive", which also fails.
+                  taken at every cutoff within the clock uncertainty (both bounds and every pickup between them); if any disagree the row is
+                  "inconclusive", which also fails.
   mixed           open loop at --rate for --seconds, 90% no-op and every 10th job 500 ms; pickup delay (offer to handler start) of short
                   and slow jobs, a job that never started counting as a miss. Fails with no slow job or any miss. Compare the off and on rows.
   steady          open loop at 100 and 500 jobs/s for 60 s (--rates, --seconds). The window is the benchmark's own offer window; finished in window
@@ -234,7 +235,7 @@ def two_workers():
     rep_result = finish(bench("report", ["--mode", "report", "--store-clock", "--job-report", f"{WORK}/report.jobs.jsonl", "--job-report-attempts"], first=False),
                         "report", 900)
     clocks = [(r or {}).get("storeClock") for r in (clock_start, rep_result)]
-    if None in clocks:
+    if any(c is None or "offsetMs" not in c for c in clocks):
         return {"pass": False, "error": "no store clock reading", "storeClock": clocks}
     offset = (clocks[0]["offsetMs"] + clocks[1]["offsetMs"]) / 2  # store minus host
     uncertainty = max(c["uncertaintyMs"] for c in clocks) + abs(clocks[0]["offsetMs"] - clocks[1]["offsetMs"]) / 2
@@ -257,16 +258,23 @@ def two_workers():
 
     window, shares = shares_until(hi)
     gaps = [max(y - x for x, y in zip([lo, *w], [*w, hi])) for w in window]  # edge gaps included
-    # The cutoff is only known to within the clock uncertainty: the verdict must hold at both ends of that interval.
+    # The cutoff is only known to within the clock uncertainty: the verdict must hold for every cutoff in that interval. It only changes at a
+    # pickup, so checking both bounds and every pickup inside them covers every cutoff.
     bounds = [min(stop + [last_claim + d]) for d in (-uncertainty, uncertainty)]
-    verdicts = [None if end <= lo or not shares_until(end)[1] else min(shares_until(end)[1]) < 0.2 for end in bounds]
-    inconclusive = None in verdicts or verdicts[0] != verdicts[1]
+    cutoffs = sorted({*bounds, *(t for st in starts for t in st if bounds[0] <= t <= bounds[1])})
+    def verdict(end):
+        sh = None if end <= lo else shares_until(end)[1]
+        return None if not sh else min(sh) < 0.2
+    all_verdicts = {verdict(end) for end in cutoffs}
+    verdicts = [verdict(end) for end in bounds]
+    inconclusive = None in all_verdicts or len(all_verdicts) > 1
     starved = bool(shares is None or min(shares) < 0.2)
     unfinished = [outcome(r)[1] for r in results]
     return {"pass": not starved and not inconclusive and all(u == 0 for u in unfinished), "jobs": n, "pickups": [len(s) for s in starts],
             "storeClock": clock_row, "windowSeconds": round((hi - lo) / 1000, 2), "windowEnd": "lastStoreReservation" if hi == last_claim else "workerStop",
             "readyToFirstPickupMs": [s[0] - r if s else None for s, r in zip(starts, ready)], "shareInWindow": shares, "maxGapBetweenPickupsMs": gaps,
             "starved": starved, "inconclusive": inconclusive, "starvedAtCutoffMinusUncertainty": verdicts[0], "starvedAtCutoffPlusUncertainty": verdicts[1],
+            "cutoffsChecked": len(cutoffs),
             "storeUnfinished": unfinished}
 
 def open_loop(name, rate, extra):

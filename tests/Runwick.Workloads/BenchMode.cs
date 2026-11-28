@@ -1590,14 +1590,26 @@ internal static class BenchMode
         if (reportOnly && a.Has("store-clock") && driver is RedisStore redisClock)
         {
             // Probe the server that stamps the reservations: the verified owner of the application's slot (the only server outside a cluster).
-            await provider.GetRequiredService<Runwick.Hosting.RunwickRuntime>().EnsureReadyAsync(CancellationToken.None).ConfigureAwait(false);
-            var (owner, _) = await redisClock.Runner.Client.AdminAsync().ConfigureAwait(false);
-            storeClock = () => ClockOffsetAsync(async () => new DateTimeOffset(DateTime.SpecifyKind(await owner.TimeAsync().ConfigureAwait(false), DateTimeKind.Utc)));
+            // Describe is the store's read-only path that verifies it; the runtime handshake (with its registration writes) is not run.
+            storeClock = async () =>
+            {
+                await redisClock.DescribeAsync("bench", CancellationToken.None).ConfigureAwait(false);
+                var (owner, _) = await redisClock.Runner.Client.AdminAsync().ConfigureAwait(false);
+                return await ClockOffsetAsync(async () => new DateTimeOffset(DateTime.SpecifyKind(await owner.TimeAsync().ConfigureAwait(false), DateTimeKind.Utc))).ConfigureAwait(false);
+            };
         }
 
         if (reportOnly && a.Has("store-clock"))
         {
-            result["storeClock"] = storeClock is null ? new JsonObject { ["offsetMs"] = 0.0, ["uncertaintyMs"] = 0.0, ["source"] = "host" } : await storeClock().ConfigureAwait(false);
+            try
+            {
+                result["storeClock"] = storeClock is null ? new JsonObject { ["offsetMs"] = 0.0, ["uncertaintyMs"] = 0.0, ["source"] = "host" } : await storeClock().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The report is still written; the runner fails the check on a clock reading without an offset.
+                result["storeClock"] = new JsonObject { ["error"] = ex.GetType().Name + ": " + ex.Message };
+            }
         }
 
         result["outcome"] = await StoreJobCountsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
@@ -1723,15 +1735,20 @@ internal static class BenchMode
         double bestRtt = double.MaxValue, offset = 0;
         for (var i = 0; i < 8; i++)
         {
-            // Round trip on the monotonic clock (a wall-clock step cannot shrink it); one wall read anchors the midpoint.
-            var wall0 = DateTimeOffset.UtcNow;
+            // Everything inside one monotonic interval: start, wall read, mark, store read, end. The wall read lies in [start, mark] and the store's
+            // in [mark, end]; pairing their midpoints is off by at most half the whole interval, so any pause shows up as round trip and uncertainty.
             var m0 = Stopwatch.GetTimestamp();
+            var wall = DateTimeOffset.UtcNow;
+            var mw = Stopwatch.GetTimestamp();
             var server = await read().ConfigureAwait(false);
-            var rtt = Stopwatch.GetElapsedTime(m0).TotalMilliseconds;
+            var m1 = Stopwatch.GetTimestamp();
+            var rtt = Stopwatch.GetElapsedTime(m0, m1).TotalMilliseconds;
             if (rtt < bestRtt)
             {
                 bestRtt = rtt;
-                offset = (server - (wall0 + TimeSpan.FromMilliseconds(rtt / 2))).TotalMilliseconds;
+                var wallMid = Stopwatch.GetElapsedTime(m0, mw) / 2;
+                var serverMid = Stopwatch.GetElapsedTime(m0, mw) + Stopwatch.GetElapsedTime(mw, m1) / 2;
+                offset = (server - (wall + (serverMid - wallMid))).TotalMilliseconds;
             }
         }
 
