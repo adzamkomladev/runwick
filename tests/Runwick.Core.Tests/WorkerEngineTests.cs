@@ -466,6 +466,66 @@ public sealed class WorkerEngineTests
 
     [Fact]
     [Trait("Category", "Pure")]
+    public async Task A_waited_job_is_admitted_on_the_margin_decision_of_its_pre_start_renew()
+    {
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o => o.ClaimAhead = 1);
+        var release = new TaskCompletionSource();
+        var (_, waiting) = await OneRunningOneWaitingAsync(e, release.Task);
+
+        // Renew replies of the waiting job grant a deadline 15.5 s out (just over the 15 s margin); at 35 s that moves its deadline past
+        // the Begin deadline (50 s), so the pre-start reply meets the margin by 0.5 s.
+        e.Store.Rewrite = (call, reply) => call.JobId == waiting.Lease.JobId && reply is StoreReply<RenewedLease> { Value: { } v } r
+            ? r with { Value = v with { Lease = v.Lease with { ExpiresAt = r.DecidedAt.AddSeconds(25.5) } } }
+            : reply;
+        await e.AdvanceAsync(TimeSpan.FromSeconds(35) - e.Engine.Clock.Now);
+        var renews = CallsFor(e, Operations.Renew, waiting.Lease.JobId).Count;
+
+        // One second passes between the check and admission: a second margin read would now fail and renew again.
+        var events = e.Engine.Hooks.Event;
+        e.Engine.Hooks.Event = (name, entry) =>
+        {
+            events?.Invoke(name, entry);
+            if (name == "preStartChecked" && entry == waiting)
+            {
+                e.Time.Advance(TimeSpan.FromSeconds(1));
+            }
+        };
+        release.SetResult();
+        await RealUntil(() => e.Script.Invocations.Count == 2, "waiting job started");
+
+        Assert.Equal(renews + 1, CallsFor(e, Operations.Renew, waiting.Lease.JobId).Count);
+    }
+
+    [Fact]
+    [Trait("Category", "Pure")]
+    public async Task A_pre_start_backoff_sleeping_when_draining_starts_wakes_and_settles_as_interrupted()
+    {
+        // Backoff 5-10 s, longer than the whole 3 s shutdown window: only waking at the drain start lets it settle before control stop.
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o =>
+        {
+            o.ClaimAhead = 1;
+            o.ControlRetryInitialBackoff = TimeSpan.FromSeconds(10);
+            o.ControlRetryMaxBackoff = TimeSpan.FromSeconds(10);
+            o.MinimumInvocationMargin = TimeSpan.FromSeconds(25);
+            o.ShutdownDrain = TimeSpan.FromSeconds(1);
+            o.ShutdownCancellation = TimeSpan.FromSeconds(1);
+            o.ShutdownFinalization = TimeSpan.FromSeconds(1);
+        });
+        var release = new TaskCompletionSource();
+        var (_, waiting) = await OneRunningOneWaitingAsync(e, release.Task);
+        e.Store.Before = call => Task.FromResult(call.Operation == Operations.Renew && call.JobId == waiting.Lease.JobId
+            ? CallEffect.FailNotApplied : CallEffect.Proceed);
+        release.SetResult();
+        await RealUntil(() => CallsFor(e, Operations.Renew, waiting.Lease.JobId).Count >= 1, "pre-start renew failed");
+        await EngineFixture.SettleAsync();
+
+        await e.StopAsync();
+        Assert.Single(e.Script.Invocations);
+        Assert.Equal(AttemptOutcome.Interrupted, Assert.Single(e.Store.JobOf(waiting.Lease.JobId).Finishes).Outcome);
+    }
+
+    [Fact]
+    [Trait("Category", "Pure")]
     public async Task A_pre_start_renew_that_keeps_failing_settles_as_interrupted_at_the_drain_cutoff()
     {
         await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o => o.ClaimAhead = 1);

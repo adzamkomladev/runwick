@@ -204,6 +204,7 @@ internal sealed partial class WorkerEngine
 
         // Claim ahead (05 §9.8): a job claimed beyond the pool's target waits here for a run slot, its lease renewed as usual. It stops
         // waiting without a slot once it is lost, cancelled or past the drain cutoff; each of those ends the admission loop below.
+        var admitted = false;
         if (entry.Pool.Run is { } run)
         {
             var waited = !run.Wait(0);
@@ -227,11 +228,17 @@ internal sealed partial class WorkerEngine
 
             // A cancel accepted while the job waited is otherwise heard only at its next scheduled renewal, after the handler may have
             // started: a job that waited for its slot takes one fresh Renew (its reply carries the cancel request) before invocation.
-            // Without a fresh reply it never starts; the admission loop below settles it as lost, cancelled or interrupted.
-            if (waited && !await PreStartRenewAsync(entry).ConfigureAwait(false) && !entry.IsLost && !entry.DurableCancellationObserved
-                && !PastDrainCutoff)
+            // Without a fresh reply it never starts; the admission loop below settles it as lost, cancelled or interrupted. The margin
+            // decision is made once, in the check: a waited attempt never reaches EnsureMarginAsync, which ignores cancel and the drain cutoff.
+            if (waited)
             {
-                return;
+                admitted = await PreStartRenewAsync(entry).ConfigureAwait(false);
+                if (!admitted && !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff)
+                {
+                    return;
+                }
+
+                Hooks.Event?.Invoke("preStartChecked", entry);
             }
         }
 
@@ -257,7 +264,7 @@ internal sealed partial class WorkerEngine
                 return;
             }
 
-            if (entry.Deadline is { } d && d - Clock.Now >= Options.MinimumInvocationMargin)
+            if (admitted || (entry.Deadline is { } d && d - Clock.Now >= Options.MinimumInvocationMargin))
             {
                 break;
             }
@@ -326,9 +333,25 @@ internal sealed partial class WorkerEngine
                 wait = Min(wait, DrainCutoff - Clock.Now);
             }
 
-            if (wait > TimeSpan.Zero)
+            if (wait <= TimeSpan.Zero)
+            {
+                continue;
+            }
+
+            if (Draining)
             {
                 await Clock.Delay(wait, ControlStop).ConfigureAwait(false);
+                continue;
+            }
+
+            // Not draining yet: the drain start wakes this sleep, so the next pass bounds it by the new cutoff.
+            using var wake = CancellationTokenSource.CreateLinkedTokenSource(ControlStop, DrainStarted);
+            try
+            {
+                await Clock.Delay(wait, wake.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ControlStop.IsCancellationRequested)
+            {
             }
         }
 
