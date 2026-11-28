@@ -757,7 +757,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             row => row.HasValue ? row.Applied(ReadClaimed(row)) : row.Reject<ClaimedJobs>(),
             ct,
             (tx, replay) => WithPayloads(tx, replay, replay.Result!["items"]!.AsArray()
-                .Where(i => i!["status"]!.GetValue<string>() == "Applied").Select(i => Guid.Parse(i!["jobId"]!.GetValue<string>())).ToList(), oneRead));
+                .Where(i => i!["status"]!.GetValue<string>() == "Applied").Select(i => Guid.Parse(i!["jobId"]!.GetValue<string>())), oneRead));
     }
 
     /// <summary>reserve_and_begin_v1: candidates of Reserve/1 (up to MaxJobs), then per job, in order, Reserve then Begin at one decision time.</summary>
@@ -827,19 +827,20 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
 
     /// <summary>One Payload row per job, in <paramref name="jobIds"/> order. <paramref name="oneRead"/> (S1, SqliteOptions.OneReadClaimPayloads)
     /// reads a whole claim page in one keyed SELECT and maps rows back by job ID; more IDs than a claim page take the per-job reads.</summary>
-    static SqRow WithPayloads(SqTx tx, SqRow row, IReadOnlyList<Guid> jobIds, bool oneRead)
+    static SqRow WithPayloads(SqTx tx, SqRow row, IEnumerable<Guid> jobIds, bool oneRead)
     {
-        if (oneRead && jobIds.Count is > 0 and <= IReserveAndBeginStore.MaxJobs)
+        // Materialized only on the switch-on path, so the control arm streams the IDs as before.
+        if (oneRead && (jobIds as IReadOnlyList<Guid> ?? jobIds.ToList()) is { Count: > 0 and <= IReserveAndBeginStore.MaxJobs } ids)
         {
             var cmd = tx.Sql("");
             cmd.CommandText = $"""
                 SELECT p.job_id, p.payload_utf8, p.headers, j.created_at FROM runwick_job_payloads AS p
                 JOIN runwick_jobs AS j ON j.application = p.application AND j.job_id = p.job_id
-                WHERE p.application = @application AND p.job_id IN {cmd.In("id", jobIds)}
+                WHERE p.application = @application AND p.job_id IN {cmd.In("id", ids)}
                 """;
             var rows = tx.Query(cmd, r => (Id: r.Uuid(0), Payload: r.Blob(1), Headers: r.GetString(2), CreatedAt: r.Time(3)))
                 .ToDictionary(x => x.Id);
-            foreach (var id in jobIds)
+            foreach (var id in ids)
             {
                 if (!rows.TryGetValue(id, out var p))
                 {
