@@ -30,8 +30,8 @@ public sealed record LoadJob(string Id, string Pad) : IQueueJob
     }
 }
 
-/// <summary>Handler duration for this worker process (0 = no-op).</summary>
-public sealed record LoadBehaviour(TimeSpan Delay);
+/// <summary>Handler duration for this worker process (0 = no-op); every <see cref="SlowEvery"/>-th job by sequence takes <see cref="SlowDelay"/> instead.</summary>
+public sealed record LoadBehaviour(TimeSpan Delay, int SlowEvery = 0, TimeSpan SlowDelay = default);
 
 internal sealed class LoadHandler(LoadBehaviour behaviour) : IJobHandler<LoadJob>
 {
@@ -52,7 +52,8 @@ internal sealed class LoadHandler(LoadBehaviour behaviour) : IJobHandler<LoadJob
             }
         }
 
-        return behaviour.Delay <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(behaviour.Delay, cancellationToken);
+        var delay = behaviour.SlowEvery > 0 && long.Parse(job.Id, CultureInfo.InvariantCulture) % behaviour.SlowEvery == 0 ? behaviour.SlowDelay : behaviour.Delay;
+        return delay <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(delay, cancellationToken);
     }
 }
 

@@ -46,6 +46,9 @@ namespace Runwick.Workloads;
 /// lease profile and add a <c>lease</c> block (renewals per job and per second, store counters; <c>--lease-report</c> adds it for the
 /// default profile); <c>--outage-container name --outage-at s --outage-seconds d</c> docker-pauses the store during steady mode;
 /// <c>--lease-crash</c> kills a worker and times how long its jobs take to reach a second one (<see cref="LeaseCrashRun"/>).
+/// Stage 4 safety checks (eng/bench-compare/stage4-safety.py): drain writes accepted jobs to <c>--ledger</c>; <c>--mode work --until-store-drained</c>
+/// stops when the store holds no unfinished load job; <c>--cancel-at-ms t</c> (drain) cancels claimed jobs still waiting for a handler;
+/// <c>--slow-every k --slow-ms m</c> makes every k-th job slow and marks it in the steady ledger.
 /// Trace adds per-job stage gaps, held-job and settlement-queue samples, and store call phases. Writes the same JSON shape as the River and pg-boss
 /// benches: <c>system</c>, <c>mode</c>, <c>completionsPerSec</c>, <c>latencyMs {p50, p95, p99, max}</c> (steady).
 /// </summary>
@@ -329,7 +332,9 @@ internal static class BenchMode
             sc.AddSingleton<ManagementRoleMarker>();
         }
 
-        sc.AddSingleton(new LoadBehaviour(TimeSpan.FromMilliseconds(a.Double("job-ms", 0))));
+        // --slow-every k --slow-ms m: every k-th load job (by sequence) runs m ms instead of --job-ms (Stage 4 mixed-duration check).
+        var slowEvery = a.Int("slow-every", 0);
+        sc.AddSingleton(new LoadBehaviour(TimeSpan.FromMilliseconds(a.Double("job-ms", 0)), slowEvery, TimeSpan.FromMilliseconds(a.Double("slow-ms", 0))));
         sc.AddSingleton(new G2Behaviour(TimeSpan.Zero, Spin: false));
         if (outboxSourceCs is not null)
         {
@@ -506,9 +511,39 @@ internal static class BenchMode
         // G5: lost leases by cause, and with --outage-container each load job's handler starts, finish and loss (wall-clock ms).
         var lostByCause = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
         var outageJobs = a.Has("outage-container") ? new ConcurrentDictionary<Guid, OutageJob>() : null;
+        // --cancel-at-ms t (drain, Stage 4 safety check): t ms after the worker starts, cancel every load job it has claimed but not yet handed to a
+        // handler (claimed ahead, waiting locally), then count the handlers that still ran for them.
+        var cancelAtMs = a.OptInt("cancel-at-ms");
+        if (cancelAtMs is not null && mode != "drain")
+        {
+            Console.Error.WriteLine("--cancel-at-ms needs --mode drain");
+            return 2;
+        }
+
+        var localWaiting = new ConcurrentDictionary<Guid, JobPosition>();
+        var cancelState = new ConcurrentDictionary<Guid, int>(); // 0 = cancel sent, 1 = applied, 2 = refused
+        long handlersDuringCancel = 0, handlersAfterCancelApplied = 0, cancelsApplied = 0;
+        var cancelCodes = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
         engine.Hooks.Event = (name, entry) =>
         {
             var now = clock.ElapsedTicks;
+            if (cancelAtMs is not null && entry is not null && entry.Reserved.Queue == LoadRegistration.Queue)
+            {
+                var id = entry.Reserved.Position.JobId;
+                if (name == "reserved")
+                {
+                    localWaiting[id] = entry.Reserved.Position;
+                }
+                else if (name == "handlerInvoked")
+                {
+                    localWaiting.TryRemove(id, out _);
+                    if (cancelState.TryGetValue(id, out var state))
+                    {
+                        Interlocked.Increment(ref state == 1 ? ref handlersAfterCancelApplied : ref handlersDuringCancel);
+                    }
+                }
+            }
+
             if (entry is not null && entry.Reserved.Queue != LoadRegistration.Queue)
             {
                 if (name is "finished" or "finishReplayed")
@@ -779,6 +814,15 @@ internal static class BenchMode
 
                     if (receipt is not null)
                     {
+                        var acceptedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        foreach (var item in receipt.Items)
+                        {
+                            if (item.Receipt is { } accepted)
+                            {
+                                Ledger('a', accepted.JobId.Value, acceptedAtMs);
+                            }
+                        }
+
                         var rejected = receipt.Items.Count(x => x.Receipt is null);
                         Interlocked.Add(ref failedDispatch, rejected);
                         Interlocked.Add(ref acceptedItems, receipt.Items.Count - rejected);
@@ -821,6 +865,35 @@ internal static class BenchMode
             var allocatedBeforeDrain = trace ? GC.GetTotalAllocatedBytes(precise: true) : 0;
             Phase("timed-start");
             await hosted.StartAsync(CancellationToken.None).ConfigureAwait(false);
+            var cancelTask = cancelAtMs is { } at ? Task.Run(async () =>
+            {
+                await Task.Delay(at).ConfigureAwait(false);
+                var control = provider.GetRequiredService<IJobControl>();
+                var actor = new ManagementActor("svc:bench-cancel", null, "host");
+                var targets = localWaiting.ToArray();
+                foreach (var (id, _) in targets)
+                {
+                    cancelState[id] = 0;
+                }
+
+                await Task.WhenAll(targets.Select(async t =>
+                {
+                    var r = await control.CancelAsync(new JobTarget(new JobId(t.Key), t.Value.Generation, t.Value.Revision), actor).ConfigureAwait(false);
+                    if (!r.Succeeded && r.Revision is { } actual && actual != t.Value.Revision)
+                    {
+                        // The claim moved the revision on since the reserved event; cancel at the store's revision.
+                        r = await control.CancelAsync(new JobTarget(new JobId(t.Key), t.Value.Generation, actual), actor).ConfigureAwait(false);
+                    }
+
+                    cancelState[t.Key] = r.Succeeded ? 1 : 2;
+                    cancelCodes.AddOrUpdate(r.Succeeded ? "applied:" + r.Effect : "refused:" + r.Code, 1, (_, c) => c + 1);
+                    if (r.Succeeded)
+                    {
+                        Interlocked.Increment(ref cancelsApplied);
+                    }
+                })).ConfigureAwait(false);
+                return targets.Length;
+            }) : Task.FromResult(0);
             using var sampling = new CancellationTokenSource();
             var sampler = trace ? Task.Run(async () =>
             {
@@ -835,7 +908,8 @@ internal static class BenchMode
             var deadline = Stopwatch.StartNew();
             var progress = new JsonArray();
             var nextProgress = 1.0;
-            while (Interlocked.Read(ref finished) < expected && deadline.Elapsed < TimeSpan.FromSeconds(a.Double("max-seconds", 1800)))
+            // A job cancelled in the store never reports a finish, so the drain ends when finishes plus applied cancels cover the backlog.
+            while (Interlocked.Read(ref finished) + Interlocked.Read(ref cancelsApplied) < expected && deadline.Elapsed < TimeSpan.FromSeconds(a.Double("max-seconds", 1800)))
             {
                 await Task.Delay(5).ConfigureAwait(false);
                 if (deadline.Elapsed.TotalSeconds >= nextProgress)
@@ -846,6 +920,21 @@ internal static class BenchMode
             }
 
             Phase("timed-end");
+            if (cancelAtMs is not null)
+            {
+                var requested = await cancelTask.ConfigureAwait(false);
+                await Task.Delay(3000).ConfigureAwait(false); // grace: a handler that still starts for a cancelled job shows up here
+                result["cancel"] = new JsonObject
+                {
+                    ["atMs"] = cancelAtMs,
+                    ["waitingLocallyAtCancel"] = requested,
+                    ["applied"] = Interlocked.Read(ref cancelsApplied),
+                    ["results"] = new JsonObject([.. cancelCodes.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
+                    ["handlersStartedWhileCancelPending"] = Interlocked.Read(ref handlersDuringCancel),
+                    ["handlersStartedAfterCancelApplied"] = Interlocked.Read(ref handlersAfterCancelApplied),
+                };
+            }
+
             result["progress"] = progress; // [seconds since worker start, confirmed finishes], once a second: an incomplete round still gives time to 50/95/99%
             result["clocks"] = new JsonObject { ["workerStartSeconds"] = Math.Round(deadline.Elapsed.TotalSeconds, 3) };
 
@@ -892,9 +981,13 @@ internal static class BenchMode
             // have finished or --seconds have passed.
             await hosted.StartAsync(CancellationToken.None).ConfigureAwait(false);
             var until = clock.Elapsed + TimeSpan.FromSeconds(seconds);
-            while (Interlocked.Read(ref finished) < n && clock.Elapsed < until)
+            // --until-store-drained (Stage 4 safety checks): stop when the store holds no unfinished load job, whoever ran them; jobs a
+            // killed worker held count as unfinished until their lease expires.
+            var untilDrained = a.Has("until-store-drained");
+            while ((untilDrained ? await UnfinishedLoadJobsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false) != 0 : Interlocked.Read(ref finished) < n)
+                && clock.Elapsed < until)
             {
-                await Task.Delay(50).ConfigureAwait(false);
+                await Task.Delay(untilDrained ? 1000 : 50).ConfigureAwait(false);
             }
 
             result["jobs"] = n;
@@ -1002,6 +1095,10 @@ internal static class BenchMode
                     Interlocked.Increment(ref dispatched);
                     var id = receipt.JobId.Value;
                     Ledger('a', id, offeredAtMs);
+                    if (slowEvery > 0 && long.Parse(job.Id, System.Globalization.CultureInfo.InvariantCulture) % slowEvery == 0)
+                    {
+                        Ledger('s', id, offeredAtMs); // a slow job, so the reader can split pickup delay by duration
+                    }
                     if (finishedAt.TryRemove(id, out var done))
                     {
                         latency.Add(Ms(done - started));
@@ -1455,7 +1552,7 @@ internal static class BenchMode
             ["producerSlots"] = a.OptInt("producer-calls") ?? Math.Max(2, calls), ["bulkChunk"] = chunk,
             ["pgGroup"] = store == "postgres" && !a.Has("no-pg-group"), ["bufferedFinish"] = a.Has("buffered-finish") && !a.Has("no-buffered-finish"),
             ["claimAhead"] = a.OptInt("claim-ahead"), ["claimsInFlight"] = a.OptInt("claims-in-flight"), ["usage"] = !a.Has("no-usage"),
-            ["jobMs"] = a.Double("job-ms", 0), ["serverGC"] = System.Runtime.GCSettings.IsServerGC, ["cores"] = Environment.ProcessorCount,
+            ["jobMs"] = a.Double("job-ms", 0), ["slowEvery"] = slowEvery, ["slowMs"] = a.Double("slow-ms", 0), ["serverGC"] = System.Runtime.GCSettings.IsServerGC, ["cores"] = Environment.ProcessorCount,
         };
         result["outcome"] = await StoreJobCountsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
 
@@ -1535,6 +1632,21 @@ internal static class BenchMode
         {
             return new JsonObject { ["error"] = ex.GetType().Name + ": " + ex.Message };
         }
+    }
+
+    /// <summary>Load jobs not yet terminal, from <see cref="StoreJobCountsAsync"/>; -1 when the count is unavailable.</summary>
+    static async Task<long> UnfinishedLoadJobsAsync(IServiceProvider provider, string? sqliteFile)
+    {
+        var counts = await StoreJobCountsAsync(provider, sqliteFile).ConfigureAwait(false);
+        if (counts is null || counts.ContainsKey("error"))
+        {
+            return -1;
+        }
+
+        var live = counts.Where(kv => kv.Key.StartsWith("now:", StringComparison.Ordinal)).ToList();
+        return live.Count > 0
+            ? live.Sum(kv => (long)kv.Value!)
+            : new[] { "pending", "reserved", "running", "retrying" }.Sum(k => (long?)counts[k] ?? 0);
     }
 
     static double Ms(long stopwatchTicks) => stopwatchTicks * 1000.0 / Stopwatch.Frequency;
