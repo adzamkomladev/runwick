@@ -22,7 +22,8 @@ One command per check. Worker settings are the Stage 4 A/B flags; settings off a
                   time to the earlier of either stop and the last pickup (after it no work remained); share and the longest gap per
                   worker, edges included. The window ends at the store's latest reservation of any job (from its attempt history, read after
                   the run), put on the host clock with the store clock offset measured before and after the run (fails above 50 ms of
-                  uncertainty), so a worker counts as starved only while claimable jobs remained. Fail if either share is under 20%.
+                  uncertainty), so a worker counts as starved only while claimable jobs remained. Fail if either share is under 20%; the verdict is
+                  also taken at cutoff minus and plus the uncertainty, and if those disagree the row is "inconclusive", which also fails.
   mixed           open loop at --rate for --seconds, 90% no-op and every 10th job 500 ms; pickup delay (offer to handler start) of short
                   and slow jobs, a job that never started counting as a miss. Fails with no slow job or any miss. Compare the off and on rows.
   steady          open loop at 100 and 500 jobs/s for 60 s (--rates, --seconds). The window is the benchmark's own offer window; finished in window
@@ -248,14 +249,25 @@ def two_workers():
     lo, hi = max(ready), min(stop + [last_claim])
     if hi <= lo:
         return {"pass": False, "error": "the workers never ran together while claimable work remained", "ready": ready, "stop": stop, "lastClaimAt": last_claim}
-    window = [[t for t in s if lo <= t <= hi] for s in starts]
-    total = sum(len(w) for w in window) or 1
-    shares = [round(len(w) / total, 4) for w in window]
+
+    def shares_until(end):
+        window = [[t for t in s if lo <= t <= end] for s in starts]
+        total = sum(len(w) for w in window)
+        return window, [round(len(w) / total, 4) for w in window] if total else None
+
+    window, shares = shares_until(hi)
     gaps = [max(y - x for x, y in zip([lo, *w], [*w, hi])) for w in window]  # edge gaps included
+    # The cutoff is only known to within the clock uncertainty: the verdict must hold at both ends of that interval.
+    bounds = [min(stop + [last_claim + d]) for d in (-uncertainty, uncertainty)]
+    verdicts = [None if end <= lo or not shares_until(end)[1] else min(shares_until(end)[1]) < 0.2 for end in bounds]
+    inconclusive = None in verdicts or verdicts[0] != verdicts[1]
+    starved = bool(shares is None or min(shares) < 0.2)
     unfinished = [outcome(r)[1] for r in results]
-    return {"pass": min(shares) >= 0.2 and all(u == 0 for u in unfinished), "jobs": n, "pickups": [len(s) for s in starts],
-            "storeClock": clock_row, "windowSeconds": round((hi - lo) / 1000, 2), "windowEnd": "lastStoreReservation" if hi == last_claim else "workerStop", "readyToFirstPickupMs": [s[0] - r if s else None for s, r in zip(starts, ready)],
-            "shareInWindow": shares, "maxGapBetweenPickupsMs": gaps, "starved": min(shares) < 0.2, "storeUnfinished": unfinished}
+    return {"pass": not starved and not inconclusive and all(u == 0 for u in unfinished), "jobs": n, "pickups": [len(s) for s in starts],
+            "storeClock": clock_row, "windowSeconds": round((hi - lo) / 1000, 2), "windowEnd": "lastStoreReservation" if hi == last_claim else "workerStop",
+            "readyToFirstPickupMs": [s[0] - r if s else None for s, r in zip(starts, ready)], "shareInWindow": shares, "maxGapBetweenPickupsMs": gaps,
+            "starved": starved, "inconclusive": inconclusive, "starvedAtCutoffMinusUncertainty": verdicts[0], "starvedAtCutoffPlusUncertainty": verdicts[1],
+            "storeUnfinished": unfinished}
 
 def open_loop(name, rate, extra):
     r = finish(bench(name, ["--mode", "steady", "--rate", str(rate), "--seconds", str(a.seconds), "--calls", str(a.calls), *extra], first=True),
@@ -308,7 +320,7 @@ json.dump(row, open(path, "w"), indent=1)
 # Short table: every row of this check and store in DIR, oldest first.
 KEYS = {"kill-worker": ["accepted", "confirmedBeforeKill", "duplicateHandlerCalls", "unexplainedDuplicates", "storeUnexplainedDuplicates", "duplicatesWithoutSnapshotHistory", "lostJobs"],
         "cancel": ["targeted", "accepted", "waitingLocallyAccepted", "runningTokensFired", "startedAfterCancelRequested", "succeededAfterCancel", "runningAckToTokenMs"],
-        "two-workers": ["pickups", "shareInWindow", "maxGapBetweenPickupsMs", "starved"],
+        "two-workers": ["pickups", "shareInWindow", "maxGapBetweenPickupsMs", "starved", "inconclusive"],
         "mixed": ["accepted", "slowAccepted", "misses", "shortPickupP99Ms"],
         "steady": ["rates"]}[a.check]
 def cell(k, v):

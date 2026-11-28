@@ -277,12 +277,7 @@ internal static class BenchMode
             var groupItems = a.Int("group-items", 8);
             var groupSlots = a.Int("group-slots", 2);
             storeCounters = () => RedisCountersAsync(redisCfg);
-            storeClock = async () =>
-            {
-                using var m = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redisCfg).ConfigureAwait(false);
-                var server = m.GetServers().First(x => x.IsConnected && !x.IsReplica);
-                return await ClockOffsetAsync(async () => new DateTimeOffset(DateTime.SpecifyKind(await server.TimeAsync().ConfigureAwait(false), DateTimeKind.Utc))).ConfigureAwait(false);
-            };
+            // The Redis clock probe needs the store's verified owner, so it is set once the provider exists (below).
             useStore = r => r.UseRedis(redisCfg, o =>
             {
                 o.Persistence = persistence;
@@ -1042,20 +1037,29 @@ internal static class BenchMode
 
             var interval = TimeSpan.FromSeconds(1 / rate);
             var startTicks = clock.ElapsedTicks;
-            // The offer deadline on both clocks from one monotonic read bracketed by two wall reads (retried until the bracket is under 2 ms), so
-            // a pause cannot shift one clock against the other; the ledger's d line is the wall-clock deadline itself (the reader's cutoff).
-            DateTimeOffset w1, w2;
-            TimeSpan monoNow;
-            var bracketTries = 0;
-            do
+            // The offer deadline on both clocks from one wall read bracketed by two monotonic reads; the bracket width is measured on the
+            // monotonic clock, so neither a pause nor a wall-clock step can pass. No bracket under 2 ms in 50 tries fails the run.
+            // The ledger's d line is the wall-clock deadline itself (the reader's cutoff).
+            DateTimeOffset wallNow = default;
+            TimeSpan monoNow = default;
+            var bracketed = false;
+            for (var tries = 0; tries < 50 && !bracketed; tries++)
             {
-                w1 = DateTimeOffset.UtcNow;
-                monoNow = clock.Elapsed;
-                w2 = DateTimeOffset.UtcNow;
+                var m1 = clock.Elapsed;
+                wallNow = DateTimeOffset.UtcNow;
+                var m2 = clock.Elapsed;
+                monoNow = m1 + (m2 - m1) / 2;
+                bracketed = m2 - m1 < TimeSpan.FromMilliseconds(2);
             }
-            while (w2 - w1 > TimeSpan.FromMilliseconds(2) && ++bracketTries < 50);
+
+            if (!bracketed)
+            {
+                Console.Error.WriteLine("could not read the wall and monotonic clocks within 2 ms of each other in 50 tries; the offer deadline is unknown");
+                return 1;
+            }
+
             var stopAt = monoNow + TimeSpan.FromSeconds(seconds);
-            var wallDeadline = w1 + (w2 - w1) / 2 + (stopAt - monoNow);
+            var wallDeadline = wallNow + (stopAt - monoNow);
             Ledger('d', Guid.Empty, wallDeadline.ToUnixTimeMilliseconds());
             long snapshots = 0, snapshotsWithDiagnostics = 0, dispatched = 0;
             var viewers = Task.WhenAll(Enumerable.Range(0, storeViewers).Select(i => Task.Run(() => PollStoreAsync(i))));
@@ -1583,6 +1587,14 @@ internal static class BenchMode
             ["claimAhead"] = a.OptInt("claim-ahead"), ["claimsInFlight"] = a.OptInt("claims-in-flight"), ["usage"] = !a.Has("no-usage"),
             ["jobMs"] = a.Double("job-ms", 0), ["slowEvery"] = slowEvery, ["slowMs"] = a.Double("slow-ms", 0), ["serverGC"] = System.Runtime.GCSettings.IsServerGC, ["cores"] = Environment.ProcessorCount,
         };
+        if (reportOnly && a.Has("store-clock") && driver is RedisStore redisClock)
+        {
+            // Probe the server that stamps the reservations: the verified owner of the application's slot (the only server outside a cluster).
+            await provider.GetRequiredService<Runwick.Hosting.RunwickRuntime>().EnsureReadyAsync(CancellationToken.None).ConfigureAwait(false);
+            var (owner, _) = await redisClock.Runner.Client.AdminAsync().ConfigureAwait(false);
+            storeClock = () => ClockOffsetAsync(async () => new DateTimeOffset(DateTime.SpecifyKind(await owner.TimeAsync().ConfigureAwait(false), DateTimeKind.Utc)));
+        }
+
         if (reportOnly && a.Has("store-clock"))
         {
             result["storeClock"] = storeClock is null ? new JsonObject { ["offsetMs"] = 0.0, ["uncertaintyMs"] = 0.0, ["source"] = "host" } : await storeClock().ConfigureAwait(false);
@@ -1711,14 +1723,15 @@ internal static class BenchMode
         double bestRtt = double.MaxValue, offset = 0;
         for (var i = 0; i < 8; i++)
         {
-            var t0 = DateTimeOffset.UtcNow;
+            // Round trip on the monotonic clock (a wall-clock step cannot shrink it); one wall read anchors the midpoint.
+            var wall0 = DateTimeOffset.UtcNow;
+            var m0 = Stopwatch.GetTimestamp();
             var server = await read().ConfigureAwait(false);
-            var t1 = DateTimeOffset.UtcNow;
-            var rtt = (t1 - t0).TotalMilliseconds;
+            var rtt = Stopwatch.GetElapsedTime(m0).TotalMilliseconds;
             if (rtt < bestRtt)
             {
                 bestRtt = rtt;
-                offset = (server - (t0 + (t1 - t0) / 2)).TotalMilliseconds;
+                offset = (server - (wall0 + TimeSpan.FromMilliseconds(rtt / 2))).TotalMilliseconds;
             }
         }
 
