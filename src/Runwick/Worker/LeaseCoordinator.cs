@@ -12,7 +12,8 @@ namespace Runwick.Worker;
 internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
 {
     readonly Lock _lock = new();
-    readonly PriorityQueue<(AttemptEntry Entry, long Version), TimeSpan> _due = new();
+    // Seen: the entry's renewal count when the item was enqueued; a fresh renewal after that already enqueued its replacement.
+    readonly PriorityQueue<(AttemptEntry Entry, long Version, int Seen), TimeSpan> _due = new();
     readonly Dictionary<Guid, long> _versions = [];
     readonly ConcurrentDictionary<long, TimeSpan> _waiting = new();
     readonly WakeSignal _wake = new();
@@ -81,7 +82,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
         {
             var version = ++_version;
             _versions[entry.AttemptId] = version;
-            _due.Enqueue((entry, version), due);
+            _due.Enqueue((entry, version, Volatile.Read(ref entry.Renewals)), due);
             if (_due.Count > 4 * Math.Max(16, _versions.Count))
             {
                 Compact();
@@ -102,7 +103,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
     /// <summary>Stale heap entries are dropped when they exceed the live count.</summary>
     void Compact()
     {
-        var live = new List<((AttemptEntry, long), TimeSpan)>();
+        var live = new List<((AttemptEntry, long, int), TimeSpan)>();
         while (_due.TryDequeue(out var item, out var due))
         {
             if (_versions.TryGetValue(item.Entry.AttemptId, out var v) && v == item.Version)
@@ -143,10 +144,10 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
                         _due.Dequeue();
                         _versions.Remove(item.Entry.AttemptId);
                         ready = item.Entry;
-                        readySeen = Volatile.Read(ref ready.Renewals);
+                        readySeen = item.Seen;
                         if (engine.Store is ILeaseBatchStore)
                         {
-                            wave = CollectWave(ready, now);
+                            wave = CollectWave(ready, readySeen, now);
                         }
                     }
                     else
@@ -185,7 +186,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
 
     /// <summary>
     /// A due renewal: transient failures retry as new Renew commands while authority remains (05 §11.2). <paramref name="seen"/> is the
-    /// entry's renewal count when the item came due; a fresh renewal since then (the claim-ahead pre-start Renew) already rescheduled it, so
+    /// entry's renewal count when its heap item was enqueued; a fresh renewal since then (the claim-ahead pre-start Renew) already rescheduled it, so
     /// this one is skipped rather than sent back to back.
     /// </summary>
     async Task RenewDueAsync(AttemptEntry entry, int seen)
@@ -330,9 +331,9 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
     /// <see cref="ILeaseBatchStore.MaxLeases"/>. A member renews at most that much early and never later than scheduled,
     /// so every bound of 05 §11.2 still holds. The caller holds the lock.
     /// </summary>
-    List<(AttemptEntry Entry, int Seen)> CollectWave(AttemptEntry first, TimeSpan now)
+    List<(AttemptEntry Entry, int Seen)> CollectWave(AttemptEntry first, int firstSeen, TimeSpan now)
     {
-        var wave = new List<(AttemptEntry, int)> { (first, Volatile.Read(ref first.Renewals)) };
+        var wave = new List<(AttemptEntry, int)> { (first, firstSeen) };
         var horizon = now + (engine.Options.RenewalJitter / 2);
         while (wave.Count < ILeaseBatchStore.MaxLeases && _due.TryPeek(out var next, out var due) && due <= horizon)
         {
@@ -340,7 +341,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             if (_versions.TryGetValue(next.Entry.AttemptId, out var v) && v == next.Version)
             {
                 _versions.Remove(next.Entry.AttemptId);
-                wave.Add((next.Entry, Volatile.Read(ref next.Entry.Renewals)));
+                wave.Add((next.Entry, next.Seen));
             }
         }
 

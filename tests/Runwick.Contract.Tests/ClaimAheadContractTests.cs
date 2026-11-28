@@ -158,10 +158,13 @@ public sealed class ClaimAheadContractTests
         await using var f = await DriverFixture.StartAsync(Ns("cad"), kind);
         var c = await f.OpenClient();
 
-        // Unscaled timing: a scheduled renewal comes due 12-18 s after Begin, far beyond the moment the slot frees below.
+        // A scheduled renewal comes due 4 minutes after Begin, beyond every bounded wait here: only the worker's check before start can
+        // report the cancels to it.
         await using var w = Host(f, 1, o =>
         {
             Runwick.Harness.Timing.TestTiming.Scaled(o, 1);
+            o.LeaseDuration = TimeSpan.FromMinutes(10);
+            o.RenewalInterval = TimeSpan.FromMinutes(4);
             o.ClaimAhead = 2;
         });
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -183,8 +186,6 @@ public sealed class ClaimAheadContractTests
             await CancelAsync(f, c, ids[key]);
         }
 
-        // No scheduled renewal has reported the cancels: only the worker's check before start can stop the handlers.
-        Assert.DoesNotContain(w.Events, e => e.Name == "renewed" && SlotWaiters(w).Contains(e.AttemptId));
         release.SetResult();
         await WorkerHost.WaitUntil(() => Model(f).Result.Jobs.All(j => j.State is "succeeded" or "cancelled") || w.Script.Invocations.Count > 1,
             TimeSpan.FromSeconds(60), "all settled or a waiting job started");
@@ -193,6 +194,7 @@ public sealed class ClaimAheadContractTests
         var model = await Model(f);
         Assert.Equal("succeeded", model.Job(ids[running]).State);
         Assert.All(waiting, k => Assert.Equal("cancelled", model.Job(ids[k]).State));
+        Assert.All(SlotWaiters(w), a => Assert.Single(w.Events, e => e.Name == "renewed" && e.AttemptId == a));
         Assert.Empty(await History(f));
         await w.StopAsync();
         Assert.Equal(0, pool.Gate.Outstanding);

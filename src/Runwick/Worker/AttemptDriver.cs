@@ -209,7 +209,7 @@ internal sealed partial class WorkerEngine
             var waited = !run.Wait(0);
             if (waited)
             {
-                Emit("runSlotWait", entry);
+                Hooks.Event?.Invoke("runSlotWait", entry);
             }
             else
             {
@@ -302,9 +302,10 @@ internal sealed partial class WorkerEngine
     }
 
     /// <summary>
-    /// The pre-start Renew of a job that waited for its run slot (claim ahead, 05 §9.8): true on a fresh reply. Retries stop once the job
-    /// is lost, its cancel has been observed (by this reply or a scheduled one) or the drain cutoff passed, so it holds its slot and
-    /// ticket no longer than needed to settle.
+    /// The pre-start Renew of a job that waited for its run slot (claim ahead, 05 §9.8): true on a fresh reply that leaves the
+    /// invocation margin, so admission below needs no further Renew. Retries stop once the job is lost, its cancel has been observed (by
+    /// this reply or a scheduled one) or the drain cutoff passed, and no backoff sleeps past the drain cutoff, so the admission loop
+    /// settles it (cancelled or interrupted) before control stop.
     /// </summary>
     async Task<bool> PreStartRenewAsync(AttemptEntry entry)
     {
@@ -312,14 +313,23 @@ internal sealed partial class WorkerEngine
         {
             switch (await Lease.RenewOnceAsync(entry).ConfigureAwait(false))
             {
-                case LeaseCoordinator.RenewResult.Fresh:
+                case LeaseCoordinator.RenewResult.Fresh when entry.Deadline is { } d && d - Clock.Now >= Options.MinimumInvocationMargin:
                     return true;
                 case LeaseCoordinator.RenewResult.Lost:
                     LoseAuthority(entry, LossCause.SafetyDeadline);
                     return false;
             }
 
-            await Clock.Delay(Backoff(attempt), ControlStop).ConfigureAwait(false);
+            var wait = Backoff(attempt);
+            if (StopSignalAt is not null)
+            {
+                wait = Min(wait, DrainCutoff - Clock.Now);
+            }
+
+            if (wait > TimeSpan.Zero)
+            {
+                await Clock.Delay(wait, ControlStop).ConfigureAwait(false);
+            }
         }
 
         return false;

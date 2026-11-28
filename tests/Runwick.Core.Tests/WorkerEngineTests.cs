@@ -424,6 +424,7 @@ public sealed class WorkerEngineTests
         release.SetResult();
         await forced.WaitReachedAsync();
         await e.AdvanceAsync(TimeSpan.FromSeconds(2));
+        await RealUntil(() => waiting.Arbiter.Waiting == 1, "the scheduled renewal queued on the attempt arbiter");
         forced.Release();
         await RealUntil(() => e.Script.Invocations.Count == 2, "waiting job started");
         await EngineFixture.SettleAsync(50);
@@ -431,6 +432,36 @@ public sealed class WorkerEngineTests
         Assert.Equal(1, waiting.Renewals);
         Assert.Single(CallsFor(e, Operations.Renew, waiting.Lease.JobId));
         hold.SetResult();
+    }
+
+    [Fact]
+    [Trait("Category", "Pure")]
+    public async Task A_pre_start_renew_without_invocation_margin_settles_as_interrupted_at_the_drain_cutoff()
+    {
+        // A 5 s drain window, so the drain cutoff falls before the waiting job's safety deadline.
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o =>
+        {
+            o.ClaimAhead = 1;
+            o.ShutdownDrain = TimeSpan.FromSeconds(5);
+        });
+        var release = new TaskCompletionSource();
+        var (_, waiting) = await OneRunningOneWaitingAsync(e, release.Task);
+
+        // Every Renew of the waiting job is fresh but grants a lease ending before its current deadline (which only moves forward), so
+        // from 38 s on, 12 s short of the Begin deadline, no reply restores the 15 s invocation margin.
+        e.Store.Rewrite = (call, reply) => call.JobId == waiting.Lease.JobId && reply is StoreReply<RenewedLease> { Value: { } v } r
+            ? r with { Value = v with { Lease = v.Lease with { ExpiresAt = r.DecidedAt.AddSeconds(15) } } }
+            : reply;
+        await e.AdvanceAsync(TimeSpan.FromSeconds(38) - e.Engine.Clock.Now);
+        Assert.False(waiting.IsLost);
+        var renewals = waiting.Renewals;
+        release.SetResult();
+        await RealUntil(() => waiting.Renewals > renewals, "a fresh pre-start renew without margin");
+
+        await e.StopAsync();
+        Assert.Single(e.Script.Invocations);
+        Assert.Equal(AttemptOutcome.Interrupted, Assert.Single(e.Store.JobOf(waiting.Lease.JobId).Finishes).Outcome);
+        Assert.Equal(0, e.Engine.Pools.Single().Gate.Outstanding);
     }
 
     [Fact]
