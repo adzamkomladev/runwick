@@ -40,6 +40,7 @@ internal sealed partial class WorkerEngine : IRunwickComponent, IAsyncDisposable
     readonly List<Task> _tasks = [];
     readonly CancellationTokenSource _loops = new();
     readonly CancellationTokenSource _controlStop = new();
+    readonly CancellationTokenSource _drainStarted = new();
     readonly Lock _lock = new();
     readonly ConcurrentDictionary<Guid, AttemptEntry> _entries = new();
     readonly ConcurrentQueue<string> _diagnostics = new();
@@ -125,6 +126,9 @@ internal sealed partial class WorkerEngine : IRunwickComponent, IAsyncDisposable
     public CancellationToken ControlStop => _controlStop.Token;
 
     public CancellationToken LoopStop => _loops.Token;
+
+    /// <summary>Cancelled once when draining starts (T0), so a bounded wait can recompute its bound against the drain cutoff.</summary>
+    public CancellationToken DrainStarted => _drainStarted.Token;
 
     public long Invocations;
 
@@ -587,6 +591,7 @@ internal sealed partial class WorkerEngine : IRunwickComponent, IAsyncDisposable
             _t0 = Clock.Now;
         }
 
+        _drainStarted.Cancel();
         foreach (var pool in Pools)
         {
             pool.Gate.Close();
@@ -693,6 +698,7 @@ internal sealed partial class WorkerEngine : IRunwickComponent, IAsyncDisposable
         Lease.Dispose();
         _loops.Dispose();
         _controlStop.Dispose();
+        _drainStarted.Dispose();
     }
 
     public static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;

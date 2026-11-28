@@ -204,15 +204,41 @@ internal sealed partial class WorkerEngine
 
         // Claim ahead (05 §9.8): a job claimed beyond the pool's target waits here for a run slot, its lease renewed as usual. It stops
         // waiting without a slot once it is lost, cancelled or past the drain cutoff; each of those ends the admission loop below.
+        var admitted = false;
         if (entry.Pool.Run is { } run)
         {
-            while (!entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff)
+            var waited = !run.Wait(0);
+            if (waited)
+            {
+                Hooks.Event?.Invoke("runSlotWait", entry);
+            }
+            else
+            {
+                entry.HoldRun();
+            }
+
+            while (waited && !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff)
             {
                 if (await run.WaitAsync(RunSlotPoll, ControlStop).ConfigureAwait(false))
                 {
                     entry.HoldRun();
                     break;
                 }
+            }
+
+            // A cancel accepted while the job waited is otherwise heard only at its next scheduled renewal, after the handler may have
+            // started: a job that waited for its slot takes one fresh Renew (its reply carries the cancel request) before invocation.
+            // Without a fresh reply it never starts; the admission loop below settles it as lost, cancelled or interrupted. The margin
+            // decision is made once, in the check: a waited attempt never reaches EnsureMarginAsync, which ignores cancel and the drain cutoff.
+            if (waited)
+            {
+                admitted = await PreStartRenewAsync(entry).ConfigureAwait(false);
+                if (!admitted && !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff)
+                {
+                    return;
+                }
+
+                Hooks.Event?.Invoke("preStartChecked", entry);
             }
         }
 
@@ -235,6 +261,18 @@ internal sealed partial class WorkerEngine
             {
                 await Completion.SettleAsync(entry, new FinishRequest(entry.Lease, AttemptOutcome.Interrupted, TimeSpan.Zero, null,
                     new AttemptError("shutdown", "", "Begin resolved after the drain cutoff; not invoked.", null))).ConfigureAwait(false);
+                return;
+            }
+
+            if (admitted)
+            {
+                // The margin was decided in the check; authority is still rechecked here, as the safety deadline may have passed since.
+                if (entry.Deadline is { } da && Clock.Now < da)
+                {
+                    break;
+                }
+
+                LoseAuthority(entry, LossCause.SafetyDeadline);
                 return;
             }
 
@@ -280,6 +318,78 @@ internal sealed partial class WorkerEngine
         {
             await Completion.SettleAsync(entry, finish).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// The pre-start Renew of a job that waited for its run slot (claim ahead, 05 §9.8): true on a fresh reply that leaves the
+    /// invocation margin, so admission below needs no further Renew. Retries stop once the job is lost, its cancel has been observed (by
+    /// this reply or a scheduled one) or the drain cutoff passed, and no backoff sleeps past the drain cutoff, so the admission loop
+    /// settles it (cancelled or interrupted) before control stop.
+    /// </summary>
+    async Task<bool> PreStartRenewAsync(AttemptEntry entry)
+    {
+        for (var attempt = 0; !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff; attempt++)
+        {
+            // Draining with less time left than a Renew may take: no Renew, wait out the cutoff so admission settles it as interrupted.
+            if (StopSignalAt is { } stopping && stopping + Options.ShutdownDrain - Clock.Now is var left && left < Options.ControlRequestTimeout)
+            {
+                if (left > TimeSpan.Zero)
+                {
+                    await Clock.Delay(left, ControlStop).ConfigureAwait(false);
+                }
+
+                return false;
+            }
+
+            // The Renew (arbiter wait and call) ends at the drain cutoff, or when draining starts so the next pass can recompute.
+            LeaseCoordinator.RenewResult result;
+            using (var cutoff = StopSignalAt is { } t1 ? Clock.After(t1 + Options.ShutdownDrain - Clock.Now) : null)
+            {
+                var abort = cutoff?.Token ?? DrainStarted;
+                try
+                {
+                    result = await Lease.RenewOnceAsync(entry, abort: abort).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (abort.IsCancellationRequested && !ControlStop.IsCancellationRequested)
+                {
+                    continue;
+                }
+            }
+
+            switch (result)
+            {
+                case LeaseCoordinator.RenewResult.Fresh when entry.Deadline is { } d && d - Clock.Now >= Options.MinimumInvocationMargin:
+                    return true;
+                case LeaseCoordinator.RenewResult.Lost:
+                    LoseAuthority(entry, LossCause.SafetyDeadline);
+                    return false;
+            }
+
+            // One stop-state snapshot for both decisions: the cap and whether the drain start must wake the sleep.
+            var wait = Backoff(attempt);
+            if (StopSignalAt is { } t0)
+            {
+                wait = Min(wait, t0 + Options.ShutdownDrain - Clock.Now);
+                if (wait > TimeSpan.Zero)
+                {
+                    await Clock.Delay(wait, ControlStop).ConfigureAwait(false);
+                }
+
+                continue;
+            }
+
+            // Not draining yet: the drain start wakes this sleep, so the next pass bounds it by the new cutoff.
+            using var wake = CancellationTokenSource.CreateLinkedTokenSource(ControlStop, DrainStarted);
+            try
+            {
+                await Clock.Delay(wait, wake.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ControlStop.IsCancellationRequested)
+            {
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Renews until d − now ≥ MinimumInvocationMargin (or a fresh confirmation when forced); false when authority is gone.</summary>

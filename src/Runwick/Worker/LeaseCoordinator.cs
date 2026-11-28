@@ -12,7 +12,8 @@ namespace Runwick.Worker;
 internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
 {
     readonly Lock _lock = new();
-    readonly PriorityQueue<(AttemptEntry Entry, long Version), TimeSpan> _due = new();
+    // Seen: the entry's renewal count when the item was enqueued; a fresh renewal after that already enqueued its replacement.
+    readonly PriorityQueue<(AttemptEntry Entry, long Version, int Seen), TimeSpan> _due = new();
     readonly Dictionary<Guid, long> _versions = [];
     readonly ConcurrentDictionary<long, TimeSpan> _waiting = new();
     readonly WakeSignal _wake = new();
@@ -81,7 +82,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
         {
             var version = ++_version;
             _versions[entry.AttemptId] = version;
-            _due.Enqueue((entry, version), due);
+            _due.Enqueue((entry, version, Volatile.Read(ref entry.Renewals)), due);
             if (_due.Count > 4 * Math.Max(16, _versions.Count))
             {
                 Compact();
@@ -102,7 +103,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
     /// <summary>Stale heap entries are dropped when they exceed the live count.</summary>
     void Compact()
     {
-        var live = new List<((AttemptEntry, long), TimeSpan)>();
+        var live = new List<((AttemptEntry, long, int), TimeSpan)>();
         while (_due.TryDequeue(out var item, out var due))
         {
             if (_versions.TryGetValue(item.Entry.AttemptId, out var v) && v == item.Version)
@@ -123,7 +124,8 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
         while (!stop.IsCancellationRequested)
         {
             AttemptEntry? ready = null;
-            List<AttemptEntry>? wave = null;
+            var readySeen = 0;
+            List<(AttemptEntry Entry, int Seen)>? wave = null;
             TimeSpan wait;
             lock (_lock)
             {
@@ -142,9 +144,10 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
                         _due.Dequeue();
                         _versions.Remove(item.Entry.AttemptId);
                         ready = item.Entry;
+                        readySeen = item.Seen;
                         if (engine.Store is ILeaseBatchStore)
                         {
-                            wave = CollectWave(ready, now);
+                            wave = CollectWave(ready, readySeen, now);
                         }
                     }
                     else
@@ -166,7 +169,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             if (ready is not null)
             {
                 // Bounded: at most one renewal task per attempt; the renewal lane bounds concurrent I/O.
-                _ = RenewDueAsync(ready);
+                _ = RenewDueAsync(ready, readySeen);
                 continue;
             }
 
@@ -174,18 +177,25 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
         }
     }
 
+    /// <summary>A scheduled renewal whose entry was renewed fresh after the item came due.</summary>
+    static bool RenewedSince(AttemptEntry e, int? seen) => seen is { } s && Volatile.Read(ref e.Renewals) != s;
+
     static bool Renewable(AttemptEntry e) =>
         !e.IsLost && !e.SettlementInFlight && e.Phase is AttemptPhase.Reserved or AttemptPhase.Beginning or AttemptPhase.Running
             or AttemptPhase.CleaningUp or AttemptPhase.Finishing or AttemptPhase.Releasing;
 
-    /// <summary>A due renewal: transient failures retry as new Renew commands while authority remains (05 §11.2).</summary>
-    async Task RenewDueAsync(AttemptEntry entry)
+    /// <summary>
+    /// A due renewal: transient failures retry as new Renew commands while authority remains (05 §11.2). <paramref name="seen"/> is the
+    /// entry's renewal count when its heap item was enqueued; a fresh renewal since then (the claim-ahead pre-start Renew) already rescheduled it, so
+    /// this one is skipped rather than sent back to back.
+    /// </summary>
+    async Task RenewDueAsync(AttemptEntry entry, int seen)
     {
         try
         {
             for (var attempt = 0; Renewable(entry) && !engine.ControlStop.IsCancellationRequested; attempt++)
             {
-                var result = await RenewOnceAsync(entry).ConfigureAwait(false);
+                var result = await RenewOnceAsync(entry, seen).ConfigureAwait(false);
                 if (result != RenewResult.Transient)
                 {
                     return;
@@ -220,18 +230,20 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
     /// One Renew through the arbiter: a new command ID, no receipt (R1). Only a fresh Applied reply advances d; a
     /// reply after a latch is history.
     /// </summary>
-    public async Task<RenewResult> RenewOnceAsync(AttemptEntry entry)
+    /// <remarks><paramref name="abort"/> bounds both the arbiter wait (it throws) and the call (a transient result).</remarks>
+    public async Task<RenewResult> RenewOnceAsync(AttemptEntry entry, int? seen = null, CancellationToken abort = default)
     {
-        var (result, margin) = await RenewUnderArbiterAsync(entry).ConfigureAwait(false);
+        var (result, margin) = await RenewUnderArbiterAsync(entry, seen, abort).ConfigureAwait(false);
         engine.RecordRenewal(entry, result, margin);
         return result;
     }
 
     /// <summary>The Renew itself; the measurement waits until the arbiter slot is released (18 §1).</summary>
-    async Task<(RenewResult, TimeSpan?)> RenewUnderArbiterAsync(AttemptEntry entry)
+    async Task<(RenewResult, TimeSpan?)> RenewUnderArbiterAsync(AttemptEntry entry, int? seen, CancellationToken abort)
     {
-        using var slot = await entry.Arbiter.AcquireAsync(ControlPriority.Renew, engine.ControlStop).ConfigureAwait(false);
-        if (!Renewable(entry))
+        using var linked = abort.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(engine.ControlStop, abort) : null;
+        using var slot = await entry.Arbiter.AcquireAsync(ControlPriority.Renew, linked?.Token ?? engine.ControlStop).ConfigureAwait(false);
+        if (!Renewable(entry) || RenewedSince(entry, seen))
         {
             return (RenewResult.Skipped, null);
         }
@@ -258,7 +270,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             {
                 Interlocked.Increment(ref RenewsSent);
                 sentAt = engine.Clock.Now;
-                reply = await engine.CallAsync(engine.RenewalIo, priority, budget, t => engine.Store.RenewAsync(command, t)).ConfigureAwait(false);
+                reply = await engine.CallAsync(engine.RenewalIo, priority, budget, t => engine.Store.RenewAsync(command, t), abort).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (!engine.ControlStop.IsCancellationRequested)
@@ -321,9 +333,9 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
     /// <see cref="ILeaseBatchStore.MaxLeases"/>. A member renews at most that much early and never later than scheduled,
     /// so every bound of 05 §11.2 still holds. The caller holds the lock.
     /// </summary>
-    List<AttemptEntry> CollectWave(AttemptEntry first, TimeSpan now)
+    List<(AttemptEntry Entry, int Seen)> CollectWave(AttemptEntry first, int firstSeen, TimeSpan now)
     {
-        var wave = new List<AttemptEntry> { first };
+        var wave = new List<(AttemptEntry, int)> { (first, firstSeen) };
         var horizon = now + (engine.Options.RenewalJitter / 2);
         while (wave.Count < ILeaseBatchStore.MaxLeases && _due.TryPeek(out var next, out var due) && due <= horizon)
         {
@@ -331,7 +343,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             if (_versions.TryGetValue(next.Entry.AttemptId, out var v) && v == next.Version)
             {
                 _versions.Remove(next.Entry.AttemptId);
-                wave.Add(next.Entry);
+                wave.Add((next.Entry, next.Seen));
             }
         }
 
@@ -344,17 +356,17 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
     /// member's outcome is applied exactly as a Renew/1 reply. A failure of the call as a whole, or a member's transient
     /// outcome, falls back to the per-attempt path: a new Renew per attempt, with that path's own backoff.
     /// </summary>
-    async Task RenewWaveAsync(List<AttemptEntry> wave)
+    async Task RenewWaveAsync(List<(AttemptEntry Entry, int Seen)> wave)
     {
-        var members = new List<(AttemptEntry Entry, PriorityGate.Slot Slot)>();
-        var single = new List<AttemptEntry>();
+        var members = new List<(AttemptEntry Entry, int Seen, PriorityGate.Slot Slot)>();
+        var single = new List<(AttemptEntry Entry, int Seen)>();
         var measured = new List<(AttemptEntry Entry, RenewResult Result, TimeSpan? Margin)>();
         try
         {
             var jobs = new HashSet<Guid>();
-            foreach (var e in wave)
+            foreach (var (e, seen) in wave)
             {
-                if (!Renewable(e))
+                if (!Renewable(e) || RenewedSince(e, seen))
                 {
                     continue;
                 }
@@ -362,23 +374,23 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
                 var slot = jobs.Add(e.Lease.JobId) ? e.Arbiter.TryAcquire() : null;
                 if (slot is null)
                 {
-                    single.Add(e);
+                    single.Add((e, seen));
                     continue;
                 }
 
-                if (!Renewable(e) || (e.Deadline is { } d && engine.Clock.Now >= d))
+                if (!Renewable(e) || RenewedSince(e, seen) || (e.Deadline is { } d && engine.Clock.Now >= d))
                 {
                     // Skipped, or lost: the watchdog latches an expired deadline.
                     slot.Dispose();
                     continue;
                 }
 
-                members.Add((e, slot));
+                members.Add((e, seen, slot));
             }
 
             if (members.Count == 1)
             {
-                single.Add(members[0].Entry);
+                single.Add((members[0].Entry, members[0].Seen));
                 members[0].Slot.Dispose();
                 members.Clear();
             }
@@ -415,13 +427,13 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             {
                 // Unknown or not applied for every member: each renews alone with a new command (05 §6 rule 4).
                 engine.Logger.LogDebug(ex, "Runwick RenewMany of {Count} leases failed.", members.Count);
-                single.AddRange(members.Select(m => m.Entry));
+                single.AddRange(members.Select(m => (m.Entry, m.Seen)));
                 return;
             }
 
             if (reply.Status != StoreStatus.Applied || reply.Replayed || reply.Value is not { } value || value.Outcomes.Count != members.Count)
             {
-                single.AddRange(members.Select(m => m.Entry));
+                single.AddRange(members.Select(m => (m.Entry, m.Seen)));
                 return;
             }
 
@@ -432,7 +444,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
                 var result = Apply(members[i].Entry, o.Status, o.Code, o.Value, replayed: false, reply.DecidedAt, sentAt);
                 if (result == RenewResult.Transient)
                 {
-                    single.Add(members[i].Entry);
+                    single.Add((members[i].Entry, members[i].Seen));
                 }
                 else
                 {
@@ -446,7 +458,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
         catch (Exception ex)
         {
             engine.Logger.LogError(ex, "Runwick renewal wave failed unexpectedly.");
-            single.AddRange(members.Select(m => m.Entry));
+            single.AddRange(members.Select(m => (m.Entry, m.Seen)));
         }
         finally
         {
@@ -460,9 +472,9 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
                 engine.RecordRenewal(e, result, margin);
             }
 
-            foreach (var e in single.Distinct())
+            foreach (var (e, seen) in single.DistinctBy(x => x.Entry))
             {
-                _ = RenewDueAsync(e);
+                _ = RenewDueAsync(e, seen);
             }
         }
     }

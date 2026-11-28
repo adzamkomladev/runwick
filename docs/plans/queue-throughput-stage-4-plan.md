@@ -158,3 +158,31 @@ Already tried and rejected, so not repeated: mixed-kind group commit, overlappin
 3. Step 4: overnight confirmations, finish cap, reports.
 
 R1 and P1 need no new code, so Sonnet can run them while Opus writes Step 0's counters, as long as both arms use the existing harness.
+
+## Cancel while claimed ahead
+
+**Problem.** With `ClaimAhead > 0`, jobs claimed beyond the pool's concurrency wait in worker memory, already begun. Cancelling one records "cancel requested" in the store, as for any running job. The worker hears about it only from the job's next lease renewal, 13–16 s later. If a run slot frees first, the handler starts and is then stopped by its token. Measured: 1–7 such starts per run on every store; none ever settled as succeeded. The docs promise a waiting job "never runs". Decision (user): fix it in the worker.
+
+**What the worker already has.** A renewal reply carries the cancel flag (`RenewedLease.CancellationRequested`) on all three stores. The worker's existing pre-invocation check already settles a job whose cancel it has heard about as cancelled without running the handler (`UserCancelled`, `cancellation_requested`, no usage), releasing its ticket and run slot at retirement. The only gap is hearing it in time. The existing wake channels (PostgreSQL `runwick_wake`, Redis wake, SQLite in-process) are per queue and announce new work, not cancels.
+
+**Options.**
+
+| Option | Cost per job | Per store | Protocol change |
+|---|---|---|---|
+| (a) Send cancels on a wake channel; worker drops waiting jobs it hears about | none per job; one notify per cancel | new notify in the cancel SQL (PostgreSQL), Lua (Redis), in-process hook (SQLite), plus a listener path per store | yes: cancel SQL/Lua |
+| (b) Before starting a job that waited for its slot, one fresh Renew; its reply carries the cancel flag | one Renew round trip, only for jobs that had to wait (0 when a slot was free at once, 0 with `ClaimAhead = 0`) | same on every store: the existing Renew/1 | no |
+| (b′) Same check, but batched through `RenewMany` for jobs starting together | one call per group | Redis and PostgreSQL only (SQLite has no batch) | no, but slots free one at a time, so groups are mostly of one; more code for little gain |
+| (c) Poll job state for waiting jobs | one read per waiting job per poll | new read per store | no, but costs more than (b) and is still late |
+
+**Pick: (b).** It is the smallest correct change: no schema, SQL or Lua work, and it reuses the cancel-before-invocation settlement the worker already has. Jobs that find a slot free at once, and every pool with `ClaimAhead = 0`, take exactly the old path.
+
+**What it guarantees, plainly.**
+- A cancel the store accepted **before** the check before start: the handler never starts and the job settles as cancelled.
+- A cancel accepted **after** that check: the job is treated like any running job. Its token is cancelled at the next renewal. If the handler returns successfully first, the job succeeds; cancel is a request and success takes precedence, as for every running job today. This fix does not change that precedence.
+
+**Details.**
+- The check needs a fresh reply that also leaves the invocation margin. Until it has one, it retries only while the job still has authority, no cancel has been observed (by this reply or a scheduled renewal) and the drain cutoff has not passed, and no backoff sleeps past the drain cutoff (a backoff already sleeping when draining starts wakes at once and re-bounds itself), and once less time remains before the cutoff than a Renew may take, it sends no further Renew and the job settles as interrupted at the cutoff. The check's Renew itself, both its wait for the attempt's arbiter and the store call, is cut short at the drain cutoff, or when draining starts mid-call, so it never outlasts the window needed to settle. The margin decision is made once, in the check, so a waited attempt never falls back to the general margin renewal, which ignores cancel and the drain cutoff. Authority is still rechecked right before invocation: if the safety deadline has passed since the check, the job is lost and never starts. Otherwise the job settles through the existing cancelled or interrupted path before control stop, rather than holding its slot and ticket.
+- The fresh reply reschedules the job's renewal. A scheduled renewal that was already queued is skipped instead of sent straight after it: each queued renewal carries the job's renewal count from when it was queued, and is dropped if a fresh renewal happened since. Over a job's life the check therefore adds at most one Renew.
+- Tests: pure engine tests synchronise on a worker test hook raised when a job enters the run-slot wait (no cost without a hook), keep fake time still so no scheduled renewal can run, and fail without each fix; CA-04 makes a scheduled renewal impossible within the test (4-minute interval), and CA-04 to CA-06 cover the three stores.
+
+**Known limit (SQLite).** The pre-start renewal is cut short at the drain cutoff, but a SQLite write already waiting for the write lock (`BEGIN IMMEDIATE` under `WriterBusyTimeout`, up to 30 s) does not notice cancellation until the lock or the busy timeout arrives. This is true of every SQLite store call during shutdown, not only this one. If it outlasts the shutdown window, the attempt is closed by lease-expiry recovery, so no job is lost. Making the SQLite busy wait cancellable is a separate change.
