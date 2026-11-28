@@ -5,6 +5,7 @@ using Runwick.Harness.Faults;
 using Runwick.Harness.Jobs;
 using Runwick.Harness.Store;
 using Runwick.Protocol;
+using Runwick.Registration;
 using Runwick.Sqlite.Store;
 using static Runwick.Sqlite.Tests.SqliteClaimPayloadTests;
 
@@ -21,9 +22,15 @@ public sealed class SqliteDirectRunTests
 
     sealed record Run(DriverFixture F, TestClient C, long[] Statements);
 
-    static async Task<Run> OpenAsync(DriverFixture seed, DriverFixture f, Arm arm, DateTimeOffset at)
+    static void RegisterWithRates(RunwickBuilder r)
     {
-        var c = await f.OpenClient(configure: Register, application: seed.Application, time: new FakeTimeProvider(at));
+        Register(r);
+        RateJobs.Register(r);
+    }
+
+    static async Task<Run> OpenAsync(DriverFixture seed, DriverFixture f, Arm arm, DateTimeOffset at, Action<RunwickBuilder>? register = null)
+    {
+        var c = await f.OpenClient(configure: register ?? Register, application: seed.Application, time: new FakeTimeProvider(at));
         var o = c.Services.GetRequiredService<SqRunner>().Options;
         o.OneReadClaimPayloads = arm != Arm.Off;
         o.DirectRunClaims = arm == Arm.Direct;
@@ -53,7 +60,11 @@ public sealed class SqliteDirectRunTests
         }
 
         var lines = new List<string>();
-        foreach (var table in new[] { "runwick_jobs", "runwick_job_attempts", "runwick_job_generations", "runwick_queue_events", "runwick_storage_commands" })
+        foreach (var table in new[]
+        {
+            "runwick_jobs", "runwick_job_attempts", "runwick_job_generations", "runwick_queue_events", "runwick_storage_commands",
+            "runwick_concurrency_permits", "runwick_concurrency_scopes", "runwick_rate_grants", "runwick_rate_scopes",
+        })
         {
             using var cmd = conn.CreateCommand();
             // The receipt's fingerprint covers the worker ID, so it differs by construction; the rest of the receipt row must match.
@@ -99,14 +110,15 @@ public sealed class SqliteDirectRunTests
     }
 
     /// <summary>Three copies of <paramref name="seed"/> (per-job, S1 only, S1+S2) run the same commands; returns the replies of the last command.</summary>
-    static async Task<(Run[] Runs, StoreReply<ClaimedJobs>[] Last)> RunArmsAsync(DriverFixture seed, Func<Run, Task<StoreReply<ClaimedJobs>>> commands)
+    static async Task<(Run[] Runs, StoreReply<ClaimedJobs>[] Last)> RunArmsAsync(DriverFixture seed, Func<Run, Task<StoreReply<ClaimedJobs>>> commands,
+        Action<RunwickBuilder>? register = null)
     {
         var at = At;
         var runs = new List<Run>();
         var last = new List<StoreReply<ClaimedJobs>>();
         foreach (var arm in new[] { Arm.Off, Arm.OneRead, Arm.Direct })
         {
-            var run = await OpenAsync(seed, await CopyAsync(seed), arm, at);
+            var run = await OpenAsync(seed, await CopyAsync(seed), arm, at, register);
             runs.Add(run);
             last.Add(await commands(run));
         }
@@ -146,33 +158,78 @@ public sealed class SqliteDirectRunTests
         }
     }
 
+    /// <summary>Ready at the fixed decision time, as the seeded jobs are.</summary>
+    static void Backdate(DriverFixture f, string jobName)
+    {
+        using var conn = Open(f.SqlitePath);
+        Exec(conn, $"UPDATE runwick_jobs SET eligible_at = eligible_at - 60000 WHERE job_name = '{jobName}'");
+    }
+
     [Theory]
     [InlineData("resource")]
+    [InlineData("capacity")]
+    [InlineData("rate")]
     [InlineData("cancel")]
     [InlineData("exhausted")]
     public async Task A_page_with_one_non_plain_job_takes_the_per_job_path_before_any_write(string kind)
     {
         await using var seed = await SeedAsync("s2mixed", 8);
-        if (kind == "resource")
+        var register = kind == "rate" ? RegisterWithRates : (Action<RunwickBuilder>)Register;
+        var extra = 0;
+        switch (kind)
         {
-            var c = await seed.OpenClient(configure: Register);
-            await c.Dispatcher.DispatchAsync(new ResourceJob("r", "res"), cancellationToken: Ct);
-            using var conn = Open(seed.SqlitePath);
-            Exec(conn, "UPDATE runwick_jobs SET eligible_at = eligible_at - 60000 WHERE job_name = 'test.resource'"); // ready at the fixed time
-        }
-        else
-        {
-            using var conn = Open(seed.SqlitePath);
-            const string fourth = "(SELECT job_id FROM runwick_jobs ORDER BY job_id DESC LIMIT 1 OFFSET 3)"; // claimed fourth
-            Exec(conn, kind == "cancel"
-                ? $"UPDATE runwick_jobs SET cancel_requested_at = updated_at WHERE job_id = {fourth}"
-                : $"UPDATE runwick_job_generations SET started_count = max_executions WHERE job_id = {fourth}");
+            case "resource" or "capacity":
+                {
+                    // capacity: two jobs on one resource of capacity 1, so the second is capacity-blocked on the per-job path.
+                    var c = await seed.OpenClient(configure: Register);
+                    foreach (var id in kind == "resource" ? ["r1"] : new[] { "r1", "r2" })
+                    {
+                        await c.Dispatcher.DispatchAsync(new ResourceJob(id, "res"), cancellationToken: Ct);
+                        extra++;
+                    }
+
+                    Backdate(seed, "test.resource");
+                    break;
+                }
+
+            case "rate":
+                {
+                    var c = await seed.OpenClient(configure: RegisterWithRates);
+                    var activated = await ((IRateControlStore)c.Driver).ActivateCapabilitiesAsync(c.Command(new ActivateCapabilitiesRequest(
+                        new Dictionary<string, int> { ["rate_admission"] = 1 }, new ControlActor("user:ops", null, "host", "s2"))), Ct);
+                    Assert.Equal(StoreStatus.Applied, activated.Status);
+                    await c.Dispatcher.DispatchAsync(new RatedCrashJob("x"), cancellationToken: Ct);
+                    extra++;
+                    Backdate(seed, "test.rate.crash");
+                    break;
+                }
+
+            default:
+                {
+                    using var conn = Open(seed.SqlitePath);
+                    const string fourth = "(SELECT job_id FROM runwick_jobs ORDER BY job_id DESC LIMIT 1 OFFSET 3)"; // claimed fourth
+                    Exec(conn, kind == "cancel"
+                        ? $"UPDATE runwick_jobs SET cancel_requested_at = updated_at WHERE job_id = {fourth}"
+                        : $"UPDATE runwick_job_generations SET started_count = max_executions WHERE job_id = {fourth}");
+                    break;
+                }
         }
 
-        var id = Guid.CreateVersion7();
-        var (runs, last) = await RunArmsAsync(seed, run => Claim(run, 9, id));
-        Assert.Equal(kind == "resource" ? 9 : 8, last[2].Value!.Outcomes.Count);
-        Assert.Equal(kind != "resource", last[2].Value!.Outcomes.Any(o => o.Status != StoreStatus.Applied));
+        var command = Guid.CreateVersion7();
+        var (runs, last) = await RunArmsAsync(seed, run => Claim(run, 8 + extra, command), register);
+        var outcomes = last[2].Value!.Outcomes;
+        Assert.Equal(8 + extra, outcomes.Count);
+        Assert.Equal(kind is "capacity" or "cancel" or "exhausted", outcomes.Any(o => o.Status != StoreStatus.Applied));
+        Assert.Equal(kind == "capacity", outcomes.Any(o => o.Status == StoreStatus.CapacityBlocked));
+        if (kind == "rate")
+        {
+            // The rated job started through the rate step: its grant is recorded (and matched across arms by the state comparison).
+            using var conn = Open(runs[2].F.SqlitePath);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT count(*) FROM runwick_rate_grants";
+            Assert.Equal(1L, (long)cmd.ExecuteScalar()!);
+        }
+
         // The direct path adds its one eligibility read and nothing else: the page went through the per-job path.
         Assert.Equal(runs[1].Statements[0] + 1, runs[2].Statements[0]);
         foreach (var run in runs)
@@ -182,17 +239,26 @@ public sealed class SqliteDirectRunTests
     }
 
     [Fact]
-    public async Task A_cursor_resume_matches_the_per_job_path()
+    public async Task A_cursor_resume_matches_the_per_job_path_and_skips_claimable_jobs_before_the_cursor()
     {
         await using var seed = await SeedAsync("s2cursor", 16);
-        var (first, second) = (Guid.CreateVersion7(), Guid.CreateVersion7());
-        var (runs, last) = await RunArmsAsync(seed, async run =>
+        // Claim order from the database; the cursor names the eighth, so jobs 1-8 stay pending and claimable but must be skipped.
+        var order = new List<(long EligibleAt, Guid JobId)>();
+        using (var conn = Open(seed.SqlitePath))
+        using (var cmd = conn.CreateCommand())
         {
-            var page = await Claim(run, 8, first);
-            Assert.True(page.Value is not null, $"{page.Status} {page.Error}");
-            return await Claim(run, 8, second, page.Value!.Outcomes[^1].Reserved!.Cursor);
-        });
-        Assert.Equal(8, last[2].Value!.Outcomes.Count);
+            cmd.CommandText = "SELECT eligible_at, job_id FROM runwick_jobs ORDER BY eligible_at, job_id";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                order.Add((r.GetInt64(0), new Guid((byte[])r[1], bigEndian: true)));
+            }
+        }
+
+        var after = new CandidateCursor(DateTimeOffset.FromUnixTimeMilliseconds(order[7].EligibleAt), order[7].JobId);
+        var command = Guid.CreateVersion7();
+        var (runs, last) = await RunArmsAsync(seed, run => Claim(run, 8, command, after));
+        Assert.Equal(order.Skip(8).Select(x => x.JobId), last[2].Value!.Outcomes.Select(o => o.JobId));
         foreach (var run in runs)
         {
             await run.F.DisposeAsync();

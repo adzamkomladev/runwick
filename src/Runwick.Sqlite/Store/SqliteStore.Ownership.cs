@@ -839,7 +839,8 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
     /// S2 (SqliteOptions.DirectRunClaims): when every candidate is plain (pending or retrying, no cancel request, execution budget left, no
     /// concurrency or rate requirements), one read checks the page, each attempt is inserted once already authorized and each job moves straight to
     /// running at revision +2, with attempt_reserved and attempt_started per job in candidate order: the rows, events and items Reserve then Begin
-    /// write for that page. Null, before any write, when any candidate is not plain: the caller then takes the per-job path.
+    /// write for that page. Null, before any write, when any candidate is not plain: the caller then takes the per-job path. ("Any write" means
+    /// any claim write: the runner's transactional receipt placeholder, inserted before every command body, predates S2 and is not one.)
     /// </summary>
     static SqRow? DirectRun(SqTx tx, ReserveAndBeginRequest request, List<(Guid JobId, DateTimeOffset EligibleAt)> candidates, Guid[] tokens)
     {
@@ -871,13 +872,20 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         var worker = request.WorkerInstanceId;
         var jobs = candidates.Select(c => rows[c.JobId]).ToList();
         var attempts = jobs.Select(_ => Guid.CreateVersion7(now)).ToList();
-        InsertRows(tx, "runwick_job_attempts",
+        // The bulk inserts check their row counts and fire the mutation fault points, as each per-job write does.
+        tx.BeforeMutation();
+        var inserted = InsertRows(tx, "runwick_job_attempts",
             ["application", "attempt_id", "job_id", "generation", "reservation_number", "worker_instance_id", "ownership_token", "reserved_at",
              "execution_number", "authorized_at"],
             jobs.Select((j, i) => new object?[]
             {
                 tx.Application, attempts[i], j.JobId, j.Generation, j.Reservations + 1, worker, tokens[i], now, j.G.Started + 1, now,
             }));
+        tx.AfterMutation();
+        if (inserted != jobs.Count)
+        {
+            return SqRow.NoEffect("InvariantFault", "invalid_transition", now);
+        }
 
         var items = new JsonArray();
         var events = new List<object?[]>();
@@ -937,7 +945,14 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             items.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = job.JobId, ["status"] = "Applied", ["code"] = null, ["reserve"] = reserve, ["begin"] = begin });
         }
 
-        InsertRows(tx, "runwick_queue_events", ["application", "job_id", "attempt_id", "command_id", "event_kind", "occurred_at", "details"], events);
+        tx.BeforeMutation();
+        inserted = InsertRows(tx, "runwick_queue_events", ["application", "job_id", "attempt_id", "command_id", "event_kind", "occurred_at", "details"], events);
+        tx.AfterMutation();
+        if (inserted != events.Count)
+        {
+            return SqRow.NoEffect("InvariantFault", "invalid_transition", now);
+        }
+
         return SqRow.Applied("Applied", null, now, new JsonObject { ["items"] = items });
     }
 
