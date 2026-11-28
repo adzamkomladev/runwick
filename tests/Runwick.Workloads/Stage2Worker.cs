@@ -116,6 +116,11 @@ internal static class Stage2Worker
                 // First keyword (statement texts start at it): SELECT/WITH read; BEGIN, COMMIT, ROLLBACK, RELEASE, SAVEPOINT, PRAGMA control;
                 // INSERT, UPDATE, DELETE write.
                 ref var c = ref System.Runtime.CompilerServices.Unsafe.AsRef(in sql.GetPinnableReference());
+                while (c is (byte)' ' or (byte)'\t' or (byte)'\n' or (byte)'\r') // the second statement of a multi-statement text starts after a space
+                {
+                    c = ref System.Runtime.CompilerServices.Unsafe.Add(ref c, 1);
+                }
+
                 var first = (char)(c | 0x20);
                 var second = (char)(System.Runtime.CompilerServices.Unsafe.Add(ref c, 1) | 0x20);
                 if ((first == 's' && second == 'e') || first == 'w') { Interlocked.Increment(ref sqlReads); }
@@ -123,6 +128,8 @@ internal static class Stage2Worker
                 else { Interlocked.Increment(ref sqlWrites); }
             }).ConfigureAwait(false);
         }
+
+        var writerConnections = sqlite?.Executor.WriterConnectionsOpened; // a replaced writer connection (20 §4.3) is not hooked
 
         var clock = Stopwatch.StartNew();
         long firstClaim = -1, lastFinish = 0, confirmed = 0, handlerRuns = 0;
@@ -244,6 +251,7 @@ internal static class Stage2Worker
             result["writerWrites"] = writes;
             result["writerControl"] = control;
             result["writerStatementsPerJob"] = done == 0 ? null : Math.Round((double)all / done, 3);
+            result["writerCountsIncomplete"] = sqlite.Executor.WriterConnectionsOpened != writerConnections;
         }
 
         if (before is not null && after is not null)

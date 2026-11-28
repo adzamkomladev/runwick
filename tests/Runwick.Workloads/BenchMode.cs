@@ -1467,7 +1467,6 @@ internal static class BenchMode
         return 0;
     }
 
-    /// <summary>A phase marker on stderr (stdout is the result JSON); ci/run.py reads the store and process counters when it sees one.</summary>
     /// <summary>Installs <paramref name="onStatement"/> as sqlite3_profile on the store's writer connection: it runs once per finished
     /// statement there. Nothing is installed unless a run asks, so an uncounted run pays nothing.</summary>
     internal static Task HookSqliteWriterAsync(SqliteStore sqlite, SQLitePCL.delegate_profile onStatement) =>
@@ -1477,6 +1476,7 @@ internal static class BenchMode
             return true;
         }, CancellationToken.None);
 
+    /// <summary>A phase marker on stderr (stdout is the result JSON); ci/run.py reads the store and process counters when it sees one.</summary>
     internal static void Phase(string name) => Console.Error.WriteLine($"@@PHASE {name} {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
 
     /// <summary>
