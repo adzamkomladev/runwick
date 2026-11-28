@@ -106,6 +106,24 @@ internal static class Stage2Worker
         var proc = Process.GetCurrentProcess();
         double ProcCpu() { proc.Refresh(); return proc.TotalProcessorTime.TotalMilliseconds; }
         var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
+        // SQLite: count writer-connection statements over the timed window by first keyword (both arms, same hook).
+        long sqlReads = 0, sqlWrites = 0, sqlControl = 0;
+        var sqlite = sp.GetService<Runwick.Sqlite.Store.SqliteStore>(); // the IRunwickStore here is the TimingStore decoration
+        if (sqlite is not null)
+        {
+            await BenchMode.HookSqliteWriterAsync(sqlite, (_, sql, _) =>
+            {
+                // First keyword (statement texts start at it): SELECT/WITH read; BEGIN, COMMIT, ROLLBACK, RELEASE, SAVEPOINT, PRAGMA control;
+                // INSERT, UPDATE, DELETE write.
+                ref var c = ref System.Runtime.CompilerServices.Unsafe.AsRef(in sql.GetPinnableReference());
+                var first = (char)(c | 0x20);
+                var second = (char)(System.Runtime.CompilerServices.Unsafe.Add(ref c, 1) | 0x20);
+                if ((first == 's' && second == 'e') || first == 'w') { Interlocked.Increment(ref sqlReads); }
+                else if (first is 'b' or 'c' or 'r' or 's' or 'p') { Interlocked.Increment(ref sqlControl); }
+                else { Interlocked.Increment(ref sqlWrites); }
+            }).ConfigureAwait(false);
+        }
+
         var clock = Stopwatch.StartNew();
         long firstClaim = -1, lastFinish = 0, confirmed = 0, handlerRuns = 0;
         var timedOut = false;
@@ -217,6 +235,17 @@ internal static class Stage2Worker
             ["duplicateHandlerCalls"] = arm == "public" ? handlerCalls.Values.Sum(c => c - 1) : null,
         };
         _ = swStart;
+        if (sqlite is not null)
+        {
+            long reads = Interlocked.Read(ref sqlReads), writes = Interlocked.Read(ref sqlWrites), control = Interlocked.Read(ref sqlControl), all = reads + writes + control;
+            var done = Interlocked.Read(ref confirmed);
+            result["writerStatements"] = all;
+            result["writerReads"] = reads;
+            result["writerWrites"] = writes;
+            result["writerControl"] = control;
+            result["writerStatementsPerJob"] = done == 0 ? null : Math.Round((double)all / done, 3);
+        }
+
         if (before is not null && after is not null)
         {
             var d = new JsonObject();
