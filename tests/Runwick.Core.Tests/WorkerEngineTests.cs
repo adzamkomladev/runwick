@@ -322,30 +322,49 @@ public sealed class WorkerEngineTests
         }
     }
 
+    /// <summary>Polls on real time only: fake time stands still, so no scheduled renewal can come due meanwhile.</summary>
+    static async Task RealUntil(Func<bool> condition, string what)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "timed out waiting for " + what);
+            await Task.Delay(5);
+        }
+    }
+
+    /// <summary>The entry that entered its pool's run-slot wait (claim ahead, 05 §9.8).</summary>
+    static AttemptEntry? SlotWaiter(EngineFixture e) => e.Events.FirstOrDefault(x => x.Name == "runSlotWait").Entry;
+
+    /// <summary>Concurrency 1, claim ahead 1: one job runs (its handler blocked on <paramref name="release"/>), the other has begun and waits.</summary>
+    static async Task<(Guid Busy, AttemptEntry Waiting)> OneRunningOneWaitingAsync(EngineFixture e, Task release, Task? second = null)
+    {
+        var started = 0;
+        e.Script.Default = (_, _, _) => Interlocked.Increment(ref started) == 1 ? release : second ?? Task.CompletedTask;
+        var ids = new[] { e.Add("a"), e.Add("b") };
+        await e.StartAsync();
+        await e.RunUntilAsync(() => e.Script.Invocations.Count == 1 && SlotWaiter(e) is not null, Long, "one running, one waiting for its run slot");
+        var waiting = SlotWaiter(e)!;
+        return (ids.Single(id => id != waiting.Lease.JobId), waiting);
+    }
+
     [Fact]
     [Trait("Category", "Pure")]
     public async Task Claim_ahead_job_cancelled_while_waiting_never_starts_and_settles_cancelled()
     {
         await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o => o.ClaimAhead = 1);
         var release = new TaskCompletionSource();
-        e.Script.Default = (_, _, _) => release.Task;
-        var ids = new[] { e.Add("a"), e.Add("b") };
+        var (busy, waiting) = await OneRunningOneWaitingAsync(e, release.Task);
         var pool = e.Engine.Pools.Single();
-        await e.StartAsync();
-        await e.RunUntilAsync(() => e.Script.Invocations.Count == 1 && ids.All(id => e.Store.JobOf(id).State == JobStates.Running), Long,
-            "one running, one begun and waiting");
-        await Task.Delay(500); // real time: lets the begun job reach its run-slot wait, which polls on real time
-        var busy = e.JobIdOf(e.Script.Invocations.Single().JobKey);
-        var waiting = ids.Single(id => id != busy);
 
-        // The cancel lands in the store while the job waits locally; the slot frees before any scheduled renewal would report it.
-        e.Store.RequestCancellation(waiting);
+        // The cancel is recorded while the job waits locally; the slot frees with fake time stopped, so no scheduled renewal reports it.
+        e.Store.RequestCancellation(waiting.Lease.JobId);
         release.SetResult();
-        await e.RunUntilAsync(() => e.Store.JobOf(waiting).Finishes.Count == 1, Long, "waiting job settled");
+        await RealUntil(() => e.Store.JobOf(waiting.Lease.JobId).Finishes.Count == 1 || e.Script.Invocations.Count > 1, "waiting job settled or started");
 
         Assert.Single(e.Script.Invocations);
-        Assert.Equal(AttemptOutcome.UserCancelled, Assert.Single(e.Store.JobOf(waiting).Finishes).Outcome);
-        Assert.Equal(JobStates.Succeeded, e.Store.JobOf(busy).State);
+        Assert.Equal(AttemptOutcome.UserCancelled, Assert.Single(e.Store.JobOf(waiting.Lease.JobId).Finishes).Outcome);
+        await e.RunUntilAsync(() => e.Store.JobOf(busy).State == JobStates.Succeeded, Long, "busy job succeeded");
         await e.StopAsync();
         Assert.Equal(0, pool.Gate.Outstanding);
         Assert.Equal(1, pool.Run!.CurrentCount);
@@ -359,19 +378,78 @@ public sealed class WorkerEngineTests
     {
         await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o => o.ClaimAhead = claimAhead);
         var release = new TaskCompletionSource();
-        e.Script.Default = (_, _, _) => release.Task;
+        var started = 0;
+        e.Script.Default = (_, _, _) => Interlocked.Increment(ref started) == 1 ? release.Task : Task.CompletedTask;
         var ids = new[] { e.Add("a"), e.Add("b") };
         await e.StartAsync();
-        await e.RunUntilAsync(() => e.Script.Invocations.Count == 1 && e.Engine.Pools.Single().Gate.Outstanding == 1 + claimAhead, Long,
-            "first running");
-        await Task.Delay(500); // real time: with claim ahead, lets the other begun job reach its run-slot wait
+        await e.RunUntilAsync(() => e.Script.Invocations.Count == 1 && (claimAhead == 0 || SlotWaiter(e) is not null), Long, "first running");
         var first = e.JobIdOf(e.Script.Invocations.Single().JobKey);
         var second = ids.Single(id => id != first);
         release.SetResult();
-        await e.RunUntilAsync(() => e.Store.JobOf(second).State == JobStates.Succeeded, Long, "second succeeded");
+        await RealUntil(() => e.Store.JobOf(second).State == JobStates.Succeeded, "second succeeded");
 
         Assert.Empty(CallsFor(e, Operations.Renew, first));
         Assert.Equal(extraRenews, CallsFor(e, Operations.Renew, second).Count);
+    }
+
+    [Fact]
+    [Trait("Category", "Pure")]
+    public async Task A_scheduled_renewal_queued_behind_the_pre_start_renew_is_skipped()
+    {
+        // No jitter: the waiting job's scheduled renewal comes due exactly one interval after its Begin.
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o =>
+        {
+            o.ClaimAhead = 1;
+            o.RenewalJitter = TimeSpan.Zero;
+        });
+        var release = new TaskCompletionSource();
+        var hold = new TaskCompletionSource();
+        var (_, waiting) = await OneRunningOneWaitingAsync(e, release.Task, hold.Task);
+        var interval = e.Engine.Options.RenewalInterval;
+        Assert.True(e.Engine.Clock.Now < TimeSpan.FromSeconds(1), "the waiting job began near the start");
+        await e.AdvanceAsync(interval - TimeSpan.FromSeconds(1) - e.Engine.Clock.Now);
+        Assert.Equal(0, waiting.Renewals);
+
+        // The pre-start Renew is held in the store while the scheduled renewal comes due and queues behind it on the attempt arbiter.
+        var forced = new TaskBarrier("pre-start renew");
+        e.Store.Before = async call =>
+        {
+            if (call.Operation == Operations.Renew && call.JobId == waiting.Lease.JobId && !forced.IsReleased)
+            {
+                await forced.ArriveAndWaitAsync(call.Token);
+            }
+
+            return CallEffect.Proceed;
+        };
+        release.SetResult();
+        await forced.WaitReachedAsync();
+        await e.AdvanceAsync(TimeSpan.FromSeconds(2));
+        forced.Release();
+        await RealUntil(() => e.Script.Invocations.Count == 2, "waiting job started");
+        await EngineFixture.SettleAsync(50);
+
+        Assert.Equal(1, waiting.Renewals);
+        Assert.Single(CallsFor(e, Operations.Renew, waiting.Lease.JobId));
+        hold.SetResult();
+    }
+
+    [Fact]
+    [Trait("Category", "Pure")]
+    public async Task A_pre_start_renew_that_keeps_failing_settles_as_interrupted_at_the_drain_cutoff()
+    {
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o => o.ClaimAhead = 1);
+        var release = new TaskCompletionSource();
+        var (_, waiting) = await OneRunningOneWaitingAsync(e, release.Task);
+        e.Store.Before = call => Task.FromResult(call.Operation == Operations.Renew && call.JobId == waiting.Lease.JobId
+            ? CallEffect.FailNotApplied : CallEffect.Proceed);
+        release.SetResult();
+        await RealUntil(() => CallsFor(e, Operations.Renew, waiting.Lease.JobId).Count >= 1, "pre-start renew failed");
+
+        // Shutdown: past the drain cutoff the retries stop and the job settles through the existing interrupted path, never started.
+        await e.StopAsync();
+        Assert.Single(e.Script.Invocations);
+        Assert.Equal(AttemptOutcome.Interrupted, Assert.Single(e.Store.JobOf(waiting.Lease.JobId).Finishes).Outcome);
+        Assert.Equal(0, e.Engine.Pools.Single().Gate.Outstanding);
     }
 
     [Theory]

@@ -207,7 +207,11 @@ internal sealed partial class WorkerEngine
         if (entry.Pool.Run is { } run)
         {
             var waited = !run.Wait(0);
-            if (!waited)
+            if (waited)
+            {
+                Emit("runSlotWait", entry);
+            }
+            else
             {
                 entry.HoldRun();
             }
@@ -223,8 +227,9 @@ internal sealed partial class WorkerEngine
 
             // A cancel accepted while the job waited is otherwise heard only at its next scheduled renewal, after the handler may have
             // started: a job that waited for its slot takes one fresh Renew (its reply carries the cancel request) before invocation.
-            if (waited && !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff
-                && !await EnsureMarginAsync(entry, forceFresh: true).ConfigureAwait(false))
+            // Without a fresh reply it never starts; the admission loop below settles it as lost, cancelled or interrupted.
+            if (waited && !await PreStartRenewAsync(entry).ConfigureAwait(false) && !entry.IsLost && !entry.DurableCancellationObserved
+                && !PastDrainCutoff)
             {
                 return;
             }
@@ -294,6 +299,30 @@ internal sealed partial class WorkerEngine
         {
             await Completion.SettleAsync(entry, finish).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// The pre-start Renew of a job that waited for its run slot (claim ahead, 05 §9.8): true on a fresh reply. Retries stop once the job
+    /// is lost, its cancel has been observed (by this reply or a scheduled one) or the drain cutoff passed, so it holds its slot and
+    /// ticket no longer than needed to settle.
+    /// </summary>
+    async Task<bool> PreStartRenewAsync(AttemptEntry entry)
+    {
+        for (var attempt = 0; !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff; attempt++)
+        {
+            switch (await Lease.RenewOnceAsync(entry).ConfigureAwait(false))
+            {
+                case LeaseCoordinator.RenewResult.Fresh:
+                    return true;
+                case LeaseCoordinator.RenewResult.Lost:
+                    LoseAuthority(entry, LossCause.SafetyDeadline);
+                    return false;
+            }
+
+            await Clock.Delay(Backoff(attempt), ControlStop).ConfigureAwait(false);
+        }
+
+        return false;
     }
 
     /// <summary>Renews until d − now ≥ MinimumInvocationMargin (or a fresh confirmation when forced); false when authority is gone.</summary>

@@ -174,4 +174,13 @@ R1 and P1 need no new code, so Sonnet can run them while Opus writes Step 0's co
 | (b′) Same check, but batched through `RenewMany` for jobs starting together | one call per group | Redis and PostgreSQL only (SQLite has no batch) | no, but slots free one at a time, so groups are mostly of one; more code for little gain |
 | (c) Poll job state for waiting jobs | one read per waiting job per poll | new read per store | no, but costs more than (b) and is still late |
 
-**Pick: (b).** It is the smallest correct change: no schema, SQL or Lua work, and it reuses the cancel-before-invocation settlement the worker already has. The extra Renew also extends the lease and resets the job's renewal schedule, so over a job's life it adds at most one Renew, often less. Jobs that find a slot free at once, and every pool with `ClaimAhead = 0`, take exactly the old path. A cancel that lands after this check but before the handler starts still behaves as cancelling a running job does today: the token is cancelled at the next renewal and the job never settles as succeeded.
+**Pick: (b).** It is the smallest correct change: no schema, SQL or Lua work, and it reuses the cancel-before-invocation settlement the worker already has. Jobs that find a slot free at once, and every pool with `ClaimAhead = 0`, take exactly the old path.
+
+**What it guarantees, plainly.**
+- A cancel the store accepted **before** the check before start: the handler never starts and the job settles as cancelled.
+- A cancel accepted **after** that check: the job is treated like any running job. Its token is cancelled at the next renewal. If the handler returns successfully first, the job succeeds; cancel is a request and success takes precedence, as for every running job today. This fix does not change that precedence.
+
+**Details.**
+- If the check's Renew fails transiently, it retries only while the job still has authority, no cancel has been observed (by this reply or a scheduled renewal) and the drain cutoff has not passed. Otherwise the job settles through the existing cancelled or interrupted path rather than holding its slot and ticket.
+- The fresh reply reschedules the job's renewal. A scheduled renewal that was already due and waiting behind the check is skipped instead of sent straight after it (it compares the job's renewal count from when it came due). Over a job's life the check therefore adds at most one Renew.
+- Tests: pure engine tests synchronise on a worker hook raised when a job enters the run-slot wait, keep fake time still so no scheduled renewal can run, and fail without the fix; CA-04 to CA-06 cover the three stores.
