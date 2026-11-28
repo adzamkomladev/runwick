@@ -24,17 +24,32 @@ public sealed class R01Server : IAsyncLifetime
         Node = await RedisNode.StartAsync(namePrefix: "runwick-redis-r01-");
         // ~39 kill -9 restarts: with the default reconnect back-off (ConnectTimeout/2 = 2.5 s between attempts, checked once per 1 s
         // heartbeat) every client sat ~3 s per restart after Redis was already ready. Only the timing of the retries changes.
-        DefaultOptionsProvider.AddProvider(new PromptReconnect(Node.Port));
+        // The store builds its own ConfigurationOptions from the connection string, so a provider is the one test-side hook.
+        DefaultOptionsProvider.AddProvider(_prompt = new PromptReconnect(Node.Port));
         await RunwickRedisMigrations.MigrateAsync(Node.Configuration, TestContext.Current.CancellationToken);
     }
 
-    public async ValueTask DisposeAsync() => await Node.DisposeAsync();
+    PromptReconnect? _prompt;
+
+    public async ValueTask DisposeAsync()
+    {
+        _prompt?.Retire(); // SE.Redis has no unregister: a later server on the same port must not inherit it
+        await Node.DisposeAsync();
+    }
 }
 
-/// <summary>Reconnect attempts every 100 ms (heartbeat 200 ms) for connections to this class's server only; every other default unchanged.</summary>
+/// <summary>
+/// Reconnect attempts every 100 ms (heartbeat 200 ms) for connections to this class's server only, while it lives (its container
+/// holds the port until then); every other default unchanged.
+/// </summary>
 sealed class PromptReconnect(int port) : DefaultOptionsProvider
 {
-    public override bool IsMatch(EndPoint endpoint) => endpoint is IPEndPoint { Port: var p } && p == port || endpoint is DnsEndPoint { Port: var d } && d == port;
+    volatile bool _retired;
+
+    public void Retire() => _retired = true;
+
+    public override bool IsMatch(EndPoint endpoint) =>
+        !_retired && (endpoint is IPEndPoint { Port: var p } && p == port || endpoint is DnsEndPoint { Port: var d } && d == port);
 
     public override IReconnectRetryPolicy ReconnectRetryPolicy => new LinearRetry(100);
 
