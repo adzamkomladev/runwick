@@ -128,6 +128,107 @@ public sealed class ClaimAheadContractTests
         Assert.Empty(await History(f));
     }
 
+    /// <summary>Cancels a job through the store's control command, at its current position.</summary>
+    static async Task CancelAsync(DriverFixture f, TestClient c, Guid jobId)
+    {
+        var row = (await Model(f)).Job(jobId);
+        var reply = await ((IJobControlStore)c.Driver).CancelAsync(c.Command(new CancelRequest(jobId, row.Generation, row.Revision, ControlContractTests.Actor)),
+            CancellationToken.None);
+        Assert.Equal(StoreStatus.Applied, reply.Status);
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    [Trait("Case", "CA-04")]
+    public async Task A_job_cancelled_while_it_waits_for_a_run_slot_never_starts_and_settles_cancelled(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("cad"), kind);
+        var c = await f.OpenClient();
+        await using var w = Host(f, 1, o => o.ClaimAhead = 2);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        w.Script.Default = (_, _, _) => release.Task;
+        var ids = new Dictionary<string, Guid>();
+        foreach (var key in new[] { "j0", "j1", "j2" })
+        {
+            ids[key] = (await w.DispatchAsync(key)).JobId.Value;
+        }
+
+        // One handler runs; the other two jobs are claimed, begun and wait in the worker for its single run slot.
+        var pool = w.Engine.Pools.Single();
+        await w.StartAsync();
+        await WorkerHost.WaitUntil(() => w.Script.Invocations.Count == 1 && Model(f).Result.Jobs.All(j => j.State == "running"), TimeSpan.FromSeconds(60),
+            "1 running, 2 waiting");
+        await Task.Delay(500);
+        var running = w.Script.Invocations.Single().JobKey;
+        var waiting = ids.Keys.Where(k => k != running).ToList();
+        foreach (var key in waiting)
+        {
+            await CancelAsync(f, c, ids[key]);
+        }
+
+        // The slot frees well before any scheduled renewal would report the cancels.
+        release.SetResult();
+        await WorkerHost.WaitUntil(() => Model(f).Result.Jobs.All(j => j.State is "succeeded" or "cancelled"), TimeSpan.FromSeconds(60), "all settled");
+
+        Assert.Equal([running], w.Script.Invocations.Select(i => i.JobKey));
+        var model = await Model(f);
+        Assert.Equal("succeeded", model.Job(ids[running]).State);
+        Assert.All(waiting, k => Assert.Equal("cancelled", model.Job(ids[k]).State));
+        Assert.Empty(await History(f));
+        await w.StopAsync();
+        Assert.Equal(0, pool.Gate.Outstanding);
+        Assert.Equal(1, pool.Run!.CurrentCount);
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    [Trait("Case", "CA-05")]
+    public async Task A_cancel_racing_a_freed_run_slot_never_ends_in_success(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("cae"), kind);
+        var c = await f.OpenClient();
+        await using var w = Host(f, 1, o => o.ClaimAhead = 1);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tokenCancelled = false;
+        var started = 0;
+        w.Script.Default = async (_, _, ct) =>
+        {
+            if (Interlocked.Increment(ref started) == 1)
+            {
+                await release.Task;
+                return;
+            }
+
+            // Only its token ends the second handler: an invocation must be stopped by the cancel, never succeed.
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            finally
+            {
+                tokenCancelled = ct.IsCancellationRequested;
+            }
+        };
+        var ids = new[] { (await w.DispatchAsync("a")).JobId.Value, (await w.DispatchAsync("b")).JobId.Value };
+        await w.StartAsync();
+        await WorkerHost.WaitUntil(() => w.Script.Invocations.Count == 1 && Model(f).Result.Jobs.All(j => j.State == "running"), TimeSpan.FromSeconds(60),
+            "first running, second waiting");
+        var secondKey = w.Script.Invocations.Single().JobKey == "a" ? "b" : "a";
+        var second = ids[secondKey == "a" ? 0 : 1];
+        await Task.Delay(500);
+
+        // The slot frees and the cancel lands at the same moment.
+        release.SetResult();
+        await CancelAsync(f, c, second);
+        await WorkerHost.WaitUntil(() => Model(f).Result.Job(second).State is "cancelled" or "succeeded" or "failed", TimeSpan.FromSeconds(120), "second settled");
+
+        Assert.Equal("cancelled", (await Model(f)).Job(second).State);
+        Assert.True(w.Script.InvocationsOf(secondKey) == 0 || tokenCancelled, "the handler started and was not stopped by its token");
+        Assert.Empty(await History(f));
+        await w.StopAsync();
+        Assert.Equal(1, w.Engine.Pools.Single().Run!.CurrentCount);
+    }
+
     static void InterlockedMax(ref int target, int value)
     {
         for (var seen = Volatile.Read(ref target); value > seen; seen = Volatile.Read(ref target))

@@ -206,13 +206,27 @@ internal sealed partial class WorkerEngine
         // waiting without a slot once it is lost, cancelled or past the drain cutoff; each of those ends the admission loop below.
         if (entry.Pool.Run is { } run)
         {
-            while (!entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff)
+            var waited = !run.Wait(0);
+            if (!waited)
+            {
+                entry.HoldRun();
+            }
+
+            while (waited && !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff)
             {
                 if (await run.WaitAsync(RunSlotPoll, ControlStop).ConfigureAwait(false))
                 {
                     entry.HoldRun();
                     break;
                 }
+            }
+
+            // A cancel accepted while the job waited is otherwise heard only at its next scheduled renewal, after the handler may have
+            // started: a job that waited for its slot takes one fresh Renew (its reply carries the cancel request) before invocation.
+            if (waited && !entry.IsLost && !entry.DurableCancellationObserved && !PastDrainCutoff
+                && !await EnsureMarginAsync(entry, forceFresh: true).ConfigureAwait(false))
+            {
+                return;
             }
         }
 

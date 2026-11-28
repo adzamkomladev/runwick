@@ -322,6 +322,58 @@ public sealed class WorkerEngineTests
         }
     }
 
+    [Fact]
+    [Trait("Category", "Pure")]
+    public async Task Claim_ahead_job_cancelled_while_waiting_never_starts_and_settles_cancelled()
+    {
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o => o.ClaimAhead = 1);
+        var release = new TaskCompletionSource();
+        e.Script.Default = (_, _, _) => release.Task;
+        var ids = new[] { e.Add("a"), e.Add("b") };
+        var pool = e.Engine.Pools.Single();
+        await e.StartAsync();
+        await e.RunUntilAsync(() => e.Script.Invocations.Count == 1 && ids.All(id => e.Store.JobOf(id).State == JobStates.Running), Long,
+            "one running, one begun and waiting");
+        await Task.Delay(500); // real time: lets the begun job reach its run-slot wait, which polls on real time
+        var busy = e.JobIdOf(e.Script.Invocations.Single().JobKey);
+        var waiting = ids.Single(id => id != busy);
+
+        // The cancel lands in the store while the job waits locally; the slot frees before any scheduled renewal would report it.
+        e.Store.RequestCancellation(waiting);
+        release.SetResult();
+        await e.RunUntilAsync(() => e.Store.JobOf(waiting).Finishes.Count == 1, Long, "waiting job settled");
+
+        Assert.Single(e.Script.Invocations);
+        Assert.Equal(AttemptOutcome.UserCancelled, Assert.Single(e.Store.JobOf(waiting).Finishes).Outcome);
+        Assert.Equal(JobStates.Succeeded, e.Store.JobOf(busy).State);
+        await e.StopAsync();
+        Assert.Equal(0, pool.Gate.Outstanding);
+        Assert.Equal(1, pool.Run!.CurrentCount);
+    }
+
+    [Theory]
+    [Trait("Category", "Pure")]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    public async Task Only_a_job_that_waited_for_its_run_slot_takes_the_extra_renew(int claimAhead, int extraRenews)
+    {
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o => o.ClaimAhead = claimAhead);
+        var release = new TaskCompletionSource();
+        e.Script.Default = (_, _, _) => release.Task;
+        var ids = new[] { e.Add("a"), e.Add("b") };
+        await e.StartAsync();
+        await e.RunUntilAsync(() => e.Script.Invocations.Count == 1 && e.Engine.Pools.Single().Gate.Outstanding == 1 + claimAhead, Long,
+            "first running");
+        await Task.Delay(500); // real time: with claim ahead, lets the other begun job reach its run-slot wait
+        var first = e.JobIdOf(e.Script.Invocations.Single().JobKey);
+        var second = ids.Single(id => id != first);
+        release.SetResult();
+        await e.RunUntilAsync(() => e.Store.JobOf(second).State == JobStates.Succeeded, Long, "second succeeded");
+
+        Assert.Empty(CallsFor(e, Operations.Renew, first));
+        Assert.Equal(extraRenews, CallsFor(e, Operations.Renew, second).Count);
+    }
+
     [Theory]
     [Trait("Category", "Pure")]
     [InlineData(1)]

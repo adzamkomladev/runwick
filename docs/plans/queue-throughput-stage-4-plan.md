@@ -158,3 +158,20 @@ Already tried and rejected, so not repeated: mixed-kind group commit, overlappin
 3. Step 4: overnight confirmations, finish cap, reports.
 
 R1 and P1 need no new code, so Sonnet can run them while Opus writes Step 0's counters, as long as both arms use the existing harness.
+
+## Cancel while claimed ahead
+
+**Problem.** With `ClaimAhead > 0`, jobs claimed beyond the pool's concurrency wait in worker memory, already begun. Cancelling one records "cancel requested" in the store, as for any running job. The worker hears about it only from the job's next lease renewal, 13–16 s later. If a run slot frees first, the handler starts and is then stopped by its token. Measured: 1–7 such starts per run on every store; none ever settled as succeeded. The docs promise a waiting job "never runs". Decision (user): fix it in the worker.
+
+**What the worker already has.** A renewal reply carries the cancel flag (`RenewedLease.CancellationRequested`) on all three stores. The worker's existing pre-invocation check already settles a job whose cancel it has heard about as cancelled without running the handler (`UserCancelled`, `cancellation_requested`, no usage), releasing its ticket and run slot at retirement. The only gap is hearing it in time. The existing wake channels (PostgreSQL `runwick_wake`, Redis wake, SQLite in-process) are per queue and announce new work, not cancels.
+
+**Options.**
+
+| Option | Cost per job | Per store | Protocol change |
+|---|---|---|---|
+| (a) Send cancels on a wake channel; worker drops waiting jobs it hears about | none per job; one notify per cancel | new notify in the cancel SQL (PostgreSQL), Lua (Redis), in-process hook (SQLite), plus a listener path per store | yes: cancel SQL/Lua |
+| (b) Before starting a job that waited for its slot, one fresh Renew; its reply carries the cancel flag | one Renew round trip, only for jobs that had to wait (0 when a slot was free at once, 0 with `ClaimAhead = 0`) | same on every store: the existing Renew/1 | no |
+| (b′) Same check, but batched through `RenewMany` for jobs starting together | one call per group | Redis and PostgreSQL only (SQLite has no batch) | no, but slots free one at a time, so groups are mostly of one; more code for little gain |
+| (c) Poll job state for waiting jobs | one read per waiting job per poll | new read per store | no, but costs more than (b) and is still late |
+
+**Pick: (b).** It is the smallest correct change: no schema, SQL or Lua work, and it reuses the cancel-before-invocation settlement the worker already has. The extra Renew also extends the lease and resets the job's renewal schedule, so over a job's life it adds at most one Renew, often less. Jobs that find a slot free at once, and every pool with `ClaimAhead = 0`, take exactly the old path. A cancel that lands after this check but before the handler starts still behaves as cancelling a running job does today: the token is cancelled at the next renewal and the job never settles as succeeded.
