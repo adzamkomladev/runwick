@@ -991,9 +991,23 @@ internal static class BenchMode
             // killed worker held count as unfinished until their lease expires.
             var untilDrained = a.Has("until-store-drained");
             Ledger('r', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // worker ready (two-workers check)
-            while ((untilDrained ? await UnfinishedLoadJobsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false) != 0 : Interlocked.Read(ref finished) < n)
-                && clock.Elapsed < until)
+            // A failed count is not "not drained": after five in a row in --until-store-drained the run fails instead of idling to --seconds.
+            var countErrors = 0;
+            async Task<bool> NotDrainedAsync()
             {
+                var unfinished = await UnfinishedLoadJobsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
+                countErrors = unfinished < 0 ? countErrors + 1 : 0;
+                return unfinished != 0;
+            }
+
+            while ((untilDrained ? await NotDrainedAsync().ConfigureAwait(false) : Interlocked.Read(ref finished) < n) && clock.Elapsed < until)
+            {
+                if (countErrors >= 5)
+                {
+                    Console.Error.WriteLine("the store count failed five times in a row; the drain cannot be seen");
+                    return 1;
+                }
+
                 await Task.Delay(untilDrained ? 1000 : 50).ConfigureAwait(false);
             }
 
@@ -1610,7 +1624,16 @@ internal static class BenchMode
             }
         }
 
-        result["outcome"] = await StoreJobCountsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
+        var outcome = await StoreJobCountsAsync(provider, sqliteDirectory?.DatabasePath).ConfigureAwait(false);
+        if (outcome?["error"] is { } fullError
+            && await StoreJobCountsAsync(provider, sqliteDirectory?.DatabasePath, TimeSpan.FromSeconds(1)).ConfigureAwait(false) is { } live && !live.ContainsKey("error"))
+        {
+            // Redis: two workers reading every job at the same moment can pass the read budget; the live figures (all the runner uses) still answer.
+            outcome = new JsonObject(live.Where(kv => kv.Key.StartsWith("now:", StringComparison.Ordinal)).Select(kv => KeyValuePair.Create(kv.Key, kv.Value?.DeepClone())));
+            outcome["fullCountError"] = fullError.DeepClone();
+        }
+
+        result["outcome"] = outcome;
         if (a.OptStr("job-report") is { } jobReport) // --job-report path: every load job's final state (and attempts when begun twice), one JSON line each
         {
             // --job-report-ids file: only these jobs (one N-format ID per line), each with its full attempt history.
@@ -1653,7 +1676,7 @@ internal static class BenchMode
     /// Load-queue jobs by state as the store itself reports them (management job stats, the same for all three stores). States count jobs created in the
     /// last 12 hours; "now:" keys are live. Null when management is not available; an error object when the read fails.
     /// </summary>
-    static async Task<JsonObject?> StoreJobCountsAsync(IServiceProvider provider, string? sqliteFile = null)
+    static async Task<JsonObject?> StoreJobCountsAsync(IServiceProvider provider, string? sqliteFile = null, TimeSpan? createdWithin = null)
     {
         if (sqliteFile is not null)
         {
@@ -1694,7 +1717,7 @@ internal static class BenchMode
             var caller = new ManagementCaller(new ManagementActor("svc:bench-count", null, "host"), [new(ManagementPermissions.JobsRead)]);
             var now = DateTimeOffset.UtcNow;
             var stats = await RetryBudgetAsync(() => session.GetJobStatsAsync(caller,
-                new JobStatsQuery(now.AddHours(-12), now.AddMinutes(5), 1, Queue: LoadRegistration.Queue))).ConfigureAwait(false);
+                new JobStatsQuery(now - (createdWithin ?? TimeSpan.FromHours(12)), now.AddMinutes(5), 1, Queue: LoadRegistration.Queue))).ConfigureAwait(false);
             var counts = new JsonObject();
             foreach (var (state, count) in stats.States)
             {
@@ -1721,9 +1744,12 @@ internal static class BenchMode
     /// <summary>Load jobs not yet terminal, and those the store could hand out now (pending); -1 each when the count is unavailable.</summary>
     static async Task<(long Unfinished, long Pending)> LoadJobCountsAsync(IServiceProvider provider, string? sqliteFile)
     {
-        var counts = await StoreJobCountsAsync(provider, sqliteFile).ConfigureAwait(false);
+        // Only the live ("now:") figures are used, and they cover every job whatever the range; a one-second range keeps Redis from scanning
+        // every created and finished job (8 pages of ~370 ms for 20,000 jobs), which two workers polling at once push past the 5 s read budget.
+        var counts = await StoreJobCountsAsync(provider, sqliteFile, TimeSpan.FromSeconds(1)).ConfigureAwait(false);
         if (counts is null || counts.ContainsKey("error"))
         {
+            Console.Error.WriteLine($"{DateTimeOffset.UtcNow:HH:mm:ss.fff} store count unavailable: {counts?["error"]?.GetValue<string>() ?? "no management session"}");
             return (-1, -1);
         }
 
