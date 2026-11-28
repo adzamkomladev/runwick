@@ -230,17 +230,19 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
     /// One Renew through the arbiter: a new command ID, no receipt (R1). Only a fresh Applied reply advances d; a
     /// reply after a latch is history.
     /// </summary>
-    public async Task<RenewResult> RenewOnceAsync(AttemptEntry entry, int? seen = null)
+    /// <remarks><paramref name="abort"/> bounds both the arbiter wait (it throws) and the call (a transient result).</remarks>
+    public async Task<RenewResult> RenewOnceAsync(AttemptEntry entry, int? seen = null, CancellationToken abort = default)
     {
-        var (result, margin) = await RenewUnderArbiterAsync(entry, seen).ConfigureAwait(false);
+        var (result, margin) = await RenewUnderArbiterAsync(entry, seen, abort).ConfigureAwait(false);
         engine.RecordRenewal(entry, result, margin);
         return result;
     }
 
     /// <summary>The Renew itself; the measurement waits until the arbiter slot is released (18 §1).</summary>
-    async Task<(RenewResult, TimeSpan?)> RenewUnderArbiterAsync(AttemptEntry entry, int? seen)
+    async Task<(RenewResult, TimeSpan?)> RenewUnderArbiterAsync(AttemptEntry entry, int? seen, CancellationToken abort)
     {
-        using var slot = await entry.Arbiter.AcquireAsync(ControlPriority.Renew, engine.ControlStop).ConfigureAwait(false);
+        using var linked = abort.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(engine.ControlStop, abort) : null;
+        using var slot = await entry.Arbiter.AcquireAsync(ControlPriority.Renew, linked?.Token ?? engine.ControlStop).ConfigureAwait(false);
         if (!Renewable(entry) || RenewedSince(entry, seen))
         {
             return (RenewResult.Skipped, null);
@@ -268,7 +270,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             {
                 Interlocked.Increment(ref RenewsSent);
                 sentAt = engine.Clock.Now;
-                reply = await engine.CallAsync(engine.RenewalIo, priority, budget, t => engine.Store.RenewAsync(command, t)).ConfigureAwait(false);
+                reply = await engine.CallAsync(engine.RenewalIo, priority, budget, t => engine.Store.RenewAsync(command, t), abort).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (!engine.ControlStop.IsCancellationRequested)

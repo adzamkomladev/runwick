@@ -341,7 +341,22 @@ internal sealed partial class WorkerEngine
                 return false;
             }
 
-            switch (await Lease.RenewOnceAsync(entry).ConfigureAwait(false))
+            // The Renew (arbiter wait and call) ends at the drain cutoff, or when draining starts so the next pass can recompute.
+            LeaseCoordinator.RenewResult result;
+            using (var cutoff = StopSignalAt is { } t1 ? Clock.After(t1 + Options.ShutdownDrain - Clock.Now) : null)
+            {
+                var abort = cutoff?.Token ?? DrainStarted;
+                try
+                {
+                    result = await Lease.RenewOnceAsync(entry, abort: abort).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (abort.IsCancellationRequested && !ControlStop.IsCancellationRequested)
+                {
+                    continue;
+                }
+            }
+
+            switch (result)
             {
                 case LeaseCoordinator.RenewResult.Fresh when entry.Deadline is { } d && d - Clock.Now >= Options.MinimumInvocationMargin:
                     return true;

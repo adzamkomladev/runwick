@@ -592,6 +592,68 @@ public sealed class WorkerEngineTests
         Assert.Equal(AttemptOutcome.Interrupted, Assert.Single(e.Store.JobOf(waiting.Lease.JobId).Finishes).Outcome);
     }
 
+    /// <summary>A 3 s shutdown window (1 s each), shorter than a Renew's 5 s request timeout.</summary>
+    static void ShortShutdown(WorkerOptions o)
+    {
+        o.ClaimAhead = 1;
+        o.ShutdownDrain = TimeSpan.FromSeconds(1);
+        o.ShutdownCancellation = TimeSpan.FromSeconds(1);
+        o.ShutdownFinalization = TimeSpan.FromSeconds(1);
+    }
+
+    [Fact]
+    [Trait("Category", "Pure")]
+    public async Task A_pre_start_renew_in_flight_when_draining_starts_settles_as_interrupted()
+    {
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: ShortShutdown);
+        var release = new TaskCompletionSource();
+        var (_, waiting) = await OneRunningOneWaitingAsync(e, release.Task);
+        e.Store.Before = call => Task.FromResult(call.Operation == Operations.Renew && call.JobId == waiting.Lease.JobId
+            ? CallEffect.Hang : CallEffect.Proceed);
+        release.SetResult();
+        await RealUntil(() => CallsFor(e, Operations.Renew, waiting.Lease.JobId).Count == 1, "pre-start renew in flight");
+
+        await e.StopAsync();
+        Assert.Single(e.Script.Invocations);
+        Assert.Equal(AttemptOutcome.Interrupted, Assert.Single(e.Store.JobOf(waiting.Lease.JobId).Finishes).Outcome);
+    }
+
+    [Fact]
+    [Trait("Category", "Pure")]
+    public async Task A_pre_start_renew_queued_on_the_arbiter_when_draining_starts_settles_as_interrupted()
+    {
+        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o =>
+        {
+            ShortShutdown(o);
+            o.RenewalJitter = TimeSpan.Zero;
+        });
+        var release = new TaskCompletionSource();
+        var (_, waiting) = await OneRunningOneWaitingAsync(e, release.Task);
+
+        // The waiting job's scheduled renewal holds the attempt arbiter in the store until draining has started.
+        var scheduled = new TaskBarrier("scheduled renew");
+        e.Store.Before = async call =>
+        {
+            if (call.Operation == Operations.Renew && call.JobId == waiting.Lease.JobId && !scheduled.IsReleased)
+            {
+                await scheduled.ArriveAndWaitAsync(CancellationToken.None);
+            }
+
+            return CallEffect.Proceed;
+        };
+        await e.AdvanceAsync(e.Engine.Options.RenewalInterval + TimeSpan.FromSeconds(1) - e.Engine.Clock.Now);
+        await scheduled.WaitReachedAsync();
+        release.SetResult();
+        await RealUntil(() => waiting.Arbiter.Waiting == 1, "pre-start renew queued on the arbiter");
+
+        var stop = e.StopAsync();
+        await RealUntil(() => e.Engine.Draining, "draining started");
+        scheduled.Release();
+        await stop;
+        Assert.Single(e.Script.Invocations);
+        Assert.Equal(AttemptOutcome.Interrupted, Assert.Single(e.Store.JobOf(waiting.Lease.JobId).Finishes).Outcome);
+    }
+
     [Fact]
     [Trait("Category", "Pure")]
     public async Task A_pre_start_renew_that_keeps_failing_settles_as_interrupted_at_the_drain_cutoff()
