@@ -253,7 +253,7 @@ Measured on a 4-core GitHub-hosted runner with Redis 8.2 set as this page requir
 | Work through a backlog, 16 slots | about 1,900 |
 | Work through a backlog, 64 slots | about 3,100 |
 
-Short jobs go faster with the opt-in worker settings `BufferedFinish`, `ClaimAhead = 16` and `ClaimsInFlight = 2` (see [Configuration](/docs/configuration)): about 3,100 at 16 slots and 3,850 at 64. They trade some safety margin for speed (after a crash, jobs whose finish was not stored yet can run again), which that page explains. Every dispatch and finish is stored with its history and indexes before it returns, so the work per job is more than a bare write. At 100 and 500 jobs per second arriving steadily the worker kept up.
+Short jobs go faster with the measured fast profile in [Configuration](/docs/configuration) (`ClaimAhead = 32`, `ClaimsInFlight = 2`, `BufferedFinish = true`): on one host with `appendfsync always`, about 2.6 times as fast at 16 slots (about 730 to 1,990 jobs per second) and about 1.6 times at 64. After a crash, jobs whose finish was not stored yet can run again; that page explains the trade. Every dispatch and finish is stored with its history and indexes before it returns, so the work per job is more than a bare write. At 100 and 500 jobs per second arriving steadily the worker kept up.
 
 ## What Redis does not promise
 

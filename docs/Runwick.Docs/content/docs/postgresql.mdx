@@ -173,7 +173,7 @@ Measured on one 8-core machine with PostgreSQL 18 in Docker at its default setti
 | Work through a backlog, 16 slots | about 380 |
 | Work through a backlog, 64 slots | about 715 |
 
-More callers and more slots help because commits overlap. At 100 jobs per second arriving steadily the worker kept up; at 500 per second it finished about 300 per second and the wait grew.
+More callers and more slots help because commits overlap. The measured fast profile in [Configuration](/docs/configuration) (`ClaimAhead = 32`, `ClaimsInFlight = 2`) ran about 3.2 times as fast at 16 slots on one host (about 440 to 1,460 jobs per second) and about 1.7 times at 64. At 100 jobs per second arriving steadily the worker kept up; at 500 per second it finished about 300 per second and the wait grew.
 
 ## What PostgreSQL does not promise
 
