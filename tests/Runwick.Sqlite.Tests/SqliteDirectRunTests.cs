@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Runwick.Harness.Faults;
@@ -12,15 +11,15 @@ using static Runwick.Sqlite.Tests.SqliteClaimPayloadTests;
 namespace Runwick.Sqlite.Tests;
 
 /// <summary>
-/// Stage 4 S2: a fully plain claim page reserved and begun in one pass (SqliteOptions.DirectRunClaims) gives the same replies, receipts, rows and events
-/// as the per-job path, from copies of one database at a fixed command time; any other page takes the per-job path before any write.
+/// Stage 4 S2: a fully plain claim page is reserved and begun in one pass, straight to running; a page with any non-plain job takes the per-job path
+/// (Reserve then Begin per job) before any write. Both give the rows, events and replies Reserve then Begin define.
 /// </summary>
 [Trait("Category", "Contract")]
 public sealed class SqliteDirectRunTests
 {
-    enum Arm { Off, OneRead, Direct }
-
     sealed record Run(DriverFixture F, TestClient C, long[] Statements);
+
+    sealed record Before(long Revision, long Reservations, long Executions, int Started);
 
     static void RegisterWithRates(RunwickBuilder r)
     {
@@ -28,12 +27,16 @@ public sealed class SqliteDirectRunTests
         RateJobs.Register(r);
     }
 
-    static async Task<Run> OpenAsync(DriverFixture seed, DriverFixture f, Arm arm, DateTimeOffset at, Action<RunwickBuilder>? register = null)
+    // One decision time and one command deadline (the seed's jobs are eligible a minute before it).
+    static readonly DateTimeOffset At = DateTimeOffset.UtcNow.AddSeconds(1);
+    static readonly DateTimeOffset NotAfter = At.AddSeconds(30);
+
+    /// <summary>The direct pass's statement budget for a page of n (two updates per job plus a fixed handful); the per-job path needs more.</summary>
+    static long DirectBudget(int n) => (2 * n) + 16;
+
+    static async Task<Run> OpenAsync(DriverFixture f, Action<RunwickBuilder>? register = null)
     {
-        var c = await f.OpenClient(configure: register ?? Register, application: seed.Application, time: new FakeTimeProvider(at));
-        var o = c.Services.GetRequiredService<SqRunner>().Options;
-        o.OneReadClaimPayloads = arm != Arm.Off;
-        o.DirectRunClaims = arm == Arm.Direct;
+        var c = await f.OpenClient(configure: register ?? Register, time: new FakeTimeProvider(At));
         var statements = new long[1];
         await c.Services.GetRequiredService<SqExecutor>().WriteAsync(SqLane.Background, conn =>
         {
@@ -43,119 +46,106 @@ public sealed class SqliteDirectRunTests
         return new Run(f, c, statements);
     }
 
-    /// <summary>The claimed tables of this application, one sorted line per row, with the per-command random values masked.</summary>
-    static string State(Run run)
+    static Task<StoreReply<ClaimedJobs>> Claim(Run run, int n, Guid id, CandidateCursor? after = null) =>
+        run.C.ReserveAndBeginAsync(n, after: after, commandId: id, notAfter: NotAfter);
+
+    static Dictionary<Guid, Before> Snapshot(DriverFixture f)
     {
-        using var conn = Open(run.F.SqlitePath);
-        var masks = new List<(string From, string To)> { (Convert.ToHexString(SqUuid.Bytes(run.C.WorkerInstanceId)), "worker") };
-        using (var cmd = conn.CreateCommand())
+        using var conn = Open(f.SqlitePath);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT j.job_id, j.revision, j.reservation_count, j.execution_count, g.started_count FROM runwick_jobs AS j
+            JOIN runwick_job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
+            """;
+        using var r = cmd.ExecuteReader();
+        var result = new Dictionary<Guid, Before>();
+        while (r.Read())
         {
-            cmd.CommandText = "SELECT attempt_id, ownership_token FROM runwick_job_attempts ORDER BY job_id, reservation_number";
-            using var r = cmd.ExecuteReader();
-            for (var i = 0; r.Read(); i++)
-            {
-                masks.Add((Convert.ToHexString((byte[])r[0]), "attempt" + i));
-                masks.Add((Convert.ToHexString((byte[])r[1]), "token" + i));
-            }
+            result[new Guid((byte[])r[0], bigEndian: true)] = new Before(r.GetInt64(1), r.GetInt64(2), r.GetInt64(3), r.GetInt32(4));
         }
 
-        var lines = new List<string>();
-        foreach (var table in new[]
+        return result;
+    }
+
+    /// <summary>
+    /// Every Applied outcome is the Reserve-then-Begin result for its job at the decision time: reply positions and numbers, the running job row,
+    /// the attempt row, the generation's started count, and attempt_reserved then attempt_started for that job, in candidate order.
+    /// </summary>
+    static void AssertApplied(Run run, Dictionary<Guid, Before> before, StoreReply<ClaimedJobs> reply, Guid commandId)
+    {
+        var now = reply.DecidedAt.ToUnixTimeMilliseconds();
+        var applied = reply.Value!.Outcomes.Where(o => o.Status == StoreStatus.Applied).ToList();
+        using var conn = Open(run.F.SqlitePath);
+        foreach (var o in applied)
         {
-            "runwick_jobs", "runwick_job_attempts", "runwick_job_generations", "runwick_queue_events", "runwick_storage_commands",
-            "runwick_concurrency_permits", "runwick_concurrency_scopes", "runwick_rate_grants", "runwick_rate_scopes",
-        })
-        {
+            var b = before[o.JobId];
+            var h = o.Reserved!.Lease.Handle;
+            Assert.Equal((o.JobId, b.Revision + 1, "reserved"), (o.Reserved.Position.JobId, o.Reserved.Position.Revision, o.Reserved.Position.State));
+            Assert.Equal(b.Reservations + 1, o.Reserved.ReservationNumber);
+            Assert.Equal(run.C.WorkerInstanceId, h.WorkerInstanceId);
+            Assert.Equal((b.Revision + 2, "running"), (o.Begun!.Position.Revision, o.Begun.Position.State));
+            Assert.Equal(h, o.Begun.Lease.Handle);
+            Assert.Equal(b.Started + 1, o.Begun.ExecutionNumber);
+            Assert.Equal(b.Executions + 1, o.Begun.TotalExecutionNumber);
+            Assert.Equal(now, o.Begun.AuthorizedAt.ToUnixTimeMilliseconds());
+
             using var cmd = conn.CreateCommand();
-            // The receipt's fingerprint covers the worker ID, so it differs by construction; the rest of the receipt row must match.
-            cmd.CommandText = table == "runwick_storage_commands"
-                ? "SELECT operation, status, result, decided_at, not_after FROM runwick_storage_commands WHERE operation = 'ReserveAndBegin'"
-                : $"SELECT * FROM {table}";
+            cmd.CommandText = """
+                SELECT j.state, j.revision, j.reservation_count, j.execution_count, j.current_attempt_id, j.ownership_token, j.lease_expires_at,
+                       g.started_count, a.reservation_number, a.execution_number, a.reserved_at, a.authorized_at, a.ownership_token
+                FROM runwick_jobs AS j
+                JOIN runwick_job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
+                JOIN runwick_job_attempts AS a ON a.application = j.application AND a.attempt_id = j.current_attempt_id
+                WHERE j.job_id = @id
+                """;
+            cmd.Parameters.AddWithValue("@id", SqUuid.Bytes(o.JobId));
+            using var r = cmd.ExecuteReader();
+            Assert.True(r.Read());
+            Assert.Equal(("running", b.Revision + 2, b.Reservations + 1, b.Executions + 1), (r.GetString(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3)));
+            Assert.Equal(SqUuid.Bytes(h.AttemptId), (byte[])r[4]);
+            Assert.Equal(SqUuid.Bytes(h.OwnershipToken), (byte[])r[5]);
+            Assert.Equal(o.Begun.Lease.ExpiresAt.ToUnixTimeMilliseconds(), r.GetInt64(6));
+            Assert.Equal(b.Started + 1, r.GetInt32(7));
+            Assert.Equal<(long, long, long, long)>((b.Reservations + 1, (long)b.Started + 1, now, now), (r.GetInt64(8), r.GetInt64(9), r.GetInt64(10), r.GetInt64(11)));
+            Assert.Equal(SqUuid.Bytes(h.OwnershipToken), (byte[])r[12]);
+        }
+
+        var events = new List<(Guid Job, Guid Attempt, string Kind)>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT job_id, attempt_id, event_kind FROM runwick_queue_events
+                WHERE command_id = @id AND event_kind IN ('attempt_reserved', 'attempt_started') ORDER BY event_id
+                """;
+            cmd.Parameters.AddWithValue("@id", SqUuid.Bytes(commandId));
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
-                lines.Add(table + ": " + string.Join("|", Enumerable.Range(0, r.FieldCount).Select(i => r.GetValue(i) switch
-                {
-                    DBNull => "NULL",
-                    byte[] b => Convert.ToHexString(b),
-                    var v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture),
-                })));
+                events.Add((new Guid((byte[])r[0], bigEndian: true), new Guid((byte[])r[1], bigEndian: true), r.GetString(2)));
             }
         }
 
-        var text = string.Join("\n", lines);
-        foreach (var (from, to) in masks)
-        {
-            text = text.Replace(from, to, StringComparison.OrdinalIgnoreCase);
-            text = text.Replace(new Guid(Convert.FromHexString(from), bigEndian: true).ToString("D"), to, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return string.Join("\n", text.Split('\n').Order(StringComparer.Ordinal));
+        var appliedIds = applied.Select(o => o.JobId).ToHashSet();
+        Assert.Equal(
+            applied.SelectMany(o => new[] { (o.JobId, o.Reserved!.Lease.Handle.AttemptId, "attempt_reserved"), (o.JobId, o.Reserved.Lease.Handle.AttemptId, "attempt_started") }),
+            events.Where(e => appliedIds.Contains(e.Job)));
+        AssertPayloadsMatchRows(run.F, reply);
     }
-
-    static string Reply(Run run, StoreReply<ClaimedJobs> reply)
-    {
-        var text = Bytes(reply).Replace(run.C.WorkerInstanceId.ToString("D"), "worker", StringComparison.OrdinalIgnoreCase);
-        using var conn = Open(run.F.SqlitePath);
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT attempt_id, ownership_token FROM runwick_job_attempts ORDER BY job_id, reservation_number";
-        using var r = cmd.ExecuteReader();
-        for (var i = 0; r.Read(); i++)
-        {
-            text = text.Replace(new Guid((byte[])r[0], bigEndian: true).ToString("D"), "attempt" + i, StringComparison.OrdinalIgnoreCase)
-                .Replace(new Guid((byte[])r[1], bigEndian: true).ToString("D"), "token" + i, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return text;
-    }
-
-    /// <summary>Three copies of <paramref name="seed"/> (per-job, S1 only, S1+S2) run the same commands; returns the replies of the last command.</summary>
-    static async Task<(Run[] Runs, StoreReply<ClaimedJobs>[] Last)> RunArmsAsync(DriverFixture seed, Func<Run, Task<StoreReply<ClaimedJobs>>> commands,
-        Action<RunwickBuilder>? register = null)
-    {
-        var at = At;
-        var runs = new List<Run>();
-        var last = new List<StoreReply<ClaimedJobs>>();
-        foreach (var arm in new[] { Arm.Off, Arm.OneRead, Arm.Direct })
-        {
-            var run = await OpenAsync(seed, await CopyAsync(seed), arm, at, register);
-            runs.Add(run);
-            last.Add(await commands(run));
-        }
-
-        for (var i = 1; i < runs.Count; i++)
-        {
-            Assert.Equal(last[0].Status, last[i].Status);
-            Assert.Equal(last[0].DecidedAt, last[i].DecidedAt);
-            Assert.Equal(Reply(runs[0], last[0]), Reply(runs[i], last[i]));
-            Assert.Equal(State(runs[0]), State(runs[i]));
-        }
-
-        return ([.. runs], [.. last]);
-    }
-
-    // One decision time and one command deadline for every arm (the seed's jobs are eligible a minute before it).
-    static readonly DateTimeOffset At = DateTimeOffset.UtcNow.AddSeconds(1);
-    static readonly DateTimeOffset NotAfter = At.AddSeconds(30);
-
-    static Task<StoreReply<ClaimedJobs>> Claim(Run run, int n, Guid id, CandidateCursor? after = null) =>
-        run.C.ReserveAndBeginAsync(n, after: after, commandId: id, notAfter: NotAfter);
 
     [Theory]
     [InlineData(1)]
     [InlineData(8)]
     [InlineData(IReserveAndBeginStore.MaxJobs)]
-    public async Task A_plain_page_matches_the_per_job_path_with_fewer_statements(int n)
+    public async Task A_plain_page_goes_straight_to_running_in_one_pass(int n)
     {
-        await using var seed = await SeedAsync("s2plain", n);
+        await using var f = await SeedAsync("s2plain", n);
+        var before = Snapshot(f);
+        var run = await OpenAsync(f);
         var id = Guid.CreateVersion7();
-        var (runs, last) = await RunArmsAsync(seed, run => Claim(run, n, id));
-        Assert.Equal(n, last[2].Value!.Outcomes.Count(o => o.Status == StoreStatus.Applied));
-        Assert.True(runs[2].Statements[0] < runs[1].Statements[0], $"direct {runs[2].Statements[0]} vs one-read {runs[1].Statements[0]}");
-        foreach (var run in runs)
-        {
-            await run.F.DisposeAsync();
-        }
+        var reply = await Claim(run, n, id);
+        Assert.Equal(n, reply.Value!.Outcomes.Count(o => o.Status == StoreStatus.Applied));
+        Assert.True(run.Statements[0] <= DirectBudget(n), $"{run.Statements[0]} statements for a plain page of {n}");
+        AssertApplied(run, before, reply, id);
     }
 
     /// <summary>Ready at the fixed decision time, as the seeded jobs are.</summary>
@@ -171,7 +161,7 @@ public sealed class SqliteDirectRunTests
     [InlineData("rate")]
     [InlineData("cancel")]
     [InlineData("exhausted")]
-    public async Task A_page_with_one_non_plain_job_takes_the_per_job_path_before_any_write(string kind)
+    public async Task A_page_with_one_non_plain_job_takes_the_per_job_path(string kind)
     {
         await using var seed = await SeedAsync("s2mixed", 8);
         var register = kind == "rate" ? RegisterWithRates : (Action<RunwickBuilder>)Register;
@@ -215,31 +205,32 @@ public sealed class SqliteDirectRunTests
                 }
         }
 
+        var before = Snapshot(seed);
+        var run = await OpenAsync(seed, register);
         var command = Guid.CreateVersion7();
-        var (runs, last) = await RunArmsAsync(seed, run => Claim(run, 8 + extra, command), register);
-        var outcomes = last[2].Value!.Outcomes;
+        var reply = await Claim(run, 8 + extra, command);
+        var outcomes = reply.Value!.Outcomes;
         Assert.Equal(8 + extra, outcomes.Count);
         Assert.Equal(kind is "capacity" or "cancel" or "exhausted", outcomes.Any(o => o.Status != StoreStatus.Applied));
         Assert.Equal(kind == "capacity", outcomes.Any(o => o.Status == StoreStatus.CapacityBlocked));
+        Assert.Equal(kind == "cancel", outcomes.Any(o => o.Status == StoreStatus.InvalidState));
+        Assert.Equal(kind == "exhausted", outcomes.Any(o => o.Status == StoreStatus.BudgetExhausted));
         if (kind == "rate")
         {
-            // The rated job started through the rate step: its grant is recorded (and matched across arms by the state comparison).
-            using var conn = Open(runs[2].F.SqlitePath);
+            // The rated job started through the rate step: its grant is recorded.
+            using var conn = Open(seed.SqlitePath);
             using var cmd = conn.CreateCommand();
             cmd.CommandText = "SELECT count(*) FROM runwick_rate_grants";
             Assert.Equal(1L, (long)cmd.ExecuteScalar()!);
         }
 
-        // The direct path adds its one eligibility read and nothing else: the page went through the per-job path.
-        Assert.Equal(runs[1].Statements[0] + 1, runs[2].Statements[0]);
-        foreach (var run in runs)
-        {
-            await run.F.DisposeAsync();
-        }
+        // More statements than the direct pass's budget: the page went through Reserve then Begin per job.
+        Assert.True(run.Statements[0] > DirectBudget(8 + extra), $"{run.Statements[0]} statements for a mixed page of {8 + extra}");
+        AssertApplied(run, before, reply, command);
     }
 
     [Fact]
-    public async Task A_cursor_resume_matches_the_per_job_path_and_skips_claimable_jobs_before_the_cursor()
+    public async Task A_cursor_resume_skips_claimable_jobs_before_the_cursor()
     {
         await using var seed = await SeedAsync("s2cursor", 16);
         // Claim order from the database; the cursor names the eighth, so jobs 1-8 stay pending and claimable but must be skipped.
@@ -255,40 +246,34 @@ public sealed class SqliteDirectRunTests
             }
         }
 
+        var before = Snapshot(seed);
+        var run = await OpenAsync(seed);
         var after = new CandidateCursor(DateTimeOffset.FromUnixTimeMilliseconds(order[7].EligibleAt), order[7].JobId);
         var command = Guid.CreateVersion7();
-        var (runs, last) = await RunArmsAsync(seed, run => Claim(run, 8, command, after));
-        Assert.Equal(order.Skip(8).Select(x => x.JobId), last[2].Value!.Outcomes.Select(o => o.JobId));
-        foreach (var run in runs)
-        {
-            await run.F.DisposeAsync();
-        }
+        var reply = await Claim(run, 8, command, after);
+        Assert.Equal(order.Skip(8).Select(x => x.JobId), reply.Value!.Outcomes.Select(o => o.JobId));
+        AssertApplied(run, before, reply, command);
+        var now = Snapshot(seed);
+        Assert.All(order.Take(8), x => Assert.Equal(before[x.JobId], now[x.JobId]));
     }
 
     [Fact]
-    public async Task A_replay_after_a_lost_direct_reply_matches_the_per_job_path()
+    public async Task A_replay_after_a_lost_direct_reply_matches_the_committed_claim()
     {
-        await using var seed = await SeedAsync("s2lost", IReserveAndBeginStore.MaxJobs);
+        await using var f = await SeedAsync("s2lost", IReserveAndBeginStore.MaxJobs);
+        var before = Snapshot(f);
+        var run = await OpenAsync(f);
         var id = Guid.CreateVersion7();
-        var (notAfter, at) = (NotAfter, At);
-        var control = await OpenAsync(seed, await CopyAsync(seed), Arm.Off, at);
-        var direct = await OpenAsync(seed, await CopyAsync(seed), Arm.Direct, at);
-        var fresh = await control.C.ReserveAndBeginAsync(32, commandId: id, notAfter: notAfter);
+        f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Command(id));
+        await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => Claim(run, 32, id));
+        var first = await Claim(run, 32, id);
+        var second = await Claim(run, 32, id);
 
-        direct.F.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Command(id));
-        await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => direct.C.ReserveAndBeginAsync(32, commandId: id, notAfter: notAfter));
-        var viaDirect = await direct.C.ReserveAndBeginAsync(32, commandId: id, notAfter: notAfter);
-        var options = direct.C.Services.GetRequiredService<SqRunner>().Options;
-        (options.OneReadClaimPayloads, options.DirectRunClaims) = (false, false);
-        var viaEach = await direct.C.ReserveAndBeginAsync(32, commandId: id, notAfter: notAfter);
-
-        Assert.True(viaDirect.Replayed);
-        Assert.True(viaEach.Replayed);
-        Assert.Equal(fresh.DecidedAt, viaDirect.DecidedAt);
-        Assert.Equal(Reply(control, fresh), Reply(direct, viaDirect));
-        Assert.Equal(Reply(control, fresh), Reply(direct, viaEach));
-        Assert.Equal(State(control), State(direct));
-        await control.F.DisposeAsync();
-        await direct.F.DisposeAsync();
+        Assert.True(first.Replayed);
+        Assert.True(second.Replayed);
+        Assert.Equal(32, first.Value!.Outcomes.Count(o => o.Status == StoreStatus.Applied));
+        Assert.Equal(first.DecidedAt, second.DecidedAt);
+        Assert.Equal(Bytes(first), Bytes(second));
+        AssertApplied(run, before, first, id);
     }
 }

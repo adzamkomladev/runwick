@@ -31,11 +31,11 @@ S1 does what it set out to do: about one statement less per job, and no slower. 
 | Single caller no more than 5% slower | Not measured |
 | p99 no more than 10% worse | Not checked directly. The time a claimed job waits in the worker for a slot (p99) went from 1.6 to 2.3 ms at 16 slots and from 3.6 to 4.1 ms at 64. |
 
-Both S1 and S2 are merged behind an internal switch that is off by default, so nothing changes for users. Whether to offer S2 as an opt-in is the user's decision. S3 (finishing a whole batch in one set-based write) is not yet decided.
+S1 and S2 are now the only SQLite claim behaviour: every claim reads its payloads in one query, and a claim page of only plain jobs goes straight to running in one pass (a page with any other job takes the per-job path). There is no switch. S3 (finishing a whole batch in one set-based write) is not yet decided.
 
 ## Safety with faster worker settings
 
-The safety sweep ran the SQLite worker with claim ahead 16 plus buffered finish (buffered finish is already on by default for SQLite), against the defaults, at 16 slots (4 for cancel). The S1 and S2 switches were off in this sweep. Full details are in the [safety summary](evidence/stage4/safety/summary.md).
+The safety sweep ran the SQLite worker with claim ahead 16 plus buffered finish (buffered finish is already on by default for SQLite), against the defaults, at 16 slots (4 for cancel). This sweep ran before S1 and S2 became the only behaviour, so it used the older per-job claim. Full details are in the [safety summary](evidence/stage4/safety/summary.md).
 
 | Check | What it does | Default settings | Claim ahead 16 + buffered |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ What this means:
 ## Decisions and open items
 
 - **Merged, off by default:** S1 and S2.
-- **User's decision:** whether to ship S2 as an opt-in, given it missed the 1.25× gate at 16 slots but gained 1.59× at 64.
+- **Decided:** S1 and S2 ship as the only behaviour (no opt-in), even though S2 missed the 1.25× gate at 16 slots; it gained 1.59× at 64.
 - **Not measured yet:** S2 with a single caller.
 - **Not decided:** S3, bulk finish.
 - **Settings advice:** the docs ([configuration](../Runwick.Docs/content/docs/configuration.mdx)) tell users not to use the fast worker profile on SQLite, because two workers split unevenly. The defaults are unchanged.

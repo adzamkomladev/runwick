@@ -20,7 +20,7 @@ namespace Runwick.Workloads;
 /// Direct driver knobs: <c>--claim-size c</c> (jobs per claim, up to 32), <c>--claims-in-flight f</c>, <c>--finish-size b</c>, <c>--flush-ms t</c>, <c>--buffered true|false</c>.
 /// Public knobs: <c>--claim-ahead k</c>, <c>--claims-in-flight f</c>, <c>--buffered true|false</c> (or <c>--buffered-finish</c>), <c>--finish-cap m</c>
 /// (test-only FinishMany item limit, default 32), <c>--fast-path name</c> (a label for a Stage 4 A/B arm: <c>off</c> is the control; a candidate is the set
-/// of knobs passed with it; <c>sqlite-one-read</c> also turns on the SQLite one-read claim payloads, <c>sqlite-direct-run</c> those plus the straight-to-running claim; <c>pg-usage-at-close</c> writes PostgreSQL resource usage in the attempt close, run it with <c>--usage</c>). Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
+/// of knobs passed with it; <c>pg-usage-at-close</c> writes PostgreSQL resource usage in the attempt close, run it with <c>--usage</c>). Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
 /// (public records resource usage; the direct driver sends none, so the matched pair runs without it).
 /// </summary>
 internal static class Stage2Worker
@@ -41,12 +41,6 @@ internal static class Stage2Worker
         if (a.OptStr("fast-path") is "pg-no-group" or "pg-four-slots")
         {
             Console.Error.WriteLine("--fast-path pg-no-group and pg-four-slots are Stage 3 dispatch arms; pick another name for a worker arm");
-            return 2;
-        }
-
-        if (a.OptStr("fast-path") is "sqlite-one-read" or "sqlite-direct-run" && store != "sqlite")
-        {
-            Console.Error.WriteLine("--fast-path sqlite-one-read and sqlite-direct-run are SQLite arms");
             return 2;
         }
 
