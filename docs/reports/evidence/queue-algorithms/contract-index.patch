@@ -1,0 +1,57 @@
+--- a/src/Runwick.Redis/Lua/prelude.lua
++++ b/src/Runwick.Redis/Lua/prelude.lua
+@@ -397,6 +397,12 @@
+   end
+ end
+ 
++function U.typed_ready(queue, priority, contract)
++  return 'cand:' .. queue .. ':' .. priority .. ':' .. contract
++end
++function U.typed_job(queue, priority, j)
++  return U.typed_ready(queue, priority, j.name .. '\0' .. j.pver .. '\0' .. j.profile .. '\0' .. j.profver)
++end
+ function U.ready_key(j) return 'ready:' .. j.queue .. ':' .. j.priority end
+ 
+ -- State change: keeps the ready, lease and created-by-state indexes in step (22 §3.1, §7.2).
+@@ -409,8 +415,10 @@
+   U.jw(j, 'state', state)
+   if state == 'pending' or state == 'retrying' then
+     U.zadd(U.ready_key(j), tonumber(j.eligible), j.id)
++    U.zadd(U.typed_job(j.queue,j.priority,j),tonumber(j.eligible),j.id)
+   else
+     U.zrem(U.ready_key(j), j.id)
++    if old == "pending" or old == "retrying" then U.zrem(U.typed_job(j.queue,j.priority,j),j.id) end
+   end
+   if state == 'reserved' or state == 'running' then
+     U.zadd('leases', tonumber(j.lease), j.id)
+--- a/src/Runwick.Redis/Lua/jobs.lua
++++ b/src/Runwick.Redis/Lua/jobs.lua
+@@ -111,6 +111,20 @@
+ -- Due candidates of the lane with a supported tuple, in (eligible_at, job_id) order after the cursor.
+ function U.candidates(queue, priority, afterAt, afterJob, contracts, limit)
+   local key = P .. 'ready:' .. queue .. ':' .. priority
++  local only = next(contracts)
++  if only and not next(contracts, only) and not afterAt then
++    local first = math.min(100,limit+4)
++    local visible = first+100*math.ceil((5000-first)/100)
++    local fence = redis.call('ZRANGE',key,visible-1,visible-1,'WITHSCORES')
++    local page = redis.call('ZRANGE',P..U.typed_ready(queue,priority,only),'-inf',NOWS,'BYSCORE','LIMIT',0,limit,'WITHSCORES')
++    local rows = {}
++    for i=1,#page,2 do
++      local id,score=page[i],tonumber(page[i+1])
++      if fence[1] and (score>tonumber(fence[2]) or (score==tonumber(fence[2]) and redis.call('ZRANK',key,id)>=visible)) then break end
++      rows[#rows+1]={id=id,at=score}
++    end
++    return rows
++  end
+   local out, offset, examined = {}, 0, 0
+   local min = afterAt and U.S(afterAt) or '-inf'
+   while #out < limit and examined < 5000 do
+@@ -659,6 +673,7 @@
+     U.zadd('idx:created:s:pending', NOW, id)
+     if U.counted(NOW, id) then U.jobtype(it.queue, it.name, 1) end
+     U.zadd(U.ready_key(j), eligible, id)
++    U.zadd(U.typed_job(j.queue,j.priority,fields),eligible,id)
+   end
+   for _, i in ipairs(created) do
+     local it = items[i]

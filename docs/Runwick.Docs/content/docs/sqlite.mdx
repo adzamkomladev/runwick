@@ -103,7 +103,7 @@ SQLite's locking only works between processes on the same machine. A file shared
 
 ## One writer at a time
 
-SQLite lets one transaction write to a file at once, across all processes. Every Runwick write takes that lock up front. Workers send routine work in batches (claim and start up to 32 jobs, renew up to 64 leases, finish up to 32 jobs in one transaction), so they wait for the lock and sync to disk once per batch rather than once per job.
+SQLite lets one transaction write to a file at once, across all processes. Every Runwick write takes that lock up front. Workers send routine work in batches (claim and start up to 32 jobs, renew up to 64 leases, finish up to 32 jobs in one transaction), so they wait for the lock and sync to disk once per batch rather than once per job. A claim reads all its payloads in one query, and when every job on the page is plain (no cancel request, no rate or concurrency rule, attempts left) the jobs go straight to running in the same pass, about 11 writes per finished job instead of about 22.
 
 This has two practical effects:
 

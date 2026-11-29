@@ -1,0 +1,36 @@
+0 base
+  reply bytes per call 9091; server evalsha 2269 us per call = 284 us per job
+  reply bytes per call 3299; server evalsha 2233 us per call = 279 us per job
+0 cand
+  reply bytes per call 9091; server evalsha 3749 us per call = 469 us per job
+  reply bytes per call 3299; server evalsha 2459 us per call = 307 us per job
+0 cand
+  reply bytes per call 9091; server evalsha 5041 us per call = 630 us per job
+  reply bytes per call 3299; server evalsha 2417 us per call = 302 us per job
+0 base
+  reply bytes per call 9091; server evalsha 6597 us per call = 825 us per job
+  reply bytes per call 3299; server evalsha 2383 us per call = 298 us per job
+0 base
+  reply bytes per call 9091; server evalsha 3284 us per call = 410 us per job
+  reply bytes per call 3299; server evalsha 13891 us per call = 1736 us per job
+0 cand
+  reply bytes per call 9091; server evalsha 3891 us per call = 486 us per job
+  reply bytes per call 3299; server evalsha 2379 us per call = 297 us per job
+1500 base
+  reply bytes per call 9091; server evalsha 19142 us per call = 2393 us per job
+  reply bytes per call 3299; server evalsha 2743 us per call = 343 us per job
+1500 cand
+  reply bytes per call 9091; server evalsha 2480 us per call = 310 us per job
+  reply bytes per call 3299; server evalsha 2335 us per call = 292 us per job
+1500 cand
+  reply bytes per call 9091; server evalsha 6504 us per call = 813 us per job
+  reply bytes per call 3299; server evalsha 3693 us per call = 462 us per job
+1500 base
+  reply bytes per call 9091; server evalsha 13204 us per call = 1650 us per job
+  reply bytes per call 3299; server evalsha 11584 us per call = 1448 us per job
+1500 base
+  reply bytes per call 9091; server evalsha 12791 us per call = 1599 us per job
+  reply bytes per call 3299; server evalsha 2214 us per call = 277 us per job
+1500 cand
+  reply bytes per call 9091; server evalsha 3071 us per call = 384 us per job
+  reply bytes per call 3299; server evalsha 2517 us per call = 315 us per job

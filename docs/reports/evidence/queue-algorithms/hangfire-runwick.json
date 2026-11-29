@@ -1,0 +1,200 @@
+[
+  {
+    "arm": "hf-0",
+    "load1min": [
+      "14.42",
+      "20.89"
+    ],
+    "metrics": [
+      {
+        "phase": "enqueue",
+        "kind": "hf",
+        "count": 2000,
+        "accepted": 2000,
+        "errors": 0,
+        "startedUtc": "2026-11-20T13:39:36.6084538Z",
+        "endedUtc": "2026-11-20T13:39:55.771601Z",
+        "seconds": 19.163113
+      },
+      {
+        "phase": "drain",
+        "kind": "hf",
+        "count": 2000,
+        "accepted": 2000,
+        "completed": 2000,
+        "failed": 0,
+        "total": 2000,
+        "startedUtc": "2026-11-20T13:39:55.8175206Z",
+        "endedUtc": "2026-11-20T13:40:48.1817294Z",
+        "seconds": 52.3642066,
+        "workers": 16
+      }
+    ],
+    "exit": 0
+  },
+  {
+    "arm": "hf-1",
+    "load1min": [
+      "15.09",
+      "14.26"
+    ],
+    "metrics": [
+      {
+        "phase": "enqueue",
+        "kind": "hf",
+        "count": 2000,
+        "accepted": 2000,
+        "errors": 0,
+        "startedUtc": "2026-11-20T13:42:04.0504668Z",
+        "endedUtc": "2026-11-20T13:42:17.6935457Z",
+        "seconds": 13.6430444
+      },
+      {
+        "phase": "drain",
+        "kind": "hf",
+        "count": 2000,
+        "accepted": 2000,
+        "completed": 2000,
+        "failed": 0,
+        "total": 2000,
+        "startedUtc": "2026-11-20T13:42:17.7384351Z",
+        "endedUtc": "2026-11-20T13:42:39.9454523Z",
+        "seconds": 22.2070136,
+        "workers": 16
+      }
+    ],
+    "exit": 0
+  },
+  {
+    "arm": "hf-2",
+    "load1min": [
+      "14.26",
+      "13.31"
+    ],
+    "metrics": [
+      {
+        "phase": "enqueue",
+        "kind": "hf",
+        "count": 2000,
+        "accepted": 2000,
+        "errors": 0,
+        "startedUtc": "2026-11-20T13:42:41.1286284Z",
+        "endedUtc": "2026-11-20T13:42:52.2586743Z",
+        "seconds": 11.1300115
+      },
+      {
+        "phase": "drain",
+        "kind": "hf",
+        "count": 2000,
+        "accepted": 2000,
+        "completed": 2000,
+        "failed": 0,
+        "total": 2000,
+        "startedUtc": "2026-11-20T13:42:52.2980469Z",
+        "endedUtc": "2026-11-20T13:43:10.0477096Z",
+        "seconds": 17.7496609,
+        "workers": 16
+      }
+    ],
+    "exit": 0
+  },
+  {
+    "arm": "rw-0",
+    "load1min": [
+      "18.12",
+      "15.90"
+    ],
+    "metrics": [
+      {
+        "phase": "enqueue",
+        "kind": "rw",
+        "count": 2000,
+        "accepted": 2000,
+        "errors": 0,
+        "startedUtc": "2026-11-20T13:41:07.7947971Z",
+        "endedUtc": "2026-11-20T13:41:15.1522719Z",
+        "seconds": 7.3446489
+      },
+      {
+        "phase": "drain",
+        "kind": "rw",
+        "count": 2000,
+        "accepted": 2000,
+        "completed": 2000,
+        "failed": 0,
+        "total": 2000,
+        "startedUtc": "2026-11-20T13:41:15.1759057Z",
+        "endedUtc": "2026-11-20T13:41:29.5153616Z",
+        "seconds": 14.3394534,
+        "workers": 16
+      }
+    ],
+    "exit": 0
+  },
+  {
+    "arm": "rw-1",
+    "load1min": [
+      "13.99",
+      "14.58"
+    ],
+    "metrics": [
+      {
+        "phase": "enqueue",
+        "kind": "rw",
+        "count": 2000,
+        "accepted": 2000,
+        "errors": 0,
+        "startedUtc": "2026-11-20T13:41:39.6058894Z",
+        "endedUtc": "2026-11-20T13:41:44.4333473Z",
+        "seconds": 4.8274135
+      },
+      {
+        "phase": "drain",
+        "kind": "rw",
+        "count": 2000,
+        "accepted": 2000,
+        "completed": 2000,
+        "failed": 0,
+        "total": 2000,
+        "startedUtc": "2026-11-20T13:41:44.4576258Z",
+        "endedUtc": "2026-11-20T13:41:54.6319178Z",
+        "seconds": 10.1742911,
+        "workers": 16
+      }
+    ],
+    "exit": 0
+  },
+  {
+    "arm": "rw-2",
+    "load1min": [
+      "12.19",
+      "11.19"
+    ],
+    "metrics": [
+      {
+        "phase": "enqueue",
+        "kind": "rw",
+        "count": 2000,
+        "accepted": 2000,
+        "errors": 0,
+        "startedUtc": "2026-11-20T13:43:25.4203226Z",
+        "endedUtc": "2026-11-20T13:43:30.9179028Z",
+        "seconds": 5.4975342
+      },
+      {
+        "phase": "drain",
+        "kind": "rw",
+        "count": 2000,
+        "accepted": 2000,
+        "completed": 2000,
+        "failed": 0,
+        "total": 2000,
+        "startedUtc": "2026-11-20T13:43:30.9396724Z",
+        "endedUtc": "2026-11-20T13:43:44.190843Z",
+        "seconds": 13.2511675,
+        "workers": 16
+      }
+    ],
+    "exit": 0
+  }
+]

@@ -1,0 +1,10 @@
+{"phase":"returned","mode":"default","count":2000,"enqueued_ms":7.8132,"completed":0,"waiting":2000}
+{"phase":"completed","mode":"default","count":2000,"enqueued_ms":7.8132,"completed_ms":29754.0427,"completed":2000,"invalid":0,"maxActive":1,"missing":0}
+{"phase":"returned","mode":"tuned","count":2000,"enqueued_ms":6.9848,"completed":0,"waiting":2000}
+{"phase":"completed","mode":"tuned","count":2000,"enqueued_ms":6.9848,"completed_ms":753.916,"completed":2000,"invalid":0,"maxActive":1,"missing":0}
+{"phase":"returned","mode":"tuned","count":20000,"enqueued_ms":77.284,"completed":0,"waiting":20000}
+{"phase":"completed","mode":"tuned","count":20000,"enqueued_ms":77.284,"completed_ms":859.7161,"completed":20000,"invalid":0,"maxActive":1,"missing":0}
+{"phase":"returned","mode":"tuned","count":20000,"enqueued_ms":100.7453,"completed":0,"waiting":20000}
+{"phase":"completed","mode":"tuned","count":20000,"enqueued_ms":100.7453,"completed_ms":810.7085,"completed":20000,"invalid":0,"maxActive":1,"missing":0}
+{"phase":"returned","mode":"parallel","count":64,"enqueued_ms":3.3469,"completed":0,"waiting":64}
+{"phase":"completed","mode":"parallel","count":64,"enqueued_ms":3.3469,"completed_ms":799.2756,"completed":64,"invalid":0,"maxActive":64,"missing":0}

@@ -1,0 +1,2 @@
+reference and candidate states/replies match 75
+all injected first-claim writes and lost reply recovered: 20

@@ -1,0 +1,36 @@
+base k=8 CPU_us_per_job claim=373.1 finish=786.9
+base   reply bytes per call 9091; server evalsha 2080 us per call = 260 us per job
+base   reply bytes per call 3299; server evalsha 2707 us per call = 338 us per job
+base k=16 CPU_us_per_job claim=956.3 finish=453.6
+base   reply bytes per call 18177; server evalsha 10371 us per call = 648 us per job
+base   reply bytes per call 6587; server evalsha 3477 us per call = 217 us per job
+fuse k=8 CPU_us_per_job claim=494.8 finish=580.6
+fuse   reply bytes per call 9091; server evalsha 3369 us per call = 421 us per job
+fuse   reply bytes per call 3299; server evalsha 2467 us per call = 308 us per job
+fuse k=16 CPU_us_per_job claim=830.5 finish=433.8
+fuse   reply bytes per call 18177; server evalsha 8678 us per call = 542 us per job
+fuse   reply bytes per call 6587; server evalsha 4404 us per call = 275 us per job
+fuse k=8 CPU_us_per_job claim=525.6 finish=614.8
+fuse   reply bytes per call 9091; server evalsha 3396 us per call = 425 us per job
+fuse   reply bytes per call 3299; server evalsha 1882 us per call = 235 us per job
+fuse k=16 CPU_us_per_job claim=455.0 finish=474.4
+fuse   reply bytes per call 18177; server evalsha 5960 us per call = 373 us per job
+fuse   reply bytes per call 6587; server evalsha 4824 us per call = 302 us per job
+base k=8 CPU_us_per_job claim=777.8 finish=560.8
+base   reply bytes per call 9091; server evalsha 3676 us per call = 459 us per job
+base   reply bytes per call 3299; server evalsha 1944 us per call = 243 us per job
+base k=16 CPU_us_per_job claim=969.7 finish=543.2
+base   reply bytes per call 18177; server evalsha 11691 us per call = 731 us per job
+base   reply bytes per call 6587; server evalsha 4243 us per call = 265 us per job
+base k=8 CPU_us_per_job claim=421.0 finish=811.4
+base   reply bytes per call 9091; server evalsha 2178 us per call = 272 us per job
+base   reply bytes per call 3299; server evalsha 2572 us per call = 322 us per job
+base k=16 CPU_us_per_job claim=340.1 finish=537.1
+base   reply bytes per call 18177; server evalsha 4228 us per call = 264 us per job
+base   reply bytes per call 6587; server evalsha 3123 us per call = 195 us per job
+fuse k=8 CPU_us_per_job claim=542.3 finish=775.4
+fuse   reply bytes per call 9091; server evalsha 2955 us per call = 369 us per job
+fuse   reply bytes per call 3299; server evalsha 1965 us per call = 246 us per job
+fuse k=16 CPU_us_per_job claim=558.8 finish=552.0
+fuse   reply bytes per call 18177; server evalsha 6459 us per call = 404 us per job
+fuse   reply bytes per call 6587; server evalsha 3257 us per call = 204 us per job

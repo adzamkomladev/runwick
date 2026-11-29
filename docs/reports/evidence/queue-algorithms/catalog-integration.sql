@@ -1,0 +1,10 @@
+CREATE TABLE runwick.jobs_catalog (application text NOT NULL,job_id uuid NOT NULL,queue text NOT NULL,created_at timestamptz NOT NULL,job_name text NOT NULL,PRIMARY KEY(application,job_id));
+INSERT INTO runwick.jobs_catalog SELECT application,job_id,queue,created_at,job_name FROM runwick.jobs;
+CREATE INDEX ON runwick.jobs_catalog(application,queue,created_at,job_id);
+CREATE INDEX ON runwick.jobs_catalog(application,created_at DESC,job_id DESC);
+CREATE INDEX ON runwick.jobs_catalog(application,queue,job_name);
+CREATE FUNCTION runwick.catalog_insert_probe() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO runwick.jobs_catalog SELECT application,job_id,queue,created_at,job_name FROM new_jobs; RETURN NULL; END $$;
+CREATE TRIGGER catalog_insert_probe AFTER INSERT ON runwick.jobs REFERENCING NEW TABLE AS new_jobs FOR EACH STATEMENT EXECUTE FUNCTION runwick.catalog_insert_probe();
+DROP INDEX runwick.jobs_queue_list;
+DROP INDEX runwick.jobs_created_list;
+DROP INDEX runwick.jobs_name_list;

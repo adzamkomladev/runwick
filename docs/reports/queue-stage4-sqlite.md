@@ -53,6 +53,21 @@ What this means:
 - **Two workers do not share well.** SQLite has one writer, so the two workers wait for each other and the split drifts. With claim ahead, one worker can also hold jobs the other could have run.
 - **500 jobs/s is a capacity limit, not a safety fault.** SQLite refused 12,000 to 15,000 of the 30,000 offers in every 500 jobs/s run, with either setting. Nothing accepted was lost. PostgreSQL also fell behind at 500 jobs/s with both settings; Redis kept up.
 
+### Rerun on the new claim path
+
+After S1 and S2 became the only behaviour, the checks ran again with default worker settings ([runs](evidence/stage4/safety-sqlite-onepath/)):
+
+| Check | Result |
+| --- | --- |
+| Kill a worker mid-drain | Passed: 20,000 accepted, none lost, 16 jobs ran twice, all explained by the kill |
+| Cancel (strict start) | Passed: 12 of 12 cancels accepted, none started after the cancel |
+| Mixed load (every 10th job 500 ms) | Passed: 6,000 accepted, no missed pickups |
+| Two workers on one queue | Passed: 55/45 split (10,931 and 9,069 jobs), no starvation |
+| Steady 100 jobs/s | Kept up: 5,995 of 6,000 finished in the window, p99 540 ms |
+| Steady 500 jobs/s | Fell behind, as before S1/S2: 8,789 of 15,078 finished in the window |
+
+The two-worker split is more even than the earlier default run (27/73). 500 jobs/s is still beyond what one SQLite writer sustains on this host.
+
 ## Decisions and open items
 
 - **Merged, off by default:** S1 and S2.

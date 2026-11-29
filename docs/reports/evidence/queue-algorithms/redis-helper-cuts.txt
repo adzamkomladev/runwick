@@ -1,0 +1,60 @@
+eval k=1 CPU_us_per_job claim=1636.9 finish=1410.4
+eval   reply bytes per call 1146; server evalsha 1023 us per call = 1023 us per job
+eval   reply bytes per call 422; server evalsha 675 us per call = 675 us per job
+eval k=8 CPU_us_per_job claim=697.2 finish=461.8
+eval   reply bytes per call 9091; server evalsha 5190 us per call = 649 us per job
+eval   reply bytes per call 3299; server evalsha 2055 us per call = 257 us per job
+eval k=16 CPU_us_per_job claim=467.9 finish=1053.1
+eval   reply bytes per call 18177; server evalsha 7129 us per call = 446 us per job
+eval   reply bytes per call 6587; server evalsha 6049 us per call = 378 us per job
+cut reserve_and_begin removed 16 zscore,sget,del,read_gate,dispatch_core,sset,counted,jobtype,seed_scope,new_concurrency_scope,audit,uuid_text,finish_items,finish_job,retry_delay,finish_item_json
+cut finish_many removed 22 zscore,sget,del,read_gate,dispatch_core,sset,counted,jobtype,seed_scope,new_concurrency_scope,audit,uuid_text,reserve_and_begin,candidates,contract_set,queue_gate,reserve_job,uuid7,reserved_details,begin_job,genw,started_details
+cut k=1 CPU_us_per_job claim=2493.7 finish=2352.9
+cut   reply bytes per call 1146; server evalsha 1566 us per call = 1566 us per job
+cut   reply bytes per call 422; server evalsha 1307 us per call = 1307 us per job
+cut k=8 CPU_us_per_job claim=527.6 finish=498.7
+cut   reply bytes per call 9091; server evalsha 3561 us per call = 445 us per job
+cut   reply bytes per call 3299; server evalsha 2303 us per call = 288 us per job
+cut k=16 CPU_us_per_job claim=376.4 finish=666.2
+cut   reply bytes per call 18177; server evalsha 5123 us per call = 320 us per job
+cut   reply bytes per call 6587; server evalsha 5921 us per call = 370 us per job
+cut reserve_and_begin removed 16 zscore,sget,del,read_gate,dispatch_core,sset,counted,jobtype,seed_scope,new_concurrency_scope,audit,uuid_text,finish_items,finish_job,retry_delay,finish_item_json
+cut finish_many removed 22 zscore,sget,del,read_gate,dispatch_core,sset,counted,jobtype,seed_scope,new_concurrency_scope,audit,uuid_text,reserve_and_begin,candidates,contract_set,queue_gate,reserve_job,uuid7,reserved_details,begin_job,genw,started_details
+cut k=1 CPU_us_per_job claim=2599.8 finish=3387.6
+cut   reply bytes per call 1146; server evalsha 1227 us per call = 1227 us per job
+cut   reply bytes per call 422; server evalsha 2077 us per call = 2077 us per job
+cut k=8 CPU_us_per_job claim=950.4 finish=557.4
+cut   reply bytes per call 9091; server evalsha 5965 us per call = 746 us per job
+cut   reply bytes per call 3299; server evalsha 2825 us per call = 353 us per job
+cut k=16 CPU_us_per_job claim=318.4 finish=390.8
+cut   reply bytes per call 18177; server evalsha 4380 us per call = 274 us per job
+cut   reply bytes per call 6587; server evalsha 4089 us per call = 256 us per job
+eval k=1 CPU_us_per_job claim=2426.4 finish=2802.4
+eval   reply bytes per call 1146; server evalsha 1346 us per call = 1346 us per job
+eval   reply bytes per call 422; server evalsha 1401 us per call = 1401 us per job
+eval k=8 CPU_us_per_job claim=532.5 finish=746.4
+eval   reply bytes per call 9091; server evalsha 3145 us per call = 393 us per job
+eval   reply bytes per call 3299; server evalsha 3487 us per call = 436 us per job
+eval k=16 CPU_us_per_job claim=365.8 finish=497.6
+eval   reply bytes per call 18177; server evalsha 4472 us per call = 280 us per job
+eval   reply bytes per call 6587; server evalsha 4124 us per call = 258 us per job
+eval k=1 CPU_us_per_job claim=2561.4 finish=1804.9
+eval   reply bytes per call 1146; server evalsha 1506 us per call = 1506 us per job
+eval   reply bytes per call 422; server evalsha 914 us per call = 914 us per job
+eval k=8 CPU_us_per_job claim=624.4 finish=388.4
+eval   reply bytes per call 9091; server evalsha 3803 us per call = 475 us per job
+eval   reply bytes per call 3299; server evalsha 1832 us per call = 229 us per job
+eval k=16 CPU_us_per_job claim=293.7 finish=346.1
+eval   reply bytes per call 18177; server evalsha 3683 us per call = 230 us per job
+eval   reply bytes per call 6587; server evalsha 3244 us per call = 203 us per job
+cut reserve_and_begin removed 16 zscore,sget,del,read_gate,dispatch_core,sset,counted,jobtype,seed_scope,new_concurrency_scope,audit,uuid_text,finish_items,finish_job,retry_delay,finish_item_json
+cut finish_many removed 22 zscore,sget,del,read_gate,dispatch_core,sset,counted,jobtype,seed_scope,new_concurrency_scope,audit,uuid_text,reserve_and_begin,candidates,contract_set,queue_gate,reserve_job,uuid7,reserved_details,begin_job,genw,started_details
+cut k=1 CPU_us_per_job claim=3077.1 finish=2857.5
+cut   reply bytes per call 1146; server evalsha 1019 us per call = 1019 us per job
+cut   reply bytes per call 422; server evalsha 1420 us per call = 1420 us per job
+cut k=8 CPU_us_per_job claim=521.6 finish=521.8
+cut   reply bytes per call 9091; server evalsha 3226 us per call = 403 us per job
+cut   reply bytes per call 3299; server evalsha 2631 us per call = 329 us per job
+cut k=16 CPU_us_per_job claim=523.6 finish=699.8
+cut   reply bytes per call 18177; server evalsha 5498 us per call = 344 us per job
+cut   reply bytes per call 6587; server evalsha 5212 us per call = 326 us per job

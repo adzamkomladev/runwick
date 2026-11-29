@@ -1,0 +1,18 @@
+--- a/src/Runwick.Redis/Lua/jobs.lua
++++ b/src/Runwick.Redis/Lua/jobs.lua
+@@ -335,7 +335,14 @@
+   U.jw(j, 'token', token)
+   U.jw(j, 'lease', U.S(expiry))
+   U.jw(j, 'updated', NOWS)
+-  U.set_state(j, 'reserved')
++  if lazy and #scopes == 0 and (not j.rates or j.rates == '') and not j.cancelat
++    and tonumber(U.gen(j, 'started')) < tonumber(U.gen(j, 'max')) then
++    -- The immediately following Begin performs the final ready, lease and terminal index updates.
++    U.zrem('idx:created:s:' .. j.state, j.id)
++    U.jw(j, 'state', 'reserved')
++  else
++    U.set_state(j, 'reserved')
++  end
+   for _, s in ipairs(scopes) do
+     U.jset('permits', s.id .. ':' .. id, { attempt = attempt, token = token, lease = expiry, fence = fenceOf[s.id] or NULL })
+     U.zadd('permits:' .. s.id, expiry, id)

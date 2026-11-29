@@ -1,0 +1,35 @@
+{
+ "check": "mixed",
+ "store": "sqlite",
+ "label": "sqlite-onepath",
+ "runId": "20261129194246-fba4d7",
+ "settings": [],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/sq-safety/safety-mixed-sqlite-sqlite-onepath-20261129194246-fba4d7",
+ "pass": true,
+ "storeUnfinished": 0,
+ "rate": 100,
+ "seconds": 60,
+ "accepted": 6000,
+ "slowAccepted": 600,
+ "started": 6000,
+ "misses": 0,
+ "shortPickupMs": {
+  "count": 5400,
+  "misses": 0,
+  "p50": 35,
+  "p99": 667,
+  "maxStarted": 799
+ },
+ "slowPickupMs": {
+  "count": 600,
+  "misses": 0,
+  "p50": 40,
+  "p99": 671,
+  "maxStarted": 764
+ },
+ "shortPickupP99Ms": 667,
+ "failedDispatch": 0,
+ "failedChildren": []
+}

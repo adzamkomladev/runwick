@@ -1,0 +1,3 @@
+{"phase":"returned","mode":"kill","count":2000,"enqueued_ms":14.3981,"completed":0,"waiting":2000}
+{"signal":"SIGKILL","exit":-9}
+{"mode":"restart","waiting":0}
