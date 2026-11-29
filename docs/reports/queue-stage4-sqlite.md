@@ -31,7 +31,7 @@ S1 does what it set out to do: about one statement less per job, and no slower. 
 | Single caller no more than 5% slower | Not measured |
 | p99 no more than 10% worse | Not checked directly. The time a claimed job waits in the worker for a slot (p99) went from 1.6 to 2.3 ms at 16 slots and from 3.6 to 4.1 ms at 64. |
 
-S1 and S2 are now the only SQLite claim behaviour: every claim reads its payloads in one query, and a claim page of only plain jobs goes straight to running in one pass (a page with any other job takes the per-job path). There is no switch. S3 (finishing a whole batch in one set-based write) is not yet decided.
+S1 and S2 are now the only SQLite claim behaviour: every claim reads its payloads in one query, and a claim page of only plain jobs goes straight to running in one pass (a page with any other job takes the per-job path). There is no switch. S3 (below) then made finishing a batch one pass too.
 
 ## Safety with faster worker settings
 
@@ -68,10 +68,35 @@ After S1 and S2 became the only behaviour, the checks ran again with default wor
 
 The two-worker split is more even than the earlier default run (27/73). 500 jobs/s is still beyond what one SQLite writer sustains on this host.
 
+## S3. Finish a whole batch in one pass
+
+After S2, finishing was the largest SQLite cost: about 6 statements per batch plus 7 per job (receipt, job, generation and attempt reads and writes, permit delete, job update, event). Now a finish batch where every item is a new, on-time success for a running job its lease owns, with no unique key and no concurrency limit, is checked in one read and closed in a fixed 10 statements: one attempts update, one jobs update, one events insert in request order, and the receipts. Any other batch takes the per-item path before anything is written. This is the only behaviour; there is no switch.
+
+Paired against S2 alone, every job confirmed, no duplicates ([runs](evidence/stage4/sqlite-s3/)):
+
+| Run | Jobs/s | Paired ratio (range) | Writer statements per job | Slowest 1% wait for a slot |
+| --- | ---: | ---: | ---: | ---: |
+| Memory, 16 slots, 7 rounds | 681 → 1,008 | **1.39×** (1.02–1.97) | 11.1 → 4.2 | 2.6 → 2.0 ms |
+| Memory, 64 slots, 7 rounds | 942 → 1,269 | **1.43×** (1.15–1.72) | 9.7 → 2.8 | 3.8 → 4.2 ms |
+| Disk, 16 slots, 3 rounds | 577 → 652 | **1.15×** (1.09–1.36) | 11.1 → 4.3 | 1.5 → 1.9 ms |
+
+The gate was 1.25× at 16 slots: met. Over Stage 4, SQLite went from about 22 writer statements per drained job to about 4. A reviewer compared the bulk close with the per-item path and found no difference in replies, rows, receipts, events or usage handling. The SQLite suite passes 84 of 84.
+
+Safety checks with S3 in place, default worker settings ([runs](evidence/stage4/sqlite-s3/safety/)):
+
+| Check | Result |
+| --- | --- |
+| Kill a worker mid-drain | Passed: 20,000 accepted, none lost, 1 job ran twice because of the kill |
+| Cancel (strict start) | Passed: 12 of 12 accepted, none started after the cancel |
+| Mixed load | Passed: 5,999 accepted, no missed pickups |
+| Two workers on one queue | Passed: 64/36 split, no starvation |
+| Steady 100 jobs/s | Kept up: 5,996 of 6,000 in the window, p99 154 ms (540 ms before S3) |
+| Steady 500 jobs/s | Still falls behind: 9,742 of 15,586 in the window (8,789 of 15,078 before S3) |
+
 ## Decisions and open items
 
 - **Merged, off by default:** S1 and S2.
 - **Decided:** S1 and S2 ship as the only behaviour (no opt-in), even though S2 missed the 1.25× gate at 16 slots; it gained 1.59× at 64.
 - **Not measured yet:** S2 with a single caller.
-- **Not decided:** S3, bulk finish.
+- **Shipped:** S3, bulk finish, as the only behaviour (1.39× at 16 slots, 1.43× at 64).
 - **Settings advice:** the docs ([configuration](../Runwick.Docs/content/docs/configuration.mdx)) tell users not to use the fast worker profile on SQLite, because two workers split unevenly. The defaults are unchanged.

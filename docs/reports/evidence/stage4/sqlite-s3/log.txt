@@ -1,0 +1,17 @@
+    0 Error(s)
+=== tmpfs 16 Sun Nov 29 23:49:43 CET 2026 load: 2.46 4.97 5.44 1/2701 1081221
+00:05:46 stage4-sqlite-tmpfs-worker-s16-n20000-20261129234943-1081222-b5f0d0-sqlite-bulk-finish-default-r7 idle=94% rc=0 25s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+sqlite     tmpfs      16  20000 off                  7/7      140000/140000       681 (542–848)           —                      8.39 (8.30–8.43) 21.91 (21.19–24.57) —            2.57 (1.86–3.89) 299364              0          11.08 (11.03–11.10) —                              —
+sqlite     tmpfs      16  20000 sqlite-bulk-finish ca0 cif1 buf1 cap32 7/7      140000/140000       1008 (706–1072)         1.386 (1.019–1.966)    8.33 (8.29–8.42) 28.29 (25.35–29.07) —            1.95 (1.07–5.13) 299689              0          4.16 (4.14–4.20) —                              —
+=== tmpfs 64 Mon Nov 30 00:05:46 CET 2026 load: 2.00 3.98 5.25 2/2424 1122856
+00:12:19 stage4-sqlite-tmpfs-worker-s64-n20000-20261130000546-1122857-937899-sqlite-bulk-finish-default-r7 idle=96% rc=0 22s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+sqlite     tmpfs      64  20000 off                  7/7      140000/140000       942 (830–1078)          —                      31.95 (31.90–31.95) 32.00 (31.95–32.00) —            3.84 (1.83–6.09) 299734              0          9.67 (9.67–9.67) —                              —
+sqlite     tmpfs      64  20000 sqlite-bulk-finish ca0 cif1 buf1 cap32 7/7      140000/140000       1269 (1183–1541)        1.430 (1.154–1.717)    31.90 (31.90–31.95) 31.95 (31.80–32.00) —            4.15 (1.35–7.99) 299646              0          2.79 (2.79–2.79) —                              —
+=== disk 16 Mon Nov 30 00:13:19 CET 2026 load: 3.97 3.70 4.54 1/2388 1138133
+00:17:44 stage4-sqlite-disk-worker-s16-n20000-20261130001319-1138134-76bf2d-sqlite-bulk-finish-default-r3 idle=96% rc=0 47s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+sqlite     disk       16  20000 off                  3/3      60000/60000        577 (567–588)           —                      8.36 (8.33–8.41) 18.61 (18.42–18.99) —            1.51 (1.25–1.96) 299617              0          11.13 (11.13–11.13) —                              —
+sqlite     disk       16  20000 sqlite-bulk-finish ca0 cif1 buf1 cap32 3/3      60000/60000        652 (627–802)           1.150 (1.087–1.363)    8.39 (8.38–8.47) 22.27 (21.14–24.39) —            1.85 (1.14–2.94) 299644              0          4.25 (4.21–4.26) —                              —
+ALLDONE

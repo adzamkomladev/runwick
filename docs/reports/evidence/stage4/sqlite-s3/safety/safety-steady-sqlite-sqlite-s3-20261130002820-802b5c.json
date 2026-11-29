@@ -1,0 +1,47 @@
+{
+ "check": "steady",
+ "store": "sqlite",
+ "label": "sqlite-s3",
+ "runId": "20261130002820-802b5c",
+ "settings": [],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/s3-safety/safety-steady-sqlite-sqlite-s3-20261130002820-802b5c",
+ "pass": false,
+ "seconds": 60,
+ "rates": [
+  {
+   "rate": 100.0,
+   "storeUnfinished": 0,
+   "offered": 6000,
+   "accepted": 6000,
+   "finishedInWindow": 5996,
+   "finishedInWindowShare": 0.9993,
+   "pickupMs": {
+    "count": 6000,
+    "misses": 0,
+    "p50": 27,
+    "p99": 154,
+    "maxStarted": 269
+   },
+   "failedDispatch": 0
+  },
+  {
+   "rate": 500.0,
+   "storeUnfinished": 0,
+   "offered": 30000,
+   "accepted": 15586,
+   "finishedInWindow": 9742,
+   "finishedInWindowShare": 0.625,
+   "pickupMs": {
+    "count": 15586,
+    "misses": 0,
+    "p50": 12074,
+    "p99": 32133,
+    "maxStarted": 32202
+   },
+   "failedDispatch": 14414
+  }
+ ],
+ "failedChildren": []
+}
