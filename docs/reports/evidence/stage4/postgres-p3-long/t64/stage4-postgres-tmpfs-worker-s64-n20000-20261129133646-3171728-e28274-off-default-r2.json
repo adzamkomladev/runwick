@@ -1,0 +1,181 @@
+{
+ "mode": "stage2-worker",
+ "store": "postgres",
+ "arm": "public",
+ "slots": 64,
+ "jobs": 20000,
+ "confirmed": 20000,
+ "buffered": true,
+ "claimAhead": 0,
+ "claimsInFlightSetting": 1,
+ "claimSize": null,
+ "finishSize": null,
+ "flushMs": null,
+ "usage": true,
+ "startupMsToFirstClaim": 115,
+ "drainSeconds": 17.594,
+ "jobsPerSec": 1136.7,
+ "handlerReturnToConfirmMs": {
+  "p50": 34.77,
+  "p95": 75.05,
+  "p99": 139.14
+ },
+ "clientCpuMsPerJob": 0.6395,
+ "storeCpuMsPerJob": 1.7749,
+ "storeCallLatencies": {
+  "cleanupBatch": {
+   "count": 14,
+   "meanMs": 21.563,
+   "minMs": 8.98,
+   "p01Ms": 8.98,
+   "p50Ms": 16.416,
+   "p95Ms": 82.304,
+   "p99Ms": 82.304,
+   "maxMs": 82.304
+  },
+  "dispatchMany": {
+   "count": 200,
+   "meanMs": 144.489,
+   "minMs": 43.316,
+   "p01Ms": 45.827,
+   "p50Ms": 129.055,
+   "p95Ms": 252.385,
+   "p99Ms": 299.162,
+   "maxMs": 349.639
+  },
+  "dueToBegin": {
+   "count": 20000,
+   "meanMs": 13305.814,
+   "minMs": 8076,
+   "p01Ms": 8436,
+   "p50Ms": 13374,
+   "p95Ms": 17676,
+   "p99Ms": 17967,
+   "maxMs": 18025
+  },
+  "finishLeaseMargin": {
+   "count": 20000,
+   "meanMs": 299959.818,
+   "minMs": 299763,
+   "p01Ms": 299881,
+   "p50Ms": 299966,
+   "p95Ms": 299974,
+   "p99Ms": 299976,
+   "maxMs": 299982
+  },
+  "finishMany": {
+   "count": 625,
+   "meanMs": 39.436,
+   "minMs": 21.816,
+   "p01Ms": 23.711,
+   "p50Ms": 33.808,
+   "p95Ms": 71.871,
+   "p99Ms": 133.64,
+   "maxMs": 222.882
+  },
+  "finishManySize": {
+   "count": 625,
+   "meanMs": 32,
+   "minMs": 32,
+   "p01Ms": 32,
+   "p50Ms": 32,
+   "p95Ms": 32,
+   "p99Ms": 32,
+   "maxMs": 32
+  },
+  "listExpired": {
+   "count": 3,
+   "meanMs": 4.731,
+   "minMs": 4.361,
+   "p01Ms": 4.361,
+   "p50Ms": 4.442,
+   "p95Ms": 5.39,
+   "p99Ms": 5.39,
+   "maxMs": 5.39
+  },
+  "presence": {
+   "count": 6,
+   "meanMs": 11.167,
+   "minMs": 4.96,
+   "p01Ms": 4.96,
+   "p50Ms": 8.746,
+   "p95Ms": 23.571,
+   "p99Ms": 23.571,
+   "maxMs": 23.571
+  },
+  "probe": {
+   "count": 11,
+   "meanMs": 12.695,
+   "minMs": 3.336,
+   "p01Ms": 3.336,
+   "p50Ms": 6.827,
+   "p95Ms": 50.895,
+   "p99Ms": 50.895,
+   "maxMs": 50.895
+  },
+  "reserveAndBegin": {
+   "count": 626,
+   "meanMs": 27.105,
+   "minMs": 9.215,
+   "p01Ms": 14.595,
+   "p50Ms": 22.2,
+   "p95Ms": 53.283,
+   "p99Ms": 79.861,
+   "maxMs": 204.824
+  },
+  "reserveAndBeginSize": {
+   "count": 625,
+   "meanMs": 32,
+   "minMs": 32,
+   "p01Ms": 32,
+   "p50Ms": 32,
+   "p95Ms": 32,
+   "p99Ms": 32,
+   "maxMs": 32
+  }
+ },
+ "storeCallCounts": {
+  "claimedJobs": 20000,
+  "cleanupBatch:done": 14,
+  "dispatchMany:Applied": 200,
+  "finishMany.item:Applied": 20000,
+  "finishMany:Applied": 625,
+  "listExpired:none": 3,
+  "presence:accepted": 6,
+  "probe:empty": 2,
+  "probe:ready": 9,
+  "reserveAndBegin.item:Applied": 20000,
+  "reserveAndBegin:Applied": 625,
+  "reserveAndBegin:NoWork": 1
+ },
+ "idleWithBacklog": {
+  "samples": 0,
+  "idleSlotWithBacklogShare": null
+ },
+ "direct": {
+  "handlerRuns": 20000
+ },
+ "drainTimedOut": false,
+ "fastPath": "off",
+ "runId": "20261129133646-3171728-e28274",
+ "finishCap": 32,
+ "claimedJobs": 20000,
+ "claimCalls": 626,
+ "finishCalls": 625,
+ "jobsPerClaim": 31.949,
+ "jobsPerFinish": 32,
+ "localWaitP99Ms": 4.94,
+ "leaseMarginMinMs": 299763,
+ "renewP99Ms": null,
+ "duplicateHandlerCalls": 0,
+ "walBytesPerJob": 8077.3,
+ "storeCountersPerJob": {
+  "walBytes": 8077.498,
+  "transactions": 0.0668,
+  "rowsWritten": 11.0795
+ },
+ "cpuIdlePctBefore": 95,
+ "idleGateTimedOut": false,
+ "returncode": 0,
+ "storage": "tmpfs"
+}

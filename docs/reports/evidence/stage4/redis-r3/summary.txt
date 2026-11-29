@@ -1,0 +1,16 @@
+=== disk fresh Sat Nov 28 23:09:37 CET 2026 load: 3.75 5.23 6.59
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       16  20000 off                  7/7      140000/140000       797 (498–937)           —                      6.85 (6.80–6.96) 3.39 (2.93–3.93) —            1.39 (1.14–2.78) 299256              0          —
+redis      disk       16  20000 redis-narrow-finish ca0 cif1 buf0 cap32 7/7      140000/140000       717 (650–933)           0.996 (0.815–1.359)    6.88 (6.80–6.98) 3.37 (3.00–3.86) —            1.54 (1.16–2.15) 299492              0          —
+=== disk history40 Sat Nov 28 23:25:14 CET 2026 load: 2.79 3.38 4.68
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       16   5000 off                  5/5      25000/25000        637 (614–660)           —                      6.92 (6.89–7.00) 3.21 (3.07–3.25) —            2.26 (1.62–5.42) 299881              0          —
+redis      disk       16   5000 redis-narrow-finish ca0 cif1 buf0 cap32 5/5      25000/25000        679 (489–768)           1.087 (0.756–1.205)    6.92 (6.80–7.03) 3.27 (2.91–3.76) —            2.04 (1.96–7.14) 299671              0          —
+=== tmpfs fresh Sat Nov 28 23:46:35 CET 2026 load: 2.20 2.41 2.99
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      tmpfs      16  20000 off                  7/7      140000/140000       1419 (1241–1574)        —                      6.65 (6.55–6.71) 2.92 (2.79–3.19) —            1.51 (1.15–1.89) 299775              0          —
+redis      tmpfs      16  20000 redis-narrow-finish ca0 cif1 buf0 cap32 7/7      140000/140000       1359 (909–1478)         0.950 (0.640–1.137)    6.59 (6.55–6.65) 3.03 (2.89–3.48) —            1.63 (1.22–2.45) 299395              0          —
+=== tmpfs history40 Sat Nov 28 23:52:07 CET 2026 load: 3.71 3.62 3.35
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      tmpfs      16   5000 off                  5/5      25000/25000        817 (787–1074)          —                      6.78 (6.72–6.81) 3.20 (2.84–3.27) —            2.22 (1.53–2.99) 299726              0          —
+redis      tmpfs      16   5000 redis-narrow-finish ca0 cif1 buf0 cap32 5/5      25000/25000        884 (799–1231)          0.992 (0.822–1.564)    6.68 (6.49–6.88) 3.47 (2.87–3.64) —            2.71 (1.38–3.25) 299833              0          —

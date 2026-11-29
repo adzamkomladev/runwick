@@ -1,0 +1,96 @@
+{
+ "check": "cancel",
+ "store": "sqlite",
+ "label": "sqlite-off",
+ "runId": "20261128182835-4bdff0",
+ "settings": [],
+ "slots": 4,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-cancel-sqlite-sqlite-off-20261128182835-4bdff0",
+ "pass": true,
+ "jobs": 12,
+ "targeted": 12,
+ "accepted": 12,
+ "waitingLocally": 0,
+ "waitingLocallyAccepted": 0,
+ "runningTokensFired": 4,
+ "runningAckToTokenMs": {
+  "count": 4,
+  "p50": 12474.596356004477,
+  "p95": 16722.742580026388,
+  "p99": 16722.742580026388,
+  "max": 16722.742580026388
+ },
+ "startedAfterCancelRequested": 0,
+ "startedAfterCancelRequestedIsConservativeBound": true,
+ "handlerStartedAfterAck": 0,
+ "strictStart": false,
+ "succeededAfterCancel": 0,
+ "byKind": {
+  "running": {
+   "targeted": 4,
+   "accepted": 4,
+   "results": {
+    "accepted:cancel_requested": 4
+   },
+   "handlerStartedAfterAck": 0,
+   "handlerStartedAfterCancelRequested": 0,
+   "tokensFired": 4,
+   "acceptedNotStartedAtSend": 0,
+   "ranWithoutTokenFiring": 0,
+   "ackToTokenMs": {
+    "count": 4,
+    "p50": 12474.596356004477,
+    "p95": 16722.742580026388,
+    "p99": 16722.742580026388,
+    "max": 16722.742580026388
+   },
+   "tokenBeforeAck": 0,
+   "finalStateAfterAccept": {
+    "cancelled": 4
+   },
+   "settledSucceededAfterAccept": 0,
+   "finalStateMissing": 0
+  },
+  "inStore": {
+   "targeted": 8,
+   "accepted": 8,
+   "results": {
+    "accepted:cancelled": 8
+   },
+   "handlerStartedAfterAck": 0,
+   "handlerStartedAfterCancelRequested": 0,
+   "tokensFired": 0,
+   "acceptedNotStartedAtSend": 8,
+   "ranWithoutTokenFiring": 0,
+   "ackToTokenMs": {
+    "count": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0
+   },
+   "tokenBeforeAck": 0,
+   "finalStateAfterAccept": {
+    "cancelled": 8
+   },
+   "settledSucceededAfterAccept": 0,
+   "finalStateMissing": 0
+  }
+ },
+ "trigger": {
+  "waitForSlotsMs": 300,
+  "targets": 12
+ },
+ "storeCounts": {
+  "pending": 0,
+  "reserved": 0,
+  "running": 0,
+  "retrying": 0,
+  "succeeded": 0,
+  "failed": 0,
+  "cancelled": 12
+ },
+ "storeUnfinished": 0,
+ "failedChildren": []
+}

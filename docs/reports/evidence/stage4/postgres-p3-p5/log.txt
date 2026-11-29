@@ -1,0 +1,57 @@
+    0 Error(s)
+=== p3 Sun Nov 29 12:16:06 CET 2026 load: 3.58 4.66 16.04 1/4040 2986349
+12:16:51 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-off-default-r1 idle=92% rc=0 41s
+12:17:46 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-pg-usage-at-close-default-r1 idle=89% rc=0 52s
+12:18:37 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-pg-usage-at-close-default-r2 idle=94% rc=0 48s
+12:19:21 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-off-default-r2 idle=93% rc=0 42s
+12:20:09 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-off-default-r3 idle=95% rc=0 45s
+12:21:09 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-pg-usage-at-close-default-r3 idle=92% rc=0 39s
+12:21:51 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-pg-usage-at-close-default-r4 idle=91% rc=0 40s
+12:22:37 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-off-default-r4 idle=92% rc=0 43s
+12:23:22 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-off-default-r5 idle=92% rc=0 42s
+12:24:12 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-pg-usage-at-close-default-r5 idle=94% rc=0 47s
+12:24:55 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-pg-usage-at-close-default-r6 idle=92% rc=0 40s
+12:25:43 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-off-default-r6 idle=95% rc=0 45s
+12:26:25 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-off-default-r7 idle=92% rc=0 40s
+12:27:07 stage4-postgres-tmpfs-worker-s16-n20000-20261129121606-2986350-84cd5c-pg-usage-at-close-default-r7 idle=94% rc=0 39s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+postgres   tmpfs      16  20000 off                  7/7      140000/140000       613 (553–644)           —                      8.24 (8.18–8.28) 20.00 (18.80–20.88) —            3.04 (2.48–4.28) 299566              0          —                7683 (7668–7694)               —
+postgres   tmpfs      16  20000 pg-usage-at-close ca0 cif1 buf1 cap32 7/7      140000/140000       597 (502–640)           1.044 (0.779–1.079)    8.23 (8.20–8.33) 19.30 (17.75–20.83) —            3.15 (2.53–6.17) 299242              0          —                7186 (7166–7218)               0.935 (0.932–0.941)
+    0 Error(s)
+=== p5 Sun Nov 29 12:32:55 CET 2026 load: 3.57 4.98 8.97 3/3933 3023829
+12:33:35 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-off-default-r1 idle=94% rc=0 37s
+12:34:21 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-pg-receipt-plan-default-r1 idle=94% rc=0 42s
+12:35:07 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-pg-receipt-plan-default-r2 idle=90% rc=0 43s
+12:35:50 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-off-default-r2 idle=93% rc=0 41s
+12:36:34 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-off-default-r3 idle=92% rc=0 40s
+12:37:18 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-pg-receipt-plan-default-r3 idle=95% rc=0 42s
+12:38:01 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-pg-receipt-plan-default-r4 idle=90% rc=0 40s
+12:38:47 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-off-default-r4 idle=88% rc=0 43s
+12:39:34 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-off-default-r5 idle=94% rc=0 44s
+12:40:23 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-pg-receipt-plan-default-r5 idle=93% rc=0 46s
+12:41:07 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-pg-receipt-plan-default-r6 idle=95% rc=0 41s
+12:41:48 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-off-default-r6 idle=94% rc=0 38s
+12:42:35 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-off-default-r7 idle=91% rc=0 44s
+12:43:16 stage4-postgres-tmpfs-worker-s16-n20000-20261129123255-3023830-8d9f9b-pg-receipt-plan-default-r7 idle=94% rc=0 38s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+postgres   tmpfs      16  20000 off                  7/7      140000/140000       656 (579–693)           —                      8.33 (8.27–8.46) 21.39 (20.32–22.10) —            1.62 (1.35–2.73) 299724              0          —                6968 (6942–6975)               —
+postgres   tmpfs      16  20000 pg-receipt-plan ca0 cif1 buf1 cap32 7/7      140000/140000       619 (562–691)           0.934 (0.898–1.140)    8.38 (8.29–8.44) 20.66 (19.67–21.95) —            1.98 (1.20–3.08) 299756              0          —                6953 (6915–6972)               0.998 (0.992–1.002)
+=== p5-fast Sun Nov 29 12:43:46 CET 2026 load: 3.09 4.87 7.09 1/3862 3048150
+12:44:13 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-off-claim-ahead32-claims-in-flight2-r1 idle=94% rc=0 24s
+12:44:47 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-pg-receipt-plan-claim-ahead32-claims-in-flight2-r1 idle=93% rc=0 31s
+12:45:18 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-pg-receipt-plan-claim-ahead32-claims-in-flight2-r2 idle=95% rc=0 29s
+12:45:45 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-off-claim-ahead32-claims-in-flight2-r2 idle=91% rc=0 24s
+12:46:20 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-off-claim-ahead32-claims-in-flight2-r3 idle=93% rc=0 32s
+12:46:42 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-pg-receipt-plan-claim-ahead32-claims-in-flight2-r3 idle=89% rc=0 19s
+12:47:03 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-pg-receipt-plan-claim-ahead32-claims-in-flight2-r4 idle=95% rc=0 18s
+12:47:29 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-off-claim-ahead32-claims-in-flight2-r4 idle=94% rc=0 22s
+12:48:05 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-off-claim-ahead32-claims-in-flight2-r5 idle=91% rc=0 33s
+12:48:30 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-pg-receipt-plan-claim-ahead32-claims-in-flight2-r5 idle=89% rc=0 23s
+12:49:06 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-pg-receipt-plan-claim-ahead32-claims-in-flight2-r6 idle=89% rc=0 32s
+12:49:30 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-off-claim-ahead32-claims-in-flight2-r6 idle=93% rc=0 22s
+12:50:10 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-off-claim-ahead32-claims-in-flight2-r7 idle=91% rc=0 36s
+12:50:50 stage4-postgres-tmpfs-worker-s16-n20000-20261129124346-3048151-635ef2-pg-receipt-plan-claim-ahead32-claims-in-flight2-r7 idle=94% rc=0 19s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+postgres   tmpfs      16  20000 off                  7/7      140000/140000       1406 (773–1847)         —                      16.35 (16.25–16.42) 28.61 (22.45–31.01) 69.78 (69.78–69.78) 4.15 (3.08–6.89) 299688              0          —                7178 (7078–7199)               —
+postgres   tmpfs      16  20000 pg-receipt-plan ca32 cif2 buf1 cap32 7/7      140000/140000       1647 (921–1751)         1.050 (0.498–2.130)    16.47 (16.13–16.82) 30.07 (23.31–30.49) 72.65 (72.65–72.65) 4.04 (2.37–5.60) 299459              0          —                7142 (7080–7149)               0.993 (0.984–1.009)
+ALLDONE

@@ -1,0 +1,203 @@
+{
+ "mode": "stage2-worker",
+ "store": "postgres",
+ "arm": "public",
+ "slots": 16,
+ "jobs": 20000,
+ "confirmed": 20000,
+ "buffered": true,
+ "claimAhead": 32,
+ "claimsInFlightSetting": 2,
+ "claimSize": null,
+ "finishSize": null,
+ "flushMs": null,
+ "usage": false,
+ "startupMsToFirstClaim": 156.7,
+ "drainSeconds": 22.742,
+ "jobsPerSec": 879.4,
+ "handlerReturnToConfirmMs": {
+  "p50": 49.74,
+  "p95": 85.87,
+  "p99": 158.63
+ },
+ "clientCpuMsPerJob": 0.7332,
+ "storeCpuMsPerJob": 3.3208,
+ "storeCallLatencies": {
+  "cleanupBatch": {
+   "count": 14,
+   "meanMs": 27.948,
+   "minMs": 10.688,
+   "p01Ms": 10.688,
+   "p50Ms": 20.065,
+   "p95Ms": 89.789,
+   "p99Ms": 89.789,
+   "maxMs": 89.789
+  },
+  "dispatchMany": {
+   "count": 200,
+   "meanMs": 134.882,
+   "minMs": 39.217,
+   "p01Ms": 42.148,
+   "p50Ms": 127.809,
+   "p95Ms": 229.833,
+   "p99Ms": 278.25,
+   "maxMs": 293.919
+  },
+  "dueToBegin": {
+   "count": 20000,
+   "meanMs": 15824.374,
+   "minMs": 7632,
+   "p01Ms": 7962,
+   "p50Ms": 16297,
+   "p95Ms": 22442,
+   "p99Ms": 23050,
+   "maxMs": 23164
+  },
+  "finish": {
+   "count": 6,
+   "meanMs": 14.733,
+   "minMs": 5.14,
+   "p01Ms": 5.14,
+   "p50Ms": 9.24,
+   "p95Ms": 35.854,
+   "p99Ms": 35.854,
+   "maxMs": 35.854
+  },
+  "finishLeaseMargin": {
+   "count": 20000,
+   "meanMs": 299955.746,
+   "minMs": 299719,
+   "p01Ms": 299875,
+   "p50Ms": 299959,
+   "p95Ms": 299976,
+   "p99Ms": 299980,
+   "maxMs": 299985
+  },
+  "finishMany": {
+   "count": 877,
+   "meanMs": 39.48,
+   "minMs": 11.038,
+   "p01Ms": 13.728,
+   "p50Ms": 35.96,
+   "p95Ms": 70.83,
+   "p99Ms": 145.306,
+   "maxMs": 291.432
+  },
+  "finishManySize": {
+   "count": 877,
+   "meanMs": 22.798,
+   "minMs": 2,
+   "p01Ms": 2,
+   "p50Ms": 26,
+   "p95Ms": 32,
+   "p99Ms": 32,
+   "maxMs": 32
+  },
+  "listExpired": {
+   "count": 4,
+   "meanMs": 2.792,
+   "minMs": 1.993,
+   "p01Ms": 1.993,
+   "p50Ms": 2.278,
+   "p95Ms": 3.5,
+   "p99Ms": 3.5,
+   "maxMs": 3.5
+  },
+  "presence": {
+   "count": 7,
+   "meanMs": 14.401,
+   "minMs": 4.016,
+   "p01Ms": 4.016,
+   "p50Ms": 5.596,
+   "p95Ms": 40.114,
+   "p99Ms": 40.114,
+   "maxMs": 40.114
+  },
+  "probe": {
+   "count": 12,
+   "meanMs": 76.572,
+   "minMs": 54.904,
+   "p01Ms": 54.904,
+   "p50Ms": 66.204,
+   "p95Ms": 110.989,
+   "p99Ms": 110.989,
+   "maxMs": 110.989
+  },
+  "probe:error": {
+   "count": 1,
+   "meanMs": 25.284,
+   "minMs": 25.284,
+   "p01Ms": 25.284,
+   "p50Ms": 25.284,
+   "p95Ms": 25.284,
+   "p99Ms": 25.284,
+   "maxMs": 25.284
+  },
+  "reserveAndBegin": {
+   "count": 1224,
+   "meanMs": 35.168,
+   "minMs": 12.666,
+   "p01Ms": 20.876,
+   "p50Ms": 32.37,
+   "p95Ms": 56.45,
+   "p99Ms": 91.234,
+   "maxMs": 155.33
+  },
+  "reserveAndBeginSize": {
+   "count": 1222,
+   "meanMs": 16.367,
+   "minMs": 1,
+   "p01Ms": 8,
+   "p50Ms": 14,
+   "p95Ms": 32,
+   "p99Ms": 32,
+   "maxMs": 32
+  }
+ },
+ "storeCallCounts": {
+  "claimedJobs": 20000,
+  "cleanupBatch:done": 14,
+  "dispatchMany:Applied": 200,
+  "finish:Applied": 6,
+  "finishMany.item:Applied": 19994,
+  "finishMany:Applied": 877,
+  "listExpired:none": 4,
+  "presence:accepted": 7,
+  "probe:OperationCanceledException": 1,
+  "probe:empty": 1,
+  "probe:ready": 11,
+  "reserveAndBegin.item:Applied": 20000,
+  "reserveAndBegin:Applied": 1222,
+  "reserveAndBegin:NoWork": 2
+ },
+ "idleWithBacklog": {
+  "samples": 0,
+  "idleSlotWithBacklogShare": null
+ },
+ "direct": {
+  "handlerRuns": 20000
+ },
+ "drainTimedOut": false,
+ "fastPath": "off",
+ "runId": "20261129124346-3048151-635ef2",
+ "finishCap": 32,
+ "claimedJobs": 20000,
+ "claimCalls": 1224,
+ "finishCalls": 883,
+ "jobsPerClaim": 16.34,
+ "jobsPerFinish": 22.65,
+ "localWaitP99Ms": 3.33,
+ "leaseMarginMinMs": 299719,
+ "renewP99Ms": null,
+ "duplicateHandlerCalls": 0,
+ "walBytesPerJob": 7077.8,
+ "storeCountersPerJob": {
+  "walBytes": 7077.9224,
+  "transactions": 0.1082,
+  "rowsWritten": 10.3245
+ },
+ "cpuIdlePctBefore": 91,
+ "idleGateTimedOut": false,
+ "returncode": 0,
+ "storage": "tmpfs"
+}

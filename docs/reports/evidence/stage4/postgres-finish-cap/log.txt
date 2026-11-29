@@ -1,0 +1,74 @@
+    0 Error(s)
+=== slots16 cap32 Sun Nov 29 13:00:46 CET 2026 load: 1.39 4.68 6.37 1/4031 3091054
+13:01:39 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-off-r1 idle=93% rc=0 50s
+13:02:03 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r1 idle=87% rc=0 20s
+13:02:29 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r2 idle=93% rc=0 23s
+13:03:46 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-off-r2 idle=90% rc=0 74s
+13:05:07 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-off-r3 idle=94% rc=0 79s
+13:05:34 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r3 idle=91% rc=0 24s
+13:06:02 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r4 idle=94% rc=0 25s
+13:06:51 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-off-r4 idle=93% rc=0 45s
+13:07:37 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-off-r5 idle=93% rc=0 43s
+13:08:01 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r5 idle=95% rc=0 21s
+13:08:35 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r6 idle=89% rc=0 31s
+13:09:23 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-off-r6 idle=94% rc=0 44s
+13:10:12 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-off-r7 idle=94% rc=0 46s
+13:10:33 stage4-postgres-tmpfs-worker-s16-n20000-20261129130046-3091055-8beac0-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r7 idle=92% rc=0 18s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+postgres   tmpfs      16  20000 off                  7/7      140000/140000       554 (298–621)           —                      8.38 (8.35–8.45) 19.29 (11.77–20.45) —            2.01 (1.82–3.11) 299515              0          —                6967 (6946–6970)               —
+postgres   tmpfs      16  20000 fcap32 ca32 cif2 buf1 cap32 7/7      140000/140000       1649 (957–1798)         3.188 (1.638–5.443)    16.46 (15.99–16.60) 30.03 (23.47–31.06) 58.27 (58.27–58.27) 3.72 (2.78–6.96) 299721              0          —                7159 (7096–7200)               1.031 (1.018–1.033)
+=== slots16 cap64 Sun Nov 29 13:11:33 CET 2026 load: 3.02 4.64 5.60 1/4006 3114347
+13:12:19 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-off-r1 idle=94% rc=0 43s
+13:12:43 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r1 idle=89% rc=0 21s
+13:13:22 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r2 idle=93% rc=0 36s
+13:14:09 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-off-r2 idle=94% rc=0 43s
+13:14:52 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-off-r3 idle=89% rc=0 40s
+13:15:24 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r3 idle=94% rc=0 28s
+13:15:48 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r4 idle=93% rc=0 21s
+13:16:38 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-off-r4 idle=92% rc=0 47s
+13:17:32 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-off-r5 idle=87% rc=0 50s
+13:17:59 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r5 idle=92% rc=0 24s
+13:18:33 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r6 idle=87% rc=0 32s
+13:19:20 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-off-r6 idle=93% rc=0 44s
+13:20:09 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-off-r7 idle=91% rc=0 46s
+13:20:50 stage4-postgres-tmpfs-worker-s16-n20000-20261129131133-3114348-29e71a-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r7 idle=93% rc=0 20s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+postgres   tmpfs      16  20000 off                  7/7      140000/140000       595 (488–638)           —                      8.35 (8.31–8.44) 19.96 (17.87–20.73) —            2.36 (1.08–3.53) 299727              0          —                6959 (6930–6976)               —
+postgres   tmpfs      16  20000 fcap64 ca32 cif2 buf1 cap64 7/7      140000/140000       1550 (651–1730)         2.808 (1.094–3.330)    16.29 (7.85–16.53) 50.25 (17.87–51.02) 33.95 (15.45–52.45) 4.10 (2.29–142.64) 299565              0          —                7299 (7094–7925)               1.047 (1.018–1.138)
+=== slots64 cap32 Sun Nov 29 13:21:20 CET 2026 load: 2.62 4.65 5.40 2/3787 3135382
+13:21:49 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-off-r1 idle=89% rc=0 25s
+13:22:13 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r1 idle=88% rc=0 21s
+13:22:31 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r2 idle=94% rc=0 15s
+13:23:09 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-off-r2 idle=88% rc=0 35s
+13:23:36 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-off-r3 idle=91% rc=0 23s
+13:23:58 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r3 idle=92% rc=0 19s
+13:24:28 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r4 idle=92% rc=0 28s
+13:24:54 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-off-r4 idle=87% rc=0 22s
+13:25:24 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-off-r5 idle=94% rc=0 27s
+13:25:46 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r5 idle=93% rc=0 19s
+13:26:17 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r6 idle=92% rc=0 28s
+13:26:50 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-off-r6 idle=93% rc=0 29s
+13:27:22 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-off-r7 idle=87% rc=0 30s
+13:27:43 stage4-postgres-tmpfs-worker-s64-n20000-20261129132120-3135383-2196bd-fcap32-claim-ahead32-claims-in-flight2-finish-cap32-r7 idle=95% rc=0 18s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+postgres   tmpfs      64  20000 off                  7/7      140000/140000       1196 (778–1364)         —                      31.95 (31.90–31.95) 50.12 (32.05–55.40) —            5.49 (3.81–7.42) 299482              0          —                7191 (7168–7215)               —
+postgres   tmpfs      64  20000 fcap32 ca32 cif2 buf1 cap32 7/7      140000/140000       2080 (1194–2498)        1.742 (1.065–2.994)    31.95 (31.80–31.95) 32.00 (31.90–32.00) —            6.56 (5.94–14.94) 299550              0          —                7240 (7226–7269)               1.007 (1.004–1.011)
+=== slots64 cap64 Sun Nov 29 13:28:13 CET 2026 load: 2.79 4.48 5.13 1/3778 3150508
+13:28:37 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-off-r1 idle=95% rc=0 21s
+13:28:59 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r1 idle=94% rc=0 18s
+13:29:26 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r2 idle=88% rc=0 24s
+13:29:51 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-off-r2 idle=94% rc=0 22s
+13:30:26 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-off-r3 idle=89% rc=0 32s
+13:30:46 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r3 idle=95% rc=0 17s
+13:31:16 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r4 idle=94% rc=0 27s
+13:31:55 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-off-r4 idle=90% rc=0 36s
+13:32:22 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-off-r5 idle=91% rc=0 24s
+13:32:42 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r5 idle=92% rc=0 18s
+13:33:01 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r6 idle=94% rc=0 16s
+13:33:43 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-off-r6 idle=84% rc=0 38s
+13:34:11 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-off-r7 idle=92% rc=0 26s
+13:34:30 stage4-postgres-tmpfs-worker-s64-n20000-20261129132813-3150509-f5e3ae-fcap64-claim-ahead32-claims-in-flight2-finish-cap64-r7 idle=92% rc=0 16s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)
+postgres   tmpfs      64  20000 off                  7/7      140000/140000       1068 (758–1409)         —                      31.95 (31.95–31.95) 46.40 (32.05–55.25) —            4.90 (2.27–8.40) 299555              0          —                7186 (7164–7199)               —
+postgres   tmpfs      64  20000 fcap64 ca32 cif2 buf1 cap64 7/7      140000/140000       2288 (1287–2605)        1.916 (1.077–2.874)    31.90 (31.80–31.95) 62.70 (57.80–63.09) —            5.86 (3.15–9.52) 299430              0          —                7306 (7242–7347)               1.016 (1.007–1.023)
+ALLDONE

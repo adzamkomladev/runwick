@@ -1,0 +1,71 @@
+=== 16 buf Sat Nov 28 16:07:33 CET 2026 load: 2.62 5.29 4.97
+16:12:04 stage4-redis-disk-worker-s16-n20000-20261128160734-3719977-04734b-off-r4 idle=95% rc=0 31s
+16:12:37 stage4-redis-disk-worker-s16-n20000-20261128160734-3719977-04734b-off-r5 idle=90% rc=0 30s
+16:13:02 stage4-redis-disk-worker-s16-n20000-20261128160734-3719977-04734b-buf-buffered-finish-r5 idle=89% rc=0 22s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       16  20000 off                  5/5      100000/100000       695 (559–810)           —                      6.81 (6.80–6.89) 3.45 (3.20–3.88) —            1.78 (1.36–3.04) 299709              0          —
+redis      disk       16  20000 buf ca0 cif1 buf1 cap32 5/5      100000/100000       1001 (800–1157)         1.429 (1.151–1.683)    8.43 (8.39–8.47) 27.97 (25.84–29.20) —            1.92 (1.27–2.33) 299620              0          —
+=== 16 ca16 Sat Nov 28 16:13:02 CET 2026 load: 3.57 4.17 4.57
+16:17:48 stage4-redis-disk-worker-s16-n20000-20261128161302-3733140-0596af-off-r4 idle=89% rc=0 49s
+16:18:29 stage4-redis-disk-worker-s16-n20000-20261128161302-3733140-0596af-off-r5 idle=89% rc=0 37s
+16:18:55 stage4-redis-disk-worker-s16-n20000-20261128161302-3733140-0596af-ca16-claim-ahead16-r5 idle=94% rc=0 23s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       16  20000 off                  5/5      100000/100000       580 (537–794)           —                      6.85 (6.79–6.90) 3.75 (3.23–3.94) —            2.26 (1.30–3.12) 299269              0          —
+redis      disk       16  20000 ca16 ca16 cif1 buf0 cap32 5/5      100000/100000       1085 (987–1212)         1.786 (1.527–2.023)    12.95 (12.82–13.07) 5.85 (5.66–6.15) —            2.29 (1.93–3.23) 299774              0          —
+=== 16 ca16buf Sat Nov 28 16:18:55 CET 2026 load: 4.56 4.48 4.54
+16:22:50 stage4-redis-disk-worker-s16-n20000-20261128161855-3746651-4de042-off-r4 idle=88% rc=0 30s
+16:23:25 stage4-redis-disk-worker-s16-n20000-20261128161855-3746651-4de042-off-r5 idle=95% rc=0 32s
+16:23:46 stage4-redis-disk-worker-s16-n20000-20261128161855-3746651-4de042-ca16buf-claim-ahead16-buffered-finish-r5 idle=89% rc=0 19s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       16  20000 off                  5/5      100000/100000       808 (726–833)           —                      6.88 (6.85–6.96) 3.29 (3.18–3.47) —            1.59 (1.21–1.84) 299850              0          —
+redis      disk       16  20000 ca16buf ca16 cif1 buf1 cap32 5/5      100000/100000       1443 (1004–1626)        1.963 (1.206–2.063)    16.86 (16.74–16.99) 30.63 (29.16–31.15) —            2.95 (2.40–3.97) 299492              0          —
+=== 16 ca16bufcif2 Sat Nov 28 16:23:47 CET 2026 load: 2.90 3.78 4.25
+16:27:49 stage4-redis-disk-worker-s16-n20000-20261128162347-3758152-9e834d-off-r4 idle=93% rc=0 34s
+16:28:36 stage4-redis-disk-worker-s16-n20000-20261128162347-3758152-9e834d-off-r5 idle=93% rc=0 44s
+16:28:57 stage4-redis-disk-worker-s16-n20000-20261128162347-3758152-9e834d-ca16bufcif2-claim-ahead16-claims-in-flight2-buffered-finish-r5 idle=89% rc=0 18s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       16  20000 off                  5/5      100000/100000       658 (536–704)           —                      6.80 (6.78–6.86) 3.62 (3.45–3.96) —            1.88 (1.70–2.37) 299567              0          —
+redis      disk       16  20000 ca16bufcif2 ca16 cif2 buf1 cap32 5/5      100000/100000       1552 (1165–1844)        2.359 (1.769–2.915)    12.16 (12.04–12.27) 30.82 (29.28–31.45) —            2.83 (2.56–5.07) 299632              0          —
+=== 16 ca32bufcif2 Sat Nov 28 16:28:57 CET 2026 load: 3.61 3.95 4.20
+16:32:47 stage4-redis-disk-worker-s16-n20000-20261128162857-3769822-ffd88f-off-r4 idle=95% rc=0 30s
+16:33:23 stage4-redis-disk-worker-s16-n20000-20261128162857-3769822-ffd88f-off-r5 idle=89% rc=0 33s
+16:33:41 stage4-redis-disk-worker-s16-n20000-20261128162857-3769822-ffd88f-ca32bufcif2-claim-ahead32-claims-in-flight2-buffered-finish-r5 idle=95% rc=0 15s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       16  20000 off                  5/5      100000/100000       732 (654–802)           —                      6.83 (6.80–6.89) 3.36 (3.19–3.60) —            1.82 (1.37–2.53) 299767              0          —
+redis      disk       16  20000 ca32bufcif2 ca32 cif2 buf1 cap32 5/5      100000/100000       1985 (969–2040)         2.612 (1.481–2.787)    17.33 (16.67–17.42) 30.96 (27.86–31.20) —            3.51 (2.90–9.55) 299371              0          —
+=== 64 buf Sat Nov 28 16:33:41 CET 2026 load: 2.45 3.51 3.98
+16:38:20 stage4-redis-disk-worker-s64-n20000-20261128163341-3780594-d3f423-off-r4 idle=82% rc=0 17s
+16:38:40 stage4-redis-disk-worker-s64-n20000-20261128163341-3780594-d3f423-off-r5 idle=93% rc=0 17s
+16:38:58 stage4-redis-disk-worker-s64-n20000-20261128163341-3780594-d3f423-buf-buffered-finish-r5 idle=91% rc=0 15s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       64  20000 off                  5/5      100000/100000       1530 (1180–1665)        —                      23.95 (23.67–24.24) 9.41 (9.08–10.54) —            3.56 (1.95–6.41) 299490              0          —
+redis      disk       64  20000 buf ca0 cif1 buf1 cap32 5/5      100000/100000       1878 (1352–2063)        1.269 (0.884–1.744)    31.90 (31.90–31.95) 31.95 (31.90–32.00) —            3.22 (2.62–7.58) 299681              0          —
+=== 64 ca16 Sat Nov 28 16:38:58 CET 2026 load: 3.79 4.41 4.23
+16:59:51 stage4-redis-disk-worker-s64-n20000-20261128163858-3795187-306d0a-off-r4 idle=87% rc=0 22s
+17:00:38 stage4-redis-disk-worker-s64-n20000-20261128163858-3795187-306d0a-off-r5 idle=95% rc=0 44s
+17:01:15 stage4-redis-disk-worker-s64-n20000-20261128163858-3795187-306d0a-ca16-claim-ahead16-r5 idle=81% rc=0 34s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       64  20000 off                  5/5      100000/100000       1308 (554–1418)         —                      23.20 (22.17–23.84) 12.19 (9.26–14.21) —            6.04 (4.50–9.19) 298798              0          —
+redis      disk       64  20000 ca16 ca16 cif1 buf0 cap32 5/5      100000/100000       1518 (751–1582)         1.205 (0.850–1.355)    27.70 (27.10–27.89) 11.26 (9.44–13.39) —            5.16 (2.43–9.74) 299517              0          —
+=== 64 ca16buf Sat Nov 28 17:01:15 CET 2026 load: 8.87 7.72 6.53
+17:10:40 stage4-redis-disk-worker-s64-n20000-20261128170115-3860283-d035b0-off-r4 idle=88% rc=0 19s
+17:11:01 stage4-redis-disk-worker-s64-n20000-20261128170115-3860283-d035b0-off-r5 idle=89% rc=0 18s
+17:11:21 stage4-redis-disk-worker-s64-n20000-20261128170115-3860283-d035b0-ca16buf-claim-ahead16-buffered-finish-r5 idle=92% rc=0 17s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       64  20000 off                  5/5      100000/100000       1426 (1048–1577)        —                      24.10 (23.18–24.18) 9.66 (9.43–11.68) —            4.33 (2.92–6.64) 299711              0          —
+redis      disk       64  20000 ca16buf ca16 cif1 buf1 cap32 5/5      100000/100000       1633 (1424–1891)        1.161 (0.939–1.656)    31.95 (31.90–31.95) 31.95 (31.80–32.00) —            6.10 (5.58–10.52) 299669              0          —
+=== 64 ca16bufcif2 Sat Nov 28 17:11:21 CET 2026 load: 3.17 5.10 5.69
+17:13:44 stage4-redis-disk-worker-s64-n20000-20261128171121-3887398-177517-off-r4 idle=95% rc=0 17s
+17:14:05 stage4-redis-disk-worker-s64-n20000-20261128171121-3887398-177517-off-r5 idle=93% rc=0 18s
+17:14:22 stage4-redis-disk-worker-s64-n20000-20261128171121-3887398-177517-ca16bufcif2-claim-ahead16-claims-in-flight2-buffered-finish-r5 idle=94% rc=0 14s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       64  20000 off                  5/5      100000/100000       1729 (1530–1913)        —                      24.16 (23.92–24.54) 9.15 (8.56–9.27) —            2.28 (1.79–2.60) 299828              0          —
+redis      disk       64  20000 ca16bufcif2 ca16 cif2 buf1 cap32 5/5      100000/100000       2338 (2250–2880)        1.517 (1.176–1.757)    31.75 (31.55–31.80) 31.85 (31.70–31.95) —            3.73 (2.72–9.51) 299741              0          —
+=== 64 ca32bufcif2 Sat Nov 28 17:14:22 CET 2026 load: 3.41 4.27 5.26
+17:17:05 stage4-redis-disk-worker-s64-n20000-20261128171422-3894521-9612a1-off-r4 idle=89% rc=0 21s
+17:17:47 stage4-redis-disk-worker-s64-n20000-20261128171422-3894521-9612a1-off-r5 idle=93% rc=0 21s
+17:18:06 stage4-redis-disk-worker-s64-n20000-20261128171422-3894521-9612a1-ca32bufcif2-claim-ahead32-claims-in-flight2-buffered-finish-r5 idle=89% rc=0 15s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      disk       64  20000 off                  5/5      100000/100000       1383 (1300–1628)        —                      24.01 (23.75–24.18) 9.45 (9.13–9.98) —            4.04 (2.55–4.43) 299645              0          —
+redis      disk       64  20000 ca32bufcif2 ca32 cif2 buf1 cap32 5/5      100000/100000       2314 (1857–2555)        1.569 (1.283–1.843)    31.90 (31.85–31.95) 31.95 (31.95–32.00) —            6.11 (4.78–12.47) 299684              0          —
+ALLDONE

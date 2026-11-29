@@ -1,0 +1,60 @@
+{
+ "check": "two-workers",
+ "store": "postgres",
+ "label": "postgres-fast",
+ "runId": "20261128182000-9eabb0",
+ "settings": [
+  "--claim-ahead",
+  "32",
+  "--claims-in-flight",
+  "2",
+  "--buffered-finish"
+ ],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-two-workers-postgres-postgres-fast-20261128182000-9eabb0",
+ "pass": true,
+ "jobs": 20000,
+ "pickups": [
+  10149,
+  9851
+ ],
+ "storeClock": {
+  "offsetMs": 0.073,
+  "uncertaintyMs": 0.846,
+  "start": {
+   "offsetMs": 0.185,
+   "uncertaintyMs": 0.734,
+   "source": "store"
+  },
+  "end": {
+   "offsetMs": -0.038,
+   "uncertaintyMs": 0.386,
+   "source": "store"
+  }
+ },
+ "windowSeconds": 23.71,
+ "windowEnd": "lastStoreReservation",
+ "readyToFirstPickupMs": [
+  285,
+  355
+ ],
+ "shareInWindow": [
+  0.5075,
+  0.4925
+ ],
+ "maxGapBetweenPickupsMs": [
+  274,
+  395
+ ],
+ "starved": false,
+ "inconclusive": false,
+ "starvedAtCutoffMinusUncertainty": false,
+ "starvedAtCutoffPlusUncertainty": false,
+ "cutoffsChecked": 2,
+ "storeUnfinished": [
+  0,
+  0
+ ],
+ "failedChildren": []
+}

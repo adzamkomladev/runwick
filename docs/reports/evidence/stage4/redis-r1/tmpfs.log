@@ -1,0 +1,13 @@
+17:18:49 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-off-r1 idle=91% rc=0 19s
+17:19:06 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-ca32bufcif2-claim-ahead32-claims-in-flight2-buffered-finish-r1 idle=92% rc=0 14s
+17:19:22 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-ca32bufcif2-claim-ahead32-claims-in-flight2-buffered-finish-r2 idle=88% rc=0 12s
+17:19:50 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-off-r2 idle=94% rc=0 26s
+17:20:27 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-off-r3 idle=93% rc=0 33s
+17:20:47 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-ca32bufcif2-claim-ahead32-claims-in-flight2-buffered-finish-r3 idle=85% rc=0 17s
+17:21:08 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-ca32bufcif2-claim-ahead32-claims-in-flight2-buffered-finish-r4 idle=84% rc=0 18s
+17:21:37 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-off-r4 idle=86% rc=0 26s
+17:21:58 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-off-r5 idle=90% rc=0 18s
+17:22:15 stage4-redis-tmpfs-worker-s16-n20000-20261128171827-3904137-df7bae-ca32bufcif2-claim-ahead32-claims-in-flight2-buffered-finish-r5 idle=89% rc=0 14s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+redis      tmpfs      16  20000 off                  5/5      100000/100000       962 (712–1408)          —                      6.48 (6.40–6.62) 3.47 (2.91–4.20) —            2.48 (1.73–4.31) 299739              0          —
+redis      tmpfs      16  20000 ca32bufcif2 ca32 cif2 buf1 cap32 5/5      100000/100000       2164 (1599–2446)        1.663 (1.610–2.602)    17.30 (16.88–17.62) 30.96 (29.89–31.35) —            6.34 (5.57–12.14) 299562              0          —

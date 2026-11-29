@@ -1,0 +1,47 @@
+{
+ "check": "steady",
+ "store": "postgres",
+ "label": "postgres-off",
+ "runId": "20261128181436-ee5ae6",
+ "settings": [],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-steady-postgres-postgres-off-20261128181436-ee5ae6",
+ "pass": false,
+ "seconds": 60,
+ "rates": [
+  {
+   "rate": 100.0,
+   "storeUnfinished": 0,
+   "offered": 6000,
+   "accepted": 6000,
+   "finishedInWindow": 5996,
+   "finishedInWindowShare": 0.9993,
+   "pickupMs": {
+    "count": 6000,
+    "misses": 0,
+    "p50": 27,
+    "p99": 439,
+    "maxStarted": 605
+   },
+   "failedDispatch": 0
+  },
+  {
+   "rate": 500.0,
+   "storeUnfinished": 0,
+   "offered": 30000,
+   "accepted": 29966,
+   "finishedInWindow": 19061,
+   "finishedInWindowShare": 0.6361,
+   "pickupMs": {
+    "count": 29966,
+    "misses": 0,
+    "p50": 18645,
+    "p99": 22997,
+    "maxStarted": 23594
+   },
+   "failedDispatch": 34
+  }
+ ],
+ "failedChildren": []
+}

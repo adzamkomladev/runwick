@@ -1,0 +1,39 @@
+{
+ "check": "mixed",
+ "store": "sqlite",
+ "label": "sqlite-fast",
+ "runId": "20261128183725-1255df",
+ "settings": [
+  "--claim-ahead",
+  "16",
+  "--buffered-finish"
+ ],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-mixed-sqlite-sqlite-fast-20261128183725-1255df",
+ "pass": true,
+ "storeUnfinished": 0,
+ "rate": 100,
+ "seconds": 60,
+ "accepted": 6000,
+ "slowAccepted": 600,
+ "started": 6000,
+ "misses": 0,
+ "shortPickupMs": {
+  "count": 5400,
+  "misses": 0,
+  "p50": 31,
+  "p99": 168,
+  "maxStarted": 413
+ },
+ "slowPickupMs": {
+  "count": 600,
+  "misses": 0,
+  "p50": 37,
+  "p99": 167,
+  "maxStarted": 392
+ },
+ "shortPickupP99Ms": 168,
+ "failedDispatch": 0,
+ "failedChildren": []
+}

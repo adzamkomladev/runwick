@@ -1,0 +1,63 @@
+{
+ "check": "two-workers",
+ "store": "redis",
+ "label": "redis-fast",
+ "runId": "20261128174740-426fcd",
+ "settings": [
+  "--claim-ahead",
+  "32",
+  "--claims-in-flight",
+  "2",
+  "--buffered-finish"
+ ],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-two-workers-redis-redis-fast-20261128174740-426fcd",
+ "pass": false,
+ "jobs": 20000,
+ "pickups": [
+  9999,
+  10001
+ ],
+ "storeClock": {
+  "offsetMs": -0.059,
+  "uncertaintyMs": 0.463,
+  "start": {
+   "offsetMs": -0.107,
+   "uncertaintyMs": 0.317,
+   "source": "store"
+  },
+  "end": {
+   "offsetMs": -0.012,
+   "uncertaintyMs": 0.416,
+   "source": "store"
+  }
+ },
+ "windowSeconds": 75.4,
+ "windowEnd": "lastStoreReservation",
+ "readyToFirstPickupMs": [
+  399,
+  395
+ ],
+ "shareInWindow": [
+  0.4987,
+  0.5013
+ ],
+ "maxGapBetweenPickupsMs": [
+  3599,
+  4297
+ ],
+ "starved": false,
+ "inconclusive": false,
+ "starvedAtCutoffMinusUncertainty": false,
+ "starvedAtCutoffPlusUncertainty": false,
+ "cutoffsChecked": 3,
+ "storeUnfinished": [
+  null,
+  0
+ ],
+ "failedChildren": [
+  "worker-1: timed out",
+  "worker-1: no result"
+ ]
+}

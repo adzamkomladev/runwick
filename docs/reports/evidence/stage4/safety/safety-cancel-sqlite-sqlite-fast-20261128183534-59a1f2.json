@@ -1,0 +1,125 @@
+{
+ "check": "cancel",
+ "store": "sqlite",
+ "label": "sqlite-fast",
+ "runId": "20261128183534-59a1f2",
+ "settings": [
+  "--claim-ahead",
+  "16",
+  "--buffered-finish"
+ ],
+ "slots": 4,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-cancel-sqlite-sqlite-fast-20261128183534-59a1f2",
+ "pass": true,
+ "jobs": 28,
+ "targeted": 28,
+ "accepted": 28,
+ "waitingLocally": 16,
+ "waitingLocallyAccepted": 16,
+ "runningTokensFired": 4,
+ "runningAckToTokenMs": {
+  "count": 4,
+  "p50": 15505.897467017174,
+  "p95": 17125.34534600377,
+  "p99": 17125.34534600377,
+  "max": 17125.34534600377
+ },
+ "startedAfterCancelRequested": 0,
+ "startedAfterCancelRequestedIsConservativeBound": true,
+ "handlerStartedAfterAck": 0,
+ "strictStart": true,
+ "succeededAfterCancel": 0,
+ "byKind": {
+  "inStore": {
+   "targeted": 8,
+   "accepted": 8,
+   "results": {
+    "accepted:cancelled": 8
+   },
+   "handlerStartedAfterAck": 0,
+   "handlerStartedAfterCancelRequested": 0,
+   "tokensFired": 0,
+   "acceptedNotStartedAtSend": 8,
+   "ranWithoutTokenFiring": 0,
+   "ackToTokenMs": {
+    "count": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0
+   },
+   "tokenBeforeAck": 0,
+   "finalStateAfterAccept": {
+    "cancelled": 8
+   },
+   "settledSucceededAfterAccept": 0,
+   "finalStateMissing": 0
+  },
+  "running": {
+   "targeted": 4,
+   "accepted": 4,
+   "results": {
+    "accepted:cancel_requested": 4
+   },
+   "handlerStartedAfterAck": 0,
+   "handlerStartedAfterCancelRequested": 0,
+   "tokensFired": 4,
+   "acceptedNotStartedAtSend": 0,
+   "ranWithoutTokenFiring": 0,
+   "ackToTokenMs": {
+    "count": 4,
+    "p50": 15505.897467017174,
+    "p95": 17125.34534600377,
+    "p99": 17125.34534600377,
+    "max": 17125.34534600377
+   },
+   "tokenBeforeAck": 0,
+   "finalStateAfterAccept": {
+    "cancelled": 4
+   },
+   "settledSucceededAfterAccept": 0,
+   "finalStateMissing": 0
+  },
+  "waitingLocally": {
+   "targeted": 16,
+   "accepted": 16,
+   "results": {
+    "accepted:cancel_requested": 16
+   },
+   "handlerStartedAfterAck": 0,
+   "handlerStartedAfterCancelRequested": 0,
+   "tokensFired": 0,
+   "acceptedNotStartedAtSend": 16,
+   "ranWithoutTokenFiring": 0,
+   "ackToTokenMs": {
+    "count": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0
+   },
+   "tokenBeforeAck": 0,
+   "finalStateAfterAccept": {
+    "cancelled": 16
+   },
+   "settledSucceededAfterAccept": 0,
+   "finalStateMissing": 0
+  }
+ },
+ "trigger": {
+  "waitForSlotsMs": 485,
+  "targets": 28
+ },
+ "storeCounts": {
+  "pending": 0,
+  "reserved": 0,
+  "running": 0,
+  "retrying": 0,
+  "succeeded": 0,
+  "failed": 0,
+  "cancelled": 28
+ },
+ "storeUnfinished": 0,
+ "failedChildren": []
+}

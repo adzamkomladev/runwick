@@ -1,0 +1,203 @@
+{
+ "mode": "stage2-worker",
+ "store": "postgres",
+ "arm": "public",
+ "slots": 16,
+ "jobs": 20000,
+ "confirmed": 20000,
+ "buffered": true,
+ "claimAhead": 0,
+ "claimsInFlightSetting": 1,
+ "claimSize": null,
+ "finishSize": null,
+ "flushMs": null,
+ "usage": false,
+ "startupMsToFirstClaim": 117,
+ "drainSeconds": 33.617,
+ "jobsPerSec": 594.9,
+ "handlerReturnToConfirmMs": {
+  "p50": 38.37,
+  "p95": 60.16,
+  "p99": 93.43
+ },
+ "clientCpuMsPerJob": 1.0124,
+ "storeCpuMsPerJob": 2.3784,
+ "storeCallLatencies": {
+  "cleanupBatch": {
+   "count": 14,
+   "meanMs": 22.182,
+   "minMs": 6.683,
+   "p01Ms": 6.683,
+   "p50Ms": 14.207,
+   "p95Ms": 88.384,
+   "p99Ms": 88.384,
+   "maxMs": 88.384
+  },
+  "dispatchMany": {
+   "count": 200,
+   "meanMs": 134.262,
+   "minMs": 38.003,
+   "p01Ms": 40.43,
+   "p50Ms": 131.576,
+   "p95Ms": 235.678,
+   "p99Ms": 270.378,
+   "maxMs": 315.377
+  },
+  "dueToBegin": {
+   "count": 20000,
+   "meanMs": 20644.308,
+   "minMs": 7393,
+   "p01Ms": 7830,
+   "p50Ms": 20272,
+   "p95Ms": 32814,
+   "p99Ms": 33697,
+   "maxMs": 33997
+  },
+  "finish": {
+   "count": 11,
+   "meanMs": 22.659,
+   "minMs": 7.604,
+   "p01Ms": 7.604,
+   "p50Ms": 20.246,
+   "p95Ms": 57.93,
+   "p99Ms": 57.93,
+   "maxMs": 57.93
+  },
+  "finishLeaseMargin": {
+   "count": 20000,
+   "meanMs": 299960.752,
+   "minMs": 299771,
+   "p01Ms": 299904,
+   "p50Ms": 299966,
+   "p95Ms": 299977,
+   "p99Ms": 299982,
+   "maxMs": 299988
+  },
+  "finishMany": {
+   "count": 985,
+   "meanMs": 25.134,
+   "minMs": 9.004,
+   "p01Ms": 13.573,
+   "p50Ms": 22.726,
+   "p95Ms": 38.749,
+   "p99Ms": 81.643,
+   "maxMs": 204.934
+  },
+  "finishManySize": {
+   "count": 985,
+   "meanMs": 20.293,
+   "minMs": 2,
+   "p01Ms": 5,
+   "p50Ms": 17,
+   "p95Ms": 31,
+   "p99Ms": 32,
+   "maxMs": 36
+  },
+  "listExpired": {
+   "count": 6,
+   "meanMs": 2.593,
+   "minMs": 1.453,
+   "p01Ms": 1.453,
+   "p50Ms": 1.904,
+   "p95Ms": 5.892,
+   "p99Ms": 5.892,
+   "maxMs": 5.892
+  },
+  "presence": {
+   "count": 9,
+   "meanMs": 15.177,
+   "minMs": 2.844,
+   "p01Ms": 2.844,
+   "p50Ms": 6.681,
+   "p95Ms": 73.628,
+   "p99Ms": 73.628,
+   "maxMs": 73.628
+  },
+  "probe": {
+   "count": 18,
+   "meanMs": 5.688,
+   "minMs": 3.084,
+   "p01Ms": 3.084,
+   "p50Ms": 4.55,
+   "p95Ms": 18.978,
+   "p99Ms": 18.978,
+   "maxMs": 18.978
+  },
+  "probe:error": {
+   "count": 1,
+   "meanMs": 0.414,
+   "minMs": 0.414,
+   "p01Ms": 0.414,
+   "p50Ms": 0.414,
+   "p95Ms": 0.414,
+   "p99Ms": 0.414,
+   "maxMs": 0.414
+  },
+  "reserveAndBegin": {
+   "count": 2382,
+   "meanMs": 13.694,
+   "minMs": 5.767,
+   "p01Ms": 6.924,
+   "p50Ms": 12.608,
+   "p95Ms": 22.367,
+   "p99Ms": 36.222,
+   "maxMs": 188.133
+  },
+  "reserveAndBeginSize": {
+   "count": 2381,
+   "meanMs": 8.4,
+   "minMs": 1,
+   "p01Ms": 1,
+   "p50Ms": 9,
+   "p95Ms": 16,
+   "p99Ms": 16,
+   "maxMs": 16
+  }
+ },
+ "storeCallCounts": {
+  "claimedJobs": 20000,
+  "cleanupBatch:done": 14,
+  "dispatchMany:Applied": 200,
+  "finish:Applied": 11,
+  "finishMany.item:Applied": 19989,
+  "finishMany:Applied": 985,
+  "listExpired:none": 6,
+  "presence:accepted": 9,
+  "probe:OperationCanceledException": 1,
+  "probe:empty": 1,
+  "probe:ready": 17,
+  "reserveAndBegin.item:Applied": 20000,
+  "reserveAndBegin:Applied": 2381,
+  "reserveAndBegin:NoWork": 1
+ },
+ "idleWithBacklog": {
+  "samples": 0,
+  "idleSlotWithBacklogShare": null
+ },
+ "direct": {
+  "handlerRuns": 20000
+ },
+ "drainTimedOut": false,
+ "fastPath": "off",
+ "runId": "20261129131133-3114348-29e71a",
+ "finishCap": 64,
+ "claimedJobs": 20000,
+ "claimCalls": 2382,
+ "finishCalls": 996,
+ "jobsPerClaim": 8.396,
+ "jobsPerFinish": 20.08,
+ "localWaitP99Ms": 3.12,
+ "leaseMarginMinMs": 299771,
+ "renewP99Ms": null,
+ "duplicateHandlerCalls": 0,
+ "walBytesPerJob": 6964.3,
+ "storeCountersPerJob": {
+  "walBytes": 6964.4324,
+  "transactions": 0.1734,
+  "rowsWritten": 10.4428
+ },
+ "cpuIdlePctBefore": 94,
+ "idleGateTimedOut": false,
+ "returncode": 0,
+ "storage": "tmpfs"
+}

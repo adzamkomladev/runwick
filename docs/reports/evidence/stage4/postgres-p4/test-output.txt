@@ -1,0 +1,40 @@
+  Passed Runwick.Postgres.Tests.ReceiptBatchOrderTests.Grouped_receipt_admission_compared_with_per_id_order_during_a_higher_id_wait(ev: CommittedInOtherClass) [8 s]
+ P4 CommittedInOtherClass
+   L (lowest): DIFFERS
+     per-ID : Applied/Applied/- replayed=False decided=after-release durable=1 ownership=1 replay=Applied/replayed/after-release
+     grouped: CommandConflict/ObservedNoEffect/command_conflict replayed=False decided=none durable=0 ownership=1 replay=CommandConflict/command_conflict/none
+   H (held by B): same
+     per-ID : Applied/Applied/- replayed=True decided=holder's durable=1 ownership=0 replay=Applied/replayed/holder's
+     grouped: Applied/Applied/- replayed=True decided=holder's durable=1 ownership=0 replay=Applied/replayed/holder's
+   Z (highest, free): same
+     per-ID : Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+     grouped: Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+   admission clock - release (ms), per-ID: [-33, 3, 4], grouped: [4, 6, 6]
+  Passed Runwick.Postgres.Tests.ReceiptBatchOrderTests.Grouped_receipt_admission_compared_with_per_id_order_during_a_higher_id_wait(ev: HolderRollsBack) [384 ms]
+ P4 HolderRollsBack
+   L (lowest): same
+     per-ID : Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+     grouped: Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+   H (held by B): same
+     per-ID : Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+     grouped: Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+   Z (highest, free): same
+     per-ID : Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+     grouped: Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+   admission clock - release (ms), per-ID: [-14, 2, 3], grouped: [2, 3, 3]
+  Passed Runwick.Postgres.Tests.ReceiptBatchOrderTests.Grouped_receipt_admission_compared_with_per_id_order_during_a_higher_id_wait(ev: DeadlineExpires) [4 s]
+ P4 DeadlineExpires
+   L (lowest): same
+     per-ID : CommandExpired/ObservedNoEffect/command_expired replayed=False decided=after-release durable=0 ownership=0 replay=CommandExpired/command_expired/after-release
+     grouped: CommandExpired/ObservedNoEffect/command_expired replayed=False decided=after-release durable=0 ownership=0 replay=CommandExpired/command_expired/after-release
+   H (held by B): same
+     per-ID : Applied/Applied/- replayed=True decided=holder's durable=1 ownership=0 replay=Applied/replayed/holder's
+     grouped: Applied/Applied/- replayed=True decided=holder's durable=1 ownership=0 replay=Applied/replayed/holder's
+   Z (highest, free): same
+     per-ID : Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+     grouped: Applied/Applied/- replayed=False decided=after-release durable=1 ownership=0 replay=Applied/replayed/after-release
+   admission clock - release (ms), per-ID: [-2172, 5, 6], grouped: [4, 5, 5]
+  Passed Runwick.Postgres.Tests.ReceiptBatchOrderTests.An_undecided_placeholder_cannot_commit_whether_admitted_per_id_or_grouped [214 ms]
+ grouped=False: RWR01 runwick receipt 03217a90-c3c2-4f06-be9f-7f4c99f68d30 committed without a decision
+ grouped=True: RWR01 runwick receipt c0c69f4e-346d-41e9-95ce-364d64aa9912 committed without a decision
+     Passed: 4

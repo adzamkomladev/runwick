@@ -1,0 +1,54 @@
+{
+ "check": "two-workers",
+ "store": "postgres",
+ "label": "postgres-off",
+ "runId": "20261128181041-7ad669",
+ "settings": [],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-two-workers-postgres-postgres-off-20261128181041-7ad669",
+ "pass": true,
+ "jobs": 20000,
+ "pickups": [
+  10116,
+  9884
+ ],
+ "storeClock": {
+  "offsetMs": 0.005,
+  "uncertaintyMs": 0.385,
+  "start": {
+   "offsetMs": 0.008,
+   "uncertaintyMs": 0.382,
+   "source": "store"
+  },
+  "end": {
+   "offsetMs": 0.002,
+   "uncertaintyMs": 0.289,
+   "source": "store"
+  }
+ },
+ "windowSeconds": 22.56,
+ "windowEnd": "lastStoreReservation",
+ "readyToFirstPickupMs": [
+  258,
+  324
+ ],
+ "shareInWindow": [
+  0.5055,
+  0.4945
+ ],
+ "maxGapBetweenPickupsMs": [
+  355,
+  324
+ ],
+ "starved": false,
+ "inconclusive": false,
+ "starvedAtCutoffMinusUncertainty": false,
+ "starvedAtCutoffPlusUncertainty": false,
+ "cutoffsChecked": 2,
+ "storeUnfinished": [
+  0,
+  0
+ ],
+ "failedChildren": []
+}

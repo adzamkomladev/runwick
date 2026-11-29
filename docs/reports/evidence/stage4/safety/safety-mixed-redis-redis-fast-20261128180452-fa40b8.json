@@ -1,0 +1,41 @@
+{
+ "check": "mixed",
+ "store": "redis",
+ "label": "redis-fast",
+ "runId": "20261128180452-fa40b8",
+ "settings": [
+  "--claim-ahead",
+  "32",
+  "--claims-in-flight",
+  "2",
+  "--buffered-finish"
+ ],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-mixed-redis-redis-fast-20261128180452-fa40b8",
+ "pass": true,
+ "storeUnfinished": 0,
+ "rate": 100,
+ "seconds": 60,
+ "accepted": 6000,
+ "slowAccepted": 600,
+ "started": 6000,
+ "misses": 0,
+ "shortPickupMs": {
+  "count": 5400,
+  "misses": 0,
+  "p50": 33,
+  "p99": 145,
+  "maxStarted": 396
+ },
+ "slowPickupMs": {
+  "count": 600,
+  "misses": 0,
+  "p50": 27,
+  "p99": 151,
+  "maxStarted": 379
+ },
+ "shortPickupP99Ms": 145,
+ "failedDispatch": 0,
+ "failedChildren": []
+}

@@ -1,0 +1,53 @@
+    0 Error(s)
+=== p3-tmpfs Sun Nov 29 04:27:37 CET 2026 load: 3.59 34.44 86.71 1/4669 1183091
+04:29:07 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-off-r1 idle=83% rc=0 88s
+04:33:21 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-pg-usage-at-close-default-r1 idle=86% rc=0 51s
+04:36:25 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-pg-usage-at-close-default-r2 idle=86% rc=0 54s
+04:38:44 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-off-r2 idle=85% rc=0 45s
+04:39:32 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-off-r3 idle=87% rc=0 45s
+04:40:53 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-pg-usage-at-close-default-r3 idle=92% rc=0 60s
+04:43:12 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-pg-usage-at-close-default-r4 idle=81% rc=0 46s
+04:44:03 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-off-r4 idle=85% rc=0 48s
+04:46:20 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-off-r5 idle=86% rc=0 44s
+04:47:12 stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-pg-usage-at-close-default-r5 idle=82% rc=0 49s
+stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-pg-usage-at-close-default-r6: CPU idle gate timed out at 0%
+stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-off-r6: CPU idle gate timed out at 0%
+stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-off-r7: CPU idle gate timed out at 0%
+stage4-postgres-tmpfs-worker-s16-n20000-20261129042737-1183092-6e54a7-pg-usage-at-close-default-r7: CPU idle gate timed out at 0%
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+postgres   tmpfs      16  20000 off                  5/5      100000/100000       555 (263–608)           —                      8.26 (8.22–8.27) 18.83 (11.58–19.94) —            4.52 (2.55–6.38) 299524              0          —
+postgres   tmpfs      16  20000 pg-usage-at-close ca0 cif1 buf1 cap32 5/5      100000/100000       467 (373–578)           0.840 (0.648–1.893)    8.22 (8.21–8.23) 17.17 (15.33–19.49) —            6.79 (3.82–9.37) 299538              0          —
+    0 Error(s)
+=== p5 suite Sun Nov 29 06:29:58 CET 2026
+Passed!  - Failed:     0, Passed:   442, Skipped:     0, Total:   442, Duration: 11 m 31 s - Runwick.Postgres.Tests.dll (net10.0)
+=== p5-tmpfs Sun Nov 29 11:56:59 CET 2026 load: 3.30 21.05 46.06 2/3955 2940267
+11:58:17 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-off-r1 idle=87% rc=0 74s
+11:59:01 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-pg-receipt-plan-default-r1 idle=87% rc=0 42s
+11:59:45 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-pg-receipt-plan-default-r2 idle=91% rc=0 41s
+12:00:45 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-off-r2 idle=95% rc=0 57s
+12:01:40 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-off-r3 idle=94% rc=0 52s
+12:02:20 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-pg-receipt-plan-default-r3 idle=86% rc=0 37s
+12:03:00 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-pg-receipt-plan-default-r4 idle=89% rc=0 37s
+12:04:15 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-off-r4 idle=86% rc=0 72s
+12:05:11 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-off-r5 idle=91% rc=0 52s
+12:06:43 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-pg-receipt-plan-default-r5 idle=90% rc=0 71s
+12:07:57 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-pg-receipt-plan-default-r6 idle=92% rc=0 71s
+12:09:13 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-off-r6 idle=93% rc=0 73s
+12:10:29 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-off-r7 idle=94% rc=0 72s
+12:11:41 stage4-postgres-tmpfs-worker-s16-n20000-20261129115659-2940268-bc7a1c-pg-receipt-plan-default-r7 idle=91% rc=0 70s
+Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job
+postgres   tmpfs      16  20000 off                  7/7      140000/140000       325 (318–491)           —                      8.42 (8.38–8.45) 12.66 (12.02–18.02) —            2.36 (1.91–3.76) 299437              0          —
+postgres   tmpfs      16  20000 pg-receipt-plan ca0 cif1 buf1 cap32 7/7      140000/140000       647 (331–742)           1.329 (0.698–2.326)    8.33 (8.29–8.40) 21.28 (12.58–23.61) —            1.28 (1.25–1.99) 299709              0          —
+=== p5-tmpfs-fast Sun Nov 29 12:11:42 CET 2026 load: 3.75 4.13 19.63 1/3849 2973287
+usage: stage2.py [-h] --store STORE --out OUT [--fast-path FAST_PATH]
+                 [--callers CALLERS] [--producer-calls PRODUCER_CALLS]
+                 [--batch BATCH] [--batch-n BATCH_N]
+                 [--renew-every-ms RENEW_EVERY_MS] [--payload PAYLOAD]
+                 [--mixed-payload] [--workloads-dll WORKLOADS_DLL]
+                 [--rounds ROUNDS] [--slots SLOTS] [--n N]
+                 [--claim-ahead CLAIM_AHEAD]
+                 [--claims-in-flight CLAIMS_IN_FLIGHT] [--buffered-finish]
+                 [--finish-cap FINISH_CAP] [--tmpfs] [--variants VARIANTS]
+                 part
+stage2.py: error: --fast-path pg-receipt-plan takes no --claim-ahead/--claims-in-flight/--buffered-finish/--finish-cap
+ALLDONE

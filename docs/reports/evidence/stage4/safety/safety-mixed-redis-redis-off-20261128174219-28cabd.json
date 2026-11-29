@@ -1,0 +1,35 @@
+{
+ "check": "mixed",
+ "store": "redis",
+ "label": "redis-off",
+ "runId": "20261128174219-28cabd",
+ "settings": [],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-mixed-redis-redis-off-20261128174219-28cabd",
+ "pass": true,
+ "storeUnfinished": 0,
+ "rate": 100,
+ "seconds": 60,
+ "accepted": 6000,
+ "slowAccepted": 600,
+ "started": 6000,
+ "misses": 0,
+ "shortPickupMs": {
+  "count": 5400,
+  "misses": 0,
+  "p50": 25,
+  "p99": 65,
+  "maxStarted": 255
+ },
+ "slowPickupMs": {
+  "count": 600,
+  "misses": 0,
+  "p50": 27,
+  "p99": 59,
+  "maxStarted": 209
+ },
+ "shortPickupP99Ms": 65,
+ "failedDispatch": 0,
+ "failedChildren": []
+}

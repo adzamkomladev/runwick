@@ -1,0 +1,47 @@
+{
+ "check": "steady",
+ "store": "redis",
+ "label": "redis-off",
+ "runId": "20261128174324-00d794",
+ "settings": [],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-steady-redis-redis-off-20261128174324-00d794",
+ "pass": true,
+ "seconds": 60,
+ "rates": [
+  {
+   "rate": 100.0,
+   "storeUnfinished": 0,
+   "offered": 6000,
+   "accepted": 6000,
+   "finishedInWindow": 5997,
+   "finishedInWindowShare": 0.9995,
+   "pickupMs": {
+    "count": 6000,
+    "misses": 0,
+    "p50": 26,
+    "p99": 78,
+    "maxStarted": 208
+   },
+   "failedDispatch": 0
+  },
+  {
+   "rate": 500.0,
+   "storeUnfinished": 0,
+   "offered": 29991,
+   "accepted": 28916,
+   "finishedInWindow": 28889,
+   "finishedInWindowShare": 0.9991,
+   "pickupMs": {
+    "count": 28916,
+    "misses": 0,
+    "p50": 23,
+    "p99": 2529,
+    "maxStarted": 2592
+   },
+   "failedDispatch": 1075
+  }
+ ],
+ "failedChildren": []
+}

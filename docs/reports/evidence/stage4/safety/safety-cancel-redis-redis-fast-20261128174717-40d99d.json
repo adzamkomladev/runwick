@@ -1,0 +1,131 @@
+{
+ "check": "cancel",
+ "store": "redis",
+ "label": "redis-fast",
+ "runId": "20261128174717-40d99d",
+ "settings": [
+  "--claim-ahead",
+  "32",
+  "--claims-in-flight",
+  "2",
+  "--buffered-finish"
+ ],
+ "slots": 4,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-cancel-redis-redis-fast-20261128174717-40d99d",
+ "pass": true,
+ "jobs": 44,
+ "targeted": 44,
+ "accepted": 44,
+ "waitingLocally": 32,
+ "waitingLocallyAccepted": 32,
+ "runningTokensFired": 4,
+ "runningAckToTokenMs": {
+  "count": 4,
+  "p50": 11851.284189969301,
+  "p95": 17638.570749998093,
+  "p99": 17638.570749998093,
+  "max": 17638.570749998093
+ },
+ "startedAfterCancelRequested": 0,
+ "startedAfterCancelRequestedIsConservativeBound": true,
+ "handlerStartedAfterAck": 0,
+ "strictStart": true,
+ "succeededAfterCancel": 0,
+ "byKind": {
+  "waitingLocally": {
+   "targeted": 32,
+   "accepted": 32,
+   "results": {
+    "accepted:cancel_requested": 32
+   },
+   "handlerStartedAfterAck": 0,
+   "handlerStartedAfterCancelRequested": 0,
+   "tokensFired": 0,
+   "acceptedNotStartedAtSend": 32,
+   "ranWithoutTokenFiring": 0,
+   "ackToTokenMs": {
+    "count": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0
+   },
+   "tokenBeforeAck": 0,
+   "finalStateAfterAccept": {
+    "cancelled": 32
+   },
+   "settledSucceededAfterAccept": 0,
+   "finalStateMissing": 0
+  },
+  "inStore": {
+   "targeted": 8,
+   "accepted": 8,
+   "results": {
+    "accepted:cancelled": 8
+   },
+   "handlerStartedAfterAck": 0,
+   "handlerStartedAfterCancelRequested": 0,
+   "tokensFired": 0,
+   "acceptedNotStartedAtSend": 8,
+   "ranWithoutTokenFiring": 0,
+   "ackToTokenMs": {
+    "count": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0
+   },
+   "tokenBeforeAck": 0,
+   "finalStateAfterAccept": {
+    "cancelled": 8
+   },
+   "settledSucceededAfterAccept": 0,
+   "finalStateMissing": 0
+  },
+  "running": {
+   "targeted": 4,
+   "accepted": 4,
+   "results": {
+    "accepted:cancel_requested": 4
+   },
+   "handlerStartedAfterAck": 0,
+   "handlerStartedAfterCancelRequested": 0,
+   "tokensFired": 4,
+   "acceptedNotStartedAtSend": 0,
+   "ranWithoutTokenFiring": 0,
+   "ackToTokenMs": {
+    "count": 4,
+    "p50": 11851.284189969301,
+    "p95": 17638.570749998093,
+    "p99": 17638.570749998093,
+    "max": 17638.570749998093
+   },
+   "tokenBeforeAck": 0,
+   "finalStateAfterAccept": {
+    "cancelled": 4
+   },
+   "settledSucceededAfterAccept": 0,
+   "finalStateMissing": 0
+  }
+ },
+ "trigger": {
+  "waitForSlotsMs": 416,
+  "targets": 44
+ },
+ "storeCounts": {
+  "pending": 0,
+  "reserved": 0,
+  "running": 0,
+  "retrying": 0,
+  "succeeded": 0,
+  "failed": 0,
+  "cancelled": 44,
+  "now:pending": 0,
+  "now:scheduled": 0,
+  "now:reserved": 0,
+  "now:running": 0
+ },
+ "storeUnfinished": 0,
+ "failedChildren": []
+}

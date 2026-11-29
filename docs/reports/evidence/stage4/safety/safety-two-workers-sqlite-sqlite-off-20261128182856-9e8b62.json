@@ -1,0 +1,54 @@
+{
+ "check": "two-workers",
+ "store": "sqlite",
+ "label": "sqlite-off",
+ "runId": "20261128182856-9e8b62",
+ "settings": [],
+ "slots": null,
+ "passthrough": [],
+ "directory": "/tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/safety-full/safety-two-workers-sqlite-sqlite-off-20261128182856-9e8b62",
+ "pass": true,
+ "jobs": 20000,
+ "pickups": [
+  5366,
+  14634
+ ],
+ "storeClock": {
+  "offsetMs": 0.0,
+  "uncertaintyMs": 0.0,
+  "start": {
+   "offsetMs": 0,
+   "uncertaintyMs": 0,
+   "source": "host"
+  },
+  "end": {
+   "offsetMs": 0,
+   "uncertaintyMs": 0,
+   "source": "host"
+  }
+ },
+ "windowSeconds": 50.08,
+ "windowEnd": "lastStoreReservation",
+ "readyToFirstPickupMs": [
+  286,
+  368
+ ],
+ "shareInWindow": [
+  0.2685,
+  0.7315
+ ],
+ "maxGapBetweenPickupsMs": [
+  7803,
+  8676
+ ],
+ "starved": false,
+ "inconclusive": false,
+ "starvedAtCutoffMinusUncertainty": false,
+ "starvedAtCutoffPlusUncertainty": false,
+ "cutoffsChecked": 1,
+ "storeUnfinished": [
+  0,
+  0
+ ],
+ "failedChildren": []
+}
