@@ -1141,7 +1141,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
     /// </summary>
     SqRow FinishManyBody(SqTx tx, IReadOnlyList<StoreCommand<FinishRequest>> items, SqOp[] ops, ulong[] entropy)
     {
-        if (runner.Options.BulkFinish && BulkFinish(tx, items, ops) is { } bulk)
+        if (BulkFinish(tx, items, ops) is { } bulk)
         {
             return bulk;
         }
@@ -1191,9 +1191,10 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
     }
 
     /// <summary>
-    /// S3 (SqliteOptions.BulkFinish): when every item is a new, in-time Succeeded finish of a running job its lease owns, with no unique key and no
+    /// S3: when every item is a new, in-time Succeeded finish of a running job its lease owns, with no unique key and no
     /// concurrency permit, one read checks the batch and the attempts and jobs close in one statement each, then the events (request order) and
-    /// receipts: the rows, events, receipts and items the per-item path writes for that batch. Null, before any write, otherwise.
+    /// receipts: the rows, events, receipts and items the per-item path writes for that batch. Null, before any write, otherwise: the caller then
+    /// takes the per-item path.
     /// </summary>
     SqRow? BulkFinish(SqTx tx, IReadOnlyList<StoreCommand<FinishRequest>> items, SqOp[] ops)
     {
