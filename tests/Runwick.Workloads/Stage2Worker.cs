@@ -149,6 +149,9 @@ internal static class Stage2Worker
         var swStart = Stopwatch.GetTimestamp();
         var cpu0 = ProcCpu();
         var s0 = StoreCpu();
+        // WAL position just before the timed drain (after seeding) and just after the last confirmed finish: walBytesPerJob covers the drain only.
+        var walBefore = setup.Counters is null ? null : (double?)(await setup.Counters().ConfigureAwait(false))["walBytes"];
+        double? walAfter = null;
         BenchMode.Phase("timed-start");
         JsonObject extra;
         if (arm == "public")
@@ -205,6 +208,7 @@ internal static class Stage2Worker
                 Interlocked.Exchange(ref lastFinish, clock.ElapsedTicks);
             }
 
+            if (walBefore is not null) { walAfter = (double?)(await setup.Counters!().ConfigureAwait(false))["walBytes"]; }
             extra = new JsonObject { ["handlerRuns"] = Interlocked.Read(ref handlerRuns) };
             // Stop the hooks first so late events cannot race the summaries below.
             engine.Hooks.Event = null;
@@ -216,6 +220,7 @@ internal static class Stage2Worker
                 () => Interlocked.CompareExchange(ref firstClaim, clock.ElapsedTicks, -1),
                 () => { Interlocked.Exchange(ref lastFinish, clock.ElapsedTicks); return Interlocked.Increment(ref confirmed); },
                 (id, ms) => returnToConfirm.Add(ms), idle, clock).ConfigureAwait(false);
+            if (walBefore is not null) { walAfter = (double?)(await setup.Counters!().ConfigureAwait(false))["walBytes"]; }
         }
 
         BenchMode.Phase("timed-end");
@@ -246,6 +251,7 @@ internal static class Stage2Worker
             ["leaseMarginMinMs"] = (double?)lat["finishLeaseMargin"]?["minMs"],
             ["renewP99Ms"] = (double?)lat["renewalCall"]?["p99Ms"],
             ["duplicateHandlerCalls"] = arm == "public" ? handlerCalls.Values.Sum(c => c - 1) : null,
+            ["walBytesPerJob"] = walBefore is { } w0 && walAfter is { } w1 ? Math.Round((w1 - w0) / n, 1) : null,
         };
         _ = swStart;
         if (sqlite is not null)

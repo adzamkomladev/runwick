@@ -36,7 +36,7 @@ if not workloads and not workers:
     p.error("no Stage 3 or Stage 4 runs found")
 
 if workers:
-    print("Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job")
+    print("Store      Storage  Slots Jobs   Arm                  Good/All Confirmed/expected Jobs/s median (range)   Paired ratio (range)   Jobs/claim Jobs/finish Renew p99 ms Wait p99 ms Lease margin min ms Duplicates Writer stmts/job WAL B/job median (range)    WAL paired ratio (range)")
 for (store, storage, slots, _, _), arms in sorted(workers.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
     valid = lambda r: r["returncode"] == 0 and not r["idleGateTimedOut"] and r["confirmed"] == r["jobs"] and not r.get("drainTimedOut")
     for arm, rounds in sorted(arms.items(), key=lambda item: (item[0] != "off", item[0])):
@@ -46,11 +46,14 @@ for (store, storage, slots, _, _), arms in sorted(workers.items(), key=lambda kv
         ratios = [r["jobsPerSec"] / control[i]["jobsPerSec"] for i, r in rounds.items()
                   if arm != "off" and i in control and valid(r) and valid(control[i])]
         pick = lambda k: [r[k] for r in good if r.get(k) is not None]
+        wal_ratios = [r["walBytesPerJob"] / control[i]["walBytesPerJob"] for i, r in rounds.items()
+                      if arm != "off" and i in control and valid(r) and valid(control[i]) and r.get("walBytesPerJob") and control[i].get("walBytesPerJob")]
         margin = min(pick("leaseMarginMinMs"), default=None)
         print(f"{store:10} {storage:7} {slots:5} {rows[0]['jobs']:6} {arm:20} {len(good)}/{len(rows):<6} "
               f"{sum(r['confirmed'] for r in rows)}/{sum(r['jobs'] for r in rows):<12} {fmt(pick('jobsPerSec'), 0):23} {fmt(ratios, 3):22} "
               f"{fmt(pick('jobsPerClaim'), 2):10} {fmt(pick('jobsPerFinish'), 2):11} {fmt(pick('renewP99Ms'), 2):12} {fmt(pick('localWaitP99Ms'), 2):11} "
-              f"{'—' if margin is None else f'{margin:.0f}':19} {sum(pick('duplicateHandlerCalls')):<10} {'invalid' if any(r.get('writerCountsIncomplete') for r in good) else fmt(pick('writerStatementsPerJob'), 2)}")
+              f"{'—' if margin is None else f'{margin:.0f}':19} {sum(pick('duplicateHandlerCalls')):<10} {'invalid' if any(r.get('writerCountsIncomplete') for r in good) else fmt(pick('writerStatementsPerJob'), 2):16} "
+              f"{fmt(pick('walBytesPerJob'), 0):30} {fmt(wal_ratios, 3)}")
         failed |= len(good) != len(rows) or (arm != "off" and len(ratios) != len(rows))
 
 if workloads:

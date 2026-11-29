@@ -9,6 +9,8 @@ logging CPU idle before each run, arms in alternating order, one fresh store per
   stage2.py dispatch --store sqlite --out DIR --store-tmpfs --fast-path off
   stage2.py worker --store redis --slots 16 --out DIR --fast-path ca16 --claim-ahead 16 --claims-in-flight 2 [--buffered-finish] [--finish-cap 64]
     (Stage 4 worker A/B: public worker, control "off" with default settings vs the candidate with the given settings; rows are stage4-*.json)
+  stage2.py worker --store postgres --slots 16 --out DIR --fast-path pg-usage-at-close --claim-ahead 16 --claims-in-flight 2
+    (a PostgreSQL switch on top of a profile: both arms get the knobs, only the switch differs)
 
 Stores are the throwaway containers bench-pg (55499) and bench-redis (56392), started like eng/bench-compare/ci/run.py reset_store; --tmpfs puts their data
 and the SQLite file in memory. Nothing here talks to GitHub.
@@ -68,6 +70,7 @@ def run(name, args):
         json.dump(j, open(path, "w"), indent=1)
     return json.load(open(path)) if os.path.exists(path) else None
 
+PG_SWITCHES = ("pg-usage-at-close",)  # PostgreSQL switch arms: worker knobs go to both arms, so the arms differ only by the switch
 CANDIDATE = [x for opt, v in (("claim-ahead", a.claim_ahead), ("claims-in-flight", a.claims_in_flight), ("finish-cap", a.finish_cap)) if v is not None for x in ("--" + opt, str(v))] \
     + (["--buffered-finish"] if a.buffered_finish else [])
 if CANDIDATE and (a.part != "worker" or a.fast_path in (None, "off")):
@@ -95,8 +98,8 @@ if a.fast_path is not None:
             p.error(f"--fast-path {a.fast_path} requires --store sqlite")
         if a.fast_path in ("sqlite-one-read", "sqlite-direct-run") and CANDIDATE:  # the arms must differ only by the switches
             p.error(f"--fast-path {a.fast_path} takes no --claim-ahead/--claims-in-flight/--buffered-finish/--finish-cap")
-        if a.fast_path == "pg-usage-at-close" and (a.store != "postgres" or CANDIDATE):
-            p.error("--fast-path pg-usage-at-close requires --store postgres and takes no other worker knobs")
+        if a.fast_path in PG_SWITCHES and a.store != "postgres":
+            p.error(f"--fast-path {a.fast_path} requires --store postgres")
         if a.finish_cap is not None and a.finish_cap > 32 and a.store == "postgres":
             p.error("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change")
         failed = False
@@ -116,8 +119,8 @@ if a.fast_path is not None:
             with open("/tmp/runwick-bench.lock", "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 for arm in arms:
-                    name = f"stage4-{a.store}-{storage}-worker-s{a.slots}-n{N}-{run_id}-{arm}{tag if arm != 'off' else ''}-r{round_number}"
-                    result = run(name, base + base_id + ["--fast-path", arm] + (CANDIDATE if arm != "off" else []))
+                    name = f"stage4-{a.store}-{storage}-worker-s{a.slots}-n{N}-{run_id}-{arm}{tag if arm != 'off' or a.fast_path in PG_SWITCHES else ''}-r{round_number}"
+                    result = run(name, base + base_id + ["--fast-path", arm] + (CANDIDATE if arm != "off" or a.fast_path in PG_SWITCHES else []))
                     failed |= not result or result["returncode"] != 0 or result["idleGateTimedOut"] or bool(result.get("writerCountsIncomplete"))
         summary_result = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "stage3-ab-summary.py"), a.out, "--run-id", run_id])
         sys.exit(int(failed or summary_result.returncode != 0))
