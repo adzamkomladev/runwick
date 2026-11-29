@@ -81,6 +81,6 @@ Fresh jobs did not get faster, so R3 misses its gate. It helped a little only fo
 
 ## Decisions and open items
 
-- **Keep:** the R1 fast profile as a documented opt-in. The docs describe it in [configuration](../Runwick.Docs/content/docs/configuration.mdx). The defaults are unchanged; making the fast profile the default is the user's decision.
+- **Keep:** the R1 fast profile as a documented opt-in. The docs describe it in [configuration](../Runwick.Docs/content/docs/configuration.mdx). The defaults are unchanged (decided 29 November): the profile lets one worker hold jobs another could run.
 - **Dropped:** R2 (too little to gain) and R3 (no gain on fresh jobs).
-- **Open:** a separate fix for reading queue stats is on branch `claude/redis-stats-pages`, not merged; its design is the user's decision.
+- **Open:** a separate fix for reading queue stats is on branch `claude/redis-stats-pages`, not merged; it is waiting on its crash and failover suites before review.

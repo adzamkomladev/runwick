@@ -10,7 +10,7 @@ internal sealed partial class PgStore : IFinishManyStore
     // ------------------------------------------------------------------ FinishMany/1 (04 §7.19, PF-06 batched finish)
 
     /// <summary>
-    /// Settles up to 32 Finish/1 commands in one transaction (runwick.finish_many_v3, or finish_many_v4 with UsageAtClose). Each item keeps its own command ID,
+    /// Settles up to 32 Finish/1 commands in one transaction (runwick.finish_many_v2). Each item keeps its own command ID,
     /// NotAfter and fingerprint (exactly the ones Finish/1 would send for it) and gets its own durable Finish receipt, so
     /// a single Finish/1 resubmission of an item replays what the batch recorded for it. Items are validated here as
     /// Finish/1 validates its request; an item Finish/1 would refuse before the call makes the whole call InvalidRequest.
@@ -35,7 +35,7 @@ internal sealed partial class PgStore : IFinishManyStore
         System.Security.Cryptography.RandomNumberGenerator.Fill(System.Runtime.InteropServices.MemoryMarshal.AsBytes(entropy.AsSpan()));
         return runner.CallAsync(
             Op(command.Application, command.CommandId, Operations.FinishMany, command.NotAfter, null, PgLane.Settlement),
-            new PgCall(options?.UsageAtClose == true ? "finish_many_v4" : "finish_many_v3")
+            new PgCall("finish_many_v3")
                 .Arr("p_command_ids", [.. items.Select(i => i.CommandId)], NpgsqlDbType.Uuid)
                 .Arr("p_not_afters", [.. items.Select(i => PgTime.Floor(i.NotAfter).UtcDateTime)], NpgsqlDbType.TimestampTz)
                 .Arr("p_fingerprints", fingerprints, NpgsqlDbType.Bytea)

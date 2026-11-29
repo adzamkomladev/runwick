@@ -9,7 +9,6 @@ logging CPU idle before each run, arms in alternating order, one fresh store per
   stage2.py dispatch --store sqlite --out DIR --store-tmpfs --fast-path off
   stage2.py worker --store redis --slots 16 --out DIR --fast-path ca16 --claim-ahead 16 --claims-in-flight 2 [--buffered-finish] [--finish-cap 64]
     (Stage 4 worker A/B: public worker, control "off" with default settings vs the candidate with the given settings; rows are stage4-*.json)
-  stage2.py worker --store postgres --slots 16 --out DIR --fast-path pg-usage-at-close --claim-ahead 16 --claims-in-flight 2
     (a PostgreSQL switch on top of a profile: both arms get the knobs, only the switch differs)
 
 Stores are the throwaway containers bench-pg (55499) and bench-redis (56392), started like eng/bench-compare/ci/run.py reset_store; --tmpfs puts their data
@@ -70,7 +69,7 @@ def run(name, args):
         json.dump(j, open(path, "w"), indent=1)
     return json.load(open(path)) if os.path.exists(path) else None
 
-PG_SWITCHES = ("pg-usage-at-close",)  # PostgreSQL switch arms: worker knobs go to both arms, so the arms differ only by the switch
+PG_SWITCHES = ()  # PostgreSQL switch arms: worker knobs go to both arms, so the arms differ only by the switch
 CANDIDATE = [x for opt, v in (("claim-ahead", a.claim_ahead), ("claims-in-flight", a.claims_in_flight), ("finish-cap", a.finish_cap)) if v is not None for x in ("--" + opt, str(v))] \
     + (["--buffered-finish"] if a.buffered_finish else [])
 if CANDIDATE and (a.part != "worker" or a.fast_path in (None, "off")):
@@ -110,8 +109,6 @@ if a.fast_path is not None:
         storage = "tmpfs" if a.tmpfs else "disk"
         N = str(a.n if a.n is not None else 20000)
         base = ["--part", "worker", "--arm", "public", "--slots", str(a.slots), "--n", N, "--producer-calls", "8"]
-        if a.fast_path == "pg-usage-at-close":
-            base += ["--usage"]  # both arms record usage: without it the two finish paths write the same rows
         for round_number in range(1, a.rounds + 1):
             arms = ["off"] if a.fast_path == "off" else ["off", a.fast_path]
             if round_number % 2 == 0:

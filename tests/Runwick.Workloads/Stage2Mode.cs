@@ -102,11 +102,7 @@ internal static partial class Stage2Mode
             }.ConnectionString;
             var counterCs = new NpgsqlConnectionStringBuilder(adminCs) { Database = database, ApplicationName = "bench:counters", Pooling = false }.ConnectionString;
             counters = () => BenchMode.PostgresCountersAsync(counterCs, database);
-            use = r => r.UsePostgres(cs, o =>
-            {
-                o.GroupProducerAdmission = !a.Has("no-pg-group") && a.OptStr("fast-path") != "pg-no-group";
-                o.UsageAtClose = a.OptStr("fast-path") == "pg-usage-at-close";
-            });
+            use = r => r.UsePostgres(cs, o => o.GroupProducerAdmission = !a.Has("no-pg-group") && a.OptStr("fast-path") != "pg-no-group");
         }
 
         var sc = new ServiceCollection();

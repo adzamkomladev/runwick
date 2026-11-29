@@ -50,9 +50,9 @@ What the trace found:
 
 **The planning observation, and its caveat.** The store tells PostgreSQL to plan every statement afresh on every call (a deliberate earlier choice). In one extra round with planning measured, the two small per-receipt checks were each planned on every call, at about 0.2 ms each, about 0.4 ms per job against 0.03 ms of actual execution. That looked like a quarter of the fast profile's server time. The caveat: that round ran while the host was under load (its drain took 26 s instead of about 12), so the planning milliseconds were inflated. The call counts were exact; the times were not. P5 tested this and found the real effect was too small to see.
 
-## P3. Write usage when the attempt closes: saves storage, misses the latency gate; off
+## P3. Write usage when the attempt closes: saves storage, misses the latency gate; removed
 
-Finish now can write resource usage in the same update that closes the attempt, instead of updating the closed row a second time. This is migration 0031, picked by the internal switch `PostgresOptions.UsageAtClose`, off by default. It is merged. Replies, receipts, rows and lock order are unchanged.
+Finish now can write resource usage in the same update that closes the attempt, instead of updating the closed row a second time. It was migration 0031, picked by an internal switch, off by default. After the long runs below it was removed again, so no unused migration ships; the code stays on branch `codex/stage4-p3`. Replies, receipts, rows and lock order are unchanged.
 
 7 rounds, tmpfs, 16 slots, default worker settings, usage recording on in both arms:
 
@@ -70,7 +70,6 @@ Finish now can write resource usage in the same update that closes the attempt, 
 This is a storage saving, about 500 bytes less WAL per job. It is not a speed change.
 
 - **Tests.** The PostgreSQL suite first passed 436 of 437. The one failure was a test setup that rolls the schema back to revision 29 and did not yet know about 0031; it was fixed. The contract suite passed 533 of 533. The reviewer found no bugs.
-- **Not done:** a rolling-upgrade check (an old binary running against a revision-31 database).
 
 ### Long runs
 
@@ -83,7 +82,7 @@ Four more blocks, each started on a quiet host, every job confirmed, no duplicat
 | Disk, 16 slots, 3 rounds | 7,664 → 7,183 B (−6.3%) | +2.4% | **+20.0%, worse in 3 of 3 rounds** |
 | Disk, 64 slots, 3 rounds | 8,056 → 7,329 B (−9.0%) | −28.7% | +27.3% |
 
-The storage saving holds everywhere: 6 to 9% less WAL per job. But no block clears the latency gate on both p99s, and the steadiest one (disk, 16 slots) shows the finish confirmation getting slower in every round. Throughput moved up to 3× within a single arm on this shared host, so the speed numbers are not trusted either way. **Verdict: P3 stays off.** It saves storage but costs finish latency, and the gate says latency must not get more than 5% worse.
+The storage saving holds everywhere: 6 to 9% less WAL per job. But no block clears the latency gate on both p99s, and the steadiest one (disk, 16 slots) shows the finish confirmation getting slower in every round. Throughput moved up to 3× within a single arm on this shared host, so the speed numbers are not trusted either way. **Verdict: P3 is removed.** It saves storage but costs finish latency, and the gate says latency must not get more than 5% worse.
 
 ## P4. Receipt batching: proof test, stopped here
 
@@ -138,9 +137,9 @@ What this means:
 
 ## Decisions and open items
 
-- **Off:** P3, usage at close. 6–9% less WAL per job, but finish confirmation p99 got worse (+20% on disk at 16 slots, every round). The code is merged behind an internal switch; whether to keep or remove migration 0031 is the user's decision.
+- **Removed:** P3, usage at close. 6–9% less WAL per job, but finish confirmation p99 got worse (+20% on disk at 16 slots, every round). Migration 0031 was taken back out so no unused schema ships; the code is on branch `codex/stage4-p3`.
 - **Dropped:** P5 (no speed gain). The branch is kept.
 - **Stopped at the proof:** P4. Grouped receipt admission changes a visible result.
-- **User's decision:** whether to make the fast profile (claim ahead 32, 2 claims in flight) the default on PostgreSQL. It measured 3.17× at 16 slots and 1.70× at 64 and passed the crash and cancel checks. The docs describe it as an opt-in in [configuration](../Runwick.Docs/content/docs/configuration.mdx).
-- **User's decision:** any change to the receipt protocol, which is the only way to make per-job receipts cheaper with batching.
+- **Decided, 29 November:** keep the defaults; the fast profile stays an opt-in. Reason: it lets one worker hold jobs another could run. Earlier open question was whether to make the fast profile (claim ahead 32, 2 claims in flight) the default on PostgreSQL. It measured 3.17× at 16 slots and 1.70× at 64 and passed the crash and cancel checks. The docs describe it as an opt-in in [configuration](../Runwick.Docs/content/docs/configuration.mdx).
+- **Decided, 29 November:** no change to the receipt protocol. It is the only way to make per-job receipts cheaper with batching, and it would change a result clients can see.
 - **Finish cap 64** (experiment branch `codex/stage4-fcap`, not merged): with the fast profile, 64 slots drained about 10% faster with cap 64 (2,080 → 2,288 jobs/s, separate runs, not paired); at 16 slots it was no better (1,649 → 1,550). Raising the cap changes a protocol limit, worker validation and a migration, so it stays at 32. [Runs](evidence/stage4/postgres-finish-cap/)
