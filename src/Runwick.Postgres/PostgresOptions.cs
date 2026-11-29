@@ -14,4 +14,7 @@ public sealed class PostgresOptions
     /// uniqueness key, concurrency or rate scopes, batches and calls on your own transaction are never grouped.
     /// </summary>
     public bool GroupProducerAdmission { get; set; } = true;
+
+    /// <summary>Stage 4 P3 switch (test-only, off): Finish and FinishMany write resource usage in the update that closes the attempt (finish_v4, finish_many_v4) instead of a second update after it.</summary>
+    internal bool UsageAtClose { get; set; }
 }

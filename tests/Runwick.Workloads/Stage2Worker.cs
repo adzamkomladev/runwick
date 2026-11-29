@@ -20,7 +20,7 @@ namespace Runwick.Workloads;
 /// Direct driver knobs: <c>--claim-size c</c> (jobs per claim, up to 32), <c>--claims-in-flight f</c>, <c>--finish-size b</c>, <c>--flush-ms t</c>, <c>--buffered true|false</c>.
 /// Public knobs: <c>--claim-ahead k</c>, <c>--claims-in-flight f</c>, <c>--buffered true|false</c> (or <c>--buffered-finish</c>), <c>--finish-cap m</c>
 /// (test-only FinishMany item limit, default 32), <c>--fast-path name</c> (a label for a Stage 4 A/B arm: <c>off</c> is the control; a candidate is the set
-/// of knobs passed with it; <c>sqlite-one-read</c> also turns on the SQLite one-read claim payloads, <c>sqlite-direct-run</c> those plus the straight-to-running claim). Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
+/// of knobs passed with it; <c>sqlite-one-read</c> also turns on the SQLite one-read claim payloads, <c>sqlite-direct-run</c> those plus the straight-to-running claim; <c>pg-usage-at-close</c> writes PostgreSQL resource usage in the attempt close, run it with <c>--usage</c>). Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
 /// (public records resource usage; the direct driver sends none, so the matched pair runs without it).
 /// </summary>
 internal static class Stage2Worker
@@ -47,6 +47,12 @@ internal static class Stage2Worker
         if (a.OptStr("fast-path") is "sqlite-one-read" or "sqlite-direct-run" && store != "sqlite")
         {
             Console.Error.WriteLine("--fast-path sqlite-one-read and sqlite-direct-run are SQLite arms");
+            return 2;
+        }
+
+        if (a.OptStr("fast-path") == "pg-usage-at-close" && store != "postgres")
+        {
+            Console.Error.WriteLine("--fast-path pg-usage-at-close is a PostgreSQL arm");
             return 2;
         }
 
@@ -143,6 +149,9 @@ internal static class Stage2Worker
         var swStart = Stopwatch.GetTimestamp();
         var cpu0 = ProcCpu();
         var s0 = StoreCpu();
+        // WAL position just before the timed drain (after seeding) and just after the last confirmed finish: walBytesPerJob covers the drain only.
+        var walBefore = setup.Counters is null ? null : (double?)(await setup.Counters().ConfigureAwait(false))["walBytes"];
+        double? walAfter = null;
         BenchMode.Phase("timed-start");
         JsonObject extra;
         if (arm == "public")
@@ -199,6 +208,7 @@ internal static class Stage2Worker
                 Interlocked.Exchange(ref lastFinish, clock.ElapsedTicks);
             }
 
+            if (walBefore is not null) { walAfter = (double?)(await setup.Counters!().ConfigureAwait(false))["walBytes"]; }
             extra = new JsonObject { ["handlerRuns"] = Interlocked.Read(ref handlerRuns) };
             // Stop the hooks first so late events cannot race the summaries below.
             engine.Hooks.Event = null;
@@ -210,6 +220,7 @@ internal static class Stage2Worker
                 () => Interlocked.CompareExchange(ref firstClaim, clock.ElapsedTicks, -1),
                 () => { Interlocked.Exchange(ref lastFinish, clock.ElapsedTicks); return Interlocked.Increment(ref confirmed); },
                 (id, ms) => returnToConfirm.Add(ms), idle, clock).ConfigureAwait(false);
+            if (walBefore is not null) { walAfter = (double?)(await setup.Counters!().ConfigureAwait(false))["walBytes"]; }
         }
 
         BenchMode.Phase("timed-end");
@@ -240,6 +251,7 @@ internal static class Stage2Worker
             ["leaseMarginMinMs"] = (double?)lat["finishLeaseMargin"]?["minMs"],
             ["renewP99Ms"] = (double?)lat["renewalCall"]?["p99Ms"],
             ["duplicateHandlerCalls"] = arm == "public" ? handlerCalls.Values.Sum(c => c - 1) : null,
+            ["walBytesPerJob"] = walBefore is { } w0 && walAfter is { } w1 ? Math.Round((w1 - w0) / n, 1) : null,
         };
         _ = swStart;
         if (sqlite is not null)
