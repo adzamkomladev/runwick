@@ -267,32 +267,28 @@ public sealed class JobStatsContractTests
 
     [Theory]
     [MemberData(nameof(RedisOnly))]
-    [Trait("Case", "JST-05")]
-    public async Task Redis_builds_its_stats_indexes_for_jobs_written_before_it_kept_them(StoreKind kind)
+    [Trait("Case", "JST-07")]
+    public async Task Redis_stores_each_ended_job_s_stats_row_when_it_ends(StoreKind kind)
     {
-        var (f, c) = await OpenAsync(kind, "jst05", Jobs);
+        // The stats read returns each ended job's stored row ('es') as it is, so the row must be there, carry the job's terminal time
+        // and name the workers that ran it (the worker filter reads those).
+        var (f, c) = await OpenAsync(kind, "jst07", Jobs);
         await using var _ = f;
-        await SeedAsync(c);
-        var query = new JobStatsQuery(ByJobName: true);
-        var before = await Session(c).GetJobStatsAsync(Admin, query, Ct);
-
-        // As a store written by an older binary: no idx:terminal, no jobtypes counts, no walk cursor. A job dispatched then
-        // is left to the walk, which counts it once.
+        var jobs = await SeedAsync(c);
         var db = (await RedisServer.AdminAsync()).GetDatabase();
         var p = Runwick.Redis.Store.RxClient.KeyPrefix(c.Application);
-        await db.KeyDeleteAsync([p + "idx:terminal", p + "jobtypes"]);
-        await db.HashDeleteAsync(p + "meta", "bf");
-        await DispatchAsync(c, new PingJob("late"));
+        foreach (var id in (Guid[])[jobs.Ok, jobs.Failed, jobs.Retried, jobs.Cancelled])
+        {
+            var key = p + "job:" + id.ToString("N");
+            Assert.StartsWith("{\"t\":" + (string?)await db.HashGetAsync(key, "terminalat") + ",", (string?)await db.HashGetAsync(key, "es"));
+        }
 
-        var fresh = await f.OpenClient(configure: Jobs);
-        var after = await Session(fresh).GetJobStatsAsync(Admin, query, Ct);
-        Assert.Equal(before.States["pending"] + 1, after.States["pending"]);
-        Assert.Equal(before.Buckets.Select(b => (b.Succeeded, b.Failed, b.Cancelled)), after.Buckets.Select(b => (b.Succeeded, b.Failed, b.Cancelled)));
-        Assert.Equal(before.Duration, after.Duration);
-        Assert.Equal("done", (string?)await db.HashGetAsync(p + "meta", "bf"));
-        Assert.Equal(6L, (long)await db.HashGetAsync(p + "jobtypes", "default\0test.ping"));
-        Assert.Equal(1L, (long)await db.HashGetAsync(p + "jobtypes", "other\0test.other"));
-        Assert.True((await Session(fresh).ListJobTypesAsync(Admin, Ct)).Single(t => t.Name == "test.other").SeenInStore);
+        var s = Session(c);
+        var worker = (await s.GetJobAsync(Admin, jobs.Ok, Ct)).Attempts[0].WorkerInstanceId;
+        Assert.Contains("\"w\":[\"" + worker.ToString("N") + "\"]", (string?)await db.HashGetAsync(p + "job:" + jobs.Ok.ToString("N"), "es"));
+        Assert.Contains(new JobErrorCount("flaky", 1), (await s.GetJobStatsAsync(Admin, new JobStatsQuery(), Ct)).ErrorCodes);
+        Assert.Contains(new JobErrorCount("flaky", 1), (await s.GetJobStatsAsync(Admin, new JobStatsQuery(WorkerInstanceId: worker), Ct)).ErrorCodes);
+        Assert.Empty((await s.GetJobStatsAsync(Admin, new JobStatsQuery(WorkerInstanceId: Guid.NewGuid()), Ct)).ErrorCodes);
     }
 
     [Theory]
@@ -300,7 +296,7 @@ public sealed class JobStatsContractTests
     [Trait("Case", "JST-06")]
     public async Task Job_stats_count_every_job_across_scan_pages(StoreKind kind)
     {
-        // Redis scans its creation index 5,000 entries at a time and resumes from a cursor: a job on a page boundary must be counted once, not skipped.
+        // Redis scans its creation index 1,000 entries at a time and resumes from a cursor: a job on a page boundary must be counted once, not skipped.
         var (f, c) = await OpenAsync(kind, "jst06", Jobs);
         await using var _ = f;
         const int total = 5_300;

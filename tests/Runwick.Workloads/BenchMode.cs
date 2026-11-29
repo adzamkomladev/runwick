@@ -88,7 +88,7 @@ internal static class BenchMode
         {
             var resets = new[] { "sqlite-seed", "pg-no-events", "pg-no-receipts", "retention-hours", "schedule", "outbox-rate", "crash", "crash-cycles", "lease-crash", "segment", "outage-container" }
                 .Where(a.Has).ToList();
-            if (resets.Count > 0 || !(a.Has("job-report") || a.Has("store-clock")))
+            if (resets.Count > 0 || !(a.Has("job-report") || a.Has("store-clock") || a.Has("stats-probe")))
             {
                 Console.Error.WriteLine("--mode report needs --job-report or --store-clock and refuses store-changing and child-spawning flags: " + string.Join(", ", resets.Select(f => "--" + f)));
                 return 2;
@@ -980,6 +980,11 @@ internal static class BenchMode
         else if (mode == "report")
         {
             // --mode report (with a reuse flag and --job-report): read the store as it is, start nothing; the kill-worker check's snapshot.
+            // --stats-probe n [--redis host:port]: n full-range job stats reads by one, then two readers at once, timed (Redis stats profile).
+            if (a.OptInt("stats-probe") is { } reads)
+            {
+                result["statsProbe"] = await StatsProbeAsync(provider, reads, a.OptStr("redis")).ConfigureAwait(false);
+            }
         }
         else if (mode == "work")
         {
@@ -1735,6 +1740,63 @@ internal static class BenchMode
         {
             return new JsonObject { ["error"] = ex.GetType().Name + ": " + ex.Message };
         }
+    }
+
+    /// <summary>
+    /// Times <paramref name="reads"/> 12-hour job stats reads (the dashboard's widest range, all queues, 60 slices, groups) by one reader,
+    /// then by two at once. With a Redis address, a PING loop on its own connection records how long Redis stays blocked meanwhile.
+    /// </summary>
+    static async Task<JsonObject> StatsProbeAsync(IServiceProvider provider, int reads, string? redis)
+    {
+        var session = provider.GetRequiredService<IManagementSession>();
+        var caller = new ManagementCaller(new ManagementActor("svc:bench-stats", null, "host"), [new(ManagementPermissions.JobsRead)]);
+        using var mux = redis is null ? null : await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redis).ConfigureAwait(false);
+        var outcome = new JsonObject();
+        foreach (var readers in (int[])[1, 2])
+        {
+            var times = new ConcurrentBag<double>();
+            var errors = new ConcurrentDictionary<string, int>();
+            using var stop = new CancellationTokenSource();
+            var pings = new List<double>();
+            var pinger = mux is null ? Task.CompletedTask : Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    pings.Add((await mux.GetDatabase().PingAsync().ConfigureAwait(false)).TotalMilliseconds);
+                    await Task.Delay(20).ConfigureAwait(false);
+                }
+            });
+            await Task.WhenAll(Enumerable.Range(0, readers).Select(_ => Task.Run(async () =>
+            {
+                for (var i = 0; i < reads; i++)
+                {
+                    var watch = Stopwatch.StartNew();
+                    try
+                    {
+                        var now = DateTimeOffset.UtcNow;
+                        await session.GetJobStatsAsync(caller, new JobStatsQuery(now - TimeSpan.FromHours(12), now.AddMinutes(5), 60, ByQueue: true, ByJobName: true))
+                            .ConfigureAwait(false);
+                        times.Add(watch.Elapsed.TotalMilliseconds);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.AddOrUpdate(ex.GetType().Name, 1, (_, c) => c + 1);
+                    }
+                }
+            }))).ConfigureAwait(false);
+            await stop.CancelAsync().ConfigureAwait(false);
+            await pinger.ConfigureAwait(false);
+            var ok = times.Order().ToList();
+            outcome[readers + "reader"] = new JsonObject
+            {
+                ["ok"] = ok.Count,
+                ["readMs"] = ok.Count == 0 ? null : new JsonObject { ["p50"] = Math.Round(ok[ok.Count / 2]), ["max"] = Math.Round(ok[^1]) },
+                ["errors"] = new JsonObject([.. errors.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
+                ["pingMaxMs"] = pings.Count == 0 ? null : Math.Round(pings.Max(), 1),
+            };
+        }
+
+        return outcome;
     }
 
     /// <summary>Load jobs not yet terminal, from <see cref="StoreJobCountsAsync"/>; -1 when the count is unavailable.</summary>

@@ -61,7 +61,7 @@ internal sealed class RxScript
     /// <summary>A script that may write (Redis checks memory and MISCONF before it runs any of it).</summary>
     public static RxScript Write(string op) =>
         Cache.GetOrAdd("w:" + op, _ => Lean.Contains(op)
-            ? new RxScript(op, "#!lua\nlocal function GENERIC()\n" + Generic(op) + "\nend\n" + Resource("lean.frame.lua") + "\n" + Resource("lean." + op + ".lua"))
+            ? new RxScript(op, "#!lua\n" + Resource("ended.lua") + "\nlocal function GENERIC()\n" + Generic(op) + "\nend\n" + Resource("lean.frame.lua") + "\n" + Resource("lean." + op + ".lua"))
             {
                 Function = Library.Name + "_" + op,
             }
@@ -80,7 +80,7 @@ internal sealed class RxScript
     static (string Name, string Text) ComposeLibrary()
     {
         var ops = Lean.Order(StringComparer.Ordinal).ToList();
-        var sb = new StringBuilder("local KEYS, ARGV\nlocal G = {}\n");
+        var sb = new StringBuilder("local KEYS, ARGV\n").Append(Resource("ended.lua")).Append("\nlocal G = {}\n");
         foreach (var op in ops)
         {
             sb.Append("G['").Append(op).Append("'] = function()\n").Append(Generic(op)).Append("\nend\n");
@@ -107,7 +107,7 @@ internal sealed class RxScript
     internal static readonly HashSet<string> Lean = new(StringComparer.Ordinal) { "reserve_and_begin", "finish", "finish_many", "renew" };
 
     /// <summary>The generic frame of a write operation: prelude, shared job steps and the operation body.</summary>
-    static string Generic(string op) => Resource("prelude.lua") + "\n" + Resource("jobs.lua") + Lib(op) + "\n" + Resource("ops." + op + ".lua");
+    static string Generic(string op) => Resource("ended.lua") + "\n" + Resource("prelude.lua") + "\n" + Resource("jobs.lua") + Lib(op) + "\n" + Resource("ops." + op + ".lua");
 
     /// <summary>A read-only script (<c>flags=no-writes</c>, 22 §4.6).</summary>
     public static RxScript Read(string op) =>

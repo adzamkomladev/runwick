@@ -255,6 +255,16 @@ Measured on a 4-core GitHub-hosted runner with Redis 8.2 set as this page requir
 
 Short jobs go faster with the measured fast profile in [Configuration](/docs/configuration) (`ClaimAhead = 32`, `ClaimsInFlight = 2`, `BufferedFinish = true`): on one host with `appendfsync always`, about 2.6 times as fast at 16 slots (about 730 to 1,990 jobs per second) and about 1.6 times at 64. After a crash, jobs whose finish was not stored yet can run again; that page explains the trade. Every dispatch and finish is stored with its history and indexes before it returns, so the work per job is more than a bare write. At 100 and 500 jobs per second arriving steadily the worker kept up.
 
+### Dashboard charts on a large store
+
+The dashboard's job charts count jobs exactly. When a job finishes, Runwick stores a short summary of it for the charts (its queue, name, state, times, workers and error codes), so a chart read on Redis reads those summaries instead of each job's full record. Redis reads them in steps of 1,000 jobs, and other commands run between steps. A read gives up with a "query budget exceeded" answer after 5 seconds rather than show a partial figure.
+
+On one shared 8-core host, a 12-hour chart read took about 0.6 seconds with 20,000 jobs in range and about 2 seconds with 100,000. Two dashboards open at once took about 0.9 and 3.5 seconds. Workers and health checks keep running meanwhile: Redis was never blocked for more than about 0.1 seconds at a time. Storing the summary adds about 20 microseconds of Redis time to each job that finishes.
+
+Charts filtered by worker read the same summaries. Jobs that are still waiting or running have no summary yet, so a chart reads their full records; a large backlog of waiting jobs makes chart reads slower.
+
+The summaries are written only by this version. A store holding jobs that finished under an older version has to be started fresh: Runwick keeps no upgrade path for them.
+
 ## What Redis does not promise
 
 - No high availability by default. With the Sentinel or Cluster option, a failover is followed and checked, but a promoted replica may have lost jobs confirmed after Runwick's last check. A cluster spreads applications over its nodes; it does not spread one application.

@@ -168,49 +168,63 @@ elseif SUB == 'schedules' then
       if #out - 3 >= limit then break end
     end
   end
-elseif SUB == 'jscan' then
-  -- 16 §2.4 job stats: one row per job of an index range in score order. 2 index key, 3 min score, 4 max score ('(' = exclusive),
-  -- 5 after score ('' = none), 6 after id, 7 worker id ('' = any), 8 error range from ms ('' = no error codes), 9 to ms (exclusive).
-  -- A row: id, queue, name, state, created, terminal and eligible times, executions, the current generation's first start
-  -- (earliest authorization, else earliest reservation), whether worker 7 ran an attempt, and the error codes of attempts
-  -- (by worker 7 when given) that finished in [8, 9). After BUDGET entries the last row is the cursor { more, sc, id }.
-  local from, after, worker = tonumber(ARGS(5)), ARGS(6), ARGS(7)
+elseif SUB == 'jscan' or SUB == 'escan' then
+  -- 16 §2.4 job stats: one row per job of an index range in score order, after PAGE entries the cursor { more, sc, id }. A page is
+  -- 1,000 jobs, not BUDGET: a whole-hash read costs about 70 microseconds a job, so one script stays near 70 ms and the health probe
+  -- and workers get Redis between pages.
+  -- escan: 2 min score, 3 after score ('' = none), 4 after id. The ended jobs (idx:terminal), each as the stats row 'es' it stored
+  -- when it ended (ended.lua).
+  -- jscan (the live states): 2 index key, 3 min score, 4 max score ('(' = exclusive), 5 after score, 6 after id, 7 worker id ('' = any), 8 error range
+  -- from ms ('' = no error codes), 9 to ms (exclusive). A row: id, queue, name, state, created, terminal and eligible times,
+  -- executions, the current generation's first start (earliest authorization, else earliest reservation), whether worker 7 ran an
+  -- attempt, and the error codes of attempts (by worker 7 when given) that finished in [8, 9).
+  local PAGE = 1000
+  local ended = SUB == 'escan'
+  local key, maxScore, afterAt
+  if ended then key, maxScore, afterAt = 'idx:terminal', '+inf', 3 else key, maxScore, afterAt = ARGS(2), ARGS(4), 5 end
+  local from, after = tonumber(ARGS(afterAt)), ARGS(afterAt + 1)
+  local worker = ended and '' or ARGS(7)
   local ef, et = tonumber(ARGS(8)), tonumber(ARGS(9))
-  local min = ARGS(5) ~= '' and ARGS(5) or ARGS(3)
+  local min = ARGS(afterAt) ~= '' and ARGS(afterAt) or (ended and ARGS(2) or ARGS(3))
   local offset, examined = 0, 0
   while true do
-    local page = redis.call('ZRANGE', P .. ARGS(2), min, ARGS(4), 'BYSCORE', 'LIMIT', offset, 200, 'WITHSCORES')
+    local page = redis.call('ZRANGE', P .. key, min, maxScore, 'BYSCORE', 'LIMIT', offset, 200, 'WITHSCORES')
     if #page == 0 then return out end
     offset = offset + #page / 2
     for i = 1, #page, 2 do
       local id, score = page[i], page[i + 1]
       -- The cursor row is the first job NOT yet examined, so only jobs strictly before it (same score, smaller id) were seen on the last page.
       if not (from and tonumber(score) == from and U.blt(id, after)) then
-        if examined >= BUDGET then
+        if examined >= PAGE then
           add(U.enc({ more = true, sc = U.raw(score), id = id }))
           return out
         end
         examined = examined + 1
-        local j = U.hgetall('job:' .. id)
-        if j.state then
-          local auth, res, ran, errs = nil, nil, false, U.arr()
-          for _, a in ipairs(U.attempts(j)) do
-            local by = a.worker == worker
-            if by then ran = true end
-            if a.gen == j.gen then
-              local x, r = tonumber(a.auth), tonumber(a.reserved)
-              if x and (not auth or x < auth) then auth = x end
-              if r and (not res or r < res) then res = r end
+        if ended then
+          local row = redis.call('HGET', P .. 'job:' .. id, 'es')
+          if row then add(row) end
+        else
+          local j = U.hgetall('job:' .. id)
+          if j.state then
+            local auth, res, ran, errs = nil, nil, false, U.arr()
+            for _, a in ipairs(U.attempts(j)) do
+              local by = a.worker == worker
+              if by then ran = true end
+              if a.gen == j.gen then
+                local x, r = tonumber(a.auth), tonumber(a.reserved)
+                if x and (not auth or x < auth) then auth = x end
+                if r and (not res or r < res) then res = r end
+              end
+              local fin = tonumber(a.fin)
+              if ef and fin and fin >= ef and fin < et and a.error and (worker == '' or by) then
+                local ok, e = pcall(cjson.decode, a.error)
+                if ok and type(e) == 'table' and type(U.nn(e.code)) == 'string' then errs[#errs + 1] = e.code end
+              end
             end
-            local fin = tonumber(a.fin)
-            if ef and fin and fin >= ef and fin < et and a.error and (worker == '' or by) then
-              local ok, e = pcall(cjson.decode, a.error)
-              if ok and type(e) == 'table' and type(U.nn(e.code)) == 'string' then errs[#errs + 1] = e.code end
-            end
+            local st = auth or res
+            add(U.enc({ id = id, sc = U.raw(score), q = j.queue, n = j.name, s = j.state, c = num(j.created), t = num(j.terminalat),
+              e = num(j.eligible), x = num(j.xcount), st = st and U.raw(U.S(st)) or NULL, w = ran, err = errs }))
           end
-          local st = auth or res
-          add(U.enc({ id = id, sc = U.raw(score), q = j.queue, n = j.name, s = j.state, c = num(j.created), t = num(j.terminalat),
-            e = num(j.eligible), x = num(j.xcount), st = st and U.raw(U.S(st)) or NULL, w = ran, err = errs }))
         end
       end
     end
