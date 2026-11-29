@@ -9,4 +9,6 @@ public sealed class SqliteOptions
     /// <summary>Reader threads, each with its own connection (1 – 8).</summary>
     public int ReaderThreads { get; set; } = 2;
 
+    /// <summary>Stage 4 S3 switch (test-only, off): an all-plain-success FinishMany batch is closed set-based instead of item by item.</summary>
+    internal bool BulkFinish { get; set; }
 }

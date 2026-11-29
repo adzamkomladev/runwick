@@ -1141,6 +1141,11 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
     /// </summary>
     SqRow FinishManyBody(SqTx tx, IReadOnlyList<StoreCommand<FinishRequest>> items, SqOp[] ops, ulong[] entropy)
     {
+        if (runner.Options.BulkFinish && BulkFinish(tx, items, ops) is { } bulk)
+        {
+            return bulk;
+        }
+
         var done = new JsonObject?[items.Count];
         // The writer transaction excludes competing receipt inserts. Command IDs in this batch are distinct.
         foreach (var k in Enumerable.Range(0, items.Count).OrderBy(k => items[k].CommandId, UuidOrder.Instance))
@@ -1183,6 +1188,117 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         var row = SqRow.Applied("Applied", null, tx.Now, new JsonObject { ["items"] = new JsonArray([.. done]) });
         row.NoCommit = receipts.Count == 0;
         return row;
+    }
+
+    /// <summary>
+    /// S3 (SqliteOptions.BulkFinish): when every item is a new, in-time Succeeded finish of a running job its lease owns, with no unique key and no
+    /// concurrency permit, one read checks the batch and the attempts and jobs close in one statement each, then the events (request order) and
+    /// receipts: the rows, events, receipts and items the per-item path writes for that batch. Null, before any write, otherwise.
+    /// </summary>
+    SqRow? BulkFinish(SqTx tx, IReadOnlyList<StoreCommand<FinishRequest>> items, SqOp[] ops)
+    {
+        var now = tx.Now;
+        var cap = Operations.DeadlineCap(Operations.Finish);
+        if (items.Any(i => i.Body.Outcome != AttemptOutcome.Succeeded) || ops.Any(op => tx.Clock >= op.NotAfter || op.NotAfter - tx.Clock > cap))
+        {
+            return null;
+        }
+
+        var cmd = tx.Sql("");
+        var receiptIds = cmd.In("c", ops.Select(op => op.CommandId).ToList());
+        cmd.CommandText = $"""
+            SELECT j.job_id, j.state, j.generation, j.revision, j.current_attempt_id, j.worker_instance_id, j.ownership_token, j.lease_expires_at,
+                   j.cancel_requested_at, j.active_unique_key, j.job_name, j.eligible_at, j.execution_count,
+                   EXISTS (SELECT 1 FROM runwick_job_generations AS g WHERE g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation)
+                   AND NOT EXISTS (SELECT 1 FROM runwick_concurrency_permits AS p WHERE p.application = j.application AND p.attempt_id = j.current_attempt_id),
+                   (SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id WHERE application = @application AND command_id IN {receiptIds})
+            FROM runwick_jobs AS j
+            WHERE j.application = @application AND j.job_id IN {cmd.In("j", items.Select(i => i.Body.Lease.JobId).ToList())}
+            """;
+        var rows = tx.Query(cmd, r => (Id: r.Uuid(0), Job: new JobRow(r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.UuidN(4), r.UuidN(5), r.UuidN(6),
+            r.TimeN(7), r.TimeN(8), r.StrN(9), r.GetString(10), r.Time(11), r.GetInt64(12)), Plain: r.Bool(13), Receipts: r.GetInt64(14)))
+            .ToDictionary(x => x.Id);
+        if (rows.Count != items.Count || rows.Values.Any(x => !x.Plain || x.Receipts != 0 || x.Job.ActiveKey is not null)
+            || items.Any(i => Ownership(rows[i.Body.Lease.JobId].Job, i.Body.Lease, now, "running") is not null))
+        {
+            return null;
+        }
+
+        var leases = items.Select(i => i.Body.Lease).ToList();
+        var attempts = tx.Sql("");
+        attempts.CommandText = $"""
+            WITH v (attempt_id, job_id, elapsed, error, command_id, usage) AS (VALUES {Values(attempts, "a", items.Select((i, k) => new object?[]
+            {
+                i.Body.Lease.AttemptId, i.Body.Lease.JobId, (long)Math.Max(0, i.Body.ExecutionElapsed.TotalMilliseconds), ErrorJson(i.Body.Error),
+                ops[k].CommandId, i.Body.Usage is null ? null : Worker.ResourceUsageJson.Write(i.Body.Usage),
+            }))})
+            UPDATE runwick_job_attempts AS a
+            SET finished_at = @now, outcome = 'succeeded', disposition = 'succeeded', applied_reason = 'succeeded', execution_elapsed_ms = v.elapsed,
+                retry_delay_ms = NULL, next_eligible_at = NULL, error = v.error, closed_by_command_id = v.command_id, usage = COALESCE(v.usage, a.usage)
+            FROM v
+            WHERE a.application = @application AND a.attempt_id = v.attempt_id AND a.job_id = v.job_id AND a.finished_at IS NULL
+            """;
+        Expect(tx.Exec(attempts.P("now", now)) == items.Count);
+
+        // The token check of each close: the job still names this attempt and token.
+        var jobs = tx.Sql("");
+        jobs.CommandText = $"""
+            UPDATE runwick_jobs
+            SET state = 'succeeded', current_attempt_id = NULL, worker_instance_id = NULL, ownership_token = NULL, lease_expires_at = NULL,
+                terminal_at = @now, terminal_reason = 'succeeded', revision = revision + 1, updated_at = @now
+            WHERE application = @application AND job_id IN {jobs.In("j", leases.Select(l => l.JobId).ToList())}
+              AND (job_id, current_attempt_id, ownership_token) IN (VALUES {Values(jobs, "t", leases.Select(l => new object?[] { l.JobId, l.AttemptId, l.OwnershipToken }))})
+            RETURNING job_id, revision
+            """;
+        var revisions = tx.Query(jobs.P("now", now), r => (Id: r.Uuid(0), Revision: r.GetInt64(1)), mutation: true).ToDictionary(x => x.Id, x => x.Revision);
+        Expect(revisions.Count == items.Count && leases.All(l => revisions.TryGetValue(l.JobId, out var v) && v == rows[l.JobId].Job.Revision + 1));
+
+        var events = new List<object?[]>(items.Count);
+        var receipts = new List<object?[]>(items.Count);
+        var done = new JsonNode?[items.Count];
+        var retentionClass = Operations.RetentionClass(Operations.Finish);
+        var retentionFloor = Operations.RetentionFloor(Operations.Finish);
+        for (var k = 0; k < items.Count; k++)
+        {
+            var (lease, op, job) = (leases[k], ops[k], rows[leases[k].JobId].Job);
+            events.Add([tx.Application, lease.JobId, lease.AttemptId, op.CommandId, "attempt_finished", now, new JsonObject
+            {
+                ["generation"] = job.Generation, ["outcome"] = "succeeded", ["disposition"] = "succeeded", ["terminalReason"] = "succeeded",
+            }]);
+            // FinishJob's result, key for key.
+            var item = SqRow.Applied("Applied", null, now, new JsonObject
+            {
+                ["jobId"] = lease.JobId, ["generation"] = job.Generation, ["revision"] = revisions[lease.JobId], ["state"] = "succeeded",
+                ["attemptId"] = lease.AttemptId, ["attemptOutcome"] = "succeeded", ["disposition"] = "succeeded", ["terminalReason"] = "succeeded",
+                ["eligibleAt"] = null, ["retryDelay"] = null,
+            });
+            var notAfter = SqTime.Floor(op.NotAfter);
+            receipts.Add([tx.Application, retentionClass, op.CommandId, Operations.Finish, 1, 1, op.Fingerprint, 1,
+                notAfter, 1, notAfter + retentionFloor, item.Status, item.Result!.ToJsonString(), now]);
+            done[k] = ItemJson(op.CommandId, item);
+        }
+
+        tx.BeforeMutation();
+        Expect(InsertRows(tx, "runwick_queue_events", ["application", "job_id", "attempt_id", "command_id", "event_kind", "occurred_at", "details"], events)
+            == events.Count);
+        tx.AfterMutation();
+        Expect(InsertRows(tx, "runwick_storage_commands",
+            ["application", "retention_class", "command_id", "operation", "operation_version", "protocol_epoch", "fingerprint",
+                "fingerprint_version", "not_after", "receipt_codec_version", "retain_until", "status", "result", "decided_at"], receipts) == receipts.Count);
+
+        return SqRow.Applied("Applied", null, now, new JsonObject { ["items"] = new JsonArray(done) });
+    }
+
+    /// <summary>Binds each row's values as parameters and returns the <c>(@p0, @p1), (…)</c> rows of a VALUES list.</summary>
+    static string Values(Microsoft.Data.Sqlite.SqliteCommand cmd, string prefix, IEnumerable<object?[]> rows)
+    {
+        var p = 0;
+        return string.Join(", ", rows.Select(row => "(" + string.Join(", ", row.Select(v =>
+        {
+            var name = "@" + prefix + p++.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            cmd.Parameters.AddWithValue(name, SqParams.Convert(v));
+            return name;
+        })) + ")"));
     }
 
     static JsonObject ItemJson(Guid commandId, SqRow r) => new()
