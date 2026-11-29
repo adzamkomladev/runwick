@@ -750,20 +750,17 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             CommandEnvelopes.ReserveAndBegin(request));
         var tokens = Enumerable.Range(0, request.MaxJobs).Select(_ => NewToken()).ToArray();
         var jitters = Enumerable.Range(0, request.MaxJobs).Select(_ => Random.Shared.Next(0, MaxDeferJitterMs + 1)).ToArray();
-        var oneRead = runner.Options.OneReadClaimPayloads;
-        var directRun = runner.Options.DirectRunClaims;
         return runner.CallAsync(
             Op(command.Application, command.CommandId, Operations.ReserveAndBegin, command.NotAfter, fingerprint, SqLane.Admission),
-            tx => ReserveAndBeginBody(tx, request, contracts, tokens, jitters, oneRead, directRun),
+            tx => ReserveAndBeginBody(tx, request, contracts, tokens, jitters),
             row => row.HasValue ? row.Applied(ReadClaimed(row)) : row.Reject<ClaimedJobs>(),
             ct,
             (tx, replay) => WithPayloads(tx, replay, replay.Result!["items"]!.AsArray()
-                .Where(i => i!["status"]!.GetValue<string>() == "Applied").Select(i => Guid.Parse(i!["jobId"]!.GetValue<string>())), oneRead));
+                .Where(i => i!["status"]!.GetValue<string>() == "Applied").Select(i => Guid.Parse(i!["jobId"]!.GetValue<string>())).ToList()));
     }
 
     /// <summary>reserve_and_begin_v1: candidates of Reserve/1 (up to MaxJobs), then per job, in order, Reserve then Begin at one decision time.</summary>
-    static SqRow ReserveAndBeginBody(SqTx tx, ReserveAndBeginRequest request, JobContract[] contracts, Guid[] tokens, int[] jitters, bool oneRead,
-        bool directRun)
+    static SqRow ReserveAndBeginBody(SqTx tx, ReserveAndBeginRequest request, JobContract[] contracts, Guid[] tokens, int[] jitters)
     {
         if (QueueGate(tx, request.Queue) is { } gate)
         {
@@ -776,9 +773,9 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             return SqRow.NoEffect("NoWork", "no_work", null);
         }
 
-        if (directRun && DirectRun(tx, request, candidates, tokens) is { } direct)
+        if (DirectRun(tx, request, candidates, tokens) is { } direct)
         {
-            return direct.HasValue ? WithPayloads(tx, direct, candidates.Select(c => c.JobId), oneRead) : direct;
+            return direct.HasValue ? WithPayloads(tx, direct, candidates.Select(c => c.JobId).ToList()) : direct;
         }
 
         var items = new JsonArray();
@@ -829,18 +826,18 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             return SqRow.NoEffect("CapacityBlocked", "capacity_blocked", tx.Now, blockedScopeId: firstBlocked, resumeEligibleAt: last.EligibleAt, resumeJobId: last.JobId);
         }
 
-        return WithPayloads(tx, SqRow.Applied("Applied", null, tx.Now, new JsonObject { ["items"] = items }), begun, oneRead);
+        return WithPayloads(tx, SqRow.Applied("Applied", null, tx.Now, new JsonObject { ["items"] = items }), begun);
     }
 
     sealed record DirectRow(Guid JobId, bool Plain, DateTimeOffset Eligible, int Generation, long Revision, long Reservations, string Name, int Version,
         string ProfileId, int ProfileVersion, long Executions, GenerationRow G);
 
     /// <summary>
-    /// S2 (SqliteOptions.DirectRunClaims): when every candidate is plain (pending or retrying, no cancel request, execution budget left, no
+    /// S2: when every candidate is plain (pending or retrying, no cancel request, execution budget left, no
     /// concurrency or rate requirements), one read checks the page, each attempt is inserted once already authorized and each job moves straight to
     /// running at revision +2, with attempt_reserved and attempt_started per job in candidate order: the rows, events and items Reserve then Begin
     /// write for that page. Null, before any write, when any candidate is not plain: the caller then takes the per-job path. ("Any write" means
-    /// any claim write: the runner's transactional receipt placeholder, inserted before every command body, predates S2 and is not one.)
+    /// any claim write: the runner's transactional receipt placeholder, inserted before every command body, is not one.)
     /// </summary>
     static SqRow? DirectRun(SqTx tx, ReserveAndBeginRequest request, List<(Guid JobId, DateTimeOffset EligibleAt)> candidates, Guid[] tokens)
     {
@@ -915,7 +912,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             events.Add([tx.Application, job.JobId, attempt, tx.Op.CommandId, "attempt_started", now,
                 new JsonObject { ["generation"] = job.Generation, ["executionNumber"] = g.Started + 1 }]);
 
-            // The same keys in the same order as ReserveJob's and BeginJob's results (the S2 tests compare receipts byte for byte).
+            // The same keys in the same order as ReserveJob's and BeginJob's results, so a receipt reads the same whichever path wrote it.
             var reserve = new JsonObject
             {
                 ["jobId"] = job.JobId, ["generation"] = job.Generation, ["revision"] = job.Revision + 1, ["state"] = "reserved",
@@ -956,40 +953,29 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         return SqRow.Applied("Applied", null, now, new JsonObject { ["items"] = items });
     }
 
-    /// <summary>One Payload row per job, in <paramref name="jobIds"/> order. <paramref name="oneRead"/> (S1, SqliteOptions.OneReadClaimPayloads)
-    /// reads a whole claim page in one keyed SELECT and maps rows back by job ID; more IDs than a claim page take the per-job reads.</summary>
-    static SqRow WithPayloads(SqTx tx, SqRow row, IEnumerable<Guid> jobIds, bool oneRead)
+    /// <summary>One Payload row per job, in <paramref name="jobIds"/> order (at most a claim page), read in one keyed SELECT and mapped back by job ID.</summary>
+    static SqRow WithPayloads(SqTx tx, SqRow row, IReadOnlyList<Guid> jobIds)
     {
-        // Materialized only on the switch-on path, so the control arm streams the IDs as before.
-        if (oneRead && (jobIds as IReadOnlyList<Guid> ?? jobIds.ToList()) is { Count: > 0 and <= IReserveAndBeginStore.MaxJobs } ids)
+        if (jobIds.Count == 0)
         {
-            var cmd = tx.Sql("");
-            cmd.CommandText = $"""
-                SELECT p.job_id, p.payload_utf8, p.headers, j.created_at FROM runwick_job_payloads AS p
-                JOIN runwick_jobs AS j ON j.application = p.application AND j.job_id = p.job_id
-                WHERE p.application = @application AND p.job_id IN {cmd.In("id", ids)}
-                """;
-            var rows = tx.Query(cmd, r => (Id: r.Uuid(0), Payload: r.Blob(1), Headers: r.GetString(2), CreatedAt: r.Time(3)))
-                .ToDictionary(x => x.Id);
-            foreach (var id in ids)
-            {
-                if (!rows.TryGetValue(id, out var p))
-                {
-                    throw new InvalidOperationException("payload row missing for a waiting job");
-                }
-
-                row.More.Add(new SqRow
-                {
-                    Status = "Payload", Effect = "Applied", ConflictingJobId = id, Payload = p.Payload, Headers = p.Headers, CreatedAt = p.CreatedAt,
-                });
-            }
-
             return row;
         }
 
+        var cmd = tx.Sql("");
+        cmd.CommandText = $"""
+            SELECT p.job_id, p.payload_utf8, p.headers, j.created_at FROM runwick_job_payloads AS p
+            JOIN runwick_jobs AS j ON j.application = p.application AND j.job_id = p.job_id
+            WHERE p.application = @application AND p.job_id IN {cmd.In("id", jobIds)}
+            """;
+        var rows = tx.Query(cmd, r => (Id: r.Uuid(0), Payload: r.Blob(1), Headers: r.GetString(2), CreatedAt: r.Time(3)))
+            .ToDictionary(x => x.Id);
         foreach (var id in jobIds)
         {
-            var p = WithPayload(tx, SqRow.NoEffect("Payload", "payload", null), id);
+            if (!rows.TryGetValue(id, out var p))
+            {
+                throw new InvalidOperationException("payload row missing for a waiting job");
+            }
+
             row.More.Add(new SqRow
             {
                 Status = "Payload", Effect = "Applied", ConflictingJobId = id, Payload = p.Payload, Headers = p.Headers, CreatedAt = p.CreatedAt,
