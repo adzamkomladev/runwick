@@ -42,8 +42,12 @@ public sealed class ReceiptByKeyTests
             CREATE INDEX command_by_id ON runwick.storage_commands (application, command_id);
             ALTER TABLE runwick.storage_commands_ownership RESET (fillfactor);
             ALTER TABLE runwick.storage_commands_durable RESET (fillfactor);
+            DO $$ DECLARE r record; BEGIN
+              FOR r IN SELECT p.oid::regprocedure AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'runwick' AND p.proname IN ('rw_close_v2', 'rw_finish_job_v2', 'finish_v4', 'rw_finish_plain_v2', 'finish_many_v4')
+              LOOP EXECUTE 'DROP FUNCTION ' || r.f; END LOOP; END $$;
 
-            """);
+            """); // the DO block undoes 0031, which only adds functions
         var v30 = PgMigrator.Migrations.Single(m => m.Id == MigrationId).SqlFor(hooks: true);
         foreach (Match drop in Regex.Matches(v30, @"^DROP FUNCTION [^;]*;", RegexOptions.Multiline))
         {
@@ -97,11 +101,13 @@ public sealed class ReceiptByKeyTests
         Assert.True((await SendAsync(c, p)).Replayed);
 
         // Mark the store as revision 29 (0030 not applied), then upgrade it the way the migrator does.
-        await f.ExecAsync($"DELETE FROM runwick.schema_migrations WHERE migration_id = '{MigrationId}'");
+        // Later migrations are marked unapplied too and run after it.
+        await f.ExecAsync($"DELETE FROM runwick.schema_migrations WHERE migration_id >= '{MigrationId}'");
         await f.ExecAsync("UPDATE runwick.store_metadata SET schema_revision = 29");
         var receiptsBefore = await f.CountAsync("SELECT count(*) FROM runwick.storage_commands");
         var result = await new PgMigrator(f.Server.ConnectionStringFor(f.DatabaseName, pooling: false)) { FaultHooks = true }.RunAsync(Ct);
-        Assert.Equal([MigrationId + ":expand", MigrationId + ":validate", MigrationId + ":activate"], result.AppliedPhases);
+        Assert.Equal(PgMigrator.Migrations.Where(m => m.TargetRevision >= 30).SelectMany(m => new[] { m.Id + ":expand", m.Id + ":validate", m.Id + ":activate" }),
+            result.AppliedPhases);
         Assert.Equal(PgMigrator.CurrentRevision, result.SchemaRevision);
         Assert.Equal((0L, 2L), (await ByIdIndexes(f), await FilledTo70(f)));
         Assert.Equal(receiptsBefore, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands"));
