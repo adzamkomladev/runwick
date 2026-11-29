@@ -110,49 +110,16 @@ internal sealed partial class RedisStore : IManagementQueryStore
             })], ct);
 
     static readonly TimeSpan StatsBudget = TimeSpan.FromSeconds(5);
-    readonly ConcurrentDictionary<string, bool> _statsIndexed = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Runs the StatsIndex walk to its end once per application and process: stores written by an older binary lack
-    /// <c>idx:terminal</c> and the <c>jobtypes</c> counts (applications registered by this binary start complete).
-    /// </summary>
-    async Task EnsureStatsIndexAsync(string application, CancellationToken ct)
-    {
-        if (_statsIndexed.ContainsKey(application))
-        {
-            return;
-        }
-
-        await EnsureStoreIdAsync(application, ct).ConfigureAwait(false);
-        while (true)
-        {
-            var r = await Write(Op(application, Guid.CreateVersion7(), "StatsIndex", time.GetUtcNow() + TimeSpan.FromSeconds(10), null, RxLane.Background, 'r'),
-                "stats_index", ct, 500).ConfigureAwait(false);
-            if (!r.HasValue)
-            {
-                throw new StoreNotAppliedException(r.Code ?? "store_unavailable");
-            }
-
-            if (r.Result!["done"]!.GetValue<bool>())
-            {
-                _statsIndexed[application] = true;
-                return;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Exact by scan, in pages of at most 1,000 index entries (one script each, so Redis serves other commands between pages). Without a
-    /// worker filter: live jobs first (<c>idx:created:s:</c> of the four live states), then every job ended since From (<c>idx:terminal</c>),
-    /// each as the stats row it stored when it ended; jobs created in range are those two sets' jobs created in range, since a job created
-    /// at or after From that has ended is in <c>idx:terminal</c> from From on. A job seen in both counts once, as ended. With a worker
-    /// filter each job's attempts are read again for that worker, and the created range is walked on its own (<c>idx:created</c> or the
-    /// queue's). Each page is atomic; the whole read is bounded by <see cref="StatsBudget"/> and answers <c>statement_timeout</c> past it,
-    /// never a partial figure.
+    /// Exact by scan, in pages of at most 1,000 index entries (one script each, so Redis serves other commands between pages): live jobs
+    /// first (<c>idx:created:s:</c> of the four live states), then every job ended since From (<c>idx:terminal</c>), each as the stats row
+    /// it stored when it ended. Jobs created in range are those two sets' jobs created in range, since a job created at or after From that
+    /// has ended is in <c>idx:terminal</c> from From on; a job seen in both counts once, as ended. Each page is atomic; the whole read is
+    /// bounded by <see cref="StatsBudget"/> and answers <c>statement_timeout</c> past it, never a partial figure.
     /// </summary>
     public async Task<StoreRead<JobStatsCells>> GetJobStatsAsync(string application, JobStatsFilter f, CancellationToken ct)
     {
-        await EnsureStatsIndexAsync(application, ct).ConfigureAwait(false);
         var deadline = time.GetUtcNow() + StatsBudget;
         var observed = time.GetUtcNow();
         var worker = f.Worker is { } w ? Hex(w) : "";
@@ -176,18 +143,15 @@ internal sealed partial class RedisStore : IManagementQueryStore
                 {
                     (afterScore, afterId) = (page[^1]["sc"]!.ToJsonString(), page[^1]["id"]!.GetValue<string>());
                     page.RemoveAt(page.Count - 1);
-                    rows.AddRange(page.Select(StatsRow.Of));
+                    rows.AddRange(page.Select(j => StatsRow.Of(j, worker)));
                 }
                 else
                 {
-                    rows.AddRange(page.Select(StatsRow.Of));
+                    rows.AddRange(page.Select(j => StatsRow.Of(j, worker)));
                     return rows;
                 }
             }
         }
-
-        Task<List<StatsRow>> JobScan(string key, string min, string max, bool errors) =>
-            Scan("jscan", (sc, id) => [key, min, max, sc, id, worker, errors ? fromMs : "", errors ? toMs : ""]);
 
         bool Keep(StatsRow j, bool byWorker = true) =>
             f.Allows(j.Queue) && (f.JobName is null || j.Name == f.JobName) && (!byWorker || f.Worker is null || j.Ran);
@@ -195,21 +159,11 @@ internal sealed partial class RedisStore : IManagementQueryStore
         var live = new List<StatsRow>();
         foreach (var state in (string[])["pending", "retrying", "reserved", "running"])
         {
-            live.AddRange(await JobScan("idx:created:s:" + state, "-inf", "+inf", true).ConfigureAwait(false));
+            live.AddRange(await Scan("jscan", (sc, id) => ["idx:created:s:" + state, "-inf", "+inf", sc, id, worker, fromMs, toMs]).ConfigureAwait(false));
         }
 
-        IEnumerable<StatsRow> created;
-        List<StatsRow> ended;
-        if (f.Worker is null)
-        {
-            ended = await Scan("escan", (sc, id) => [fromMs, sc, id]).ConfigureAwait(false);
-            created = ended.Concat(live).DistinctBy(j => j.Id, StringComparer.Ordinal).Where(j => j.Created is { } c && f.Contains(Ms(c)) && Keep(j));
-        }
-        else
-        {
-            created = (await JobScan(f.Queue is { } q ? "idx:created:q:" + q : "idx:created", fromMs, "(" + toMs, false).ConfigureAwait(false)).Where(j => Keep(j));
-            ended = await JobScan("idx:terminal", fromMs, "+inf", true).ConfigureAwait(false);
-        }
+        var ended = await Scan("escan", (sc, id) => [fromMs, sc, id]).ConfigureAwait(false);
+        var created = ended.Concat(live).DistinctBy(j => j.Id, StringComparer.Ordinal).Where(j => j.Created is { } c && f.Contains(Ms(c)) && Keep(j));
 
         var now = observed;
         long fromAt = f.FromMs, toAt = f.To.ToUnixTimeMilliseconds();
@@ -231,22 +185,25 @@ internal sealed partial class RedisStore : IManagementQueryStore
     }
 
     /// <summary>
-    /// One job of a stats walk, read out of its JSON row once: a <c>jscan</c> row carries the error codes already in range
-    /// (<see cref="Errors"/>), a stored ended row (<c>escan</c>) every code with its attempt's finish time (<see cref="TimedErrors"/>).
+    /// One job of a stats walk, read out of its JSON row once: a live <c>jscan</c> row carries the error codes already in range and by
+    /// the worker filter (<see cref="Errors"/>), a stored ended row (<c>escan</c>) every code with its attempt's finish time, here only
+    /// those by <c>worker</c> when it is given (<see cref="TimedErrors"/>), and the workers that ran an attempt.
     /// </summary>
     sealed record StatsRow(string Id, string Queue, string Name, string State, long? Created, long? Terminal, long? Eligible, long Executions,
         long? Start, bool Ran, string[]? Errors, (long At, string Code)[]? TimedErrors)
     {
-        public static StatsRow Of(JsonObject j) => new(j["id"]!.GetValue<string>(), j["q"]!.GetValue<string>(), j["n"]!.GetValue<string>(),
+        public static StatsRow Of(JsonObject j, string worker) => new(j["id"]!.GetValue<string>(), j["q"]!.GetValue<string>(), j["n"]!.GetValue<string>(),
             j["s"]!.GetValue<string>(), j["c"]?.GetValue<long>(), j["t"]?.GetValue<long>(), j["e"]?.GetValue<long>(), j["x"]?.GetValue<long>() ?? 0,
-            j["st"]?.GetValue<long>(), j["w"]?.GetValue<bool>() ?? false,
+            j["st"]?.GetValue<long>(),
+            j["w"] is JsonArray ws ? worker != "" && ws.Any(x => x!.GetValue<string>() == worker) : j["w"]?.GetValue<bool>() ?? false,
             j["err"] is JsonArray err ? [.. err.Select(e => e!.GetValue<string>())] : null,
-            j["ef"] is JsonArray ef ? [.. ef.Select(e => (e![0]!.GetValue<long>(), e[1]!.GetValue<string>()))] : null);
+            j["ef"] is JsonArray ef
+                ? [.. ef.Where(e => worker == "" || e![2]!.GetValue<string>() == worker).Select(e => (e![0]!.GetValue<long>(), e[1]!.GetValue<string>()))]
+                : null);
     }
 
     public async Task<StoreRead<JobNamesRead>> ListJobNamesAsync(string application, CancellationToken ct)
     {
-        await EnsureStatsIndexAsync(application, ct).ConfigureAwait(false);
         return await ManagementReadAsync(application, "jobnames", [], r =>
         {
             var o = Rows(r).Single();

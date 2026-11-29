@@ -270,8 +270,9 @@ public sealed partial class RedisClockEncodingTests
                 var call = m.Value;
                 var comparator = call[(call.IndexOf(',', StringComparison.Ordinal) + 1)..];
                 Assert.True(call.Contains(',', StringComparison.Ordinal), "table.sort without a comparator orders strings with Lua '<': " + call);
-                // A comparator is either the bytewise helper or a function over numeric fields only (n, oldest, hb are integers).
-                Assert.True(comparator.Contains("U.blt", StringComparison.Ordinal)
+                // A comparator is either the bytewise helper (U.blt, L.blt, or ended.lua's blt argument) or a function over numeric fields
+                // only (n, oldest, hb are integers).
+                Assert.True(comparator.Contains("blt", StringComparison.Ordinal)
                     || Regex.IsMatch(comparator, @"function\(x, y\) return x\.n < y\.n end|function\(a, b\) return a\.oldest < b\.oldest end|if x\.hb ~= y\.hb then return x\.hb > y\.hb end"),
                     "unexpected sort comparator: " + call);
             }

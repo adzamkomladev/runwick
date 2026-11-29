@@ -267,73 +267,28 @@ public sealed class JobStatsContractTests
 
     [Theory]
     [MemberData(nameof(RedisOnly))]
-    [Trait("Case", "JST-05")]
-    public async Task Redis_builds_its_stats_indexes_for_jobs_written_before_it_kept_them(StoreKind kind)
-    {
-        var (f, c) = await OpenAsync(kind, "jst05", Jobs);
-        await using var _ = f;
-        await SeedAsync(c);
-        var query = new JobStatsQuery(ByJobName: true);
-        var before = await Session(c).GetJobStatsAsync(Admin, query, Ct);
-
-        // As a store written by an older binary: no idx:terminal, no jobtypes counts, no walk cursor. A job dispatched then
-        // is left to the walk, which counts it once.
-        var db = (await RedisServer.AdminAsync()).GetDatabase();
-        var p = Runwick.Redis.Store.RxClient.KeyPrefix(c.Application);
-        await db.KeyDeleteAsync([p + "idx:terminal", p + "jobtypes"]);
-        await db.HashDeleteAsync(p + "meta", "bf");
-        await DispatchAsync(c, new PingJob("late"));
-
-        var fresh = await f.OpenClient(configure: Jobs);
-        var after = await Session(fresh).GetJobStatsAsync(Admin, query, Ct);
-        Assert.Equal(before.States["pending"] + 1, after.States["pending"]);
-        Assert.Equal(before.Buckets.Select(b => (b.Succeeded, b.Failed, b.Cancelled)), after.Buckets.Select(b => (b.Succeeded, b.Failed, b.Cancelled)));
-        Assert.Equal(before.Duration, after.Duration);
-        Assert.Equal("done", (string?)await db.HashGetAsync(p + "meta", "bf"));
-        Assert.Equal(6L, (long)await db.HashGetAsync(p + "jobtypes", "default\0test.ping"));
-        Assert.Equal(1L, (long)await db.HashGetAsync(p + "jobtypes", "other\0test.other"));
-        Assert.True((await Session(fresh).ListJobTypesAsync(Admin, Ct)).Single(t => t.Name == "test.other").SeenInStore);
-    }
-
-    static string Figures(JobStats x) => System.Text.Json.JsonSerializer.Serialize(x with { ObservedAt = default });
-
-    [Theory]
-    [MemberData(nameof(RedisOnly))]
     [Trait("Case", "JST-07")]
-    public async Task Redis_stats_read_the_same_from_stored_ended_rows_as_from_the_job_hashes(StoreKind kind)
+    public async Task Redis_stores_each_ended_job_s_stats_row_when_it_ends(StoreKind kind)
     {
-        // Each ended job stores its stats row ('es') when it ends; the read rebuilds the row from the hash when it is missing (a job
-        // ended by an older binary) or stale (does not start with the job's terminal time). All three must give the same figures.
+        // The stats read returns each ended job's stored row ('es') as it is, so the row must be there, carry the job's terminal time
+        // and name the workers that ran it (the worker filter reads those).
         var (f, c) = await OpenAsync(kind, "jst07", Jobs);
         await using var _ = f;
         var jobs = await SeedAsync(c);
-        var now = DateTimeOffset.UtcNow;
-        var query = new JobStatsQuery(now.AddHours(-1), now.AddHours(1), ByQueue: true, ByJobName: true);
-        var s = Session(c);
-        var stored = Figures(await s.GetJobStatsAsync(Admin, query, Ct));
-
         var db = (await RedisServer.AdminAsync()).GetDatabase();
         var p = Runwick.Redis.Store.RxClient.KeyPrefix(c.Application);
-        Guid[] ended = [jobs.Ok, jobs.Failed, jobs.Retried, jobs.Cancelled];
-        foreach (var id in ended)
+        foreach (var id in (Guid[])[jobs.Ok, jobs.Failed, jobs.Retried, jobs.Cancelled])
         {
-            var row = (string?)await db.HashGetAsync(p + "job:" + id.ToString("N"), "es");
-            Assert.StartsWith("{\"t\":" + (string?)await db.HashGetAsync(p + "job:" + id.ToString("N"), "terminalat") + ",", row);
+            var key = p + "job:" + id.ToString("N");
+            Assert.StartsWith("{\"t\":" + (string?)await db.HashGetAsync(key, "terminalat") + ",", (string?)await db.HashGetAsync(key, "es"));
         }
 
-        foreach (var id in ended)
-        {
-            await db.HashSetAsync(p + "job:" + id.ToString("N"), "es", "{\"t\":1,\"id\":\"stale\"}");
-        }
-
-        Assert.Equal(stored, Figures(await s.GetJobStatsAsync(Admin, query, Ct)));
-        foreach (var id in ended)
-        {
-            await db.HashDeleteAsync(p + "job:" + id.ToString("N"), "es");
-        }
-
-        Assert.Equal(stored, Figures(await s.GetJobStatsAsync(Admin, query, Ct)));
-        Assert.Contains(new JobErrorCount("flaky", 1), (await s.GetJobStatsAsync(Admin, query, Ct)).ErrorCodes);
+        var s = Session(c);
+        var worker = (await s.GetJobAsync(Admin, jobs.Ok, Ct)).Attempts[0].WorkerInstanceId;
+        Assert.Contains("\"w\":[\"" + worker.ToString("N") + "\"]", (string?)await db.HashGetAsync(p + "job:" + jobs.Ok.ToString("N"), "es"));
+        Assert.Contains(new JobErrorCount("flaky", 1), (await s.GetJobStatsAsync(Admin, new JobStatsQuery(), Ct)).ErrorCodes);
+        Assert.Contains(new JobErrorCount("flaky", 1), (await s.GetJobStatsAsync(Admin, new JobStatsQuery(WorkerInstanceId: worker), Ct)).ErrorCodes);
+        Assert.Empty((await s.GetJobStatsAsync(Admin, new JobStatsQuery(WorkerInstanceId: Guid.NewGuid()), Ct)).ErrorCodes);
     }
 
     [Theory]

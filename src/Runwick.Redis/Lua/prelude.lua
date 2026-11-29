@@ -419,25 +419,14 @@ function U.set_state(j, state)
   end
   -- idx:terminal orders ended jobs for the job stats read (16 §2.4), and 'es' is each one's stats row (ended.lua); callers write
   -- terminalat and the attempt first. The score is the later of end and creation, so a store clock that stepped back between the two
-  -- still puts the job in every range that holds its creation. A stale 'es' on a job that left the terminal states stays: the read
-  -- checks it against terminalat.
+  -- still puts the job in every range that holds its creation. A job that leaves the terminal states keeps its old 'es' until it ends
+  -- again; the read walks only idx:terminal, so it never sees it.
   if U.TERMINAL[state] and j.terminalat then
-    U.jw(j, 'es', ENDED_ROW(j))
+    U.jw(j, 'es', ENDED_ROW(j, U.blt))
     U.zadd('idx:terminal', math.max(tonumber(j.terminalat), tonumber(j.created) or 0), j.id)
   else
     U.zrem('idx:terminal', j.id)
   end
-end
-
--- Whether a job is already in the jobtypes counts: meta.bf is the StatsIndex walk's (created, id) cursor over idx:created, or
--- 'done'. A job the walk has not reached yet is counted by the walk itself, so writers leave it alone (16 §2.6).
-function U.counted(created, id)
-  local bf = U.meta and U.meta.bf
-  if bf == 'done' then return true end
-  if not bf then return false end
-  local s, k = string.match(bf, '^(%d+):(.*)$')
-  s = tonumber(s)
-  return created < s or (created == s and not U.blt(k, id))
 end
 
 -- jobtypes: stored jobs per (queue, job name), so ListJobTypes reads the distinct pairs without a scan.

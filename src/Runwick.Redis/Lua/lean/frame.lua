@@ -498,7 +498,7 @@ function L.finish_write(p)
   L.jw(j, 'rev', p.rev)
   L.jw(j, 'updated', NOWS)
   L.jw(j, 'state', state)
-  if terminal then L.jw(j, 'es', ENDED_ROW(j)) end
+  if terminal then L.jw(j, 'es', ENDED_ROW(j, L.blt)) end
   -- U.set_state from running. A running job is in no ready set and not in idx:terminal (every state change goes through
   -- U.set_state), so the generic path's removals from those change nothing and are not sent.
   L.zrem('idx:created:s:' .. old, id)

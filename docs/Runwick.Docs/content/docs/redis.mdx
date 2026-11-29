@@ -257,11 +257,13 @@ Short jobs go faster with the measured fast profile in [Configuration](/docs/con
 
 ### Dashboard charts on a large store
 
-The dashboard's job charts count jobs exactly. When a job finishes, Runwick stores a short summary of it for the charts (its queue, name, state, times and error codes), so a chart read on Redis reads those summaries instead of each job's full record. Redis reads them in steps of 1,000 jobs, and other commands run between steps. A read gives up with a "query budget exceeded" answer after 5 seconds rather than show a partial figure.
+The dashboard's job charts count jobs exactly. When a job finishes, Runwick stores a short summary of it for the charts (its queue, name, state, times, workers and error codes), so a chart read on Redis reads those summaries instead of each job's full record. Redis reads them in steps of 1,000 jobs, and other commands run between steps. A read gives up with a "query budget exceeded" answer after 5 seconds rather than show a partial figure.
 
 On one shared 8-core host, a 12-hour chart read took about 0.6 seconds with 20,000 jobs in range and about 2 seconds with 100,000. Two dashboards open at once took about 0.9 and 3.5 seconds. Workers and health checks keep running meanwhile: Redis was never blocked for more than about 0.1 seconds at a time. Storing the summary adds about 20 microseconds of Redis time to each job that finishes.
 
-Jobs that finished before you upgraded to this version have no summary, so a chart rebuilds theirs from the full record, which costs Redis about 8 times as much per job. Only charts whose range starts before the upgrade read them, so a 12-hour chart is at full speed 12 hours after upgrading. Filtering a chart by worker also reads full records.
+Charts filtered by worker read the same summaries. Jobs that are still waiting or running have no summary yet, so a chart reads their full records; a large backlog of waiting jobs makes chart reads slower.
+
+The summaries are written only by this version. A store holding jobs that finished under an older version has to be started fresh: Runwick keeps no upgrade path for them.
 
 ## What Redis does not promise
 

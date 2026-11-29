@@ -111,7 +111,7 @@ internal sealed class RxScript
 
     /// <summary>A read-only script (<c>flags=no-writes</c>, 22 §4.6).</summary>
     public static RxScript Read(string op) =>
-        Cache.GetOrAdd("r:" + op, _ => new RxScript(op, "#!lua flags=no-writes\n" + Resource("ended.lua") + "\n" + Resource("prelude.lua") + "\n" + Resource("jobs.lua") + Lib(op) + "\n" + Resource("ops." + op + ".lua")));
+        Cache.GetOrAdd("r:" + op, _ => new RxScript(op, "#!lua flags=no-writes\n" + Resource("prelude.lua") + "\n" + Resource("jobs.lua") + Lib(op) + "\n" + Resource("ops." + op + ".lua")));
 
     /// <summary>The helper library an operation family shares (the schedule scripts: sched.lua).</summary>
     static string Lib(string op) => op.StartsWith("sched_", StringComparison.Ordinal) ? "\n" + Resource("sched.lua") : "";

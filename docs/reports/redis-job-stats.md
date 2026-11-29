@@ -1,6 +1,6 @@
 # Redis job stats: why they were slow, and the stored ended-job rows that fix them
 
-2026-11-28. Branch `claude/redis-stats-pages`, based on `codex/stage4-drain` (1efe91d). Step 1 (commit 84ed8b7) made the walk cheaper and shorter per script. Step 2 stores a stats row per ended job. The numbers for both are below.
+2026-11-28. Branch `claude/redis-stats-pages`, based on `codex/stage4-drain` (1efe91d). Step 1 (commit 84ed8b7) made the walk cheaper and shorter per script. Step 2 stores a stats row per ended job. Step 3 (2026-11-29) removed everything kept for stores written before step 2, so there is one path. The numbers for all three are below.
 
 ## The problem
 
@@ -95,12 +95,33 @@ At 100,000 jobs, Redis spends about 1 second per read (100 steps of about 10 ms)
 
 Building the row costs about 18 to 20 µs of Redis time per finished job on this host. I timed it directly in Redis by reading 5,000 job hashes with and without building the row, three times. That is about 3% of the 570 to 780 µs of script time a job already takes in a drain. Drain throughput (20,000 jobs, `appendfsync everysec`, 4 alternating pairs) was too noisy to show a difference this small: before 940 to 1,540 jobs a second, after 865 to 1,365, with pairs from 16% faster to 29% slower while the host load moved between 3 and 14. Two speedups of the builder (a byte check before the field patterns, and reading the attempt numbers by pattern instead of decoding) made no measurable difference, so they are not in.
 
+## Step 3: one path only (2026-11-29)
+
+Runwick keeps no backwards compatibility, so the code kept for older stores is gone:
+
+- **No rebuild in the read.** `escan` returns each ended job's stored row and never reads the whole job hash. Every path that ends a job writes the row (the generic `U.set_state` and the lean finish), and a job that leaves the ended states also leaves `idx:terminal`, so the read cannot meet a missing or stale row.
+- **No separate walk for the worker filter.** The stored row now also lists the workers that ran an attempt, and each error code carries its worker: `"w":[...]`, `"ef":[[finish, code, worker], ...]`. A chart filtered by worker reads the same stored rows. `jscan` now serves only the four live states.
+- **No `StatsIndex` backfill.** The walk that built `idx:terminal` and the `jobtypes` counts for stores written before 2026-11-10, its `meta.bf` cursor and the per-job check that read it are removed. A Redis store written before this change must be started fresh.
+- **Old attempt layout.** The row builder no longer reads layout-1 attempt fields (`a:<id>:res`); no current script writes them.
+
+The full run of the Redis test project caught one real problem. The new row builder sorted text with Lua's `<`, which follows the server's locale (REDIS-11). It now uses the frame's bytewise compare, passed in as an argument.
+
+Tests (own throwaway Redis 8.2, AOF always):
+
+| Suite | Result |
+|---|---|
+| Redis test project (all 148: crash REDIS-01 kill -9 ×14, soak ×3, HA gaps ×4, Sentinel ×8, Cluster ×15, faults ×10, lean, Functions, receipts, upgrades and the rest) | 147 pass, 1 fail. The failure is `Admission_changes_during_renewal_load_stay_bounded`, a timing check that wanted more than 10 lease renewals while 20 admission changes ran, at host load 15. It passed in the first full run and in 3 reruns on its own. |
+| Redis prototype tests (REDIS-01 write-prefix crash cases) | 19 of 19 pass |
+| Contract suite, Redis only | 182 pass, 5 skipped, and 4 "No data found" (theories for other stores when only Redis is selected), no real failures |
+| Job stats JST-01 to JST-07 | all pass (JST-05, the backfill test, is removed; JST-07 now checks the stored row, its workers and the worker-filtered error codes) |
+
+Per-finished-job cost, measured again with the workers added: one script reads 5,000 job hashes left by a 5,000-job drain, with and without building the row, 4 alternating rounds. It took 99 to 117 ms without the row and 163 to 211 ms with it, which is **13 to 22 µs per finished job**. All 5,000 stored rows were byte for byte equal to a fresh build. The host load was 14 to 20, so treat these as a range, not a quiet-host figure.
+
 ### Known limits
 
-- Jobs that ended before the upgrade have no stored row. A read rebuilds theirs from the hash, at about 8 times the Redis cost per job. Only ranges that start before the upgrade read them, so a 12-hour chart is at full speed 12 hours after upgrading. No backfill was added. If one is wanted, the `StatsIndex` walk is the model.
-- Filtering a chart by worker still uses the old full walk (created and ended, about 80 µs a job), because the stored row does not record which workers ran the attempts.
 - The live walks (pending, retrying, reserved, running) still read each job's whole hash. A backlog of 100,000 waiting jobs would make a chart read slow again. That was true before as well.
 - The walks are not one snapshot. A job retried by hand between the live and the ended walk can be missed from the created count of that one read. Before, the created count had its own walk, but the ended and live counts already had the same kind of gap.
+- `U.attempts` and other scripts still read the layout-1 attempt fields. That is wider than the stats code and is left alone here.
 
 ## The options that were offered
 An exact count that reads each job's hash cannot fit 5 seconds much past about 30,000 jobs in range. Faster Lua does not change that. Three options, smallest first:
@@ -120,5 +141,5 @@ My recommendation: merge this branch now (it fixes the blocking, and two readers
 
 - Reference-host or quiet-host numbers: all timings are from a shared 8-core host with other work running.
 - Cluster and Sentinel topologies: the same scripts, not timed. The REDIS-22 lean/generic comparison and the Functions tests pass.
-- The crash suites (REDIS-01 kill -9, soak, HA): not run. The write-prefix tests (RedisPrefixTests) pass.
+- Read timings after step 3: not re-run. The read path only lost code (no rebuild, worker-filtered reads use the stored rows), so the step 2 read numbers still describe it.
 - Postgres and SQLite are unchanged.

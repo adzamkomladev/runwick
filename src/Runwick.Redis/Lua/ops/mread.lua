@@ -172,9 +172,9 @@ elseif SUB == 'jscan' or SUB == 'escan' then
   -- 16 §2.4 job stats: one row per job of an index range in score order, after PAGE entries the cursor { more, sc, id }. A page is
   -- 1,000 jobs, not BUDGET: a whole-hash read costs about 70 microseconds a job, so one script stays near 70 ms and the health probe
   -- and workers get Redis between pages.
-  -- escan: 2 min score, 3 after score ('' = none), 4 after id. The ended jobs (idx:terminal), each as its stored stats row 'es'
-  -- (ended.lua), rebuilt from the hash when 'es' is missing or does not start with the job's terminal time.
-  -- jscan: 2 index key, 3 min score, 4 max score ('(' = exclusive), 5 after score, 6 after id, 7 worker id ('' = any), 8 error range
+  -- escan: 2 min score, 3 after score ('' = none), 4 after id. The ended jobs (idx:terminal), each as the stats row 'es' it stored
+  -- when it ended (ended.lua).
+  -- jscan (the live states): 2 index key, 3 min score, 4 max score ('(' = exclusive), 5 after score, 6 after id, 7 worker id ('' = any), 8 error range
   -- from ms ('' = no error codes), 9 to ms (exclusive). A row: id, queue, name, state, created, terminal and eligible times,
   -- executions, the current generation's first start (earliest authorization, else earliest reservation), whether worker 7 ran an
   -- attempt, and the error codes of attempts (by worker 7 when given) that finished in [8, 9).
@@ -201,16 +201,8 @@ elseif SUB == 'jscan' or SUB == 'escan' then
         end
         examined = examined + 1
         if ended then
-          local v = redis.call('HMGET', P .. 'job:' .. id, 'es', 'terminalat')
-          if v[2] then
-            local row = v[1]
-            if not (row and string.sub(row, 1, #v[2] + 6) == '{"t":' .. v[2] .. ',') then
-              local j = U.hgetall('job:' .. id)
-              j.id = id
-              row = ENDED_ROW(j)
-            end
-            add(row)
-          end
+          local row = redis.call('HGET', P .. 'job:' .. id, 'es')
+          if row then add(row) end
         else
           local j = U.hgetall('job:' .. id)
           if j.state then
