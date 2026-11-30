@@ -26,8 +26,6 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
 
     public SqExecutor Executor => executor;
 
-    public SqliteOptions Options => options;
-
     /// <summary>Committed write transactions (SQL-12 counts one commit per batch).</summary>
     public long Commits => Interlocked.Read(ref _commits);
 

@@ -8,5 +8,4 @@ public sealed class SqliteOptions
 
     /// <summary>Reader threads, each with its own connection (1 – 8).</summary>
     public int ReaderThreads { get; set; } = 2;
-
 }

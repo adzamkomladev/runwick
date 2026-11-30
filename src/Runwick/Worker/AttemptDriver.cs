@@ -338,7 +338,7 @@ internal sealed partial class WorkerEngine
                     await Clock.Delay(left, ControlStop).ConfigureAwait(false);
                 }
 
-                return false;
+                continue; // a timer that wakes a tick early waits again, so false always means past the cutoff, lost or cancelled
             }
 
             // The Renew (arbiter wait and call) ends at the drain cutoff, or when draining starts so the next pass can recompute.

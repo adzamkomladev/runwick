@@ -4,7 +4,6 @@ using Runwick.Harness.Faults;
 using Runwick.Harness.Jobs;
 using Runwick.Harness.Store;
 using Runwick.Protocol;
-using Runwick.Redis.Migrations;
 using Runwick.Redis.Store;
 using StackExchange.Redis;
 
@@ -13,7 +12,7 @@ namespace Runwick.Redis.Tests;
 /// <summary>
 /// Stored-data cuts (docs/plans/redis-stored-data-design.md, 22 §3.1–§3.2, REDIS-23): finish receipts kept per call, and layout
 /// revision 2 (attempt records packed at close, events packed per call with one entry per claimed attempt, no null fields). What
-/// replies, management reads and the event feed show is unchanged; data written under layout 1 stays readable next to the new forms.
+/// replies, management reads and the event feed show is unchanged; a layout-1 event row stays readable next to the packs.
 /// </summary>
 [Trait("Category", "Contract")]
 [Trait("Item", "PF2-F")]
@@ -166,11 +165,11 @@ public sealed class RedisLayout2Tests
         Assert.Equal(["attempt_started", "attempt_reserved", "attempt_started", "attempt_reserved"], page.Events.Select(e => e.Kind));
     }
 
-    // ------------------------------------------------------------------ (c) attempt records, and data from layout 1
+    // ------------------------------------------------------------------ (c) attempt records, and layout-1 event rows
 
     [Fact]
     [Trait("Case", "L2-03")]
-    public async Task Attempts_and_events_written_under_layout_1_read_next_to_the_packed_forms()
+    public async Task Attempts_are_packed_and_a_layout_1_event_row_reads_next_to_the_packs()
     {
         var (f, c, db, prefix) = await OpenAsync("l203", jobs: 3);
         await using var _ = f;
@@ -192,16 +191,8 @@ public sealed class RedisLayout2Tests
         Assert.Contains("aauth", open);
         Assert.DoesNotContain(open, k => k.StartsWith("a:", StringComparison.Ordinal));
 
-        // A layout-1 attempt of the same job (closed before the migration) and a layout-1 event row, as the previous version wrote them.
-        var oldAttempt = Guid.CreateVersion7();
-        var a = "a:" + RxClient.Hex(oldAttempt) + ":";
+        // A layout-1 event row (still written when a call's events would not pack cleanly).
         var t = DateTimeOffset.UtcNow.AddMinutes(-5).ToUnixTimeMilliseconds();
-        await db.HashSetAsync(jobKey,
-        [
-            new(a + "gen", "1"), new(a + "res", "0"), new(a + "worker", RxClient.Hex(c.WorkerInstanceId)), new(a + "token", "t"), new(a + "reserved", t),
-            new(a + "exec", "0"), new(a + "auth", t + 1), new(a + "fin", t + 2), new(a + "outcome", "interrupted"), new(a + "disp", "retrying"),
-            new(a + "elapsed", "1"), new(a + "error", "{\"code\":\"old\"}"), new(a + "closedby", "x"),
-        ]);
         var next = long.Parse((string)(await db.HashGetAsync(prefix + "meta", "nextevent"))!);
         var row = "{\"actorId\":\"ops\",\"attemptId\":null,\"commandId\":\"" + RxClient.Hex(Guid.NewGuid()) + "\",\"details\":{\"x\":1},\"eventId\":" + next
             + ",\"jobId\":null,\"kind\":\"queue_paused\",\"occurredAt\":" + t + "}";
@@ -209,21 +200,17 @@ public sealed class RedisLayout2Tests
         await db.SortedSetAddAsync(prefix + "events", next.ToString(), next);
         await db.HashSetAsync(prefix + "meta", "nextevent", next + 1);
 
-        // GetJob: both attempts in reservation order, each with its values; the open-attempt reader shows the running job's attempt.
-        var detail = (await Reads(c).GetJobAsync(c.Application, job, Ct)).Value!;
-        Assert.Equal([oldAttempt, leases[0].AttemptId], detail.Attempts.Select(x => x.AttemptId));
-        Assert.Equal(("interrupted", "old", 0, 0L), (detail.Attempts[0].Outcome, detail.Attempts[0].ErrorCode, detail.Attempts[0].ExecutionNumber ?? -1,
-            detail.Attempts[0].ReservationNumber));
-        Assert.Equal(("retryable_failure", "retrying", "first", 1), (detail.Attempts[1].Outcome, detail.Attempts[1].Disposition, detail.Attempts[1].ErrorCode,
-            detail.Attempts[1].ExecutionNumber ?? -1));
-        Assert.NotNull(detail.Attempts[1].FinishedAt);
+        // GetJob: the packed attempt with its values; the open-attempt reader shows the running job's attempt.
+        var detail = (await Reads(c).GetJobAsync(c.Application, job, Ct)).Value!.Attempts.Single();
+        Assert.Equal(leases[0].AttemptId, detail.AttemptId);
+        Assert.Equal(("retryable_failure", "retrying", "first", 1), (detail.Outcome, detail.Disposition, detail.ErrorCode, detail.ExecutionNumber ?? -1));
+        Assert.NotNull(detail.FinishedAt);
         var running = (await Reads(c).GetJobAsync(c.Application, leases[1].JobId, Ct)).Value!.Attempts.Single();
         Assert.Equal((leases[1].AttemptId, 1, (DateTimeOffset?)null), (running.AttemptId, running.ExecutionNumber ?? -1, running.FinishedAt));
         Assert.NotNull(running.AuthorizedAt);
 
-        // The error of either form is revealed the same way.
         var model = (await f.ReadCommittedSnapshot()).Model;
-        Assert.Equal(4, model.Attempts.Count);
+        Assert.Equal(3, model.Attempts.Count);
 
         // The feed: the layout-1 row in its place among the packs, then new packs after it.
         await c.FinishAsync(leases[1], AttemptOutcome.Succeeded);
@@ -231,81 +218,4 @@ public sealed class RedisLayout2Tests
         Assert.Equal(row, feed.Single(r => r.Contains("queue_paused", StringComparison.Ordinal)));
         Assert.Equal(Enumerable.Range(1, feed.Count).Select(i => (long)i), feed.Select(r => JsonNode.Parse(r)!["eventId"]!.GetValue<long>()));
         Assert.Equal("attempt_finished", JsonNode.Parse(feed[^1])!["kind"]!.GetValue<string>());
-    }
-
-    [Fact]
-    [Trait("Case", "L2-04")]
-    public async Task An_attempt_reserved_under_layout_1_closes_in_its_own_form()
-    {
-        var (f, c, db, prefix) = await OpenAsync("l204", jobs: 1);
-        await using var _ = f;
-        var lease = (await ClaimAsync(c, 1)).Single();
-        var jobKey = prefix + "job:" + RxClient.Hex(lease.JobId);
-
-        // Rewrite the open attempt as layout 1 held it (a store migrated without draining).
-        var j = (await db.HashGetAllAsync(jobKey)).ToDictionary(e => (string)e.Name!, e => (string)e.Value!);
-        var a = "a:" + RxClient.Hex(lease.AttemptId) + ":";
-        await db.HashSetAsync(jobKey,
-        [
-            new(a + "gen", j["gen"]), new(a + "res", j["rcount"]), new(a + "worker", j["worker"]), new(a + "token", j["token"]), new(a + "reserved", j["ares"]),
-            new(a + "exec", j["g:1:started"]), new(a + "auth", j["aauth"]),
-        ]);
-        await db.HashDeleteAsync(jobKey, ["ares", "aauth"]);
-
-        Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(lease, AttemptOutcome.Succeeded)).Status);
-        var after = (await db.HashGetAllAsync(jobKey)).Select(e => (string)e.Name!).ToList();
-        Assert.Contains(a + "fin", after);
-        Assert.DoesNotContain("a:" + RxClient.Hex(lease.AttemptId), after);
-        var attempt = (await Reads(c).GetJobAsync(c.Application, lease.JobId, Ct)).Value!.Attempts.Single();
-        Assert.Equal(("succeeded", "succeeded", 1), (attempt.Outcome, attempt.Disposition, attempt.ExecutionNumber ?? -1));
-    }
-
-    // ------------------------------------------------------------------ the upgrade (23 §4)
-
-    const int Database = 13;
-
-    [Fact]
-    [Trait("Case", "L2-05")]
-    public async Task Migrate_moves_a_layout_1_store_to_2_after_every_application_and_refuses_while_an_intent_is_pending()
-    {
-        var config = RedisServer.Configuration + ",defaultDatabase=" + Database;
-        var mux = await RedisServer.AdminAsync();
-        await mux.GetServer(mux.GetEndPoints()[0]).FlushDatabaseAsync(Database);
-        var db = mux.GetDatabase(Database);
-        await RunwickRedisMigrations.MigrateAsync(config, Ct);
-        var app = "l205_" + Guid.NewGuid().ToString("N")[..8];
-        await using (var c = await TestClient.CreateAsync(RedisServer.Prefix + config, app, new HarnessFaultInjector(), r => TestJobs.Register(r)))
-        {
-            await c.Dispatcher.DispatchAsync(new PingJob("a"), cancellationToken: Ct);
-        }
-
-        // The store as the previous version left it: layout 1 in rw:store (with that manifest) and in the application's meta copy.
-        var meta = RxClient.Meta(app);
-        var (manifest1, digest1) = RedisMigrator.Manifest(1);
-        await db.HashSetAsync(RedisMigrator.StoreKey, [new("layout", 1), new("manifest", manifest1.ToJsonString()), new("digest", Convert.ToHexStringLower(digest1))]);
-        await db.HashSetAsync(meta, "layout", "1");
-        await Assert.ThrowsAsync<StoreIncompatibleException>(async () =>
-        {
-            await using var refused = await TestClient.CreateAsync(RedisServer.Prefix + config, app, new HarnessFaultInjector(), r => TestJobs.Register(r));
-            await refused.Dispatcher.DispatchAsync(new PingJob("b"), cancellationToken: Ct);
-        });
-
-        // A pending intent: refused, and rw:store stays at 1.
-        await db.HashSetAsync(meta, "intent", "pending");
-        Assert.Equal("intent_pending", (await Assert.ThrowsAsync<RedisMigrationException>(() => RunwickRedisMigrations.MigrateAsync(config, Ct))).Code);
-        Assert.Equal("1", (string?)await db.HashGetAsync(RedisMigrator.StoreKey, "layout"));
-        await db.HashSetAsync(meta, "intent", "");
-
-        var result = await RunwickRedisMigrations.MigrateAsync(config, Ct);
-        Assert.Equal(2L, result.LayoutRevision);
-        Assert.Equal(["layout-2"], result.AppliedPhases);
-        Assert.Equal("2", (string?)await db.HashGetAsync(RedisMigrator.StoreKey, "layout"));
-        Assert.Equal(Convert.ToHexStringLower(RedisMigrator.Manifest().Digest), (string?)await db.HashGetAsync(RedisMigrator.StoreKey, "digest"));
-        Assert.Equal("2", (string?)await db.HashGetAsync(meta, "layout"));
-        Assert.Empty((await RunwickRedisMigrations.MigrateAsync(config, Ct)).AppliedPhases);
-
-        await using var upgraded = await TestClient.CreateAsync(RedisServer.Prefix + config, app, new HarnessFaultInjector(), r => TestJobs.Register(r));
-        await upgraded.Dispatcher.DispatchAsync(new PingJob("c"), cancellationToken: Ct);
-        Assert.Equal(StoreStatus.Applied, (await upgraded.ReserveAndBeginAsync(2)).Status);
-    }
-}
+    }}

@@ -59,7 +59,7 @@ for i, id in ipairs(cands) do
   local att = sformat('%012x', NOW) .. '7' .. ssub(ent, 1, 3) .. sformat('%x', (tonumber(ssub(ent, 4, 4), 16) % 4) + 8) .. ssub(ent, 5, 19)
   local number, rrev = L.inc(j.rcount), L.inc(j.rev)
   local brev, xnum, txnum = rrev and L.inc(rrev), L.inc(j['g:' .. gen .. ':started']), L.inc(j.xcount)
-  if not (number and brev and xnum and txnum) or j['a:' .. att] or j['a:' .. att .. ':res'] or j.ares or j.aauth then return GENERIC() end
+  if not (number and brev and xnum and txnum) or j['a:' .. att] or j.ares or j.aauth then return GENERIC() end
   vs[i] = { job = id, gen = gen, rrev = rrev, att = att, worker = worker, token = token, lease = lease, rnum = number, name = j.name,
     pver = j.pver, profile = j.profile, profver = j.profver, queue = j.queue, priority = j.priority, elig = j.eligible,
     timeout = j['g:' .. gen .. ':timeout'], maxun = j['g:' .. gen .. ':maxun'], max = j['g:' .. gen .. ':max'], retry = j['g:' .. gen .. ':retry'],

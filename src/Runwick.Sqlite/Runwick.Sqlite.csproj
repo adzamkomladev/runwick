@@ -15,6 +15,5 @@
     <InternalsVisibleTo Include="Runwick.Harness" />
     <InternalsVisibleTo Include="Runwick.Harness.Peer" />
     <InternalsVisibleTo Include="Runwick.Cli" />
-    <InternalsVisibleTo Include="Runwick.Workloads" />
   </ItemGroup>
 </Project>

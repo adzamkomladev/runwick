@@ -438,13 +438,12 @@ end
 
 function U.gen(j, f) return j['g:' .. j.gen .. ':' .. f] end
 function U.genw(j, f, v) U.jw(j, 'g:' .. j.gen .. ':' .. f, v) end
-function U.att(j, a, f) return j['a:' .. a .. ':' .. f] end
 function U.attw(j, a, f, v) U.jw(j, 'a:' .. a .. ':' .. f, v) end
 
--- Attempt records (22 §3.1). Layout 1 wrote one field per value, a:<attempt>:<name>, from the reservation on. Layout 2 describes an
+-- Attempt records (22 §3.1). An
 -- open attempt by the job's own fields (attempt, worker, rcount, gen, g:<gen>:started) plus ares and aauth, and writes one field
 -- a:<attempt> when it closes: [gen, reservation, execution, worker, reserved, authorized, finished, outcome, disposition, reason,
--- elapsed, delay, next] (numbers bare, null when absent). a:<attempt>:error and a:<attempt>:usage stay separate in both layouts.
+-- elapsed, delay, next] (numbers bare, null when absent). a:<attempt>:error and a:<attempt>:usage stay separate.
 U.ATT_KEYS = { 'gen', 'res', 'exec', 'worker', 'reserved', 'auth', 'fin', 'outcome', 'disp', 'reason', 'elapsed', 'delay', 'next' }
 local ATT_TEXT = { worker = true, outcome = true, disp = true, reason = true }
 function U.attempt_record(j, outcome, state, reason, elapsed, delay, eligible)
@@ -464,28 +463,21 @@ end
 function U.attempts(j)
   local out = {}
   for f, val in pairs(j) do
-    local a = string.match(f, '^a:(%x+):res$')
+    local a = string.match(f, '^a:(%x+)$')
     if a then
+      local ok, l = pcall(cjson.decode, val)
       local r = { id = a }
-      for _, k in ipairs(U.ATT_KEYS) do r[k] = j['a:' .. a .. ':' .. k] end
-      out[#out + 1] = r
-    else
-      a = string.match(f, '^a:(%x+)$')
-      if a then
-        local ok, l = pcall(cjson.decode, val)
-        local r = { id = a }
-        if ok and type(l) == 'table' then
-          for i, k in ipairs(U.ATT_KEYS) do
-            local x = U.nn(l[i])
-            if x ~= nil then r[k] = type(x) == 'number' and sformat('%d', x) or tostring(x) end
-          end
+      if ok and type(l) == 'table' then
+        for i, k in ipairs(U.ATT_KEYS) do
+          local x = U.nn(l[i])
+          if x ~= nil then r[k] = type(x) == 'number' and sformat('%d', x) or tostring(x) end
         end
-        out[#out + 1] = r
       end
+      out[#out + 1] = r
     end
   end
   local a = j.attempt
-  if a and j.ares and not j['a:' .. a] and not j['a:' .. a .. ':res'] then
+  if a and j.ares and not j['a:' .. a] then
     out[#out + 1] = { id = a, gen = j.gen, res = j.rcount, exec = j.aauth and j.gen and j['g:' .. j.gen .. ':started'] or nil, worker = j.worker,
       reserved = j.ares, auth = j.aauth }
   end

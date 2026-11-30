@@ -18,8 +18,8 @@ namespace Runwick.Workloads;
 /// with the same slots, payloads, leases and no-op handler. Both arms go through the same <see cref="TimingStore"/> decoration, which records claim and
 /// finish batch sizes and call durations. Timing runs from the first claim to the last confirmed finish; startup is a separate clock.
 /// Direct driver knobs: <c>--claim-size c</c> (jobs per claim, up to 32), <c>--claims-in-flight f</c>, <c>--finish-size b</c>, <c>--flush-ms t</c>, <c>--buffered true|false</c>.
-/// Public knobs: <c>--claim-ahead k</c>, <c>--claims-in-flight f</c>, <c>--buffered true|false</c> (or <c>--buffered-finish</c>), <c>--finish-cap m</c>
-/// (test-only FinishMany item limit, default 32), <c>--fast-path name</c> (a label for a Stage 4 A/B arm: <c>off</c> is the control; a candidate is the set
+/// Public knobs: <c>--claim-ahead k</c>, <c>--claims-in-flight f</c>, <c>--buffered true|false</c> (or <c>--buffered-finish</c>),
+/// <c>--fast-path name</c> (a label for a Stage 4 A/B arm: <c>off</c> is the control; a candidate is the set
 /// of knobs passed with it). Both: <c>--slots</c>, <c>--n</c>, <c>--lease-seconds</c> (default 300), <c>--usage</c>
 /// (public records resource usage; the direct driver sends none, so the matched pair runs without it).
 /// </summary>
@@ -42,18 +42,6 @@ internal static class Stage2Worker
         {
             Console.Error.WriteLine("--fast-path pg-no-group and pg-four-slots are Stage 3 dispatch arms; pick another name for a worker arm");
             return 2;
-        }
-
-        if (a.OptInt("finish-cap") is { } cap)
-        {
-            if (cap < 1) { Console.Error.WriteLine("--finish-cap must be positive"); return 2; }
-            if (cap > 32 && store == "postgres")
-            {
-                Console.Error.WriteLine("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change");
-                return 2;
-            }
-
-            IFinishManyStore.OverrideMaxItemsForBenchmark(cap);
         }
 
         await using var setup = await Stage2Mode.BuildAsync(a, store, o =>
@@ -232,7 +220,7 @@ internal static class Stage2Worker
             ["clientCpuMsPerJob"] = Math.Round((ProcCpu() - cpu0) / n, 4), ["storeCpuMsPerJob"] = Math.Round((StoreCpu() - s0) / n, 4),
             ["storeCallLatencies"] = lat, ["storeCallCounts"] = counters, ["idleWithBacklog"] = idle.ToJson(),
             ["direct"] = extra,
-            ["drainTimedOut"] = timedOut, ["fastPath"] = a.OptStr("fast-path") ?? "off", ["runId"] = a.OptStr("run-id"), ["finishCap"] = IFinishManyStore.MaxItems,
+            ["drainTimedOut"] = timedOut, ["fastPath"] = a.OptStr("fast-path") ?? "off", ["runId"] = a.OptStr("run-id"),
             ["claimedJobs"] = timing.Counter("claimedJobs"), ["claimCalls"] = claimCalls, ["finishCalls"] = finishCalls,
             ["jobsPerClaim"] = claimCalls == 0 ? null : Math.Round((double)timing.Counter("claimedJobs") / claimCalls, 3), ["jobsPerFinish"] = finishCalls == 0 ? null : Math.Round((double)Interlocked.Read(ref confirmed) / finishCalls, 3),
             ["localWaitP99Ms"] = arm == "public" ? Math.Round(lw.P99Ms, 2) : null,

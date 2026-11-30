@@ -439,20 +439,7 @@ internal sealed record FinishedMany(IReadOnlyList<StoreReply<FinishedAttempt>> O
 internal interface IFinishManyStore
 {
     /// <summary>The most Finish commands one call may carry.</summary>
-    static int MaxItems => s_maxItems;
-
-    private static int s_maxItems = 32;
-
-    /// <summary>Benchmark-only override (Runwick.Workloads <c>--finish-cap</c>); refused in any other process, since provider assemblies are friends too.</summary>
-    static void OverrideMaxItemsForBenchmark(int cap)
-    {
-        if (System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name != "Runwick.Workloads")
-        {
-            throw new InvalidOperationException("The FinishMany item limit can only be overridden by Runwick.Workloads.");
-        }
-
-        s_maxItems = cap;
-    }
+    const int MaxItems = 32;
 
     Task<StoreReply<FinishedMany>> FinishManyAsync(StoreCommand<FinishManyRequest> command, CancellationToken ct);
 }

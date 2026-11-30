@@ -71,21 +71,10 @@ end
 
 -- rw_close_v1: attempt row, permits, job, active key, event. Returns the job's new revision.
 function U.close(j, attempt, token, outcome, state, reason, kind, elapsed, delay, eligible, err, details)
-  U.expect(U.att(j, attempt, 'fin') == nil and j['a:' .. attempt] == nil and j.attempt == attempt and j.token == token)
-  if U.att(j, attempt, 'res') then
-    -- Reserved under layout 1 (a store migrated without draining): closed in that attempt's own form.
-    U.attw(j, attempt, 'fin', NOWS)
-    U.attw(j, attempt, 'outcome', outcome)
-    U.attw(j, attempt, 'disp', state)
-    U.attw(j, attempt, 'reason', reason)
-    U.attw(j, attempt, 'elapsed', elapsed and U.S(elapsed) or nil)
-    U.attw(j, attempt, 'delay', delay and U.S(delay) or nil)
-    U.attw(j, attempt, 'next', eligible and U.S(eligible) or nil)
-  else
-    U.jw(j, 'a:' .. attempt, U.attempt_record(j, outcome, state, reason, elapsed, delay, eligible))
-    U.jw(j, 'ares', nil)
-    U.jw(j, 'aauth', nil)
-  end
+  U.expect(j['a:' .. attempt] == nil and j.attempt == attempt and j.token == token)
+  U.jw(j, 'a:' .. attempt, U.attempt_record(j, outcome, state, reason, elapsed, delay, eligible))
+  U.jw(j, 'ares', nil)
+  U.jw(j, 'aauth', nil)
   U.attw(j, attempt, 'error', err)
   for _, sid in ipairs(U.permit_scopes(j)) do
     local p = U.jget('permits', sid .. ':' .. j.id)
@@ -329,7 +318,7 @@ function U.reserve_job(id, leaseMs, worker, token, entropy, lazy)
   end
   local number = U.must(U.inc(j.rcount))
   U.hset('attempts', attempt, id) -- attempt -> job, for management reads and RevealError (22 §7.2)
-  U.expect(j['a:' .. attempt] == nil and U.att(j, attempt, 'res') == nil)
+  U.expect(j['a:' .. attempt] == nil)
   U.jw(j, 'ares', NOWS) -- the open attempt is the job's own fields plus ares (U.attempts)
   U.jw(j, 'rcount', number)
   U.jw(j, 'rev', U.must(U.inc(j.rev)))
@@ -434,14 +423,8 @@ function U.begin_job(lease, jitter, job, lazy)
   U.jw(j, 'xcount', U.must(U.inc(j.xcount)))
   U.jw(j, 'rev', U.must(U.inc(j.rev)))
   U.jw(j, 'updated', NOWS)
-  U.expect(U.att(j, lease.attempt, 'fin') == nil and U.att(j, lease.attempt, 'exec') == nil and j['a:' .. lease.attempt] == nil)
-  if U.att(j, lease.attempt, 'res') then
-    U.attw(j, lease.attempt, 'exec', number) -- reserved under layout 1
-    U.attw(j, lease.attempt, 'auth', NOWS)
-  else
-    U.expect(j.aauth == nil)
-    U.jw(j, 'aauth', NOWS)
-  end
+  U.expect(j['a:' .. lease.attempt] == nil and j.aauth == nil)
+  U.jw(j, 'aauth', NOWS)
   U.set_state(j, 'running')
   U.event('attempt_started', j.id, lease.attempt, U.started_details(tonumber(j.gen), tonumber(number)))
   local v = { job = j.id, gen = j.gen, att = lease.attempt, worker = lease.worker, token = lease.token, lease = j.lease }

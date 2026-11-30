@@ -7,7 +7,7 @@ logging CPU idle before each run, arms in alternating order, one fresh store per
   stage2.py worker   --store ... --slots 16 --out DIR [--rounds 5] [--n 20000]
   stage2.py concurrent --store postgres --out DIR --store-tmpfs --fast-path pg-no-group --producer-calls 8
   stage2.py dispatch --store sqlite --out DIR --store-tmpfs --fast-path off
-  stage2.py worker --store redis --slots 16 --out DIR --fast-path ca16 --claim-ahead 16 --claims-in-flight 2 [--buffered-finish] [--finish-cap 64]
+  stage2.py worker --store redis --slots 16 --out DIR --fast-path ca16 --claim-ahead 16 --claims-in-flight 2 [--buffered-finish]
     (Stage 4 worker A/B: public worker, control "off" with default settings vs the candidate with the given settings; rows are stage4-*.json)
     (a PostgreSQL switch on top of a profile: both arms get the knobs, only the switch differs)
 
@@ -26,7 +26,7 @@ p.add_argument("--payload", type=int, default=1024); p.add_argument("--mixed-pay
 p.add_argument("--workloads-dll", help="use a prebuilt workload binary for every arm")
 p.add_argument("--rounds", type=int, default=5); p.add_argument("--slots", type=int, default=16); p.add_argument("--n", type=int, default=None)
 p.add_argument("--claim-ahead", type=int); p.add_argument("--claims-in-flight", type=int)
-p.add_argument("--buffered-finish", action="store_true"); p.add_argument("--finish-cap", type=int)
+p.add_argument("--buffered-finish", action="store_true")
 p.add_argument("--tmpfs", "--store-tmpfs", action="store_true"); p.add_argument("--variants", default="claim-ahead,claims-in-flight,flush")
 a = p.parse_args()
 DLL = a.workloads_dll or os.path.join(os.path.dirname(__file__), "../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll")
@@ -70,10 +70,10 @@ def run(name, args):
     return json.load(open(path)) if os.path.exists(path) else None
 
 PG_SWITCHES = ()  # PostgreSQL switch arms: worker knobs go to both arms, so the arms differ only by the switch
-CANDIDATE = [x for opt, v in (("claim-ahead", a.claim_ahead), ("claims-in-flight", a.claims_in_flight), ("finish-cap", a.finish_cap)) if v is not None for x in ("--" + opt, str(v))] \
+CANDIDATE = [x for opt, v in (("claim-ahead", a.claim_ahead), ("claims-in-flight", a.claims_in_flight)) if v is not None for x in ("--" + opt, str(v))] \
     + (["--buffered-finish"] if a.buffered_finish else [])
 if CANDIDATE and (a.part != "worker" or a.fast_path in (None, "off")):
-    p.error("--claim-ahead/--claims-in-flight/--buffered-finish/--finish-cap set the candidate arm of a worker --fast-path run")
+    p.error("--claim-ahead/--claims-in-flight/--buffered-finish set the candidate arm of a worker --fast-path run")
 
 if a.fast_path is not None:
     if a.part not in ("dispatch", "concurrent", "worker") or a.store not in ("postgres", "redis", "sqlite"):
@@ -95,8 +95,6 @@ if a.fast_path is not None:
             p.error("--fast-path pg-no-group and pg-four-slots are Stage 3 dispatch arms; pick another name for a worker arm")
         if a.fast_path in PG_SWITCHES and a.store != "postgres":
             p.error(f"--fast-path {a.fast_path} requires --store postgres")
-        if a.finish_cap is not None and a.finish_cap > 32 and a.store == "postgres":
-            p.error("PostgreSQL finish_many_v2 caps batches at 32; raising it is a SQL change")
         failed = False
         # Settings and a run id go into the names and rows, so a later sweep never overwrites or pairs with this one.
         run_id = time.strftime("%Y%m%d%H%M%S") + f"-{os.getpid()}-{uuid.uuid4().hex[:6]}"

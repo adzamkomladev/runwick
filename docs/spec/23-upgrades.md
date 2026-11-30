@@ -15,6 +15,7 @@ Four things are new in code:
 
 ## Changes
 
+- (2026-11-30) Redis: the layout 1 to 2 upgrade is removed; `migrate` refuses a layout-1 store as a different layout, and the way forward is a fresh store (22). Layout-1 attempt fields are no longer read.
 - (2026-11-29) Redis: the job stats read uses rows written when each job ends and the `StatsIndex` backfill is removed (22). A Redis store written before this change is not upgraded; start it fresh.
 - (2026-11-22, staged delayed wake) PostgreSQL revision 27 (`0027_staged_delayed_wake`) adds one function, `dispatch_v5`; no table or index changes. Same rule: drain, stop old binaries, migrate, start new. Older binaries keep calling `dispatch_v3`, which stays. SQLite and Redis are unchanged (04 Changes 2026-11-22).
 - (2026-11-20, Redis stored-data cuts) Redis layout revision 2 (22 §3.2: attempt records packed at close, events packed per call, no null fields written). The same rule: back up, drain, stop old binaries, migrate, reopen, start new. `migrate` changes each application's `meta` copy (refused with `intent_pending` while one holds a pending intent) and then `rw:store`; a run stopped partway is run again, and until `rw:store` changes no binary of either layout runs on the store. No data is rewritten: layout-1 attempt fields and event rows stay readable for as long as they are kept, and an attempt still open from layout 1 (a store migrated without draining) is closed in its own form. The rollback floor for Redis becomes 2; the way back is the backup. PostgreSQL and SQLite are unchanged.

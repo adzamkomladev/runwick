@@ -427,8 +427,7 @@ function L.finish_plan(body, draw)
   if requested == cjson.null then requested = nil end
   if (err ~= nil and type(err) ~= 'string') or (usage ~= nil and type(usage) ~= 'string') then return nil end
   local j = L.job(lease.job)
-  -- An attempt reserved under layout 1 (a:<attempt>:res) is closed by the generic path in its own form.
-  if L.ownership(j, lease, RUNNING) or (j.scopes and j.scopes ~= '') or j['a:' .. lease.attempt .. ':res'] or j['a:' .. lease.attempt]
+  if L.ownership(j, lease, RUNNING) or (j.scopes and j.scopes ~= '') or j['a:' .. lease.attempt]
     or not j.created or not j.ares then return nil end
   local started, max = tonumber(j['g:' .. j.gen .. ':started']), tonumber(j['g:' .. j.gen .. ':max'])
   local rev = L.inc(j.rev)

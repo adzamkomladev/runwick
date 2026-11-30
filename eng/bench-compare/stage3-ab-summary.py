@@ -22,7 +22,7 @@ for path in [] if a.only_stage3 else sorted(a.directory.glob("stage4-*.json")):
         row = json.load(stream)
     if a.run_id is not None and row.get("runId") != a.run_id:
         continue
-    arm = row["fastPath"] + (f" ca{row['claimAhead']} cif{row['claimsInFlightSetting']} buf{int(row['buffered'])} cap{row['finishCap']}" if row["fastPath"] != "off" else "")
+    arm = row["fastPath"] + (f" ca{row['claimAhead']} cif{row['claimsInFlightSetting']} buf{int(row['buffered'])} cap{row.get('finishCap', 32)}" if row["fastPath"] != "off" else "")
     # a row without a run id pairs with nothing
     workers[row["store"], row["storage"], row["slots"], row["jobs"], row.get("runId") or path.stem][arm][int(path.stem.rsplit("-r", 1)[1])] = row
 for path in [] if a.run_id is not None else sorted(a.directory.glob("stage3-*.json")):
