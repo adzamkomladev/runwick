@@ -32,6 +32,7 @@ namespace Runwick.Workloads;
 /// </list>
 /// Usage: <c>bench --mode drain|enqueue|bulk|steady [--no-usage] [--n 20000] [--rate 100] [--seconds 120] [--workers 16]
 /// [--payload 1024] [--job-ms 0] [--calls 1] [--store postgres|sqlite|redis] [--redis-topology standalone|sentinel|cluster] [--out file.json] [--trace] [--sqlite-count-statements]</c>.
+/// <c>--fixture f1|f2</c> (bulk) seeds the Stage 5 discovery backlogs (future-heavy, foreign contracts ahead).
 /// <c>--warmup-jobs</c> adds jobs on the same producer before timing an enqueue run.
 /// SQLite uses a fresh file. <c>--sqlite-keep</c> keeps it, and <c>--sqlite-seed path</c> copies a drained fixture before the run.
 /// <c>--sqlite-profile-statements</c> groups native writer time by statement prefix for diagnosis.
@@ -773,6 +774,37 @@ internal static class BenchMode
         }
         else if (mode == "bulk")
         {
+            // Stage 5 discovery fixtures (docs/plans/queue-throughput-stage-5-plan.md): --fixture f1 first adds --future-n (100,000) jobs due a
+            // day from now; --fixture f2 first adds --foreign-n (1,500) ready jobs no worker here can run, ahead of the --n runnable ones.
+            // F3 (200,000 finished + 100,000 ready) and F4 (F3 plus viewers, cleanup, a killed worker) reuse the retained-store recipe of the
+            // long-run report with these flags, so they need no seeding code.
+            var fixture = a.OptStr("fixture");
+            if (fixture is not (null or "f1" or "f2" or "f3" or "f4"))
+            {
+                Console.Error.WriteLine("--fixture must be f1, f2, f3 or f4");
+                return 2;
+            }
+
+            if (fixture == "f1" || fixture == "f2")
+            {
+                var extra = fixture == "f1" ? a.Int("future-n", 100000) : a.Int("foreign-n", 1500);
+                var notBefore = DateTimeOffset.UtcNow.AddDays(1);
+                for (var done = 0; done < extra; done += chunk)
+                {
+                    var items = Enumerable.Range(0, Math.Min(chunk, extra - done)).Select(_ => fixture == "f1"
+                        ? new BatchDispatchItem(LoadJob.Create(Interlocked.Increment(ref sequence), payload), new DispatchOptions { NotBefore = notBefore })
+                        : new BatchDispatchItem(new ForeignJob(Interlocked.Increment(ref sequence).ToString(System.Globalization.CultureInfo.InvariantCulture)))).ToList();
+                    var seeded = await dispatcher.DispatchManyAsync(items).ConfigureAwait(false);
+                    if (seeded.Items.Any(x => x.Receipt is null))
+                    {
+                        Console.Error.WriteLine($"--fixture {fixture}: a seed chunk was refused");
+                        return 1;
+                    }
+                }
+
+                result["fixtureJobs"] = extra;
+            }
+
             // --n jobs added with DispatchMany from --calls callers side by side; worker never started.
             Phase("timed-start");
             var watch = Stopwatch.StartNew();

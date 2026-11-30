@@ -30,6 +30,9 @@ public sealed record LoadJob(string Id, string Pad) : IQueueJob
     }
 }
 
+/// <summary>Stage 5 fixture F2: a contract no bench worker has a handler for, so it sits ready in the queue and is never claimed.</summary>
+public sealed record ForeignJob(string Id) : IQueueJob;
+
 /// <summary>Handler duration for this worker process (0 = no-op); every <see cref="SlowEvery"/>-th job by sequence takes <see cref="SlowDelay"/> instead.</summary>
 public sealed record LoadBehaviour(TimeSpan Delay, int SlowEvery = 0, TimeSpan SlowDelay = default);
 
@@ -62,8 +65,11 @@ internal static class LoadRegistration
     public const string Queue = "load";
     public const string JobName = "wl.load";
 
+    public const string ForeignJobName = "wl.foreign";
+
     public static void Register(RunwickBuilder r, int? typeCeiling)
     {
+        r.AddJob<ForeignJob>().Named(ForeignJobName).ToQueue(Queue); // no handler: not in this worker's capabilities
         var job = r.AddJob<LoadJob>().Named(JobName).ToQueue(Queue).WithMaxExecutions(3);
         if (typeCeiling is { } ceiling)
         {
