@@ -1,0 +1,2605 @@
+{
+ "redis|s16|default": {
+  "store": "redis",
+  "slots": 16,
+  "profile": "default",
+  "empty": [
+   {
+    "jobsPerSec": 761.5,
+    "drainSeconds": 26.266,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 28184.528,
+    "handlerToConfirmedP99Ms": 27.063,
+    "loadBefore": {
+     "one": 1.97,
+     "five": 4.93,
+     "fifteen": 6.07,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 588,
+    "drainSeconds": 34.012,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 35753.772,
+    "handlerToConfirmedP99Ms": 46.646,
+    "loadBefore": {
+     "one": 3.89,
+     "five": 4.61,
+     "fifteen": 5.59,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 641.1,
+    "drainSeconds": 31.196,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 33438.901,
+    "handlerToConfirmedP99Ms": 44.238,
+    "loadBefore": {
+     "one": 3.46,
+     "five": 4.37,
+     "fifteen": 5.41,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 713.7,
+    "drainSeconds": 28.023,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 30530.722999999998,
+    "handlerToConfirmedP99Ms": 40.807,
+    "loadBefore": {
+     "one": 2.03,
+     "five": 4.98,
+     "fifteen": 5.9,
+     "waitedSeconds": 1230
+    }
+   },
+   {
+    "jobsPerSec": 574.1,
+    "drainSeconds": 34.84,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 37924.86,
+    "handlerToConfirmedP99Ms": 54.676,
+    "loadBefore": {
+     "one": 3.7,
+     "five": 4.7,
+     "fifteen": 5.67,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 678.1,
+    "drainSeconds": 29.493,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 32166.491,
+    "handlerToConfirmedP99Ms": 45.935,
+    "loadBefore": {
+     "one": 3.4,
+     "five": 4.16,
+     "fifteen": 5.19,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 663.53,
+    "median": 641.1,
+    "min": 588,
+    "max": 761.5
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 32459.07,
+    "median": 33438.9,
+    "min": 28184.53,
+    "max": 35753.77
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 39.32,
+    "median": 44.24,
+    "min": 27.06,
+    "max": 46.65
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 30.49,
+    "median": 31.2,
+    "min": 26.27,
+    "max": 34.01
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 655.3,
+    "median": 678.1,
+    "min": 574.1,
+    "max": 713.7
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 33540.69,
+    "median": 32166.49,
+    "min": 30530.72,
+    "max": 37924.86
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 47.14,
+    "median": 45.94,
+    "min": 40.81,
+    "max": 54.68
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 30.79,
+    "median": 29.49,
+    "min": 28.02,
+    "max": 34.84
+   }
+  },
+  "retainedOverEmpty": 0.988
+ },
+ "redis|s16|fast": {
+  "store": "redis",
+  "slots": 16,
+  "profile": "fast",
+  "empty": [
+   {
+    "jobsPerSec": 1896.4,
+    "drainSeconds": 10.546,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12643.899,
+    "handlerToConfirmedP99Ms": 66.214,
+    "loadBefore": {
+     "one": 2.04,
+     "five": 4.64,
+     "fifteen": 5.46,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1601.4,
+    "drainSeconds": 12.489,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 14721.982,
+    "handlerToConfirmedP99Ms": 108.649,
+    "loadBefore": {
+     "one": 3.08,
+     "five": 4.07,
+     "fifteen": 5.08,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1956.4,
+    "drainSeconds": 10.223,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12642.386,
+    "handlerToConfirmedP99Ms": 99.817,
+    "loadBefore": {
+     "one": 3.76,
+     "five": 4.17,
+     "fifteen": 5.09,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 1759.8,
+    "drainSeconds": 11.365,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 14514.893,
+    "handlerToConfirmedP99Ms": 120.108,
+    "loadBefore": {
+     "one": 2.66,
+     "five": 4.24,
+     "fifteen": 5.23,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1952.3,
+    "drainSeconds": 10.244,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12823.18,
+    "handlerToConfirmedP99Ms": 66.706,
+    "loadBefore": {
+     "one": 3.36,
+     "five": 4.19,
+     "fifteen": 5.14,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1842.4,
+    "drainSeconds": 10.856,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 13784.315,
+    "handlerToConfirmedP99Ms": 68.42,
+    "loadBefore": {
+     "one": 2.94,
+     "five": 3.8,
+     "fifteen": 4.88,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1818.07,
+    "median": 1896.4,
+    "min": 1601.4,
+    "max": 1956.4
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 13336.09,
+    "median": 12643.9,
+    "min": 12642.39,
+    "max": 14721.98
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 91.56,
+    "median": 99.82,
+    "min": 66.21,
+    "max": 108.65
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 11.09,
+    "median": 10.55,
+    "min": 10.22,
+    "max": 12.49
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1851.5,
+    "median": 1842.4,
+    "min": 1759.8,
+    "max": 1952.3
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 13707.46,
+    "median": 13784.32,
+    "min": 12823.18,
+    "max": 14514.89
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 85.08,
+    "median": 68.42,
+    "min": 66.71,
+    "max": 120.11
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 10.82,
+    "median": 10.86,
+    "min": 10.24,
+    "max": 11.37
+   }
+  },
+  "retainedOverEmpty": 1.018
+ },
+ "redis|s64|default": {
+  "store": "redis",
+  "slots": 64,
+  "profile": "default",
+  "empty": [
+   {
+    "jobsPerSec": 1492.2,
+    "drainSeconds": 13.403,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 16101.069,
+    "handlerToConfirmedP99Ms": 52.751,
+    "loadBefore": {
+     "one": 2.93,
+     "five": 3.75,
+     "fifteen": 4.83,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1696.1,
+    "drainSeconds": 11.792,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 13620.364,
+    "handlerToConfirmedP99Ms": 40.003,
+    "loadBefore": {
+     "one": 2.56,
+     "five": 3.27,
+     "fifteen": 4.44,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1721.7,
+    "drainSeconds": 11.616,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 13440.172,
+    "handlerToConfirmedP99Ms": 36.647,
+    "loadBefore": {
+     "one": 2.56,
+     "five": 3.21,
+     "fifteen": 4.39,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 1345.1,
+    "drainSeconds": 14.869,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 17856.369,
+    "handlerToConfirmedP99Ms": 65.904,
+    "loadBefore": {
+     "one": 2.51,
+     "five": 3.44,
+     "fifteen": 4.63,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1398.3,
+    "drainSeconds": 14.303,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 17032.541,
+    "handlerToConfirmedP99Ms": 68.069,
+    "loadBefore": {
+     "one": 2.53,
+     "five": 3.31,
+     "fifteen": 4.48,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1507.5,
+    "drainSeconds": 13.267,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 16447.675,
+    "handlerToConfirmedP99Ms": 61.319,
+    "loadBefore": {
+     "one": 2.44,
+     "five": 3.11,
+     "fifteen": 4.26,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1636.67,
+    "median": 1696.1,
+    "min": 1492.2,
+    "max": 1721.7
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 14387.2,
+    "median": 13620.36,
+    "min": 13440.17,
+    "max": 16101.07
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 43.13,
+    "median": 40.0,
+    "min": 36.65,
+    "max": 52.75
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 12.27,
+    "median": 11.79,
+    "min": 11.62,
+    "max": 13.4
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1416.97,
+    "median": 1398.3,
+    "min": 1345.1,
+    "max": 1507.5
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 17112.19,
+    "median": 17032.54,
+    "min": 16447.67,
+    "max": 17856.37
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 65.1,
+    "median": 65.9,
+    "min": 61.32,
+    "max": 68.07
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 14.15,
+    "median": 14.3,
+    "min": 13.27,
+    "max": 14.87
+   }
+  },
+  "retainedOverEmpty": 0.866
+ },
+ "redis|s64|fast": {
+  "store": "redis",
+  "slots": 64,
+  "profile": "fast",
+  "empty": [
+   {
+    "jobsPerSec": 2601.2,
+    "drainSeconds": 7.689,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 9655.415,
+    "handlerToConfirmedP99Ms": 99.008,
+    "loadBefore": {
+     "one": 2.91,
+     "five": 3.18,
+     "fifteen": 4.26,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 2463.3,
+    "drainSeconds": 8.119,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 10758.621,
+    "handlerToConfirmedP99Ms": 130.958,
+    "loadBefore": {
+     "one": 3.03,
+     "five": 3.06,
+     "fifteen": 3.98,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 2501.7,
+    "drainSeconds": 7.994,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 10114.195,
+    "handlerToConfirmedP99Ms": 119.496,
+    "loadBefore": {
+     "one": 3.05,
+     "five": 3.06,
+     "fifteen": 3.96,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 2148.3,
+    "drainSeconds": 9.31,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12149.014,
+    "handlerToConfirmedP99Ms": 83.14,
+    "loadBefore": {
+     "one": 2.4,
+     "five": 2.95,
+     "fifteen": 4.08,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 2391.6,
+    "drainSeconds": 8.363,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 11129.608,
+    "handlerToConfirmedP99Ms": 123.245,
+    "loadBefore": {
+     "one": 2.47,
+     "five": 2.95,
+     "fifteen": 3.96,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 2342.7,
+    "drainSeconds": 8.537,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 11341.606,
+    "handlerToConfirmedP99Ms": 83.183,
+    "loadBefore": {
+     "one": 3.5,
+     "five": 3.2,
+     "fifteen": 3.93,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 2522.07,
+    "median": 2501.7,
+    "min": 2463.3,
+    "max": 2601.2
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 10176.08,
+    "median": 10114.19,
+    "min": 9655.42,
+    "max": 10758.62
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 116.49,
+    "median": 119.5,
+    "min": 99.01,
+    "max": 130.96
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 7.93,
+    "median": 7.99,
+    "min": 7.69,
+    "max": 8.12
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 2294.2,
+    "median": 2342.7,
+    "min": 2148.3,
+    "max": 2391.6
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 11540.08,
+    "median": 11341.61,
+    "min": 11129.61,
+    "max": 12149.01
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 96.52,
+    "median": 83.18,
+    "min": 83.14,
+    "max": 123.25
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 8.74,
+    "median": 8.54,
+    "min": 8.36,
+    "max": 9.31
+   }
+  },
+  "retainedOverEmpty": 0.91
+ },
+ "postgres|s16|default": {
+  "store": "postgres",
+  "slots": 16,
+  "profile": "default",
+  "empty": [
+   {
+    "jobsPerSec": 540.8,
+    "drainSeconds": 36.983,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 38455.004,
+    "handlerToConfirmedP99Ms": 113.797,
+    "loadBefore": {
+     "one": 3.43,
+     "five": 3.21,
+     "fifteen": 3.92,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 393.7,
+    "drainSeconds": 50.796,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 54523.738,
+    "handlerToConfirmedP99Ms": 75.584,
+    "loadBefore": {
+     "one": 2.46,
+     "five": 3.04,
+     "fifteen": 3.75,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 560.9,
+    "drainSeconds": 35.656,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 36412.625,
+    "handlerToConfirmedP99Ms": 114.473,
+    "loadBefore": {
+     "one": 2.86,
+     "five": 3.09,
+     "fifteen": 3.72,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 612,
+    "drainSeconds": 32.681,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 34099.153,
+    "handlerToConfirmedP99Ms": 98.117,
+    "loadBefore": {
+     "one": 3.2,
+     "five": 3.19,
+     "fifteen": 3.88,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 626.2,
+    "drainSeconds": 31.939,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 33096.856,
+    "handlerToConfirmedP99Ms": 83.928,
+    "loadBefore": {
+     "one": 3.36,
+     "five": 3.27,
+     "fifteen": 3.87,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 628.1,
+    "drainSeconds": 31.842,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 32929.337,
+    "handlerToConfirmedP99Ms": 84.069,
+    "loadBefore": {
+     "one": 2.62,
+     "five": 3.0,
+     "fifteen": 3.66,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 498.47,
+    "median": 540.8,
+    "min": 393.7,
+    "max": 560.9
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 43130.46,
+    "median": 38455.0,
+    "min": 36412.62,
+    "max": 54523.74
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 101.28,
+    "median": 113.8,
+    "min": 75.58,
+    "max": 114.47
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 41.15,
+    "median": 36.98,
+    "min": 35.66,
+    "max": 50.8
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 622.1,
+    "median": 626.2,
+    "min": 612,
+    "max": 628.1
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 33375.12,
+    "median": 33096.86,
+    "min": 32929.34,
+    "max": 34099.15
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 88.7,
+    "median": 84.07,
+    "min": 83.93,
+    "max": 98.12
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 32.15,
+    "median": 31.94,
+    "min": 31.84,
+    "max": 32.68
+   }
+  },
+  "retainedOverEmpty": 1.248
+ },
+ "postgres|s16|fast": {
+  "store": "postgres",
+  "slots": 16,
+  "profile": "fast",
+  "empty": [
+   {
+    "jobsPerSec": 1653.2,
+    "drainSeconds": 12.097,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 13407.94,
+    "handlerToConfirmedP99Ms": 138.225,
+    "loadBefore": {
+     "one": 2.82,
+     "five": 3.0,
+     "fifteen": 3.63,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1804.3,
+    "drainSeconds": 11.085,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12308.894,
+    "handlerToConfirmedP99Ms": 128.848,
+    "loadBefore": {
+     "one": 3.27,
+     "five": 3.14,
+     "fifteen": 3.63,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1777.7,
+    "drainSeconds": 11.25,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12352.976,
+    "handlerToConfirmedP99Ms": 138.181,
+    "loadBefore": {
+     "one": 2.81,
+     "five": 3.1,
+     "fifteen": 3.59,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 1804.7,
+    "drainSeconds": 11.082,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12477.916,
+    "handlerToConfirmedP99Ms": 125.614,
+    "loadBefore": {
+     "one": 2.99,
+     "five": 3.04,
+     "fifteen": 3.63,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1813.2,
+    "drainSeconds": 11.03,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12618.327,
+    "handlerToConfirmedP99Ms": 123.525,
+    "loadBefore": {
+     "one": 3.33,
+     "five": 3.14,
+     "fifteen": 3.64,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1873,
+    "drainSeconds": 10.678,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 12193.452,
+    "handlerToConfirmedP99Ms": 109.368,
+    "loadBefore": {
+     "one": 3.08,
+     "five": 3.15,
+     "fifteen": 3.6,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1745.07,
+    "median": 1777.7,
+    "min": 1653.2,
+    "max": 1804.3
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 12689.94,
+    "median": 12352.98,
+    "min": 12308.89,
+    "max": 13407.94
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 135.08,
+    "median": 138.18,
+    "min": 128.85,
+    "max": 138.22
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 11.48,
+    "median": 11.25,
+    "min": 11.09,
+    "max": 12.1
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1830.3,
+    "median": 1813.2,
+    "min": 1804.7,
+    "max": 1873
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 12429.9,
+    "median": 12477.92,
+    "min": 12193.45,
+    "max": 12618.33
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 119.5,
+    "median": 123.53,
+    "min": 109.37,
+    "max": 125.61
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 10.93,
+    "median": 11.03,
+    "min": 10.68,
+    "max": 11.08
+   }
+  },
+  "retainedOverEmpty": 1.049
+ },
+ "postgres|s64|default": {
+  "store": "postgres",
+  "slots": 64,
+  "profile": "default",
+  "empty": [
+   {
+    "jobsPerSec": 1452.3,
+    "drainSeconds": 13.771,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 14932.284,
+    "handlerToConfirmedP99Ms": 90.157,
+    "loadBefore": {
+     "one": 2.83,
+     "five": 3.09,
+     "fifteen": 3.57,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1349.5,
+    "drainSeconds": 14.82,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 16046.688,
+    "handlerToConfirmedP99Ms": 73.091,
+    "loadBefore": {
+     "one": 3.05,
+     "five": 3.09,
+     "fifteen": 3.52,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 804.1,
+    "drainSeconds": 24.874,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 35535.58,
+    "handlerToConfirmedP99Ms": 80.997,
+    "loadBefore": {
+     "one": 2.62,
+     "five": 3.0,
+     "fifteen": 3.47,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 1395,
+    "drainSeconds": 14.337,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 15732.088,
+    "handlerToConfirmedP99Ms": 87.876,
+    "loadBefore": {
+     "one": 2.52,
+     "five": 3.0,
+     "fifteen": 3.52,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1304.7,
+    "drainSeconds": 15.329,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 17093.18,
+    "handlerToConfirmedP99Ms": 87.839,
+    "loadBefore": {
+     "one": 3.16,
+     "five": 3.1,
+     "fifteen": 3.54,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1318.4,
+    "drainSeconds": 15.17,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 16930.529,
+    "handlerToConfirmedP99Ms": 143.555,
+    "loadBefore": {
+     "one": 2.44,
+     "five": 2.92,
+     "fifteen": 3.43,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1201.97,
+    "median": 1349.5,
+    "min": 804.1,
+    "max": 1452.3
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 22171.52,
+    "median": 16046.69,
+    "min": 14932.28,
+    "max": 35535.58
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 81.42,
+    "median": 81.0,
+    "min": 73.09,
+    "max": 90.16
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 17.82,
+    "median": 14.82,
+    "min": 13.77,
+    "max": 24.87
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1339.37,
+    "median": 1318.4,
+    "min": 1304.7,
+    "max": 1395
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 16585.27,
+    "median": 16930.53,
+    "min": 15732.09,
+    "max": 17093.18
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 106.42,
+    "median": 87.88,
+    "min": 87.84,
+    "max": 143.56
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 14.95,
+    "median": 15.17,
+    "min": 14.34,
+    "max": 15.33
+   }
+  },
+  "retainedOverEmpty": 1.114
+ },
+ "postgres|s64|fast": {
+  "store": "postgres",
+  "slots": 64,
+  "profile": "fast",
+  "empty": [
+   {
+    "jobsPerSec": 2343.3,
+    "drainSeconds": 8.535,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 11259.486,
+    "handlerToConfirmedP99Ms": 174.14,
+    "loadBefore": {
+     "one": 2.31,
+     "five": 2.86,
+     "fifteen": 3.39,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 2093.6,
+    "drainSeconds": 9.553,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 11323.44,
+    "handlerToConfirmedP99Ms": 219.37,
+    "loadBefore": {
+     "one": 2.42,
+     "five": 2.92,
+     "fifteen": 3.37,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 2106.3,
+    "drainSeconds": 9.495,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 11014.15,
+    "handlerToConfirmedP99Ms": 158.629,
+    "loadBefore": {
+     "one": 2.88,
+     "five": 3.0,
+     "fifteen": 3.39,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 2218.9,
+    "drainSeconds": 9.013,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 10502.996,
+    "handlerToConfirmedP99Ms": 156.884,
+    "loadBefore": {
+     "one": 2.54,
+     "five": 2.88,
+     "fifteen": 3.39,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 2181.3,
+    "drainSeconds": 9.169,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 10911.863,
+    "handlerToConfirmedP99Ms": 207.364,
+    "loadBefore": {
+     "one": 3.37,
+     "five": 3.08,
+     "fifteen": 3.44,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 2001.9,
+    "drainSeconds": 9.991,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 11552.32,
+    "handlerToConfirmedP99Ms": 168.302,
+    "loadBefore": {
+     "one": 3.35,
+     "five": 3.11,
+     "fifteen": 3.42,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 2181.07,
+    "median": 2106.3,
+    "min": 2093.6,
+    "max": 2343.3
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 11199.03,
+    "median": 11259.49,
+    "min": 11014.15,
+    "max": 11323.44
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 184.05,
+    "median": 174.14,
+    "min": 158.63,
+    "max": 219.37
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 9.19,
+    "median": 9.49,
+    "min": 8.54,
+    "max": 9.55
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 2134.03,
+    "median": 2181.3,
+    "min": 2001.9,
+    "max": 2218.9
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 10989.06,
+    "median": 10911.86,
+    "min": 10503.0,
+    "max": 11552.32
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 177.52,
+    "median": 168.3,
+    "min": 156.88,
+    "max": 207.36
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 9.39,
+    "median": 9.17,
+    "min": 9.01,
+    "max": 9.99
+   }
+  },
+  "retainedOverEmpty": 0.978
+ },
+ "sqlite|s16|default": {
+  "store": "sqlite",
+  "slots": 16,
+  "profile": "default",
+  "empty": [
+   {
+    "jobsPerSec": 550.7,
+    "drainSeconds": 36.315,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 36692.793,
+    "handlerToConfirmedP99Ms": 67.334,
+    "loadBefore": {
+     "one": 3.61,
+     "five": 3.2,
+     "fifteen": 3.44,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 584.6,
+    "drainSeconds": 34.21,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 34690.183,
+    "handlerToConfirmedP99Ms": 60.781,
+    "loadBefore": {
+     "one": 2.33,
+     "five": 2.86,
+     "fifteen": 3.28,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 517.7,
+    "drainSeconds": 38.633,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 39078.239,
+    "handlerToConfirmedP99Ms": 72.199,
+    "loadBefore": {
+     "one": 2.44,
+     "five": 2.83,
+     "fifteen": 3.25,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 588.9,
+    "drainSeconds": 33.963,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 34926.906,
+    "handlerToConfirmedP99Ms": 94.909,
+    "loadBefore": {
+     "one": 2.98,
+     "five": 3.09,
+     "fifteen": 3.39,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 732.7,
+    "drainSeconds": 27.297,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 27833.585,
+    "handlerToConfirmedP99Ms": 56.05,
+    "loadBefore": {
+     "one": 2.52,
+     "five": 2.95,
+     "fifteen": 3.33,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 717.3,
+    "drainSeconds": 27.881,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 28482.089,
+    "handlerToConfirmedP99Ms": 58.879,
+    "loadBefore": {
+     "one": 3.95,
+     "five": 3.15,
+     "fifteen": 3.33,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 551.0,
+    "median": 550.7,
+    "min": 517.7,
+    "max": 584.6
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 36820.4,
+    "median": 36692.79,
+    "min": 34690.18,
+    "max": 39078.24
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 66.77,
+    "median": 67.33,
+    "min": 60.78,
+    "max": 72.2
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 36.39,
+    "median": 36.31,
+    "min": 34.21,
+    "max": 38.63
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 679.63,
+    "median": 717.3,
+    "min": 588.9,
+    "max": 732.7
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 30414.19,
+    "median": 28482.09,
+    "min": 27833.58,
+    "max": 34926.91
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 69.95,
+    "median": 58.88,
+    "min": 56.05,
+    "max": 94.91
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 29.71,
+    "median": 27.88,
+    "min": 27.3,
+    "max": 33.96
+   }
+  },
+  "retainedOverEmpty": 1.233
+ },
+ "sqlite|s16|fast": {
+  "store": "sqlite",
+  "slots": 16,
+  "profile": "fast",
+  "empty": [
+   {
+    "jobsPerSec": 674.4,
+    "drainSeconds": 29.654,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 30074.173,
+    "handlerToConfirmedP99Ms": 70.525,
+    "loadBefore": {
+     "one": 3.31,
+     "five": 3.08,
+     "fifteen": 3.31,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 610.9,
+    "drainSeconds": 32.74,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 33562.646,
+    "handlerToConfirmedP99Ms": 96.726,
+    "loadBefore": {
+     "one": 2.83,
+     "five": 2.98,
+     "fifteen": 3.25,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 632.2,
+    "drainSeconds": 31.636,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 32185.989,
+    "handlerToConfirmedP99Ms": 89.637,
+    "loadBefore": {
+     "one": 3.58,
+     "five": 3.17,
+     "fifteen": 3.3,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 994.1,
+    "drainSeconds": 20.12,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 20841.795,
+    "handlerToConfirmedP99Ms": 70.199,
+    "loadBefore": {
+     "one": 2.94,
+     "five": 3.01,
+     "fifteen": 3.27,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 909.5,
+    "drainSeconds": 21.99,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 22682.694,
+    "handlerToConfirmedP99Ms": 79.409,
+    "loadBefore": {
+     "one": 2.94,
+     "five": 3.03,
+     "fifteen": 3.27,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1009.1,
+    "drainSeconds": 19.821,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 20368.531,
+    "handlerToConfirmedP99Ms": 65.415,
+    "loadBefore": {
+     "one": 3.71,
+     "five": 3.26,
+     "fifteen": 3.32,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 639.17,
+    "median": 632.2,
+    "min": 610.9,
+    "max": 674.4
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 31940.94,
+    "median": 32185.99,
+    "min": 30074.17,
+    "max": 33562.65
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 85.63,
+    "median": 89.64,
+    "min": 70.53,
+    "max": 96.73
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 31.34,
+    "median": 31.64,
+    "min": 29.65,
+    "max": 32.74
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 970.9,
+    "median": 994.1,
+    "min": 909.5,
+    "max": 1009.1
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 21297.67,
+    "median": 20841.79,
+    "min": 20368.53,
+    "max": 22682.69
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 71.67,
+    "median": 70.2,
+    "min": 65.42,
+    "max": 79.41
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 20.64,
+    "median": 20.12,
+    "min": 19.82,
+    "max": 21.99
+   }
+  },
+  "retainedOverEmpty": 1.519
+ },
+ "sqlite|s64|default": {
+  "store": "sqlite",
+  "slots": 64,
+  "profile": "default",
+  "empty": [
+   {
+    "jobsPerSec": 732.8,
+    "drainSeconds": 27.293,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 27941.761,
+    "handlerToConfirmedP99Ms": 85.242,
+    "loadBefore": {
+     "one": 3.29,
+     "five": 3.25,
+     "fifteen": 3.32,
+     "waitedSeconds": 30
+    }
+   },
+   {
+    "jobsPerSec": 796,
+    "drainSeconds": 25.124,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 25693.883,
+    "handlerToConfirmedP99Ms": 77.911,
+    "loadBefore": {
+     "one": 2.1,
+     "five": 4.52,
+     "fifteen": 4.16,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 833.2,
+    "drainSeconds": 24.004,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 24737.467,
+    "handlerToConfirmedP99Ms": 60.931,
+    "loadBefore": {
+     "one": 1.75,
+     "five": 4.16,
+     "fifteen": 4.06,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 885.6,
+    "drainSeconds": 22.582,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 23435.519,
+    "handlerToConfirmedP99Ms": 65.38,
+    "loadBefore": {
+     "one": 3.36,
+     "five": 3.28,
+     "fifteen": 3.32,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1227.8,
+    "drainSeconds": 16.29,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 16976.89,
+    "handlerToConfirmedP99Ms": 42.659,
+    "loadBefore": {
+     "one": 2.13,
+     "five": 4.74,
+     "fifteen": 4.22,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 996.9,
+    "drainSeconds": 20.062,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 20575.888,
+    "handlerToConfirmedP99Ms": 77.299,
+    "loadBefore": {
+     "one": 2.81,
+     "five": 4.2,
+     "fifteen": 4.07,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 787.33,
+    "median": 796,
+    "min": 732.8,
+    "max": 833.2
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 26124.37,
+    "median": 25693.88,
+    "min": 24737.47,
+    "max": 27941.76
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 74.69,
+    "median": 77.91,
+    "min": 60.93,
+    "max": 85.24
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 25.47,
+    "median": 25.12,
+    "min": 24.0,
+    "max": 27.29
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1036.77,
+    "median": 996.9,
+    "min": 885.6,
+    "max": 1227.8
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 20329.43,
+    "median": 20575.89,
+    "min": 16976.89,
+    "max": 23435.52
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 61.78,
+    "median": 65.38,
+    "min": 42.66,
+    "max": 77.3
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 19.64,
+    "median": 20.06,
+    "min": 16.29,
+    "max": 22.58
+   }
+  },
+  "retainedOverEmpty": 1.317
+ },
+ "sqlite|s64|fast": {
+  "store": "sqlite",
+  "slots": 64,
+  "profile": "fast",
+  "empty": [
+   {
+    "jobsPerSec": 809.4,
+    "drainSeconds": 24.71,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 25286.7,
+    "handlerToConfirmedP99Ms": 70.897,
+    "loadBefore": {
+     "one": 3.02,
+     "five": 4.1,
+     "fifteen": 4.04,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 820.2,
+    "drainSeconds": 24.385,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 24885.615,
+    "handlerToConfirmedP99Ms": 72.335,
+    "loadBefore": {
+     "one": 2.74,
+     "five": 3.74,
+     "fifteen": 3.92,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 771.8,
+    "drainSeconds": 25.915,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 26497.336,
+    "handlerToConfirmedP99Ms": 63.683,
+    "loadBefore": {
+     "one": 2.3,
+     "five": 3.52,
+     "fifteen": 3.84,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "retained": [
+   {
+    "jobsPerSec": 1076.4,
+    "drainSeconds": 18.58,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 19147.004,
+    "handlerToConfirmedP99Ms": 78.387,
+    "loadBefore": {
+     "one": 2.36,
+     "five": 3.83,
+     "fifteen": 3.96,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 1282.3,
+    "drainSeconds": 15.597,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 16215.988,
+    "handlerToConfirmedP99Ms": 53.507,
+    "loadBefore": {
+     "one": 3.21,
+     "five": 3.91,
+     "fifteen": 3.98,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 725.9,
+    "drainSeconds": 27.55,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 28335.365,
+    "handlerToConfirmedP99Ms": 171.642,
+    "loadBefore": {
+     "one": 2.44,
+     "five": 4.72,
+     "fifteen": 4.42,
+     "waitedSeconds": 0
+    }
+   }
+  ],
+  "emptySummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 800.47,
+    "median": 809.4,
+    "min": 771.8,
+    "max": 820.2
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 25556.55,
+    "median": 25286.7,
+    "min": 24885.62,
+    "max": 26497.34
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 68.97,
+    "median": 70.9,
+    "min": 63.68,
+    "max": 72.33
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 25.0,
+    "median": 24.71,
+    "min": 24.39,
+    "max": 25.91
+   }
+  },
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 1028.2,
+    "median": 1076.4,
+    "min": 725.9,
+    "max": 1282.3
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 21232.79,
+    "median": 19147.0,
+    "min": 16215.99,
+    "max": 28335.37
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 101.18,
+    "median": 78.39,
+    "min": 53.51,
+    "max": 171.64
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 20.58,
+    "median": 18.58,
+    "min": 15.6,
+    "max": 27.55
+   }
+  },
+  "retainedOverEmpty": 1.284
+ },
+ "sqlite|s16|default|old": {
+  "store": "sqlite",
+  "slots": 16,
+  "profile": "default",
+  "build": "35c8e21",
+  "retained": [
+   {
+    "jobsPerSec": 355.9,
+    "drainSeconds": 56.2,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 56354.107,
+    "handlerToConfirmedP99Ms": 97.903,
+    "loadBefore": {
+     "one": 2.75,
+     "five": 4.54,
+     "fifteen": 4.37,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 304.4,
+    "drainSeconds": 65.7,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 65673.863,
+    "handlerToConfirmedP99Ms": 126.684,
+    "loadBefore": {
+     "one": 2.28,
+     "five": 4.04,
+     "fifteen": 4.21,
+     "waitedSeconds": 0
+    }
+   },
+   {
+    "jobsPerSec": 242.1,
+    "drainSeconds": 82.6,
+    "accepted": 20000,
+    "confirmed": 20000,
+    "duplicatesJobsRunMinusAccepted": 0,
+    "finishReplayed": 0,
+    "waitP99Ms": 82976.706,
+    "handlerToConfirmedP99Ms": 228.203,
+    "loadBefore": {
+     "one": 3.73,
+     "five": 4.1,
+     "fifteen": 4.21,
+     "waitedSeconds": 30
+    }
+   }
+  ],
+  "retainedSummary": {
+   "jobsPerSec": {
+    "n": 3,
+    "mean": 300.8,
+    "median": 304.4,
+    "min": 242.1,
+    "max": 355.9
+   },
+   "confirmed": {
+    "n": 3,
+    "mean": 20000.0,
+    "median": 20000,
+    "min": 20000,
+    "max": 20000
+   },
+   "duplicates": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "finishReplayed": {
+    "n": 3,
+    "mean": 0.0,
+    "median": 0,
+    "min": 0,
+    "max": 0
+   },
+   "waitP99Ms": {
+    "n": 3,
+    "mean": 68334.89,
+    "median": 65673.86,
+    "min": 56354.11,
+    "max": 82976.71
+   },
+   "handlerToConfirmedP99Ms": {
+    "n": 3,
+    "mean": 150.93,
+    "median": 126.68,
+    "min": 97.9,
+    "max": 228.2
+   },
+   "drainSeconds": {
+    "n": 3,
+    "mean": 68.17,
+    "median": 65.7,
+    "min": 56.2,
+    "max": 82.6
+   }
+  }
+ }
+}

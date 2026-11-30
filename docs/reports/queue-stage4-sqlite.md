@@ -93,6 +93,10 @@ Safety checks with S3 in place, default worker settings ([runs](evidence/stage4/
 | Steady 100 jobs/s | Kept up: 5,996 of 6,000 in the window, p99 154 ms (540 ms before S3) |
 | Steady 500 jobs/s | Still falls behind: 9,742 of 15,586 in the window (8,789 of 15,078 before S3) |
 
+## Long runs
+
+With 50,000 finished jobs already in the file, today's SQLite code drained a fresh 20,000-job backlog at 680 jobs/s against about 300 for the code before S1–S3. The 18-minute soak (100 offers/s, 50 ms handlers, two kills mid-job, cleanup, schedule, outbox, two dashboard viewers) lost nothing, every rerun was explained by a kill, the WAL stayed at about 4.3 MB, and 1.0% of offers were refused against 2.3% on 23 November. Details: [Stage 4 long runs](queue-stage4-long-runs.md).
+
 ## Decisions and open items
 
 - **Merged, off by default:** S1 and S2.

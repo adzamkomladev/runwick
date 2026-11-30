@@ -79,6 +79,10 @@ Finish reads the whole job record (`HGETALL`), which grows with every retry. The
 
 Fresh jobs did not get faster, so R3 misses its gate. It helped a little only for jobs with a long history on disk. The code is kept, unmerged, on branch `codex/stage4-r3`.
 
+## Long runs
+
+With 50,000 finished jobs kept, Redis drained a fresh 20,000-job backlog at about the same speed at 16 slots (0.98× defaults, 0.94× fast profile) and 6–12% slower at 64 slots (0.88× and 0.94×, every round below 1). Every job was confirmed with no duplicates. Details: [Stage 4 long runs](queue-stage4-long-runs.md).
+
 ## Decisions and open items
 
 - **Keep:** the R1 fast profile as a documented opt-in. The docs describe it in [configuration](../Runwick.Docs/content/docs/configuration.mdx). The defaults are unchanged (decided 29 November): the profile lets one worker hold jobs another could run.

@@ -1,0 +1,91 @@
+2026-11-30T06:01:14 soak seed already prepared: /tmp/runwick-long-work/sqlite-soak-seed-50k.db
+2026-11-30T06:01:14 start p2_sqlite_steady_18m_c16: load 1.30/3.15/5.15 (gate waited 0s) :: dotnet /root/work/Spindle-stage4-long/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store sqlite --mode steady --seconds 1080 --rate 100 --calls 16 --slots 16 --job-ms 50 --retention-hours 1 --cleanup-batch-rows 5 --schedule --outbox-rate 10 --sample-seconds 10 --store-viewers 2 --crash-cycles 2 --trace --sqlite-seed /tmp/runwick-long-work/sqlite-soak-seed-50k.db --sqlite-dir /tmp/runwick-long-work/p2-run --sqlite-keep --out /tmp/claude-0/-root-work-Spindle/ef086f6f-0c5c-4179-afc1-39218b88b4b6/scratchpad/long/runs/part2/p2_sqlite_steady_18m_c16.json
+2026-11-30T06:19:25 done p2_sqlite_steady_18m_c16: rc=0 wall=1090.3s loadAfter=2.69/2.73/3.37
+2026-11-30T06:19:25 wrote part2_summary.json
+{
+ "refusals": {
+  "offered": 108006,
+  "refused": 1081,
+  "percent": 1.0,
+  "byCode": {
+   "local_capacity_exceeded": 1081
+  }
+ },
+ "wal": {
+  "samples": 109,
+  "maxWalBytes": 4519672,
+  "maxWalFrames": 1037,
+  "maxCheckpointedFrames": 1017,
+  "busySamples": 0
+ },
+ "advanced": {
+  "acceptedMissingFromStore": 0,
+  "acceptedFinishNotConfirmedToWorker": 0,
+  "storeJobsWithoutReceipt": 1,
+  "storeJobsWithoutReceiptNotSucceeded": 0,
+  "rerunsNotExplainedByACrash": 0,
+  "acceptedJobsThatCrossedACrash": 20,
+  "jobsRunMoreThanOnce": 19,
+  "rerunsAfterCrash": 19,
+  "storeExecutionCountAboveOne": 19,
+  "acceptedNotSucceededByState": {},
+  "durableCompletionsPerSec": 98.8,
+  "offerToPickupMs": {
+   "count": 106965,
+   "p50": 66,
+   "p95": 384,
+   "p99": 2219,
+   "max": 12486
+  },
+  "offerToFinishMs": {
+   "count": 106965,
+   "p50": 173,
+   "p95": 494,
+   "p99": 2361,
+   "max": 70330
+  },
+  "acceptedJobs": 106965,
+  "sideJobsByQueueAndState": {
+   "outbox": {
+    "succeeded": 10800,
+    "executedMoreThanOnce": 0
+   },
+   "schedule": {
+    "succeeded": 1085,
+    "executedMoreThanOnce": 0
+   },
+   "outboxSourceByState": {
+    "delivered": 10800
+   }
+  }
+ },
+ "segments": [
+  {
+   "index": 0,
+   "killed": true,
+   "wallSeconds": 363.8,
+   "offered": 36004,
+   "accepted": 36004,
+   "refused": 0,
+   "completionsPerSec": 100
+  },
+  {
+   "index": 1,
+   "killed": true,
+   "wallSeconds": 361.3,
+   "offered": 36002,
+   "accepted": 36002,
+   "refused": 0,
+   "completionsPerSec": 100
+  },
+  {
+   "index": 2,
+   "killed": false,
+   "wallSeconds": 363.3,
+   "offered": 36000,
+   "accepted": 34919,
+   "refused": 1081,
+   "completionsPerSec": 96.8
+  }
+ ]
+}

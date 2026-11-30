@@ -135,6 +135,10 @@ What this means:
 - **Two workers share evenly** with either setting.
 - **500 jobs/s is a capacity limit, not a safety fault.** One worker with 16 slots cannot keep up with 500 jobs/s on PostgreSQL with either setting. Nothing accepted was lost, and the fast profile fell behind less. Two of the three repeats per setting started at a higher host load (1-minute load 12.9 to 22.6).
 
+## Long runs
+
+With 50,000 finished jobs kept, PostgreSQL drained a fresh 20,000-job backlog at the same speed or faster (0.95× to 1.13× across slots and settings). Every job was confirmed with no duplicates. Details: [Stage 4 long runs](queue-stage4-long-runs.md).
+
 ## Decisions and open items
 
 - **Removed:** P3, usage at close. 6–9% less WAL per job, but finish confirmation p99 got worse (+20% on disk at 16 slots, every round). Migration 0031 was taken back out so no unused schema ships; the code is on branch `codex/stage4-p3`.
