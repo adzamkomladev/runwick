@@ -1020,6 +1020,16 @@ internal static class BenchMode
             result["jobs"] = n;
             result["finished"] = Interlocked.Read(ref finished);
             result["seconds"] = Math.Round(clock.Elapsed.TotalSeconds - leaseStartSeconds, 1);
+            // The published drain clock too (first claim to last confirmed finish), so a --mode bulk seed followed by
+            // --mode work measures only the drain and matches --mode drain's completionsPerSec.
+            var workFirst = Interlocked.Read(ref firstClaimTicks);
+            var workLast = Interlocked.Read(ref lastFinishTicks);
+            if (workFirst >= 0 && workLast > workFirst)
+            {
+                var workElapsed = Ms(workLast - workFirst) / 1000;
+                result["drainSeconds"] = Math.Round(workElapsed, 3);
+                result["completionsPerSec"] = workElapsed > 0 ? Math.Round(Interlocked.Read(ref finished) / workElapsed, 1) : 0;
+            }
         }
         else
         {
