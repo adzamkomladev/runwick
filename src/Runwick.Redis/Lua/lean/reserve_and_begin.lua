@@ -17,6 +17,26 @@ local afterJob = ARGS(7)
 local key = P .. 'ready:' .. queue .. ':' .. priority
 local cands, jobs, offset, examined = {}, {}, 0, 0
 local min = afterAt and L.S(afterAt) or '-inf'
+-- L3 contract index (U.candidates): one decoding tuple and a first visit read that tuple's own ready set, cut at the entry the paging
+-- loop below would stop at, so the same ids come back in the same order. The job is still read and checked before it is taken.
+local only = next(contracts)
+if only and not next(contracts, only) and not afterAt then
+  local first = math.min(100, limit + 4)
+  local visible = first + 100 * math.ceil((5000 - first) / 100)
+  local fence = redis.call('ZRANGE', key, visible - 1, visible - 1, 'WITHSCORES')
+  local page = redis.call('ZRANGE', P .. 'cand:' .. queue .. ':' .. priority .. ':' .. only, '-inf', NOWS, 'BYSCORE', 'LIMIT', 0, limit, 'WITHSCORES')
+  for i = 1, #page, 2 do
+    local id, score = page[i], tonumber(page[i + 1])
+    if fence[1] and (score > tonumber(fence[2]) or (score == tonumber(fence[2]) and redis.call('ZRANK', key, id) >= visible)) then break end
+    local j = L.job(id)
+    if (j.state == 'pending' or j.state == 'retrying')
+      and contracts[(j.name or '') .. '\0' .. (j.pver or '') .. '\0' .. (j.profile or '') .. '\0' .. (j.profver or '')] then
+      cands[#cands + 1] = id
+      jobs[#jobs + 1] = j
+    end
+  end
+  examined = 5000
+end
 while #cands < limit and examined < 5000 do
   local page = redis.call('ZRANGE', key, min, NOWS, 'BYSCORE', 'LIMIT', offset, offset == 0 and math.min(100, limit + 4) or 100, 'WITHSCORES')
   if #page == 0 then break end
@@ -93,6 +113,7 @@ for i, j in ipairs(jobs) do
   L.zrem('idx:created:s:' .. old, id)
   L.zadd('idx:created:s:running', j.created, id)
   L.zrem('ready:' .. j.queue .. ':' .. j.priority, id)
+  L.zrem('cand:' .. j.queue .. ':' .. j.priority .. ':' .. j.name .. '\0' .. j.pver .. '\0' .. j.profile .. '\0' .. j.profver, id)
   L.zadd('leases', lease, id)
   L.event_rs(id, v.att, sformat('%d', tonumber(gen)), v.rnum, sformat('%d', tonumber(b.xnum)))
   items[i] = L.claim_text(i - 1, v, b)

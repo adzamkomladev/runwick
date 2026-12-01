@@ -1,0 +1,98 @@
+{
+ "rounds": {
+  "wide": [
+   {
+    "claim": {
+     "usPerJob": 2235.074255466461,
+     "walBytesPerJob": 1061.67704
+    },
+    "finish": {
+     "usPerJob": 2702.5791788101196,
+     "walBytesPerJob": 1242.97536
+    },
+    "hotUpdates": 0
+   },
+   {
+    "claim": {
+     "usPerJob": 2088.393499851227,
+     "walBytesPerJob": 1065.84536
+    },
+    "finish": {
+     "usPerJob": 3120.4501390457153,
+     "walBytesPerJob": 1219.3848
+    },
+    "hotUpdates": 0
+   },
+   {
+    "claim": {
+     "usPerJob": 2389.015326499939,
+     "walBytesPerJob": 1066.9396
+    },
+    "finish": {
+     "usPerJob": 2708.3451986312866,
+     "walBytesPerJob": 1259.79624
+    },
+    "hotUpdates": 0
+   }
+  ],
+  "narrow": [
+   {
+    "claim": {
+     "usPerJob": 1947.6484680175781,
+     "walBytesPerJob": 652.56656
+    },
+    "finish": {
+     "usPerJob": 2475.286657810211,
+     "walBytesPerJob": 793.12072
+    },
+    "hotUpdates": 0
+   },
+   {
+    "claim": {
+     "usPerJob": 1933.2503867149353,
+     "walBytesPerJob": 649.45136
+    },
+    "finish": {
+     "usPerJob": 2451.0613203048706,
+     "walBytesPerJob": 789.86816
+    },
+    "hotUpdates": 0
+   },
+   {
+    "claim": {
+     "usPerJob": 2022.694818973541,
+     "walBytesPerJob": 648.85608
+    },
+    "finish": {
+     "usPerJob": 2982.8065729141235,
+     "walBytesPerJob": 817.15032
+    },
+    "hotUpdates": 0
+   }
+  ]
+ },
+ "median": {
+  "wide": {
+   "claim": {
+    "usPerJob": 2235.1,
+    "walBytesPerJob": 1065.8
+   },
+   "finish": {
+    "usPerJob": 2708.3,
+    "walBytesPerJob": 1243.0
+   }
+  },
+  "narrow": {
+   "claim": {
+    "usPerJob": 1947.6,
+    "walBytesPerJob": 649.5
+   },
+   "finish": {
+    "usPerJob": 2475.3,
+    "walBytesPerJob": 793.1
+   }
+  }
+ },
+ "n": 100000,
+ "batch": 32
+}

@@ -106,6 +106,22 @@ end
 -- Due candidates of the lane with a supported tuple, in (eligible_at, job_id) order after the cursor.
 function U.candidates(queue, priority, afterAt, afterJob, contracts, limit)
   local key = P .. 'ready:' .. queue .. ':' .. priority
+  -- One decoding tuple and a first visit: read that tuple's own ready set, cut at the entry the paging loop below would stop at (the
+  -- same prefix of the lane, ties on the boundary score resolved by rank), so the answer is the same ordered ids and scores.
+  local only = next(contracts)
+  if only and not next(contracts, only) and not afterAt then
+    local first = math.min(100, limit + 4)
+    local visible = first + 100 * math.ceil((5000 - first) / 100)
+    local fence = redis.call('ZRANGE', key, visible - 1, visible - 1, 'WITHSCORES')
+    local page = redis.call('ZRANGE', P .. U.typed_ready(queue, priority, only), '-inf', NOWS, 'BYSCORE', 'LIMIT', 0, limit, 'WITHSCORES')
+    local rows = {}
+    for i = 1, #page, 2 do
+      local id, score = page[i], tonumber(page[i + 1])
+      if fence[1] and (score > tonumber(fence[2]) or (score == tonumber(fence[2]) and redis.call('ZRANK', key, id) >= visible)) then break end
+      rows[#rows + 1] = { id = id, at = score }
+    end
+    return rows
+  end
   local out, offset, examined = {}, 0, 0
   local min = afterAt and U.S(afterAt) or '-inf'
   while #out < limit and examined < 5000 do
@@ -650,6 +666,7 @@ function U.dispatch_core(items, continueOnConflict, createdReason, actor)
     U.zadd('idx:created:s:pending', NOW, id)
     U.jobtype(it.queue, it.name, 1)
     U.zadd(U.ready_key(j), eligible, id)
+    U.zadd(U.typed_job(fields), eligible, id)
   end
   for _, i in ipairs(created) do
     local it = items[i]

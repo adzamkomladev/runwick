@@ -398,6 +398,10 @@ function U.jw(j, f, v)
 end
 
 function U.ready_key(j) return 'ready:' .. j.queue .. ':' .. j.priority end
+-- L3 contract index: the ready jobs of one lane that one decoding tuple (name, payload version, profile, profile version) can run, scored like the
+-- lane's ready set and written in the same after-images, so a claim for exactly one tuple reads its own jobs instead of every job ahead of them.
+function U.typed_ready(queue, priority, tuple) return 'cand:' .. queue .. ':' .. priority .. ':' .. tuple end
+function U.typed_job(j) return U.typed_ready(j.queue, j.priority, j.name .. '\0' .. j.pver .. '\0' .. j.profile .. '\0' .. j.profver) end
 
 -- State change: keeps the ready, lease and created-by-state indexes in step (22 §3.1, §7.2).
 function U.set_state(j, state)
@@ -409,8 +413,10 @@ function U.set_state(j, state)
   U.jw(j, 'state', state)
   if state == 'pending' or state == 'retrying' then
     U.zadd(U.ready_key(j), tonumber(j.eligible), j.id)
+    U.zadd(U.typed_job(j), tonumber(j.eligible), j.id)
   else
     U.zrem(U.ready_key(j), j.id)
+    if old == 'pending' or old == 'retrying' then U.zrem(U.typed_job(j), j.id) end
   end
   if state == 'reserved' or state == 'running' then
     U.zadd('leases', tonumber(j.lease), j.id)

@@ -1,0 +1,226 @@
+{
+ "ciDriver": {
+  "drain-w16": {
+   "bullmq-dotnet-redis": {
+    "rounds": [
+     1626.8,
+     1966.8,
+     1964.8
+    ],
+    "median": 1964.8,
+    "allComplete": true
+   },
+   "pgboss": {
+    "rounds": [
+     1660.4,
+     1610.3,
+     1525.9
+    ],
+    "median": 1610.3,
+    "allComplete": true
+   },
+   "river": {
+    "rounds": [
+     2482.1,
+     3730.7,
+     1920.3
+    ],
+    "median": 2482.1,
+    "allComplete": true
+   },
+   "runwick-pg": {
+    "rounds": [
+     382.6,
+     408.2,
+     411.8
+    ],
+    "median": 408.2,
+    "allComplete": true
+   },
+   "runwick-pg-fast": {
+    "rounds": [
+     831.9,
+     734.1,
+     847.6
+    ],
+    "median": 831.9,
+    "allComplete": true
+   },
+   "runwick-redis": {
+    "rounds": [
+     572.7,
+     639.8,
+     834.4
+    ],
+    "median": 639.8,
+    "allComplete": true
+   },
+   "runwick-redis-fast": {
+    "rounds": [
+     1725.9,
+     1556.9,
+     1725.6
+    ],
+    "median": 1725.6,
+    "allComplete": true
+   },
+   "wolverine-redis": {
+    "rounds": [
+     2588.0,
+     2372.2,
+     2264.2
+    ],
+    "median": 2372.2,
+    "allComplete": true
+   }
+  },
+  "drain-w64": {
+   "bullmq-dotnet-redis": {
+    "rounds": [
+     2864.1,
+     3007.5,
+     2081.2
+    ],
+    "median": 2864.1,
+    "allComplete": true
+   },
+   "pgboss": {
+    "rounds": [
+     3656.2,
+     2058.6,
+     2521.5
+    ],
+    "median": 2521.5,
+    "allComplete": true
+   },
+   "river": {
+    "rounds": [
+     8238.0,
+     2945.0,
+     6138.9
+    ],
+    "median": 6138.9,
+    "allComplete": true
+   },
+   "runwick-pg": {
+    "rounds": [
+     789.0,
+     750.7,
+     796.3
+    ],
+    "median": 789.0,
+    "allComplete": true
+   },
+   "runwick-pg-fast": {
+    "rounds": [
+     1198.1,
+     904.4,
+     1146.4
+    ],
+    "median": 1146.4,
+    "allComplete": true
+   },
+   "runwick-redis": {
+    "rounds": [
+     1682.5,
+     1371.6,
+     1208.8
+    ],
+    "median": 1371.6,
+    "allComplete": true
+   },
+   "runwick-redis-fast": {
+    "rounds": [
+     2189.9,
+     2235.9,
+     1669.2
+    ],
+    "median": 2189.9,
+    "allComplete": true
+   },
+   "wolverine-redis": {
+    "rounds": [
+     7776.0,
+     6724.9,
+     7082.2
+    ],
+    "median": 7082.2,
+    "allComplete": true
+   }
+  }
+ },
+ "stage4Recipe": {
+  "postgres-default-16": {
+   "rounds": [
+    568.9,
+    556.1,
+    493.1
+   ],
+   "median": 556.1,
+   "allFinished20000": true
+  },
+  "postgres-default-64": {
+   "rounds": [
+    729.2,
+    1081.8,
+    1036.5
+   ],
+   "median": 1036.5,
+   "allFinished20000": true
+  },
+  "postgres-fast-16": {
+   "rounds": [
+    1235,
+    1553.2,
+    1445.7
+   ],
+   "median": 1445.7,
+   "allFinished20000": true
+  },
+  "postgres-fast-64": {
+   "rounds": [
+    1448.6,
+    1715,
+    1518.9
+   ],
+   "median": 1518.9,
+   "allFinished20000": true
+  },
+  "redis-default-16": {
+   "rounds": [
+    594.9,
+    680.6,
+    645.2
+   ],
+   "median": 645.2,
+   "allFinished20000": true
+  },
+  "redis-default-64": {
+   "rounds": [
+    1356,
+    1277.7,
+    1278.2
+   ],
+   "median": 1278.2,
+   "allFinished20000": true
+  },
+  "redis-fast-16": {
+   "rounds": [
+    1278.4,
+    1164.6,
+    1665
+   ],
+   "median": 1278.4,
+   "allFinished20000": true
+  },
+  "redis-fast-64": {
+   "rounds": [
+    1973.6,
+    1950.5,
+    2083.5
+   ],
+   "median": 1973.6,
+   "allFinished20000": true
+  }
+ }
+}

@@ -25,7 +25,7 @@ def rcli(*c): return sh("docker", "exec", NAME, "redis-cli", *c)
 
 def start(data=None):
     sh("docker", "rm", "-f", NAME)
-    mount = ["-v", f"{data}:/data"] if data else []
+    mount = ["-v", f"{data}:/data"] if data else (["--tmpfs", "/data"] if os.environ.get("REDIS_TMPFS") == "1" else [])  # REDIS_TMPFS=1: memory-backed AOF (Step 4)
     sh("docker", "run", "-d", "--name", NAME, *mount, "-p", f"127.0.0.1:{PORT}:6379", "redis:8.2-alpine", "redis-server", "--appendonly", "yes", "--appendfsync", "always",
        "--no-appendfsync-on-rewrite", "no", "--maxmemory-policy", "noeviction", "--aof-load-truncated", "no", "--save", "")
     while "PONG" not in rcli("ping"): time.sleep(1)

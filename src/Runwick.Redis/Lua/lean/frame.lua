@@ -502,7 +502,10 @@ function L.finish_write(p)
   -- U.set_state), so the generic path's removals from those change nothing and are not sent.
   L.zrem('idx:created:s:' .. old, id)
   L.zadd('idx:created:s:' .. state, j.created, id)
-  if state == 'retrying' then L.zadd('ready:' .. j.queue .. ':' .. j.priority, j.eligible, id) end
+  if state == 'retrying' then
+    L.zadd('ready:' .. j.queue .. ':' .. j.priority, j.eligible, id)
+    L.zadd('cand:' .. j.queue .. ':' .. j.priority .. ':' .. j.name .. '\0' .. j.pver .. '\0' .. j.profile .. '\0' .. j.profver, j.eligible, id)
+  end
   L.zrem('leases', id)
   if terminal then L.zadd('idx:terminal', tonumber(j.created) > NOW and j.created or NOWS, id) end
   if terminal and j.akey then
