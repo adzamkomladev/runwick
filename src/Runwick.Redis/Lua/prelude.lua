@@ -400,8 +400,20 @@ end
 function U.ready_key(j) return 'ready:' .. j.queue .. ':' .. j.priority end
 -- L3 contract index: the ready jobs of one lane that one decoding tuple (name, payload version, profile, profile version) can run, scored like the
 -- lane's ready set and written in the same after-images, so a claim for exactly one tuple reads its own jobs instead of every job ahead of them.
+-- The tuple is written in printable, length-prefixed form (no NUL bytes in a key name: redis-cli, MIGRATE by key list and key scanners cannot carry them).
+function U.tuple_key(name, pver, profile, profver) return #name .. ':' .. name .. ':' .. pver .. ':' .. #profile .. ':' .. profile .. ':' .. profver end
+-- The same key from a claim's tuple string 'name\0pver\0profile\0profver'.
+function U.nul_tuple_key(t)
+  local parts, from = {}, 1
+  for i = 1, 3 do
+    local at = string.find(t, '\0', from, true)
+    parts[i] = string.sub(t, from, at - 1)
+    from = at + 1
+  end
+  return U.tuple_key(parts[1], parts[2], parts[3], string.sub(t, from))
+end
 function U.typed_ready(queue, priority, tuple) return 'cand:' .. queue .. ':' .. priority .. ':' .. tuple end
-function U.typed_job(j) return U.typed_ready(j.queue, j.priority, j.name .. '\0' .. j.pver .. '\0' .. j.profile .. '\0' .. j.profver) end
+function U.typed_job(j) return U.typed_ready(j.queue, j.priority, U.tuple_key(j.name, j.pver, j.profile, j.profver)) end
 
 -- State change: keeps the ready, lease and created-by-state indexes in step (22 §3.1, §7.2).
 function U.set_state(j, state)

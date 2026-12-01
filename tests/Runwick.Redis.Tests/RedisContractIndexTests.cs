@@ -94,7 +94,7 @@ public sealed class RedisContractIndexTests
             foreach (var m in members)
             {
                 var job = await db.HashGetAsync(prefix + "job:" + m.Element, new RedisValue[] { "name", "pver", "profile", "profver", "queue", "priority", "state" });
-                Assert.Equal(parts[2], $"{job[0]}\0{job[1]}\0{job[2]}\0{job[3]}");
+                Assert.Equal(parts[2], $"{job[0].ToString().Length}:{job[0]}:{job[1]}:{job[2].ToString().Length}:{job[2]}:{job[3]}"); // printable and length-prefixed: no NUL byte in a key name
                 Assert.Equal(lane, $"{job[4]}:{job[5]}");
                 Assert.Contains((string?)job[6], new[] { "pending", "retrying" });
             }

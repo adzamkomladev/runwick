@@ -113,7 +113,7 @@ function U.candidates(queue, priority, afterAt, afterJob, contracts, limit)
     local first = math.min(100, limit + 4)
     local visible = first + 100 * math.ceil((5000 - first) / 100)
     local fence = redis.call('ZRANGE', key, visible - 1, visible - 1, 'WITHSCORES')
-    local page = redis.call('ZRANGE', P .. U.typed_ready(queue, priority, only), '-inf', NOWS, 'BYSCORE', 'LIMIT', 0, limit, 'WITHSCORES')
+    local page = redis.call('ZRANGE', P .. U.typed_ready(queue, priority, U.nul_tuple_key(only)), '-inf', NOWS, 'BYSCORE', 'LIMIT', 0, limit, 'WITHSCORES')
     local rows = {}
     for i = 1, #page, 2 do
       local id, score = page[i], tonumber(page[i + 1])

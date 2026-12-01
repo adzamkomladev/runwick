@@ -20,6 +20,18 @@ function L.libs()
   sformat, sfind, sgsub, ssub, byte, concat = string.format, string.find, string.gsub, string.sub, string.byte, table.concat
 end
 
+-- The L3 contract-set tuple, printable and length-prefixed (U.tuple_key in prelude.lua writes the same bytes); no NUL bytes in a key name.
+function L.tuple_key(name, pver, profile, profver) return #name .. ':' .. name .. ':' .. pver .. ':' .. #profile .. ':' .. profile .. ':' .. profver end
+function L.nul_tuple_key(t)
+  local parts, from = {}, 1
+  for i = 1, 3 do
+    local at = string.find(t, '\0', from, true)
+    parts[i] = string.sub(t, from, at - 1)
+    from = at + 1
+  end
+  return L.tuple_key(parts[1], parts[2], parts[3], string.sub(t, from))
+end
+
 function L.S(n)
   if type(n) == 'string' then return n end
   return sformat('%d', n)
@@ -504,7 +516,7 @@ function L.finish_write(p)
   L.zadd('idx:created:s:' .. state, j.created, id)
   if state == 'retrying' then
     L.zadd('ready:' .. j.queue .. ':' .. j.priority, j.eligible, id)
-    L.zadd('cand:' .. j.queue .. ':' .. j.priority .. ':' .. j.name .. '\0' .. j.pver .. '\0' .. j.profile .. '\0' .. j.profver, j.eligible, id)
+    L.zadd('cand:' .. j.queue .. ':' .. j.priority .. ':' .. L.tuple_key(j.name, j.pver, j.profile, j.profver), j.eligible, id)
   end
   L.zrem('leases', id)
   if terminal then L.zadd('idx:terminal', tonumber(j.created) > NOW and j.created or NOWS, id) end
