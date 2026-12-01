@@ -188,7 +188,7 @@ Re-run 20k fresh backlog and retained 50k+ history, 16/64 slots, then open-loop 
 
 ## Stage 5 — Test a different storage layout
 
-> **Status, 30 November 2026.** Not started. The [Stage 5 implementation plan](queue-throughput-stage-5-plan.md) measures the gap to the competitors on this host first, then where drain time goes on four discovery fixtures, and builds a disposable layout prototype only for a store where one cost clears the 20% gate.
+> **Status, 1 December 2026.** Discovery and one prototype done; the adopt decision is the user's. Step 0 and Step 2 are in the [discovery report](../reports/queue-stage5-discovery.md). PostgreSQL and SQLite have no target: claim time does not grow on any fixture, and a narrow row saves 12% of WAL with no measurable time gain. Redis has one, a per-contract ready set (L3): 3.1–5.3× on a mixed-contract queue over 7 pairs, flat on the plain control, on branch `claude/stage5-l3-contract-index` (not merged, not yet reviewed). The parity target against River and pg-boss is still open.
 
 ### Escalate to a physical queue layout only against a measured dominant cost
 
