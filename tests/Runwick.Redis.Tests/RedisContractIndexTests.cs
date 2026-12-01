@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
+using Runwick.Management;
 using Runwick.Harness.Jobs;
 using Runwick.Harness.Store;
 using Runwick.Protocol;
+using Runwick.Redis.Store;
 using StackExchange.Redis;
 
 namespace Runwick.Redis.Tests;
@@ -57,5 +59,191 @@ public sealed class RedisContractIndexTests
         {
             await RedisServer.DropApplicationAsync(application);
         }
+    }
+
+    // ---- the index follows the ready set through every transition
+
+    static readonly ControlActor Actor = new("user:42", "Ada", "host", "test");
+
+    static async Task<(DriverFixture F, TestClient C)> OpenAsync(string name)
+    {
+        var f = await DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        return (f, await f.OpenClient(configure: r => TestJobs.Register(r)));
+    }
+
+    /// <summary>Every lane's ready set equals the union of its contract sets, member for member and score for score, and each member sits under its own job's contract.</summary>
+    static async Task AssertIndexEqualsReadyAsync(string application)
+    {
+        var mux = await RedisServer.AdminAsync();
+        var db = mux.GetDatabase();
+        var server = mux.GetServer(mux.GetEndPoints()[0]);
+        var prefix = RxClient.KeyPrefix(application);
+        var lanes = new Dictionary<string, SortedSetEntry[]>();
+        await foreach (var k in server.KeysAsync(0, prefix + "ready:*"))
+        {
+            lanes[((string)k!)[(prefix + "ready:").Length..]] = await db.SortedSetRangeByRankWithScoresAsync(k);
+        }
+
+        var union = new Dictionary<string, List<(string, double)>>();
+        await foreach (var k in server.KeysAsync(0, prefix + "cand:*"))
+        {
+            var parts = ((string)k!)[(prefix + "cand:").Length..].Split(':', 3);
+            var lane = parts[0] + ":" + parts[1];
+            var members = await db.SortedSetRangeByRankWithScoresAsync(k);
+            Assert.NotEmpty(members); // Redis drops an empty set, so an empty one means a write was left half done
+            foreach (var m in members)
+            {
+                var job = await db.HashGetAsync(prefix + "job:" + m.Element, new RedisValue[] { "name", "pver", "profile", "profver", "queue", "priority", "state" });
+                Assert.Equal(parts[2], $"{job[0]}\0{job[1]}\0{job[2]}\0{job[3]}");
+                Assert.Equal(lane, $"{job[4]}:{job[5]}");
+                Assert.Contains((string?)job[6], new[] { "pending", "retrying" });
+            }
+
+            if (!union.TryGetValue(lane, out var list))
+            {
+                union[lane] = list = [];
+            }
+
+            list.AddRange(members.Select(e => (e.Element.ToString(), e.Score)));
+        }
+
+        Assert.Equal(lanes.Where(l => l.Value.Length > 0).Select(l => l.Key).Order(), union.Keys.Order());
+        foreach (var (lane, entries) in lanes.Where(l => l.Value.Length > 0))
+        {
+            Assert.Equal(entries.Select(e => (e.Element.ToString(), e.Score)).Order(), union[lane].Order());
+        }
+    }
+
+    [Fact]
+    public async Task The_index_equals_the_ready_set_after_every_kind_of_transition()
+    {
+        var (f, c) = await OpenAsync("cidx2");
+        await using var _ = f;
+        var app = c.Application;
+        var ids = new List<Guid>();
+        for (var i = 0; i < 6; i++)
+        {
+            ids.Add((await c.Dispatcher.DispatchAsync(new PingJob("p" + i), cancellationToken: Ct)).JobId.Value);
+        }
+
+        var keyed = (await c.Dispatcher.DispatchAsync(new KeyedJob("k", "key-1"), cancellationToken: Ct)).JobId.Value;
+        await AssertIndexEqualsReadyAsync(app);
+
+        // Lean claim: two jobs leave the ready set and the index together.
+        var lean = await c.ReserveAndBeginAsync(2);
+        Assert.Equal(StoreStatus.Applied, lean.Status);
+        await AssertIndexEqualsReadyAsync(app);
+
+        // Generic claim, then release: the job goes back, with both entries.
+        var reserved = await c.ReserveAsync();
+        await AssertIndexEqualsReadyAsync(app);
+        Assert.Equal(StoreStatus.Applied, (await c.ReleaseAsync(reserved.Value!.Lease.Handle)).Status);
+        await AssertIndexEqualsReadyAsync(app);
+
+        // A retryable failure puts the job back as retrying, with a later score.
+        var running = lean.Value!.Outcomes[0].Begun is not null ? lean.Value.Outcomes[0] : lean.Value.Outcomes[1];
+        await c.FinishAsync(running.Reserved!.Lease.Handle, AttemptOutcome.RetryableFailure);
+        await AssertIndexEqualsReadyAsync(app);
+
+        // Success leaves nothing behind.
+        var other = lean.Value.Outcomes.Single(o => o.JobId != running.JobId);
+        await c.FinishAsync(other.Reserved!.Lease.Handle, AttemptOutcome.Succeeded);
+        await AssertIndexEqualsReadyAsync(app);
+
+        // Cancelling a waiting job removes it from both.
+        var position = (await c.Services.GetRequiredService<IManagementQueryStore>().GetJobAsync(app, keyed, Ct)).Value!.Job;
+        await c.Services.GetRequiredService<IJobControlStore>().CancelAsync(c.Command(new CancelRequest(keyed, position.Generation, position.Revision, Actor)), Ct);
+        await AssertIndexEqualsReadyAsync(app);
+    }
+
+    [Fact]
+    public async Task A_single_contract_claim_takes_the_same_jobs_in_the_same_order_as_a_claim_over_every_contract()
+    {
+        var (f, all) = await OpenAsync("cidx3");
+        await using var _ = f;
+        // Waiting jobs of two contracts interleaved, so a claim for one has to pass the other's.
+        var pings = new List<Guid>();
+        for (var i = 0; i < 6; i++)
+        {
+            await all.Dispatcher.DispatchAsync(new KeyedJob("k" + i, "key-" + i), cancellationToken: Ct);
+            pings.Add((await all.Dispatcher.DispatchAsync(new PingJob("p" + i), cancellationToken: Ct)).JobId.Value);
+        }
+
+        await using var pingOnly = await f.OpenClient(configure: r => r.AddJob<PingJob>().Named("test.ping").ToQueue("default"));
+        var mine = await pingOnly.ReserveAndBeginAsync(4);
+        Assert.Equal(StoreStatus.Applied, mine.Status);
+        var claimed = mine.Value!.Outcomes.Select(o => o.JobId).ToArray();
+        Assert.Equal(pings.Take(4), claimed);
+        await AssertIndexEqualsReadyAsync(all.Application);
+
+        // The generic path, first visit, one contract: the next ping.
+        var generic = await pingOnly.ReserveAsync();
+        Assert.Equal(pings[4], generic.Value!.Position.JobId);
+        await AssertIndexEqualsReadyAsync(all.Application);
+    }
+
+    [Fact]
+    public async Task A_lost_reply_to_an_indexed_claim_resends_to_the_same_jobs_and_the_index_stays_whole()
+    {
+        var (f, c) = await OpenAsync("cidx4");
+        await using var _ = f;
+        for (var i = 0; i < 4; i++)
+        {
+            await c.Dispatcher.DispatchAsync(new PingJob("p" + i), cancellationToken: Ct);
+        }
+
+        await using var pingOnly = await f.OpenClient(configure: r => r.AddJob<PingJob>().Named("test.ping").ToQueue("default"));
+        var command = Guid.CreateVersion7();
+        var notAfter = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30); // a resend carries the same deadline, or it is a different command
+        var first = await pingOnly.ReserveAndBeginAsync(3, commandId: command, notAfter: notAfter);
+        var again = await pingOnly.ReserveAndBeginAsync(3, commandId: command, notAfter: notAfter);
+        Assert.Equal(first.Value!.Outcomes.Select(o => o.JobId), again.Value!.Outcomes.Select(o => o.JobId));
+        Assert.True(again.Replayed);
+        await AssertIndexEqualsReadyAsync(c.Application);
+    }
+
+    [Fact]
+    public async Task A_store_at_the_layout_before_the_index_is_refused_rather_than_read()
+    {
+        var mux = await RedisServer.AdminAsync();
+        var server = mux.GetServer(mux.GetEndPoints()[0]);
+        const int database = 11;
+        await server.FlushDatabaseAsync(database);
+        try
+        {
+            var configuration = RedisServer.Configuration + ",defaultDatabase=" + database;
+            await RunwickRedisMigrations.MigrateAsync(configuration);
+            await mux.GetDatabase(database).HashSetAsync("rw:store", "layout", "2");
+            var refused = await Assert.ThrowsAsync<RedisMigrationException>(() => RunwickRedisMigrations.MigrateAsync(configuration));
+            Assert.Equal("schema_validation_failed", refused.Code);
+        }
+        finally
+        {
+            await server.FlushDatabaseAsync(database);
+        }
+    }
+
+    [Fact]
+    public async Task A_single_contract_claim_stops_where_the_old_paging_loop_stopped()
+    {
+        var (f, all) = await OpenAsync("cidx5");
+        await using var _ = f;
+        // 5,100 jobs of another contract come first; the wanted ones sit past the ~5,000 entries a claim examines, so the answer is NoWork either way.
+        for (var done = 0; done < 5100; done += 100)
+        {
+            var batch = await all.Dispatcher.DispatchManyAsync(
+                [.. Enumerable.Range(done, 100).Select(i => new BatchDispatchItem(new KeyedJob("k" + i, "key-" + i)))], cancellationToken: Ct);
+            Assert.All(batch.Items, i => Assert.NotNull(i.Receipt));
+        }
+
+        for (var i = 0; i < 20; i++)
+        {
+            await all.Dispatcher.DispatchAsync(new PingJob("p" + i), cancellationToken: Ct);
+        }
+
+        await using var pingOnly = await f.OpenClient(configure: r => r.AddJob<PingJob>().Named("test.ping").ToQueue("default"));
+        Assert.Equal(StoreStatus.NoWork, (await pingOnly.ReserveAndBeginAsync(8)).Status);
+        Assert.Equal(StoreStatus.NoWork, (await pingOnly.ReserveAsync()).Status);
+        await AssertIndexEqualsReadyAsync(all.Application);
     }
 }
