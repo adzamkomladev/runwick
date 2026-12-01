@@ -548,7 +548,7 @@ end
 local function gates(m)
   if m.store ~= STORE then return U.noeffect('UnsupportedVersion', 'store_identity_mismatch') end
   if m.mode ~= 'normal' then return U.noeffect('AdmissionClosed', 'store_maintenance') end
-  if m.layout ~= '2' or m.epoch ~= '1' then return U.noeffect('UnsupportedVersion', 'schema_incompatible') end
+  if m.layout ~= '3' or m.epoch ~= '1' then return U.noeffect('UnsupportedVersion', 'schema_incompatible') end
   if GATE == 'c' then
     if tonumber(m.reqepoch or '1') > 1 then return U.noeffect('UnsupportedVersion', 'capability_unsupported') end
     local known = U.known_caps()
@@ -967,7 +967,7 @@ function U.read_gate()
   if not m.store then return { 'NONE', 'application_not_registered' } end
   if STORE ~= '' and m.store ~= STORE then return { 'NONE', 'store_identity_mismatch' } end
   if m.guard and m.guard ~= '' then return { 'RECOVERING', m.guard } end
-  if m.layout ~= '2' or m.epoch ~= '1' then return { 'NONE', 'schema_incompatible' } end
+  if m.layout ~= '3' or m.epoch ~= '1' then return { 'NONE', 'schema_incompatible' } end
   if m.mode ~= 'normal' then return { 'CLOSED', m.rev or '0' } end
   U.meta = m
   return nil, m

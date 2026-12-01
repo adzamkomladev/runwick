@@ -48,7 +48,7 @@ namespace Runwick.Redis.Migrations
 {
     internal static class RedisMigrator
     {
-        public const long CurrentLayout = 2;
+        public const long CurrentLayout = 3; // 3: per-contract ready sets (Stage 5 L3); a layout 2 store has no index and is refused
         public const string StoreKey = "rw:store";
         const string LockKey = "rw:migration-lock";
         const string ManifestDomain = "runwick.manifest.v1";

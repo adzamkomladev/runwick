@@ -72,7 +72,7 @@ internal static partial class RedisAdmin
     public static async Task<Dictionary<string, string>> StoreHash() =>
         (await (await Db()).HashGetAllAsync(Runwick.Redis.Migrations.RedisMigrator.StoreKey)).ToDictionary(e => (string)e.Name!, e => (string)e.Value!, StringComparer.Ordinal);
 
-    /// <summary>Setup: sets the layout revision the application's gate reads (the binary's is "2").</summary>
+    /// <summary>Setup: sets the layout revision the application's gate reads (the binary's is "3").</summary>
     public static async Task SetLayout(string application, string layout) => await (await Db()).HashSetAsync(P(application) + "meta", "layout", layout);
 
     /// <summary>Gives a waiting job a spent execution budget: its generation's started count reaches the maximum.</summary>

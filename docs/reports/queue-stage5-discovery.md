@@ -113,7 +113,7 @@ L4 (Redis one-step claim) and L1 are not nominated. No store clears 20% of its t
 
 ## L3 prototype (branch `claude/stage5-l3-contract-index`)
 
-What it does: every ready job is also added to a second sorted set for its lane and exact contract tuple (`cand:<queue>:<priority>:<name>\0<payload version>\0<profile>\0<profile version>`), with the same score, in the same write as the lane's ready set: on dispatch, on every state change into or out of pending/retrying (cancel, claim, expiry and reclaim all go through the one state-change function), on the lean claim path, and on the lean retry path. A claim whose worker supports exactly one contract, on a first visit, reads its own set, cut at the entry the old paging loop would have stopped at (ties on the boundary score resolved by rank), so it sees the same ids in the same order. Every job is still read and checked before it is taken. Cursor continuations and workers with several contracts take the old path unchanged. The store's manifest digest changes with the Lua, so a store created before this change is refused rather than read from a missing index.
+What it does: every ready job is also added to a second sorted set for its lane and exact contract tuple (`cand:<queue>:<priority>:<name>\0<payload version>\0<profile>\0<profile version>`), with the same score, in the same write as the lane's ready set: on dispatch, on every state change into or out of pending/retrying (cancel, claim, expiry and reclaim all go through the one state-change function), on the lean claim path, and on the lean retry path. A claim whose worker supports exactly one contract, on a first visit, reads its own set, cut at the entry the old paging loop would have stopped at (ties on the boundary score resolved by rank), so it sees the same ids in the same order. Every job is still read and checked before it is taken. Cursor continuations and workers with several contracts take the old path unchanged. The store layout revision goes from 2 to 3, so a store created before this change is refused (its meta layout no longer matches the three Lua gates) rather than read from a missing index. An earlier version of this branch relied on the manifest digest for that; the review below showed the digest does not cover the Lua, so it would have accepted an old store and stranded its jobs for single-contract workers.
 
 **Tests.** The Redis suite passes 117 of 117, including the kill-9-in-every-interrupted-state restart test and a new test that pins the index to the lane set after a dispatch (`RedisContractIndexTests`). The cluster, Sentinel and HA-gap tests were excluded (see "Not done").
 
@@ -141,6 +141,19 @@ What it does: every ready job is also added to a second sorted set for its lane 
 
 **Cost to know about.** Each ready job is stored twice, so the ready sets use about twice the memory per ready job (an id and a score each), and each dispatch, claim and retry sends one extra write. The control enqueue rate shows no measurable cost.
 
+## Review of the L3 diff (Opus 5.5, 1 December; Sol takes over from 5 December)
+
+Read-only review of the diff, given the plan's rules and no conclusions. Two confirmed defects:
+
+1. **Old stores were not refused.** The manifest digest covers operation names and layout numbers, not the Lua text, so a layout 2 store was accepted and its pending jobs, which have no index entries, would not have been found by single-contract workers. **Fixed:** layout revision 3 in the migrator and the three Lua gates, with the layout tests updated. The Redis tests that exercise the layout pass.
+2. **A large dispatch can now be refused.** The index adds one key per distinct lane and contract in a batch, and a command is limited to 256 keys. A 100-item batch already writes about 210 keys (a job and a payload key per item plus shared ones), so a batch into one lane spanning roughly 47 or more distinct job types or payload versions would be refused with `intent_too_many_keys` where it was accepted before. The threshold is the reviewer's arithmetic, not measured. **Not fixed:** it needs a rule, for example capping the distinct contracts per batch or splitting such a batch, and that is a product decision. Ordinary queues with a handful of job types are not near it.
+
+Risks the reviewer could not confirm: if a `cand:` entry ever exists with no matching `ready:` entry, the tie-break compares a missing rank and the script raises instead of skipping it, and neither claim path notices a stale index, so the layout bump and the paired writes are what keep it correct. Crash tests that inject a failure at a fixed write number could shift because every dispatch, claim and finish now does one or two more writes; the kill-9 test and the rest of the filtered suite passed.
+
+Checked and found fine: every writer of the ready set is paired (dispatch, state change, lean claim, lean retry; cancel, retry, release, expiry and reclaim all go through the state change); the contract string is built identically on write and read; the fence reproduces the old loop's cutoff for every claim size; the lean path skips the old loop cleanly; the new keys share the application's hash tag; the wake hint ignores them.
+
+Highest-value tests still missing: a claim on a layout 2 store (now refused), the index equal to the ready set after each of claim, retry, rerun, cancel, release and lease reclaim, the same ids from a one-contract claim and a two-contract claim over a mixed lane past 5,000 entries with a tied score at the fence, a 100-item dispatch across about 50 job types, and replay of a lost reply served from the index.
+
 ## Decision point B (yours)
 
 | Store | Recommendation | Numbers |
@@ -153,7 +166,7 @@ Nothing is merged. The 90% parity target against River and pg-boss stays open: o
 
 ## Not done, and risks
 
-- **Review.** No Opus or Sol review of the L3 diff yet; the plan asks for one before merge.
+- **Review.** One Opus review is done (above). The plan's Sol review from 5 December is still to come, and the missing tests listed above are not written.
 - **Excluded tests.** The Redis cluster, Sentinel and HA-gap tests were left out. An earlier full run hung for about five hours after 38 tests, and I did not find out which test or why, so I cannot say whether L3 affects cluster behaviour. The L3 keys share the application's hash tag, so they live in the same slot, but I have not run it on a cluster.
 - **Shorter confirmation than planned.** The plan asks for a 30-minute steady run at 100 and 500 jobs/s with kills. I ran 2-minute pairs at 500 and single 5-minute runs at 100 and 500, with no kills. Recovery is covered only by the suite's kill-9 test.
 - **Management p99.** The steady runs poll the store snapshot but I did not compare its latency between builds.

@@ -78,7 +78,7 @@ function L.frame()
   local mr = redis.call('HGETALL', META)
   local m = {}
   for i = 1, #mr, 2 do m[mr[i]] = mr[i + 1] end
-  if m.store ~= STORE or (m.guard and m.guard ~= '') or m.mode ~= 'normal' or m.layout ~= '2' or m.epoch ~= '1' then return nil end
+  if m.store ~= STORE or (m.guard and m.guard ~= '') or m.mode ~= 'normal' or m.layout ~= '3' or m.epoch ~= '1' then return nil end
   if CMD == '' or sfind(CMD, '[|\n]') then return nil end -- not packable as an event pack's command id (U.flush_events writes rows)
   if GATE == 'c' then
     local re = tonumber(m.reqepoch or '1')
