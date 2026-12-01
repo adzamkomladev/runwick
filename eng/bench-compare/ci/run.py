@@ -31,7 +31,7 @@ TESTS = {
                "steady-100": ("steady", 0, 16, 100, 30), "steady-500": ("steady", 0, 16, 500, 30)},
     "cpu": {"drain-w16": ("drain", 400, 16, 0, 0), "steady-4": ("steady", 0, 16, 4, 60)},
 }
-STORE = {"writefloor-pg": "bench-pg", "writefloor-redis": "bench-redis", "writefloor-sqlite": None, "runwick-redis-tuned": "bench-redis", "runwick-pg": "bench-pg", "river": "bench-pg", "pgboss": "bench-pg", "bullmq-dotnet-pg": "bench-pg", "wolverine-pg": "bench-pg",
+STORE = {"writefloor-pg": "bench-pg", "writefloor-redis": "bench-redis", "writefloor-sqlite": None, "runwick-redis-tuned": "bench-redis", "runwick-redis-fast": "bench-redis", "runwick-pg-fast": "bench-pg", "runwick-pg": "bench-pg", "river": "bench-pg", "pgboss": "bench-pg", "bullmq-dotnet-pg": "bench-pg", "wolverine-pg": "bench-pg",
          "runwick-redis": "bench-redis", "bullmq": "bench-redis", "horizon": "bench-redis", "celery": "bench-redis",
          "bullmq-dotnet-redis": "bench-redis", "wolverine-redis": "bench-redis",
          "runwick-sqlite": None, "solidqueue": None, "wolverine-sqlite": None}
@@ -51,12 +51,14 @@ def cmd(system, test, trace=False):
         store = {"writefloor-pg": "postgres", "writefloor-redis": "redis", "writefloor-sqlite": "sqlite"}[system]
         return ["dotnet", f"{ROOT}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "writefloor", "--store", store, "--callers", str(k), "--n", str(max(100, n)), "--redis", REDIS], None
     if system.startswith("runwick"):
-        store = {"runwick-pg": "postgres", "runwick-sqlite": "sqlite", "runwick-redis": "redis", "runwick-redis-tuned": "redis"}[system]
+        store = {"runwick-pg": "postgres", "runwick-sqlite": "sqlite", "runwick-redis": "redis", "runwick-redis-tuned": "redis", "runwick-redis-fast": "redis", "runwick-pg-fast": "postgres"}[system]
         c = ["dotnet", f"{ROOT}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "bench", "--store", store, "--mode", mode, "--n", str(n), "--workers", str(w)]
         if store == "redis": c += ["--redis", REDIS]
         c += {"enqueue": ["--calls", str(k)], "bulk": ["--calls", "1"], "drain": ["--calls", "1" if store == "redis" else "8", "--max-seconds", str(MAX_SECONDS)],
               "steady": ["--rate", str(rate), "--seconds", str(secs), "--calls", "16"]}[mode]
         if system == "runwick-redis-tuned" and mode in ("drain", "steady"): c += TUNED
+        # Stage 5 fast profile: claim ahead 32, two claims in flight (Redis also buffers finishes).
+        if system in ("runwick-redis-fast", "runwick-pg-fast") and mode in ("drain", "steady"): c += ["--claim-ahead", "32", "--claims-in-flight", "2"] + (["--buffered-finish"] if store == "redis" else [])
         if chunk: c += ["--batch-items", "100"]
         if trace: c += ["--trace"]
         return c, None

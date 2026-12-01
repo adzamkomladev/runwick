@@ -168,9 +168,9 @@ internal static class BenchMode
 
         var storeViewers = a.Int("store-viewers", 0);
         var storeWarmupSeconds = a.Int("store-warmup-seconds", 0);
-        if (storeViewers < 0 || storeWarmupSeconds < 0 || ((storeViewers > 0 || storeWarmupSeconds > 0) && mode != "steady"))
+        if (storeViewers < 0 || storeWarmupSeconds < 0 || ((storeViewers > 0 || storeWarmupSeconds > 0) && mode is not ("steady" or "work")))
         {
-            Console.Error.WriteLine("--store-viewers and --store-warmup-seconds must be nonnegative and need --mode steady");
+            Console.Error.WriteLine("--store-viewers and --store-warmup-seconds must be nonnegative and need --mode steady (or --mode work for viewers)");
             return 2;
         }
 
@@ -181,8 +181,10 @@ internal static class BenchMode
         var outboxRate = a.Double("outbox-rate", 0);
         var sampleSeconds = a.Double("sample-seconds", 0);
         var crash = a.Has("crash");
+        // Stage 5 F4: --mode work accepts --retention-hours and --store-viewers on any store (cleanup and dashboard load next to a drain).
+        var f4Work = mode == "work" && !schedule && outboxRate <= 0 && sampleSeconds <= 0 && !crash && !a.Has("drain-store-seconds");
         if ((retentionHours is not null || schedule || outboxRate > 0 || sampleSeconds > 0 || crash || a.Has("drain-store-seconds"))
-            && (store != "sqlite" || mode != "steady"))
+            && (store != "sqlite" || mode != "steady") && !f4Work)
         {
             Console.Error.WriteLine("--retention-hours, --schedule, --outbox-rate, --sample-seconds, --crash-cycles and the segment flags need --store sqlite --mode steady");
             return 2;
@@ -1024,6 +1026,43 @@ internal static class BenchMode
             // have finished or --seconds have passed.
             await hosted.StartAsync(CancellationToken.None).ConfigureAwait(false);
             var until = clock.Elapsed + TimeSpan.FromSeconds(seconds);
+            // Stage 5 F4: management load beside the drain. --retention-hours h sets a short horizon so cleanup runs; --store-viewers k polls the
+            // store snapshot every 5 s each. Both stop when the drain does.
+            var f4Session = storeViewers > 0 || retentionHours is not null ? provider.GetRequiredService<IManagementSession>() : null;
+            var f4Caller = f4Session is not null ? new ManagementCaller(new ManagementActor("svc:bench-store", null, "host"),
+                [new(ManagementPermissions.SettingsRead), new(ManagementPermissions.StoreDiagnosticsRead), new(ManagementPermissions.RetentionManage)]) : null;
+            if (retentionHours is { } f4Hours)
+            {
+                var h = TimeSpan.FromHours(f4Hours);
+                var current = await f4Session!.GetRetentionAsync(f4Caller!).ConfigureAwait(false);
+                var edit = await f4Session.EditRetentionPolicyAsync(f4Caller!, Guid.NewGuid(), current.Revision,
+                    new RetentionPolicy(h, h, h, TimeSpan.FromDays(7), h, h, h)).ConfigureAwait(false);
+                if (!edit.Succeeded && edit.Code != "no_change")
+                {
+                    throw new InvalidOperationException("retention policy edit failed: " + edit.Code);
+                }
+            }
+
+            using var f4Stop = new CancellationTokenSource();
+            var f4Snapshots = new ConcurrentBag<double>();
+            var f4Viewers = Task.WhenAll(Enumerable.Range(0, storeViewers).Select(i => Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5.0 * i / storeViewers), f4Stop.Token).ConfigureAwait(false);
+                    while (!f4Stop.IsCancellationRequested)
+                    {
+                        var started = Stopwatch.GetTimestamp();
+                        var snapshot = await f4Session!.GetStoreSnapshotAsync(f4Caller!).ConfigureAwait(false);
+                        _ = JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonSerializerOptions.Web);
+                        f4Snapshots.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                        await Task.Delay(TimeSpan.FromSeconds(5), f4Stop.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            })));
             // --until-store-drained (Stage 4 safety checks): stop when the store holds no unfinished load job, whoever ran them; jobs a
             // killed worker held count as unfinished until their lease expires.
             var untilDrained = a.Has("until-store-drained");
@@ -1049,6 +1088,20 @@ internal static class BenchMode
             }
 
             Ledger('x', Guid.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // worker stops taking work
+            await f4Stop.CancelAsync().ConfigureAwait(false);
+            await f4Viewers.ConfigureAwait(false);
+            if (storeViewers > 0)
+            {
+                var snaps = f4Snapshots.OrderBy(x => x).ToArray();
+                result["storeSnapshotMs"] = new JsonObject { ["count"] = snaps.Length, ["p50"] = snaps.Length == 0 ? 0 : Math.Round(snaps[snaps.Length / 2], 1), ["max"] = snaps.Length == 0 ? 0 : Math.Round(snaps[^1], 1) };
+            }
+
+            if (retentionHours is not null)
+            {
+                var view = await f4Session!.GetRetentionAsync(f4Caller!).ConfigureAwait(false);
+                result["cleanup"] = new JsonObject { ["policyRevision"] = view.Revision };
+            }
+
             result["jobs"] = n;
             result["finished"] = Interlocked.Read(ref finished);
             result["seconds"] = Math.Round(clock.Elapsed.TotalSeconds - leaseStartSeconds, 1);

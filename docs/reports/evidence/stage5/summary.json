@@ -1,0 +1,528 @@
+{
+ "pg": {
+  "control-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 350,
+   "min": 299,
+   "max": 538,
+   "finishedAll": true,
+   "walBytesPerJob": 7576,
+   "duplicateHandlerStarts": 0
+  },
+  "control-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 750,
+   "min": 708,
+   "max": 1386,
+   "finishedAll": true,
+   "walBytesPerJob": 7913,
+   "duplicateHandlerStarts": 0
+  },
+  "control-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1323,
+   "min": 772,
+   "max": 1510,
+   "finishedAll": true,
+   "walBytesPerJob": 7968,
+   "duplicateHandlerStarts": 0
+  },
+  "control-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1841,
+   "min": 1233,
+   "max": 2037,
+   "finishedAll": true,
+   "walBytesPerJob": 8177,
+   "duplicateHandlerStarts": 0
+  },
+  "f1-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 510,
+   "min": 454,
+   "max": 665,
+   "finishedAll": true,
+   "walBytesPerJob": 8114,
+   "duplicateHandlerStarts": 0
+  },
+  "f1-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1167,
+   "min": 1039,
+   "max": 1275,
+   "finishedAll": true,
+   "walBytesPerJob": 8887,
+   "duplicateHandlerStarts": 0
+  },
+  "f1-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1331,
+   "min": 797,
+   "max": 1414,
+   "finishedAll": true,
+   "walBytesPerJob": 8644,
+   "duplicateHandlerStarts": 0
+  },
+  "f1-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1641,
+   "min": 1308,
+   "max": 1712,
+   "finishedAll": true,
+   "walBytesPerJob": 8993,
+   "duplicateHandlerStarts": 0
+  },
+  "f2-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 525,
+   "min": 485,
+   "max": 567,
+   "finishedAll": true,
+   "walBytesPerJob": 7567,
+   "duplicateHandlerStarts": 0
+  },
+  "f2-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1212,
+   "min": 962,
+   "max": 1262,
+   "finishedAll": true,
+   "walBytesPerJob": 7946,
+   "duplicateHandlerStarts": 0
+  },
+  "f2-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1499,
+   "min": 1150,
+   "max": 1602,
+   "finishedAll": true,
+   "walBytesPerJob": 7972,
+   "duplicateHandlerStarts": 0
+  },
+  "f2-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1796,
+   "min": 1701,
+   "max": 1835,
+   "finishedAll": true,
+   "walBytesPerJob": 8135,
+   "duplicateHandlerStarts": 0
+  },
+  "f3-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 526,
+   "min": 392,
+   "max": 584,
+   "finishedAll": true,
+   "walBytesPerJob": 16188,
+   "duplicateHandlerStarts": 0
+  },
+  "f3-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1226,
+   "min": 703,
+   "max": 1371,
+   "finishedAll": true,
+   "walBytesPerJob": 11194,
+   "duplicateHandlerStarts": 0
+  },
+  "f3-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1037,
+   "min": 953,
+   "max": 1506,
+   "finishedAll": true,
+   "walBytesPerJob": 12887,
+   "duplicateHandlerStarts": 0
+  },
+  "f3-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 2175,
+   "min": 1859,
+   "max": 2354,
+   "finishedAll": true,
+   "walBytesPerJob": 11881,
+   "duplicateHandlerStarts": 0
+  },
+  "f4-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 530,
+   "min": 489,
+   "max": 573,
+   "finishedAll": false,
+   "walBytesPerJob": 15654,
+   "duplicateHandlerStarts": 0
+  },
+  "f4-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1235,
+   "min": 966,
+   "max": 1274,
+   "finishedAll": false,
+   "walBytesPerJob": 15066,
+   "duplicateHandlerStarts": 0
+  },
+  "f4-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1258,
+   "min": 770,
+   "max": 1286,
+   "finishedAll": false,
+   "walBytesPerJob": 15280,
+   "duplicateHandlerStarts": 0
+  },
+  "f4-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1278,
+   "min": 1278,
+   "max": 1288,
+   "finishedAll": false,
+   "walBytesPerJob": 10999,
+   "duplicateHandlerStarts": 0
+  }
+ },
+ "redis": {
+  "control-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 818,
+   "min": 651,
+   "max": 1004,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.66,
+   "scriptUsecPerJob": 475
+  },
+  "control-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1762,
+   "min": 1521,
+   "max": 1929,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.4,
+   "scriptUsecPerJob": 322
+  },
+  "control-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1781,
+   "min": 1543,
+   "max": 2508,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.41,
+   "scriptUsecPerJob": 335
+  },
+  "control-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 2632,
+   "min": 2587,
+   "max": 2912,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.32,
+   "scriptUsecPerJob": 270
+  },
+  "f1-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 836,
+   "min": 764,
+   "max": 1096,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.87,
+   "scriptUsecPerJob": 658
+  },
+  "f1-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1881,
+   "min": 1758,
+   "max": 2130,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.57,
+   "scriptUsecPerJob": 493
+  },
+  "f1-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 2179,
+   "min": 1500,
+   "max": 2374,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.54,
+   "scriptUsecPerJob": 475
+  },
+  "f1-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 2877,
+   "min": 2651,
+   "max": 3064,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.48,
+   "scriptUsecPerJob": 437
+  },
+  "f2-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 181,
+   "min": 145,
+   "max": 191,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 4.89,
+   "scriptUsecPerJob": 4668
+  },
+  "f2-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 529,
+   "min": 470,
+   "max": 601,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 1.7,
+   "scriptUsecPerJob": 1610
+  },
+  "f2-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 450,
+   "min": 424,
+   "max": 476,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 2.12,
+   "scriptUsecPerJob": 2049
+  },
+  "f2-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 772,
+   "min": 714,
+   "max": 830,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 1.24,
+   "scriptUsecPerJob": 1187
+  },
+  "f3-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 765,
+   "min": 716,
+   "max": 895,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.8,
+   "scriptUsecPerJob": 586
+  },
+  "f3-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1616,
+   "min": 1522,
+   "max": 1723,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.46,
+   "scriptUsecPerJob": 380
+  },
+  "f3-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 2040,
+   "min": 1913,
+   "max": 2300,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.41,
+   "scriptUsecPerJob": 347
+  },
+  "f3-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 2501,
+   "min": 1841,
+   "max": 2646,
+   "finishedAll": true,
+   "redisCpuMsPerJob": 0.4,
+   "scriptUsecPerJob": 344
+  },
+  "f4-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 402,
+   "min": 330,
+   "max": 415,
+   "finishedAll": false,
+   "redisCpuMsPerJob": 1.93,
+   "scriptUsecPerJob": 1722
+  },
+  "f4-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 962,
+   "min": 910,
+   "max": 977,
+   "finishedAll": false,
+   "redisCpuMsPerJob": 0.87,
+   "scriptUsecPerJob": 775
+  },
+  "f4-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1105,
+   "min": 1031,
+   "max": 1256,
+   "finishedAll": false,
+   "redisCpuMsPerJob": 0.78,
+   "scriptUsecPerJob": 690
+  },
+  "f4-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1289,
+   "min": 1065,
+   "max": 1339,
+   "finishedAll": false,
+   "redisCpuMsPerJob": 0.59,
+   "scriptUsecPerJob": 535
+  }
+ },
+ "sqlite": {
+  "control-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 465,
+   "min": 370,
+   "max": 470,
+   "finishedAll": true,
+   "writerStatementsPerJob": 4.45
+  },
+  "control-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 753,
+   "min": 566,
+   "max": 848,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  },
+  "control-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 665,
+   "min": 540,
+   "max": 738,
+   "finishedAll": true,
+   "writerStatementsPerJob": 3.36
+  },
+  "control-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 770,
+   "min": 577,
+   "max": 847,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  },
+  "f1-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 510,
+   "min": 302,
+   "max": 585,
+   "finishedAll": true,
+   "writerStatementsPerJob": 4.46
+  },
+  "f1-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 750,
+   "min": 562,
+   "max": 799,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  },
+  "f1-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 635,
+   "min": 626,
+   "max": 645,
+   "finishedAll": true,
+   "writerStatementsPerJob": 3.37
+  },
+  "f1-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 634,
+   "min": 600,
+   "max": 781,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  },
+  "f2-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 481,
+   "min": 397,
+   "max": 492,
+   "finishedAll": true,
+   "writerStatementsPerJob": 4.48
+  },
+  "f2-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 663,
+   "min": 486,
+   "max": 751,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  },
+  "f2-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 568,
+   "min": 360,
+   "max": 645,
+   "finishedAll": true,
+   "writerStatementsPerJob": 3.37
+  },
+  "f2-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 533,
+   "min": 482,
+   "max": 744,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  },
+  "f3-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 775,
+   "min": 757,
+   "max": 784,
+   "finishedAll": true,
+   "writerStatementsPerJob": 4.27
+  },
+  "f3-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1125,
+   "min": 1018,
+   "max": 1146,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  },
+  "f3-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 936,
+   "min": 787,
+   "max": 1048,
+   "finishedAll": true,
+   "writerStatementsPerJob": 3.31
+  },
+  "f3-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1182,
+   "min": 1044,
+   "max": 1268,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  },
+  "f4-default-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 673,
+   "min": 42,
+   "max": 683,
+   "finishedAll": false,
+   "writerStatementsPerJob": 4.33
+  },
+  "f4-default-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1059,
+   "min": 92,
+   "max": 1090,
+   "finishedAll": false,
+   "writerStatementsPerJob": 2.82
+  },
+  "f4-fast-16": {
+   "rounds": 3,
+   "jobsPerSecMedian": 845,
+   "min": 761,
+   "max": 943,
+   "finishedAll": false,
+   "writerStatementsPerJob": 3.32
+  },
+  "f4-fast-64": {
+   "rounds": 3,
+   "jobsPerSecMedian": 1148,
+   "min": 892,
+   "max": 1175,
+   "finishedAll": true,
+   "writerStatementsPerJob": 2.79
+  }
+ }
+}
