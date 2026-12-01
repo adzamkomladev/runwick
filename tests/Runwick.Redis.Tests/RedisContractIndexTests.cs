@@ -228,7 +228,13 @@ public sealed class RedisContractIndexTests
     {
         var (f, all) = await OpenAsync("cidx5");
         await using var _ = f;
-        // 5,100 jobs of another contract come first; the wanted ones sit past the ~5,000 entries a claim examines, so the answer is NoWork either way.
+        // 10 wanted jobs first, then 5,100 of another contract, then 20 more wanted ones past the ~5,000 entries a claim examines.
+        var inside = new List<Guid>();
+        for (var i = 0; i < 10; i++)
+        {
+            inside.Add((await all.Dispatcher.DispatchAsync(new PingJob("in" + i), cancellationToken: Ct)).JobId.Value);
+        }
+
         for (var done = 0; done < 5100; done += 100)
         {
             var batch = await all.Dispatcher.DispatchManyAsync(
@@ -238,10 +244,14 @@ public sealed class RedisContractIndexTests
 
         for (var i = 0; i < 20; i++)
         {
-            await all.Dispatcher.DispatchAsync(new PingJob("p" + i), cancellationToken: Ct);
+            await all.Dispatcher.DispatchAsync(new PingJob("past" + i), cancellationToken: Ct);
         }
 
         await using var pingOnly = await f.OpenClient(configure: r => r.AddJob<PingJob>().Named("test.ping").ToQueue("default"));
+        // Inside the window: the first eight, then the remaining two, in order.
+        Assert.Equal(inside.Take(8), (await pingOnly.ReserveAndBeginAsync(8)).Value!.Outcomes.Select(o => o.JobId));
+        Assert.Equal(inside.Skip(8), (await pingOnly.ReserveAndBeginAsync(8)).Value!.Outcomes.Select(o => o.JobId));
+        // Past the window: the old loop never reaches them, so neither does the index.
         Assert.Equal(StoreStatus.NoWork, (await pingOnly.ReserveAndBeginAsync(8)).Status);
         Assert.Equal(StoreStatus.NoWork, (await pingOnly.ReserveAsync()).Status);
         await AssertIndexEqualsReadyAsync(all.Application);
