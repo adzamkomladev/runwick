@@ -27,12 +27,24 @@ if only and not next(contracts, only) and not afterAt then
   local page = redis.call('ZRANGE', P .. 'cand:' .. queue .. ':' .. priority .. ':' .. L.nul_tuple_key(only), '-inf', NOWS, 'BYSCORE', 'LIMIT', 0, limit, 'WITHSCORES')
   for i = 1, #page, 2 do
     local id, score = page[i], tonumber(page[i + 1])
-    if fence[1] and (score > tonumber(fence[2]) or (score == tonumber(fence[2]) and redis.call('ZRANK', key, id) >= visible)) then break end
-    local j = L.job(id)
-    if (j.state == 'pending' or j.state == 'retrying')
-      and contracts[(j.name or '') .. '\0' .. (j.pver or '') .. '\0' .. (j.profile or '') .. '\0' .. (j.profver or '')] then
-      cands[#cands + 1] = id
-      jobs[#jobs + 1] = j
+    local past, orphan = false, false
+    if fence[1] then
+      local fs = tonumber(fence[2])
+      if score > fs then
+        past = true
+      elseif score == fs then
+        local rank = redis.call('ZRANK', key, id)
+        if rank == false then orphan = true elseif rank >= visible then past = true end -- an entry missing from the lane cannot be claimed: skipped, not a script error
+      end
+    end
+    if past then break end
+    if not orphan then
+      local j = L.job(id)
+      if (j.state == 'pending' or j.state == 'retrying')
+        and contracts[(j.name or '') .. '\0' .. (j.pver or '') .. '\0' .. (j.profile or '') .. '\0' .. (j.profver or '')] then
+        cands[#cands + 1] = id
+        jobs[#jobs + 1] = j
+      end
     end
   end
   examined = 5000

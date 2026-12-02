@@ -61,6 +61,70 @@ public sealed class RedisContractIndexTests
         }
     }
 
+
+    /// <summary>The given jobs in the order the lane's ready set serves them (score, then id).</summary>
+    static async Task<List<Guid>> PingsInReadyOrderAsync(string application, IReadOnlyCollection<Guid> jobs)
+    {
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var lane = await db.SortedSetRangeByRankAsync(RedisServer.Key(application, "ready:default:medium"));
+        var wanted = jobs.Select(j => j.ToString("N")).ToHashSet();
+        return [.. lane.Select(e => e.ToString()).Where(wanted.Contains).Select(Guid.Parse)];
+    }
+
+    [Fact]
+    public async Task Every_write_prefix_of_a_dispatch_and_of_an_indexed_claim_recovers_with_the_index_whole()
+    {
+        var (f, c) = await OpenAsync("cidx6");
+        await using var _ = f;
+        var store = c.Services.GetRequiredService<RedisStore>();
+        await using var pingOnly = await f.OpenClient(configure: r => r.AddJob<PingJob>().Named("test.ping").ToQueue("default"));
+        var interrupted = 0;
+        for (var n = 1; n <= 20; n++)
+        {
+            var prepared = c.Prepared.Prepare(new PingJob("w" + n));
+            store.Runner.Client.FailAfter = n;
+            try
+            {
+                await c.Prepared.DispatchAsync(prepared, Ct);
+            }
+            catch (DispatchOutcomeUnknownException)
+            {
+                interrupted++;
+            }
+            finally
+            {
+                store.Runner.Client.FailAfter = 0;
+            }
+
+            // The resend recovers a pending intent first and then answers from the receipt.
+            var receipt = await c.Prepared.DispatchAsync(prepared, Ct);
+            Assert.NotEqual(Guid.Empty, receipt.JobId.Value);
+            await AssertIndexEqualsReadyAsync(c.Application);
+
+            var command = Guid.CreateVersion7();
+            var notAfter = DateTimeOffset.UtcNow.AddSeconds(30);
+            store.Runner.Client.FailAfter = n;
+            try
+            {
+                await pingOnly.ReserveAndBeginAsync(1, commandId: command, notAfter: notAfter);
+            }
+            catch (StoreOutcomeUnknownException)
+            {
+                interrupted++;
+            }
+            finally
+            {
+                store.Runner.Client.FailAfter = 0;
+            }
+
+            var again = await pingOnly.ReserveAndBeginAsync(1, commandId: command, notAfter: notAfter);
+            Assert.Equal(StoreStatus.Applied, again.Status);
+            await AssertIndexEqualsReadyAsync(c.Application);
+        }
+
+        Assert.True(interrupted > 10, $"only {interrupted} interrupted calls");
+    }
+
     // ---- the index follows the ready set through every transition
 
     static readonly ControlActor Actor = new("user:42", "Ada", "host", "test");
@@ -142,17 +206,17 @@ public sealed class RedisContractIndexTests
 
         // A retryable failure puts the job back as retrying, with a later score.
         var running = lean.Value!.Outcomes[0].Begun is not null ? lean.Value.Outcomes[0] : lean.Value.Outcomes[1];
-        await c.FinishAsync(running.Reserved!.Lease.Handle, AttemptOutcome.RetryableFailure);
+        Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(running.Reserved!.Lease.Handle, AttemptOutcome.RetryableFailure)).Status);
         await AssertIndexEqualsReadyAsync(app);
 
         // Success leaves nothing behind.
         var other = lean.Value.Outcomes.Single(o => o.JobId != running.JobId);
-        await c.FinishAsync(other.Reserved!.Lease.Handle, AttemptOutcome.Succeeded);
+        Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(other.Reserved!.Lease.Handle, AttemptOutcome.Succeeded)).Status);
         await AssertIndexEqualsReadyAsync(app);
 
         // Cancelling a waiting job removes it from both.
         var position = (await c.Services.GetRequiredService<IManagementQueryStore>().GetJobAsync(app, keyed, Ct)).Value!.Job;
-        await c.Services.GetRequiredService<IJobControlStore>().CancelAsync(c.Command(new CancelRequest(keyed, position.Generation, position.Revision, Actor)), Ct);
+        Assert.Equal(StoreStatus.Applied, (await c.Services.GetRequiredService<IJobControlStore>().CancelAsync(c.Command(new CancelRequest(keyed, position.Generation, position.Revision, Actor)), Ct)).Status);
         await AssertIndexEqualsReadyAsync(app);
     }
 
@@ -170,15 +234,16 @@ public sealed class RedisContractIndexTests
         }
 
         await using var pingOnly = await f.OpenClient(configure: r => r.AddJob<PingJob>().Named("test.ping").ToQueue("default"));
+        var order = await PingsInReadyOrderAsync(all.Application, pings); // before anything is claimed
         var mine = await pingOnly.ReserveAndBeginAsync(4);
         Assert.Equal(StoreStatus.Applied, mine.Status);
         var claimed = mine.Value!.Outcomes.Select(o => o.JobId).ToArray();
-        Assert.Equal(pings.Take(4), claimed);
+        Assert.Equal(order.Take(4), claimed);
         await AssertIndexEqualsReadyAsync(all.Application);
 
         // The generic path, first visit, one contract: the next ping.
         var generic = await pingOnly.ReserveAsync();
-        Assert.Equal(pings[4], generic.Value!.Position.JobId);
+        Assert.Equal(order[4], generic.Value!.Position.JobId);
         await AssertIndexEqualsReadyAsync(all.Application);
     }
 
@@ -239,6 +304,7 @@ public sealed class RedisContractIndexTests
         {
             var batch = await all.Dispatcher.DispatchManyAsync(
                 [.. Enumerable.Range(done, 100).Select(i => new BatchDispatchItem(new KeyedJob("k" + i, "key-" + i)))], cancellationToken: Ct);
+            Assert.Equal(100, batch.Items.Count);
             Assert.All(batch.Items, i => Assert.NotNull(i.Receipt));
         }
 
@@ -248,9 +314,10 @@ public sealed class RedisContractIndexTests
         }
 
         await using var pingOnly = await f.OpenClient(configure: r => r.AddJob<PingJob>().Named("test.ping").ToQueue("default"));
-        // Inside the window: the first eight, then the remaining two, in order.
-        Assert.Equal(inside.Take(8), (await pingOnly.ReserveAndBeginAsync(8)).Value!.Outcomes.Select(o => o.JobId));
-        Assert.Equal(inside.Skip(8), (await pingOnly.ReserveAndBeginAsync(8)).Value!.Outcomes.Select(o => o.JobId));
+        // Inside the window: the first eight, then the remaining two, in the ready set's order (two dispatches in one millisecond tie on score and order by id).
+        var order = await PingsInReadyOrderAsync(all.Application, inside);
+        Assert.Equal(order.Take(8), (await pingOnly.ReserveAndBeginAsync(8)).Value!.Outcomes.Select(o => o.JobId));
+        Assert.Equal(order.Skip(8), (await pingOnly.ReserveAndBeginAsync(8)).Value!.Outcomes.Select(o => o.JobId));
         // Past the window: the old loop never reaches them, so neither does the index.
         Assert.Equal(StoreStatus.NoWork, (await pingOnly.ReserveAndBeginAsync(8)).Status);
         Assert.Equal(StoreStatus.NoWork, (await pingOnly.ReserveAsync()).Status);

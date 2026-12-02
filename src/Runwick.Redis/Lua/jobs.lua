@@ -117,8 +117,18 @@ function U.candidates(queue, priority, afterAt, afterJob, contracts, limit)
     local rows = {}
     for i = 1, #page, 2 do
       local id, score = page[i], tonumber(page[i + 1])
-      if fence[1] and (score > tonumber(fence[2]) or (score == tonumber(fence[2]) and redis.call('ZRANK', key, id) >= visible)) then break end
-      rows[#rows + 1] = { id = id, at = score }
+      local past, orphan = false, false
+      if fence[1] then
+        local fs = tonumber(fence[2])
+        if score > fs then
+          past = true
+        elseif score == fs then
+          local rank = redis.call('ZRANK', key, id)
+          if rank == false then orphan = true elseif rank >= visible then past = true end -- an entry missing from the lane cannot be claimed: skipped, not a script error
+        end
+      end
+      if past then break end
+      if not orphan then rows[#rows + 1] = { id = id, at = score } end
     end
     return rows
   end

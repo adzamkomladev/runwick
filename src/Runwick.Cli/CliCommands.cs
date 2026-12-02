@@ -959,7 +959,10 @@ internal static class CliCommands
 
                 var layout = long.TryParse(store.GetValueOrDefault("layout"), NumberStyles.None, CultureInfo.InvariantCulture, out var l) ? l : -1;
                 var mode = store.GetValueOrDefault("mode") ?? "<missing>";
-                checks.Add(layout == RedisMigrator.CurrentLayout && mode == "normal" && store.GetValueOrDefault("digest") != Convert.ToHexStringLower(RedisMigrator.Manifest().Digest)
+                checks.Add(layout >= 0 && layout < RedisMigrator.CurrentLayout && mode == "normal"
+                    // The Redis migrator never upgrades a layout in place (it refuses with schema_validation_failed), so "run migrate" would be wrong advice.
+                    ? new DoctorCheck("store.migration", "fail", $"store layout {layout.ToString(CultureInfo.InvariantCulture)} is older than this CLI's {RedisMigrator.CurrentLayout.ToString(CultureInfo.InvariantCulture)}; it cannot be upgraded in place, create a new store")
+                    : layout == RedisMigrator.CurrentLayout && mode == "normal" && store.GetValueOrDefault("digest") != Convert.ToHexStringLower(RedisMigrator.Manifest().Digest)
                     ? new DoctorCheck("store.migration", "fail", "manifest differs from this CLI's: schema_validation_failed")
                     : MigrationCheck(layout, mode, RedisMigrator.CurrentLayout));
             }

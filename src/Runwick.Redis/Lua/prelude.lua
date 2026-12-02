@@ -702,7 +702,8 @@ local function build_ops()
     local r = W[k]
     local s = string.sub(k, #P + 1)
     local sb = #s + 9
-    if s ~= 'meta' then keys = keys + 1 end
+    -- L3 contract sets ('cand:') are not counted against MAX_KEYS: a batch that fit before still fits (at most one extra key per distinct contract in it).
+    if s ~= 'meta' and string.sub(s, 1, 5) ~= 'cand:' then keys = keys + 1 end
     if r.kill then
       ops[#ops + 1] = { 'D', s }
       b = b + 15 + sb
