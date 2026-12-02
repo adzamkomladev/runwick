@@ -159,7 +159,7 @@ public sealed class DeliveryTests
         browser.Version = old.Version; // a tab loaded before the deploy
         var visit = await browser.VisitAsync("/runwick/queues?x=1");
         Assert.Equal(HttpStatusCode.Conflict, visit.StatusCode);
-        Assert.Equal("https://localhost/runwick/queues?x=1", visit.Header("X-Inertia-Location")); // absolute
+        Assert.Equal("/runwick/queues?x=1", visit.Header("X-Inertia-Location")); // 1.10 sends a path, no longer an absolute URL
         Assert.Empty(await visit.Content.ReadAsByteArrayAsync());
 
         Assert.Equal(HttpStatusCode.NotFound, (await browser.SendAsync(HttpMethod.Get, "/runwick/" + old.Entry, inertia: false)).StatusCode);

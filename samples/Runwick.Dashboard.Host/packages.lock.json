@@ -4,9 +4,9 @@
     "net10.0": {
       "Inertia.Net": {
         "type": "Direct",
-        "requested": "[1.9.4, )",
-        "resolved": "1.9.4",
-        "contentHash": "KkkNO8eAWxb6CxV4+X+fS7tY53NG48C/PwLwnt3ntafU5FG4TzYYt2Zyv3Uy1ggrZJXWY+wGjbb3/tUIUqtFzg=="
+        "requested": "[1.10.1, )",
+        "resolved": "1.10.1",
+        "contentHash": "OQoT2jT7kK5W0PkU0YayUWP1vM+lS4yHkhjRYPPBDKwPJNbk8abNMvzqY7Xlz+wcPpB0Nb/+vJLSkcgtGf+Z9Q=="
       },
       "runwick": {
         "type": "Project",
@@ -28,7 +28,7 @@
       "runwick.dashboard": {
         "type": "Project",
         "dependencies": {
-          "Inertia.Net": "[1.9.4, )",
+          "Inertia.Net": "[1.10.1, )",
           "Runwick.AspNetCore": "[0.1.5, )"
         }
       },

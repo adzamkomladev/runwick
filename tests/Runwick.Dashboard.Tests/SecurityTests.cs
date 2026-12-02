@@ -282,7 +282,7 @@ public sealed class SecurityTests
             Assert.Equal(DashHost.Hostile, page.Props().GetProperty("user").GetString());
             Assert.True(page.GetProperty("encryptHistory").GetBoolean());
             Assert.Equal("no-store, private", response.Header("Cache-Control"));
-            Assert.Equal("X-Inertia", response.Header("Vary"));
+            Assert.Contains("X-Inertia", response.Header("Vary")!.Split(", ")); // 1.10 lists the partial-reload headers too
             Assert.Equal("nosniff", response.Header("X-Content-Type-Options"));
             Assert.Equal(
                 "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
