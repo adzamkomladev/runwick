@@ -115,20 +115,22 @@ L4 (Redis one-step claim) and L1 are not nominated. No store clears 20% of its t
 
 What it does: every ready job is also added to a second sorted set for its lane and exact contract tuple (`cand:<queue>:<priority>:<name>\0<payload version>\0<profile>\0<profile version>`), with the same score, in the same write as the lane's ready set: on dispatch, on every state change into or out of pending/retrying (cancel, claim, expiry and reclaim all go through the one state-change function), on the lean claim path, and on the lean retry path. A claim whose worker supports exactly one contract, on a first visit, reads its own set, cut at the entry the old paging loop would have stopped at (ties on the boundary score resolved by rank), so it sees the same ids in the same order. Every job is still read and checked before it is taken. Cursor continuations and workers with several contracts take the old path unchanged. The store layout revision goes from 2 to 3, so a store created before this change is refused (its meta layout no longer matches the three Lua gates) rather than read from a missing index. An earlier version of this branch relied on the manifest digest for that; the review below showed the digest does not cover the Lua, so it would have accepted an old store and stranded its jobs for single-contract workers.
 
-**Tests.** On the final build: the Redis suite (everything except the cluster, Sentinel and HA-gap tests) passes 122 of 122, including the kill-9-in-every-interrupted-state restart test, and the cluster, Sentinel and HA-gap tests pass 30 of 30. Six index tests (`RedisContractIndexTests`) check the index against the ready set after dispatch, lean and generic claims, release, retryable failure, success and cancel; that a one-contract claim over a mixed lane takes the same jobs in the same order; that a lost reply replays to the same jobs; that a layout 2 store is refused; and that a claim with 5,100 other-contract jobs ahead stops where the old loop did (wanted jobs inside the window are claimed, the ones past it are not; run against the base Lua, every claim assertion holds and only the index assertion fails).
+**Tests.** On the final build: the Redis suite (everything except the cluster, Sentinel and HA-gap tests) passes 123 of 123, including the kill-9-in-every-interrupted-state restart test; the cluster, Sentinel and HA-gap tests pass 30 of 30; the Contract upgrade tests pass 13 of 13; the CLI Redis tests pass. Seven index tests (`RedisContractIndexTests`) check the index against the ready set after dispatch, lean and generic claims, release, retryable failure, success and cancel; that a one-contract claim over a mixed lane takes the same jobs in the same order; that a lost reply replays to the same jobs; that a layout 2 store is refused; that a claim with 5,100 other-contract jobs ahead stops where the old loop did (wanted jobs inside the window are claimed, the ones past it are not; run against the base Lua, every claim assertion holds and only the index assertion fails), and that the index is whole after a failure injected at each of 20 write points of a dispatch and of a lean claim, followed by the resend.
 
 **A bug the cluster tests found.** The first version wrote the contract tuple into the key with NUL bytes. A key with a NUL byte cannot be passed to the Redis CLI, so the cluster slot-move test, which moves keys by name, looped forever. That was the five-hour hang I could not explain earlier. The key is now printable and length-prefixed (`cand:<queue>:<priority>:<len>:<name>:<payload version>:<len>:<profile>:<profile version>`), which also keeps key scanners and MIGRATE usable. All timings below are from this final build.
 
-**Screen (disk, 5 paired rounds, fast profile).** [numbers](evidence/stage5/l3-screen-final.json)
+**Screen (disk, 5 paired rounds, fast profile), on the final code.** [numbers](evidence/stage5/l3-screen-final.json)
 
 | | base jobs/s | L3 jobs/s | paired ratio (range) | script µs per job, base → L3 |
 |---|---:|---:|---:|---:|
-| F2, 16 slots | 397 | 1,646 | **4.54×** (3.61–5.06) | 2,246 → 364 |
-| F2, 64 slots | 703 | 2,339 | **3.21×** (2.38–3.53) | 1,281 → 305 |
-| control, 16 slots | 1,775 | 1,865 | 1.07× (0.67–1.18) | 330 → 325 |
-| control, 64 slots | 2,243 | 2,060 | 0.90× (0.74–1.06) | 306 → 324 |
+| F2, 16 slots | 381 | 1,341 | **4.04×** (3.30–4.15) | 2,334 → 412 |
+| F2, 64 slots | 628 | 1,780 | **2.76×** (2.61–3.13) | 1,406 → 359 |
+| control, 16 slots | 1,512 | 1,395 | 0.92× (0.78–1.22) | 375 → 398 |
+| control, 64 slots | 1,324 | 1,719 | 1.26× (1.01–1.31) | 420 → 373 |
 
-**Confirmation (memory-backed AOF, 7 paired rounds).** [numbers](evidence/stage5/l3-tmpfs-pairs-final.json)
+Enqueue rate ratios were 1.05, 0.92, 1.12 and 1.16. This host was noisier than for the earlier screens (the base control at 64 slots read 1,324 here against about 2,200 before), so read the control rows as "not measurably different", not as a gain.
+
+**Confirmation (memory-backed AOF, 7 paired rounds), run one commit before the review fixes below.** [numbers](evidence/stage5/l3-tmpfs-pairs-final.json)
 
 | | base median | L3 median | paired ratio (range) | enqueue rate ratio |
 |---|---:|---:|---:|---:|
@@ -137,7 +139,7 @@ What it does: every ready job is also added to a second sorted set for its lane 
 | control, 16 slots | 2,454 | 2,427 | 0.98× (0.88–1.16) | 0.99 |
 | control, 64 slots | 2,887 | 2,890 | 0.98× (0.86–1.55) | 0.98 |
 
-The disk screen's control at 64 slots reads 0.90×, with L3 about 6% more script time per job (the key is now built from the job's fields on each write); the memory-backed pairs read 0.98× at both slot counts. I count this as inside the noise but at the edge of the 10% bound.
+The memory-backed pairs and the steady comparison ran before the Sol-review changes (which touch the key-count rule and the tie-break guard, neither on the measured hot path); the disk screen above was re-run after them. The control reads 0.98× on tmpfs and 0.92× to 1.26× across the disk screens, so I call it unchanged within the noise.
 
 **Steady 500 jobs/s, two viewers, 2 minutes, 5 alternating pairs, a fresh Redis each run** ([numbers](evidence/stage5/l3-steady-500-final.json)). Median offer-to-finish p99 was 304 ms on the base and 252 ms with L3; median enqueue p99 190 ms and 139 ms; completions 494 and 497 per second. One base run had a host stall (p99 542 ms, 6,480 refused dispatches). No regression shows.
 
@@ -150,13 +152,24 @@ The disk screen's control at 64 slots reads 0.90×, with L3 about 6% more script
 Read-only review of the diff, given the plan's rules and no conclusions. Two confirmed defects:
 
 1. **Old stores were not refused.** The manifest digest covers operation names and layout numbers, not the Lua text, so a layout 2 store was accepted and its pending jobs, which have no index entries, would not have been found by single-contract workers. **Fixed:** layout revision 3 in the migrator and the three Lua gates, with the layout tests updated. The Redis tests that exercise the layout pass.
-2. **A large dispatch can now be refused.** The index adds one key per distinct lane and contract in a batch, and a command is limited to 256 keys. A 100-item batch already writes about 210 keys (a job and a payload key per item plus shared ones), so a batch into one lane spanning roughly 47 or more distinct job types or payload versions is now refused with `intent_too_many_keys`. The threshold is the reviewer's arithmetic, not measured, and there is no test for it (it needs about 50 registered job types). **Decision: documented, not changed.** The same cap already refuses a 100-item batch that spans about 48 or more distinct queue lanes (each lane is one more key), so this is the same kind of limit counting contracts too, and the 256-key limit is pinned by the Redis limits tests and the intent size rules. Raising it, or splitting such a batch, would change those rules. Ordinary queues with a handful of job types are not near it. If you run batches across dozens of job types in one lane, say so and I will design a cap.
+2. **A large dispatch could be refused.** The index adds one key per distinct lane and contract in a batch, and a command is limited to 256 keys, so a 100-item batch spanning roughly 47 or more distinct contracts would have been refused where it used to be accepted. Sol confirmed it independently (100 distinct contracts: 209 keys before, 309 after). **Fixed:** contract-set keys are no longer counted against the 256-key limit (at most one extra key per distinct contract in a batch, bounded by the batch size), so every batch that fit before still fits, and the pinned limit constants are unchanged. A test at the limit (about 50 registered job types) is still not written.
 
 Risks the reviewer could not confirm: if a `cand:` entry ever exists with no matching `ready:` entry, the tie-break compares a missing rank and the script raises instead of skipping it, and neither claim path notices a stale index, so the layout bump and the paired writes are what keep it correct. Crash tests that inject a failure at a fixed write number could shift because every dispatch, claim and finish now does one or two more writes; the kill-9 test and the rest of the filtered suite passed.
 
 Checked and found fine: every writer of the ready set is paired (dispatch, state change, lean claim, lean retry; cancel, retry, release, expiry and reclaim all go through the state change); the contract string is built identically on write and read; the fence reproduces the old loop's cutoff for every claim size; the lean path skips the old loop cleanly; the new keys share the application's hash tag; the wake hint ignores them.
 
 Tests added after the review (all pass): the index equals the ready set after dispatch, lean claim, generic claim, release, retryable failure, success and cancel; a one-contract claim over a mixed lane takes the same jobs in the same order, on both claim paths; a lost reply replays to the same jobs with the index whole; a layout 2 store is refused; and a claim with 5,100 other-contract jobs ahead returns NoWork exactly as the old loop does (confirmed by running that test against the base Lua). Still missing: lease-expiry reclaim checked against the index, and a 100-item dispatch across about 50 job types.
+
+## Sol review (GPT Sol 6.2, light effort, read-only, 2 December)
+
+Same brief as the Opus reviews, without my conclusions. Four findings, all confirmed by reading the code, all addressed in commit `dff5528` and the CLI commit after it:
+
+1. **A previously accepted batch could be refused** (100 distinct contracts: 209 keys before, 309 after, over the 256-key limit). Fixed as described above.
+2. **A stale or orphan index entry could abort a claim.** If an index entry tied the fence score but was missing from the lane, `ZRANK` returned false and the script raised. Both claim paths now skip such an entry. Sol could not find a normal lifecycle or recovery path that creates one, and a missing index entry would still hide that job, which is what the layout bump and the paired writes prevent.
+3. **`doctor` gave unusable advice for an older Redis layout** (it said to run `migrate`, which the migrator refuses). `doctor` now fails with "cannot be upgraded in place, create a new store", and a CLI test covers it. The CLI Redis tests also hard-coded layout 2; they are updated.
+4. **Two tests could fail on a correct claim**: they expected dispatch order, but two dispatches in the same millisecond tie on score and order by id. They now expect the ready set's own order. Also tightened: the transition test checks every reply, the filler batches are asserted accepted, and a new test injects a failure at each of 20 write points of a dispatch and a lean claim, then checks the index after the resend.
+
+Sol's remaining suggestions that are not done: a test with equal-score jobs on both sides of the exact fence, a lease-expiry reclaim check, and a mixed-contract batch at the key limit.
 
 ## Decision point B (yours)
 
@@ -170,7 +183,7 @@ Nothing is merged. The 90% parity target against River and pg-boss stays open: o
 
 ## Not done, and risks
 
-- **Review.** Two Opus reviews are done (one at medium effort, a second at low effort after the fixes; the second found no new defects and only test gaps, which I closed except the two listed in the review section). The plan's Sol review from 5 December is still to come.
+- **Review.** Three reviews are done (Opus medium, Opus low, and Sol light, which turned out to be available before 5 December). The tests still missing are listed above: equal-score jobs at the exact fence, lease-expiry reclaim, and a batch at the key limit.
 - **Shorter confirmation than planned.** The plan asks for a 30-minute steady run at 100 and 500 jobs/s with kills. I ran 2-minute pairs at 500 and, earlier, single 5-minute runs at 100 and 500 on a previous build, with no kills. Recovery is covered by the suite's kill-9 test and the cluster, Sentinel and HA tests, not by a long run.
 - **Management p99.** The steady runs poll the store snapshot but I did not compare its latency between builds.
 - **Noise.** This is a shared host with load around 4. PostgreSQL control runs varied by up to 1.8× between rounds, so PostgreSQL ratios are indicative only. Competitor numbers are from the CI driver and Runwick's own are from the Stage 4 recipe, which read about 1.3–1.7× apart for Runwick; the first table compares like with like.

@@ -1,50 +1,50 @@
 {
  "f2-16": {
   "pairs": 5,
-  "baseMedian": 397,
-  "l3Median": 1646,
-  "ratio": 4.54,
-  "min": 3.61,
-  "max": 5.06,
-  "scriptUsBase": 2246,
-  "scriptUsL3": 364,
+  "baseMedian": 381,
+  "l3Median": 1341,
+  "ratio": 4.04,
+  "min": 3.3,
+  "max": 4.15,
+  "scriptUsBase": 2334,
+  "scriptUsL3": 412,
   "allFinished": true,
-  "enqueueRatio": 0.94
+  "enqueueRatio": 1.05
  },
  "f2-64": {
   "pairs": 5,
-  "baseMedian": 703,
-  "l3Median": 2339,
-  "ratio": 3.21,
-  "min": 2.38,
-  "max": 3.53,
-  "scriptUsBase": 1281,
-  "scriptUsL3": 305,
+  "baseMedian": 628,
+  "l3Median": 1780,
+  "ratio": 2.76,
+  "min": 2.61,
+  "max": 3.13,
+  "scriptUsBase": 1406,
+  "scriptUsL3": 359,
   "allFinished": true,
-  "enqueueRatio": 0.96
+  "enqueueRatio": 0.92
  },
  "control-16": {
   "pairs": 5,
-  "baseMedian": 1775,
-  "l3Median": 1865,
-  "ratio": 1.07,
-  "min": 0.67,
-  "max": 1.18,
-  "scriptUsBase": 330,
-  "scriptUsL3": 325,
+  "baseMedian": 1512,
+  "l3Median": 1395,
+  "ratio": 0.92,
+  "min": 0.78,
+  "max": 1.22,
+  "scriptUsBase": 375,
+  "scriptUsL3": 398,
   "allFinished": true,
-  "enqueueRatio": 0.98
+  "enqueueRatio": 1.12
  },
  "control-64": {
   "pairs": 5,
-  "baseMedian": 2243,
-  "l3Median": 2060,
-  "ratio": 0.9,
-  "min": 0.74,
-  "max": 1.06,
-  "scriptUsBase": 306,
-  "scriptUsL3": 324,
+  "baseMedian": 1324,
+  "l3Median": 1719,
+  "ratio": 1.26,
+  "min": 1.01,
+  "max": 1.31,
+  "scriptUsBase": 420,
+  "scriptUsL3": 373,
   "allFinished": true,
-  "enqueueRatio": 1.01
+  "enqueueRatio": 1.16
  }
 }
