@@ -6,8 +6,8 @@ using Microsoft.Data.Sqlite;
 namespace Runwick.Workloads;
 
 /// <summary>
-/// <c>bench --store sqlite --mode steady --crash-cycles k</c> (Q6/Q7): the steady window is split into k + 1 segments, each a
-/// separate bench process on the same SQLite file. Segments 0 to k − 1 are killed at the end of their window (no graceful
+/// <c>bench --store sqlite|redis|postgres --mode steady --crash-cycles k</c> (Q6/Q7; Stage 6 for Redis and PostgreSQL): the steady window is split
+/// into k + 1 segments, each a separate bench process on the same store (a SQLite file, or the Redis or PostgreSQL the first segment created). Segments 0 to k − 1 are killed at the end of their window (no graceful
 /// stop, dispatch calls and jobs still in flight); the next segment reopens the file and keeps going; the last one drains the
 /// store. Each segment writes a ledger of accepted, started and finished load jobs, and the parent checks it against the store:
 /// every accepted job must have succeeded, and a job may only run again if an earlier run was cut off by a crash.
@@ -21,9 +21,10 @@ internal static class SteadyCrashRun
     public static async Task<int> RunAsync(Args a)
     {
         var cycles = a.Int("crash-cycles", 2);
-        if (a.OptStr("store") != "sqlite" || a.OptStr("mode") != "steady" || cycles < 1)
+        var store = a.OptStr("store") ?? "postgres";
+        if (store is not ("sqlite" or "redis" or "postgres") || a.OptStr("mode") != "steady" || cycles < 1)
         {
-            Console.Error.WriteLine("--crash-cycles needs --store sqlite --mode steady and at least one cycle");
+            Console.Error.WriteLine("--crash-cycles needs --store sqlite|redis|postgres --mode steady and at least one cycle");
             return 2;
         }
 
@@ -49,9 +50,16 @@ internal static class SteadyCrashRun
         for (var segment = 0; segment <= cycles; segment++)
         {
             var last = segment == cycles;
-            List<string> args = ["bench", .. forwarded, "--segment", Inv(segment), "--seconds", Inv(segmentSeconds), "--sqlite-reuse", db,
+            List<string> args = ["bench", .. forwarded, "--segment", Inv(segment), "--seconds", Inv(segmentSeconds),
                 "--ledger", Ledger(dir, segment), "--out", SegmentOut(dir, segment)];
+            // The first segment makes the store fresh (SQLite file, flushed Redis, new PostgreSQL database); later ones reopen it.
+            args.AddRange(store == "sqlite" ? ["--sqlite-reuse", db] : segment == 0 ? [] : [store == "redis" ? "--redis-reuse" : "--db-reuse"]);
             args.AddRange(last ? ["--drain-store-seconds", Inv(a.Int("drain-store-seconds", 300))] : ["--crash"]);
+            if (last && store != "sqlite")
+            {
+                args.AddRange(["--job-report", JobReport(dir)]); // the final state and run count of every load job, for the reconciliation
+            }
+
             if (segment == 0 && a.OptStr("sqlite-seed") is { } seed)
             {
                 args.AddRange(["--sqlite-seed", seed]);
@@ -72,14 +80,14 @@ internal static class SteadyCrashRun
 
         var result = new JsonObject
         {
-            ["system"] = "runwick-sqlite",
-            ["store"] = "sqlite",
+            ["system"] = store == "postgres" ? "runwick" : "runwick-" + store,
+            ["store"] = store,
             ["mode"] = "steady-crash",
             ["crashCycles"] = cycles,
             ["segmentSeconds"] = Math.Round(segmentSeconds, 1),
             ["directory"] = dir,
             ["combined"] = Combine(segments),
-            ["reconciliation"] = await ReconcileAsync(db, dir, cycles, runStartMs).ConfigureAwait(false),
+            ["reconciliation"] = await ReconcileAsync(store, db, dir, cycles, runStartMs).ConfigureAwait(false),
             ["segments"] = segments,
         };
         var json = result.ToJsonString(Json.Indented);
@@ -100,6 +108,8 @@ internal static class SteadyCrashRun
     static string Inv(double value) => value.ToString(CultureInfo.InvariantCulture);
 
     static string Ledger(string dir, int segment) => Path.Combine(dir, $"ledger-{segment}.txt");
+
+    static string JobReport(string dir) => Path.Combine(dir, "jobs.jsonl");
 
     static string SegmentOut(string dir, int segment) => Path.Combine(dir, $"segment-{segment}.json");
 
@@ -156,7 +166,7 @@ internal static class SteadyCrashRun
     }
 
     /// <summary>The ledgers against the store, after the last segment drained it.</summary>
-    static async Task<JsonObject> ReconcileAsync(string db, string dir, int cycles, long runStartMs)
+    static async Task<JsonObject> ReconcileAsync(string storeKind, string db, string dir, int cycles, long runStartMs)
     {
         var offered = new Dictionary<Guid, (int Segment, long Ms)>();
         var invoked = new Dictionary<Guid, List<(int Segment, long Ms)>>();
@@ -195,41 +205,53 @@ internal static class SteadyCrashRun
 
         var store = new Dictionary<Guid, (string State, long Executions)>();
         var side = new JsonObject();
-        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ConnectionString))
+        if (storeKind != "sqlite")
         {
-            await connection.OpenAsync().ConfigureAwait(false);
-            using var jobs = connection.CreateCommand();
-            // Load jobs created during the run; the retained fixture's jobs are older.
-            jobs.CommandText = "SELECT job_id, state, execution_count FROM runwick_jobs WHERE application = 'bench' AND queue = $q AND created_at >= $start";
-            jobs.Parameters.AddWithValue("$q", LoadRegistration.Queue);
-            jobs.Parameters.AddWithValue("$start", runStartMs - 1000);
-            using (var rows = await jobs.ExecuteReaderAsync().ConfigureAwait(false))
+            // Redis and PostgreSQL: the last segment's job report lists every load job of the (fresh) store with its state and run count.
+            foreach (var line in await File.ReadAllLinesAsync(JobReport(dir)).ConfigureAwait(false))
             {
-                while (await rows.ReadAsync().ConfigureAwait(false))
+                var row = JsonNode.Parse(line)!;
+                store[Guid.ParseExact(row["id"]!.GetValue<string>(), "N")] = (row["state"]!.GetValue<string>(), row["executions"]!.GetValue<long>());
+            }
+        }
+        else
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ConnectionString))
+            {
+                await connection.OpenAsync().ConfigureAwait(false);
+                using var jobs = connection.CreateCommand();
+                // Load jobs created during the run; the retained fixture's jobs are older.
+                jobs.CommandText = "SELECT job_id, state, execution_count FROM runwick_jobs WHERE application = 'bench' AND queue = $q AND created_at >= $start";
+                jobs.Parameters.AddWithValue("$q", LoadRegistration.Queue);
+                jobs.Parameters.AddWithValue("$start", runStartMs - 1000);
+                using (var rows = await jobs.ExecuteReaderAsync().ConfigureAwait(false))
                 {
-                    store[new Guid((byte[])rows[0], bigEndian: true)] = (rows.GetString(1), rows.GetInt64(2));
+                    while (await rows.ReadAsync().ConfigureAwait(false))
+                    {
+                        store[new Guid((byte[])rows[0], bigEndian: true)] = (rows.GetString(1), rows.GetInt64(2));
+                    }
+                }
+
+                using var sideJobs = connection.CreateCommand();
+                sideJobs.CommandText = "SELECT queue, state, count(*), sum(execution_count > 1) FROM runwick_jobs WHERE application = 'bench' AND queue IN ($s, $o) AND created_at >= $start GROUP BY queue, state";
+                sideJobs.Parameters.AddWithValue("$s", SideQueues.Schedule);
+                sideJobs.Parameters.AddWithValue("$o", SideQueues.Outbox);
+                sideJobs.Parameters.AddWithValue("$start", runStartMs - 1000);
+                using var sideRows = await sideJobs.ExecuteReaderAsync().ConfigureAwait(false);
+                while (await sideRows.ReadAsync().ConfigureAwait(false))
+                {
+                    var queue = (side[sideRows.GetString(0)] ??= new JsonObject()).AsObject();
+                    queue[sideRows.GetString(1)] = sideRows.GetInt64(2);
+                    queue["executedMoreThanOnce"] = (queue["executedMoreThanOnce"]?.GetValue<long>() ?? 0) + sideRows.GetInt64(3);
                 }
             }
 
-            using var sideJobs = connection.CreateCommand();
-            sideJobs.CommandText = "SELECT queue, state, count(*), sum(execution_count > 1) FROM runwick_jobs WHERE application = 'bench' AND queue IN ($s, $o) AND created_at >= $start GROUP BY queue, state";
-            sideJobs.Parameters.AddWithValue("$s", SideQueues.Schedule);
-            sideJobs.Parameters.AddWithValue("$o", SideQueues.Outbox);
-            sideJobs.Parameters.AddWithValue("$start", runStartMs - 1000);
-            using var sideRows = await sideJobs.ExecuteReaderAsync().ConfigureAwait(false);
-            while (await sideRows.ReadAsync().ConfigureAwait(false))
+            var outboxSource = Path.Combine(dir, "outbox-source.db");
+            if (File.Exists(outboxSource))
             {
-                var queue = (side[sideRows.GetString(0)] ??= new JsonObject()).AsObject();
-                queue[sideRows.GetString(1)] = sideRows.GetInt64(2);
-                queue["executedMoreThanOnce"] = (queue["executedMoreThanOnce"]?.GetValue<long>() ?? 0) + sideRows.GetInt64(3);
+                side["outboxSourceByState"] = await BenchMode.CountOutboxSourceAsync(
+                    new SqliteConnectionStringBuilder { DataSource = outboxSource, Pooling = false }.ConnectionString).ConfigureAwait(false);
             }
-        }
-
-        var outboxSource = Path.Combine(dir, "outbox-source.db");
-        if (File.Exists(outboxSource))
-        {
-            side["outboxSourceByState"] = await BenchMode.CountOutboxSourceAsync(
-                new SqliteConnectionStringBuilder { DataSource = outboxSource, Pooling = false }.ConnectionString).ConfigureAwait(false);
         }
 
         // A job may run more than once only if every run but the last started in a killed segment that never confirmed its finish.

@@ -183,10 +183,11 @@ internal static class BenchMode
         var crash = a.Has("crash");
         // Stage 5 F4: --mode work accepts --retention-hours and --store-viewers on any store (cleanup and dashboard load next to a drain).
         var f4Work = mode == "work" && !schedule && outboxRate <= 0 && sampleSeconds <= 0 && !crash && !a.Has("drain-store-seconds");
-        if ((retentionHours is not null || schedule || outboxRate > 0 || sampleSeconds > 0 || crash || a.Has("drain-store-seconds"))
-            && (store != "sqlite" || mode != "steady") && !f4Work)
+        var sqliteSideLoad = retentionHours is not null || schedule || outboxRate > 0 || sampleSeconds > 0;
+        var segmentFlags = crash || a.Has("drain-store-seconds");
+        if (((sqliteSideLoad && (store != "sqlite" || mode != "steady")) || (segmentFlags && mode != "steady")) && !f4Work)
         {
-            Console.Error.WriteLine("--retention-hours, --schedule, --outbox-rate, --sample-seconds, --crash-cycles and the segment flags need --store sqlite --mode steady");
+            Console.Error.WriteLine("--retention-hours, --schedule, --outbox-rate and --sample-seconds need --store sqlite --mode steady; --crash-cycles and the segment flags need --mode steady");
             return 2;
         }
 
@@ -1513,6 +1514,13 @@ internal static class BenchMode
 
             async Task<long> UnfinishedAsync()
             {
+                if (sqliteDirectory is null)
+                {
+                    // Redis and PostgreSQL: the management live counts; an unavailable count (-1) keeps the wait going.
+                    var live = await UnfinishedLoadJobsAsync(provider, null).ConfigureAwait(false);
+                    return live < 0 ? 1 : live;
+                }
+
                 using var probe = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = sqliteDirectory!.DatabasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ConnectionString);
                 await probe.OpenAsync().ConfigureAwait(false);
                 using var cmd = probe.CreateCommand();
