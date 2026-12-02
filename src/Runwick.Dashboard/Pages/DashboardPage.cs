@@ -72,7 +72,9 @@ internal abstract class DashboardPage
             ["signOut"] = r.Mount.SignOutPath,
             // The sidebar's notifications: loaded after the page, then kept by the client for a minute (21 §4.4).
             ["notifications"] = !SupportsNotifications ? null : Inertia.Net.Inertia.Defer(async _ => DashboardRequest.Element(await Notifications.LoadAsync(r)), "notifications")
-                .Once("runwick-notifications", TimeSpan.FromMinutes(1)),
+                .Once("runwick-notifications", TimeSpan.FromMinutes(1))
+                // A bell that cannot load must not hold or fail the page: after 10 s it is left out and named in rescuedProps (Inertia.Net 1.9.11+).
+                .Timeout(TimeSpan.FromSeconds(10)).Rescue(),
         };
         foreach (var prop in Props.Keys)
         {

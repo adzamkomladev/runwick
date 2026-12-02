@@ -303,7 +303,7 @@ const notificationItems = (n) => [
 ].sort((a, b) => (b.at ? Date.parse(b.at) : Infinity) - (a.at ? Date.parse(a.at) : Infinity))
 
 function useNotifications() {
-  const { notifications: n } = usePage().props
+  const { props: { notifications: n }, rescuedProps } = usePage()
   const choice = usePollChoice()
   useEffect(() => { // the prop is deferred and kept for a minute; refresh it while the tab is visible, at most each minute
     if (!choice) return undefined
@@ -319,7 +319,7 @@ function useNotifications() {
     try { localStorage.setItem(SEEN_KEY, JSON.stringify(next)) } catch { /* not remembered */ }
     setSeen(next)
   }
-  return { loaded: n !== undefined, items, unread, count: items.filter(unread).length, markSeen }
+  return { loaded: n !== undefined || !!rescuedProps?.includes('notifications'), items, unread, count: items.filter(unread).length, markSeen }
 }
 
 const KIND = { failed: [IconAlertTriangle, 'text-destructive'], scaling: [IconGauge, 'text-primary'], paused: [IconPlayerPause, 'text-warning'] }
@@ -395,7 +395,7 @@ function Nav({ target }) {
           <SidebarGroup key={group} label={group}>
             {shown.map(([page, label, path, Icon, components]) => (
               <SidebarMenuButton key={page} asChild active={components.includes(component)} tooltip={label}>
-                <Link href={base + path} data-testid={`nav-${page}`}><Icon aria-hidden /><span>{label}</span></Link>
+                <Link href={base + path} prefetch cacheFor="10s" data-testid={`nav-${page}`}><Icon aria-hidden /><span>{label}</span></Link>
               </SidebarMenuButton>
             ))}
           </SidebarGroup>
