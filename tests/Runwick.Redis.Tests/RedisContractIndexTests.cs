@@ -3,6 +3,7 @@ using Runwick.Management;
 using Runwick.Harness.Jobs;
 using Runwick.Harness.Store;
 using Runwick.Protocol;
+using Runwick.Registration;
 using Runwick.Redis.Store;
 using StackExchange.Redis;
 
@@ -123,6 +124,47 @@ public sealed class RedisContractIndexTests
         }
 
         Assert.True(interrupted > 10, $"only {interrupted} interrupted calls");
+    }
+
+    sealed class Tag<T>;
+
+    sealed class Root;
+
+    sealed record LimitJob<T>(string Id) : IQueueJob;
+
+    /// <summary>
+    /// One 100-item batch over 50 job types: before the contract index was grouped per contract it touched 309 keys, past the
+    /// 256-key limit, and was refused. Types are made from one generic job nested to a different depth each (no library change).
+    /// </summary>
+    [Fact]
+    public async Task A_batch_of_100_items_over_50_job_types_is_accepted_and_the_index_matches_the_ready_set()
+    {
+        var types = new Type[50];
+        var tag = typeof(Root);
+        for (var i = 0; i < types.Length; i++)
+        {
+            types[i] = typeof(LimitJob<>).MakeGenericType(tag);
+            tag = typeof(Tag<>).MakeGenericType(tag);
+        }
+
+        var f = await DriverFixture.StartAsync("cidx50_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        await using var _ = f;
+        await using var c = await f.OpenClient(configure: r =>
+        {
+            for (var i = 0; i < types.Length; i++)
+            {
+                var builder = typeof(RunwickBuilder).GetMethod(nameof(RunwickBuilder.AddJob))!.MakeGenericMethod(types[i]).Invoke(r, null)!;
+                builder = builder.GetType().GetMethod("Named")!.Invoke(builder, ["limit." + i])!;
+                builder.GetType().GetMethod("ToQueue")!.Invoke(builder, ["default"]);
+            }
+        });
+        var items = Enumerable.Range(0, 100)
+            .Select(n => new BatchDispatchItem((IQueueJob)Activator.CreateInstance(types[n % types.Length], "b" + n)!))
+            .ToArray();
+        var receipt = await c.Dispatcher.DispatchManyAsync(items, cancellationToken: Ct);
+        Assert.Equal(100, receipt.Items.Count);
+        Assert.All(receipt.Items, item => Assert.NotNull(item.Receipt));
+        await AssertIndexEqualsReadyAsync(c.Application);
     }
 
     // ---- the index follows the ready set through every transition
