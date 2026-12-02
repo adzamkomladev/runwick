@@ -1,0 +1,18 @@
+@@PHASE timed-start 1796227901580
+@@PHASE timed-end 1796228501580
+segment 0 exited 137 after 606.0 s
+@@PHASE timed-start 1796228502565
+@@PHASE timed-end 1796229102566
+segment 1 exited 137 after 600.9 s
+@@PHASE timed-start 1796229103462
+@@PHASE timed-end 1796229763469
+16:44:00.937 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+16:45:18.923 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+16:46:36.639 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+16:47:54.404 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+16:49:12.231 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+16:50:30.083 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+16:51:47.816 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+16:53:05.608 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+16:54:23.012 store count unavailable: ManagementQueryBudgetException: The query did not finish within its budget.
+segment 2 exited 0 after 1562.2 s

@@ -11,3 +11,6 @@ Goal: run `steady_kills.py` once for each of redis, postgres, sqlite at rates 10
 - Quiet-host rule: never start anything else CPU-heavy (no builds, tests, other benches) while a run is going.
 - If a run fails (exit 1), keep going with the next; if the store container is down, `docker start` it and retry that run once.
 - Report: for each run, passed or not, the six checks, offered/accepted, jobsRunMoreThanOnce, rerunsAfterCrash, offerToPickupMs p99, offerToFinishMs p99, durableCompletionsPerSec. Quote the numbers from the JSON; do not guess.
+
+## Update (after the first two runs)
+The script now uses 64 slots at rates above 100 (the first redis 500 run was capped by 16 slots × 50 ms = 320 jobs/s and is invalid). Keep going in the same order; when the six are done, also rerun `redis 500` into the same results dir (move the old redis-500.* files to results/invalid-16-slots/ first).

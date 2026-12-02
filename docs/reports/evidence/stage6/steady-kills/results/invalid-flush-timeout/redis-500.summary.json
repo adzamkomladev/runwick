@@ -1,0 +1,65 @@
+{
+ "store": "redis",
+ "rate": 500,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": 0,
+ "wallSeconds": 1336.7,
+ "loadAtStart": [
+  2.63,
+  3.38
+ ],
+ "checks": {
+  "everyAcceptedJobSucceeded": true,
+  "noStoreJobWithoutReceiptLeftUnfinished": true,
+  "everyRerunExplainedByACrash": true,
+  "everyFinishConfirmedToWorker": false,
+  "storeDrainedAfterLastSegment": true,
+  "refusalsFewAndExplicit": false
+ },
+ "passed": false,
+ "offered": 600020,
+ "accepted": 579582,
+ "refusedByCode": {
+  "local_capacity_exceeded": 20444
+ },
+ "jobsRunMoreThanOnce": 26,
+ "rerunsAfterCrash": 26,
+ "acceptedJobsThatCrossedACrash": 35,
+ "storeJobsWithoutReceipt": 10,
+ "offerToPickupMs": {
+  "count": 579582,
+  "p50": 38,
+  "p95": 727,
+  "p99": 1226,
+  "max": 72435
+ },
+ "offerToFinishMs": {
+  "count": 579576,
+  "p50": 113,
+  "p95": 823,
+  "p99": 1323,
+  "max": 72506
+ },
+ "durableCompletionsPerSec": 482.6,
+ "segments": [
+  {
+   "index": 0,
+   "killed": true,
+   "wallSeconds": 10.8,
+   "completionsPerSec": null
+  },
+  {
+   "index": 1,
+   "killed": true,
+   "wallSeconds": 601,
+   "completionsPerSec": 481.7
+  },
+  {
+   "index": 2,
+   "killed": false,
+   "wallSeconds": 718.2,
+   "completionsPerSec": 483.7
+  }
+ ]
+}

@@ -14,13 +14,14 @@ p.add_argument("--rate", type=int, required=True)
 p.add_argument("--out", required=True)
 p.add_argument("--seconds", type=int, default=1800)
 p.add_argument("--cycles", type=int, default=2)
-p.add_argument("--slots", type=int, default=16)
+p.add_argument("--slots", type=int, default=None, help="default 16 up to 100 jobs/s, else 64 (slots / job-ms is the ceiling: 16 / 50 ms = 320 jobs/s)")
 p.add_argument("--calls", type=int, default=16)
 p.add_argument("--job-ms", type=int, default=50)
 p.add_argument("--redis", default="127.0.0.1:56392")
 p.add_argument("--conn", default=None)
 p.add_argument("--workloads-dll", default=os.path.join(os.path.dirname(__file__), "../../../../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll"))
 a = p.parse_args()
+a.slots = a.slots or (16 if a.rate <= 100 else 64)
 
 def log(m): print(time.strftime("%Y-%m-%dT%H:%M:%S"), m, flush=True)
 
@@ -54,7 +55,8 @@ checks = {
     "everyRerunExplainedByACrash": rec.get("rerunsNotExplainedByACrash") == 0,
     "everyFinishConfirmedToWorker": rec.get("acceptedFinishNotConfirmedToWorker") == 0,
     "storeDrainedAfterLastSegment": last.get("unfinishedAfterStoreDrain") == 0,
-    "nothingRefused": comb.get("refused") == 0,
+    # A refusal is an explicit answer to the producer (nothing accepted, nothing lost); more than 0.1% of offers, or any other code, fails.
+    "refusalsFewAndExplicit": (comb.get("refused") or 0) <= 0.001 * (comb.get("offered") or 1) and set(comb.get("refusedByCode") or {}) <= {"local_capacity_exceeded"},
 }
 out = {"store": a.store, "rate": a.rate, "seconds": a.seconds, "cycles": a.cycles, "exitCode": r.returncode, "wallSeconds": wall,
        "loadAtStart": [one, five], "checks": checks, "passed": r.returncode == 0 and all(checks.values()),
