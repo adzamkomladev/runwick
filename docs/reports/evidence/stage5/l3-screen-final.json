@@ -1,0 +1,50 @@
+{
+ "f2-16": {
+  "pairs": 5,
+  "baseMedian": 397,
+  "l3Median": 1646,
+  "ratio": 4.54,
+  "min": 3.61,
+  "max": 5.06,
+  "scriptUsBase": 2246,
+  "scriptUsL3": 364,
+  "allFinished": true,
+  "enqueueRatio": 0.94
+ },
+ "f2-64": {
+  "pairs": 5,
+  "baseMedian": 703,
+  "l3Median": 2339,
+  "ratio": 3.21,
+  "min": 2.38,
+  "max": 3.53,
+  "scriptUsBase": 1281,
+  "scriptUsL3": 305,
+  "allFinished": true,
+  "enqueueRatio": 0.96
+ },
+ "control-16": {
+  "pairs": 5,
+  "baseMedian": 1775,
+  "l3Median": 1865,
+  "ratio": 1.07,
+  "min": 0.67,
+  "max": 1.18,
+  "scriptUsBase": 330,
+  "scriptUsL3": 325,
+  "allFinished": true,
+  "enqueueRatio": 0.98
+ },
+ "control-64": {
+  "pairs": 5,
+  "baseMedian": 2243,
+  "l3Median": 2060,
+  "ratio": 0.9,
+  "min": 0.74,
+  "max": 1.06,
+  "scriptUsBase": 306,
+  "scriptUsL3": 324,
+  "allFinished": true,
+  "enqueueRatio": 1.01
+ }
+}

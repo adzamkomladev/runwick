@@ -1,0 +1,42 @@
+{
+ "f2-16": {
+  "pairs": 7,
+  "baseMedian": 460,
+  "l3Median": 2240,
+  "pairedRatioMedian": 4.87,
+  "min": 3.25,
+  "max": 5.65,
+  "allFinished": true,
+  "enqueueRatioMedian": 1.01
+ },
+ "f2-64": {
+  "pairs": 7,
+  "baseMedian": 801,
+  "l3Median": 2848,
+  "pairedRatioMedian": 3.62,
+  "min": 2.81,
+  "max": 3.72,
+  "allFinished": true,
+  "enqueueRatioMedian": 0.98
+ },
+ "control-16": {
+  "pairs": 7,
+  "baseMedian": 2454,
+  "l3Median": 2427,
+  "pairedRatioMedian": 0.98,
+  "min": 0.88,
+  "max": 1.16,
+  "allFinished": true,
+  "enqueueRatioMedian": 0.99
+ },
+ "control-64": {
+  "pairs": 7,
+  "baseMedian": 2887,
+  "l3Median": 2890,
+  "pairedRatioMedian": 0.98,
+  "min": 0.86,
+  "max": 1.55,
+  "allFinished": true,
+  "enqueueRatioMedian": 0.98
+ }
+}

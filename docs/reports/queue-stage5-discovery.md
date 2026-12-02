@@ -115,29 +115,33 @@ L4 (Redis one-step claim) and L1 are not nominated. No store clears 20% of its t
 
 What it does: every ready job is also added to a second sorted set for its lane and exact contract tuple (`cand:<queue>:<priority>:<name>\0<payload version>\0<profile>\0<profile version>`), with the same score, in the same write as the lane's ready set: on dispatch, on every state change into or out of pending/retrying (cancel, claim, expiry and reclaim all go through the one state-change function), on the lean claim path, and on the lean retry path. A claim whose worker supports exactly one contract, on a first visit, reads its own set, cut at the entry the old paging loop would have stopped at (ties on the boundary score resolved by rank), so it sees the same ids in the same order. Every job is still read and checked before it is taken. Cursor continuations and workers with several contracts take the old path unchanged. The store layout revision goes from 2 to 3, so a store created before this change is refused (its meta layout no longer matches the three Lua gates) rather than read from a missing index. An earlier version of this branch relied on the manifest digest for that; the review below showed the digest does not cover the Lua, so it would have accepted an old store and stranded its jobs for single-contract workers.
 
-**Tests.** The Redis suite passes 117 of 117, including the kill-9-in-every-interrupted-state restart test and a new test that pins the index to the lane set after a dispatch (`RedisContractIndexTests`). The cluster, Sentinel and HA-gap tests were excluded (see "Not done").
+**Tests.** On the final build: the Redis suite (everything except the cluster, Sentinel and HA-gap tests) passes 122 of 122, including the kill-9-in-every-interrupted-state restart test, and the cluster, Sentinel and HA-gap tests pass 30 of 30. Six index tests (`RedisContractIndexTests`) check the index against the ready set after dispatch, lean and generic claims, release, retryable failure, success and cancel; that a one-contract claim over a mixed lane takes the same jobs in the same order; that a lost reply replays to the same jobs; that a layout 2 store is refused; and that a claim with 5,100 other-contract jobs ahead stops where the old loop did (wanted jobs inside the window are claimed, the ones past it are not; run against the base Lua, every claim assertion holds and only the index assertion fails).
 
-**Screen (disk, 5 paired rounds, fast profile).**
+**A bug the cluster tests found.** The first version wrote the contract tuple into the key with NUL bytes. A key with a NUL byte cannot be passed to the Redis CLI, so the cluster slot-move test, which moves keys by name, looped forever. That was the five-hour hang I could not explain earlier. The key is now printable and length-prefixed (`cand:<queue>:<priority>:<len>:<name>:<payload version>:<len>:<profile>:<profile version>`), which also keeps key scanners and MIGRATE usable. All timings below are from this final build.
+
+**Screen (disk, 5 paired rounds, fast profile).** [numbers](evidence/stage5/l3-screen-final.json)
 
 | | base jobs/s | L3 jobs/s | paired ratio (range) | script µs per job, base → L3 |
 |---|---:|---:|---:|---:|
-| F2, 16 slots | 394 | 1,629 | **4.16×** (3.99–4.46) | 2,262 → 355 |
-| F2, 64 slots | 703 | 2,160 | **3.09×** (1.86–3.56) | 1,258 → 320 |
-| control, 16 slots | 1,681 | 1,958 | 1.18× (0.88–1.28) | 342 → 329 |
-| control, 64 slots | 2,095 | 2,169 | 1.02× (0.69–1.07) | 318 → 322 |
+| F2, 16 slots | 397 | 1,646 | **4.54×** (3.61–5.06) | 2,246 → 364 |
+| F2, 64 slots | 703 | 2,339 | **3.21×** (2.38–3.53) | 1,281 → 305 |
+| control, 16 slots | 1,775 | 1,865 | 1.07× (0.67–1.18) | 330 → 325 |
+| control, 64 slots | 2,243 | 2,060 | 0.90× (0.74–1.06) | 306 → 324 |
 
-**Confirmation (memory-backed AOF, 7 paired rounds).** [numbers](evidence/stage5/l3-tmpfs-pairs.json)
+**Confirmation (memory-backed AOF, 7 paired rounds).** [numbers](evidence/stage5/l3-tmpfs-pairs-final.json)
 
 | | base median | L3 median | paired ratio (range) | enqueue rate ratio |
 |---|---:|---:|---:|---:|
-| F2, 16 slots | 452 | 2,402 | **5.31×** (4.29–5.64) | 1.01 |
-| F2, 64 slots | 816 | 2,816 | **3.35×** (2.65–4.46) | 1.03 |
-| control, 16 slots | 2,245 | 2,380 | 0.97× (0.53–1.30) | 0.99 |
-| control, 64 slots | 2,630 | 2,371 | 0.97× (0.83–1.06) | 0.96 |
+| F2, 16 slots | 460 | 2,240 | **4.87×** (3.25–5.65) | 1.01 |
+| F2, 64 slots | 801 | 2,848 | **3.62×** (2.81–3.72) | 0.98 |
+| control, 16 slots | 2,454 | 2,427 | 0.98× (0.88–1.16) | 0.99 |
+| control, 64 slots | 2,887 | 2,890 | 0.98× (0.86–1.55) | 0.98 |
 
-**Steady 500 jobs/s, two viewers, 2 minutes, 5 alternating pairs, a fresh Redis each run** ([numbers](evidence/stage5/l3-steady-500.json)). Median offer-to-finish p99 was 285 ms on the base and 291 ms with L3; median enqueue p99 174 ms and 172 ms; completions 495 per second in both. One run in each arm had a host stall (p99 near 50 s), so the paired ratios (1.02 for p99, 1.18 for enqueue p99) are noisy; the medians are level. A first single 5-minute run at 500 jobs/s looked worse for L3 (p99 490 ms against 323 ms), but it ran second on a store whose AOF had already grown. The repeat does not reproduce it.
+The disk screen's control at 64 slots reads 0.90×, with L3 about 6% more script time per job (the key is now built from the job's fields on each write); the memory-backed pairs read 0.98× at both slot counts. I count this as inside the noise but at the edge of the 10% bound.
 
-**Against the gate.** At least 20% on the nominating fixture, repeated: met on both slot counts (3.35× to 5.31× over 7 pairs). Enqueue, pickup and management p99 no more than 10% worse: met on medians, noisy per pair. Control not slower: 0.97× at both slot counts, inside the noise. Equivalence: the suite and the kill-9 test pass, and the new test pins dispatch; claim, retry, cancel and reclaim are covered by the suite's behaviour tests but I did not add a test that checks the index directly after each of them.
+**Steady 500 jobs/s, two viewers, 2 minutes, 5 alternating pairs, a fresh Redis each run** ([numbers](evidence/stage5/l3-steady-500-final.json)). Median offer-to-finish p99 was 304 ms on the base and 252 ms with L3; median enqueue p99 190 ms and 139 ms; completions 494 and 497 per second. One base run had a host stall (p99 542 ms, 6,480 refused dispatches). No regression shows.
+
+**Against the gate.** At least 20% on the nominating fixture, repeated: met (3.2× to 4.9× over 7 pairs, 3.2× to 4.5× over 5 on disk). Enqueue, pickup and management p99 no more than 10% worse: met on medians. Control not slower: 0.98× on tmpfs, 0.90–1.07× on disk, inside the noise.
 
 **Cost to know about.** Each ready job is stored twice, so the ready sets use about twice the memory per ready job (an id and a score each), and each dispatch, claim and retry sends one extra write. The control enqueue rate shows no measurable cost.
 
@@ -158,7 +162,7 @@ Tests added after the review (all pass): the index equals the ready set after di
 
 | Store | Recommendation | Numbers |
 |---|---|---|
-| Redis | **Adopt L3 if you run queues that mix contracts a worker can't all run.** The branch `claude/stage5-l3-contract-index` (`8d02b67`) replaces the selector in place, with no switch. If your queues each serve one contract, it changes nothing measurable, and separate queues avoid the scan with no code. | F2 3.1–5.3×, control flat |
+| Redis | **Adopt L3 if you run queues that mix contracts a worker can't all run.** The branch `claude/stage5-l3-contract-index` (`0ecc61e` and later commits) replaces the selector in place, with no switch. If your queues each serve one contract, it changes nothing measurable, and separate queues avoid the scan with no code. | F2 3.2–4.9×, control flat |
 | PostgreSQL | **No target.** Today's layout goes to Stage 6. | claim cost does not grow on any fixture; a narrow row saves 12% of WAL and no measurable time |
 | SQLite | **No target.** | no fixture slows the drain |
 
@@ -166,9 +170,8 @@ Nothing is merged. The 90% parity target against River and pg-boss stays open: o
 
 ## Not done, and risks
 
-- **Review.** One Opus review is done (above). The plan's Sol review from 5 December is still to come, and the missing tests listed above are not written.
-- **Excluded tests.** The Redis cluster, Sentinel and HA-gap tests were left out. An earlier full run hung for about five hours after 38 tests, and I did not find out which test or why, so I cannot say whether L3 affects cluster behaviour. The L3 keys share the application's hash tag, so they live in the same slot, but I have not run it on a cluster.
-- **Shorter confirmation than planned.** The plan asks for a 30-minute steady run at 100 and 500 jobs/s with kills. I ran 2-minute pairs at 500 and single 5-minute runs at 100 and 500, with no kills. Recovery is covered only by the suite's kill-9 test.
+- **Review.** Two Opus reviews are done (one at medium effort, a second at low effort after the fixes; the second found no new defects and only test gaps, which I closed except the two listed in the review section). The plan's Sol review from 5 December is still to come.
+- **Shorter confirmation than planned.** The plan asks for a 30-minute steady run at 100 and 500 jobs/s with kills. I ran 2-minute pairs at 500 and, earlier, single 5-minute runs at 100 and 500 on a previous build, with no kills. Recovery is covered by the suite's kill-9 test and the cluster, Sentinel and HA tests, not by a long run.
 - **Management p99.** The steady runs poll the store snapshot but I did not compare its latency between builds.
 - **Noise.** This is a shared host with load around 4. PostgreSQL control runs varied by up to 1.8× between rounds, so PostgreSQL ratios are indicative only. Competitor numbers are from the CI driver and Runwick's own are from the Stage 4 recipe, which read about 1.3–1.7× apart for Runwick; the first table compares like with like.
 - **F4 on Redis** runs at about half the F3 rate. That is viewer, cleanup and recovery cost, not layout. It is worth a look in Stage 6.
