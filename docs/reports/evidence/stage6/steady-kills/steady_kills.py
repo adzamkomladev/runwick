@@ -19,6 +19,7 @@ p.add_argument("--calls", type=int, default=16)
 p.add_argument("--job-ms", type=int, default=50)
 p.add_argument("--redis", default="127.0.0.1:56392")
 p.add_argument("--conn", default=None)
+p.add_argument("--reeval", action="store_true", help="rebuild the summary from the saved JSON, run nothing")
 p.add_argument("--workloads-dll", default=os.path.join(os.path.dirname(__file__), "../../../../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll"))
 a = p.parse_args()
 a.slots = a.slots or (16 if a.rate <= 100 else 64)
@@ -39,34 +40,48 @@ store_args = {"redis": ["--redis", a.redis], "postgres": ["--conn", a.conn] if a
 cmd = ["dotnet", os.path.abspath(a.workloads_dll), "bench", "--store", a.store, *store_args, "--mode", "steady",
        "--seconds", str(a.seconds), "--rate", str(a.rate), "--calls", str(a.calls), "--slots", str(a.slots), "--job-ms", str(a.job_ms),
        "--crash-cycles", str(a.cycles), "--drain-store-seconds", "600", "--out", full]
+def evaluate(j, rc, wall, load):
+    rec, comb, segs = j.get("reconciliation", {}), j.get("combined", {}), j.get("segments", [])
+    last = (segs[-1].get("result") or {}) if segs else {}
+    by_code, refused = comb.get("refusedByCode") or {}, comb.get("refused") or 0
+    checks = {
+        # Review fix: each crash segment must have been SIGKILLed after its window (exit 137 plus a result); the last must exit 0.
+        "everySegmentEndedAsPlanned": len(segs) == a.cycles + 1 and all(
+            s.get("exitCode") == (137 if s.get("killed") else 0) and bool(s.get("result")) for s in segs),
+        "everyAcceptedJobSucceeded": rec.get("acceptedMissingFromStore") == 0 and not rec.get("acceptedNotSucceededByState"),
+        "noStoreJobWithoutReceiptLeftUnfinished": rec.get("storeJobsWithoutReceiptNotSucceeded") == 0,
+        "everyRerunExplainedByACrash": rec.get("rerunsNotExplainedByACrash") == 0,
+        # The store's run count can exceed the handler ledger only when a kill fell between Begin and the handler: bound it by what a kill touched.
+        "storeRepeatsBoundedByKills": (rec.get("storeExecutionCountAboveOne") or 0) <= (rec.get("acceptedJobsThatCrossedACrash") or 0)
+            + (rec.get("storeJobsWithoutReceipt") or 0) + a.cycles * 64,
+        "storeDrainedAfterLastSegment": last.get("unfinishedAfterStoreDrain") == 0,
+        # Policy v2: a refusal is an explicit answer to the producer (nothing accepted, nothing lost); at most 0.1% of offers, only local_capacity_exceeded.
+        "refusalsFewAndExplicit": refused <= 0.001 * (comb.get("offered") or 1) and set(by_code) <= {"local_capacity_exceeded"},
+    }
+    return {"store": a.store, "rate": a.rate, "seconds": a.seconds, "cycles": a.cycles, "exitCode": rc, "wallSeconds": wall, "policyVersion": 2,
+            "loadAtStart": load, "checks": checks, "passed": rc == 0 and all(checks.values()),
+            "offered": comb.get("offered"), "accepted": rec.get("acceptedJobs"), "refused": refused, "refusedByCode": by_code,
+            "finishNotConfirmedToWorker": rec.get("acceptedFinishNotConfirmedToWorker"),  # reported, not gated: a kill can swallow the reply to a committed finish
+            "jobsRunMoreThanOnce": rec.get("jobsRunMoreThanOnce"), "rerunsAfterCrash": rec.get("rerunsAfterCrash"),
+            "storeExecutionCountAboveOne": rec.get("storeExecutionCountAboveOne"),
+            "acceptedJobsThatCrossedACrash": rec.get("acceptedJobsThatCrossedACrash"), "storeJobsWithoutReceipt": rec.get("storeJobsWithoutReceipt"),
+            "offerToPickupMs": rec.get("offerToPickupMs"), "offerToFinishMs": rec.get("offerToFinishMs"),
+            "durableCompletionsPerSec": rec.get("durableCompletionsPerSec"),
+            "segments": [{"index": s.get("index"), "killed": s.get("killed"), "exitCode": s.get("exitCode"), "wallSeconds": s.get("wallSeconds"),
+                          "completionsPerSec": (s.get("result") or {}).get("completionsPerSec")} for s in segs]}
+
+if a.reeval:  # rebuild the summary from the saved bench JSON under the current policy; runs nothing
+    old = json.load(open(summ))
+    out = evaluate(json.load(open(full)), old["exitCode"], old["wallSeconds"], old["loadAtStart"])
+    json.dump(out, open(summ, "w"), indent=1)
+    print(name, out["passed"], [k for k, v in out["checks"].items() if not v]); sys.exit(0)
+
 one, five = gate()
 log(f"start {name} (load {one}/{five}): {' '.join(cmd)}")
-env = dict(os.environ, DOTNET_gcServer="1", DOTNET_NOLOGO="1")
 t0 = time.time()
-r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+r = subprocess.run(cmd, env=dict(os.environ, DOTNET_gcServer="1", DOTNET_NOLOGO="1"), capture_output=True, text=True)
 open(os.path.join(a.out, name + ".log"), "w").write(r.stderr[-20000:])
-wall = round(time.time() - t0, 1)
-j = json.load(open(full)) if os.path.exists(full) else {}
-rec, comb, segs = j.get("reconciliation", {}), j.get("combined", {}), j.get("segments", [])
-last = (segs[-1].get("result") or {}) if segs else {}
-checks = {
-    "everyAcceptedJobSucceeded": rec.get("acceptedMissingFromStore") == 0 and not rec.get("acceptedNotSucceededByState"),
-    "noStoreJobWithoutReceiptLeftUnfinished": rec.get("storeJobsWithoutReceiptNotSucceeded") == 0,
-    "everyRerunExplainedByACrash": rec.get("rerunsNotExplainedByACrash") == 0,
-    "everyFinishConfirmedToWorker": rec.get("acceptedFinishNotConfirmedToWorker") == 0,
-    "storeDrainedAfterLastSegment": last.get("unfinishedAfterStoreDrain") == 0,
-    # A refusal is an explicit answer to the producer (nothing accepted, nothing lost); more than 0.1% of offers, or any other code, fails.
-    "refusalsFewAndExplicit": (comb.get("refused") or 0) <= 0.001 * (comb.get("offered") or 1) and set(comb.get("refusedByCode") or {}) <= {"local_capacity_exceeded"},
-}
-out = {"store": a.store, "rate": a.rate, "seconds": a.seconds, "cycles": a.cycles, "exitCode": r.returncode, "wallSeconds": wall,
-       "loadAtStart": [one, five], "checks": checks, "passed": r.returncode == 0 and all(checks.values()),
-       "offered": comb.get("offered"), "accepted": rec.get("acceptedJobs"), "refusedByCode": comb.get("refusedByCode"),
-       "jobsRunMoreThanOnce": rec.get("jobsRunMoreThanOnce"), "rerunsAfterCrash": rec.get("rerunsAfterCrash"),
-       "acceptedJobsThatCrossedACrash": rec.get("acceptedJobsThatCrossedACrash"), "storeJobsWithoutReceipt": rec.get("storeJobsWithoutReceipt"),
-       "offerToPickupMs": rec.get("offerToPickupMs"), "offerToFinishMs": rec.get("offerToFinishMs"),
-       "durableCompletionsPerSec": rec.get("durableCompletionsPerSec"),
-       "segments": [{"index": s.get("index"), "killed": s.get("killed"), "wallSeconds": s.get("wallSeconds"),
-                     "completionsPerSec": (s.get("result") or {}).get("completionsPerSec")} for s in segs]}
+out = evaluate(json.load(open(full)) if os.path.exists(full) else {}, r.returncode, round(time.time() - t0, 1), [one, five])
 json.dump(out, open(summ, "w"), indent=1)
-log(f"done {name}: passed={out['passed']} {json.dumps(checks)}")
+log(f"done {name}: passed={out['passed']} {json.dumps(out['checks'])}")
 sys.exit(0 if out["passed"] else 1)

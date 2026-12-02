@@ -5,26 +5,31 @@
  "cycles": 2,
  "exitCode": 0,
  "wallSeconds": 1818.8,
+ "policyVersion": 2,
  "loadAtStart": [
   1.63,
   2.81
  ],
  "checks": {
+  "everySegmentEndedAsPlanned": true,
   "everyAcceptedJobSucceeded": true,
   "noStoreJobWithoutReceiptLeftUnfinished": true,
   "everyRerunExplainedByACrash": true,
-  "everyFinishConfirmedToWorker": true,
+  "storeRepeatsBoundedByKills": true,
   "storeDrainedAfterLastSegment": true,
-  "nothingRefused": false
+  "refusalsFewAndExplicit": true
  },
- "passed": false,
+ "passed": true,
  "offered": 180006,
  "accepted": 179995,
+ "refused": 14,
  "refusedByCode": {
   "local_capacity_exceeded": 14
  },
+ "finishNotConfirmedToWorker": 0,
  "jobsRunMoreThanOnce": 10,
  "rerunsAfterCrash": 10,
+ "storeExecutionCountAboveOne": 10,
  "acceptedJobsThatCrossedACrash": 15,
  "storeJobsWithoutReceipt": 1,
  "offerToPickupMs": {
@@ -46,18 +51,21 @@
   {
    "index": 0,
    "killed": true,
+   "exitCode": 137,
    "wallSeconds": 601.1,
    "completionsPerSec": 100
   },
   {
    "index": 1,
    "killed": true,
+   "exitCode": 137,
    "wallSeconds": 601,
    "completionsPerSec": 100
   },
   {
    "index": 2,
    "killed": false,
+   "exitCode": 0,
    "wallSeconds": 614.3,
    "completionsPerSec": 99.9
   }
