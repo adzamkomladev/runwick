@@ -323,4 +323,90 @@ public sealed class RedisContractIndexTests
         Assert.Equal(StoreStatus.NoWork, (await pingOnly.ReserveAsync()).Status);
         await AssertIndexEqualsReadyAsync(all.Application);
     }
+
+    [Fact]
+    public async Task A_tie_on_the_fence_score_is_cut_by_rank_exactly_as_the_old_loop_cut_it()
+    {
+        var (f, all) = await OpenAsync("cidx7");
+        await using var _ = f;
+        // 5,005 other-contract jobs, 20 wanted ones, then 100 more other-contract jobs. A claim of eight examines the first 5,012 entries of the lane,
+        // so the window ends inside the run of wanted jobs; seven of them (ranks 5,005 to 5,011) are inside it.
+        async Task Dispatch(int from, int count)
+        {
+            for (var done = 0; done < count; done += 100)
+            {
+                var n = Math.Min(100, count - done);
+                var batch = await all.Dispatcher.DispatchManyAsync(
+                    [.. Enumerable.Range(from + done, n).Select(i => new BatchDispatchItem(new KeyedJob("k" + i, "key-" + i)))], cancellationToken: Ct);
+                Assert.Equal(n, batch.Items.Count);
+                Assert.All(batch.Items, i => Assert.NotNull(i.Receipt));
+            }
+        }
+
+        await Dispatch(0, 5005);
+        var wanted = new List<Guid>();
+        for (var i = 0; i < 20; i++)
+        {
+            wanted.Add((await all.Dispatcher.DispatchAsync(new PingJob("w" + i), cancellationToken: Ct)).JobId.Value);
+        }
+
+        await Dispatch(5005, 100);
+
+        // Give every entry of the lane and of the contract sets the same score, so the cut falls on a tie and only the member order decides it.
+        var mux = await RedisServer.AdminAsync();
+        var db = mux.GetDatabase();
+        var server = mux.GetServer(mux.GetEndPoints()[0]);
+        var prefix = RxClient.KeyPrefix(all.Application);
+        var keys = new List<RedisKey>();
+        await foreach (var k in server.KeysAsync(0, prefix + "ready:*"))
+        {
+            keys.Add(k);
+        }
+
+        await foreach (var k in server.KeysAsync(0, prefix + "cand:*"))
+        {
+            keys.Add(k);
+        }
+
+        foreach (var key in keys)
+        {
+            var members = await db.SortedSetRangeByRankAsync(key);
+            foreach (var chunk in members.Chunk(500))
+            {
+                await db.SortedSetAddAsync(key, [.. chunk.Select(m => new SortedSetEntry(m, 1000))]);
+            }
+        }
+
+        var lane = await db.SortedSetRangeByRankAsync(prefix + "ready:default:medium");
+        var wantedIds = wanted.Select(w => w.ToString("N")).ToHashSet();
+        var expected = lane.Take(5012).Select(e => e.ToString()).Where(wantedIds.Contains).Select(Guid.Parse).ToArray();
+        Assert.Equal(7, expected.Length);
+
+        await using var pingOnly = await f.OpenClient(configure: r => r.AddJob<PingJob>().Named("test.ping").ToQueue("default"));
+        var claimed = await pingOnly.ReserveAndBeginAsync(8);
+        Assert.Equal(StoreStatus.Applied, claimed.Status);
+        Assert.Equal(expected, claimed.Value!.Outcomes.Select(o => o.JobId));
+        await AssertIndexEqualsReadyAsync(all.Application);
+    }
+
+    [Fact]
+    public async Task A_lease_that_expires_is_reclaimed_back_into_the_ready_set_and_the_index_with_the_new_score()
+    {
+        var (f, c) = await OpenAsync("cidx8");
+        await using var _ = f;
+        var job = (await c.Dispatcher.DispatchAsync(new PingJob("lease"), cancellationToken: Ct)).JobId.Value;
+        var claimed = await c.ReserveAndBeginAsync(1, lease: TimeSpan.FromSeconds(1));
+        Assert.Equal(StoreStatus.Applied, claimed.Status);
+        await AssertIndexEqualsReadyAsync(c.Application); // claimed: in neither set
+
+        await Task.Delay(2300, Ct);
+        var expired = Assert.Single(await c.Driver.ListExpiredLeasesAsync(c.Application, 10, Ct));
+        Assert.Equal(job, expired.JobId);
+        Assert.Equal(StoreStatus.Applied, (await c.RecoverAsync(expired)).Status);
+        await AssertIndexEqualsReadyAsync(c.Application);
+
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var lane = await db.SortedSetRangeByRankWithScoresAsync(RedisServer.Key(c.Application, "ready:default:medium"));
+        Assert.Equal(job.ToString("N"), Assert.Single(lane).Element.ToString()); // back in the ready set, and the index equals it (asserted above)
+    }
 }
