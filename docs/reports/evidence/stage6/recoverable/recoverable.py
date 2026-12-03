@@ -14,7 +14,7 @@ p.add_argument("--store", required=True, choices=["redis", "postgres", "sqlite"]
 p.add_argument("--out", required=True); p.add_argument("--seconds", type=int, default=600); p.add_argument("--rate", type=int, default=100)
 p.add_argument("--redis", default="127.0.0.1:56392"); p.add_argument("--conn", default=None)
 p.add_argument("--workloads-dll", required=True)
-p.add_argument("--extra", nargs="*", default=[], help="extra bench flags (for example a throttled tenant)")
+p.add_argument("--extra", nargs=argparse.REMAINDER, default=[], help="extra bench flags (for example a throttled tenant)")
 a = p.parse_args()
 def log(m): print(time.strftime("%Y-%m-%dT%H:%M:%S"), m, flush=True)
 def gate():

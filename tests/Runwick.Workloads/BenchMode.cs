@@ -181,9 +181,13 @@ internal static class BenchMode
         var outboxRate = a.Double("outbox-rate", 0);
         var sampleSeconds = a.Double("sample-seconds", 0);
         var crash = a.Has("crash");
+        // Stage 6 bounded-behaviour run: --throttled-backlog n queues n jobs of a rate-limited job type (--throttle-per-window k, --throttle-window-seconds w)
+        // on their own queue before the offers start, so a throttled tenant's backlog sits next to the steady load.
+        var throttledBacklog = a.OptInt("throttled-backlog") ?? 0;
         // Stage 5 F4: --mode work accepts --retention-hours and --store-viewers on any store (cleanup and dashboard load next to a drain).
         var f4Work = mode == "work" && !schedule && outboxRate <= 0 && sampleSeconds <= 0 && !crash && !a.Has("drain-store-seconds");
-        var sqliteSideLoad = retentionHours is not null || schedule || outboxRate > 0 || sampleSeconds > 0;
+        // --outbox-rate on PostgreSQL stages in one transaction with an application row (Stage 6 transactional run).
+        var sqliteSideLoad = retentionHours is not null || schedule || (outboxRate > 0 && store != "postgres") || sampleSeconds > 0;
         var segmentFlags = crash || a.Has("drain-store-seconds");
         if (((sqliteSideLoad && (store != "sqlite" || mode != "steady")) || (segmentFlags && mode != "steady")) && !f4Work)
         {
@@ -201,6 +205,7 @@ internal static class BenchMode
             ? new SqliteBenchDirectory(a.OptStr("sqlite-dir") ?? Path.GetTempPath(), keepSqlite, a.OptStr("sqlite-reuse"))
             : null;
         string? outboxSourceCs = null;
+        Func<Task>? activateRates = null; // raises rate_admission once the host has registered the application (--throttled-backlog)
         if (sqliteDirectory is not null)
         {
             var sqliteCs = new SqliteConnectionStringBuilder { DataSource = sqliteDirectory.DatabasePath, Pooling = false }.ConnectionString;
@@ -238,6 +243,7 @@ internal static class BenchMode
             }
 
             useStore = r => r.UseSqlite(sqliteCs);
+            activateRates = () => RunwickSqliteMigrations.ActivateCapabilityAsync(sqliteCs, "bench", "rate_admission", "ops");
             if (schedule && (await RunwickSqliteMigrations.ActivateCapabilityAsync(sqliteCs, "bench", "scheduler", "ops").ConfigureAwait(false)).Count == 0)
             {
                 Console.Error.WriteLine("--schedule needs a store where application 'bench' already exists (use --sqlite-seed)");
@@ -281,6 +287,7 @@ internal static class BenchMode
             var groupItems = a.Int("group-items", 8);
             var groupSlots = a.Int("group-slots", 2);
             storeCounters = () => RedisCountersAsync(redisCfg);
+            activateRates = () => RunwickRedisMigrations.ActivateCapabilityAsync(redisCfg, "bench", "rate_admission", "ops");
             // The Redis clock probe needs the store's verified owner, so it is set once the provider exists (below).
             useStore = r => r.UseRedis(redisCfg, o =>
             {
@@ -302,6 +309,23 @@ internal static class BenchMode
                 await G2Orchestrator.ExecAsync(admin, $"CREATE DATABASE {database}").ConfigureAwait(false);
             }
 
+            if (outboxRate > 0)
+            {
+                // The outbox source is the application's own database: a second database next to the store, with the business table.
+                var sourceDatabase = database + "_src";
+                if (!a.Has("db-reuse") && !reportOnly)
+                {
+                    await G2Orchestrator.ExecAsync(admin, $"DROP DATABASE IF EXISTS {sourceDatabase} WITH (FORCE)").ConfigureAwait(false);
+                    await G2Orchestrator.ExecAsync(admin, $"CREATE DATABASE {sourceDatabase}").ConfigureAwait(false);
+                }
+
+                outboxSourceCs = new NpgsqlConnectionStringBuilder(adminCs) { Database = sourceDatabase, ApplicationName = "bench:outbox-source", MaxPoolSize = 32 }.ConnectionString;
+                await Runwick.Outbox.Postgres.PostgresOutboxSchema.InstallAsync(outboxSourceCs).ConfigureAwait(false);
+                await G2Orchestrator.ExecAsync(outboxSourceCs, "CREATE TABLE IF NOT EXISTS business_rows (id text PRIMARY KEY)").ConfigureAwait(false);
+            }
+
+            activateRates = () => RunwickPostgresMigrations.ActivateCapabilityAsync(
+                new NpgsqlConnectionStringBuilder(adminCs) { Database = database, ApplicationName = "bench:activate", Pooling = false }.ConnectionString, "bench", "rate_admission", "ops");
             if (!reportOnly)
             await RunwickPostgresMigrations.MigrateAsync(new NpgsqlConnectionStringBuilder(adminCs)
                 { Database = database, ApplicationName = "bench:migrate", Pooling = false }.ConnectionString).ConfigureAwait(false);
@@ -394,7 +418,14 @@ internal static class BenchMode
         sc.AddSingleton(new G2Behaviour(TimeSpan.Zero, Spin: false));
         if (outboxSourceCs is not null)
         {
-            sc.AddRunwickSqliteOutbox(outboxSourceCs);
+            if (store == "postgres")
+            {
+                sc.AddRunwickPostgresOutbox(outboxSourceCs);
+            }
+            else
+            {
+                sc.AddRunwickSqliteOutbox(outboxSourceCs);
+            }
         }
 
         sc.AddRunwick(r =>
@@ -422,18 +453,25 @@ internal static class BenchMode
                 r.AddSchedule("bench-tick", new G2Tick("bench-tick")).Cron("* * * * * *", ScheduleCronFormat.SixField);
             }
 
+            if (throttledBacklog > 0)
+            {
+                r.AddJob<ThrottledJob>().Named("wl.throttled").ToQueue(SideQueues.Throttled)
+                    .RollingWindow(a.OptInt("throttle-per-window") ?? 5, TimeSpan.FromSeconds(a.Double("throttle-window-seconds", 10)));
+                r.AddHandler<ThrottledJob, G2Handler<ThrottledJob>>();
+            }
+
             if (outboxSourceCs is not null)
             {
                 r.AddJob<G2Out>().Named("wl.out").ToQueue(SideQueues.Outbox);
                 r.AddHandler<G2Out, G2Handler<G2Out>>();
             }
 
-            var sideQueues = (schedule ? 1 : 0) + (outboxSourceCs is not null ? 1 : 0);
+            var sideQueues = (schedule ? 1 : 0) + (outboxSourceCs is not null ? 1 : 0) + (throttledBacklog > 0 ? 1 : 0);
             r.AddWorker(w =>
             {
                 if (sideQueues > 0)
                 {
-                    w.Pool("side", p => p.Queues([.. new[] { schedule ? SideQueues.Schedule : null, outboxSourceCs is not null ? SideQueues.Outbox : null }.OfType<string>()])
+                    w.Pool("side", p => p.Queues([.. new[] { schedule ? SideQueues.Schedule : null, outboxSourceCs is not null ? SideQueues.Outbox : null, throttledBacklog > 0 ? SideQueues.Throttled : null }.OfType<string>()])
                         .FixedConcurrency(2 * sideQueues));
                 }
 
@@ -1160,6 +1198,16 @@ internal static class BenchMode
                 }
             }
 
+            if (throttledBacklog > 0)
+            {
+                await activateRates!().ConfigureAwait(false);
+            }
+
+            for (var queued = 0; queued < throttledBacklog; queued += 100)
+            {
+                await dispatcher.DispatchManyAsync([.. Enumerable.Range(queued, Math.Min(100, throttledBacklog - queued)).Select(i => new BatchDispatchItem(new ThrottledJob("t" + i)))]).ConfigureAwait(false);
+            }
+
             var interval = TimeSpan.FromSeconds(1 / rate);
             var startTicks = clock.ElapsedTicks;
             // The offer deadline on both clocks from one wall read bracketed by two monotonic reads; the bracket width is measured on the
@@ -1477,6 +1525,17 @@ internal static class BenchMode
                 };
             }
 
+            if (throttledBacklog > 0)
+            {
+                result["throttled"] = new JsonObject
+                {
+                    ["queued"] = throttledBacklog,
+                    ["perWindow"] = a.OptInt("throttle-per-window") ?? 5,
+                    ["windowSeconds"] = a.Double("throttle-window-seconds", 10),
+                    ["jobsFinished"] = sideFinished.GetValueOrDefault(SideQueues.Throttled),
+                };
+            }
+
             if (outboxSourceCs is not null)
             {
                 result["outbox"] = new JsonObject
@@ -1484,7 +1543,7 @@ internal static class BenchMode
                     ["staged"] = outboxStaged,
                     ["stageErrors"] = outboxStageErrors,
                     ["jobsFinished"] = sideFinished.GetValueOrDefault(SideQueues.Outbox),
-                    ["sourceByState"] = await CountOutboxSourceAsync(outboxSourceCs).ConfigureAwait(false),
+                    ["sourceByState"] = await CountOutboxSourceAsync(outboxSourceCs, store == "postgres").ConfigureAwait(false),
                 };
             }
 
@@ -1511,6 +1570,12 @@ internal static class BenchMode
             async Task StageOutboxAsync()
             {
                 // --outbox-rate r: stage r messages/s, each in its own source transaction, as an application would.
+                if (store == "postgres")
+                {
+                    await StagePostgresAsync().ConfigureAwait(false);
+                    return;
+                }
+
                 var outbox = provider.GetRequiredService<Runwick.Outbox.Sqlite.ISqliteOutbox>();
                 using var source = new SqliteConnection(outboxSourceCs);
                 source.Open();
@@ -1528,6 +1593,43 @@ internal static class BenchMode
                     catch (Exception ex) when (ex is SqliteException or RunwickException)
                     {
                         Interlocked.Decrement(ref outboxStaged);
+                        Interlocked.Increment(ref outboxStageErrors);
+                    }
+
+                    due += every;
+                    if (due - clock.Elapsed is { Ticks: > 0 } wait)
+                    {
+                        await Task.Delay(wait).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            async Task StagePostgresAsync()
+            {
+                // One business row and one staged job in the same source transaction; a kill leaves both or neither.
+                var outbox = provider.GetRequiredService<Runwick.Outbox.Postgres.IPostgresOutbox>();
+                await using var dataSource = NpgsqlDataSource.Create(outboxSourceCs!);
+                var every = TimeSpan.FromSeconds(1 / outboxRate);
+                var due = clock.Elapsed;
+                while (clock.Elapsed < stopAt)
+                {
+                    try
+                    {
+                        var id = Guid.NewGuid().ToString("N");
+                        await using var conn = await dataSource.OpenConnectionAsync().ConfigureAwait(false);
+                        await using var tx = await conn.BeginTransactionAsync().ConfigureAwait(false);
+                        await using (var insert = new NpgsqlCommand("INSERT INTO business_rows (id) VALUES (@id)", conn, tx))
+                        {
+                            insert.Parameters.AddWithValue("id", id);
+                            await insert.ExecuteNonQueryAsync().ConfigureAwait(false);
+                        }
+
+                        await outbox.StageAsync(new G2Out(id, "x"), tx).ConfigureAwait(false);
+                        await tx.CommitAsync().ConfigureAwait(false);
+                        Interlocked.Increment(ref outboxStaged);
+                    }
+                    catch (Exception ex) when (ex is NpgsqlException or RunwickException)
+                    {
                         Interlocked.Increment(ref outboxStageErrors);
                     }
 
@@ -1590,7 +1692,20 @@ internal static class BenchMode
                 {
                     // Redis and PostgreSQL: the management live counts; an unavailable count (-1) keeps the wait going.
                     var live = await UnfinishedLoadJobsAsync(provider, null).ConfigureAwait(false);
-                    return live < 0 ? 1 : live;
+                    long waiting = 0;
+                    if (outboxSourceCs is not null)
+                    {
+                        // Every staged message must be delivered and its job succeeded in the store (a killed delivery's job may still be in retry backoff).
+                        var counts = await CountOutboxSourceAsync(outboxSourceCs, true).ConfigureAwait(false);
+                        var delivered = (long?)counts["delivered"] ?? 0;
+                        await using var storeDb = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(adminCs) { Database = database, Pooling = false }.ConnectionString);
+                        await storeDb.OpenAsync().ConfigureAwait(false);
+                        await using var succeeded = new NpgsqlCommand($"SELECT count(*) FROM runwick.jobs WHERE queue = '{SideQueues.Outbox}' AND state = 'succeeded'", storeDb);
+                        var done = (long)(await succeeded.ExecuteScalarAsync().ConfigureAwait(false))!;
+                        waiting = counts.Where(kv => kv.Key is "pending" or "leased").Sum(kv => (long)kv.Value!) + Math.Max(0, delivered - done);
+                    }
+
+                    return live < 0 ? 1 : live + waiting;
                 }
 
                 using var probe = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = sqliteDirectory!.DatabasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ConnectionString);
@@ -2107,8 +2222,27 @@ internal static class BenchMode
         return counters;
     }
 
-    internal static async Task<JsonObject> CountOutboxSourceAsync(string sourceCs)
+    internal static async Task<JsonObject> CountOutboxSourceAsync(string sourceCs, bool postgres = false)
     {
+        if (postgres)
+        {
+            await using var pg = new NpgsqlConnection(sourceCs);
+            await pg.OpenAsync().ConfigureAwait(false);
+            var result = new JsonObject();
+            await using (var states = new NpgsqlCommand("SELECT state, count(*) FROM runwick_outbox.outbox_messages GROUP BY state ORDER BY state", pg))
+            await using (var rd = await states.ExecuteReaderAsync().ConfigureAwait(false))
+            {
+                while (await rd.ReadAsync().ConfigureAwait(false))
+                {
+                    result[rd.GetString(0)] = rd.GetInt64(1);
+                }
+            }
+
+            await using var businessCount = new NpgsqlCommand("SELECT count(*) FROM business_rows", pg);
+            result["businessRows"] = (long)(await businessCount.ExecuteScalarAsync().ConfigureAwait(false))!;
+            return result;
+        }
+
         using var source = new SqliteConnection(new SqliteConnectionStringBuilder(sourceCs) { Mode = SqliteOpenMode.ReadOnly }.ConnectionString);
         await source.OpenAsync().ConfigureAwait(false);
         using var cmd = source.CreateCommand();
@@ -2155,4 +2289,5 @@ internal static class SideQueues
 {
     public const string Schedule = "schedule";
     public const string Outbox = "outbox";
+    public const string Throttled = "throttled";
 }

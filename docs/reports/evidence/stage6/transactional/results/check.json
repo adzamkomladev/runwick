@@ -1,0 +1,12 @@
+{
+ "applicationRows": 3991,
+ "messagesByState": {
+  "delivered": "3991"
+ },
+ "outboxJobsByState": {
+  "succeeded": "3991"
+ },
+ "outboxJobsRunMoreThanOnce": 5,
+ "rowsEqualMessages": true,
+ "allDeliveredAndSucceeded": true
+}

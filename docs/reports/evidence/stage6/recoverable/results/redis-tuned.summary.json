@@ -1,0 +1,86 @@
+{
+ "store": "redis",
+ "profile": "tuned",
+ "rate": 100,
+ "seconds": 600,
+ "extra": [],
+ "zeroFault": {
+  "passed": true,
+  "checks": {
+   "exitedZero": true,
+   "everyAcceptedJobSucceeded": true,
+   "noStoreJobWithoutReceiptLeftUnfinished": true,
+   "everyRerunExplainedByACrash": true,
+   "noOperationProducedTwoJobs": true,
+   "everyResentJobIsInTheStoreAndSucceeded": true,
+   "storeDrained": true,
+   "exactNoReruns": true,
+   "exactEveryFinishConfirmed": true,
+   "nothingRefused": true
+  },
+  "accepted": 2999
+ },
+ "faults": {
+  "passed": true,
+  "checks": {
+   "exitedZero": true,
+   "everyAcceptedJobSucceeded": true,
+   "noStoreJobWithoutReceiptLeftUnfinished": true,
+   "everyRerunExplainedByACrash": true,
+   "noOperationProducedTwoJobs": true,
+   "everyResentJobIsInTheStoreAndSucceeded": true,
+   "storeDrained": true,
+   "killsAsPlanned": true,
+   "dropsHappened": true
+  },
+  "offered": 24002,
+  "accepted": 24000,
+  "refused": 0,
+  "refusedByCode": {},
+  "normalOfferToFinishMs": {
+   "count": 23968,
+   "p50": 119,
+   "p95": 175,
+   "p99": 259,
+   "max": 638
+  },
+  "recoveryByKill": [
+   {
+    "killedAtMs": 1796287827253,
+    "restartedAtMs": 1796287827272,
+    "jobsHeldByTheKill": 18,
+    "jobsNeverFinished": 0,
+    "secondsFromKillToLastHeldJobFinished": 65.8,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 892,
+     "p50": 36,
+     "p95": 83,
+     "p99": 132,
+     "max": 161
+    }
+   },
+   {
+    "killedAtMs": 1796287848391,
+    "restartedAtMs": 1796287848396,
+    "jobsHeldByTheKill": 30,
+    "jobsNeverFinished": 0,
+    "secondsFromKillToLastHeldJobFinished": 68.3,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 904,
+     "p50": 35,
+     "p95": 89,
+     "p99": 142,
+     "max": 218
+    }
+   }
+  ],
+  "extraHandlerInvocations": 26,
+  "repliesDroppedThenResent": 1279,
+  "operationsThatProducedTwoJobs": 0,
+  "acceptedJobsThatCrossedACrash": 32,
+  "finishNotConfirmedToWorker": 0,
+  "durableCompletionsPerSec": 99.1
+ }
+}

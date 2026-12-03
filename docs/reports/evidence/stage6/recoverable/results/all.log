@@ -1,1 +1,21 @@
 2026-12-03T09:44:52 start redis-default-zero-fault (load 1.95/2.4)
+2026-12-03T09:45:24 start redis-default-faults (load 3.32/2.71)
+2026-12-03T09:49:32 done redis-default: zero-fault True, faults True
+2026-12-03T09:49:33 start redis-tuned-zero-fault (load 2.5/2.58)
+2026-12-03T09:50:05 start redis-tuned-faults (load 2.51/2.59)
+2026-12-03T09:54:12 done redis-tuned: zero-fault True, faults True
+2026-12-03T09:54:12 start postgres-default-zero-fault (load 2.02/2.14)
+2026-12-03T09:54:45 start postgres-default-faults (load 2.76/2.33)
+2026-12-03T09:58:54 done postgres-default: zero-fault True, faults True
+2026-12-03T09:58:54 load gate 4.09/3.5, waiting
+2026-12-03T09:59:24 start postgres-tuned-zero-fault (load 2.48/3.16)
+2026-12-03T09:59:57 start postgres-tuned-faults (load 2.12/2.99)
+2026-12-03T10:04:06 done postgres-tuned: zero-fault True, faults True
+2026-12-03T10:04:06 load gate 5.21/4.67, waiting
+2026-12-03T10:04:36 start sqlite-default-zero-fault (load 3.37/4.27)
+2026-12-03T10:05:08 start sqlite-default-faults (load 3.45/4.21)
+2026-12-03T10:09:12 done sqlite-default: zero-fault True, faults True
+2026-12-03T10:09:12 start sqlite-tuned-zero-fault (load 1.35/2.63)
+2026-12-03T10:09:44 start sqlite-tuned-faults (load 1.19/2.47)
+2026-12-03T10:13:48 done sqlite-tuned: zero-fault True, faults True
+ALLDONE

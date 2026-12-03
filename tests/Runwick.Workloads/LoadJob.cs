@@ -30,6 +30,9 @@ public sealed record LoadJob(string Id, string Pad) : IQueueJob
     }
 }
 
+/// <summary>Stage 6: a rate-limited job type on its own queue, standing in for a throttled tenant.</summary>
+public sealed record ThrottledJob(string Id) : IQueueJob;
+
 /// <summary>Stage 5 fixture F2: a contract no bench worker has a handler for, so it sits ready in the queue and is never claimed.</summary>
 public sealed record ForeignJob(string Id) : IQueueJob;
 

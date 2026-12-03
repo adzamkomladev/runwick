@@ -1,0 +1,7 @@
+@@PHASE timed-start 1796287525817
+segment 0 exited 137 after 21.0 s
+@@PHASE timed-start 1796287546949
+segment 1 exited 137 after 21.2 s
+@@PHASE timed-start 1796287568074
+@@PHASE timed-end 1796287768072
+segment 2 exited 0 after 204.4 s

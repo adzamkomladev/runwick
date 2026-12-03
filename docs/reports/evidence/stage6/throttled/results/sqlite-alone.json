@@ -1,0 +1,115 @@
+{
+  "system": "runwick-sqlite",
+  "store": "sqlite",
+  "mode": "steady",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "clocks": {
+    "offerWindowSeconds": 60.02,
+    "completedDuringOffers": 5915,
+    "secondsToClearAfterOffers": 0.2
+  },
+  "storeViewers": 0,
+  "storeWarmupSeconds": 0,
+  "storeSnapshotPolls": 0,
+  "storeSnapshotPollsWithDiagnostics": 0,
+  "offeredPerSec": 100,
+  "offered": 6000,
+  "seconds": 60,
+  "inserted": 5936,
+  "dispatchCalls": 16,
+  "failedDispatch": 64,
+  "failedDispatchByCode": {
+    "local_capacity_exceeded": 64
+  },
+  "repliesDropped": 0,
+  "resendSameJob": 0,
+  "resendOtherJob": 0,
+  "resendDisposition": {},
+  "completed": 5936,
+  "completedByEndOfOffers": 5915,
+  "completionsPerSec": 98.6,
+  "delayMs": 0,
+  "enqueueLatencyMs": {
+    "p50": 6.81,
+    "p95": 143.59,
+    "p99": 804.41
+  },
+  "latencyMs": {
+    "p50": 112.55,
+    "p95": 779.84,
+    "p99": 1498.98,
+    "max": 1759.48
+  },
+  "latencySamples": 5936,
+  "finishReplayed": 0,
+  "batchClaims": 2313,
+  "reservesSent": 3109,
+  "claimsInFlightHighWater": 0,
+  "invocations": 5936,
+  "finishesSent": 5936,
+  "finishManyCalls": 1043,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "sqlite": {
+    "profile": "sqlite.wal-synchronous-full",
+    "engine": {
+      "sqlite_version": "3.53.3",
+      "sqlite_source_id": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62",
+      "journal_mode": "wal",
+      "synchronous": "full",
+      "topology": "local"
+    },
+    "writeCommits": 8268,
+    "busyConflicts": 0,
+    "writerConnectionsOpened": 1,
+    "writerStatements": null
+  },
+  "peakWorkingSetBytes": 136790016,
+  "gc": {
+    "pauseTotalMs": 493.8,
+    "pauseTimePercentage": 0.79,
+    "gen0": 155,
+    "gen1": 49,
+    "gen2": 3,
+    "allocatedMB": 1261.3,
+    "serverGC": true
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "sqlite",
+    "mode": "steady",
+    "payloadBytes": 1024,
+    "callers": 16,
+    "workerSlots": 16,
+    "producerSlots": 16,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 50,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": true,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 0,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 5936,
+    "failed": 0,
+    "cancelled": 0
+  }
+}

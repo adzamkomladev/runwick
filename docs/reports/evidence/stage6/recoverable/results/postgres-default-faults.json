@@ -1,0 +1,261 @@
+{
+  "system": "runwick",
+  "store": "postgres",
+  "mode": "recoverable",
+  "crashCycles": 2,
+  "segmentSeconds": 200,
+  "directory": "/tmp/bench-crash-c95640b20ce74adf85c2b7301ed8891a",
+  "combined": {
+    "offered": 24011,
+    "accepted": 24009,
+    "refused": 0,
+    "refusedByCode": {},
+    "writerQueueP99MsWorstSegment": {},
+    "busyConflicts": 0,
+    "scheduleJobsFinished": 0,
+    "outboxStaged": 0,
+    "outboxStageErrors": 0
+  },
+  "reconciliation": {
+    "recoverable": {
+      "normalOfferToFinishMs": {
+        "count": 23979,
+        "p50": 110,
+        "p95": 226,
+        "p99": 502,
+        "max": 1012
+      },
+      "recoveryByKill": [
+        {
+          "killedAtMs": 1796288108611,
+          "restartedAtMs": 1796288108634,
+          "jobsHeldByTheKill": 15,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 66.8,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 853,
+            "p50": 29,
+            "p95": 217,
+            "p99": 342,
+            "max": 393
+          }
+        },
+        {
+          "killedAtMs": 1796288130212,
+          "restartedAtMs": 1796288130217,
+          "jobsHeldByTheKill": 31,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 67.8,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 879,
+            "p50": 35,
+            "p95": 237,
+            "p99": 366,
+            "max": 414
+          }
+        }
+      ],
+      "extraHandlerInvocations": 28,
+      "repliesDroppedThenResentWithSameJob": 1206,
+      "operationsThatProducedTwoJobs": 0,
+      "resentJobsInStore": 1206,
+      "resentJobsSucceeded": 1206
+    },
+    "acceptedJobs": 24011,
+    "acceptedMissingFromStore": 0,
+    "acceptedNotSucceededByState": {},
+    "acceptedFinishNotConfirmedToWorker": 0,
+    "acceptedJobsThatCrossedACrash": 32,
+    "storeJobsWithoutReceipt": 0,
+    "storeJobsWithoutReceiptNotSucceeded": 0,
+    "jobsRunMoreThanOnce": 28,
+    "rerunsAfterCrash": 28,
+    "rerunsNotExplainedByACrash": 0,
+    "storeExecutionCountAboveOne": 28,
+    "durableCompletionsPerSec": 98.8,
+    "offerToFinishMs": {
+      "count": 24011,
+      "p50": 110,
+      "p95": 228,
+      "p99": 511,
+      "max": 67975
+    },
+    "offerToPickupMs": {
+      "count": 24011,
+      "p50": 24,
+      "p95": 102,
+      "p99": 328,
+      "max": 1947
+    },
+    "sideJobsByQueueAndState": {}
+  },
+  "segments": [
+    {
+      "index": 0,
+      "killed": true,
+      "exitCode": 137,
+      "wallSeconds": 22.6,
+      "startedMs": 1796288086016,
+      "endedMs": 1796288108611,
+      "result": {
+        "crashed": true,
+        "trigger": "unsettled",
+        "unsettledAtKill": 7,
+        "offered": 2004,
+        "inserted": 2003,
+        "failedDispatch": 0,
+        "failedDispatchByCode": {},
+        "completed": 1989,
+        "repliesDropped": 121,
+        "resendSameJob": 121,
+        "resendOtherJob": 0,
+        "resendDisposition": {
+          "Created": 121
+        },
+        "killedAtMs": 1796288108538
+      }
+    },
+    {
+      "index": 1,
+      "killed": true,
+      "exitCode": 137,
+      "wallSeconds": 21.6,
+      "startedMs": 1796288108634,
+      "endedMs": 1796288130212,
+      "result": {
+        "crashed": true,
+        "trigger": "unsettled",
+        "unsettledAtKill": 11,
+        "offered": 2007,
+        "inserted": 2006,
+        "failedDispatch": 0,
+        "failedDispatchByCode": {},
+        "completed": 1989,
+        "repliesDropped": 88,
+        "resendSameJob": 88,
+        "resendOtherJob": 0,
+        "resendDisposition": {
+          "Created": 88
+        },
+        "killedAtMs": 1796288130173
+      }
+    },
+    {
+      "index": 2,
+      "killed": false,
+      "exitCode": 0,
+      "wallSeconds": 203.3,
+      "startedMs": 1796288130217,
+      "endedMs": 1796288333528,
+      "result": {
+        "system": "runwick",
+        "store": "postgres",
+        "mode": "steady",
+        "workers": 16,
+        "payloadBytes": 1024,
+        "bulkChunk": 100,
+        "clocks": {
+          "offerWindowSeconds": 200.01,
+          "completedDuringOffers": 20019,
+          "secondsToClearAfterOffers": 0
+        },
+        "unfinishedAfterStoreDrain": 0,
+        "storeViewers": 0,
+        "storeWarmupSeconds": 0,
+        "storeSnapshotPolls": 0,
+        "storeSnapshotPollsWithDiagnostics": 0,
+        "offeredPerSec": 100,
+        "offered": 20000,
+        "seconds": 200,
+        "inserted": 20000,
+        "dispatchCalls": 16,
+        "failedDispatch": 0,
+        "failedDispatchByCode": {},
+        "repliesDropped": 997,
+        "resendSameJob": 997,
+        "resendOtherJob": 0,
+        "resendDisposition": {
+          "Created": 997
+        },
+        "completed": 20031,
+        "completedByEndOfOffers": 20019,
+        "completionsPerSec": 99.8,
+        "delayMs": 0,
+        "enqueueLatencyMs": {
+          "p50": 8.87,
+          "p95": 33.23,
+          "p99": 84.35
+        },
+        "latencyMs": {
+          "p50": 108.29,
+          "p95": 187.05,
+          "p99": 422.1,
+          "max": 1012.66
+        },
+        "latencySamples": 20000,
+        "finishReplayed": 0,
+        "batchClaims": 13858,
+        "reservesSent": 15440,
+        "claimsInFlightHighWater": 0,
+        "invocations": 20031,
+        "finishesSent": 20031,
+        "finishManyCalls": 5064,
+        "combinedCalls": 0,
+        "combinedClaimed": 0,
+        "combinedFallbacks": 0,
+        "inlineDeclined": {
+          "busy": 0,
+          "closed": 0,
+          "staleHint": 0,
+          "laneShape": 0
+        },
+        "peakWorkingSetBytes": 176377856,
+        "gc": {
+          "pauseTotalMs": 850.3,
+          "pauseTimePercentage": 0.42,
+          "gen0": 191,
+          "gen1": 162,
+          "gen2": 3,
+          "allocatedMB": 4284.5,
+          "serverGC": true
+        },
+        "diagnostics": [],
+        "settings": {
+          "store": "postgres",
+          "mode": "steady",
+          "payloadBytes": 1024,
+          "callers": 16,
+          "workerSlots": 16,
+          "producerSlots": 16,
+          "bulkChunk": 100,
+          "pgGroup": true,
+          "bufferedFinish": false,
+          "claimAhead": null,
+          "claimsInFlight": null,
+          "usage": true,
+          "jobMs": 50,
+          "slowEvery": 0,
+          "slowMs": 0,
+          "serverGC": true,
+          "cores": 8
+        },
+        "outcome": {
+          "pending": 0,
+          "reserved": 0,
+          "running": 0,
+          "retrying": 0,
+          "succeeded": 24011,
+          "failed": 0,
+          "cancelled": 0,
+          "now:pending": 0,
+          "now:scheduled": 0,
+          "now:reserved": 0,
+          "now:running": 0
+        },
+        "jobReportWritten": true
+      }
+    }
+  ]
+}

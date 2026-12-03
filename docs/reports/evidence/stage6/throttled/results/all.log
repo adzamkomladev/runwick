@@ -1,0 +1,7 @@
+10:30:32 postgres alone
+10:31:36 postgres throttled
+10:32:50 redis alone
+10:33:52 redis throttled
+10:35:00 sqlite alone
+10:36:02 sqlite throttled
+ALLDONE

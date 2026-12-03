@@ -1,0 +1,270 @@
+{
+  "system": "runwick-sqlite",
+  "store": "sqlite",
+  "mode": "recoverable",
+  "crashCycles": 2,
+  "segmentSeconds": 200,
+  "directory": "/tmp/bench-crash-10bae2d1d4fe4a588277b35bf5a6cea1",
+  "combined": {
+    "offered": 24007,
+    "accepted": 24003,
+    "refused": 0,
+    "refusedByCode": {},
+    "writerQueueP99MsWorstSegment": {},
+    "busyConflicts": 0,
+    "scheduleJobsFinished": 0,
+    "outboxStaged": 0,
+    "outboxStageErrors": 0
+  },
+  "reconciliation": {
+    "recoverable": {
+      "normalOfferToFinishMs": {
+        "count": 23980,
+        "p50": 121,
+        "p95": 211,
+        "p99": 364,
+        "max": 819
+      },
+      "recoveryByKill": [
+        {
+          "killedAtMs": 1796289004950,
+          "restartedAtMs": 1796289004970,
+          "jobsHeldByTheKill": 12,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 70,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 917,
+            "p50": 52,
+            "p95": 409,
+            "p99": 491,
+            "max": 534
+          }
+        },
+        {
+          "killedAtMs": 1796289025895,
+          "restartedAtMs": 1796289025901,
+          "jobsHeldByTheKill": 23,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 68.7,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 892,
+            "p50": 51,
+            "p95": 174,
+            "p99": 229,
+            "max": 293
+          }
+        }
+      ],
+      "extraHandlerInvocations": 23,
+      "repliesDroppedThenResentWithSameJob": 1169,
+      "operationsThatProducedTwoJobs": 0,
+      "resentJobsInStore": 1169,
+      "resentJobsSucceeded": 1169
+    },
+    "acceptedJobs": 24003,
+    "acceptedMissingFromStore": 0,
+    "acceptedNotSucceededByState": {},
+    "acceptedFinishNotConfirmedToWorker": 0,
+    "acceptedJobsThatCrossedACrash": 23,
+    "storeJobsWithoutReceipt": 2,
+    "storeJobsWithoutReceiptNotSucceeded": 0,
+    "jobsRunMoreThanOnce": 23,
+    "rerunsAfterCrash": 23,
+    "rerunsNotExplainedByACrash": 0,
+    "storeExecutionCountAboveOne": 23,
+    "durableCompletionsPerSec": 99.1,
+    "offerToFinishMs": {
+      "count": 24003,
+      "p50": 121,
+      "p95": 213,
+      "p99": 377,
+      "max": 70181
+    },
+    "offerToPickupMs": {
+      "count": 24003,
+      "p50": 39,
+      "p95": 109,
+      "p99": 245,
+      "max": 534
+    },
+    "sideJobsByQueueAndState": {}
+  },
+  "segments": [
+    {
+      "index": 0,
+      "killed": true,
+      "exitCode": 137,
+      "wallSeconds": 20.7,
+      "startedMs": 1796288984226,
+      "endedMs": 1796289004950,
+      "result": {
+        "crashed": true,
+        "trigger": "unsettled",
+        "unsettledAtKill": 4,
+        "offered": 2002,
+        "inserted": 2000,
+        "failedDispatch": 0,
+        "failedDispatchByCode": {},
+        "completed": 1988,
+        "repliesDropped": 89,
+        "resendSameJob": 89,
+        "resendOtherJob": 0,
+        "resendDisposition": {
+          "Created": 89
+        },
+        "killedAtMs": 1796289004864
+      }
+    },
+    {
+      "index": 1,
+      "killed": true,
+      "exitCode": 137,
+      "wallSeconds": 20.9,
+      "startedMs": 1796289004970,
+      "endedMs": 1796289025895,
+      "result": {
+        "crashed": true,
+        "trigger": "unsettled",
+        "unsettledAtKill": 7,
+        "offered": 2005,
+        "inserted": 2003,
+        "failedDispatch": 0,
+        "failedDispatchByCode": {},
+        "completed": 1992,
+        "repliesDropped": 86,
+        "resendSameJob": 86,
+        "resendOtherJob": 0,
+        "resendDisposition": {
+          "Created": 86
+        },
+        "killedAtMs": 1796289025858
+      }
+    },
+    {
+      "index": 2,
+      "killed": false,
+      "exitCode": 0,
+      "wallSeconds": 201.7,
+      "startedMs": 1796289025901,
+      "endedMs": 1796289227647,
+      "result": {
+        "system": "runwick-sqlite",
+        "store": "sqlite",
+        "mode": "steady",
+        "workers": 16,
+        "payloadBytes": 1024,
+        "bulkChunk": 100,
+        "clocks": {
+          "offerWindowSeconds": 200,
+          "completedDuringOffers": 20012,
+          "secondsToClearAfterOffers": 0
+        },
+        "unfinishedAfterStoreDrain": 0,
+        "storeViewers": 0,
+        "storeWarmupSeconds": 0,
+        "storeSnapshotPolls": 0,
+        "storeSnapshotPollsWithDiagnostics": 0,
+        "offeredPerSec": 100,
+        "offered": 20000,
+        "seconds": 200,
+        "inserted": 20000,
+        "dispatchCalls": 16,
+        "failedDispatch": 0,
+        "failedDispatchByCode": {},
+        "repliesDropped": 994,
+        "resendSameJob": 994,
+        "resendOtherJob": 0,
+        "resendDisposition": {
+          "Created": 994
+        },
+        "completed": 20025,
+        "completedByEndOfOffers": 20012,
+        "completionsPerSec": 99.9,
+        "delayMs": 0,
+        "enqueueLatencyMs": {
+          "p50": 5.5,
+          "p95": 37.52,
+          "p99": 101.28
+        },
+        "latencyMs": {
+          "p50": 119.62,
+          "p95": 184.66,
+          "p99": 278.31,
+          "max": 438.47
+        },
+        "latencySamples": 20000,
+        "finishReplayed": 0,
+        "batchClaims": 4656,
+        "reservesSent": 10941,
+        "claimsInFlightHighWater": 2,
+        "invocations": 20025,
+        "finishesSent": 20025,
+        "finishManyCalls": 3809,
+        "combinedCalls": 0,
+        "combinedClaimed": 0,
+        "combinedFallbacks": 0,
+        "inlineDeclined": {
+          "busy": 0,
+          "closed": 0,
+          "staleHint": 0,
+          "laneShape": 0
+        },
+        "sqlite": {
+          "profile": "sqlite.wal-synchronous-full",
+          "engine": {
+            "sqlite_version": "3.53.3",
+            "sqlite_source_id": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62",
+            "journal_mode": "wal",
+            "synchronous": "full",
+            "topology": "local"
+          },
+          "writeCommits": 26591,
+          "busyConflicts": 0,
+          "writerConnectionsOpened": 1,
+          "writerStatements": null
+        },
+        "peakWorkingSetBytes": 141803520,
+        "gc": {
+          "pauseTotalMs": 1549.8,
+          "pauseTimePercentage": 0.77,
+          "gen0": 541,
+          "gen1": 159,
+          "gen2": 7,
+          "allocatedMB": 4292.6,
+          "serverGC": true
+        },
+        "diagnostics": [],
+        "settings": {
+          "store": "sqlite",
+          "mode": "steady",
+          "payloadBytes": 1024,
+          "callers": 16,
+          "workerSlots": 16,
+          "producerSlots": 16,
+          "bulkChunk": 100,
+          "pgGroup": false,
+          "bufferedFinish": true,
+          "claimAhead": 32,
+          "claimsInFlight": 2,
+          "usage": true,
+          "jobMs": 50,
+          "slowEvery": 0,
+          "slowMs": 0,
+          "serverGC": true,
+          "cores": 8
+        },
+        "outcome": {
+          "pending": 0,
+          "reserved": 0,
+          "running": 0,
+          "retrying": 0,
+          "succeeded": 24005,
+          "failed": 0,
+          "cancelled": 0
+        }
+      }
+    }
+  ]
+}
