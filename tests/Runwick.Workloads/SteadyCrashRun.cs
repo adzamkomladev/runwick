@@ -16,13 +16,14 @@ namespace Runwick.Workloads;
 internal static class SteadyCrashRun
 {
     // Flags the parent sets per segment; the copies the user gave are not forwarded.
-    static readonly HashSet<string> ParentOnly = ["crash-cycles", "out", "seconds", "sqlite-seed", "sqlite-dir", "sqlite-keep", "drain-store-seconds"];
+    static readonly HashSet<string> ParentOnly = ["crash-cycles", "mode", "out", "seconds", "sqlite-seed", "sqlite-dir", "sqlite-keep", "drain-store-seconds"];
 
     public static async Task<int> RunAsync(Args a)
     {
         var cycles = a.Int("crash-cycles", 2);
         var store = a.OptStr("store") ?? "postgres";
-        if (store is not ("sqlite" or "redis" or "postgres") || a.OptStr("mode") != "steady" || cycles < 1)
+        var recoverable = a.OptStr("mode") == "recoverable";
+        if (store is not ("sqlite" or "redis" or "postgres") || a.OptStr("mode") is not ("steady" or "recoverable") || cycles < (recoverable ? 0 : 1))
         {
             Console.Error.WriteLine("--crash-cycles needs --store sqlite|redis|postgres --mode steady and at least one cycle");
             return 2;
@@ -50,7 +51,7 @@ internal static class SteadyCrashRun
         for (var segment = 0; segment <= cycles; segment++)
         {
             var last = segment == cycles;
-            List<string> args = ["bench", .. forwarded, "--segment", Inv(segment), "--seconds", Inv(segmentSeconds),
+            List<string> args = ["bench", "--mode", "steady", .. forwarded, "--segment", Inv(segment), "--seconds", Inv(segmentSeconds),
                 "--ledger", Ledger(dir, segment), "--out", SegmentOut(dir, segment)];
             // The first segment makes the store fresh (SQLite file, flushed Redis, new PostgreSQL database); later ones reopen it.
             args.AddRange(store == "sqlite" ? ["--sqlite-reuse", db] : segment == 0 ? [] : [store == "redis" ? "--redis-reuse" : "--db-reuse"]);
@@ -66,7 +67,9 @@ internal static class SteadyCrashRun
             }
 
             var started = Stopwatch.StartNew();
+            var startedMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var exitCode = await RunSelfAsync(args).ConfigureAwait(false);
+            var endedMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             Console.Error.WriteLine($"segment {segment} exited {exitCode} after {started.Elapsed.TotalSeconds:F1} s");
             segments.Add(new JsonObject
             {
@@ -74,6 +77,8 @@ internal static class SteadyCrashRun
                 ["killed"] = !last,
                 ["exitCode"] = exitCode,
                 ["wallSeconds"] = Math.Round(started.Elapsed.TotalSeconds, 1),
+                ["startedMs"] = startedMs,
+                ["endedMs"] = endedMs,
                 ["result"] = File.Exists(SegmentOut(dir, segment)) ? JsonNode.Parse(await File.ReadAllTextAsync(SegmentOut(dir, segment)).ConfigureAwait(false)) : null,
             });
         }
@@ -82,12 +87,12 @@ internal static class SteadyCrashRun
         {
             ["system"] = store == "postgres" ? "runwick" : "runwick-" + store,
             ["store"] = store,
-            ["mode"] = "steady-crash",
+            ["mode"] = recoverable ? "recoverable" : "steady-crash",
             ["crashCycles"] = cycles,
             ["segmentSeconds"] = Math.Round(segmentSeconds, 1),
             ["directory"] = dir,
             ["combined"] = Combine(segments),
-            ["reconciliation"] = await ReconcileAsync(store, db, dir, cycles, runStartMs).ConfigureAwait(false),
+            ["reconciliation"] = await ReconcileAsync(store, db, dir, cycles, runStartMs, segments).ConfigureAwait(false),
             ["segments"] = segments,
         };
         var json = result.ToJsonString(Json.Indented);
@@ -166,12 +171,14 @@ internal static class SteadyCrashRun
     }
 
     /// <summary>The ledgers against the store, after the last segment drained it.</summary>
-    static async Task<JsonObject> ReconcileAsync(string storeKind, string db, string dir, int cycles, long runStartMs)
+    static async Task<JsonObject> ReconcileAsync(string storeKind, string db, string dir, int cycles, long runStartMs, JsonArray segments)
     {
         var offered = new Dictionary<Guid, (int Segment, long Ms)>();
         var invoked = new Dictionary<Guid, List<(int Segment, long Ms)>>();
         var finished = new Dictionary<Guid, (int Segment, long Ms)>();
         var finishedIn = new HashSet<(Guid, int)>();
+        var resentSame = new HashSet<Guid>();       // 'p': a dispatch whose reply was dropped and which a resend with the same operation ID answered with the same job
+        var resentTwoJobs = new HashSet<Guid>();    // 'D': one operation that produced two jobs (must stay empty)
         for (var segment = 0; segment <= cycles; segment++)
         {
             if (!File.Exists(Ledger(dir, segment)))
@@ -198,6 +205,12 @@ internal static class SteadyCrashRun
                     case "f":
                         finished.TryAdd(id, (segment, ms));
                         finishedIn.Add((id, segment));
+                        break;
+                    case "p":
+                        resentSame.Add(id);
+                        break;
+                    case "D":
+                        resentTwoJobs.Add(id);
                         break;
                 }
             }
@@ -292,8 +305,40 @@ internal static class SteadyCrashRun
         var toFinish = offered.Where(kv => finished.ContainsKey(kv.Key)).Select(kv => (double)(finished[kv.Key].Ms - kv.Value.Ms)).ToList();
         var toPickup = offered.Where(kv => invoked.ContainsKey(kv.Key)).Select(kv => (double)(invoked[kv.Key][0].Ms - kv.Value.Ms)).ToList();
         var span = finished.Count == 0 || offered.Count == 0 ? 0 : (finished.Values.Max(f => f.Ms) - offered.Values.Min(o => o.Ms)) / 1000.0;
+        // Recoverable figures. A kill is the end of a killed segment; "normal" jobs are those whose offer-to-finish interval holds no kill.
+        var kills = segments.Where(x => x!["killed"]!.GetValue<bool>()).Select(x => x!["endedMs"]!.GetValue<long>()).Order().ToList();
+        var restarts = segments.Skip(1).Select(x => x!["startedMs"]!.GetValue<long>()).ToList();
+        bool Crosses(long from, long to) => kills.Any(k => k >= from && k <= to);
+        var normal = offered.Where(kv => finished.TryGetValue(kv.Key, out var f) && !Crosses(kv.Value.Ms, f.Ms)).Select(kv => (double)(finished[kv.Key].Ms - kv.Value.Ms)).ToList();
+        var recovery = new JsonArray();
+        for (var k = 0; k < kills.Count; k++)
+        {
+            // The jobs accepted before the kill and not finished by it: when did the last of them finish?
+            var held = offered.Where(kv => kv.Value.Ms <= kills[k] && (!finished.TryGetValue(kv.Key, out var f) || f.Ms > kills[k])).Select(kv => kv.Key).ToList();
+            var lastFinish = held.Where(finished.ContainsKey).Select(id => finished[id].Ms).DefaultIfEmpty(kills[k]).Max();
+            recovery.Add(new JsonObject
+            {
+                ["killedAtMs"] = kills[k], ["restartedAtMs"] = k < restarts.Count ? restarts[k] : null, ["jobsHeldByTheKill"] = held.Count,
+                ["jobsNeverFinished"] = held.Count(id => !finished.ContainsKey(id)),
+                ["secondsFromKillToLastHeldJobFinished"] = Math.Round((lastFinish - kills[k]) / 1000.0, 1),
+                ["secondsDown"] = k < restarts.Count ? Math.Round((restarts[k] - kills[k]) / 1000.0, 1) : null,
+                // New work is not held behind the dead worker's jobs: offer-to-pickup of jobs offered in the 10 s after the restart.
+                ["offerToPickupMsFirst10sAfterRestart"] = k < restarts.Count
+                    ? Percentiles([.. offered.Where(kv => kv.Value.Ms >= restarts[k] && kv.Value.Ms < restarts[k] + 10_000 && invoked.ContainsKey(kv.Key))
+                        .Select(kv => (double)(invoked[kv.Key][0].Ms - kv.Value.Ms))])
+                    : null,
+            });
+        }
+
+        long extraInvocations = invoked.Values.Sum(r => (long)Math.Max(0, r.Count - 1));
         return new JsonObject
         {
+            ["recoverable"] = new JsonObject
+            {
+                ["normalOfferToFinishMs"] = Percentiles(normal), ["recoveryByKill"] = recovery, ["extraHandlerInvocations"] = extraInvocations,
+                ["repliesDroppedThenResentWithSameJob"] = resentSame.Count, ["operationsThatProducedTwoJobs"] = resentTwoJobs.Count,
+                ["resentJobsInStore"] = resentSame.Count(id => store.ContainsKey(id)), ["resentJobsSucceeded"] = resentSame.Count(id => store.TryGetValue(id, out var r) && r.State == "succeeded"),
+            },
             ["acceptedJobs"] = offered.Count,
             ["acceptedMissingFromStore"] = missing,
             ["acceptedNotSucceededByState"] = new JsonObject([.. notSucceeded.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),

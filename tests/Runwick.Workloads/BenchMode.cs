@@ -102,7 +102,7 @@ internal static class BenchMode
             }
         }
 
-        if (a.Has("crash-cycles") && !a.Has("segment"))
+        if ((a.Has("crash-cycles") || a.OptStr("mode") == "recoverable") && !a.Has("segment"))
         {
             return await SteadyCrashRun.RunAsync(a).ConfigureAwait(false);
         }
@@ -113,7 +113,7 @@ internal static class BenchMode
         }
 
         var mode = a.OptStr("mode") ?? "drain";
-        if (mode is not ("drain" or "steady" or "enqueue" or "bulk" or "work" or "report"))
+        if (mode is not ("drain" or "steady" or "recoverable" or "enqueue" or "bulk" or "work" or "report"))
         {
             Console.Error.WriteLine("--mode must be drain, steady, enqueue, bulk, work or report");
             return 2;
@@ -1200,6 +1200,35 @@ internal static class BenchMode
             var next = clock.Elapsed;
             var pending = new List<Task>();
             var failures = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
+            // Recoverable mode (Stage 6): --drop-replies p loses the reply of a share p of the dispatches after they committed and resends the
+            // same prepared dispatch (the same operation ID); --crash-unsettled m kills this process once m handlers have returned whose finish
+            // is not yet confirmed (after --crash-after-seconds), leaving a partial result, so a kill lands between handler and settlement.
+            var dropReplies = a.Double("drop-replies", 0);
+            var crashUnsettled = a.Int("crash-unsettled", 0);
+            long repliesDropped = 0, resendSameJob = 0, resendOtherJob = 0;
+            var resendDisposition = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
+            var preparedDispatcher = dropReplies > 0 ? provider.GetRequiredService<IPreparedJobDispatcher>() : null;
+            var tripWatcher = crashUnsettled > 0 && crash ? Task.Run(async () =>
+            {
+                var armedAt = clock.Elapsed + TimeSpan.FromSeconds(a.Double("crash-after-seconds", seconds / 2));
+                while (clock.Elapsed < armedAt || Interlocked.Read(ref LoadHandler.Returned) - Interlocked.Read(ref finished) < crashUnsettled)
+                {
+                    await Task.Delay(5).ConfigureAwait(false);
+                }
+
+                var partial = new JsonObject
+                {
+                    ["crashed"] = true, ["trigger"] = "unsettled", ["unsettledAtKill"] = Interlocked.Read(ref LoadHandler.Returned) - Interlocked.Read(ref finished),
+                    ["offered"] = Interlocked.Read(ref sequence), ["inserted"] = Interlocked.Read(ref dispatched), ["failedDispatch"] = Interlocked.Read(ref failedDispatch),
+                    ["failedDispatchByCode"] = new JsonObject([.. failures.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
+                    ["completed"] = Interlocked.Read(ref finished), ["repliesDropped"] = Interlocked.Read(ref repliesDropped),
+                    ["resendSameJob"] = Interlocked.Read(ref resendSameJob), ["resendOtherJob"] = Interlocked.Read(ref resendOtherJob),
+                    ["resendDisposition"] = new JsonObject([.. resendDisposition.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
+                    ["killedAtMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                };
+                await File.WriteAllTextAsync(a.Str("out"), partial.ToJsonString(Json.Indented)).ConfigureAwait(false);
+                Process.GetCurrentProcess().Kill();
+            }) : Task.CompletedTask;
             // --calls 1 (default): one Dispatch at a time on a fixed schedule, like the River and pg-boss steady modes
             // (a slow call delays the next arrival; the schedule catches up). --calls n: open loop, each arrival sent on
             // schedule with up to n calls in flight (beyond that the producer's local admission refuses it).
@@ -1211,6 +1240,7 @@ internal static class BenchMode
             _ = crash ? OfferAsync(() => true) : Task.CompletedTask;
             await outage.ConfigureAwait(false);
             await outboxStager.ConfigureAwait(false);
+            _ = tripWatcher;
             if (!crash) // a crashing segment dies with its dispatch calls still in flight
             {
                 await Task.WhenAll(pending).ConfigureAwait(false);
@@ -1248,7 +1278,33 @@ internal static class BenchMode
                 try
                 {
                     var offeredAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    var receipt = await dispatcher.DispatchAsync(job, delayMs > 0 ? new DispatchOptions { NotBefore = DateTimeOffset.UtcNow.AddMilliseconds(delayMs) } : null).ConfigureAwait(false);
+                    var options = delayMs > 0 ? new DispatchOptions { NotBefore = DateTimeOffset.UtcNow.AddMilliseconds(delayMs) } : null;
+                    DispatchReceipt receipt;
+                    if (preparedDispatcher is not null && Random.Shared.NextDouble() < dropReplies)
+                    {
+                        var prepared = preparedDispatcher.Prepare(job, options);
+                        var first = await preparedDispatcher.DispatchAsync(prepared).ConfigureAwait(false); // committed; this reply never reaches the producer
+                        Interlocked.Increment(ref repliesDropped);
+                        receipt = await preparedDispatcher.DispatchAsync(prepared).ConfigureAwait(false); // the producer resends with the same operation ID
+                        resendDisposition.AddOrUpdate(receipt.Disposition.ToString(), 1, (_, c) => c + 1);
+                        var resentAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        if (receipt.JobId.Value == first.JobId.Value)
+                        {
+                            Interlocked.Increment(ref resendSameJob);
+                            Ledger('p', receipt.JobId.Value, resentAt);
+                        }
+                        else
+                        {
+                            Interlocked.Increment(ref resendOtherJob);
+                            Ledger('D', receipt.JobId.Value, resentAt); // a second job for one operation: a duplicate
+                            Ledger('D', first.JobId.Value, resentAt);
+                        }
+                    }
+                    else
+                    {
+                        receipt = await dispatcher.DispatchAsync(job, options).ConfigureAwait(false);
+                    }
+
                     enqueueCallLatency.Add(Ms(clock.ElapsedTicks - started));
                     Interlocked.Increment(ref dispatched);
                     var id = receipt.JobId.Value;
@@ -1354,6 +1410,10 @@ internal static class BenchMode
             result["dispatchCalls"] = calls;
             result["failedDispatch"] = failedDispatch;
             result["failedDispatchByCode"] = new JsonObject([.. failures.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]);
+            result["repliesDropped"] = repliesDropped;
+            result["resendSameJob"] = resendSameJob;
+            result["resendOtherJob"] = resendOtherJob;
+            result["resendDisposition"] = new JsonObject([.. resendDisposition.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]);
             result["completed"] = Interlocked.Read(ref finished);
             result["completedByEndOfOffers"] = completedByEndOfOffers;
             result["completionsPerSec"] = Math.Round(Interlocked.Read(ref finished) / elapsed, 1);

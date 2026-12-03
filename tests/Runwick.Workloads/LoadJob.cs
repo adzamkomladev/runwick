@@ -41,7 +41,10 @@ internal sealed class LoadHandler(LoadBehaviour behaviour) : IJobHandler<LoadJob
     // Shared CPU-heavy job (eng/bench-compare/ci/README.md): BENCH_CPU_ITERS rounds of SHA-256 over 1 KiB; unset or 0 = no-op.
     static readonly int CpuIters = int.TryParse(Environment.GetEnvironmentVariable("BENCH_CPU_ITERS"), out var n) ? n : 0;
 
-    public Task HandleAsync(LoadJob job, CancellationToken cancellationToken)
+    /// <summary>Handlers that have returned in this process; the recoverable mode kills the worker while some are not yet settled.</summary>
+    public static long Returned;
+
+    public async Task HandleAsync(LoadJob job, CancellationToken cancellationToken)
     {
         if (CpuIters > 0)
         {
@@ -56,7 +59,12 @@ internal sealed class LoadHandler(LoadBehaviour behaviour) : IJobHandler<LoadJob
         }
 
         var delay = behaviour.SlowEvery > 0 && long.Parse(job.Id, CultureInfo.InvariantCulture) % behaviour.SlowEvery == 0 ? behaviour.SlowDelay : behaviour.Delay;
-        return delay <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(delay, cancellationToken);
+        if (delay > TimeSpan.Zero)
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+        }
+
+        Interlocked.Increment(ref Returned);
     }
 }
 
