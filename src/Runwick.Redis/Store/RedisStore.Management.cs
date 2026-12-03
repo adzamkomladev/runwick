@@ -125,6 +125,8 @@ internal sealed partial class RedisStore : IManagementQueryStore
         var worker = f.Worker is { } w ? Hex(w) : "";
         string fromMs = FloorMs(f.From), toMs = FloorMs(f.To);
 
+        // Live pending jobs that never began come back already counted per queue and name (mread.lua, jscan), not one row each.
+        var aggregates = new List<JsonObject>();
         async Task<List<StatsRow>> Scan(string sub, Func<string, string, RedisValue[]> args)
         {
             var rows = new List<StatsRow>();
@@ -139,6 +141,8 @@ internal sealed partial class RedisStore : IManagementQueryStore
                 var read = await ManagementReadAsync(application, sub, args(afterScore, afterId), r => Rows(r).ToList(), ct).ConfigureAwait(false);
                 observed = read.ObservedAt;
                 var page = read.Value;
+                aggregates.AddRange(page.Where(j => j["agg"] is not null));
+                page.RemoveAll(j => j["agg"] is not null);
                 if (page.Count > 0 && page[^1]["more"] is not null)
                 {
                     (afterScore, afterId) = (page[^1]["sc"]!.ToJsonString(), page[^1]["id"]!.GetValue<string>());
@@ -159,7 +163,7 @@ internal sealed partial class RedisStore : IManagementQueryStore
         var live = new List<StatsRow>();
         foreach (var state in (string[])["pending", "retrying", "reserved", "running"])
         {
-            live.AddRange(await Scan("jscan", (sc, id) => ["idx:created:s:" + state, "-inf", "+inf", sc, id, worker, fromMs, toMs]).ConfigureAwait(false));
+            live.AddRange(await Scan("jscan", (sc, id) => ["idx:created:s:" + state, "-inf", "+inf", sc, id, worker, fromMs, toMs, f.Buckets]).ConfigureAwait(false));
         }
 
         var ended = await Scan("escan", (sc, id) => [fromMs, sc, id]).ConfigureAwait(false);
@@ -167,15 +171,43 @@ internal sealed partial class RedisStore : IManagementQueryStore
 
         var now = observed;
         long fromAt = f.FromMs, toAt = f.To.ToUnixTimeMilliseconds();
+        // Counted jobs become the same tuples a row each would have: a created job at the start of its bucket (the newest one at its real time
+        // and id, which decides the "last created" figure), a ready job at the earliest eligible time (only the oldest is reported), a
+        // scheduled one after now.
+        var countedCreated = new List<(string Queue, string JobName, string State, DateTimeOffset CreatedAt, long ExecutionCount, Guid JobId)>();
+        var countedLive = new List<(string Queue, string JobName, string Kind, DateTimeOffset EligibleAt)>();
+        foreach (var a in aggregates)
+        {
+            string queue = a["q"]!.GetValue<string>(), name = a["n"]!.GetValue<string>();
+            if (!f.Allows(queue) || (f.JobName is not null && name != f.JobName))
+            {
+                continue;
+            }
+
+            countedLive.AddRange(Enumerable.Repeat((queue, name, "pending", Ms(a["e"]?.GetValue<long>() ?? 0)), (int)a["r"]!.GetValue<long>()));
+            countedLive.AddRange(Enumerable.Repeat((queue, name, "scheduled", observed.AddMilliseconds(1)), (int)a["s"]!.GetValue<long>()));
+            foreach (var (bucket, count) in a["cr"]!.AsObject())
+            {
+                // The newest job is added below with its real time and id, so its bucket stands in for one job fewer.
+                var stand = (int)count!.GetValue<long>() - (a["lb"]?.GetValue<string>() == bucket ? 1 : 0);
+                countedCreated.AddRange(Enumerable.Repeat((queue, name, "pending", f.SliceStart(int.Parse(bucket)), 0L, Guid.Empty), stand));
+            }
+
+            if (a["li"] is { } li)
+            {
+                countedCreated.Add((queue, name, "pending", Ms(a["lc"]!.GetValue<long>()), 0L, Guid.ParseExact(li.GetValue<string>(), "N")));
+            }
+        }
+
         var cells = JobStatsCells.From(f,
-            created.Select(j => (j.Queue, j.Name, j.State, Ms(j.Created!.Value), j.Executions, Guid.Parse(j.Id))),
+            created.Select(j => (j.Queue, j.Name, j.State, Ms(j.Created!.Value), j.Executions, Guid.Parse(j.Id))).Concat(countedCreated),
             ended.Where(j => Keep(j) && j.Terminal is { } t && f.Contains(Ms(t)) && j.State is "succeeded" or "failed" or "cancelled")
                 .Select(j => (j.Queue, j.Name, j.State, Ms(j.Terminal!.Value), j.Start is { } st ? (double?)(j.Terminal!.Value - st) : null)),
             live.Where(j => Keep(j)).Select(j =>
             {
                 var eligible = Ms(j.Eligible!.Value);
                 return (j.Queue, j.Name, j.State is "reserved" or "running" ? j.State : eligible <= now ? "pending" : "scheduled", eligible);
-            }),
+            }).Concat(countedLive),
             // A stored ended row keeps every error code with its attempt's finish time ("ef"): those that finished in range count.
             ended.Concat(live).Where(j => Keep(j, byWorker: false))
                 .SelectMany(j => j.Errors ?? j.TimedErrors!.Where(e => e.At >= fromAt && e.At < toAt).Select(e => e.Code)));

@@ -187,9 +187,19 @@ elseif SUB == 'jscan' or SUB == 'escan' then
   local ef, et = tonumber(ARGS(8)), tonumber(ARGS(9))
   local min = ARGS(afterAt) ~= '' and ARGS(afterAt) or (ended and ARGS(2) or ARGS(3))
   local offset, examined = 0, 0
+  -- A live pending job that never began (xcount 0) is not sent as a row, which is what made one read of a 100,000-job backlog take
+  -- 4 s. Per queue and name the script answers one 'agg' row: how many are ready (eligible by now, with the earliest eligible time) and
+  -- how many are scheduled; and, for jobs created in [8, 9), how many fall in each of the 10 buckets of that range and the newest of them.
+  -- Only without a worker filter, where an attempt could add nothing a stored row has. Job IDs are UUIDv7, so the newest of equal
+  -- creation times by plain text order is the one Guid.CompareTo picks (shortcut: ids from another source would tie-break differently).
+  local agg, nbuckets = {}, tonumber(ARGS(10)) or 0
+  local function flush()
+    for _, a in pairs(agg) do add(U.enc(a)) end
+    agg = {}
+  end
   while true do
     local page = redis.call('ZRANGE', P .. key, min, maxScore, 'BYSCORE', 'LIMIT', offset, 200, 'WITHSCORES')
-    if #page == 0 then return out end
+    if #page == 0 then flush() return out end
     offset = offset + #page / 2
     for i = 1, #page, 2 do
       local id, score = page[i], page[i + 1]
@@ -197,6 +207,7 @@ elseif SUB == 'jscan' or SUB == 'escan' then
       if not (from and tonumber(score) == from and U.blt(id, after)) then
         if examined >= PAGE then
           add(U.enc({ more = true, sc = U.raw(score), id = id }))
+          flush()
           return out
         end
         examined = examined + 1
@@ -204,8 +215,35 @@ elseif SUB == 'jscan' or SUB == 'escan' then
           local row = redis.call('HGET', P .. 'job:' .. id, 'es')
           if row then add(row) end
         else
-          local j = U.hgetall('job:' .. id)
-          if j.state then
+          -- A pending job that never began (xcount 0) has no error codes and, with no worker filter, nothing else an attempt could add, so its
+          -- row needs seven fields, not the whole hash and an attempt decode: the usual shape of a large backlog. (A read script holds no pending writes, so HMGET sees what HGETALL would.)
+          local f = redis.call('HMGET', P .. 'job:' .. id, 'state', 'xcount', 'queue', 'name', 'created', 'eligible')
+          local j = nil
+          if worker == '' and nbuckets > 0 and f[1] == 'pending' and (f[2] == false or tonumber(f[2]) == 0) and f[3] and f[4] and f[5] and f[6] then
+            local gk = f[3] .. '\0' .. f[4]
+            local a = agg[gk]
+            if not a then
+              a = { agg = true, q = f[3], n = f[4], r = 0, s = 0, e = NULL, cr = {}, lc = NULL, li = NULL, lb = NULL }
+              agg[gk] = a
+            end
+            local el = tonumber(f[6])
+            if el <= tonumber(NOWS) then
+              a.r = a.r + 1
+              if a.e == NULL or el < a.e then a.e = el end
+            else
+              a.s = a.s + 1
+            end
+            local c = tonumber(f[5])
+            if ef and et and c >= ef and c < et then
+              local b = math.floor((c - ef) * nbuckets / (et - ef)) + 1
+              local bk = tostring(b - 1) -- string keys: a sparse number-keyed table would not encode as JSON
+              a.cr[bk] = (a.cr[bk] or 0) + 1
+              if a.lc == NULL or c > a.lc or (c == a.lc and id > a.li) then a.lc, a.li, a.lb = c, id, bk end
+            end
+          else
+            j = U.hgetall('job:' .. id)
+          end
+          if j and j.state then
             local auth, res, ran, errs = nil, nil, false, U.arr()
             for _, a in ipairs(U.attempts(j)) do
               local by = a.worker == worker
