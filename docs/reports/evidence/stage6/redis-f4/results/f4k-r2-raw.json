@@ -1,0 +1,324 @@
+{
+ "arm": "f4k",
+ "round": 2,
+ "fixture": "f4k",
+ "slots": 16,
+ "n": 100000,
+ "fast": false,
+ "load1Before": 1.72,
+ "seedRc": 0,
+ "keysAfterSeed": 615529,
+ "secondWorkerKilledAfterSeconds": 11,
+ "drainRc": 0,
+ "wallSeconds": 217.99093556404114,
+ "delta": {
+  "cpuSeconds": {
+   "used_cpu_sys": 17.489,
+   "used_cpu_user": 117.675
+  },
+  "aofBytes": 80808454,
+  "commands": {
+   "set": {
+    "calls": 2,
+    "usec": 28
+   },
+   "subscribe": {
+    "calls": 10,
+    "usec": 76
+   },
+   "info": {
+    "calls": 47,
+    "usec": 9588
+   },
+   "client|setname": {
+    "calls": 16,
+    "usec": 37
+   },
+   "client|id": {
+    "calls": 16,
+    "usec": 7
+   },
+   "client|setinfo": {
+    "calls": 32,
+    "usec": 9
+   },
+   "hdel": {
+    "calls": 100006,
+    "usec": 485983
+   },
+   "hset": {
+    "calls": 369083,
+    "usec": 2863148
+   },
+   "zrem": {
+    "calls": 117144,
+    "usec": 1168795
+   },
+   "ping": {
+    "calls": 9,
+    "usec": 19
+   },
+   "cluster|nodes": {
+    "calls": 8,
+    "usec": 4
+   },
+   "cluster|slots": {
+    "calls": 8,
+    "usec": 16
+   },
+   "echo": {
+    "calls": 16,
+    "usec": 9
+   },
+   "zrange": {
+    "calls": 47021,
+    "usec": 1322729
+   },
+   "hkeys": {
+    "calls": 5,
+    "usec": 10
+   },
+   "del": {
+    "calls": 6252,
+    "usec": 97684
+   },
+   "hmget": {
+    "calls": 1050696,
+    "usec": 4613365
+   },
+   "script|load": {
+    "calls": 12,
+    "usec": 47803
+   },
+   "hello": {
+    "calls": 16,
+    "usec": 456
+   },
+   "zadd": {
+    "calls": 204340,
+    "usec": 3723441
+   },
+   "unsubscribe": {
+    "calls": 1,
+    "usec": 19
+   },
+   "config|resetstat": {
+    "calls": 0,
+    "usec": 0
+   },
+   "config|get": {
+    "calls": 71,
+    "usec": 1671
+   },
+   "hget": {
+    "calls": 315821,
+    "usec": 961979
+   },
+   "select": {
+    "calls": 2,
+    "usec": 5
+   },
+   "hexists": {
+    "calls": 114941,
+    "usec": 252655
+   },
+   "evalsha": {
+    "calls": 52991,
+    "usec": 109512779
+   },
+   "module|list": {
+    "calls": 11,
+    "usec": 839
+   },
+   "eval": {
+    "calls": 2,
+    "usec": 79
+   },
+   "quit": {
+    "calls": 10,
+    "usec": 17
+   },
+   "time": {
+    "calls": 53165,
+    "usec": 143832
+   },
+   "get": {
+    "calls": 100016,
+    "usec": 241950
+   },
+   "publish": {
+    "calls": 3,
+    "usec": 16
+   },
+   "hgetall": {
+    "calls": 844953,
+    "usec": 10568784
+   }
+  }
+ },
+ "drain": {
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "work",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "jobs": 100000,
+  "finished": 98487,
+  "seconds": 212,
+  "drainSeconds": 209.082,
+  "completionsPerSec": 471,
+  "finishReplayed": 0,
+  "batchClaims": 14534,
+  "reservesSent": 14535,
+  "claimsInFlightHighWater": 0,
+  "invocations": 98487,
+  "finishesSent": 98487,
+  "finishManyCalls": 13288,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+   "busy": 0,
+   "closed": 0,
+   "staleHint": 0,
+   "laneShape": 0
+  },
+  "peakWorkingSetBytes": 246665216,
+  "trace": {
+   "phase:Admission:engineLane": {
+    "count": 15008,
+    "meanMs": 0.009,
+    "minMs": 0,
+    "p01Ms": 0,
+    "p50Ms": 0.001,
+    "p95Ms": 0.002,
+    "p99Ms": 0.005,
+    "maxMs": 60.193
+   },
+   "phase:Finish:engineLane": {
+    "count": 35084,
+    "meanMs": 0.002,
+    "minMs": 0,
+    "p01Ms": 0,
+    "p50Ms": 0,
+    "p95Ms": 0.001,
+    "p99Ms": 0.004,
+    "maxMs": 5.227
+   },
+   "stage:due->handlerInvoked": {
+    "count": 98487,
+    "meanMs": 224955.959,
+    "minMs": 112693.934,
+    "p01Ms": 114594.637,
+    "p50Ms": 236238.525,
+    "p95Ms": 288886.324,
+    "p99Ms": 291725.116,
+    "maxMs": 292616.817
+   },
+   "stage:handlerInvoked->finished": {
+    "count": 98487,
+    "meanMs": 15.412,
+    "minMs": 1.434,
+    "p01Ms": 4.074,
+    "p50Ms": 10.287,
+    "p95Ms": 57.28,
+    "p99Ms": 88.123,
+    "maxMs": 1104.93
+   },
+   "stage:reserved->finished": {
+    "count": 98487,
+    "meanMs": 15.941,
+    "minMs": 1.537,
+    "p01Ms": 4.29,
+    "p50Ms": 10.741,
+    "p95Ms": 58.143,
+    "p99Ms": 89.049,
+    "maxMs": 1105.262
+   },
+   "stage:reserved->handlerInvoked": {
+    "count": 98487,
+    "meanMs": 0.529,
+    "minMs": 0.009,
+    "p01Ms": 0.074,
+    "p50Ms": 0.338,
+    "p95Ms": 1.253,
+    "p99Ms": 3.292,
+    "maxMs": 137.735
+   }
+  },
+  "traceCounters": {
+   "pressureResume": 1,
+   "pressureStop:controlWait": 1,
+   "redis:cleanup:P": 49,
+   "redis:cleanup:R": 247,
+   "redis:describe:OK": 24,
+   "redis:expired:OK": 42,
+   "redis:finish:R": 21796,
+   "redis:finish:RECOVERING": 58,
+   "redis:finish_many:R": 13288,
+   "redis:finish_many:RECOVERING": 30,
+   "redis:mread:OK": 597,
+   "redis:mread:RECOVERING": 3,
+   "redis:presence:R": 44,
+   "redis:presence:RECOVERING": 1,
+   "redis:probe:OK": 107,
+   "redis:probe:RECOVERING": 1,
+   "redis:recover:R": 6,
+   "redis:recovery:CLEAN": 137,
+   "redis:recovery:PUBLISHED": 50,
+   "redis:register_application:R": 1,
+   "redis:register_queue:R": 1,
+   "redis:reserve_and_begin:R": 14535,
+   "redis:reserve_and_begin:RECOVERING": 45
+  },
+  "writerQueueMs": {},
+  "pickupMs": {
+   "p50": 236238.525,
+   "p99": 291725.116,
+   "max": 292616.817
+  },
+  "gc": {
+   "pauseTotalMs": 3201.7,
+   "pauseTimePercentage": 1.5,
+   "gen0": 492,
+   "gen1": 174,
+   "gen2": 32,
+   "allocatedMB": 7547.4,
+   "serverGC": true
+  },
+  "diagnostics": [],
+  "settings": {
+   "store": "redis",
+   "mode": "work",
+   "payloadBytes": 1024,
+   "callers": 1,
+   "workerSlots": 16,
+   "producerSlots": 2,
+   "bulkChunk": 100,
+   "pgGroup": false,
+   "bufferedFinish": false,
+   "claimAhead": null,
+   "claimsInFlight": null,
+   "usage": true,
+   "jobMs": 0,
+   "slowEvery": 0,
+   "slowMs": 0,
+   "serverGC": true,
+   "cores": 8
+  },
+  "outcome": {
+   "pending": 0,
+   "reserved": 0,
+   "running": 0,
+   "retrying": 0,
+   "succeeded": 300000,
+   "failed": 0,
+   "cancelled": 0,
+   "now:pending": 0,
+   "now:scheduled": 0,
+   "now:reserved": 0,
+   "now:running": 0
+  }
+ }
+}

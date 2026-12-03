@@ -1,0 +1,13 @@
+{"tag": "f3-r1", "finished": 100000, "jobsPerSec": 682, "redisCpuMsPerJob": 0.827, "scriptUsecPerJob": 615.3}
+{"tag": "f4u-r1", "finished": 100000, "jobsPerSec": 616.8, "redisCpuMsPerJob": 0.904, "scriptUsecPerJob": 652.6}
+{"tag": "f4v-r1", "finished": 100000, "jobsPerSec": 694.9, "redisCpuMsPerJob": 0.874, "scriptUsecPerJob": 646.7}
+{"tag": "f4c-r1", "finished": 100000, "jobsPerSec": 702.4, "redisCpuMsPerJob": 0.854, "scriptUsecPerJob": 631.9}
+{"tag": "f4k-r1", "finished": 99306, "jobsPerSec": 645.9, "redisCpuMsPerJob": 0.919, "scriptUsecPerJob": 678.2}
+{"tag": "f4-r1", "finished": 99294, "jobsPerSec": 654.7, "redisCpuMsPerJob": 0.906, "scriptUsecPerJob": 661.2}
+{"tag": "f3-r2", "finished": 100000, "jobsPerSec": 611.2, "redisCpuMsPerJob": 0.803, "scriptUsecPerJob": 606.4}
+{"tag": "f4u-r2", "finished": 100000, "jobsPerSec": 676.7, "redisCpuMsPerJob": 0.79, "scriptUsecPerJob": 593.0}
+{"tag": "f4v-r2", "finished": 100000, "jobsPerSec": 727.6, "redisCpuMsPerJob": 0.806, "scriptUsecPerJob": 599.6}
+{"tag": "f4c-r2", "finished": 100000, "jobsPerSec": 762.6, "redisCpuMsPerJob": 0.791, "scriptUsecPerJob": 586.7}
+{"tag": "f4k-r2", "finished": 98487, "jobsPerSec": 471, "redisCpuMsPerJob": 1.372, "scriptUsecPerJob": 1112.0}
+{"tag": "f4-r2", "finished": 98722, "jobsPerSec": 680.4, "redisCpuMsPerJob": 0.87, "scriptUsecPerJob": 647.3}
+ALLDONE

@@ -1077,7 +1077,19 @@ internal static class BenchMode
                 return unfinished != 0;
             }
 
-            while ((untilDrained ? await NotDrainedAsync().ConfigureAwait(false) : Interlocked.Read(ref finished) < n) && clock.Elapsed < until)
+            // Stage 6 step 3: on Redis one count walks every live job row (about 0.45 s of Redis time with 100,000 queued), so a count each
+            // second halved the drain it was watching. Count only once this worker's own finishes have stood still for two ticks.
+            long lastFinished = -1;
+            var still = 0;
+            async Task<bool> StillWorkingAsync()
+            {
+                var now = Interlocked.Read(ref finished);
+                still = now == lastFinished ? still + 1 : 0;
+                lastFinished = now;
+                return still < 2 && now < n || (still >= 2 || now >= n) && await NotDrainedAsync().ConfigureAwait(false);
+            }
+
+            while ((untilDrained ? await StillWorkingAsync().ConfigureAwait(false) : Interlocked.Read(ref finished) < n) && clock.Elapsed < until)
             {
                 if (countErrors >= 5)
                 {

@@ -1,0 +1,20 @@
+{"tag": "f3-r1", "finished": 100000, "jobsPerSec": 683.2, "redisCpuMsPerJob": 0.754, "scriptUsecPerJob": 579.5}
+{"tag": "f4-r1", "finished": 99143, "jobsPerSec": 366.8, "redisCpuMsPerJob": 2.067, "scriptUsecPerJob": 1886.0}
+{"tag": "f4v-r1", "finished": 100000, "jobsPerSec": 347.3, "redisCpuMsPerJob": 2.137, "scriptUsecPerJob": 1914.9}
+{"tag": "f4c-r1", "finished": 100000, "jobsPerSec": 353.9, "redisCpuMsPerJob": 2.138, "scriptUsecPerJob": 1928.4}
+{"tag": "f4k-r1", "finished": 99014, "jobsPerSec": 384.6, "redisCpuMsPerJob": 2.007, "scriptUsecPerJob": 1795.0}
+{"tag": "f3-r2", "finished": 100000, "jobsPerSec": 639.3, "redisCpuMsPerJob": 0.881, "scriptUsecPerJob": 632.3}
+{"tag": "f4-r2", "finished": 98830, "jobsPerSec": 389.4, "redisCpuMsPerJob": 2.014, "scriptUsecPerJob": 1800.4}
+{"tag": "f4v-r2", "finished": 100000, "jobsPerSec": 392.6, "redisCpuMsPerJob": 2.049, "scriptUsecPerJob": 1827.2}
+{"tag": "f4c-r2", "finished": 100000, "jobsPerSec": 353.2, "redisCpuMsPerJob": 2.171, "scriptUsecPerJob": 1920.1}
+{"tag": "f4k-r2", "finished": 98877, "jobsPerSec": 297.5, "redisCpuMsPerJob": 2.519, "scriptUsecPerJob": 2218.1}
+{"tag": "f3-r3", "finished": 100000, "jobsPerSec": 758.1, "redisCpuMsPerJob": 0.781, "scriptUsecPerJob": 579.0}
+{"tag": "f4-r3", "finished": 99595, "jobsPerSec": 278.3, "redisCpuMsPerJob": 2.631, "scriptUsecPerJob": 2285.8}
+{"tag": "f4v-r3", "finished": 100000, "jobsPerSec": 358, "redisCpuMsPerJob": 2.182, "scriptUsecPerJob": 1943.2}
+{"tag": "f4c-r3", "finished": 100000, "jobsPerSec": 340.4, "redisCpuMsPerJob": 2.26, "scriptUsecPerJob": 1997.3}
+{"tag": "f4k-r3", "finished": 98857, "jobsPerSec": 375.6, "redisCpuMsPerJob": 2.064, "scriptUsecPerJob": 1835.0}
+ALLDONE
+{"tag": "f4u-r1", "finished": 100000, "jobsPerSec": 380.6, "redisCpuMsPerJob": 2.044, "scriptUsecPerJob": 1825.5}
+{"tag": "f4u-r2", "finished": 100000, "jobsPerSec": 338.7, "redisCpuMsPerJob": 2.265, "scriptUsecPerJob": 2008.5}
+{"tag": "f4u-r3", "finished": 100000, "jobsPerSec": 301.9, "redisCpuMsPerJob": 2.415, "scriptUsecPerJob": 2138.7}
+U-DONE
