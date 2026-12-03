@@ -15,6 +15,7 @@ Four things are new in code:
 
 ## Changes
 
+- (2026-12-03, Redis layout 3) Redis layout revision 3 (22 §3.1: a second sorted set per ready job, keyed by queue, priority and exact contract, so a worker that supports one contract reads only its own jobs). There is no in-place upgrade: `migrate` refuses a layout-2 store with `schema_validation_failed` ("a different layout revision or manifest"), as it refused layout 1, and a layout-2 binary refuses a layout-3 store the same way. The way forward is a fresh Redis: drain the old store (every job finished or cancelled), stop the old processes, point the new release at an empty Redis, run `migrate`, start. Jobs and history in the old store are not carried over; keep it read-only for as long as its history is needed. PostgreSQL and SQLite are unchanged. Cost to know: each ready job is stored twice, so the ready sets use about twice the memory per ready job (docs/reports/queue-stage5-discovery.md).
 - (2026-11-30) Redis: the layout 1 to 2 upgrade is removed; `migrate` refuses a layout-1 store as a different layout, and the way forward is a fresh store (22). Layout-1 attempt fields are no longer read.
 - (2026-11-29) Redis: the job stats read uses rows written when each job ends and the `StatsIndex` backfill is removed (22). A Redis store written before this change is not upgraded; start it fresh.
 - (2026-11-22, staged delayed wake) PostgreSQL revision 27 (`0027_staged_delayed_wake`) adds one function, `dispatch_v5`; no table or index changes. Same rule: drain, stop old binaries, migrate, start new. Older binaries keep calling `dispatch_v3`, which stays. SQLite and Redis are unchanged (04 Changes 2026-11-22).
@@ -36,7 +37,7 @@ Four things are new in code:
 
 ## 1. Targets and boundaries
 
-- A binary declares exactly one store revision (`PgMigrator.CurrentRevision`, `SqliteMigrator.CurrentRevision`, Redis layout revision 2) and protocol epoch 1. Every operation checks it inside its transaction (03 §10.1). A store at another revision gives `UnsupportedVersion schema_incompatible` for every operation, creation or settlement, in both directions: old binary on newer store, new binary on older store.
+- A binary declares exactly one store revision (`PgMigrator.CurrentRevision`, `SqliteMigrator.CurrentRevision`, Redis layout revision 3) and protocol epoch 1. Every operation checks it inside its transaction (03 §10.1). A store at another revision gives `UnsupportedVersion schema_incompatible` for every operation, creation or settlement, in both directions: old binary on newer store, new binary on older store.
 - The manifest field `expandCompatibleBinaries` is empty in every manifest v1 writes. A store whose `migration_mode` is `expand` therefore admits no binary (`store_maintenance`) [choice]. The migrator never writes `expand`; the mode exists for a future migration that declares compatible binaries, and until one does, "additive and invisible to old clients" is **not** a v1 promise.
 - Migrations only go forward. There are no down migrations. Each migration advances the **rollback floor** (§5).
 - A migration's three phases (expand, validate, activate) run in separate short transactions, each with `lock_timeout` 5 s and `statement_timeout` 60 s (04 §8.1). None of migrations 0001 to 0017 has a backfill or a concurrent index build; the checkpoint column and the `CREATE INDEX CONCURRENTLY` ledger phase of 04 §8.4 are specified but have no user yet. A migration that adds one must come with its own interrupted-phase test (UPG-05).
@@ -49,7 +50,7 @@ Four things are new in code:
 | Case | PostgreSQL | SQLite | Redis |
 |---|---|---|---|
 | UPG-01 concurrent migrators, lost lock connection, checksum mismatch | Applies (advisory lock) | Applies in part: the write lock is the migration lock; concurrent migrate and checksum are SQL-10. Lost-connection is N/A: one transaction, a dead process rolls back | Applies in part: lock key with a 60 s expiry; concurrent migrate and foreign keys are REDIS-14. Checksum is N/A: there is no SQL body, the manifest digest is compared instead |
-| UPG-02 only compatible old/new clients run; activation rejects old required-semantic writers | Applies | Applies (revision gate); required-capability rejection is covered by the shared RATE cases | Applies (layout gate; capability rejection by the shared RATE cases) |
+| UPG-02 only compatible old/new clients run; activation rejects old required-semantic writers | Applies | Applies (revision gate); required-capability rejection is covered by the shared RATE cases | Applies (layout gate, which refuses a layout-2 store at layout 3 (`RedisContractIndexTests`); capability rejection by the shared RATE cases) |
 | UPG-03 long caller transaction blocks the gate change; no partial commit | Applies | Applies: an open caller write transaction holds the file write lock; the change waits then fails with `migration_lock_timeout` | N/A: Redis has no caller transactions (22 §8); the only concurrent writer is a pending intent, which the change refuses with `intent_pending` (tested) |
 | UPG-04 drain and maintenance block every creation path, keep settlement | Applies | Applies | Applies |
 | UPG-05 interrupted DDL, index and backfill phases resume from the real catalog | Applies | N/A: the whole migration is one transaction; a crash leaves nothing (SQL-10) | N/A: install is one `HSET`; a crash leaves nothing or a complete `rw:store`. The 1 → 2 change is one `HSET` per application and then one on `rw:store`; a rerun finishes it (L2-05) |
@@ -135,7 +136,7 @@ The rollback floor is the lowest store revision a deployed binary accepts: **the
 - The way back is restoring the backup taken in step 1 and running the previous binary and CLI. Everything written after the backup is lost (§7.3).
 - A binary also refuses to migrate a store that is ahead of it: a ledger row for a migration it does not know is `migration_unknown`, and the CLI `doctor` reports "CLI older than store".
 - Raising a required capability (`ActivateCapabilities`) is a second, separate floor: the capability cannot be lowered, and a binary without it fails every creation path with `capability_unsupported` while its Renew, Finish, Recover and ReleaseReservation still work (10 §6.1; the UPG-02 and UPG-06 subset).
-- The documented floor for this release is revision 18 for PostgreSQL, 2 for SQLite and 2 for Redis (layout revision 2, 2026-11-20).
+- The documented floor for this release is revision 18 for PostgreSQL, 2 for SQLite and 3 for Redis (layout revision 3, 2026-12-03; a layout-2 store is not upgraded, see Changes).
 
 ## 6. Status and quiescence
 

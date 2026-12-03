@@ -78,6 +78,10 @@ Proof: transcript: sample host `--dispatch 2` → "2 succeeded"; CLI-08 (`doctor
 
 Only after **every** scheduler host runs the new release, edit the schedule definitions to the new profile (a forward cutover). A host that lacks the profile skips that schedule locally and says so; it never marks it for review. After a long drain, check the schedule's misfire policy: skipped or caught-up fires follow it. See [spec 23 §9](../spec/23-upgrades.md). Proof: SCHED-11, SCHED-13 and the drain case (`UpgradeTests.A_drain_pauses_materialization_without_moving_the_cursor`).
 
+## Redis: from a layout-2 store (release 0.2.0)
+
+Redis layout revision 3 has no in-place upgrade. `migrate` on a layout-2 store stops with `schema_validation_failed`, and the old release refuses a layout-3 store. Use a fresh Redis: drain the old store (step 2, until nothing is pending or running), stop every old process, point the new release at an empty Redis (`migrate`, then step 6), and keep the old Redis as it is for as long as you need its history. Jobs and history in the old store do not move. PostgreSQL and SQLite upgrade as above.
+
 ## If it goes wrong
 
 - **Before step 4 finished:** nothing changed shape. Reopen (`--mode open`) and keep running the old version.
