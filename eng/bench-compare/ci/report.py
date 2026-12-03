@@ -10,13 +10,13 @@ import glob, html, json, os, statistics as st, sys
 src, dst = sys.argv[1], sys.argv[2]
 os.makedirs(dst, exist_ok=True)
 ORDER = ["runwick-pg", "runwick-sqlite", "runwick-redis", "runwick-redis-tuned", "writefloor-pg", "writefloor-sqlite", "writefloor-redis", "wolverine-pg", "wolverine-sqlite", "wolverine-redis", "bullmq-dotnet-pg", "bullmq-dotnet-redis",
-         "river", "pgboss", "solidqueue", "bullmq", "horizon", "celery"]
+         "river", "pgboss", "bullmq", "horizon", "laravel-rust", "celery"]
 LABEL = {"runwick-redis-tuned": "Runwick Redis (tuned worker)", "writefloor-pg": "Floor: one INSERT (PG)", "writefloor-sqlite": "Floor: one INSERT (SQLite FULL)", "writefloor-redis": "Floor: one XADD (Redis AOF always)",
          "runwick-pg": "Runwick PostgreSQL", "runwick-sqlite": "Runwick SQLite", "runwick-redis": "Runwick Redis", "river": "River (Go, PG)",
-         "pgboss": "pg-boss (Node, PG)", "solidqueue": "Solid Queue (Rails, SQLite)",
+         "pgboss": "pg-boss (Node, PG)",
          "wolverine-pg": "Wolverine (.NET, PG)", "wolverine-sqlite": "Wolverine (.NET, SQLite)", "wolverine-redis": "Wolverine (.NET, Redis)",
          "bullmq-dotnet-pg": "BullMQ .NET (PG)", "bullmq-dotnet-redis": "BullMQ .NET (Redis)", "bullmq": "BullMQ (Node, Redis)",
-         "horizon": "Laravel Horizon (PHP, Redis)", "celery": "Celery (Python, Redis)"}
+         "horizon": "Laravel Horizon (PHP, Redis)", "laravel-rust": "Laravel Rust Queue (Rust daemon + PHP, Redis)", "celery": "Celery (Python, Redis)"}
 runs = [json.load(open(f)) for f in glob.glob(f"{src}/**/*.json", recursive=True)
         if "--r" in os.path.basename(f) and not f.endswith(".raw.json")]
 hosts = {os.path.basename(f).rsplit("--host", 1)[0]: json.load(open(f)) for f in glob.glob(f"{src}/**/*--host.json", recursive=True)}
@@ -116,7 +116,7 @@ def rounds_cell(r):  # "3" when every round was complete, "3 of 5" when some wer
 
 
 GROUPS = {"PostgreSQL": ["runwick-pg", "river", "pgboss", "wolverine-pg", "bullmq-dotnet-pg"], "Redis": ["runwick-redis", "wolverine-redis", "bullmq-dotnet-redis", "bullmq"],
-          "SQLite": ["runwick-sqlite", "wolverine-sqlite", "solidqueue"]}
+          "SQLite": ["runwick-sqlite", "wolverine-sqlite"]}
 FLOOR = {"PostgreSQL": "writefloor-pg", "Redis": "writefloor-redis", "SQLite": "writefloor-sqlite"}
 TARGET_COLS = [("Single add, 1 caller", "enqueue-c1"), ("Single add, 16 callers", "enqueue-c16"), ("Single add, 64 callers", "enqueue-c64"), ("Bulk add (native chunk)", "bulk"),
                ("Bulk add (100 per call)", "bulk-100"), ("Drain, 16 slots", "drain-w16"), ("Drain, 64 slots", "drain-w64")]

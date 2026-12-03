@@ -16,9 +16,9 @@ the same time and never share a CPU (GitHub starts 20 at once on a free plan; th
 | BullMQ .NET (official port) | PostgreSQL 18 / Redis 8.2 | one .NET process, one Worker |
 | River | PostgreSQL 18 | one Go process |
 | pg-boss | PostgreSQL 18 | one Node process (batch fetch) |
-| Solid Queue (Rails 8) | local SQLite file (Rails 8's default) | `bin/jobs`: min(slots, cores) processes × threads |
 | BullMQ | Redis 8.2 | one Node process |
 | Laravel Horizon | Redis 8.2 | one PHP process per slot |
+| Laravel Rust Queue (`malak4web/laravel-rust-queue`) | Redis 8.2 | one Rust daemon per slot; each job runs in a fresh `php artisan` process; the daemon pops a job before running it and keeps no record of it |
 | Celery | Redis 8.2 | prefork pool, one process per slot |
 
 Every .NET contender runs with server GC (`DOTNET_gcServer=1`), as a production worker service would.

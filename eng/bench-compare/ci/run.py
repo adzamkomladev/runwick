@@ -32,9 +32,9 @@ TESTS = {
     "cpu": {"drain-w16": ("drain", 400, 16, 0, 0), "steady-4": ("steady", 0, 16, 4, 60)},
 }
 STORE = {"writefloor-pg": "bench-pg", "writefloor-redis": "bench-redis", "writefloor-sqlite": None, "runwick-redis-tuned": "bench-redis", "runwick-redis-fast": "bench-redis", "runwick-pg-fast": "bench-pg", "runwick-pg": "bench-pg", "river": "bench-pg", "pgboss": "bench-pg", "bullmq-dotnet-pg": "bench-pg", "wolverine-pg": "bench-pg",
-         "runwick-redis": "bench-redis", "bullmq": "bench-redis", "horizon": "bench-redis", "celery": "bench-redis",
+         "runwick-redis": "bench-redis", "bullmq": "bench-redis", "horizon": "bench-redis", "laravel-rust": "bench-redis", "celery": "bench-redis",
          "bullmq-dotnet-redis": "bench-redis", "wolverine-redis": "bench-redis",
-         "runwick-sqlite": None, "solidqueue": None, "wolverine-sqlite": None}
+         "runwick-sqlite": None, "wolverine-sqlite": None}
 MAX_SECONDS = 600
 MANIFEST = f"{a.out}/manifest-{SYSTEMS[0]}-{a.workload}.json"  # one per job: merged artifact folders must not collide (and no "--r", which report.py reads as a run)
 
@@ -73,7 +73,7 @@ def cmd(system, test, trace=False):
               "drain": ["--concurrency", "1", "--batch", str(w), "--burst", "--max-seconds", str(MAX_SECONDS)],
               "steady": ["--rate", str(rate), "--seconds", str(secs), "--concurrency", "1", "--batch", str(max(int(rate), 1)), "--burst", "--calls", "16"]}[mode]
         return c, None
-    common = {"enqueue": ["--calls", str(k)], "bulk": ["--batch", "100"] if chunk and system in ("bullmq", "bullmq-dotnet-redis", "bullmq-dotnet-pg", "solidqueue") else [], "drain": ["--max-seconds", str(MAX_SECONDS)], "steady": ["--rate", str(rate), "--seconds", str(secs)]}[mode]
+    common = {"enqueue": ["--calls", str(k)], "bulk": ["--batch", "100"] if chunk and system in ("bullmq", "bullmq-dotnet-redis", "bullmq-dotnet-pg") else [], "drain": ["--max-seconds", str(MAX_SECONDS)], "steady": ["--rate", str(rate), "--seconds", str(secs)]}[mode]
     if system == "bullmq":
         return ["node", f"{BC}/bullmq/bench.mjs", "--redis", REDIS, "--mode", mode, "--n", str(n), "--concurrency", str(w)] + common, None
     if system == "horizon":
@@ -88,8 +88,8 @@ def cmd(system, test, trace=False):
         transport = {"wolverine-pg": "postgres", "wolverine-redis": "redis", "wolverine-sqlite": "sqlite"}[system]
         return ["dotnet", f"{BC}/wolverine/bin/Release/net10.0/bench-wolverine.dll", "--transport", transport, "--redis", REDIS,
                 "--mode", mode, "--n", str(n), "--workers", str(w)] + common, None
-    if system == "solidqueue":
-        return ["bin/rails", "runner", "../bench.rb", "--mode", mode, "--n", str(n), "--workers", str(w)] + common, f"{BC}/solidqueue/app"
+    if system == "laravel-rust":
+        return ["python3", f"{BC}/laravel-rust/bench.py", "--redis", REDIS, "--mode", mode, "--n", str(n), "--workers", str(w)] + common, None
     raise SystemExit("unknown system " + system)
 
 
@@ -289,9 +289,6 @@ def normalize(system, mode, r):
     elif system.startswith("wolverine"):  # handler returns are Wolverine's own count; the store says what is still queued
         done = {"succeeded": ((r.get("clocks") or {}).get("handlerReturns", r.get("completed", 0))), "failed": o.get("deadLetters", 0)}
         unf = (num(o, "pending") + max(0, o.get("lag", 0))) if "streamEntries" in o else sum(v for k, v in o.items() if k != "deadLetters" and isinstance(v, (int, float)))
-    elif system == "solidqueue":
-        done = {"succeeded": o.get("finished", 0) - o.get("failed", 0), "failed": o.get("failed", 0)}
-        unf = o.get("unfinished", 0) - o.get("failed", 0)
     else:
         return None
     stored = done["succeeded"] + done["failed"] + unf
