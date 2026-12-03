@@ -18,7 +18,7 @@ the same time and never share a CPU (GitHub starts 20 at once on a free plan; th
 | pg-boss | PostgreSQL 18 | one Node process (batch fetch) |
 | BullMQ | Redis 8.2 | one Node process |
 | Laravel Horizon | Redis 8.2 | one PHP process per slot |
-| Laravel Rust Queue (`malak4web/laravel-rust-queue`) | Redis 8.2 | one Rust daemon per slot; each job runs in a fresh `php artisan` process; the daemon pops a job before running it and keeps no record of it |
+| Laravel for Rust (`laravel-rust`, laravel.com/rust, beta) | Redis 8.2 | one `queue:work --concurrency <slots>` process; `block_for` 5 s as its docs advise; the job also counts its own completion in Redis |
 | Celery | Redis 8.2 | prefork pool, one process per slot |
 
 Every .NET contender runs with server GC (`DOTNET_gcServer=1`), as a production worker service would.

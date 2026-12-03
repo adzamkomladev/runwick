@@ -16,7 +16,7 @@ LABEL = {"runwick-redis-tuned": "Runwick Redis (tuned worker)", "writefloor-pg":
          "pgboss": "pg-boss (Node, PG)",
          "wolverine-pg": "Wolverine (.NET, PG)", "wolverine-sqlite": "Wolverine (.NET, SQLite)", "wolverine-redis": "Wolverine (.NET, Redis)",
          "bullmq-dotnet-pg": "BullMQ .NET (PG)", "bullmq-dotnet-redis": "BullMQ .NET (Redis)", "bullmq": "BullMQ (Node, Redis)",
-         "horizon": "Laravel Horizon (PHP, Redis)", "laravel-rust": "Laravel Rust Queue (Rust daemon + PHP, Redis)", "celery": "Celery (Python, Redis)"}
+         "horizon": "Laravel Horizon (PHP, Redis)", "laravel-rust": "Laravel for Rust (Redis)", "celery": "Celery (Python, Redis)"}
 runs = [json.load(open(f)) for f in glob.glob(f"{src}/**/*.json", recursive=True)
         if "--r" in os.path.basename(f) and not f.endswith(".raw.json")]
 hosts = {os.path.basename(f).rsplit("--host", 1)[0]: json.load(open(f)) for f in glob.glob(f"{src}/**/*--host.json", recursive=True)}

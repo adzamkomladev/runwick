@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Laravel + malak4web/laravel-rust-queue benchmark driver (pinned by setup.sh, phpredis; versions are read from the installed app).
+"""Laravel for Rust (laravel.com/rust, crate laravel-rust, version read from app/Cargo.lock) benchmark driver; Redis queue driver.
   bench.py --redis 127.0.0.1:56391 --mode enqueue|bulk|drain|steady [--n 20000] [--calls 1] [--workers 16] [--rate 100] [--seconds 30] [--out f.json]
-Producers are `php artisan bench:produce` processes. Consumers are --workers Rust daemons (one job at a time each: BLPOP, then a fresh
-`php artisan rust-worker:execute` process per job). Completions are counted by the job itself (bench:done, bench:lat) because the daemon keeps no record.
+Producers are `app bench:produce` (--calls tasks in one process). The consumer is `app queue:work --concurrency <workers>`: one process, <workers> jobs at once.
+Completions are counted by the job itself (bench:done, bench:lat) next to the framework's own state (queues:{default}* keys).
 The Redis instance is FLUSHALLed: dedicated, throwaway only."""
 import argparse, json, os, socket, subprocess, sys, time
 
@@ -12,7 +12,8 @@ for k, d in [("redis", "127.0.0.1:56391"), ("mode", "drain"), ("n", 20000), ("ca
 a = ap.parse_args()
 host, port = a.redis.split(":"); port = int(port)
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app")
-ENV = dict(os.environ, REDIS_HOST=host, REDIS_PORT=str(port), BENCH_WORKERS=str(a.workers))
+ENV = dict(os.environ, REDIS_URL=f"redis://{host}:{port}")
+BIN = os.path.join(APP, "target/release/app")
 
 class R:
     def __init__(s): s.f = socket.create_connection((host, port)).makefile("rwb", buffering=0) if False else None; s.s = socket.create_connection((host, port)); s.b = s.s.makefile("rb")
@@ -30,33 +31,28 @@ fsync = r.cmd("CONFIG", "GET", "appendfsync")[1]
 
 def done(): return int(r.cmd("GET", "bench:done") or 0)
 
-def counts():  # waiting + retrying (the daemon's pop removes a job from the list before it runs)
-    return r.cmd("LLEN", "queues:default") + r.cmd("ZCARD", "queues:default:delayed"), None
+def counts():  # jobs the framework still holds: waiting, delayed (retry backoff) or reserved by a worker
+    return r.cmd("LLEN", "queues:{default}") + r.cmd("ZCARD", "queues:{default}:delayed") + r.cmd("ZCARD", "queues:{default}:reserved"), None
 
 def producers(k, n_each, mode="single", extra=()):
-    start = time.time() + 2.5  # php boot is ~0.3 s; everyone waits for this instant
-    ps = [subprocess.Popen(["php", "artisan", "bench:produce", f"--n={n_each}", f"--mode={mode}", f"--start-at={start}", *extra], cwd=APP, env=ENV, stdout=subprocess.PIPE, text=True) for _ in range(k)]
-    return [json.loads(p.communicate()[0].strip().splitlines()[-1]) for p in ps]
+    p = subprocess.run([BIN, "bench:produce", f"--n={n_each}", f"--mode={mode}", f"--calls={k}", *extra], cwd=APP, env=ENV, capture_output=True, text=True)
+    return [json.loads(p.stdout.strip().splitlines()[-1])]
 
 def pct(xs, p): return round(sorted(xs)[max(0, min(len(xs) - 1, int(p * len(xs)) - 1))], 2) if xs else 0
 
-BIN = os.path.join(APP, "vendor/malak4web/laravel-rust-queue/bin/rust-worker-linux-x64")
-def start_daemons():
-    env = dict(ENV, RUST_QUEUE_CONNECTION="redis", RUST_QUEUE_NAME="default", PHP_PATH="php", ARTISAN_PATH=os.path.join(APP, "artisan"),
-               RUST_REDIS_HOST=host, RUST_REDIS_PORT=str(port), BENCH_LAT="1" if a.mode == "steady" else "")
-    return [subprocess.Popen([BIN], cwd=APP, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) for _ in range(a.workers)]
+def start_worker():
+    return subprocess.Popen([BIN, "queue:work", f"--concurrency={a.workers}"], cwd=APP, env=dict(ENV, BENCH_LAT="1" if a.mode == "steady" else ""),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
-def stop_daemons(ds):
-    for d in ds:
-        try: os.killpg(d.pid, 9)
-        except ProcessLookupError: pass
+def stop_worker(w):
+    try: os.killpg(w.pid, 15); w.wait(timeout=15)
+    except Exception: os.killpg(w.pid, 9)
 
-def versions():  # what is actually installed, not what setup.sh asked for
-    pk = json.load(open(os.path.join(APP, "vendor/composer/installed.json")))
-    pk = {p["name"]: p["version"].lstrip("v") for p in (pk["packages"] if isinstance(pk, dict) else pk)}
-    php = subprocess.run(["php", "-r", "echo PHP_VERSION;"], capture_output=True, text=True).stdout.strip()
-    return f"laravel-rust-queue {pk.get('malak4web/laravel-rust-queue')} (framework {pk.get('laravel/framework')}, php {php}, phpredis)"
-res = {"system": versions(), "mode": a.mode, "workers": a.workers, "redisAppendfsync": fsync, "phpProcessesPerJob": 1, "jobsInFlightPerDaemon": 1}
+def versions():  # what is actually built, not what setup.sh asked for
+    lock = open(os.path.join(APP, "Cargo.lock")).read()
+    v = lock.split('name = "laravel-rust"\nversion = "')[1].split('"')[0]
+    return f"laravel-rust {v} (Rust, redis queue driver)"
+res = {"system": versions(), "mode": a.mode, "workers": a.workers, "redisAppendfsync": fsync, "workerProcesses": 1, "concurrencyPerProcess": a.workers}
 if a.mode in ("enqueue", "bulk"):
     k = a.calls if a.mode == "enqueue" else 1
     out = producers(k, a.n // k, "single" if a.mode == "enqueue" else "bulk")
@@ -66,23 +62,23 @@ if a.mode in ("enqueue", "bulk"):
 elif a.mode == "drain":
     producers(1, a.n, "bulk")  # backlog written before the daemons exist; not timed
     assert counts()[0] == a.n, counts()
-    t0 = time.time(); ds = start_daemons(); first = None
+    t0 = time.time(); w = start_worker(); first = None
     while time.time() - t0 < a.max_seconds:
         d = done()
         if first is None and d > 0: first = time.time()
         if d >= a.n: break
         time.sleep(0.02)
-    t1 = time.time(); d = done(); stop_daemons(ds)
+    t1 = time.time(); d = done(); stop_worker(w)
     res.update(jobs=a.n, finished=d, drainSeconds=round(t1 - t0, 3), completionsPerSec=round(d / (t1 - t0), 1),
                startupSeconds=round((first or t1) - t0, 2), completionsPerSecExcludingStartup=round(d / max(1e-9, t1 - (first or t0)), 1))
 else:
-    ds = start_daemons(); time.sleep(2 + a.workers * 0.05)
+    w = start_worker(); time.sleep(2)
     out = producers(1, 0, "single", (f"--rate={a.rate}", f"--seconds={a.seconds}"))[0]
     dl = time.time() + 60
     while done() < out["n"] and time.time() < dl: time.sleep(0.05)
     el = time.time() - out["start"]
     lat = [float(x) for x in r.cmd("LRANGE", "bench:lat", 0, -1)]; fin = done()
-    stop_daemons(ds)
+    stop_worker(w)
     res.update(offeredPerSec=a.rate, inserted=out["n"], completed=fin, completionsPerSec=round(fin / el, 1),
                latencyMs={"p50": pct(lat, .5), "p95": pct(lat, .95), "p99": pct(lat, .99), "max": pct(lat, 1)})
 txt = json.dumps(res, indent=2); print(txt)

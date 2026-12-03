@@ -116,14 +116,11 @@ jobs:
       - if: matrix.system == 'horizon'
         run: COMPOSER_CMD=composer bash $BC/horizon/setup.sh
 
-      - if: matrix.system == 'laravel-rust'
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.4"
-          extensions: redis
-          tools: composer
-      - if: matrix.system == 'laravel-rust'  # the Rust daemon is built from the package's own source (cargo is on the runner image)
-        run: COMPOSER_CMD=composer bash $BC/laravel-rust/setup.sh
+      - if: matrix.system == 'laravel-rust'  # Laravel for Rust: its CLI creates the app, rustup gives Rust 1.99+; Node is already on the image
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          curl -fsSL https://laravel.com/install.sh | LARAVEL_CLI_NO_MODIFY_PATH=1 LARAVEL_CLI_DISABLE_UPDATE=1 sh
+          bash $BC/laravel-rust/setup.sh
 
       - if: matrix.system == 'celery'
         uses: actions/setup-python@v5

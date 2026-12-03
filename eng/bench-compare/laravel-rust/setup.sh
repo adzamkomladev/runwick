@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# Builds the Laravel app next to this script: laravel/framework 12 (the package requires illuminate ^10|^11|^12) and malak4web/laravel-rust-queue
-# pinned to one commit, PHP 8.3+ with phpredis. The Rust daemon is built from the package's own source when cargo exists, else its shipped binary is used.
-set -euo pipefail; cd "$(dirname "$0")"; export COMPOSER_ALLOW_SUPERUSER=1
-C="${COMPOSER_CMD:-php $HOME/sdk/composer/composer.phar}"; PIN=882ccb72e90134cfe165709df8dbd31d8bdfdc61
-if [[ ! -d app/vendor ]]; then
-  $C create-project laravel/laravel app "12.*" --no-interaction --no-scripts -q
-  (cd app && $C config minimum-stability dev && $C config prefer-stable true && $C require "malak4web/laravel-rust-queue:dev-main#$PIN" --no-interaction -q)
-fi
-cp overlay/queue.php app/config/queue.php; cp overlay/env app/.env
-cp -r overlay/app/. app/app/
-PKG=app/vendor/malak4web/laravel-rust-queue
-if command -v cargo >/dev/null; then (cd $PKG/rust && cargo build --release -q) && cp $PKG/rust/target/release/$(grep -m1 '^name' $PKG/rust/Cargo.toml | cut -d'"' -f2) $PKG/bin/rust-worker-linux-x64 && echo "daemon: built from source"; else echo "daemon: shipped binary"; fi
-chmod +x $PKG/bin/rust-worker-linux-x64
-(cd app && php artisan config:clear >/dev/null)
+# Builds a Laravel for Rust app (CLI: curl -fsSL https://laravel.com/install.sh | sh; Rust 1.99+) next to this script, with the benchmark job and producer
+# from overlay/, SQLite instead of PostgreSQL for the unused app database, and the Redis queue driver. The app is a release build: app/target/release/app.
+set -euo pipefail; cd "$(dirname "$0")"; export PATH="$HOME/.laravel/bin:$HOME/.cargo/bin:$PATH"
+if [[ ! -d app ]]; then laravel new --rust app < /dev/null; fi
+cd app
+sed -i 's/features = \["database-postgres", "redis", "sqs"\]/features = ["database-sqlite", "redis"]/' Cargo.toml
+grep -q '^sha2 ' Cargo.toml || sed -i 's/^tracing = "0.1"/tracing = "0.1"\nsha2 = "0.10"/' Cargo.toml
+mkdir -p src/jobs; cp ../overlay/src/jobs/mod.rs src/jobs/mod.rs; cp ../overlay/src/console/produce.rs src/console/produce.rs; cp ../overlay/env .env; cp ../overlay/src/config/queue.rs src/config/queue.rs
+grep -q '^mod queue;' src/config/mod.rs || sed -i 's/^mod database;/mod database;\nmod queue;/' src/config/mod.rs
+grep -q '^mod produce;' src/console/mod.rs || sed -i 's/^mod inspire;/mod inspire;\nmod produce;/' src/console/mod.rs
+grep -q '^pub mod jobs;' src/lib.rs || sed -i 's/^pub mod http;/pub mod http;\npub mod jobs;/' src/lib.rs
+cargo build --release -q
