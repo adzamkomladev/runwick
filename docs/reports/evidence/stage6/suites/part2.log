@@ -1,1 +1,18 @@
 == Postgres
+  Runwick.Postgres -> /root/work/Spindle-stage6/src/Runwick.Postgres/bin/Release/net10.0/Runwick.Postgres.dll
+  Runwick.Harness -> /root/work/Spindle-stage6/tests/Runwick.Harness/bin/Release/net10.0/Runwick.Harness.dll
+  Runwick.Harness.Peer -> /root/work/Spindle-stage6/tests/Runwick.Harness.Peer/bin/Release/net10.0/Runwick.Harness.Peer.dll
+  Runwick.Postgres.Tests -> /root/work/Spindle-stage6/tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll
+Test run for /root/work/Spindle-stage6/tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   432, Skipped:     0, Total:   432, Duration: 10 m 48 s - Runwick.Postgres.Tests.dll (net10.0)
+== Redis
+  Runwick.Sqlite -> /root/work/Spindle-stage6/src/Runwick.Sqlite/bin/Release/net10.0/Runwick.Sqlite.dll
+  Runwick.Postgres -> /root/work/Spindle-stage6/src/Runwick.Postgres/bin/Release/net10.0/Runwick.Postgres.dll
+  Runwick.Harness -> /root/work/Spindle-stage6/tests/Runwick.Harness/bin/Release/net10.0/Runwick.Harness.dll
+  Runwick.Redis.Tests -> /root/work/Spindle-stage6/tests/Runwick.Redis.Tests/bin/Release/net10.0/Runwick.Redis.Tests.dll
+Test run for /root/work/Spindle-stage6/tests/Runwick.Redis.Tests/bin/Release/net10.0/Runwick.Redis.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   156, Skipped:     0, Total:   156, Duration: 14 m 44 s - Runwick.Redis.Tests.dll (net10.0)
