@@ -2,7 +2,7 @@
 
 # Management backend and dashboard internals
 
-Current selection: [dashboard integration closure](dashboard-integration-closure.md) chooses Inertia.Net 1.5.3 and its pinned React pairing; [management/retention defaults](management-retention-defaults.md) fixes permission names, query limits and lifetimes. The older InertiaCore review below is historical comparison, not the selected adapter.
+Current selection: [dashboard integration closure](dashboard-integration-closure.md) chooses Inertia.Net (1.5.3 at selection, 1.10.4 now) and its pinned React pairing; [management/retention defaults](management-retention-defaults.md) fixes permission names, query limits and lifetimes. The older InertiaCore review below is historical comparison, not the selected adapter.
 
 Status: engineering proposal, 2026-10-29. No endpoints, UI, authentication integration or security tests have been implemented. Extends the [public contracts](public-api-contract.md), [storage protocol](storage-command-protocol.md) and [driver matrix](driver-capabilities.md). The optional embedded/standalone dashboard and Inertia.NET direction are retained; the exact adapter and client versions remain an integration gate.
 

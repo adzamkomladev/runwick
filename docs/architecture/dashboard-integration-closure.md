@@ -8,6 +8,8 @@ Status: D-10 implementation baseline, 2026-10-29. Source inspected; no Runwick i
 
 Select **Inertia.Net 1.5.3**, package repository `adzamkomladev/Inertia.Net`, with **@inertiajs/react/core 3.9.1, React/react-dom 19.3.1 and Vite 8.3.4** as the initial dashboard build pairing. These client versions are resolved in the inspected repository's React sample lockfile; this is a concrete compatibility baseline, not a claim that every component is today's latest release. Keep exact versions and integrity hashes in Runwick's frontend lockfile at SP-023.
 
+> **Current pin (2026-12-03):** Inertia.Net 1.10.4. The text below records the selection made at 1.5.3.
+
 Evidence: local checkout `/root/work/OpenSource/Inertia.Net` was clean at commit `5d0fa8ac95fc0922de1a7219e513ded5662401db`; `src/Directory.Build.props` declares 1.5.3 and the NuGet index also lists 1.5.3. [Server source at inspected commit](https://github.com/adzamkomladev/Inertia.Net/tree/5d0fa8ac95fc0922de1a7219e513ded5662401db), [React sample lock](https://github.com/adzamkomladev/Inertia.Net/blob/5d0fa8ac95fc0922de1a7219e513ded5662401db/samples/MinimalApi.React/package-lock.json), [NuGet version index](https://api.nuget.org/v3-flatcontainer/inertia.net/index.json).
 
 This supersedes the earlier InertiaCore candidate, whose package/repository identity must not be inferred from similarly named packages. No InertiaCore dependency is selected. Source revision and package version are evidence identifiers; verify the actual restored package provenance/API when integrating.

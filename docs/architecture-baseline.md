@@ -32,7 +32,7 @@ For conflicting drafts, this baseline and its five closure documents take preced
 | D-07 capacity | Fixed 4 default; explicit auto bounds, group cap 16; weighted 6:3:1 lanes and aging; exact rolling-window rates; occupancy/backlog controller and control-I/O budgets |
 | D-08 scheduling | Cronos 0.13.0 + NodaTime 3.3.7 adapter, TZDB 2026f artifact/hash; explicit cron grammar; UTC/skip-gap/earlier-fold/run-once defaults |
 | D-09 Redis | Recoverable application intent; persistent direct-primary AOF-always profile; no automatic promotion/cluster equivalence claim; mandatory SP-018 proof |
-| D-10 dashboard | Inertia.Net 1.5.3 source/API baseline, Inertia React/core 3.9.1, React 19.3.1; mount-scoped integration and fixed isolation fallback |
+| D-10 dashboard | Inertia.Net 1.10.4 (first selected at 1.5.3), Inertia React/core 3.9.1, React 19.3.1; mount-scoped integration and fixed isolation fallback |
 | D-11 operations | Named permissions, keyset queries, bounded requests, operation-class receipt horizons and dependency-aware retention |
 | D-12 outbox | Optional PostgreSQL/SQLite source adapters; stable delivery identity independent of request IDs; 7-day acceptance default, retained mapping through cutoff +24 h |
 | D-13 upgrades | Store/app capability gates and expand/backfill/validate/activate/contract; explicit scheduler profile/data cutovers; restore is a history discontinuity |

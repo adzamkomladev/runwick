@@ -16,7 +16,7 @@ This develops D-01/D-06/D-09 and the connection requirements of [execution timin
 | System.Text.Json, diagnostics and time primitives | Contracts/core as needed | Use net10.0 framework APIs; no extra package solely to duplicate framework functionality |
 | Microsoft.Extensions abstractions/hosting | Core as needed | Select and pin only the actual required packages at SP-002; provider package numbers do not determine their versions |
 | Cronos / NodaTime | Internal scheduler module | D-08 now recommends 0.13.0 / 3.3.7 with an explicit TZDB 2026f artifact/hash; adapter conformance remains open |
-| Inertia adapter/client | Dashboard | Inertia.Net 1.5.3 with Inertia React/core 3.9.1 and React 19.3.1; [selected integration](dashboard-integration-closure.md), tests pending |
+| Inertia adapter/client | Dashboard | Inertia.Net 1.10.4 (first selected at 1.5.3) with Inertia React/core 3.9.1 and React 19.3.1; [selected integration](dashboard-integration-closure.md), tests pending |
 
 Version evidence: [Npgsql 10.0.3](https://www.nuget.org/packages/Npgsql/10.0.3), [Microsoft.Data.Sqlite 10.0.14](https://www.nuget.org/packages/Microsoft.Data.Sqlite/10.0.14), [StackExchange.Redis 3.4.20](https://www.nuget.org/packages/StackExchange.Redis/3.4.20). A dependency's older target assets do not broaden Runwick's .NET 10+ support floor. Package compatibility is not certification of the storage protocol.
 
