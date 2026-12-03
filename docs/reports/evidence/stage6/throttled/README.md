@@ -9,5 +9,6 @@ to 5 per 10 s, on their own queue. Results are in `results/`.
 | Redis | 218 ms | 177 ms | 35 |
 | SQLite | 1499 ms (one stall) | 318 ms | 40 |
 
-All 6000 load jobs finished in every run except SQLite alone (5936 at the report; one stall). The tenant finished only its allowance
-(about 7 windows of 5), and its 20,000-job backlog did not slow the ordinary load beyond run-to-run noise (one run each, not a statistical claim).
+All 6000 load jobs finished in every run except SQLite alone (5936 at the report; one stall). The tenant finished 35 to 40 jobs over about 70 s, which fits 5 per 10 s windows but is one cumulative count, not a per-window check.
+Its 20,000-job backlog did not visibly slow the ordinary load: PostgreSQL p99 rose 21% (358 to 433 ms) and Redis and SQLite fell, with one run per arm
+and no estimate of the baseline spread, so this is a smoke result, not a measured bound. The SQLite "alone" run also lost 64 offers to `local_capacity_exceeded`.

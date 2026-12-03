@@ -6,6 +6,6 @@ PG='Host=127.0.0.1;Port=55499;Username=postgres;Password=pg;Database=postgres'
 for st in redis postgres sqlite; do for pr in default tuned; do
   extra=(); [ $st = postgres ] && extra=(--conn "$PG")
   [ $st = redis ] && docker exec bench-redis redis-cli flushall >/dev/null
-  python3 recoverable.py --store $st --profile $pr --out results --workloads-dll $DLL "${extra[@]}" >> results/all.log 2>&1
+  python3 recoverable.py --store $st --profile $pr --out results --workloads-dll $DLL "${extra[@]}" >> results/all.log 2>&1 || { echo "FAILED $st-$pr" >> results/all.log; exit 1; }
 done; done
 echo ALLDONE >> results/all.log

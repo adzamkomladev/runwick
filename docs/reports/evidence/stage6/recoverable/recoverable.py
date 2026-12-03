@@ -48,6 +48,7 @@ def checks(j, rc, faults):
          "storeDrained": last.get("unfinishedAfterStoreDrain") == 0}
     if faults:
         c["killsAsPlanned"] = len(segs) == 3 and [s.get("exitCode") for s in segs] == [137, 137, 0] and all(s.get("result") for s in segs)
+        c["firstTwoKillsWereUnsettledKills"] = len(segs) >= 2 and all((s.get("result") or {}).get("trigger") == "unsettled" and ((s.get("result") or {}).get("unsettledAtKill") or 0) >= 4 for s in segs[:2])
         c["dropsHappened"] = (rec.get("repliesDroppedThenResentWithSameJob") or 0) > 0
     else:   # zero faults must reconcile exactly: nothing ran twice, nothing unconfirmed, nothing refused
         c["exactNoReruns"] = r.get("jobsRunMoreThanOnce") == 0 and r.get("storeExecutionCountAboveOne") == 0

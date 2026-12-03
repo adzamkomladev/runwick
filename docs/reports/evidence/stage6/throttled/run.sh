@@ -10,6 +10,6 @@ for st in postgres redis sqlite; do for arm in alone throttled; do
   [ $arm = throttled ] && extra+=(--throttled-backlog 20000 --throttle-per-window 5 --throttle-window-seconds 10)
   while read -r one five _ < /proc/loadavg; [ "${one%.*}" -ge 4 ]; do sleep 30; done
   echo "$(date +%T) $st $arm" >> results/all.log
-  DOTNET_gcServer=1 dotnet $DLL bench --store $st --mode steady --seconds 60 --rate 100 --calls 16 --slots 16 --job-ms 50 "${extra[@]}" --out results/$st-$arm.json > results/$st-$arm.log 2>&1
+  DOTNET_gcServer=1 dotnet $DLL bench --store $st --mode steady --seconds 60 --rate 100 --calls 16 --slots 16 --job-ms 50 "${extra[@]}" --out results/$st-$arm.json > results/$st-$arm.log 2>&1 || { echo "FAILED $st $arm" >> results/all.log; exit 1; }
 done; done
 echo ALLDONE >> results/all.log

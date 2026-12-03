@@ -3,7 +3,7 @@
 # next to 100 jobs/s of ordinary load, with two worker kills. Afterwards the application rows, outbox messages and jobs must agree.
 cd "$(dirname "$0")"
 PG='Host=127.0.0.1;Port=55499;Username=postgres;Password=pg;Database=postgres'
-python3 ../recoverable/recoverable.py --store postgres --profile default --out results --seconds 120 --workloads-dll /root/work/stage6-bench-bin2/Runwick.Workloads.dll --conn "$PG" --extra --outbox-rate 50 > results/all.log 2>&1
+python3 ../recoverable/recoverable.py --store postgres --profile default --out results --seconds 120 --workloads-dll /root/work/stage6-bench-bin2/Runwick.Workloads.dll --conn "$PG" --extra --outbox-rate 50 > results/all.log 2>&1 || { echo FAILED >> results/all.log; exit 1; }
 q() { docker exec bench-pg psql -U postgres -d "$1" -At -c "$2"; }
 python3 - "$(q bench_runwick_src 'select count(*) from business_rows')" "$(q bench_runwick_src "select state||'='||count(*) from runwick_outbox.outbox_messages group by state" | tr '\n' ',')" "$(q bench_runwick "select state||'='||count(*) from runwick.jobs where queue='outbox' group by state" | tr '\n' ',')" "$(q bench_runwick "select count(*) from runwick.jobs where queue='outbox' and execution_count>1")" <<'PY' > results/check.json
 import json,sys
@@ -13,3 +13,4 @@ print(json.dumps({"applicationRows":int(rows),"messagesByState":m,"outboxJobsByS
  "rowsEqualMessages":int(rows)==sum(map(int,m.values())),"allDeliveredAndSucceeded":set(m)=={"delivered"} and set(j)=={"succeeded"} and int(m["delivered"])==int(j["succeeded"])==int(rows)},indent=1))
 PY
 cat results/check.json
+grep -q '"allDeliveredAndSucceeded": true' results/check.json && grep -q '"rowsEqualMessages": true' results/check.json
