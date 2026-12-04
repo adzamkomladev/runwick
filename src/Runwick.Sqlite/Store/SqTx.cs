@@ -63,6 +63,25 @@ internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? trans
         return cmd;
     }
 
+    /// <summary>Lists longer than this run uncached, so each list-shaped statement keeps at most this many compiled texts per connection.</summary>
+    public const int MaxCachedListItems = 128;
+
+    /// <summary>
+    /// A command for SQL built from lists (positional names, so the text depends only on the counts): <paramref name="build"/>
+    /// writes the text and binds the values on a scratch command; the compiled command for that text is used when
+    /// <paramref name="count"/>, the longest list, is at most <see cref="MaxCachedListItems"/>.
+    /// </summary>
+    public SqliteCommand SqlList(int count, Func<SqliteCommand, string> build)
+    {
+        using var scratch = new SqliteCommand();
+        var sql = build(scratch);
+        SqliteParameter[] values = [.. scratch.Parameters.Cast<SqliteParameter>()];
+        scratch.Parameters.Clear();
+        var cmd = count <= MaxCachedListItems ? Sql(sql) : SqlUncached(sql);
+        cmd.Parameters.AddRange(values);
+        return cmd;
+    }
+
     /// <summary>A fault point (07 §2.3); a planned Barrier or Delay holds this thread, as a server function would hold its backend.</summary>
     public void Fault(FaultPoint point, int step = 0)
     {

@@ -427,8 +427,6 @@ internal sealed partial class SqliteStore
     /// </summary>
     internal static int InsertRows(SqTx tx, string table, string[] columns, IEnumerable<object?[]> rows)
     {
-        // Larger chunks stay uncached so each insert shape keeps at most this many compiled texts per connection.
-        const int MaxCachedInsertRows = 128;
         var perStatement = Math.Max(1, ParameterLimit / columns.Length);
         var total = 0;
         foreach (var chunk in rows.Chunk(perStatement))
@@ -447,7 +445,7 @@ internal sealed partial class SqliteStore
                 sql.Append(')');
             }
 
-            var cmd = chunk.Length <= MaxCachedInsertRows ? tx.Sql(sql.ToString()) : tx.SqlUncached(sql.ToString());
+            var cmd = chunk.Length <= SqTx.MaxCachedListItems ? tx.Sql(sql.ToString()) : tx.SqlUncached(sql.ToString());
             p = 0;
             foreach (var row in chunk)
             {

@@ -842,8 +842,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
     static SqRow? DirectRun(SqTx tx, ReserveAndBeginRequest request, List<(Guid JobId, DateTimeOffset EligibleAt)> candidates, Guid[] tokens)
     {
         var now = tx.Now;
-        var cmd = tx.SqlUncached();
-        cmd.CommandText = $"""
+        var cmd = tx.SqlList(candidates.Count, cmd => $"""
             SELECT j.job_id,
                    j.state IN ('pending', 'retrying') AND j.cancel_requested_at IS NULL AND g.started_count < g.max_executions
                    AND NOT EXISTS (SELECT 1 FROM runwick_job_concurrency_requirements AS c WHERE c.application = j.application AND c.job_id = j.job_id)
@@ -855,7 +854,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             FROM runwick_jobs AS j
             JOIN runwick_job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
             WHERE j.application = @application AND j.job_id IN {cmd.In("id", candidates.Select(c => c.JobId).ToList())}
-            """;
+            """);
         var rows = tx.Query(cmd, r => new DirectRow(r.Uuid(0), r.Bool(1), r.Time(2), r.GetInt32(3), r.GetInt64(4), r.GetInt64(5), r.GetString(6),
             r.GetInt32(7), r.GetString(8), r.GetInt32(9), r.GetInt64(10),
             new GenerationRow(r.GetInt32(11), r.GetInt32(12), r.LongN(13), r.GetString(14), r.GetString(15), r.GetInt32(16), r.GetInt32(17))))
@@ -961,12 +960,11 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             return row;
         }
 
-        var cmd = tx.SqlUncached();
-        cmd.CommandText = $"""
+        var cmd = tx.SqlList(jobIds.Count, cmd => $"""
             SELECT p.job_id, p.payload_utf8, p.headers, j.created_at FROM runwick_job_payloads AS p
             JOIN runwick_jobs AS j ON j.application = p.application AND j.job_id = p.job_id
             WHERE p.application = @application AND p.job_id IN {cmd.In("id", jobIds)}
-            """;
+            """);
         var rows = tx.Query(cmd, r => (Id: r.Uuid(0), Payload: r.Blob(1), Headers: r.GetString(2), CreatedAt: r.Time(3)))
             .ToDictionary(x => x.Id);
         foreach (var id in jobIds)
@@ -1205,17 +1203,15 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             return null;
         }
 
-        var cmd = tx.SqlUncached();
-        var receiptIds = cmd.In("c", ops.Select(op => op.CommandId).ToList());
-        cmd.CommandText = $"""
+        var cmd = tx.SqlList(Math.Max(ops.Length, items.Count), cmd => $"""
             SELECT j.job_id, j.state, j.generation, j.revision, j.current_attempt_id, j.worker_instance_id, j.ownership_token, j.lease_expires_at,
                    j.cancel_requested_at, j.active_unique_key, j.job_name, j.eligible_at, j.execution_count,
                    EXISTS (SELECT 1 FROM runwick_job_generations AS g WHERE g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation)
                    AND NOT EXISTS (SELECT 1 FROM runwick_concurrency_permits AS p WHERE p.application = j.application AND p.attempt_id = j.current_attempt_id),
-                   (SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id WHERE application = @application AND command_id IN {receiptIds})
+                   (SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id WHERE application = @application AND command_id IN {cmd.In("c", ops.Select(op => op.CommandId).ToList())})
             FROM runwick_jobs AS j
             WHERE j.application = @application AND j.job_id IN {cmd.In("j", items.Select(i => i.Body.Lease.JobId).ToList())}
-            """;
+            """);
         var rows = tx.Query(cmd, r => (Id: r.Uuid(0), Job: new JobRow(r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.UuidN(4), r.UuidN(5), r.UuidN(6),
             r.TimeN(7), r.TimeN(8), r.StrN(9), r.GetString(10), r.Time(11), r.GetInt64(12)), Plain: r.Bool(13), Receipts: r.GetInt64(14)))
             .ToDictionary(x => x.Id);
@@ -1226,8 +1222,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         }
 
         var leases = items.Select(i => i.Body.Lease).ToList();
-        var attempts = tx.SqlUncached();
-        attempts.CommandText = $"""
+        var attempts = tx.SqlList(items.Count, attempts => $"""
             WITH v (attempt_id, job_id, elapsed, error, command_id, usage) AS (VALUES {Values(attempts, "a", items.Select((i, k) => new object?[]
             {
                 i.Body.Lease.AttemptId, i.Body.Lease.JobId, (long)Math.Max(0, i.Body.ExecutionElapsed.TotalMilliseconds), ErrorJson(i.Body.Error),
@@ -1238,19 +1233,18 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
                 retry_delay_ms = NULL, next_eligible_at = NULL, error = v.error, closed_by_command_id = v.command_id, usage = COALESCE(v.usage, a.usage)
             FROM v
             WHERE a.application = @application AND a.attempt_id = v.attempt_id AND a.job_id = v.job_id AND a.finished_at IS NULL
-            """;
+            """);
         Expect(tx.Exec(attempts.P("now", now)) == items.Count);
 
         // The token check of each close: the job still names this attempt and token.
-        var jobs = tx.SqlUncached();
-        jobs.CommandText = $"""
+        var jobs = tx.SqlList(leases.Count, jobs => $"""
             UPDATE runwick_jobs
             SET state = 'succeeded', current_attempt_id = NULL, worker_instance_id = NULL, ownership_token = NULL, lease_expires_at = NULL,
                 terminal_at = @now, terminal_reason = 'succeeded', revision = revision + 1, updated_at = @now
             WHERE application = @application AND job_id IN {jobs.In("j", leases.Select(l => l.JobId).ToList())}
               AND (job_id, current_attempt_id, ownership_token) IN (VALUES {Values(jobs, "t", leases.Select(l => new object?[] { l.JobId, l.AttemptId, l.OwnershipToken }))})
             RETURNING job_id, revision
-            """;
+            """);
         var revisions = tx.Query(jobs.P("now", now), r => (Id: r.Uuid(0), Revision: r.GetInt64(1)), mutation: true).ToDictionary(x => x.Id, x => x.Revision);
         Expect(revisions.Count == items.Count && leases.All(l => revisions.TryGetValue(l.JobId, out var v) && v == rows[l.JobId].Job.Revision + 1));
 
