@@ -2969,6 +2969,8 @@ Charts filtered by worker read the same summaries. Jobs that are still waiting o
 
 The summaries are written only by this version. A store holding jobs that finished under an older version has to be started fresh: Runwick keeps no upgrade path for them.
 
+The Redis store is at layout 3, which keeps a ready set per job contract. A layout 2 store is refused at startup with `schema_validation_failed`, and there is no in-place upgrade: drain it and start a fresh Redis database.
+
 ## What Redis does not promise
 
 - No high availability by default. With the Sentinel or Cluster option, a failover is followed and checked, but a promoted replica may have lost jobs confirmed after Runwick's last check. A cluster spreads applications over its nodes; it does not spread one application.

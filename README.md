@@ -119,10 +119,12 @@ The exact rules are in [docs/spec](docs/spec). The guide is the short version.
 
 ## Status
 
-**The current release is 0.1.5.** The API and storage formats can still change before 1.0. The qualification work for 1.0 is not finished yet:
+**The current release is 0.1.5; 0.2.0 is prepared and not yet tagged.** The API and storage formats can still change before 1.0. The qualification work for 1.0 is not finished yet:
 - the Windows and macOS checks;
 - the benchmark on a dedicated reference machine;
 - the 24-hour soak test.
+
+Stage 6 qualification results (recoverable throughput, transactional outbox, throttled tenant, matched competitor runs) are in the [Stage 6 report](docs/reports/queue-stage6-qualification.md). Runwick PostgreSQL is much slower than River and pg-boss in those runs.
 
 Until it is, no store is labelled "certified". The conformance reports are in [docs/conformance](docs/conformance).
 

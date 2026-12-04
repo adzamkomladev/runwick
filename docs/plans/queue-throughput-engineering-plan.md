@@ -204,12 +204,14 @@ One concrete layout to test for ordinary SQL jobs is a narrow mutable execution 
 
 ## Stage 6 — Qualify and publish
 
+**Status (2026-12-04): done on branch `claude/stage6-qualify`, pending merge.** Results: [Stage 6 qualification report](../reports/queue-stage6-qualification.md). Runwick PostgreSQL throughput targets were not met; the report says so.
+
 Run the existing contract suites and sustained workloads on the integrated candidates. Cover retry after a lost reply, interruption during a transaction or script, stale finish after reassignment, delayed wake, mixed outcomes, retention and management traffic during drain. Check lease margin, late replay and convergence. Apply the versioned store upgrade procedure for physical format changes. [Store upgrades](../spec/23-upgrades.md)
 
 ### What Runwick can stand out for
 
 Publish a **recoverable throughput** benchmark beside peak no-op speed. Drive arrivals at a declared rate, lose a sample of producer replies after commit, retry the same operation IDs, kill a worker after handlers return and before settlement, restart it, and reconcile accepted IDs, attempts, retried handlers, terminal outcomes and historical receipts. Show the normal p99, time to clear the resulting backlog and additional invocations. Pair it with a realistic transactional workload that commits application data and a job together on a supported relational path. Demonstrate bounded behavior when a tenant is throttled or one queue is busy. These are observable reasons to choose the library. They do not imply exactly-once external side effects.
 
-Use Laravel Horizon and Solid Queue as named workload controls. In the published fixture Runwick Redis already had much higher no-op drain than Horizon, and Solid Queue still outpaced Runwick SQLite in its native bulk add. That bulk result is worth learning from. A credible launch claim names the operation, store, durability settings, machine, payload, latency, recovery behavior and competitor version. It should let a .NET team decide whether Runwick meets *their* service budget. [Published tables](../reports/queue-benchmark-2026-11-23.md) · [Laravel benchmark caveat](../reports/queue-benchmark-2026-11-23.md#caveats)
+Use Laravel Horizon and Laravel for Rust as named workload controls (Solid Queue was dropped from the matrix on the maintainer's call; WolverineFX SQLite was added). In the published fixture Runwick Redis already had much higher no-op drain than Horizon, and Solid Queue still outpaced Runwick SQLite in its native bulk add. That bulk result is worth learning from. A credible launch claim names the operation, store, durability settings, machine, payload, latency, recovery behavior and competitor version. It should let a .NET team decide whether Runwick meets *their* service budget. [Published tables](../reports/queue-benchmark-2026-11-23.md) · [Laravel benchmark caveat](../reports/queue-benchmark-2026-11-23.md#caveats)
 
 **Exit evidence.** The release maintainer publishes reproducible default and tuned profiles, matched competitor results, p99 latency, recovery outcomes, durability settings and any targets still open.

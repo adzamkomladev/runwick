@@ -62,7 +62,7 @@ the timed phase only. The older whole-run figures stay beside it.
 
 A round is **complete** when the store agrees with the harness: every offered job accepted (add tests), or every accepted job succeeded or failed
 with none left (drain, steady). Incomplete rounds are published, listed under "Incomplete rounds", and never counted in a median. Each run writes
-`manifest-<first system>-<workload>.json`: Runwick commit and whether `src/` is identical to `v0.1.5`, library versions, store image digests and the
+`manifest-<first system>-<workload>.json`: Runwick commit and whether `src/` is identical to the previous release tag, library versions, store image digests and the
 durability settings the store reports about itself, CPU quota and the data directory's filesystem.
 
 ## What is measured
