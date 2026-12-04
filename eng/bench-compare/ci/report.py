@@ -9,9 +9,9 @@ import glob, html, json, os, statistics as st, sys
 
 src, dst = sys.argv[1], sys.argv[2]
 os.makedirs(dst, exist_ok=True)
-ORDER = ["runwick-pg", "runwick-sqlite", "runwick-redis", "runwick-redis-tuned", "writefloor-pg", "writefloor-sqlite", "writefloor-redis", "wolverine-pg", "wolverine-sqlite", "wolverine-redis", "bullmq-dotnet-pg", "bullmq-dotnet-redis",
+ORDER = ["runwick-pg", "runwick-pg-fast", "runwick-sqlite", "runwick-redis", "runwick-redis-tuned", "writefloor-pg", "writefloor-sqlite", "writefloor-redis", "wolverine-pg", "wolverine-sqlite", "wolverine-redis", "bullmq-dotnet-pg", "bullmq-dotnet-redis",
          "river", "pgboss", "bullmq", "horizon", "laravel-rust", "celery"]
-LABEL = {"runwick-redis-tuned": "Runwick Redis (tuned worker)", "writefloor-pg": "Floor: one INSERT (PG)", "writefloor-sqlite": "Floor: one INSERT (SQLite FULL)", "writefloor-redis": "Floor: one XADD (Redis AOF always)",
+LABEL = {"runwick-redis-tuned": "Runwick Redis (tuned worker)", "runwick-pg-fast": "Runwick PostgreSQL (fast worker)", "writefloor-pg": "Floor: one INSERT (PG)", "writefloor-sqlite": "Floor: one INSERT (SQLite FULL)", "writefloor-redis": "Floor: one XADD (Redis AOF always)",
          "runwick-pg": "Runwick PostgreSQL", "runwick-sqlite": "Runwick SQLite", "runwick-redis": "Runwick Redis", "river": "River (Go, PG)",
          "pgboss": "pg-boss (Node, PG)",
          "wolverine-pg": "Wolverine (.NET, PG)", "wolverine-sqlite": "Wolverine (.NET, SQLite)", "wolverine-redis": "Wolverine (.NET, Redis)",
@@ -21,6 +21,11 @@ runs = [json.load(open(f)) for f in glob.glob(f"{src}/**/*.json", recursive=True
         if "--r" in os.path.basename(f) and not f.endswith(".raw.json")]
 hosts = {os.path.basename(f).rsplit("--host", 1)[0]: json.load(open(f)) for f in glob.glob(f"{src}/**/*--host.json", recursive=True)}
 json.dump(runs, open(f"{dst}/results.json", "w"))
+# What each harness's steady latency spans (from its source): the columns are not one clock across libraries.
+LATLAB = {"runwick-pg": "dispatch → stored finish", "runwick-pg-fast": "dispatch → stored finish", "runwick-sqlite": "dispatch → stored finish", "runwick-redis": "dispatch → stored finish",
+          "runwick-redis-tuned": "dispatch → stored finish", "river": "insert → completion event", "pgboss": "created → handler return", "wolverine-pg": "send → handler return",
+          "wolverine-sqlite": "send → handler return", "wolverine-redis": "send → handler return", "bullmq-dotnet-pg": "add → completed event", "bullmq-dotnet-redis": "add → completed event",
+          "bullmq": "add → completed event", "horizon": "push → stored completed_at", "laravel-rust": "push → handler return", "celery": "send → task return"}
 
 
 def g(d, path):
@@ -42,7 +47,8 @@ def done_pct(j):  # share of the offered jobs that finished: drains report finis
 
 # (key, label, getter, unit, higher is better)
 METRICS = [
-    ("thru", "Jobs/s", lambda r: g(r, "result.insertsPerSec") or g(r, "result.completionsPerSec") or g(r, "result.writesPerSec"), "", True),
+    # Drains: every library on the worker-start clock (store-confirmed); blank where a harness reports no worker-start figure.
+    ("thru", "Jobs/s", lambda r: g(r, "derived.confirmedPerSec_workerStart") if r["test"].startswith("drain") else g(r, "result.insertsPerSec") or g(r, "result.completionsPerSec") or g(r, "result.writesPerSec"), "", True),
     ("p50", "p50 ms", lambda r: g(r, "result.latencyMs.p50") or g(r, "result.insertLatencyMs.p50"), "", False),
     ("p99", "p99 ms", lambda r: g(r, "result.latencyMs.p99") or g(r, "result.insertLatencyMs.p99"), "", False),
     ("done", "Done %", lambda r: done_pct(r["result"]), "", True),
@@ -97,7 +103,7 @@ TESTS = {"normal": ["floor-c1", "floor-c16", "enqueue-c1", "enqueue-c16", "enque
 DESC = {"floor-c1": "The cheapest durable 1 KiB write the store accepts, one caller, no queue code (mean µs per write is the budget)", "floor-c16": "The same write from 16 concurrent callers",
         "enqueue-c64": "Push one job at a time, 64 concurrent callers", "bulk-100": "Push 20,000 jobs, 100 per call for every library that takes a chunk size",
         "enqueue-c1": "Push one job at a time, 1 caller (jobs added/s, add latency)", "enqueue-c16": "Push one job at a time, 16 concurrent callers",
-        "bulk": "Push 20,000 jobs with the library's bulk API", "drain-w16": "Process a ready backlog with 16 worker slots (jobs finished/s)",
+        "bulk": "Push 20,000 jobs with the library's bulk API", "drain-w16": "Process a ready backlog with 16 worker slots (store-confirmed jobs finished/s from worker start)",
         "drain-w64": "Process a ready backlog with 64 worker slots", "steady-100": "100 jobs/s arriving for 30 s: finished/s and enqueue-to-finished latency",
         "steady-500": "500 jobs/s arriving for 30 s", "steady-4": "4 CPU-heavy jobs/s arriving for 60 s: finished/s and enqueue-to-finished latency"}
 COLS = {"floor": ["thru", "mean", "p50", "p99", "tcpj", "twal", "tcmd"], "enqueue": ["thru", "p50", "p99", "tcpj", "twire", "twal", "tcmd", "acpu", "scpu", "cpj", "bpj", "wpj"],
@@ -159,13 +165,13 @@ md = ["# Queue library benchmark", "",
       "Cells are medians over rounds. *App* = every process the benchmark started (producers + workers + driver); *Store* = the database container. "
       "*CPU ms/job* = app + store CPU time per finished job. *Wire B/job* = bytes in and out of the store container per job. Runners can differ in CPU model: see Hosts.", ""]
 for wl, t, rows in sections():
-    cols = COLS[t.split("-")[0]]
+    cols = COLS[t.split("-")[0]]; lat = t.startswith("steady")
     best = max(r[1]["thru"] or 0 for r in rows)
     md += [f"## {wl} · {t}", "", DESC[t], "", "```mermaid", "xychart-beta",
            f'  title "{wl} {t}: jobs/s"', "  x-axis [" + ", ".join(f'"{s}"' for s, _ in rows) + "]",
            f'  y-axis "jobs/s" 0 --> {max(1, round(best * 1.1))}', "  bar [" + ", ".join(str(round(r["thru"] or 0, 1)) for _, r in rows) + "]", "```", "",
-           "| Library | Rounds | Jobs/s range | " + " | ".join(MLAB[c] for c in cols) + " |", "|---|---:|---:|" + "---:|" * len(cols)]
-    md += [f"| {LABEL[s]} | {rounds_cell(r)} | {fmt(r['lo'])}–{fmt(r['hi'])} | " + " | ".join(fmt(r[c]) for c in cols) + " |" for s, r in rows] + [""]
+           "| Library | Rounds | Jobs/s range | " + " | ".join(MLAB[c] for c in cols) + (" | Latency spans" if lat else "") + " |", "|---|---:|---:|" + "---:|" * len(cols) + ("---|" if lat else "")]
+    md += [f"| {LABEL[s]} | {rounds_cell(r)} | {fmt(r['lo'])}–{fmt(r['hi'])} | " + " | ".join(fmt(r[c]) for c in cols) + (f" | {LATLAB.get(s, '–')}" if lat else "") + " |" for s, r in rows] + [""]
 tg = targets()
 if tg:
     md += ["## Baseline → target", "", "Jobs/s, Runwick's median over complete rounds → 90% of the fastest other library in the same store and column on this host (leader in brackets). "
@@ -204,7 +210,7 @@ md += [f"| {k} | {version.get(k.rsplit('--', 1)[0], '–')} | {h['cpu']} | {h['c
 open(f"{dst}/report.md", "w").write("\n".join(md) + "\n")
 
 # ---- HTML: same tables, SVG bars for every metric that has data -------------------------------------------------------
-COLORS = {s: c for s, c in zip(ORDER, ["#2563eb", "#3b82f6", "#60a5fa", "#1d4ed8", "#6b7280", "#6b7280", "#6b7280", "#9333ea", "#a855f7", "#c084fc", "#db2777", "#f472b6", "#059669", "#10b981", "#dc2626", "#d97706", "#7c3aed", "#0891b2"])}
+COLORS = {s: c for s, c in zip(ORDER, ["#2563eb", "#1e40af", "#3b82f6", "#60a5fa", "#1d4ed8", "#6b7280", "#6b7280", "#6b7280", "#9333ea", "#a855f7", "#c084fc", "#db2777", "#f472b6", "#059669", "#10b981", "#dc2626", "#d97706", "#7c3aed", "#0891b2"])}
 COLORS.setdefault("x", "#888")
 
 
@@ -224,9 +230,9 @@ def bars(rows, key, title, higher):
 
 parts = []
 for wl, t, rows in sections():
-    cols = COLS[t.split("-")[0]]
-    tbl = "<table><tr><th>Library</th>" + "".join(f"<th>{MLAB[c]}</th>" for c in cols) + "</tr>" + "".join(
-        f"<tr><td>{LABEL[s]}</td>" + "".join(f"<td>{fmt(r[c])}</td>" for c in cols) + "</tr>" for s, r in rows) + "</table>"
+    cols = COLS[t.split("-")[0]]; lat = t.startswith("steady")
+    tbl = "<table><tr><th>Library</th>" + "".join(f"<th>{MLAB[c]}</th>" for c in cols) + ("<th>Latency spans</th>" if lat else "") + "</tr>" + "".join(
+        f"<tr><td>{LABEL[s]}</td>" + "".join(f"<td>{fmt(r[c])}</td>" for c in cols) + (f"<td>{html.escape(LATLAB.get(s, '–'))}</td>" if lat else "") + "</tr>" for s, r in rows) + "</table>"
     figs = "".join(bars(rows, c, MLAB[c], next(m[4] for m in METRICS if m[0] == c)) for c in cols)
     parts.append(f'<section><h2>{wl} · {t}</h2><p>{html.escape(DESC[t])}</p>{tbl}<div class="grid">{figs}</div></section>')
 intro = html.escape(md[2]).replace("**", "")

@@ -60,6 +60,7 @@ def cmd(system, test, trace=False):
         # Stage 5 fast profile: claim ahead 32, two claims in flight (Redis also buffers finishes).
         if system in ("runwick-redis-fast", "runwick-pg-fast") and mode in ("drain", "steady"): c += ["--claim-ahead", "32", "--claims-in-flight", "2"] + (["--buffered-finish"] if store == "redis" else [])
         if chunk: c += ["--batch-items", "100"]
+        elif mode == "bulk" and store == "postgres": c += ["--batch-items", "1000"]  # native chunk, like River, pg-boss and BullMQ; Redis and SQLite cap at 100
         if trace: c += ["--trace"]
         return c, None
     if system == "river":
@@ -417,8 +418,8 @@ def main():
                                "storeWriteBytesPerJob": round(((res["store"] or {}).get("diskWriteBytes") or res["app"]["diskWriteBytes"]) / jobs) if jobs else None}
                     # Whole-run figures above include startup, seeding and shutdown (kept for continuity); "timed" is the measured phase alone.
                     derived["timed"] = timed(phases, jobs)
-                    if norm and mode == "drain" and result:  # rate from the store-confirmed count, on both clocks the harness reports
-                        for key, secs in (("workerStart", (result.get("clocks") or {}).get("workerStartSeconds")), ("firstClaim", (result.get("clocks") or {}).get("firstClaimSeconds") or result.get("drainSeconds"))):
+                    if norm and mode == "drain" and result:  # rate from the store-confirmed count, on each clock the harness reports (no fallback: clocks never mix)
+                        for key, secs in (("workerStart", (result.get("clocks") or {}).get("workerStartSeconds")), ("firstClaim", (result.get("clocks") or {}).get("firstClaimSeconds"))):
                             if secs: derived[f"confirmedPerSec_{key}"] = round(norm["succeeded"] / secs, 1)
                     if result: libs[system] = lib_version(system, result)
                     json.dump({"system": system, "workload": a.workload, "test": test, "round": rnd, "trace": trace, "ok": rc == 0 and result is not None, "complete": complete,

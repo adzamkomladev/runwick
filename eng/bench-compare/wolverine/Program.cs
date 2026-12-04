@@ -82,7 +82,8 @@ IHost Build(bool listen)
 }
 
 // What the store itself still holds for the benchmark queue after a run (handler returns are the harness's counter, this is the store's):
-// rows left in the queue table (PostgreSQL, SQLite) or pending + not yet delivered entries of the consumer group (Redis).
+// rows left in the queue table plus inbox envelopes not yet marked Handled (PostgreSQL, SQLite; the fresh store holds only this queue),
+// or pending + not yet delivered entries of the consumer group (Redis).
 async Task<Dictionary<string, long>> StoreQueue()
 {
     var o = new Dictionary<string, long>();
@@ -102,6 +103,7 @@ async Task<Dictionary<string, long>> StoreQueue()
             while (await r.ReadAsync()) tables.Add(r.GetString(0));
         o["deadLetters"] = Convert.ToInt64(await new NpgsqlCommand("SELECT count(*) FROM wolverine.wolverine_dead_letters", c).ExecuteScalarAsync());
         foreach (var t in tables) o[t] = Convert.ToInt64(await new NpgsqlCommand($"SELECT count(*) FROM wolverine_queues.\"{t}\"", c).ExecuteScalarAsync());
+        o["inbox"] = Convert.ToInt64(await new NpgsqlCommand("SELECT count(*) FROM wolverine.wolverine_incoming_envelopes WHERE status <> 'Handled'", c).ExecuteScalarAsync());
     }
     else
     {
@@ -110,9 +112,12 @@ async Task<Dictionary<string, long>> StoreQueue()
         var tables = new List<string>();
         using (var cmd = c.CreateCommand()) { cmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'wolverine\\_queue\\_%' ESCAPE '\\'"; using var r = await cmd.ExecuteReaderAsync(); while (await r.ReadAsync()) tables.Add(r.GetString(0)); }
         foreach (var t in tables) { using var cmd = c.CreateCommand(); cmd.CommandText = $"SELECT count(*) FROM \"{t}\""; o[t] = Convert.ToInt64(await cmd.ExecuteScalarAsync()); }
+        using (var cmd = c.CreateCommand()) { cmd.CommandText = "SELECT count(*) FROM wolverine_incoming_envelopes WHERE status <> 'Handled'"; o["inbox"] = Convert.ToInt64(await cmd.ExecuteScalarAsync()); }
     }
     return o;
 }
+// Jobs the store has not yet recorded as finished (same sum as ci/run.py normalize): everything but stream length and dead letters.
+static long Open(Dictionary<string, long> q) => q.Where(x => x.Key is not ("streamEntries" or "deadLetters")).Sum(x => Math.Max(0, x.Value));
 static double Pct(List<double> s, double p) => s.Count == 0 ? 0 : Math.Round(s[Math.Clamp((int)Math.Floor(p * s.Count) - 1, 0, s.Count - 1)], 2);
 var result = new Dictionary<string, object?> { ["system"] = $"wolverine {version} ({transport})", ["mode"] = mode, ["workers"] = workers };
 result["settings"] = new Dictionary<string, object?> { ["store"] = transport, ["mode"] = mode, ["payloadBytes"] = 1024, ["callers"] = calls, ["workerSlots"] = workers,
@@ -164,6 +169,8 @@ else if (mode == "drain")
         await Task.Delay(5);
         if (sw.Elapsed.TotalSeconds >= nextProgress) { progress.Add([Math.Round(sw.Elapsed.TotalSeconds, 1), Interlocked.Read(ref NoopHandler.Done)]); nextProgress = Math.Floor(sw.Elapsed.TotalSeconds) + 1; }
     }
+    // The handler returns before Wolverine stores the finish (inbox row marked Handled, stream entry acked); wait until the store agrees, like pg-boss.
+    while (sw.Elapsed.TotalSeconds < maxSeconds && Open(await StoreQueue()) > 0) await Task.Delay(20);
     var el = sw.Elapsed.TotalSeconds; var done = Interlocked.Read(ref NoopHandler.Done); Phase("timed-end");
     result["progress"] = progress; // handler returns once a second
     result["jobs"] = n; result["finished"] = done; result["drainSeconds"] = Math.Round(el, 3); result["completionsPerSec"] = Math.Round(done / el, 1);
@@ -203,6 +210,17 @@ else
     result["latencyMs"] = new { p50 = Pct(s, .5), p95 = Pct(s, .95), p99 = Pct(s, .99), max = Pct(s, 1) };
     await h.StopAsync();
     result["outcome"] = await StoreQueue();
+}
+if (transport == "sqlite")
+{
+    // Wolverine's own data source (Weasel default PRAGMAs): what synchronous level its connections ran with.
+    await using (var ds = new Weasel.Sqlite.SqliteDataSource($"Data Source={sqliteFile}"))
+    await using (var c = await ds.OpenConnectionAsync())
+    {
+        using var cmd = c.CreateCommand(); cmd.CommandText = "PRAGMA synchronous";
+        var sync = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        ((Dictionary<string, object?>)result["settings"]!)["sqliteSynchronous"] = sync switch { 0 => "OFF", 1 => "NORMAL", 2 => "FULL", 3 => "EXTRA", _ => sync.ToString() };
+    }
 }
 if (transport == "sqlite") foreach (var f in new[] { sqliteFile, sqliteFile + "-wal", sqliteFile + "-shm" }) File.Delete(f);
 

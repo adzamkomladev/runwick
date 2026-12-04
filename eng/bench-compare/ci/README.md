@@ -86,6 +86,21 @@ artifact holds the raw JSON and logs of every run.
 
 Runners can land on different CPU models; the Hosts table says which each job got. Compare within one run.
 
+## Fairness notes
+
+- Bulk add: Runwick on PostgreSQL sends 1,000 jobs per call in `bulk`, like River, pg-boss and BullMQ. Runwick on Redis and SQLite
+  sends 100 (their real limit). `bulk-100` is 100 per call for everyone.
+- Drain Jobs/s is the store-confirmed count over the worker-start clock for every library. Runwick's own figure starts at the first
+  claim; that one is shown separately. A library with no worker-start figure gets a blank cell, never a figure on another clock.
+- Wolverine drain stops the clock only once its store agrees: no queue rows and no inbox envelopes short of Handled (PostgreSQL,
+  SQLite), or no pending or undelivered stream entries (Redis), as pg-boss waits for its table. Its SQLite run records the
+  `PRAGMA synchronous` level its connections use (`settings.sqliteSynchronous`); Wolverine's SQLite settings are left at its defaults.
+- Steady latency does not span the same two points everywhere; the steady tables say what each library's column measures
+  (for example dispatch → stored finish for Runwick, insert → completion event for River, created → handler return for pg-boss).
+- BullMQ keeps only the last 1,000 finished jobs (`removeOnComplete: 1000`), so its finished count comes from worker events.
+- Laravel for Rust and the per-library numbers (one runner per library, not the same-host layout) are rough.
+- Warm-up differs: Wolverine sends one message before the clock starts; the others warm up their own way or not at all.
+
 ## Running one locally
 
 ```bash

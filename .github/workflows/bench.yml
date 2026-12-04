@@ -39,7 +39,7 @@ jobs:
           STORES: ${{ inputs.stores }}
         run: |
           python3 -c "import json,os
-          all=[{'store':'postgres','systems':'writefloor-pg,runwick-pg,river,pgboss,wolverine-pg,bullmq-dotnet-pg'},
+          all=[{'store':'postgres','systems':'writefloor-pg,runwick-pg,runwick-pg-fast,river,pgboss,wolverine-pg,bullmq-dotnet-pg'},
                {'store':'redis','systems':'writefloor-redis,runwick-redis,runwick-redis-tuned,wolverine-redis,bullmq-dotnet-redis,bullmq'},
                {'store':'sqlite','systems':'writefloor-sqlite,runwick-sqlite,wolverine-sqlite'}]
           p=[x.strip() for x in os.environ['STORES'].split(',') if x.strip()]
@@ -47,7 +47,7 @@ jobs:
           print('matrix=' + json.dumps({'include': [h for h in all if not p or h['store'] in p]}))" >> "$GITHUB_OUTPUT"
       - id: pick
         env:
-          ALL: runwick-pg,runwick-sqlite,runwick-redis,wolverine-pg,wolverine-sqlite,wolverine-redis,bullmq-dotnet-pg,bullmq-dotnet-redis,river,pgboss,bullmq,horizon,laravel-rust,celery
+          ALL: runwick-pg,runwick-pg-fast,runwick-sqlite,runwick-redis,wolverine-pg,wolverine-sqlite,wolverine-redis,bullmq-dotnet-pg,bullmq-dotnet-redis,river,pgboss,bullmq,horizon,laravel-rust,celery
           PICK: ${{ inputs.systems }}
         run: |
           python3 -c "import json,os; a=os.environ['ALL'].split(','); p=[x.strip() for x in os.environ['PICK'].split(',') if x.strip()]
@@ -71,7 +71,7 @@ jobs:
         with:
           fetch-depth: 0  # tags, so Runwick results carry `git describe`
       - name: Start PostgreSQL 18
-        if: contains(fromJSON('["runwick-pg","river","pgboss","wolverine-pg","bullmq-dotnet-pg"]'), matrix.system)
+        if: contains(fromJSON('["runwick-pg","runwick-pg-fast","river","pgboss","wolverine-pg","bullmq-dotnet-pg"]'), matrix.system)
         run: |
           docker run -d --name bench-pg -p 127.0.0.1:55499:5432 -e POSTGRES_PASSWORD=pg postgres:18
           until docker exec bench-pg pg_isready -U postgres -q; do sleep 1; done
