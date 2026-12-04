@@ -33,28 +33,6 @@ public sealed class PlanGuardTests
               + (SELECT coalesce(sum(seq_tup_read), 0) FROM pg_stat_user_tables WHERE schemaname = 'runwick'))::bigint
         """;
 
-    /// <summary>
-    /// Rows read so far in the database, once the counters have settled: backends report them about once a second while
-    /// busy and after 10 s idle, so two reads 1.5 s apart must agree (at most 20 s).
-    /// </summary>
-    static async Task<long> SettledRowsReadAsync(DriverFixture f)
-    {
-        var last = await f.CountAsync(RowsReadSql);
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
-        while (DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(1500, Ct);
-            var now = await f.CountAsync(RowsReadSql);
-            if (now == last)
-            {
-                return now;
-            }
-
-            last = now;
-        }
-
-        return last;
-    }
 
     static async Task DispatchAsync(TestClient c, int jobs, string prefix)
     {
@@ -92,7 +70,7 @@ public sealed class PlanGuardTests
         {
             await DispatchAsync(c, 4000, "a");
             await ClaimAndFinishAsync(c, 2000);
-            before = await SettledRowsReadAsync(f);
+            before = await SettledAsync(f, RowsReadSql, idle: true);
 
             await DispatchAsync(c, 2000, "b");
             await ClaimAndFinishAsync(c, 2000);
@@ -103,16 +81,16 @@ public sealed class PlanGuardTests
             await c.DisposeAsync();
         }
 
-        var after = await SettledRowsReadAsync(f);
+        var after = await SettledAsync(f, RowsReadSql);
         var perJob = (after - before) / 2000.0;
         TestContext.Current.TestOutputHelper?.WriteLine($"PLAN-01 rows read per job (dispatch + claim + finish): {perJob:F1}");
 
-        // Measured about 3,700 rows per job with the guard and 25,000-27,000 with its DISCARD PLANS removed (a plan stuck
-        // on an index that starts with application alone reads every job of the application per lookup); bound at 3x.
+        // Measured about 32 rows per job. Before the guard analyzed small tables it was about 3,700 (the profile trigger's
+        // job lookup on the name-list index), and 25,000-27,000 with DISCARD PLANS removed as well; bound at 3x.
         Assert.True(perJob < MaxRowsPerJob, $"rows read per job {perJob:F1} >= {MaxRowsPerJob}: a cached plan reads far more than it should");
     }
 
-    const double MaxRowsPerJob = 11000;
+    const double MaxRowsPerJob = 100;
 
     [Fact]
     [Trait("Category", "Contract")]
@@ -122,18 +100,20 @@ public sealed class PlanGuardTests
         await using var f = await DriverFixture.StartAsync(Ns("plan02"));
         var c = await f.OpenClient(configure: r => TestJobs.Register(r));
 
-        // No ANALYZE may invalidate the plans behind the test's back: only the guard may.
-        await f.ExecAsync("ALTER TABLE runwick.jobs SET (autovacuum_enabled = false)");
+        // scaling_events grows here by plain inserts (no store call runs the guard meanwhile), straight into the 1 MB class,
+        // where the guard only discards: no ANALYZE, by the guard or autovacuum, may invalidate the plans behind the test's back.
+        await f.ExecAsync("ALTER TABLE runwick.scaling_events SET (autovacuum_enabled = false)");
         var sources = (PgDataSources)c.Services.GetService(typeof(PgDataSources))!;
         await using var guarded = await sources.For(PgLane.Producer).OpenConnectionAsync(Ct);
         await using var other = new NpgsqlConnection(f.AdminConnectionString);
         await other.OpenAsync(Ct);
-        const string Prepare = "PREPARE rw_probe(text) AS SELECT job_id FROM runwick.jobs WHERE application = $1";
+        const string Prepare = "PREPARE rw_probe(text) AS SELECT event_id FROM runwick.scaling_events WHERE application = $1";
         await ExecAsync(guarded, Prepare);
         await ExecAsync(other, Prepare);
 
         async Task<(long Rows, string? Sig)> GuardedEstimateAsync()
         {
+            await ExecAsync(guarded, ResetThrottle);
             await using var tx = await guarded.BeginTransactionAsync(Ct);
             await ScalarAsync(guarded, "SELECT runwick.rw_plan_guard()", tx);
             var rows = Estimate((await ScalarAsync(guarded, "EXPLAIN EXECUTE rw_probe('x')", tx))!);
@@ -150,29 +130,157 @@ public sealed class PlanGuardTests
             return rows;
         }
 
+        const string Tuples = "SELECT reltuples::bigint FROM pg_class WHERE oid = 'runwick.scaling_events'::regclass";
+        var tuples = await f.CountAsync(Tuples);
         var (rows1, sig1) = await GuardedEstimateAsync();
         var otherRows1 = await OtherEstimateAsync();
         Assert.Equal(new string('0', 15), sig1);
 
-        // Grow jobs past 256 kB.
-        for (var i = 0; await f.CountAsync("SELECT pg_relation_size('runwick.jobs'::regclass)") < 262144; i++)
+        for (var i = 0; await f.CountAsync("SELECT pg_relation_size('runwick.scaling_events'::regclass)") < 1048576; i++)
         {
-            Assert.True(i < 100, "jobs did not reach 256 kB");
-            await c.Dispatcher.DispatchManyAsync([.. Enumerable.Range(0, 100).Select(n => new BatchDispatchItem(new PingJob($"g{i}-{n}")))],
-                cancellationToken: Ct);
+            Assert.True(i < 50, "scaling_events did not reach 1 MB");
+            await f.ExecAsync("""
+                INSERT INTO runwick.scaling_events (application, event_id, instance_id, pool_name, old_target, new_target, reason, created_at)
+                SELECT 'plan02', gen_random_uuid(), gen_random_uuid(), 'pool', 0, 1, repeat('r', 64), now() FROM generate_series(1, 1000)
+                """);
         }
 
         // The guarded connection sees the new class, drops its plans and plans again with the real size; the other
         // connection, which never ran the guard, keeps the plan it built on the empty table.
         var (rows2, sig2) = await GuardedEstimateAsync();
-        Assert.NotEqual(sig1, sig2);
-        Assert.NotEqual('0', sig2![0]);
+        Assert.Equal(new string('0', 12) + "300", sig2);
         Assert.True(rows2 > rows1, $"guarded estimate {rows1} -> {rows2}: the cached plan was not rebuilt");
         Assert.Equal(otherRows1, await OtherEstimateAsync());
+        Assert.Equal(tuples, await f.CountAsync(Tuples));
 
         // Same signature: nothing is discarded.
         Assert.Equal((rows2, sig2), await GuardedEstimateAsync());
         await ExecAsync(guarded, "DEALLOCATE rw_probe");
+    }
+
+    /// <summary>The guard reads the sizes at most every 50 ms per connection; a test makes the next call read them.</summary>
+    const string ResetThrottle = "SELECT set_config('runwick.plan_next', '0', false)";
+
+    [Fact]
+    [Trait("Category", "Contract")]
+    [Trait("Case", "PLAN-06")]
+    public async Task The_first_growth_of_jobs_is_analyzed_and_job_lookups_then_use_the_primary_key()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("plan06"));
+        await f.ExecAsync("ALTER TABLE runwick.jobs SET (autovacuum_enabled = false)");
+        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
+        const string Analyzed = "SELECT (reltuples > 0)::int FROM pg_class WHERE oid = 'runwick.jobs'::regclass";
+        Assert.Equal(0, await f.CountAsync(Analyzed));
+
+        // Add jobs through the store until jobs passes 64 kB; the next size check of a store connection analyzes it.
+        var batches = 0;
+        for (; await f.CountAsync(Analyzed) == 0; batches++)
+        {
+            Assert.True(batches < 60, "jobs was never analyzed");
+            if (await f.CountAsync("SELECT pg_relation_size('runwick.jobs'::regclass)") >= 65536)
+            {
+                await Task.Delay(60, Ct);
+            }
+
+            await DispatchAsync(c, 50, "w" + batches + "-");
+        }
+
+        var jobs = await Jobs(f);
+        TestContext.Current.TestOutputHelper?.WriteLine($"PLAN-06 jobs analyzed after {jobs} jobs");
+        Assert.InRange(jobs, 50, 2000);
+
+        // From here the trigger's join and the foreign-key checks find a job by its primary key: the name-list index,
+        // which starts with application alone, is not read for them.
+        const string NameList = "SELECT idx_tup_read FROM pg_stat_user_indexes WHERE schemaname = 'runwick' AND indexrelname = 'jobs_name_list'";
+        var before = await SettledAsync(f, NameList, idle: true);
+        await DispatchAsync(c, 1000, "after-");
+        await c.DisposeAsync();
+        var read = await SettledAsync(f, NameList) - before;
+        TestContext.Current.TestOutputHelper?.WriteLine($"PLAN-06 jobs_name_list rows read over 1,000 jobs: {read}");
+        Assert.Equal(0, read);
+    }
+
+    [Fact]
+    [Trait("Category", "Contract")]
+    [Trait("Case", "PLAN-07")]
+    public async Task A_role_that_may_not_analyze_gets_a_warning_and_the_call_still_succeeds()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("plan07"));
+        await f.ExecAsync("ALTER TABLE runwick.scaling_events SET (autovacuum_enabled = false)");
+        await f.ExecAsync("""
+            INSERT INTO runwick.scaling_events (application, event_id, instance_id, pool_name, old_target, new_target, reason, created_at)
+            SELECT 'plan07', gen_random_uuid(), gen_random_uuid(), 'pool', 0, 1, repeat('r', 64), now() FROM generate_series(1, 700)
+            """);
+        Assert.InRange(await f.CountAsync("SELECT pg_relation_size('runwick.scaling_events'::regclass)"), 65536, 262143);
+        const string Tuples = "SELECT reltuples::bigint FROM pg_class WHERE oid = 'runwick.scaling_events'::regclass";
+        var tuples = await f.CountAsync(Tuples);
+        Assert.True(tuples <= 0, "scaling_events already has statistics of its rows");
+        var role = "rw_plan07_" + Guid.NewGuid().ToString("N")[..8];
+        await f.ExecAsync($"CREATE ROLE {role}; GRANT USAGE ON SCHEMA runwick TO {role}");
+        try
+        {
+            var warnings = new List<string>();
+            await using (var conn = new NpgsqlConnection(f.AdminConnectionString))
+            {
+                await conn.OpenAsync(Ct);
+                conn.Notice += (_, e) => warnings.Add(e.Notice.MessageText);
+                await ExecAsync(conn, $"SET ROLE {role}");
+                await using (var tx = await conn.BeginTransactionAsync(Ct))
+                {
+                    await ScalarAsync(conn, "SELECT runwick.rw_plan_guard()", tx);
+                    await tx.CommitAsync(Ct);
+                }
+
+                Assert.Equal(new string('0', 12) + "100", await ScalarAsync(conn, "SELECT current_setting('runwick.plan_sig', true)"));
+                Assert.Single(warnings);
+                Assert.Equal(tuples, await f.CountAsync(Tuples));
+
+                // The same connection, past the throttle: no new crossing, no new warning.
+                await ExecAsync(conn, ResetThrottle);
+                await ScalarAsync(conn, "SELECT runwick.rw_plan_guard()");
+                Assert.Single(warnings);
+                await ExecAsync(conn, "RESET ROLE");
+
+                // A role that may analyze, at its first crossing, does.
+                await ExecAsync(conn, "SELECT set_config('runwick.plan_sig', '', false), set_config('runwick.plan_next', '0', false)");
+                await ScalarAsync(conn, "SELECT runwick.rw_plan_guard()");
+                Assert.Equal(700, await f.CountAsync(Tuples));
+            }
+        }
+        finally
+        {
+            await f.ExecAsync($"DROP OWNED BY {role}; DROP ROLE {role}");
+        }
+    }
+
+
+    /// <summary>
+    /// A statistics counter once it has settled: backends report about once a second while busy and only after 10 s once
+    /// idle (<paramref name="idle"/>: wait that out first, the store's connections stay open), or when they exit. Two
+    /// reads 1.5 s apart must agree (at most 20 s).
+    /// </summary>
+    static async Task<long> SettledAsync(DriverFixture f, string sql, bool idle = false)
+    {
+        if (idle)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(11), Ct);
+        }
+
+        var last = await f.CountAsync(sql);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(1500, Ct);
+            var now = await f.CountAsync(sql);
+            if (now == last)
+            {
+                return now;
+            }
+
+            last = now;
+        }
+
+        return last;
     }
 
     [Fact]
@@ -201,7 +309,7 @@ public sealed class PlanGuardTests
                 }
 
                 Assert.Equal("force_custom_plan,on,on,on", await ScalarAsync(conn, Settings));
-                await ExecAsync(conn, "RESET runwick.plan_sig");
+                await ExecAsync(conn, "SELECT set_config('runwick.plan_sig', '', false), set_config('runwick.plan_next', '0', false)");
             }
 
             // Statement-path operations (Describe, SetQueueState) never run it; a function call (Dispatch) does.
@@ -241,7 +349,9 @@ public sealed class PlanGuardTests
               AND (SELECT count(*) FROM pg_index AS i WHERE i.indrelid = c.oid) >= 2
             """);
         var source = (await TextAsync(f, "SELECT prosrc FROM pg_proc WHERE proname = 'rw_plan_guard' AND pronamespace = 'runwick'::regnamespace")).Single();
-        var guarded = Regex.Matches(source, @"'runwick\.([a-z_]+)'::regclass").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var list = Regex.Match(source, @"c_tables CONSTANT text\[\] := ARRAY\[(.*?)\]", RegexOptions.Singleline);
+        Assert.True(list.Success, "the guard's table list was not found");
+        var guarded = Regex.Matches(list.Groups[1].Value, @"'([a-z_]+)'").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
 
         var forgotten = tables.Where(t => !guarded.Contains(t) && !SmallByDesign.Contains(t)).ToList();
         Assert.True(forgotten.Count == 0, "neither guarded nor small by design: " + string.Join(", ", forgotten));
