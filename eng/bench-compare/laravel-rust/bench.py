@@ -7,7 +7,7 @@ The Redis instance is FLUSHALLed: dedicated, throwaway only."""
 import argparse, json, os, socket, subprocess, sys, time
 
 ap = argparse.ArgumentParser()
-for k, d in [("redis", "127.0.0.1:56391"), ("mode", "drain"), ("n", 20000), ("calls", 1), ("workers", 16), ("rate", 100.0), ("seconds", 30.0), ("max-seconds", 1800.0), ("out", "")]:
+for k, d in [("redis", "127.0.0.1:56391"), ("mode", "drain"), ("n", 20000), ("calls", 1), ("workers", 16), ("rate", 100.0), ("seconds", 30.0), ("max-seconds", 1800.0), ("batch", 1000), ("out", "")]:
     ap.add_argument("--" + k, default=d, type=type(d))
 a = ap.parse_args()
 host, port = a.redis.split(":"); port = int(port)
@@ -41,7 +41,7 @@ def producers(k, n_each, mode="single", extra=()):
 def pct(xs, p): return round(sorted(xs)[max(0, min(len(xs) - 1, int(p * len(xs)) - 1))], 2) if xs else 0
 
 def start_worker():
-    return subprocess.Popen([BIN, "queue:work", f"--concurrency={a.workers}"], cwd=APP, env=dict(ENV, BENCH_LAT="1" if a.mode == "steady" else ""),
+    return subprocess.Popen([BIN, "queue:work", f"--concurrency={a.workers}"], cwd=APP, env=(dict(ENV, BENCH_LAT="1") if a.mode == "steady" else {k: v for k, v in ENV.items() if k != "BENCH_LAT"}),
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 def stop_worker(w):
@@ -55,7 +55,7 @@ def versions():  # what is actually built, not what setup.sh asked for
 res = {"system": versions(), "mode": a.mode, "workers": a.workers, "redisAppendfsync": fsync, "workerProcesses": 1, "concurrencyPerProcess": a.workers}
 if a.mode in ("enqueue", "bulk"):
     k = a.calls if a.mode == "enqueue" else 1
-    out = producers(k, a.n, "single" if a.mode == "enqueue" else "bulk")
+    out = producers(k, a.n, "single" if a.mode == "enqueue" else "bulk", [f"--chunk={a.batch}"])
     el = max(o["end"] for o in out) - min(o["start"] for o in out); lat = [x for o in out for x in o["lat"]]
     res.update(jobs=a.n, calls=k, insertsPerSec=round(sum(o["n"] for o in out) / el, 1))
     if lat: res["insertLatencyMs"] = {"p50": pct(lat, .5), "p99": pct(lat, .99)}

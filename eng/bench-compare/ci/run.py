@@ -73,7 +73,7 @@ def cmd(system, test, trace=False):
               "drain": ["--concurrency", "1", "--batch", str(w), "--burst", "--max-seconds", str(MAX_SECONDS)],
               "steady": ["--rate", str(rate), "--seconds", str(secs), "--concurrency", "1", "--batch", str(max(int(rate), 1)), "--burst", "--calls", "16"]}[mode]
         return c, None
-    common = {"enqueue": ["--calls", str(k)], "bulk": ["--batch", "100"] if chunk and system in ("bullmq", "bullmq-dotnet-redis", "bullmq-dotnet-pg") else [], "drain": ["--max-seconds", str(MAX_SECONDS)], "steady": ["--rate", str(rate), "--seconds", str(secs)]}[mode]
+    common = {"enqueue": ["--calls", str(k)], "bulk": ["--batch", "100"] if chunk and system in ("bullmq", "bullmq-dotnet-redis", "bullmq-dotnet-pg", "laravel-rust") else [], "drain": ["--max-seconds", str(MAX_SECONDS)], "steady": ["--rate", str(rate), "--seconds", str(secs)]}[mode]
     if system == "bullmq":
         return ["node", f"{BC}/bullmq/bench.mjs", "--redis", REDIS, "--mode", mode, "--n", str(n), "--concurrency", str(w)] + common, None
     if system == "horizon":
