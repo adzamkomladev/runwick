@@ -307,7 +307,8 @@ public sealed partial class RedisLeanDispatchTests
 
         Assert.Equal((await b.Generic.DumpAsync()).Select(b.Generic.Fold), (await b.Lean.DumpAsync()).Select(b.Lean.Fold));
         await Task.Delay(200, Ct);
-        Assert.Equal(b.Generic.Wakes, b.Lean.Wakes);
+        // As a multiset: the client library runs subscription handlers concurrently, so arrival order says nothing.
+        Assert.Equal(b.Generic.Wakes.Order(StringComparer.Ordinal), b.Lean.Wakes.Order(StringComparer.Ordinal));
     }
 
     [Fact]
