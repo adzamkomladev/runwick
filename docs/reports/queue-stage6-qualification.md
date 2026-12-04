@@ -78,7 +78,7 @@ From the per-library run only (different machines): Laravel for Rust on Redis ad
 Against the plan's targets:
 - **90% of River (PostgreSQL):** Runwick is at 15% (single, 1 caller), 9% (16 callers), 2% (bulk), 10% (drain, 16 slots). Not met.
 - **90% of pg-boss (PostgreSQL):** 26%, 18%, 3%, 14%. Not met.
-- Runwick's own price for durability is visible: one 1 KiB add costs more round trips than the bare write floor, and a single caller is limited by that, so the single-caller figure is bounded by the floor for every library.
+- For scale: the bare durable write the store accepts runs at about 4,000 to 4,500 per second, so a single Runwick PostgreSQL add (343 per second) is far below the floor too, not limited by it.
 - "Runwick -fast" does not exist as a separate arm in the workflow; only the Redis tuned worker arm does.
 
 Cautions: three rounds; River's 64-slot PostgreSQL drain (33 jobs/s) is clearly a bad round and should not be read as River's speed; Wolverine's PostgreSQL queue draining at 78 jobs/s looks like a configuration limit of its queue and was not investigated; BullMQ and Wolverine treat durability differently on Redis (their numbers are what each does by default with the shared AOF-always server).
