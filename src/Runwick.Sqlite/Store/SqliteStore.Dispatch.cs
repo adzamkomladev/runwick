@@ -183,8 +183,8 @@ internal sealed partial class SqliteStore
 
         // 2. Queue registration.
         var queues = items.Select(i => i.Intent.Queue).Distinct().ToList();
-        var known = tx.SqlUncached();
-        known.CommandText = $"SELECT count(*) FROM runwick_queue_controls WHERE application = @application AND queue IN {known.In("q", queues)}";
+        var known = tx.Sql("SELECT count(*) FROM runwick_queue_controls WHERE application = @application AND queue IN (SELECT value FROM json_each(@queues))")
+            .Arr("queues", queues);
         if (tx.Count(known) != queues.Count)
         {
             return new(SqRow.NoEffect("InvalidRequest", "queue_not_registered", null), null);
@@ -427,12 +427,13 @@ internal sealed partial class SqliteStore
     /// </summary>
     internal static int InsertRows(SqTx tx, string table, string[] columns, IEnumerable<object?[]> rows)
     {
+        // Larger chunks stay uncached so each insert shape keeps at most this many compiled texts per connection.
+        const int MaxCachedInsertRows = 128;
         var perStatement = Math.Max(1, ParameterLimit / columns.Length);
         var total = 0;
         foreach (var chunk in rows.Chunk(perStatement))
         {
-            var cmd = tx.Connection.CreateCommand();
-            cmd.Transaction = tx.Transaction;
+            // The text depends only on table, columns and row count (@p0, @p1, … by position).
             var sql = new StringBuilder("INSERT INTO ").Append(table).Append(" (").AppendJoin(", ", columns).Append(") VALUES ");
             var p = 0;
             for (var r = 0; r < chunk.Length; r++)
@@ -440,15 +441,22 @@ internal sealed partial class SqliteStore
                 sql.Append(r == 0 ? "(" : ", (");
                 for (var c = 0; c < columns.Length; c++)
                 {
-                    var name = "@p" + p++.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    sql.Append(c == 0 ? "" : ", ").Append(name);
-                    cmd.Parameters.AddWithValue(name, SqParams.Convert(chunk[r][c]));
+                    sql.Append(c == 0 ? "@p" : ", @p").Append(p++.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
 
                 sql.Append(')');
             }
 
-            cmd.CommandText = sql.ToString();
+            var cmd = chunk.Length <= MaxCachedInsertRows ? tx.Sql(sql.ToString()) : tx.SqlUncached(sql.ToString());
+            p = 0;
+            foreach (var row in chunk)
+            {
+                for (var c = 0; c < columns.Length; c++)
+                {
+                    cmd.Parameters.AddWithValue("@p" + p++.ToString(System.Globalization.CultureInfo.InvariantCulture), SqParams.Convert(row[c]));
+                }
+            }
+
             total += tx.Exec(cmd, mutation: false);
         }
 

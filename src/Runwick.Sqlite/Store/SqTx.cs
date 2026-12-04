@@ -56,7 +56,7 @@ internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? trans
     /// <summary>A new command, disposed after use, for SQL built at run time (IN lists, filters) that must not fill the cache.</summary>
     public SqliteCommand SqlUncached(string sql = "")
     {
-        var cmd = connection.CreateCommand();
+        var cmd = _commands?.Uncached() ?? connection.CreateCommand();
         cmd.Transaction = transaction;
         cmd.CommandText = sql;
         cmd.Parameters.AddWithValue("@application", op.Application);
@@ -194,6 +194,16 @@ internal sealed class SqCommands
 
     public IEnumerable<string> Texts => _commands.Keys;
 
+    /// <summary>Statements compiled through this cache: cached commands created plus uncached commands handed out.</summary>
+    public int Compiled { get; private set; }
+
+    /// <summary>A new command, disposed after use (counted in <see cref="Compiled"/>).</summary>
+    public SqliteCommand Uncached()
+    {
+        Compiled++;
+        return _connection.CreateCommand();
+    }
+
     /// <summary>The connection's command for <paramref name="sql"/>, with no parameters.</summary>
     public SqliteCommand Get(string sql)
     {
@@ -201,6 +211,7 @@ internal sealed class SqCommands
         {
             cmd = new Cached { Connection = _connection, CommandTimeout = _connection.DefaultTimeout, CommandText = sql };
             _commands.Add(sql, cmd);
+            Compiled++;
         }
 
         cmd.Parameters.Clear();

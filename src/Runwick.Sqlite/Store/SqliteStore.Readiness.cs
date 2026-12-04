@@ -39,7 +39,7 @@ internal sealed partial class SqliteStore : IReadinessDiagnostics
     /// <summary>A new command, disposed after use, for SQL built at run time.</summary>
     static SqliteCommand CmdUncached(SqliteConnection conn, string application, string sql)
     {
-        var cmd = conn.CreateCommand();
+        var cmd = SqCommands.For(conn).Uncached();
         cmd.CommandText = sql;
         return cmd.P("application", application);
     }

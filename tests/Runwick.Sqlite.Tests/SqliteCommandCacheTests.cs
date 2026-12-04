@@ -39,7 +39,7 @@ public sealed class SqliteCommandCacheTests
     }
 
     [Fact]
-    public async Task A_second_dispatch_creates_no_new_commands_and_the_built_queue_check_stays_uncached()
+    public async Task A_second_add_of_one_or_100_jobs_and_a_second_claim_and_finish_compile_no_statements()
     {
         await using var f = await DriverFixture.StartAsync("cmd_cache_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
         var c = await f.OpenClient(configure: r => TestJobs.Register(r));
@@ -50,16 +50,32 @@ public sealed class SqliteCommandCacheTests
             return (commands.Created, commands.Texts.ToArray());
         }, Ct);
 
-        Assert.Equal(StoreStatus.Applied, (await c.Driver.DispatchAsync(Command(c, new PingJob("first")), Ct)).Status);
-        var first = await Writer();
-        Assert.Equal(StoreStatus.Applied, (await c.Driver.DispatchAsync(Command(c, new PingJob("second")), Ct)).Status);
-        var second = await Writer();
+        Task<int> Compiled() => executor.WriteAsync(SqLane.Background, conn => SqCommands.For(conn).Compiled, Ct);
 
-        Assert.True(first.Created > 0);
-        Assert.Equal(first.Created, second.Created);
-        Assert.Equal(first.Texts, second.Texts);
-        // DispatchCore's queue check is built per call (queue IN (@q0, …)): it runs uncached.
-        Assert.DoesNotContain(second.Texts, t => t.Contains("queue IN (@q", StringComparison.Ordinal));
+        // Statements compiled by the second of two identical calls.
+        async Task<int> Second(Func<int, Task> call)
+        {
+            await call(0);
+            var before = await Compiled();
+            await call(1);
+            return await Compiled() - before;
+        }
+
+        var one = await Second(async i =>
+            Assert.Equal(StoreStatus.Applied, (await c.Driver.DispatchAsync(Command(c, new PingJob("one" + i)), Ct)).Status));
+        var hundred = await Second(i => c.Dispatcher.DispatchManyAsync(
+            [.. Enumerable.Range(0, 100).Select(k => new BatchDispatchItem(new PingJob($"many{i}-{k}"), null))], cancellationToken: Ct));
+        var claimFinish = await Second(async _ =>
+        {
+            var lease = Assert.Single((await c.ReserveAndBeginAsync(1)).Value!.Outcomes).Begun!.Lease.Handle;
+            Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(lease, AttemptOutcome.Succeeded)).Status);
+        });
+        var texts = await Writer();
+
+        Assert.True(texts.Created > 0);
+        Assert.Equal("1 job 0, 100 jobs 0, claim+finish 0", $"1 job {one}, 100 jobs {hundred}, claim+finish {claimFinish}");
+        // The queue check binds its list as one JSON array, so no per-call IN (@q0, …) text exists.
+        Assert.DoesNotContain(texts.Texts, t => t.Contains("queue IN (@q", StringComparison.Ordinal));
     }
 
     static StoreCommand<DispatchRequest> Command(TestClient client, IQueueJob job)
