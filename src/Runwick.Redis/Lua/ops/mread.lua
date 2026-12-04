@@ -193,6 +193,8 @@ elseif SUB == 'jscan' or SUB == 'escan' then
   -- Only without a worker filter, where an attempt could add nothing a stored row has. Job IDs are UUIDv7, so the newest of equal
   -- creation times by plain text order is the one Guid.CompareTo picks (shortcut: ids from another source would tie-break differently).
   local agg, nbuckets = {}, tonumber(ARGS(10)) or 0
+  -- Every page of one read sorts ready from scheduled at the same instant (the first page's clock, passed back by the caller), not at its own.
+  local asof = tonumber(ARGS(11)) or tonumber(NOWS)
   local function flush()
     for _, a in pairs(agg) do add(U.enc(a)) end
     agg = {}
@@ -227,7 +229,7 @@ elseif SUB == 'jscan' or SUB == 'escan' then
               agg[gk] = a
             end
             local el = tonumber(f[6])
-            if el <= tonumber(NOWS) then
+            if el <= asof then
               a.r = a.r + 1
               if a.e == NULL or el < a.e then a.e = el end
             else

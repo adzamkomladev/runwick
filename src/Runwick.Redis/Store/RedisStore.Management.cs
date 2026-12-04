@@ -127,6 +127,9 @@ internal sealed partial class RedisStore : IManagementQueryStore
 
         // Live pending jobs that never began come back already counted per queue and name (mread.lua, jscan), not one row each.
         var aggregates = new List<JsonObject>();
+        // The first page's clock is the instant the whole read describes: later pages sort ready from scheduled at it, and a job that
+        // ended after it is not counted as ended (it was live then, possibly already counted from the live scan), so none counts twice.
+        var asOfMs = "";
         async Task<List<StatsRow>> Scan(string sub, Func<string, string, RedisValue[]> args)
         {
             var rows = new List<StatsRow>();
@@ -139,7 +142,12 @@ internal sealed partial class RedisStore : IManagementQueryStore
                 }
 
                 var read = await ManagementReadAsync(application, sub, args(afterScore, afterId), r => Rows(r).ToList(), ct).ConfigureAwait(false);
-                observed = read.ObservedAt;
+                if (asOfMs == "")
+                {
+                    observed = read.ObservedAt;
+                    asOfMs = read.ObservedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+                }
+
                 var page = read.Value;
                 aggregates.AddRange(page.Where(j => j["agg"] is not null));
                 page.RemoveAll(j => j["agg"] is not null);
@@ -163,10 +171,11 @@ internal sealed partial class RedisStore : IManagementQueryStore
         var live = new List<StatsRow>();
         foreach (var state in (string[])["pending", "retrying", "reserved", "running"])
         {
-            live.AddRange(await Scan("jscan", (sc, id) => ["idx:created:s:" + state, "-inf", "+inf", sc, id, worker, fromMs, toMs, f.Buckets]).ConfigureAwait(false));
+            live.AddRange(await Scan("jscan", (sc, id) => ["idx:created:s:" + state, "-inf", "+inf", sc, id, worker, fromMs, toMs, f.Buckets, asOfMs]).ConfigureAwait(false));
         }
 
-        var ended = await Scan("escan", (sc, id) => [fromMs, sc, id]).ConfigureAwait(false);
+        var ended = (await Scan("escan", (sc, id) => [fromMs, sc, id]).ConfigureAwait(false))
+            .Where(j => j.Terminal is null || j.Terminal <= observed.ToUnixTimeMilliseconds()).ToList();
         var created = ended.Concat(live).DistinctBy(j => j.Id, StringComparer.Ordinal).Where(j => j.Created is { } c && f.Contains(Ms(c)) && Keep(j));
 
         var now = observed;
