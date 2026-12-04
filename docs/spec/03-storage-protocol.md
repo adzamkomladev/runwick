@@ -6,6 +6,10 @@ This file defines the driver-neutral storage contract: internal records and inte
 
 Scope is M1 + M2 (PostgreSQL execution through gate G-1). Items marked **not in M2** are named only so that interfaces and records leave room for them; an M2 driver rejects them (§11).
 
+## Changes (2026-12-04, combined finish and claim on PostgreSQL)
+
+The PostgreSQL store implements `FinishAndClaim` (04 Changes 2026-12-04). Redis and PostgreSQL offer it; SQLite does not. On PostgreSQL it serves only finishes of jobs without a uniqueness key, a concurrency scope or a rate limit; a call that finishes any other job is refused with `UnsupportedVersion` / `combined_call_declined` and applies nothing, which the worker already treats as "finish and claim with separate calls from now on". The decision, receipt, reply and lost-reply rules below are unchanged.
+
 ## Changes (2026-11-17, combined finish and claim)
 
 An optional operation, `FinishAndClaim` (`IFinishAndClaimStore.FinishAndClaimAsync`, 05 §12.7). It carries up to 32 complete `Finish/1` commands and one complete `ReserveAndBegin/1` command (`FinishAndClaimRequest`), all of one application, with distinct command IDs and distinct job IDs.

@@ -6,6 +6,15 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-04, combined finish and claim)
+
+- Migration `0032_finish_and_claim`, schema revision 32, adds the driver-only function `finish_and_claim_v1`. No table, index, event kind, receipt codec or protocol operation changes; the manifest changes only its schema revision.
+- **What it is.** `PgStore` now offers `FinishAndClaim` (03 Changes 2026-11-17, 05 §12.7): a worker's finished jobs and its next claim go in one transaction, so a job costs one commit (one wait for the disk) instead of two. `finish_and_claim_v1` is a thin wrapper that runs the two existing functions unchanged inside that transaction: `finish_many_v3` for the finishes, then `reserve_and_begin_v3` for the claim. Every command keeps its own ID, receipt and rules, so resending any of them alone replays what the call recorded.
+- **Limit.** The call serves only jobs without a uniqueness key, a concurrency scope or a rate limit. If any job being finished has one, the call is declined before anything is written (§5.4) with `UnsupportedVersion` / `combined_call_declined`, and the worker finishes and claims with separate calls from then on. Jobs the claim picks up may have keys and scopes; only the finished jobs are checked.
+- **Commit rule.** The finish half must apply: if it does not (a gate, an expired call), the whole call rolls back and its status is the reply. A claim that applies nothing (no work, paused queue, all capacity blocked, expired, a gate) does not stop the finishes from committing; its receipt placeholder is deleted, so it leaves no receipt, as a claim sent alone would. A claim that breaks an invariant rolls everything back.
+- **Client side.** The call runs under the claim's command (its ID, fingerprint, deadline cap and fault points: `BeforeGateLock`, `BeforeCommit`, `AfterCommitBeforeReply` on the client, `AfterLocksBeforeFreshTime`, `BeforeFirstMutation` and `AfterMutation` inside the claim half) on the settlement pool, the pool the finishes use, so settlement never queues behind admission. A failure after COMMIT was sent is outcome unknown for the claim's command; the worker resolves each finish and the claim by resending each alone. A replayed claim returns no finish results (`Finished` null), as on Redis.
+- **Buffered finish.** On PostgreSQL buffered finish is on by default (05 §12.6). It gives a finishing attempt's slot back before its finish settles, so the combined call (which claims only into slots still held, 05 §12.7) finds nothing to claim into and is not used. To use the combined call on PostgreSQL, turn both on/off explicitly: `UseCombinedFinishClaim()` and `BufferedFinish = false` (bench: `--combined-finish-claim --no-buffered-finish`). Defaults are unchanged.
+
 ## Changes (2026-12-04, cached plans behind a size guard)
 
 - Migration `0031_plan_guard`, schema revision 31. Rows, replies, receipts and the protocol are unchanged; the manifest changes only its schema revision.
@@ -1134,6 +1143,27 @@ Rules:
 | Unique-index wait on `dispatch_keys` PK | Two dispatches creating the same key | each other | Both insert in one sorted pass before any other rank-6+ lock |
 
 Forced-interleaving tests (PGX-04, ADM-03) remain required; written ordering is not a proof of deadlock freedom.
+
+### 5.4 Combined finish and claim (`finish_and_claim_v1`)
+
+The call runs two operations of §5.2 one after the other in one transaction, so it does not follow §5.1 from start to end:
+
+```text
+finish half (FinishMany, unchanged):  gates SHARE → each finish receipt (3) → finished jobs FOR NO KEY UPDATE (5)
+claim half (ReserveAndBegin, unchanged): gates SHARE (already held) → claim receipt (3) → queue control FOR SHARE (4)
+                                         → candidates FOR NO KEY UPDATE SKIP LOCKED (5) → keys (6) → scopes, rate scopes (7)
+```
+
+**Decline rule.** Before any write, the call is declined (`UnsupportedVersion` / `combined_call_declined`, nothing applied) when any job being finished has an active uniqueness key (`jobs.active_unique_key`), any `dispatch_keys` row bound to it (active or window), a `job_concurrency_requirements` row or a `job_rate_requirements` row. So the finish half takes no rank 6 or 7 lock: it holds only shared gates, its own receipts and the finished jobs when the claim half starts.
+
+**Why the check needs no lock.** A job's `active_unique_key` is written when the job is inserted and never updated. Requirement rows are inserted only by the transaction that creates the job and never updated or deleted while it lives. A key row becomes bound to an existing job only when that job already holds the active key of the same dispatch (the window key joins it), which the first test already catches; otherwise a binding is only ever cleared. So a job that passes the check cannot gain a rank 6 or 7 lock in the finish half before the transaction ends.
+
+**Why the two out-of-order locks cannot cycle.** After rank 5 the claim takes two lower-rank locks:
+
+1. *The claim receipt (rank 3).* Its row can be held only by another execution of the same claim command: a resend of that `ReserveAndBegin/1` alone, or a second combined call carrying it. That execution locks candidate jobs with `SKIP LOCKED` (it never waits for a job row), and it holds no lock this call waits for later: this call waits for nothing after the receipt that the other execution could hold before it (queue control is shared; candidates are skipped, not waited for; keys and scopes are taken in rank order by both). A cycle would need the other execution to wait for one of this call's finished jobs, which it never does.
+2. *The queue-control row (rank 4, `FOR SHARE`).* It conflicts only with `SetQueueState` (`FOR UPDATE`), which locks nothing after that row (rule 3). A transaction that waits for nothing after its lock cannot be part of a cycle.
+
+The gates are taken again `FOR SHARE` by the claim half; they are already held by this transaction and never wait. Tests: PFC-09 runs combined calls from two clients whose claims take keyed and scoped jobs, resends each claim alone at the same moment as the combined call carrying it, and pauses and resumes the queue continuously; no deadlock is reported. PFC-10 runs two workers with scoped jobs and the option on.
 
 ## 6. Transaction runner
 
