@@ -1,0 +1,27 @@
+# round 1 23:19:02 load=2.47 3.26 3.90
+redis-base       bulk        3419.3 jobs/s  storeCPU  0.170 ms/job  clientCPU  0.278 ms/job  load=2.35  p=20000 s=0 combined=0
+redis-base       enq          194.3 jobs/s  storeCPU  1.781 ms/job  clientCPU  3.285 ms/job  load=2.28  p=2000 s=0 combined=0
+redis-base       drain        669.5 jobs/s  storeCPU  1.057 ms/job  clientCPU  1.697 ms/job  load=2.16  p=0 s=20000 combined=0
+redis-base       drain1        80.2 jobs/s  storeCPU  3.982 ms/job  clientCPU  8.693 ms/job  load=2.55  p=0 s=3000 combined=0
+redis-new        bulk        3947.9 jobs/s  storeCPU  0.145 ms/job  clientCPU  0.274 ms/job  load=2.50  p=20000 s=0 combined=0
+redis-new        enq          213.3 jobs/s  storeCPU  1.520 ms/job  clientCPU  3.085 ms/job  load=2.35  p=2000 s=0 combined=0
+redis-new        drain        641.6 jobs/s  storeCPU  1.005 ms/job  clientCPU  1.724 ms/job  load=2.31  p=0 s=20000 combined=0
+redis-new        drain1        96.6 jobs/s  storeCPU  3.528 ms/job  clientCPU  7.677 ms/job  load=2.16  p=0 s=3000 combined=0
+# round 2 23:24:48 load=2.60 2.67 3.41
+redis-base       bulk        3078.6 jobs/s  storeCPU  0.223 ms/job  clientCPU  0.298 ms/job  load=2.90  p=20000 s=0 combined=0
+redis-base       enq          127.6 jobs/s  storeCPU  2.544 ms/job  clientCPU  4.065 ms/job  load=3.38  p=2000 s=0 combined=0
+redis-base       drain        547.9 jobs/s  storeCPU  1.186 ms/job  clientCPU  1.957 ms/job  load=2.66  p=0 s=20000 combined=0
+redis-base       drain1        80.6 jobs/s  storeCPU  4.213 ms/job  clientCPU  8.607 ms/job  load=2.94  p=0 s=3000 combined=0
+redis-new        bulk        3701.3 jobs/s  storeCPU  0.143 ms/job  clientCPU  0.288 ms/job  load=2.86  p=20000 s=0 combined=0
+redis-new        enq          213.8 jobs/s  storeCPU  1.589 ms/job  clientCPU  3.270 ms/job  load=2.65  p=2000 s=0 combined=0
+redis-new        drain        615.0 jobs/s  storeCPU  1.058 ms/job  clientCPU  1.728 ms/job  load=3.48  p=0 s=20000 combined=0
+redis-new        drain1        95.3 jobs/s  storeCPU  3.517 ms/job  clientCPU  7.730 ms/job  load=2.93  p=0 s=3000 combined=0
+# round 3 23:30:52 load=2.19 2.58 3.15
+redis-base       bulk        3186.0 jobs/s  storeCPU  0.197 ms/job  clientCPU  0.294 ms/job  load=2.09  p=20000 s=0 combined=0
+redis-base       enq          155.6 jobs/s  storeCPU  2.270 ms/job  clientCPU  3.850 ms/job  load=3.28  p=2000 s=0 combined=0
+redis-base       drain        675.6 jobs/s  storeCPU  1.004 ms/job  clientCPU  1.647 ms/job  load=2.86  p=0 s=20000 combined=0
+redis-base       drain1        85.8 jobs/s  storeCPU  3.917 ms/job  clientCPU  8.090 ms/job  load=2.26  p=0 s=3000 combined=0
+redis-new        bulk        3839.9 jobs/s  storeCPU  0.166 ms/job  clientCPU  0.282 ms/job  load=2.24  p=20000 s=0 combined=0
+redis-new        enq          184.6 jobs/s  storeCPU  1.741 ms/job  clientCPU  3.510 ms/job  load=2.04  p=2000 s=0 combined=0
+redis-new        drain        498.3 jobs/s  storeCPU  1.241 ms/job  clientCPU  2.017 ms/job  load=2.12  p=0 s=20000 combined=0
+redis-new        drain1        67.2 jobs/s  storeCPU  5.030 ms/job  clientCPU  9.820 ms/job  load=2.09  p=0 s=3000 combined=0

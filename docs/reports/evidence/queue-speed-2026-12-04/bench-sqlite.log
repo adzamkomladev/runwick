@@ -1,0 +1,27 @@
+# round 1 23:22:03 load=2.16 2.78 3.59
+sqlite-base      bulk        2196.1 jobs/s  storeCPU  0.002 ms/job  clientCPU  0.593 ms/job  load=2.06  p=20000 s=0 combined=0
+sqlite-base      enq          207.1 jobs/s  storeCPU  0.000 ms/job  clientCPU  5.060 ms/job  load=1.89  p=2000 s=0 combined=0
+sqlite-base      drain        610.2 jobs/s  storeCPU  0.005 ms/job  clientCPU  2.844 ms/job  load=2.23  p=0 s=20000 combined=0
+sqlite-base      drain1       130.3 jobs/s  storeCPU  0.030 ms/job  clientCPU 10.533 ms/job  load=2.48  p=0 s=3000 combined=0
+sqlite-new       bulk        2790.7 jobs/s  storeCPU  0.001 ms/job  clientCPU  0.491 ms/job  load=2.36  p=20000 s=0 combined=0
+sqlite-new       enq          217.0 jobs/s  storeCPU  0.014 ms/job  clientCPU  4.625 ms/job  load=2.38  p=2000 s=0 combined=0
+sqlite-new       drain        677.8 jobs/s  storeCPU  0.007 ms/job  clientCPU  2.651 ms/job  load=2.60  p=0 s=20000 combined=0
+sqlite-new       drain1       143.8 jobs/s  storeCPU  0.017 ms/job  clientCPU  9.683 ms/job  load=2.60  p=0 s=3000 combined=0
+# round 2 23:28:04 load=2.93 2.85 3.34
+sqlite-base      bulk        2399.3 jobs/s  storeCPU  0.001 ms/job  clientCPU  0.550 ms/job  load=2.87  p=20000 s=0 combined=0
+sqlite-base      enq          190.5 jobs/s  storeCPU  0.001 ms/job  clientCPU  5.300 ms/job  load=2.90  p=2000 s=0 combined=0
+sqlite-base      drain        591.3 jobs/s  storeCPU  0.004 ms/job  clientCPU  3.061 ms/job  load=2.70  p=0 s=20000 combined=0
+sqlite-base      drain1       120.4 jobs/s  storeCPU  0.003 ms/job  clientCPU 11.540 ms/job  load=2.29  p=0 s=3000 combined=0
+sqlite-new       bulk        3247.5 jobs/s  storeCPU  0.000 ms/job  clientCPU  0.424 ms/job  load=2.35  p=20000 s=0 combined=0
+sqlite-new       enq          258.7 jobs/s  storeCPU  0.005 ms/job  clientCPU  4.060 ms/job  load=2.13  p=2000 s=0 combined=0
+sqlite-new       drain        610.0 jobs/s  storeCPU  0.011 ms/job  clientCPU  2.730 ms/job  load=2.26  p=0 s=20000 combined=0
+sqlite-new       drain1       145.6 jobs/s  storeCPU  0.003 ms/job  clientCPU  9.547 ms/job  load=2.19  p=0 s=3000 combined=0
+# round 3 23:34:19 load=2.09 2.44 2.99
+sqlite-base      bulk        1907.7 jobs/s  storeCPU  0.001 ms/job  clientCPU  0.667 ms/job  load=1.85  p=20000 s=0 combined=0
+sqlite-base      enq          146.1 jobs/s  storeCPU  0.003 ms/job  clientCPU  5.940 ms/job  load=2.75  p=2000 s=0 combined=0
+sqlite-base      drain        441.7 jobs/s  storeCPU  0.001 ms/job  clientCPU  3.310 ms/job  load=4.82  p=0 s=20000 combined=0
+sqlite-base      drain1       129.7 jobs/s  storeCPU  0.003 ms/job  clientCPU 10.707 ms/job  load=4.36  p=0 s=3000 combined=0
+sqlite-new       bulk        3233.3 jobs/s  storeCPU  0.000 ms/job  clientCPU  0.420 ms/job  load=4.00  p=20000 s=0 combined=0
+sqlite-new       enq          275.0 jobs/s  storeCPU  0.000 ms/job  clientCPU  3.880 ms/job  load=3.84  p=2000 s=0 combined=0
+sqlite-new       drain        967.2 jobs/s  storeCPU  0.000 ms/job  clientCPU  1.984 ms/job  load=3.48  p=0 s=20000 combined=0
+sqlite-new       drain1       116.4 jobs/s  storeCPU  0.007 ms/job  clientCPU  8.763 ms/job  load=8.39  p=0 s=3000 combined=0

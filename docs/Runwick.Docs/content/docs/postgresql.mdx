@@ -64,6 +64,8 @@ Use two database roles:
 
 Runwick does not create database roles or grant privileges for you. Grant the runtime role access with your usual tooling after the migration has run.
 
+**Table statistics on a new store.** When one of Runwick's tables first grows past a few dozen kilobytes, the store runs `ANALYZE` on it once or twice, so PostgreSQL picks the right index from the first jobs on instead of waiting for autovacuum. The runtime role can do that only if it may analyze the table: on PostgreSQL 17 and 18 grant it `MAINTAIN` (`GRANT MAINTAIN ON ALL TABLES IN SCHEMA runwick TO my_runtime_role`); on PostgreSQL 16 only the table owner can. Without the right the store logs one PostgreSQL warning and carries on; the first few thousand jobs on an empty store are slower until autovacuum has analyzed the tables. Nothing else changes.
+
 <Callout type="info" title="Capabilities are a one-time step">
 
 Schedules and rate limits need a capability raised once per application, with the migration role: `runwick store activate-capability --name scheduler --application my-app --provider postgres --connection-env RUNWICK_MIGRATE_CONN`. Use `--name rate_admission` for rate limits. See [Schedules](/docs/schedules) and [Upgrades](/docs/upgrades).
@@ -174,6 +176,8 @@ Measured on one 8-core machine with PostgreSQL 18 in Docker at its default setti
 | Work through a backlog, 64 slots | about 715 |
 
 More callers and more slots help because commits overlap. The measured fast profile in [Configuration](/docs/configuration) (`ClaimAhead = 32`, `ClaimsInFlight = 2`) ran about 3.2 times as fast at 16 slots on one host (about 440 to 1,460 jobs per second) and about 1.7 times at 64. At 100 jobs per second arriving steadily the worker kept up; at 500 per second it finished about 300 per second and the wait grew.
+
+The table was measured before the December 2026 change that lets PostgreSQL reuse its query plans. A before-and-after run on a busy development host on 4 December 2026 showed `DispatchMany` about 2.6 times as fast, a backlog with 16 slots about 1.4 times, and single dispatches 1.2 to 1.4 times; PostgreSQL's own CPU per job fell by more than half. The table will be re-measured on a quiet machine.
 
 ## What PostgreSQL does not promise
 
