@@ -574,6 +574,7 @@ internal static class BenchMode
         // Event hook: first claim, finish count, last finish, per-job dispatch-to-finish latency (steady).
         var clock = Stopwatch.StartNew();
         long firstClaimTicks = -1, lastFinishTicks = 0, finished = 0, replayed = 0;
+        WindowMark? firstClaimMark = null; // drain window start: read once, by the event that wins the first claim
         var dispatchedAt = new ConcurrentDictionary<Guid, long>(); // steady: dispatch call start (clock ticks)
         var finishedAt = new ConcurrentDictionary<Guid, long>();   // steady: finish seen before the receipt returned
         var latency = new LatencyReservoir();
@@ -694,7 +695,10 @@ internal static class BenchMode
 
             if (name is "reserved" or "started" or "handlerInvoked")
             {
-                Interlocked.CompareExchange(ref firstClaimTicks, now, -1);
+                if (Interlocked.CompareExchange(ref firstClaimTicks, now, -1) == -1)
+                {
+                    firstClaimMark = WindowMark.Now();
+                }
             }
             else if (name is "finished" or "finishReplayed")
             {
@@ -769,9 +773,11 @@ internal static class BenchMode
 
             var allocatedBefore = trace ? GC.GetTotalAllocatedBytes(precise: true) : 0;
             Phase("timed-start");
+            var windowStart = WindowMark.Now();
             var watch = Stopwatch.StartNew();
             await EnqueueAsync(n, enqueueLatency).ConfigureAwait(false);
             watch.Stop();
+            result["window"] = Window(windowStart, WindowMark.Now(), n);
             Phase("timed-end");
             if (trace)
             {
@@ -848,6 +854,7 @@ internal static class BenchMode
 
             // --n jobs added with DispatchMany from --calls callers side by side; worker never started.
             Phase("timed-start");
+            var windowStart = WindowMark.Now();
             var watch = Stopwatch.StartNew();
             var callMs = new System.Collections.Concurrent.ConcurrentBag<double>();
             var nextChunk = -1;
@@ -864,6 +871,7 @@ internal static class BenchMode
                 }
             }))).ConfigureAwait(false);
             watch.Stop();
+            var windowEnd = WindowMark.Now();
             Phase("timed-end");
             var sorted = callMs.OrderBy(x => x).ToArray();
             double At(double q) => sorted.Length == 0 ? 0 : Math.Round(sorted[Math.Min(sorted.Length - 1, (int)Math.Ceiling(q * sorted.Length) - 1)], 2);
@@ -873,6 +881,7 @@ internal static class BenchMode
             result["calls"] = calls;
             result["failedDispatch"] = failedDispatch;
             result["insertsPerSec"] = Math.Round((n - failedDispatch) / watch.Elapsed.TotalSeconds, 1);
+            result["window"] = Window(windowStart, windowEnd, n - failedDispatch);
         }
         else if (mode == "drain")
         {
@@ -1000,6 +1009,7 @@ internal static class BenchMode
                 }
             }
 
+            var drainEndMark = WindowMark.Now(); // the loop polls every 5 ms: up to ~5 ms after the last finish
             Phase("timed-end");
             if (cancelCheck is not null)
             {
@@ -1043,6 +1053,7 @@ internal static class BenchMode
             result["startToFirstClaimMs"] = first < 0 ? null : Math.Round(Ms(first - startTicks), 1);
             result["drainSeconds"] = Math.Round(elapsed, 3);
             result["completionsPerSec"] = elapsed > 0 ? Math.Round(done / elapsed, 1) : 0;
+            result["window"] = Window(firstClaimMark ?? drainEndMark, drainEndMark, done);
             // Two clocks: first claim to last confirmed finish (the published figure), and worker start to the same moment.
             var clocks = (JsonObject)result["clocks"]!;
             var fromStart = clocks["workerStartSeconds"]!.GetValue<double>();
@@ -1210,6 +1221,7 @@ internal static class BenchMode
 
             var interval = TimeSpan.FromSeconds(1 / rate);
             var startTicks = clock.ElapsedTicks;
+            var windowStart = WindowMark.Now();
             // The offer deadline on both clocks from one wall read bracketed by two monotonic reads; the bracket width is measured on the
             // monotonic clock, so neither a pause nor a wall-clock step can pass. No bracket under 2 ms in 50 tries fails the run.
             // The ledger's d line is the wall-clock deadline itself (the reader's cutoff).
@@ -1387,6 +1399,7 @@ internal static class BenchMode
                 await Task.Delay(5).ConfigureAwait(false);
             }
 
+            result["window"] = Window(windowStart, WindowMark.Now(), Interlocked.Read(ref finished));
             Phase("timed-end");
             result["clocks"] = new JsonObject
             {
@@ -1966,6 +1979,37 @@ internal static class BenchMode
 
     /// <summary>A phase marker on stderr (stdout is the result JSON); ci/run.py reads the store and process counters when it sees one.</summary>
     internal static void Phase(string name) => Console.Error.WriteLine($"@@PHASE {name} {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
+
+    /// <summary>One edge of the measured window: wall time and, when RUNWICK_BENCH_STORE_CGROUP names the store container's cgroup
+    /// directory, its cpu.stat usage_usec read at that moment.</summary>
+    internal readonly record struct WindowMark(DateTime Utc, long? StoreCpuUsec)
+    {
+        internal static WindowMark Now()
+        {
+            var utc = DateTime.UtcNow;
+            long? usec = Environment.GetEnvironmentVariable("RUNWICK_BENCH_STORE_CGROUP") is { Length: > 0 } dir
+                ? long.Parse(File.ReadLines(Path.Combine(dir, "cpu.stat")).First(l => l.StartsWith("usage_usec ", StringComparison.Ordinal))[11..], System.Globalization.CultureInfo.InvariantCulture)
+                : null;
+            return new(utc, usec);
+        }
+    }
+
+    /// <summary>The result's <c>window</c> block: where the rate's clock started and stopped, and the store's CPU between them per job when measured.</summary>
+    internal static JsonObject Window(WindowMark start, WindowMark end, long jobs)
+    {
+        var window = new JsonObject
+        {
+            ["startUtc"] = start.Utc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture),
+            ["endUtc"] = end.Utc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (start.StoreCpuUsec is { } s && end.StoreCpuUsec is { } e)
+        {
+            window["storeCpuUsec"] = e - s;
+            window["storeCpuMsPerJob"] = jobs > 0 ? Math.Round((e - s) / 1000.0 / jobs, 4) : null;
+        }
+
+        return window;
+    }
 
     /// <summary>
     /// Load-queue jobs by state as the store itself reports them (management job stats, the same for all three stores). States count jobs created in the
