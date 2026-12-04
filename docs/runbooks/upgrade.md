@@ -80,7 +80,7 @@ Only after **every** scheduler host runs the new release, edit the schedule defi
 
 ## Redis: from a layout-2 store (release 0.2.0)
 
-Redis layout revision 3 has no in-place upgrade. `migrate` on a layout-2 store stops with `schema_validation_failed`, and the old release refuses a layout-3 store. Use a fresh Redis: drain the old store (step 2, until nothing is pending or running), stop every old process, point the new release at an empty Redis (`migrate`, then step 6), and keep the old Redis as it is for as long as you need its history. Jobs and history in the old store do not move. PostgreSQL and SQLite upgrade as above.
+Redis layout revision 3 has no in-place upgrade. `migrate` on a layout-2 store stops with `schema_validation_failed`, and the old release refuses a layout-3 store. Use a fresh Redis: let the old store's work finish first: stop producers, let workers clear the queue, and only then enter drain mode (drain mode stops claims, so a backlog left in the store stays there), stop every old process, point the new release at an empty Redis (`migrate`, then step 6), and keep the old Redis as it is for as long as you need its history. Jobs and history in the old store do not move. PostgreSQL and SQLite upgrade as above.
 
 ## If it goes wrong
 

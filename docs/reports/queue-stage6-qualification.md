@@ -8,9 +8,9 @@ Date: 2026-12-04. Build: branch `claude/stage6-qualify` (Stage 5 main plus the S
 1. **Faults.** Across PostgreSQL, SQLite and Redis, every job Runwick accepted finished, with two worker kills in the run and 5% of producer replies lost and resent.
    No resent request made a second job. Nothing was left unfinished without a receipt. Jobs held by a killed worker finish about one lease (60 s) later; new work keeps flowing the whole time.
 2. **A job and an application row committed together** through the PostgreSQL outbox, with two kills: 3,991 rows, 3,991 messages, 3,991 jobs, all delivered and succeeded.
-3. **A throttled tenant with 20,000 queued jobs** finished only its allowance (35 to 40 jobs in about 70 s at 5 per 10 s) and did not visibly slow ordinary load.
+3. **A throttled tenant with 20,000 queued jobs** finished only its allowance (35 to 40 jobs in about 70 s at 5 per 10 s) and did not obviously slow ordinary load. Only cumulative totals were recorded, so a rolling-window limit was not checked, and in the one PostgreSQL pair the ordinary-load p99 rose from 358 to 433 ms.
 4. **Speed against other queues is not where the plan wanted it.** On the matched same-host run Runwick PostgreSQL does single adds at 9 to 26% of River and pg-boss, and bulk adds at 2 to 3%. The open targets "90% of River" and "90% of pg-boss" are **not met**. Redis and SQLite are closer to their peers but also behind the leaders.
-5. Everything the plan's checks ask for passed (suites below). Nothing here claims exactly-once effects outside the queue: a handler can run more than once after a kill.
+5. The contract suites and the G-2 workloads passed (suites below). The steady-load kill driver did **not** pass every run: its refusal limit (0.1%) was exceeded in all three 500/s runs and in SQLite at 100/s, because producers were refused while workers were killed (see the fault-test section). Nothing here claims exactly-once effects outside the queue: a handler can run more than once after a kill.
 
 ## What was tested, in plain words
 
@@ -20,7 +20,7 @@ At 500 jobs/s the stores refuse some offers when the producer side is full (`loc
 Evidence: `steady-kills/`.
 
 ### Recoverable throughput (the "what happens after a crash" benchmark)
-Per store, default and tuned worker settings: 100 jobs/s for about 240 s, two kills at moments when handlers had returned but their finish was not yet confirmed (4 to 13 jobs held each time),
+Per store, default and tuned worker settings: 100 jobs/s for about 240 s, two kills at moments when handlers had returned but their finish was not yet confirmed (4 to 13 handlers unsettled when sampled just before the kill; the recovery records show 9 to 50 jobs held, and for PostgreSQL tuned six held jobs never got a finish time, so its 65 s is a lower bound),
 and 5% of producer replies dropped after commit and resent with the same operation ID (about 1,150 to 1,280 resends per run).
 
 | Store, profile | Normal offer to finish p50 / p99 | Time for jobs held by a kill to finish | Extra handler runs | Resends that made a second job |
@@ -44,7 +44,7 @@ A job type limited to 5 per 10 s with 20,000 queued, next to 100 jobs/s of ordin
 218 to 177 ms on Redis, and on SQLite 1,499 to 318 ms (the "alone" run had a stall). One run per arm, so this is a smoke result, not a measured bound. Evidence: `throttled/`.
 
 ### Redis findings from this stage
-- The dashboard's job-stats read on Redis cost 4.9 s at 100,000 queued jobs and broke its 5 s budget under two readers. Moving the counting into the script brought it to 1.3 s (about 2.1 s with two readers). It still grows with the number of live jobs (about 13 microseconds per job; the budget is exceeded near 380,000 live jobs). Evidence: `redis-stats-read/`.
+- The dashboard's job-stats read on Redis cost 4.9 s at 100,000 queued jobs and broke its 5 s budget under two readers. Moving the counting into the script brought it to 1.3 s (about 2.1 s with two readers). It still grows with the number of live jobs (about 13 microseconds per job; the budget would be exceeded near 380,000 live jobs, extrapolated from the 100,000-job measurement). Evidence: `redis-stats-read/`.
 - The "halving" seen in the Redis F4 experiment came from the benchmark's own count probe. Dashboard viewers and cleanup beside a drain cost about nothing. One round suggested a killed worker slows the drain (471 against 646 jobs/s) but it was not separated from noise. Evidence: `redis-f4/`.
 
 ## Tests
@@ -55,7 +55,7 @@ The G-2 workloads G1-M1, G1-M3, P-04, P-05, P-06r, P-06s and P-09 ran to complet
 
 ## Against other queues (GitHub runners, normal workload, 3 rounds, medians)
 
-The matched run puts every library on one machine type, one after another, with fresh PostgreSQL 18 and Redis 8.2 (AOF always) containers, and each store's write floor (one plain durable write: about 4,000 to 4,500 per second).
+The matched run puts every library on the same kind of runner, one after another (PostgreSQL and Redis on Intel Xeon, SQLite on AMD EPYC), with fresh PostgreSQL 18 and Redis 8.2 (AOF always) containers, and each store's write floor (one plain durable write: about 4,000 to 4,500 per second).
 Horizon, Celery and Laravel for Rust are not in that layout; they appear only in the per-library run (separate runners, four CPU models, so only rough). Jobs per second:
 
 | Store | System | Single add, 1 caller | Single add, 16 callers | Bulk add | Drain, 16 slots | Steady 500/s p99 |
@@ -81,10 +81,11 @@ Against the plan's targets:
 - For scale: the bare durable write the store accepts runs at about 4,000 to 4,500 per second, so a single Runwick PostgreSQL add (343 per second) is far below the floor too, not limited by it.
 - "Runwick -fast" does not exist as a separate arm in the workflow; only the Redis tuned worker arm does.
 
-Cautions: three rounds; River's 64-slot PostgreSQL drain (33 jobs/s) is clearly a bad round and should not be read as River's speed; Wolverine's PostgreSQL queue draining at 78 jobs/s looks like a configuration limit of its queue and was not investigated; BullMQ and Wolverine treat durability differently on Redis (their numbers are what each does by default with the shared AOF-always server).
+Cautions: three rounds; River's 64-slot PostgreSQL drain (33 jobs/s) was 33 in two of three rounds (range 33 to 18,999) and should not be read as River's speed; Wolverine's PostgreSQL queue draining at 78 jobs/s looks like a configuration limit of its queue and was not investigated; BullMQ and Wolverine treat durability differently on Redis (their numbers are what each does by default with the shared AOF-always server).
 
 ## What this means for the release
 
-- The fault, recovery and transactional behaviour the plan asked to demonstrate is shown on all three stores. Those are the reasons to choose Runwick that this stage can back with data.
+- The fault and recovery behaviour is shown on all three stores; the transactional outbox run is PostgreSQL only. Those are the reasons to choose Runwick that this stage can back with data.
 - The speed targets against River and pg-boss are not met on PostgreSQL. This should be stated in the release notes as a known position, not hidden.
+- Known harness issues (not re-run): the Laravel for Rust drain sets an empty `BENCH_LAT`, so its handler probably does one extra Redis write per job; its `bulk-100` row actually uses 1,000-job chunks; the recoverable check does not catch a resend that throws after the first dispatch committed, and the kill snapshot is taken up to about 0.1 s before the kill; two Redis stats edge cases (a job counted twice in creation totals; scheduled-versus-eligible on the aggregate page) were reported by review and are not fixed.
 - Open items: a per-window check of the throttled tenant; retention traffic together with kills on every store; a run of Horizon, Celery and Laravel for Rust in the same-host layout; the Redis stats read still grows with the number of live jobs.
