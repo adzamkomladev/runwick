@@ -49,6 +49,13 @@ def checks(j, rc, faults):
     if faults:
         c["killsAsPlanned"] = len(segs) == 3 and [s.get("exitCode") for s in segs] == [137, 137, 0] and all(s.get("result") for s in segs)
         c["firstTwoKillsWereUnsettledKills"] = len(segs) >= 2 and all((s.get("result") or {}).get("trigger") == "unsettled" and ((s.get("result") or {}).get("unsettledAtKill") or 0) >= 4 for s in segs[:2])
+        # The snapshot taken at the trigger can be ~0.1 s older than the kill, so the held count comes from the store reconciliation instead.
+        c["eachKillHeldJobs"] = len(rec.get("recoveryByKill") or []) == 2 and all((k.get("jobsHeldByTheKill") or 0) >= 4 for k in rec["recoveryByKill"])
+        # A dropped reply must be followed by a resend that returns: a segment that ended normally has none missing; a killed one may lose the few in flight.
+        res = lambda s: (s.get("result") or {})
+        c["noResendFailedOrVanished"] = all((res(s).get("failedDispatch") or 0) == 0 for s in segs) and \
+            all((res(s).get("repliesDropped") or 0) - (res(s).get("resendSameJob") or 0) - (res(s).get("resendOtherJob") or 0) == 0 for s in segs[-1:]) and \
+            all(0 <= (res(s).get("repliesDropped") or 0) - (res(s).get("resendSameJob") or 0) - (res(s).get("resendOtherJob") or 0) <= 4 for s in segs[:-1])
         c["dropsHappened"] = (rec.get("repliesDroppedThenResentWithSameJob") or 0) > 0
     else:   # zero faults must reconcile exactly: nothing ran twice, nothing unconfirmed, nothing refused
         c["exactNoReruns"] = r.get("jobsRunMoreThanOnce") == 0 and r.get("storeExecutionCountAboveOne") == 0

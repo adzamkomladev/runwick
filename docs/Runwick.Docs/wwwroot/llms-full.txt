@@ -582,6 +582,10 @@ runwick.Application("my-app").UseRedis("redis:6379");
   </AccordionItem>
 </Accordion>
 
+## What the Stage 6 tests showed
+
+At 100 jobs/s with two worker kills, every accepted job succeeded on all three stores. At 500 jobs/s the stores refuse some offers explicitly (SQLite about 27%, Redis 3.6%, PostgreSQL 0.6%), and PostgreSQL's finish p99 was near 55 s. After a kill, jobs the worker held finish about one lease (60 s) later. Compared with other queues on the same kind of runner, Runwick PostgreSQL is far behind River and pg-boss (single adds at 9 to 26% of their speed, bulk adds at 2 to 3%). The full tables are in the [Stage 6 report](https://github.com/adzamkomladev/runwick/blob/main/docs/reports/queue-stage6-qualification.md).
+
 ## Limits to plan around
 
 ### PostgreSQL
