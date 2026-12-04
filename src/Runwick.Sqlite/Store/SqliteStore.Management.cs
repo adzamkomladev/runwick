@@ -53,7 +53,7 @@ internal sealed partial class SqliteStore : IManagementQueryStore
                 .Append(" AND created_at >= @from AND created_at <= @to")
                 .Append(after is null ? "" : " AND (created_at, job_id) < (@after_at, @after_id)")
                 .Append(" ORDER BY created_at DESC, job_id DESC LIMIT @limit");
-            return tx.Query(Queues(tx.Sql(sql.ToString()), queues).P("queue", filter.Queue).P("state", filter.State).P("job_name", filter.JobName)
+            return tx.Query(Queues(tx.SqlUncached(sql.ToString()), queues).P("queue", filter.Queue).P("state", filter.State).P("job_name", filter.JobName)
                 .P("from", filter.From).P("to", filter.To).P("after_at", after?.CreatedAt).P("after_id", after?.JobId).P("limit", limit), ReadSummary);
         }, ct);
 
@@ -134,7 +134,7 @@ internal sealed partial class SqliteStore : IManagementQueryStore
                  AND EXISTS (SELECT 1 FROM runwick_job_attempts AS a
                              WHERE a.application = j.application AND a.job_id = j.job_id AND a.worker_instance_id = @worker)
                 """;
-            SqliteCommand Cmd(string sql) => Queues(tx.Sql(sql), f.Queues).P("queue", f.Queue).P("job_name", f.JobName).P("worker", f.Worker)
+            SqliteCommand Cmd(string sql) => Queues(tx.SqlUncached(sql), f.Queues).P("queue", f.Queue).P("job_name", f.JobName).P("worker", f.Worker)
                 .P("from", f.From).P("to", f.To).P("now", tx.Now);
             var created = tx.Query(Cmd($"""
                 SELECT j.queue, j.job_name, j.state, j.created_at, j.execution_count, j.job_id FROM runwick_jobs AS j
@@ -296,7 +296,7 @@ internal sealed partial class SqliteStore : IManagementQueryStore
                 .Append(filter.To is null ? "" : " AND occurred_at <= @to")
                 .Append(after is null ? "" : " AND audit_id < @after")
                 .Append(" ORDER BY audit_id DESC LIMIT @limit");
-            return tx.Query(tx.Sql(sql.ToString()).P("kind", filter.TargetKind).P("target", filter.TargetId).P("from", filter.From).P("to", filter.To)
+            return tx.Query(tx.SqlUncached(sql.ToString()).P("kind", filter.TargetKind).P("target", filter.TargetId).P("from", filter.From).P("to", filter.To)
                 .P("after", after).P("limit", limit), r => new AuditEntry(r.GetInt64(0), r.Uuid(1), r.GetString(2), r.GetString(3), r.GetString(4),
                     r.GetString(5), r.StrN(6), r.GetString(7), r.StrN(8), r.LongN(9), r.LongN(10), r.JsonN(11)!, r.Time(12)));
         }, ct);

@@ -197,7 +197,7 @@ internal sealed partial class SqliteStore(SqExecutor executor, SqRunner runner, 
                     }
                 }
 
-                var read = tx.Sql("");
+                var read = tx.SqlUncached();
                 read.CommandText = $"SELECT queue, paused, revision FROM runwick_queue_controls WHERE application = @application AND queue IN {read.In("q", queues)}";
                 var seeds = tx.Query(read, r => new QueueSeed(r.GetString(0), created.Contains(r.GetString(0)), r.Bool(1), r.GetInt64(2)))
                     .OrderBy(s => s.Queue, Internal.Utf8Order.Instance).ToList();

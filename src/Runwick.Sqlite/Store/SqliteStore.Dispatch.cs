@@ -183,7 +183,7 @@ internal sealed partial class SqliteStore
 
         // 2. Queue registration.
         var queues = items.Select(i => i.Intent.Queue).Distinct().ToList();
-        var known = tx.Sql("");
+        var known = tx.SqlUncached();
         known.CommandText = $"SELECT count(*) FROM runwick_queue_controls WHERE application = @application AND queue IN {known.In("q", queues)}";
         if (tx.Count(known) != queues.Count)
         {

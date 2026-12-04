@@ -60,7 +60,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
             return await executor.ReadAsync(conn =>
             {
                 using var timer = new Timer(_ => SQLitePCL.raw.sqlite3_interrupt(conn.Handle), null, budget, Timeout.InfiniteTimeSpan);
-                SqFile.Exec(conn, "BEGIN");
+                SqFile.ExecCached(conn, "BEGIN");
                 try
                 {
                     return read(conn);
@@ -70,7 +70,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
                     timer.Change(Timeout.Infinite, Timeout.Infinite);
                     if (SqExecutor.InTransaction(conn))
                     {
-                        SqFile.Exec(conn, "COMMIT");
+                        SqFile.ExecCached(conn, "COMMIT");
                     }
                 }
             }, ct).ConfigureAwait(false);
@@ -234,7 +234,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
     (SqRow? Row, SqTx? Ready, Exception? Error) RunDispatchSavepoint(SqliteConnection conn, SqExecutor.DispatchWork item)
     {
         var tx = new SqTx(conn, null, item.Op, faults, item.Ct);
-        SqFile.Exec(conn, "SAVEPOINT runwick_dispatch");
+        SqFile.ExecCached(conn, "SAVEPOINT runwick_dispatch");
         try
         {
             SqTx? ready = null;
@@ -252,7 +252,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
                 Finalize(tx, result.Status, result.Result ?? [], result.Decided);
                 CheckBeforeCommit(tx);
                 item.Ct.ThrowIfCancellationRequested();
-                SqFile.Exec(conn, "RELEASE runwick_dispatch");
+                SqFile.ExecCached(conn, "RELEASE runwick_dispatch");
                 ready = tx;
                 return result;
             }, () => RollbackDispatchSavepoint(conn));
@@ -268,7 +268,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
     {
         try
         {
-            SqFile.Exec(conn, "ROLLBACK TO runwick_dispatch; RELEASE runwick_dispatch");
+            SqFile.ExecCached(conn, "ROLLBACK TO runwick_dispatch; RELEASE runwick_dispatch");
         }
         catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
         {
@@ -433,7 +433,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
         var beginStarted = PhaseTimings.Start();
         try
         {
-            SqFile.Exec(conn, "BEGIN IMMEDIATE");
+            SqFile.ExecCached(conn, "BEGIN IMMEDIATE");
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 5)
         {
@@ -475,7 +475,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
         if (tx.Op.HasReceipt)
         {
             // The PostgreSQL deferred trigger has no SQLite twin: the receipt this transaction inserted must be decided (20 §3).
-            using var check = tx.Sql("""
+            var check = tx.Sql("""
                 SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id
                 WHERE application = @application AND command_id = @command_id AND result IS NULL
                 """).P("command_id", tx.Op.CommandId);
@@ -494,7 +494,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
         {
             try
             {
-                SqFile.Exec(conn, "COMMIT");
+                SqFile.ExecCached(conn, "COMMIT");
                 break;
             }
             catch (SqliteException ex) when (ex.SqliteErrorCode == 5 && tries < 5 && time.GetUtcNow() < notAfter)
@@ -517,7 +517,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
     {
         if (SqExecutor.InTransaction(conn))
         {
-            SqFile.Exec(conn, "ROLLBACK");
+            SqFile.ExecCached(conn, "ROLLBACK");
         }
     }
 

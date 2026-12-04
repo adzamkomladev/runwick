@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Runwick.Protocol;
 
@@ -9,6 +10,8 @@ namespace Runwick.Sqlite.Store;
 /// </summary>
 internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? transaction, SqOp op, IFaultInjector faults, CancellationToken ct)
 {
+    // The store's own connections run without a SqliteTransaction (raw BEGIN); a caller's connection (staging) is not ours to cache on.
+    readonly SqCommands? _commands = transaction is null ? SqCommands.For(connection) : null;
     int _mutations;
 
     public SqliteConnection Connection => connection;
@@ -33,8 +36,25 @@ internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? trans
     /// <summary>The unfloored clock read (for the NotAfter comparison).</summary>
     public DateTimeOffset Clock { get; set; }
 
-    /// <summary>A command on this transaction with <c>@application</c> bound.</summary>
+    /// <summary>
+    /// A command on this transaction with <c>@application</c> bound: the connection's compiled command for this constant text.
+    /// Run it before asking for the same text again.
+    /// </summary>
     public SqliteCommand Sql(string sql)
+    {
+        if (_commands is null)
+        {
+            return SqlUncached(sql);
+        }
+
+        var cmd = _commands.Get(sql);
+        cmd.Transaction = transaction;
+        cmd.Parameters.AddWithValue("@application", op.Application);
+        return cmd;
+    }
+
+    /// <summary>A new command, disposed after use, for SQL built at run time (IN lists, filters) that must not fill the cache.</summary>
+    public SqliteCommand SqlUncached(string sql = "")
     {
         var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
@@ -58,7 +78,7 @@ internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? trans
 
     public int Exec(SqliteCommand cmd, bool mutation = true)
     {
-        using (cmd)
+        try
         {
             BeforeMutation(mutation);
             ct.ThrowIfCancellationRequested();
@@ -66,11 +86,15 @@ internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? trans
             AfterMutation(mutation);
             return n;
         }
+        finally
+        {
+            SqCommands.Release(cmd);
+        }
     }
 
     public List<T> Query<T>(SqliteCommand cmd, Func<SqliteDataReader, T> map, bool mutation = false)
     {
-        using (cmd)
+        try
         {
             BeforeMutation(mutation);
             ct.ThrowIfCancellationRequested();
@@ -86,6 +110,10 @@ internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? trans
             AfterMutation(mutation);
             return list;
         }
+        finally
+        {
+            SqCommands.Release(cmd);
+        }
     }
 
     /// <summary>The first row mapped, or default when there is none.</summary>
@@ -97,19 +125,30 @@ internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? trans
 
     public long Count(SqliteCommand cmd)
     {
-        using (cmd)
+        try
         {
             return Convert.ToInt64(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
         }
+        finally
+        {
+            SqCommands.Release(cmd);
+        }
     }
 
-    /// <summary>Runs statements without fault points or results (savepoints).</summary>
+    /// <summary>Runs constant statements without fault points or results (savepoints).</summary>
     public void Raw(string sql)
     {
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = transaction;
-        cmd.CommandText = sql;
-        cmd.ExecuteNonQuery();
+        var cmd = _commands?.Get(sql) ?? connection.CreateCommand();
+        try
+        {
+            cmd.Transaction = transaction;
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+        finally
+        {
+            SqCommands.Release(cmd);
+        }
     }
 
     /// <summary>Fires <c>BeforeFirstMutation</c> once, before the first mutation (as PgTx).</summary>
@@ -132,4 +171,54 @@ internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? trans
     public StoreReply<T> Reject<T>(StoreStatus status, string code, Guid? conflictingJobId = null, Guid? blockedScope = null,
         CandidateCursor? resumeAfter = null, string? detail = null) where T : class =>
         StoreReply<T>.NoEffect(status, new StoreError(code, null, conflictingJobId, blockedScope, resumeAfter, detail), Now);
+}
+
+/// <summary>
+/// One compiled command per constant SQL text per connection. Microsoft.Data.Sqlite keeps a command's prepared statements
+/// while its text and connection are unchanged and only rebinds parameters, so reuse skips <c>sqlite3_prepare_v2</c>.
+/// Only the connection's own thread uses it; closing the connection disposes the commands (SqliteConnection.Close).
+/// </summary>
+internal sealed class SqCommands
+{
+    static readonly ConditionalWeakTable<SqliteConnection, SqCommands> ByConnection = new();
+
+    readonly SqliteConnection _connection;
+    readonly Dictionary<string, SqliteCommand> _commands = new(StringComparer.Ordinal);
+
+    SqCommands(SqliteConnection connection) => _connection = connection;
+
+    public static SqCommands For(SqliteConnection connection) => ByConnection.GetValue(connection, c => new SqCommands(c));
+
+    /// <summary>Commands created so far: one per distinct text.</summary>
+    public int Created => _commands.Count;
+
+    public IEnumerable<string> Texts => _commands.Keys;
+
+    /// <summary>The connection's command for <paramref name="sql"/>, with no parameters.</summary>
+    public SqliteCommand Get(string sql)
+    {
+        if (!_commands.TryGetValue(sql, out var cmd))
+        {
+            cmd = new Cached { Connection = _connection, CommandTimeout = _connection.DefaultTimeout, CommandText = sql };
+            _commands.Add(sql, cmd);
+        }
+
+        cmd.Parameters.Clear();
+        return cmd;
+    }
+
+    /// <summary>After use: a cached command lets go of its parameter values; any other command is disposed.</summary>
+    public static void Release(SqliteCommand cmd)
+    {
+        if (cmd is Cached)
+        {
+            cmd.Parameters.Clear();
+        }
+        else
+        {
+            cmd.Dispose();
+        }
+    }
+
+    sealed class Cached : SqliteCommand;
 }

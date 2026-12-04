@@ -21,7 +21,7 @@ internal sealed partial class SqliteStore
                 .Append(filter.Pool is null ? "" : " AND pool_name = @pool")
                 .Append(after is null ? "" : " AND (created_at < @after_at OR (created_at = @after_at AND event_id < @after_id))")
                 .Append(" ORDER BY created_at DESC, event_id DESC LIMIT @limit");
-            var cmd = Cmd(conn, application, sql.ToString()).P("from", filter.From).P("to", filter.To).P("limit", limit);
+            var cmd = CmdUncached(conn, application, sql.ToString()).P("from", filter.From).P("to", filter.To).P("limit", limit);
             if (filter.InstanceId is { } instance)
             {
                 cmd.P("instance", instance);

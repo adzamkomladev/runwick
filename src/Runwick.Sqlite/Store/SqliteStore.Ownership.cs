@@ -842,7 +842,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
     static SqRow? DirectRun(SqTx tx, ReserveAndBeginRequest request, List<(Guid JobId, DateTimeOffset EligibleAt)> candidates, Guid[] tokens)
     {
         var now = tx.Now;
-        var cmd = tx.Sql("");
+        var cmd = tx.SqlUncached();
         cmd.CommandText = $"""
             SELECT j.job_id,
                    j.state IN ('pending', 'retrying') AND j.cancel_requested_at IS NULL AND g.started_count < g.max_executions
@@ -961,7 +961,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             return row;
         }
 
-        var cmd = tx.Sql("");
+        var cmd = tx.SqlUncached();
         cmd.CommandText = $"""
             SELECT p.job_id, p.payload_utf8, p.headers, j.created_at FROM runwick_job_payloads AS p
             JOIN runwick_jobs AS j ON j.application = p.application AND j.job_id = p.job_id
@@ -1205,7 +1205,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             return null;
         }
 
-        var cmd = tx.Sql("");
+        var cmd = tx.SqlUncached();
         var receiptIds = cmd.In("c", ops.Select(op => op.CommandId).ToList());
         cmd.CommandText = $"""
             SELECT j.job_id, j.state, j.generation, j.revision, j.current_attempt_id, j.worker_instance_id, j.ownership_token, j.lease_expires_at,
@@ -1226,7 +1226,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         }
 
         var leases = items.Select(i => i.Body.Lease).ToList();
-        var attempts = tx.Sql("");
+        var attempts = tx.SqlUncached();
         attempts.CommandText = $"""
             WITH v (attempt_id, job_id, elapsed, error, command_id, usage) AS (VALUES {Values(attempts, "a", items.Select((i, k) => new object?[]
             {
@@ -1242,7 +1242,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
         Expect(tx.Exec(attempts.P("now", now)) == items.Count);
 
         // The token check of each close: the job still names this attempt and token.
-        var jobs = tx.Sql("");
+        var jobs = tx.SqlUncached();
         jobs.CommandText = $"""
             UPDATE runwick_jobs
             SET state = 'succeeded', current_attempt_id = NULL, worker_instance_id = NULL, ownership_token = NULL, lease_expires_at = NULL,

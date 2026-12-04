@@ -418,8 +418,8 @@ internal sealed partial class SqliteStore : IJobControlStore
             throw new StoreNotAppliedException("store_maintenance");
         }
 
-        using var cmd = Cmd(conn, application, "SELECT admission_mode FROM runwick_application_controls WHERE application = @application");
-        var mode = cmd.ExecuteScalar() as string;
+        var mode = Rows(Cmd(conn, application, "SELECT admission_mode FROM runwick_application_controls WHERE application = @application"),
+            r => r.GetValue(0)).FirstOrDefault() as string;
         if (mode is null or "maintenance")
         {
             throw new StoreNotAppliedException(mode is null ? "application_not_registered" : "application_maintenance");
