@@ -18,6 +18,7 @@ namespace Runwick.Postgres.Tests;
 public sealed class ReceiptByKeyTests
 {
     const string MigrationId = "0030_receipt_by_key";
+    const string GuardId = "0031_plan_guard";
 
     static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -60,9 +61,10 @@ public sealed class ReceiptByKeyTests
 
         await f.ExecAsync(sql.ToString());
 
-        // The functions now are exactly revision 29's.
+        // The functions now are exactly revision 29's, plus 0031's plan guard, which this binary's function calls need
+        // until the upgrade below takes it away and puts it back.
         var actual = (await TextAsync(f, PgMigrator.FunctionDigestSql)).Select(x => x.Split(':')).ToDictionary(x => x[0], x => x[1], StringComparer.Ordinal);
-        var expected = PgMigrator.ExpectedFunctions(PgMigrator.Migrations.Where(m => m.TargetRevision <= 29), hooks: true);
+        var expected = PgMigrator.ExpectedFunctions(PgMigrator.Migrations.Where(m => m.TargetRevision <= 29 || m.Id == GuardId), hooks: true);
         Assert.Empty(PgMigrator.FunctionProblems(expected, actual, PgMigrator.AllFunctionNames));
         Assert.Equal((1L, 0L), (await ByIdIndexes(f), await FilledTo70(f)));
     }
@@ -96,12 +98,21 @@ public sealed class ReceiptByKeyTests
         // Replay before the upgrade.
         Assert.True((await SendAsync(c, p)).Replayed);
 
-        // Mark the store as revision 29 (0030 not applied), then upgrade it the way the migrator does.
-        await f.ExecAsync($"DELETE FROM runwick.schema_migrations WHERE migration_id = '{MigrationId}'");
+        // Mark the store as revision 29 (0030 and 0031 not applied: no guard, the old name checks), then upgrade it the way
+        // the migrator does.
+        await f.ExecAsync("""
+            DROP FUNCTION runwick.rw_plan_guard();
+            ALTER DOMAIN runwick.rw_identifier DROP CONSTRAINT rw_identifier_grammar;
+            ALTER DOMAIN runwick.rw_identifier ADD CONSTRAINT rw_identifier_grammar CHECK (VALUE ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$');
+            ALTER DOMAIN runwick.rw_job_name DROP CONSTRAINT rw_job_name_grammar;
+            ALTER DOMAIN runwick.rw_job_name ADD CONSTRAINT rw_job_name_grammar CHECK (VALUE ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$');
+            """);
+        await f.ExecAsync($"DELETE FROM runwick.schema_migrations WHERE migration_id IN ('{MigrationId}', '{GuardId}')");
         await f.ExecAsync("UPDATE runwick.store_metadata SET schema_revision = 29");
         var receiptsBefore = await f.CountAsync("SELECT count(*) FROM runwick.storage_commands");
         var result = await new PgMigrator(f.Server.ConnectionStringFor(f.DatabaseName, pooling: false)) { FaultHooks = true }.RunAsync(Ct);
-        Assert.Equal([MigrationId + ":expand", MigrationId + ":validate", MigrationId + ":activate"], result.AppliedPhases);
+        Assert.Equal([MigrationId + ":expand", MigrationId + ":validate", MigrationId + ":activate",
+            GuardId + ":expand", GuardId + ":validate", GuardId + ":activate"], result.AppliedPhases);
         Assert.Equal(PgMigrator.CurrentRevision, result.SchemaRevision);
         Assert.Equal((0L, 2L), (await ByIdIndexes(f), await FilledTo70(f)));
         Assert.Equal(receiptsBefore, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands"));
