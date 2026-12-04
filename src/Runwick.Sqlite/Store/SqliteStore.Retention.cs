@@ -186,7 +186,7 @@ internal sealed partial class SqliteStore : IRetentionStore
     /// <summary>Detail expiry (17 §3.1): payload and error text go; identity, state, history and error codes stay.</summary>
     static Swept ExpireDetail(SqTx tx, string[] states, DateTimeOffset cutoff, (DateTimeOffset At, Guid Id)? cursor, CleanupLimits limits)
     {
-        var c = tx.Sql("");
+        var c = tx.SqlUncached();
         // Collect errors for the bounded candidate IDs. A correlated sum can scan all application attempts per job.
         c.CommandText = $"""
             WITH candidates AS MATERIALIZED (
@@ -235,7 +235,7 @@ internal sealed partial class SqliteStore : IRetentionStore
         ];
         foreach (var sql in statements)
         {
-            var s = tx.Sql("");
+            var s = tx.SqlUncached();
             s.CommandText = sql.Replace("{ids}", s.In("id", ids), StringComparison.Ordinal);
             tx.Exec(s.P("now", tx.Now));
         }
@@ -269,7 +269,7 @@ internal sealed partial class SqliteStore : IRetentionStore
             return new Swept(0, true);
         }
 
-        var d = tx.Sql("");
+        var d = tx.SqlUncached();
         d.CommandText = $"DELETE FROM runwick_jobs WHERE application = @application AND job_id IN {d.In("id", candidates.Select(x => x.Id).ToList())}";
         if (tx.Exec(d) != candidates.Count)
         {
@@ -296,7 +296,7 @@ internal sealed partial class SqliteStore : IRetentionStore
         var ids = scanned.TakeWhile(x => x.Old).Select(x => x.Id).ToList();
         if (ids.Count > 0)
         {
-            var d = tx.Sql("");
+            var d = tx.SqlUncached();
             d.CommandText = $"DELETE FROM runwick_{table} WHERE application = @application AND audit_id IN {d.In("id", ids)}";
             tx.Exec(d);
         }

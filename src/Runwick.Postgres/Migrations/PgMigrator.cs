@@ -199,6 +199,8 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
         new("0028_jobs_index_diet", LoadSql("0028_jobs_index_diet.sql"), 28),
         new("0029_dispatch_group", LoadSql("0029_dispatch_group.sql"), 29),
         new("0030_receipt_by_key", LoadSql("0030_receipt_by_key.sql"), 30),
+        new("0031_plan_guard", LoadSql("0031_plan_guard.sql"), 31),
+        new("0032_finish_and_claim", LoadSql("0032_finish_and_claim.sql"), 32),
     ];
 
     /// <summary>The schema revision this binary writes to (03 §10.1): the last migration's target.</summary>
@@ -585,6 +587,8 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
 
     static readonly string[] DeferredForeignKeys = ["jobs_current_generation_fk", "jobs_current_attempt_fk"];
     static readonly string[] ProfileTriggers = ["job_payloads_profile_insert", "job_payloads_profile_update", "jobs_profile_fixed"];
+    // 0031 replaced the name-domain checks with equal, cheaper ones NOT VALID: stored values passed the old check.
+    static readonly string[] NotValidByDesign = ["rw_identifier_grammar", "rw_job_name_grammar"];
     static readonly string[] ReceiptTriggers = ["storage_commands_ownership_decided", "storage_commands_durable_decided"];
 
     static async Task ValidateCatalogAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyList<Migration> applied, bool hooks, CancellationToken ct)
@@ -611,7 +615,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
             """, ct).ConfigureAwait(false);
         var byName = constraints.Select(c => c.Split(':')).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First());
         problems.AddRange(expectedConstraints.Where(x => !byName.ContainsKey(x)).Select(x => "missing constraint " + x));
-        problems.AddRange(byName.Values.Where(p => p[1] != "true").Select(p => "unvalidated constraint " + p[0]));
+        problems.AddRange(byName.Values.Where(p => p[1] != "true" && !NotValidByDesign.Contains(p[0])).Select(p => "unvalidated constraint " + p[0]));
         problems.AddRange(DeferredForeignKeys.Where(x => !byName.TryGetValue(x, out var p) || p[2] != "true" || p[3] != "true")
             .Select(x => "constraint not deferred " + x));
 

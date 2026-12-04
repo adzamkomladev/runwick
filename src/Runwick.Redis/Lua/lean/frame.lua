@@ -1,5 +1,5 @@
--- Lean worker paths (22 §4.1, REDIS-22): claim, finish and renew written by hand for their usual case. The script holds the whole
--- generic frame as GENERIC() (prelude, jobs.lua and the operation body, defined but not run); the lean path only reads until it
+-- Lean worker paths (22 §4.1, REDIS-22): claim, finish, renew and plain adds (Dispatch, DispatchMany) written by hand for their
+-- usual case. The script holds the whole generic frame as GENERIC() (prelude, jobs.lua and the operation body, defined but not run); the lean path only reads until it
 -- knows it can decide the command itself, and calls GENERIC() whenever it cannot: a gate or admission refusal, a receipt to replay,
 -- an expired or far deadline, a job with concurrency or rate scopes, a cancel request, an exhausted budget, a refused ownership,
 -- duplicate items or a counter at its limit. Nothing is written before that choice, so GENERIC() starts from the same store.
@@ -87,14 +87,18 @@ function L.frame()
   NOW = tonumber(t0[1]) * 1000 + math.floor(tonumber(t0[2]) / 1000)
   NOWS = sformat('%d', NOW)
   REC, KO, JR, EV, QS, writes = {}, {}, {}, {}, {}, 0
-  local mr = redis.call('HGETALL', META)
-  local m = {}
-  for i = 1, #mr, 2 do m[mr[i]] = mr[i + 1] end
+  -- Only the meta fields the frame and the lean bodies read (rev and nextevent for the commit), not the whole hash.
+  local mr = redis.call('HMGET', META, 'store', 'guard', 'mode', 'layout', 'epoch', 'reqepoch', 'caps', 'admission', 'rev', 'nextevent')
+  local m = { store = mr[1] or nil, guard = mr[2] or nil, mode = mr[3] or nil, layout = mr[4] or nil, epoch = mr[5] or nil,
+    reqepoch = mr[6] or nil, caps = mr[7] or nil, admission = mr[8] or nil, rev = mr[9] or nil, nextevent = mr[10] or nil }
   if m.store ~= STORE or (m.guard and m.guard ~= '') or m.mode ~= 'normal' or m.layout ~= '3' or m.epoch ~= '1' then return nil end
   if CMD == '' or sfind(CMD, '[|\n]') then return nil end -- not packable as an event pack's command id (U.flush_events writes rows)
   if GATE == 'c' then
     local re = tonumber(m.reqepoch or '1')
     if not re or re > 1 then return nil end
+  end
+  -- No required capability (caps absent or '{}', what RegisterApplication writes) needs no parsing of either side.
+  if GATE == 'c' and m.caps and m.caps ~= '{}' then
     local known = {}
     for name, v in string.gmatch(ARGV[11] or '', '([^=;]+)=(%d+)') do known[name] = tonumber(v) end
     for name, need in pairs(cjson.decode(m.caps or '{}')) do
@@ -182,6 +186,10 @@ function L.zadd(k, s, m)
   end
   op[#op + 1] = s
   op[#op + 1] = m
+end
+-- A key's whole set op ({ 'H', k, field, value, ... } or { 'S', k, value }), for a key this command has not touched yet.
+function L.put(k, op)
+  rec(k).set = op
 end
 function L.zrem(k, m)
   local r = rec(k)
@@ -303,6 +311,7 @@ end
 
 local function apply(op)
   local c, k = op[1], P .. op[2]
+  if c == 'S' then return w('SET', k, op[3]) end
   local cmd = (c == 'H' and 'HSET') or (c == 'HD' and 'HDEL') or (c == 'Z' and 'ZADD') or (c == 'ZR' and 'ZREM')
   local i = 3
   while i <= #op do
@@ -339,9 +348,8 @@ function L.can_commit(m)
   return L.inc(m.rev or '0') ~= nil and tonumber(m.nextevent or '1') + #EV - 1 <= MAX_SCORE
 end
 
--- Event rows, the op list, the writes, the revision and the wake hint, with the crash rule of U.run's direct projection: if a write
--- fails partway the intent (the same table the generic path would pack) is stored after the fact with ipos 1, and the error goes on.
-function L.commit(m, reply)
+-- The event pack into the after-image, then the op list (U.flush_events, then build_ops): nothing is written yet.
+function L.seal(m)
   if #EV > 0 then
     -- One event pack per call (layout 2, U.flush_events): no actor and the call's own command id on every lean event.
     local first = tonumber(m.nextevent or '1')
@@ -375,6 +383,14 @@ function L.commit(m, reply)
     if r.del then ops[#ops + 1] = r.del end
     if r.set then ops[#ops + 1] = r.set end
   end
+  return ops
+end
+
+-- The op list (L.seal's, or sealed here), the writes, the revision and the wake hint, with the crash rule of U.run's direct
+-- projection: if a write fails partway the intent (the same table the generic path would pack) is stored after the fact with ipos 1,
+-- and the error goes on.
+function L.commit(m, reply, ops)
+  ops = ops or L.seal(m)
   local intent = { id = CMD, op = OP, rev = L.inc(m.rev or '0'), decided = NOWS, ops = ops, reply = reply }
   writes = writes + 1 -- the guard's place, as in U.run
   local ok, err = pcall(function()
@@ -383,6 +399,9 @@ function L.commit(m, reply)
     if last and last[1] == 'H' and last[2] == 'meta' then n = n - 1 else last = nil end
     for i = 1, n do apply(ops[i]) end
     if last then
+      -- U.project writes the meta op and the revision as two writes; FailAfter counts them so (the first one's place).
+      if FAIL > 0 and writes >= FAIL then error('INJECTED failure after write ' .. writes) end
+      writes = writes + 1
       local a = { 'HSET', META }
       for i = 3, #last do a[#a + 1] = last[i] end
       a[#a + 1] = 'rev'

@@ -102,7 +102,7 @@ public sealed class RedisFunctionsTests
         await ClaimAndFinishAsync(c, "b");
         Assert.True(await HasLibraryAsync(node));
         Assert.Null(Store(c).Runner.Client.FunctionsRefused);
-        // One call answered "Function not found" (the claim after the flush), which was resent once the library was loaded again.
+        // One call answered "Function not found" (the first lean call after the flush), which was resent once the library was loaded again.
         Assert.Equal(1, (await StatAsync(node, "fcall")).Failed);
     }
 

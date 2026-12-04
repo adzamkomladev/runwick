@@ -238,6 +238,9 @@ internal static class SqFile
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>A constant statement (transaction control) on the store's own connection, compiled once per connection.</summary>
+    public static void ExecCached(SqliteConnection conn, string sql) => SqCommands.For(conn).Get(sql).ExecuteNonQuery();
+
     public static string? Scalar(SqliteConnection conn, string sql, SqliteTransaction? tx = null)
     {
         using var cmd = conn.CreateCommand();

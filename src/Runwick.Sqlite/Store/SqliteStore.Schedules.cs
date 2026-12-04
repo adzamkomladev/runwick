@@ -183,7 +183,7 @@ internal sealed partial class SqliteStore : IScheduleStore
                 return new DueSchedules(observed, schedules);
             }
 
-            using var nextScan = Cmd(conn, application, """
+            var nextScan = Rows(Cmd(conn, application, """
                 SELECT s.scan_after_at
                 FROM runwick_schedules AS s
                 WHERE s.application = @application
@@ -191,8 +191,8 @@ internal sealed partial class SqliteStore : IScheduleStore
                   AND s.scan_after_at > @observed
                 ORDER BY s.scan_after_at, s.schedule_id
                 LIMIT 1
-                """).P("observed", observed);
-            var nextScanAfterAt = nextScan.ExecuteScalar() is long next ? SqTime.FromMs(next) : (DateTimeOffset?)null;
+                """).P("observed", observed), r => r.GetValue(0));
+            var nextScanAfterAt = nextScan.FirstOrDefault() is long next ? SqTime.FromMs(next) : (DateTimeOffset?)null;
             return new DueSchedules(observed, schedules, nextScanAfterAt);
         }, ct);
     }

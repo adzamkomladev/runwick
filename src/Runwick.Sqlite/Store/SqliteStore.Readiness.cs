@@ -13,8 +13,7 @@ internal sealed partial class SqliteStore : IReadinessDiagnostics
     /// <summary>Read-only gate (03 §10.1): identity and schema mismatches throw; maintenance yields no work.</summary>
     bool CheckGate(SqliteConnection conn)
     {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1";
+        var cmd = SqCommands.For(conn).Get("SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1");
         using var r = cmd.ExecuteReader();
         if (!r.Read())
         {
@@ -34,17 +33,20 @@ internal sealed partial class SqliteStore : IReadinessDiagnostics
         return r.GetInt64(1) == Migrations.SqliteMigrator.CurrentRevision && r.GetInt32(2) == 1 ? true : throw new StoreIncompatibleException("schema_incompatible");
     }
 
-    static SqliteCommand Cmd(SqliteConnection conn, string application, string sql)
+    /// <summary>The connection's compiled command for this constant text, with <c>@application</c> bound.</summary>
+    static SqliteCommand Cmd(SqliteConnection conn, string application, string sql) => SqCommands.For(conn).Get(sql).P("application", application);
+
+    /// <summary>A new command, disposed after use, for SQL built at run time.</summary>
+    static SqliteCommand CmdUncached(SqliteConnection conn, string application, string sql)
     {
-        var cmd = conn.CreateCommand();
+        var cmd = SqCommands.For(conn).Uncached();
         cmd.CommandText = sql;
-        cmd.Parameters.AddWithValue("@application", application);
-        return cmd;
+        return cmd.P("application", application);
     }
 
     static List<T> Rows<T>(SqliteCommand cmd, Func<SqliteDataReader, T> map)
     {
-        using (cmd)
+        try
         {
             using var r = cmd.ExecuteReader();
             var list = new List<T>();
@@ -54,6 +56,10 @@ internal sealed partial class SqliteStore : IReadinessDiagnostics
             }
 
             return list;
+        }
+        finally
+        {
+            SqCommands.Release(cmd);
         }
     }
 

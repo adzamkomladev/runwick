@@ -508,7 +508,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
         }
         else if (timeouts is { } t)
         {
-            var set = new NpgsqlBatchCommand(TimeoutsSql);
+            var set = new NpgsqlBatchCommand(CallTimeoutsSql);
             set.Parameters.AddWithValue("lock", NpgsqlDbType.Text, t.LockMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
             set.Parameters.AddWithValue("stmt", NpgsqlDbType.Text, t.StatementMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
             batch.BatchCommands.Add(set);
@@ -552,9 +552,11 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
                     throw new InvalidOperationException($"runwick.{call.Function} returned no row.");
                 }
 
-                var row = PgRow.Read(reader, finishMany: op.Operation == Operations.FinishMany);
+                // FinishAndClaim: the first row is the finish half's FinishMany reply.
+                var row = PgRow.Read(reader, finishMany: op.Operation == Operations.FinishMany || call.Function == "finish_and_claim_v1");
 
-                // A set-returning function (ReserveAndBegin/1) follows its reply row with one payload row per begun job.
+                // A set-returning function (ReserveAndBegin/1) follows its reply row with one payload row per begun job
+                // (FinishAndClaim: with the claim's reply row and then its payload rows).
                 while (await reader.ReadAsync(ct).ConfigureAwait(false))
                 {
                     row.More.Add(PgRow.Read(reader));
@@ -618,6 +620,18 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
         SELECT set_config('lock_timeout', @lock || 'ms', true),
                set_config('statement_timeout', @stmt || 'ms', true),
                set_config('idle_in_transaction_session_timeout', '10000ms', true);
+
+        """;
+
+    /// <summary>
+    /// <see cref="TimeoutsSql"/> plus the plan guard, for driver-owned function calls only (04 Changes 2026-12-04): this
+    /// transaction runs on cached generic plans, discarded whenever a guarded table crosses a size class (migration 0031).
+    /// </summary>
+    const string CallTimeoutsSql = """
+        SELECT set_config('lock_timeout', @lock || 'ms', true),
+               set_config('statement_timeout', @stmt || 'ms', true),
+               set_config('idle_in_transaction_session_timeout', '10000ms', true),
+               runwick.rw_plan_guard();
 
         """;
 
