@@ -1,0 +1,257 @@
+{
+  "workload": "P-09",
+  "startedAt": "2026-12-03T21:56:38.5524815\u002B00:00",
+  "runs": [
+    {
+      "spec": {
+        "workers": 0,
+        "concurrency": 0,
+        "handlerMs": 0,
+        "rate": 0,
+        "count": null,
+        "typeCeiling": null,
+        "timing": "default",
+        "proxy": false
+      },
+      "marks": {
+        "measureStart": "2026-12-03T21:57:42.0785586\u002B00:00",
+        "measureEnd": "2026-12-03T22:12:42.0798545\u002B00:00",
+        "lossStart": "2026-12-03T22:12:42.0824662\u002B00:00",
+        "lossEnd": "2026-12-03T22:15:42.0835902\u002B00:00",
+        "writerStopped": "2026-12-03T22:15:42.2210541\u002B00:00",
+        "drained": "2026-12-03T22:16:41.9216820\u002B00:00",
+        "workerStop": "2026-12-03T22:16:41.9861693\u002B00:00",
+        "workersStopped": "2026-12-03T22:16:41.9862636\u002B00:00"
+      },
+      "dbSampleFailures": 0,
+      "window": {
+        "seconds": 895,
+        "confirmedFinishesPerSec": 0,
+        "terminalJobs": 0,
+        "backlogMax": 3776,
+        "backlogMean": 2011.1,
+        "backlogSlopePerSec": 3.91,
+        "backlogStart": 247,
+        "backlogEnd": 3776,
+        "walBytesPerJob": null,
+        "walBytesPerSec": 37064,
+        "transactionsPerSec": 2.77,
+        "receiptWritesPerSec": 3.94,
+        "insertsPerJob": null,
+        "lockWaitersMax": 0,
+        "lockWaitersMean": 0
+      },
+      "connectionsMax": {
+        "wl-relay:work": 3,
+        "wl-writer:work": 1,
+        "wl:sampler": 1
+      },
+      "producer": null,
+      "producerWindow": null,
+      "workers": [],
+      "ceilings": {
+        "tReserveMeanMs": 0,
+        "tReserveP99Ms": 0,
+        "tBeginMeanMs": 0,
+        "tBeginP99Ms": 0,
+        "tFinishMeanMs": 0,
+        "tFinishP99Ms": 0,
+        "tRenewMeanMs": 0,
+        "tRenewP99Ms": 0,
+        "storeTimeFloorMs": 0,
+        "slotBoundCeilingPerSec": null,
+        "serialClaimCeilingPerSec": null
+      },
+      "store": {
+        "dueToBeginFirstExecution": {
+          "count": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        },
+        "rowsAtEnd": {
+          "jobs": 4530,
+          "job_attempts": 0,
+          "job_generations": 4530,
+          "storage_commands": 4577,
+          "queue_events": 4530,
+          "concurrency_permits": 0,
+          "worker_instances": 0
+        },
+        "outcomes": {},
+        "states": {
+          "pending": 4530
+        },
+        "plans": {
+          "probe": "Limit  (cost=0.29..6.10 rows=1 width=24) (actual time=0.016..0.017 rows=0.00 loops=1)\n  Buffers: shared hit=2\n  -\u003E  Nested Loop Semi Join  (cost=0.29..6.10 rows=1 width=24) (actual time=0.015..0.015 rows=0.00 loops=1)\n        Join Filter: (((c.name)::text = (j.job_name)::text) AND (c.version = j.payload_version) AND ((c.profile_id)::text = (j.serializer_profile_id)::text) AND (c.profile_version = j.serializer_profile_version))\n        Buffers: shared hit=2\n        -\u003E  Index Scan using jobs_ready on jobs j  (cost=0.28..6.06 rows=1 width=52) (actual time=0.015..0.015 rows=0.00 loops=1)\n              Index Cond: (((application)::text = \u0027wl\u0027::text) AND ((queue)::text = \u0027load\u0027::text) AND (priority = \u0027medium\u0027::text))\n              Filter: (eligible_at \u003C= clock_timestamp())\n              Index Searches: 1\n              Buffers: shared hit=2\n        -\u003E  Function Scan on c  (cost=0.01..0.02 rows=1 width=72) (never executed)\nPlanning:\n  Buffers: shared hit=92\nPlanning Time: 0.685 ms\nExecution Time: 0.066 ms",
+          "reserveCandidate": "Limit  (cost=0.30..6.11 rows=1 width=126) (actual time=0.018..0.019 rows=0.00 loops=1)\n  Buffers: shared hit=2\n  -\u003E  LockRows  (cost=0.30..6.11 rows=1 width=126) (actual time=0.017..0.018 rows=0.00 loops=1)\n        Buffers: shared hit=2\n        -\u003E  Nested Loop Semi Join  (cost=0.30..6.10 rows=1 width=126) (actual time=0.017..0.017 rows=0.00 loops=1)\n              Join Filter: (((c.name)::text = (j.job_name)::text) AND (c.version = j.payload_version) AND ((c.profile_id)::text = (j.serializer_profile_id)::text) AND (c.profile_version = j.serializer_profile_version))\n              Buffers: shared hit=2\n              -\u003E  Index Scan using jobs_ready on jobs j  (cost=0.29..6.06 rows=1 width=58) (actual time=0.016..0.016 rows=0.00 loops=1)\n                    Index Cond: (((application)::text = \u0027wl\u0027::text) AND ((queue)::text = \u0027load\u0027::text) AND (priority = \u0027medium\u0027::text) AND (eligible_at \u003C= statement_timestamp()))\n                    Filter: (state = ANY (\u0027{pending,retrying}\u0027::text[]))\n                    Index Searches: 1\n                    Buffers: shared hit=2\n              -\u003E  Function Scan on c  (cost=0.01..0.02 rows=1 width=168) (never executed)\nPlanning:\n  Buffers: shared hit=6\nPlanning Time: 0.374 ms\nExecution Time: 0.064 ms"
+        }
+      },
+      "correctness": {
+        "violationCount": 0,
+        "violations": [],
+        "jobs": 4530,
+        "succeededJobs": 0,
+        "openJobs": 4530,
+        "beganExecutions": 0,
+        "handlerInvocations": 0,
+        "jobsInvokedMoreThanOnce": 0,
+        "jobsWithMoreThanOneExecution": 0,
+        "leaseLosses": 0
+      },
+      "label": "relay",
+      "database": "wl_p_09_relay",
+      "failure": null,
+      "workerExitCodes": [],
+      "extra": {
+        "sourceDrained": true,
+        "phase1": {
+          "seconds": 900,
+          "committedPerSec": 3.94,
+          "confirmedDeliveriesPerSec": 3.94,
+          "latencySamples": 3549,
+          "unconfirmedAtEnd": 0,
+          "readyToConfirmP50Ms": 533,
+          "readyToConfirmP95Ms": 987,
+          "readyToConfirmP99Ms": 1029,
+          "readyToConfirmMaxMs": 1175,
+          "thresholds": {
+            "deliveriesPerSec": "miss",
+            "p99": "pass"
+          }
+        },
+        "deliveryIdentities": {
+          "committed": 4530,
+          "sourceMessages": 4530,
+          "delivered": 4530,
+          "blocked": 0,
+          "pendingOrLeasedAtEnd": 0,
+          "mappings": 4530,
+          "destinationJobs": 4530,
+          "messagesWithSecondMapping": 0,
+          "markMismatches": 0
+        },
+        "lostMarks": {
+          "injected": 38,
+          "messages": 37,
+          "redeliveredToSameMapping": 37,
+          "secondMappings": 0,
+          "rate": 0.05
+        },
+        "sourceSessionsMax": {
+          "rw:outbox:relay": 2,
+          "wl:script": 1,
+          "wl-writer": 4
+        },
+        "missedSessionSamples": 0,
+        "relay": {
+          "slots": 4,
+          "delivered": 4530,
+          "blocked": 0,
+          "retriesScheduled": 0,
+          "leaseLosses": 0,
+          "sends": 4568,
+          "group": 4,
+          "releaseSlotAfterReply": true,
+          "batchDeliveredMarks": true,
+          "claimBatchMin": 1,
+          "groupSends": 1252,
+          "groupedCommands": 4142,
+          "groupFallbacks": 0,
+          "marksLost": 38,
+          "batchedMarks": 2693,
+          "markBatches": 892,
+          "claims": 3685,
+          "process": {
+            "cpuMs": 25284,
+            "rssBytes": 121774080,
+            "heapBytes": 4186456,
+            "allocatedBytes": 817230016,
+            "gen0": 198,
+            "gen1": 18,
+            "gen2": 3,
+            "gcPauseMs": 398,
+            "gcPausePercent": 0.03,
+            "threads": 17,
+            "threadPoolThreads": 5,
+            "threadPoolQueue": 0,
+            "timerLagMaxMs": 0,
+            "timerLagAllMaxMs": 0
+          }
+        },
+        "writer": {
+          "offered": 4530,
+          "committed": 4530,
+          "failed": 0,
+          "counters": {
+            "committed": 4530,
+            "offered": 4530,
+            "started": 4530
+          },
+          "latencies": {
+            "stageCommit": {
+              "count": 4530,
+              "meanMs": 9.701,
+              "minMs": 3.122,
+              "p01Ms": 3.681,
+              "p50Ms": 6.967,
+              "p95Ms": 20.287,
+              "p99Ms": 55.859,
+              "maxMs": 531.458
+            }
+          },
+          "process": {
+            "cpuMs": 28917,
+            "rssBytes": 106254336,
+            "heapBytes": 6298904,
+            "allocatedBytes": 326388888,
+            "gen0": 77,
+            "gen1": 7,
+            "gen2": 2,
+            "gcPauseMs": 113,
+            "gcPausePercent": 0.01,
+            "threads": 16,
+            "threadPoolThreads": 5,
+            "threadPoolQueue": 0,
+            "timerLagMaxMs": 0,
+            "timerLagAllMaxMs": 0
+          }
+        },
+        "sevenDayCutoff": {
+          "run": false,
+          "reason": "No cheap time seam: staged_at/AcceptUntil come from the source database clock (clock_timestamp()) and the destination checks the horizon against its own database time; the relay TimeProvider governs neither. Controlling both needs a faketime PostgreSQL for source and destination (07 I-9) plus a 7-day step. The cutoff itself is covered by OUTBOX-04 with a short horizon."
+        }
+      }
+    }
+  ],
+  "summary": {
+    "phase1": {
+      "seconds": 900,
+      "committedPerSec": 3.94,
+      "confirmedDeliveriesPerSec": 3.94,
+      "latencySamples": 3549,
+      "unconfirmedAtEnd": 0,
+      "readyToConfirmP50Ms": 533,
+      "readyToConfirmP95Ms": 987,
+      "readyToConfirmP99Ms": 1029,
+      "readyToConfirmMaxMs": 1175,
+      "thresholds": {
+        "deliveriesPerSec": "miss",
+        "p99": "pass"
+      }
+    },
+    "lostMarks": {
+      "injected": 38,
+      "messages": 37,
+      "redeliveredToSameMapping": 37,
+      "secondMappings": 0,
+      "rate": 0.05
+    },
+    "sevenDayCutoff": "not run (see runs[0].extra.sevenDayCutoff)"
+  },
+  "finishedAt": "2026-12-03T22:16:48.4649574\u002B00:00",
+  "loadAverageAtEnd": "0.72 0.71 1.55 2/2621 384279",
+  "correctnessViolations": 0,
+  "runFailures": 0
+}
