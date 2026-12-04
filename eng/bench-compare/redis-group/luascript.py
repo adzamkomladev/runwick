@@ -4,7 +4,7 @@ lean body. A Lua directory without lean/ (an older baseline) gives the generic t
 import hashlib, re
 from pathlib import Path
 
-LEAN = {"reserve_and_begin", "finish", "finish_many", "renew"}
+LEAN = {"reserve_and_begin", "finish", "finish_many", "renew", "dispatch"}
 
 
 def generic(lua, op):

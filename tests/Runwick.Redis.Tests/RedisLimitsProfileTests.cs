@@ -92,7 +92,10 @@ public sealed class RedisLimitsProfileTests
 
         var ctor = typeof(RxScript).GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, [typeof(string), typeof(string)])!;
         var cache = (ConcurrentDictionary<string, RxScript>)typeof(RxScript).GetField("Cache", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
-        var lowered = (RxScript)ctor.Invoke(["dispatch", original.Text.Replace(Constants, Constants.Replace("100, 1024, 256", "100, 40, 256", StringComparison.Ordinal), StringComparison.Ordinal)]);
+        // The lean add path keeps its own copy of the inline limits, so the lowered text runs the generic frame only.
+        Assert.Contains("\nend\n-- Lean worker paths", original.Text, StringComparison.Ordinal);
+        var lowered = (RxScript)ctor.Invoke(["dispatch", original.Text.Replace(Constants, Constants.Replace("100, 1024, 256", "100, 40, 256", StringComparison.Ordinal), StringComparison.Ordinal)
+            .Replace("\nend\n-- Lean worker paths", "\nend\ndo return GENERIC() end\n-- Lean worker paths", StringComparison.Ordinal)]);
 
         var f = await DriverFixture.StartAsync("redis04m_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
         await using var _ = f;
