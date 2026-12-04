@@ -74,7 +74,7 @@ Horizon, Celery and Laravel for Rust are not in that layout; they appear only in
 | SQLite | **Runwick** | 622 | 1,156 | 3,574 | 1,018 | 742 ms |
 | SQLite | Wolverine | 1,976 | 1,947 | n/a | 1,527 | 5,410 ms |
 
-From the per-library run only (different machines): Laravel for Rust on Redis adds at 2,291 and 10,977 per second, bulk 48,900, drains at 1,208 per second with 16 slots and keeps up with 500/s at p99 3 ms.
+From the per-library run only (different machines; Laravel for Rust re-run on 4 December after two harness fixes, `ci-laravel-rust-rerun/`): Laravel for Rust on Redis adds at 2,903 and 15,456 per second (1 and 16 callers), bulk 82,988 (1,000 per call) and 71,943 (100 per call), drains at 1,620 per second with 16 slots (1,598 with 64), and keeps up with 500/s at p99 8 ms. Its numbers depend on the runner CPU, so read them as rough.
 
 Against the plan's targets:
 - **90% of River (PostgreSQL):** Runwick is at 15% (single, 1 caller), 9% (16 callers), 2% (bulk), 10% (drain, 16 slots). Not met.
@@ -88,5 +88,5 @@ Cautions: three rounds; River's 64-slot PostgreSQL drain (33 jobs/s) was 33 in t
 
 - The fault and recovery behaviour is shown on all three stores; the transactional outbox run is PostgreSQL only. Those are the reasons to choose Runwick that this stage can back with data.
 - The speed targets against River and pg-boss are not met on PostgreSQL. This should be stated in the release notes as a known position, not hidden.
-- Known harness issues (not re-run): the Laravel for Rust drain sets an empty `BENCH_LAT`, so its handler probably does one extra Redis write per job; its `bulk-100` row actually uses 1,000-job chunks; the recoverable check does not catch a resend that throws after the first dispatch committed, and the kill snapshot is taken up to about 0.1 s before the kill; two Redis stats edge cases (a job counted twice in creation totals; scheduled-versus-eligible on the aggregate page) were reported by review and are not fixed.
+- Known harness issues: the recoverable check and Laravel for Rust harness were fixed after review (Laravel re-run, recoverable results re-checked offline). Not fixed: the kill snapshot is taken up to about 0.1 s before the kill (held jobs now come from the store reconciliation instead).
 - Open items: a per-window check of the throttled tenant; retention traffic together with kills on every store; a run of Horizon, Celery and Laravel for Rust in the same-host layout; the Redis stats read still grows with the number of live jobs.
