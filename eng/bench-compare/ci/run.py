@@ -289,6 +289,9 @@ def normalize(system, mode, r):
     elif system.startswith("wolverine"):  # handler returns are Wolverine's own count; the store says what is still queued
         done = {"succeeded": ((r.get("clocks") or {}).get("handlerReturns", r.get("completed", 0))), "failed": o.get("deadLetters", 0)}
         unf = (num(o, "pending") + max(0, o.get("lag", 0))) if "streamEntries" in o else sum(v for k, v in o.items() if k != "deadLetters" and isinstance(v, (int, float)))
+    elif system == "laravel-rust":  # the job counts its own return; the framework's keys say what is still queued, delayed or reserved
+        done = {"succeeded": o.get("succeeded", 0), "failed": 0}
+        unf = num(o, "waiting", "delayed", "reserved")
     else:
         return None
     stored = done["succeeded"] + done["failed"] + unf

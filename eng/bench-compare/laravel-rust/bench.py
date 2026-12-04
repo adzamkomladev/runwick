@@ -55,7 +55,7 @@ def versions():  # what is actually built, not what setup.sh asked for
 res = {"system": versions(), "mode": a.mode, "workers": a.workers, "redisAppendfsync": fsync, "workerProcesses": 1, "concurrencyPerProcess": a.workers}
 if a.mode in ("enqueue", "bulk"):
     k = a.calls if a.mode == "enqueue" else 1
-    out = producers(k, a.n // k, "single" if a.mode == "enqueue" else "bulk")
+    out = producers(k, a.n, "single" if a.mode == "enqueue" else "bulk")
     el = max(o["end"] for o in out) - min(o["start"] for o in out); lat = [x for o in out for x in o["lat"]]
     res.update(jobs=a.n, calls=k, insertsPerSec=round(sum(o["n"] for o in out) / el, 1))
     if lat: res["insertLatencyMs"] = {"p50": pct(lat, .5), "p99": pct(lat, .99)}
@@ -81,5 +81,7 @@ else:
     stop_worker(w)
     res.update(offeredPerSec=a.rate, inserted=out["n"], completed=fin, completionsPerSec=round(fin / el, 1),
                latencyMs={"p50": pct(lat, .5), "p95": pct(lat, .95), "p99": pct(lat, .99), "max": pct(lat, 1)})
+res["settings"] = {"store": "redis", "queueDriver": "redis", "blockFor": "5 s", "payloadBytes": 1024, "workerSlots": a.workers, "redisAppendfsync": fsync}
+res["outcome"] = {"succeeded": done(), "waiting": r.cmd("LLEN", "queues:{default}"), "delayed": r.cmd("ZCARD", "queues:{default}:delayed"), "reserved": r.cmd("ZCARD", "queues:{default}:reserved")}
 txt = json.dumps(res, indent=2); print(txt)
 if a.out: open(a.out, "w").write(txt)

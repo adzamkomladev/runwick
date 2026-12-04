@@ -45,9 +45,10 @@ pub async fn produce(
         }
     } else {
         sent = 0;
-        let per = n / calls.max(1);
-        let tasks: Vec<_> = (0..calls.max(1))
-            .map(|_| {
+        let calls = calls.max(1);
+        let tasks: Vec<_> = (0..calls)
+            .map(|i| {
+                let per = n / calls + usize::from(i < n % calls); // the remainder goes to the first tasks
                 let pad = pad.clone();
                 laravel::task::spawn(async move {
                     let mut l = Vec::with_capacity(per);
@@ -66,7 +67,7 @@ pub async fn produce(
             lat.extend(l);
         }
     }
-    let end = now_ms();
-    console.line(format!("{{\"start\":{},\"end\":{},\"n\":{},\"lat\":{:?}}}", start as f64 / 1000.0, end as f64 / 1000.0, sent, lat));
+    let end = start + t0.elapsed().as_millis() as i64;
+    console.line(format!("{{\"start\":{},\"end\":{},\"n\":{},\"lat\":{:?}}}", start as f64 / 1000.0, (end as f64).max(start as f64 + 1.0) / 1000.0, sent, lat));
     Ok(())
 }
