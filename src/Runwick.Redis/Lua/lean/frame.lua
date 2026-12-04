@@ -87,14 +87,18 @@ function L.frame()
   NOW = tonumber(t0[1]) * 1000 + math.floor(tonumber(t0[2]) / 1000)
   NOWS = sformat('%d', NOW)
   REC, KO, JR, EV, QS, writes = {}, {}, {}, {}, {}, 0
-  local mr = redis.call('HGETALL', META)
-  local m = {}
-  for i = 1, #mr, 2 do m[mr[i]] = mr[i + 1] end
+  -- Only the meta fields the frame and the lean bodies read (rev and nextevent for the commit), not the whole hash.
+  local mr = redis.call('HMGET', META, 'store', 'guard', 'mode', 'layout', 'epoch', 'reqepoch', 'caps', 'admission', 'rev', 'nextevent')
+  local m = { store = mr[1] or nil, guard = mr[2] or nil, mode = mr[3] or nil, layout = mr[4] or nil, epoch = mr[5] or nil,
+    reqepoch = mr[6] or nil, caps = mr[7] or nil, admission = mr[8] or nil, rev = mr[9] or nil, nextevent = mr[10] or nil }
   if m.store ~= STORE or (m.guard and m.guard ~= '') or m.mode ~= 'normal' or m.layout ~= '3' or m.epoch ~= '1' then return nil end
   if CMD == '' or sfind(CMD, '[|\n]') then return nil end -- not packable as an event pack's command id (U.flush_events writes rows)
   if GATE == 'c' then
     local re = tonumber(m.reqepoch or '1')
     if not re or re > 1 then return nil end
+  end
+  -- No required capability (caps absent or '{}', what RegisterApplication writes) needs no parsing of either side.
+  if GATE == 'c' and m.caps and m.caps ~= '{}' then
     local known = {}
     for name, v in string.gmatch(ARGV[11] or '', '([^=;]+)=(%d+)') do known[name] = tonumber(v) end
     for name, need in pairs(cjson.decode(m.caps or '{}')) do
