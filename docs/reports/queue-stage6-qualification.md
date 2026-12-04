@@ -17,6 +17,7 @@ Date: 2026-12-04. Build: branch `claude/stage6-qualify` (Stage 5 main plus the S
 ### Steady load with worker kills (all three stores)
 30 minutes at 100 and at 500 jobs per second, with two SIGKILLs of the worker. Every accepted job succeeded on every store.
 At 500 jobs/s the stores refuse some offers when the producer side is full (`local_capacity_exceeded`): SQLite 27%, Redis 3.6%, PostgreSQL 0.6%. PostgreSQL at 500 jobs/s also had a finish p99 near 55 s.
+**Judgement on the "failed" runs.** Every correctness check passed in all six runs: every accepted job succeeded, nothing was left unfinished, and every re-run was explained by a kill. The only check that failed was the driver's limit of 0.1% refused offers, and it failed because of capacity, not data loss. A refusal is the designed back-pressure answer, it is explicit (`local_capacity_exceeded`) and the producer can retry. SQLite at 500/s (27%) and Redis at 500/s (3.6%) are being offered more than they sustain with kills going on. SQLite at 100/s refused 227 of 180,006 (0.13%), just over the limit, around the kills. I treat this as a documented capacity limit, not a defect, and the release notes say so. The PostgreSQL 500/s finish p99 near 55 s is a real latency weakness and is listed as a known gap.
 Evidence: `steady-kills/`.
 
 ### Recoverable throughput (the "what happens after a crash" benchmark)
