@@ -50,13 +50,14 @@ internal sealed class SqliteOutboxSource(string connectionString) : IOutboxSourc
     }
 
     public Task<IReadOnlyList<OutboxLease>> ClaimAsync(Guid owner, int max, TimeSpan leaseDuration, CancellationToken ct) =>
-        ClaimCoreAsync(owner, max, leaseDuration, null, null, ct);
+        ClaimCoreAsync(owner, max, leaseDuration, null, null, [], ct);
 
     public Task<IReadOnlyList<OutboxLease>> ClaimWithTransportAsync(Guid owner, int max, TimeSpan leaseDuration, DateTimeOffset transportAsOf,
-        DateTimeOffset transportBound, CancellationToken ct) => ClaimCoreAsync(owner, max, leaseDuration, transportAsOf, transportBound, ct);
+        DateTimeOffset transportBound, IReadOnlyCollection<Guid> held, CancellationToken ct) =>
+        ClaimCoreAsync(owner, max, leaseDuration, transportAsOf, transportBound, held, ct);
 
     async Task<IReadOnlyList<OutboxLease>> ClaimCoreAsync(Guid owner, int max, TimeSpan leaseDuration, DateTimeOffset? transportAsOf,
-        DateTimeOffset? transportBound, CancellationToken ct)
+        DateTimeOffset? transportBound, IReadOnlyCollection<Guid> held, CancellationToken ct)
     {
         await _claimLane.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -71,16 +72,19 @@ internal sealed class SqliteOutboxSource(string connectionString) : IOutboxSourc
                 SELECT message_id FROM (
                     -- One ordered walk of each partial index, so a claim reads $max rows however long the backlog is.
                     SELECT * FROM (SELECT message_id, next_attempt_at FROM runwick_outbox_messages
-                                   WHERE state = 'pending' AND next_attempt_at <= $now ORDER BY next_attempt_at LIMIT $max)
+                                   WHERE state = 'pending' AND next_attempt_at <= $now
+                                     AND message_id NOT IN (SELECT value FROM json_each($held)) ORDER BY next_attempt_at LIMIT $max)
                     UNION ALL
                     SELECT * FROM (SELECT message_id, next_attempt_at FROM runwick_outbox_messages
-                                   WHERE state = 'leased' AND lease_expires_at <= $now ORDER BY lease_expires_at LIMIT $max))
+                                   WHERE state = 'leased' AND lease_expires_at <= $now
+                                     AND message_id NOT IN (SELECT value FROM json_each($held)) ORDER BY lease_expires_at LIMIT $max))
                 ORDER BY next_attempt_at
                 LIMIT $max
                 """, connection, tx))
             {
                 due.Parameters.AddWithValue("$now", now);
                 due.Parameters.AddWithValue("$max", max);
+                due.Parameters.AddWithValue("$held", $"[{string.Join(',', held.Select(id => $"\"{Text(id)}\""))}]");
                 var r = await due.ExecuteReaderAsync(ct).ConfigureAwait(false);
                 await using var rScope = r.ConfigureAwait(false);
                 while (await r.ReadAsync(ct).ConfigureAwait(false))

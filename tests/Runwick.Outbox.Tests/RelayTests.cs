@@ -30,7 +30,7 @@ public sealed class RelayTests
         Assert.True(await a.RecordTransportAsync(legacy, originalId, originalExpiry, ct));
 
         await ExpireSourceLeaseAsync(o, kind, staged.MessageId);
-        var reused = Assert.Single(await b.ClaimWithTransportAsync(Guid.CreateVersion7(), 1, leaseTime, now, originalExpiry, ct));
+        var reused = Assert.Single(await b.ClaimWithTransportAsync(Guid.CreateVersion7(), 1, leaseTime, now, originalExpiry, [], ct));
         Assert.Equal(originalId, reused.TransportCommandId);
         Assert.Equal(originalExpiry, reused.TransportNotAfter);
         Assert.NotEqual(legacy.Token, reused.Token);
@@ -39,14 +39,14 @@ public sealed class RelayTests
         await ExpireSourceLeaseAsync(o, kind, staged.MessageId);
         var beforeHorizon = staged.AcceptUntil.AddMilliseconds(-1);
         var replaced = Assert.Single(await a.ClaimWithTransportAsync(Guid.CreateVersion7(), 1, leaseTime,
-            beforeHorizon, beforeHorizon.AddSeconds(30), ct));
+            beforeHorizon, beforeHorizon.AddSeconds(30), [], ct));
         Assert.Equal(7, replaced.TransportCommandId?.Version);
         Assert.NotEqual(originalId, replaced.TransportCommandId);
         Assert.Equal(staged.AcceptUntil, replaced.TransportNotAfter);
 
         await ExpireSourceLeaseAsync(o, kind, staged.MessageId);
         var past = Assert.Single(await b.ClaimWithTransportAsync(Guid.CreateVersion7(), 1, leaseTime,
-            staged.AcceptUntil, staged.AcceptUntil.AddSeconds(30), ct));
+            staged.AcceptUntil, staged.AcceptUntil.AddSeconds(30), [], ct));
         Assert.Equal((replaced.TransportCommandId, replaced.TransportNotAfter), (past.TransportCommandId, past.TransportNotAfter));
     }
 

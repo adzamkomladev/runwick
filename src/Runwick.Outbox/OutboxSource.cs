@@ -52,10 +52,10 @@ internal interface IOutboxSource
 
     /// <summary>
     /// Claims and can persist a new transport identity atomically, using the relay's clock for transport expiry.
-    /// Older sources return their usual claim and let the relay record a transport before sending.
+    /// Messages in <paramref name="held"/> (the relay's own in-flight messages) are never claimed, pending or with an expired lease.
     /// </summary>
     Task<IReadOnlyList<OutboxLease>> ClaimWithTransportAsync(Guid owner, int max, TimeSpan leaseDuration, DateTimeOffset transportAsOf,
-        DateTimeOffset transportBound, CancellationToken ct) => ClaimAsync(owner, max, leaseDuration, ct);
+        DateTimeOffset transportBound, IReadOnlyCollection<Guid> held, CancellationToken ct);
 
     Task<bool> RenewAsync(OutboxLease lease, TimeSpan leaseDuration, CancellationToken ct);
 

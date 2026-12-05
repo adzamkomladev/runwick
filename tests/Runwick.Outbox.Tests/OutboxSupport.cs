@@ -493,8 +493,8 @@ internal sealed class FaultySource(IOutboxSource inner) : IOutboxSource, IAsyncD
         ObserveClaim(await inner.ClaimAsync(owner, max, leaseDuration, ct));
 
     public async Task<IReadOnlyList<OutboxLease>> ClaimWithTransportAsync(Guid owner, int max, TimeSpan leaseDuration, DateTimeOffset transportAsOf,
-        DateTimeOffset transportBound, CancellationToken ct) =>
-        ObserveClaim(await inner.ClaimWithTransportAsync(owner, max, leaseDuration, transportAsOf, transportBound, ct));
+        DateTimeOffset transportBound, IReadOnlyCollection<Guid> held, CancellationToken ct) =>
+        ObserveClaim(await inner.ClaimWithTransportAsync(owner, max, leaseDuration, transportAsOf, transportBound, held, ct));
 
     IReadOnlyList<OutboxLease> ObserveClaim(IReadOnlyList<OutboxLease> leases)
     {

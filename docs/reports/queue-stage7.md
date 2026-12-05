@@ -237,13 +237,12 @@ No variant gains 10% on its target (bulk add and backlog), and (a) slows drain b
 with its key and trigger. One caveat: the bench payload is a repeated character, which compresses to almost nothing, so 16 KiB
 here understates what out-of-line storage would do with real payloads.
 
-**Known flaky tests, and one that was a product race**
+**Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
 |---|---|---|---|
 | FC-11 `A_refused_call_stops_the_option_and_separate_calls_finish_everything` | Redis (row 9 run), PostgreSQL (row 4 run) | **Product race.** A completion loop checked the combined-call switch, then took the claim gate. Meanwhile another loop's call was refused and released the gate, so a second combined call went out after the refusal. That breaks spec 05 §69. | Fixed in aaabd5e: the switch is checked again once the gate is held. |
-| Outbox `A_stalled_relay_whose_group_answers_after_a_takeover_cannot_confirm_with_its_stale_tokens` (Postgres) | main and Phase 1A, rows 3 and 4 | Timing under load (a message stays leased) | Flaky. Not investigated in Stage 7. |
-| OUTBOX-09 (Postgres) | main | Timing | Flaky |
+| OUTBOX-09 `A_stalled_relay_whose_group_answers_after_a_takeover_cannot_confirm_with_its_stale_tokens` | main (PostgreSQL 2 of 7, SQLite 2 of 7), Phase 1 branch (PostgreSQL 7 of 10), quiet host | **Product bug in the outbox relay, also on main.** A relay kept claiming while it had messages in flight. When one of its own in-flight leases expired, its next claim took the message back with a new token, found it already in flight and dropped the new lease. The message stayed leased to a relay that never used it, so a takeover relay could not get it. A refused retry or block was also not counted as a lost lease. Not caused by row 9: the relay does not use the one-trip add. | Fixed: a claim skips the relay's own in-flight messages (PostgreSQL and SQLite), and a refused retry or block counts as a lost lease (spec 14, 2026-12-05). After the fix: 10 of 10 runs pass on both stores, Outbox suite 79 passed, 2 skipped. |
 | ScheduleCaseTests hosted-scheduler timeout | Phase 1A, postgres:18 | Timing | Flaky |
 | PlanGuard `Only_driver_owned_function_calls_run_the_guard` | rows 1 and 2, postgres:16 | Not known | Flaky |
 

@@ -171,13 +171,14 @@ internal sealed class PostgresOutboxSource : IOutboxSource, IOutboxWakeSource, I
     }
 
     public Task<IReadOnlyList<OutboxLease>> ClaimAsync(Guid owner, int max, TimeSpan leaseDuration, CancellationToken ct) =>
-        ClaimCoreAsync(owner, max, leaseDuration, null, null, ct);
+        ClaimCoreAsync(owner, max, leaseDuration, null, null, [], ct);
 
     public Task<IReadOnlyList<OutboxLease>> ClaimWithTransportAsync(Guid owner, int max, TimeSpan leaseDuration, DateTimeOffset transportAsOf,
-        DateTimeOffset transportBound, CancellationToken ct) => ClaimCoreAsync(owner, max, leaseDuration, transportAsOf, transportBound, ct);
+        DateTimeOffset transportBound, IReadOnlyCollection<Guid> held, CancellationToken ct) =>
+        ClaimCoreAsync(owner, max, leaseDuration, transportAsOf, transportBound, held, ct);
 
     Task<IReadOnlyList<OutboxLease>> ClaimCoreAsync(Guid owner, int max, TimeSpan leaseDuration, DateTimeOffset? transportAsOf,
-        DateTimeOffset? transportBound, CancellationToken ct) =>
+        DateTimeOffset? transportBound, IReadOnlyCollection<Guid> held, CancellationToken ct) =>
         OnLane(_claimLane, "OutboxClaim", async connection =>
         {
             using var claim = new NpgsqlCommand("""
@@ -186,14 +187,14 @@ internal sealed class PostgresOutboxSource : IOutboxSource, IOutboxWakeSource, I
                     -- (an OR of both states read and sorted every due row). The sub-select makes the clock an index bound.
                     SELECT message_id, next_attempt_at, accept_until, transport_command_id, transport_not_after
                     FROM runwick_outbox.outbox_messages
-                    WHERE state = 'pending' AND next_attempt_at <= (SELECT clock_timestamp())
+                    WHERE state = 'pending' AND next_attempt_at <= (SELECT clock_timestamp()) AND message_id <> ALL(@held)
                     ORDER BY next_attempt_at
                     LIMIT @max
                     FOR UPDATE SKIP LOCKED),
                 expired AS (
                     SELECT message_id, next_attempt_at, accept_until, transport_command_id, transport_not_after
                     FROM runwick_outbox.outbox_messages
-                    WHERE state = 'leased' AND lease_expires_at <= (SELECT clock_timestamp())
+                    WHERE state = 'leased' AND lease_expires_at <= (SELECT clock_timestamp()) AND message_id <> ALL(@held)
                     ORDER BY lease_expires_at
                     LIMIT @max
                     FOR UPDATE SKIP LOCKED),
@@ -219,6 +220,7 @@ internal sealed class PostgresOutboxSource : IOutboxSource, IOutboxWakeSource, I
                 """, connection);
             claim.Parameters.AddWithValue("max", NpgsqlDbType.Integer, max);
             claim.Parameters.AddWithValue("owner", NpgsqlDbType.Uuid, owner);
+            claim.Parameters.AddWithValue("held", NpgsqlDbType.Array | NpgsqlDbType.Uuid, held.ToArray());
             claim.Parameters.AddWithValue("lease", NpgsqlDbType.Interval, leaseDuration);
             claim.Parameters.AddWithValue("transport_as_of", NpgsqlDbType.TimestampTz, (object?)transportAsOf?.UtcDateTime ?? DBNull.Value);
             claim.Parameters.AddWithValue("transport_bound", NpgsqlDbType.TimestampTz, (object?)transportBound?.UtcDateTime ?? DBNull.Value);

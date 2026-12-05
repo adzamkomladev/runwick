@@ -427,8 +427,8 @@ internal sealed class LossySource(IOutboxSource inner, MarkLog log) : IOutboxSou
         inner.ClaimAsync(owner, max, leaseDuration, ct);
 
     public Task<IReadOnlyList<OutboxLease>> ClaimWithTransportAsync(Guid owner, int max, TimeSpan leaseDuration, DateTimeOffset transportAsOf,
-        DateTimeOffset transportBound, CancellationToken ct) =>
-        inner.ClaimWithTransportAsync(owner, max, leaseDuration, transportAsOf, transportBound, ct);
+        DateTimeOffset transportBound, IReadOnlyCollection<Guid> held, CancellationToken ct) =>
+        inner.ClaimWithTransportAsync(owner, max, leaseDuration, transportAsOf, transportBound, held, ct);
 
     public Task<bool> RenewAsync(OutboxLease lease, TimeSpan leaseDuration, CancellationToken ct) => inner.RenewAsync(lease, leaseDuration, ct);
 

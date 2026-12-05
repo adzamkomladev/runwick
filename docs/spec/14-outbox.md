@@ -2,6 +2,10 @@
 
 **Sources:** [transactional-outbox.md](../architecture/transactional-outbox.md) (all sections, OUTBOX-01 … OUTBOX-07); [storage-command-protocol.md](../architecture/storage-command-protocol.md) "Outbox destination extension"; [driver-contract-suite.md](../architecture/driver-contract-suite.md) §4 (TX), OUT-01, OUT-02, CMD-01 … CMD-05, ISO-01; [performance-acceptance-plan.md](../architecture/performance-acceptance-plan.md) (P-09); 02 §7–§9; 03 §2.1, §4, §10; 04 §5, §6, §8; 06 §1.4, §1.7; 07 §4 (CMD), §8 (TX), §9 (ISO-01); 15 §10–§11.
 
+## Changes (2026-12-05, a claim skips the relay's own in-flight messages)
+
+- **A relay's claim excludes the messages it already holds in flight** (§4.1 step 2), both pending ones and ones whose lease expired. So an expired lease of a message stuck in this relay (renewals failing, a hung destination call) is left for another relay instead of being re-leased to this relay and dropped. Found by OUTBOX-09 on PostgreSQL. A relay can still take back its own expired message once it no longer holds it, so a single relay never strands one. A stale lease token on retry-later or block now counts as a lease loss, as it already did for the delivered mark.
+
 ## Changes (2026-11-23, grouped delivery: mixed outcomes, stalled owners and crashes)
 
 - **No behaviour change.** Grouped destination delivery (Changes 2026-11-15, on by default with groups of four since 2026-11-20) already gives each message its own transport command, receipt and mapping and confirms each message at the source under its own lease token. This entry adds the cases that prove it for groups on both sources: OUTBOX-08 (mixed outcomes in one group), OUTBOX-09 (a stalled owner's group answers after a takeover) and OUTBOX-10 (a group applies after its relay crashed). Lost group replies were already covered: the relay sends the same commands alone, and the receipts replay them.

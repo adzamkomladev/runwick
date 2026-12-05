@@ -221,7 +221,9 @@ internal sealed class OutboxRelay(
                     var claimSentAt = time.GetTimestamp();
                     var now = time.GetUtcNow();
                     var bound = DateTimeOffset.FromUnixTimeMilliseconds(Fingerprints.FloorEpochMs(now + options.TransportLifetime));
-                    var leases = await Call(c => source.ClaimWithTransportAsync(_owner, room, options.LeaseDuration, now, bound, c),
+                    // A snapshot: an expired lease of a message still in flight here is left for another relay, not re-leased and dropped.
+                    var held = _inFlight.Keys.ToArray();
+                    var leases = await Call(c => source.ClaimWithTransportAsync(_owner, room, options.LeaseDuration, now, bound, held, c),
                         "OutboxClaim").ConfigureAwait(false);
                     failures = 0;
                     var entries = new List<InFlight>(leases.Count);
@@ -901,6 +903,11 @@ internal sealed class OutboxRelay(
         {
             Interlocked.Increment(ref RetriesScheduled);
         }
+        else
+        {
+            // A replacement owner holds the message; its lease decides the retry.
+            Interlocked.Increment(ref LeaseLosses);
+        }
     }
 
     async Task BlockAsync(InFlight entry, string reason)
@@ -909,6 +916,11 @@ internal sealed class OutboxRelay(
         if (await Call(c => source.BlockAsync(entry.Lease, reason, c)).ConfigureAwait(false))
         {
             Interlocked.Increment(ref Blocked);
+        }
+        else
+        {
+            // A replacement owner holds the message; its lease decides the block.
+            Interlocked.Increment(ref LeaseLosses);
         }
     }
 
