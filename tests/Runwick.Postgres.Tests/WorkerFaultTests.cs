@@ -44,7 +44,7 @@ public sealed class WorkerFaultTests
     {
         await using var conn = new Npgsql.NpgsqlConnection(f.AdminConnectionString);
         await conn.OpenAsync();
-        await using var cmd = new Npgsql.NpgsqlCommand("SELECT coalesce(outcome, '<open>') FROM runwick.job_attempts_all WHERE job_id = @j ORDER BY reserved_at", conn);
+        await using var cmd = new Npgsql.NpgsqlCommand("SELECT coalesce(outcome, '<open>') FROM runwick.job_attempts WHERE job_id = @j ORDER BY reserved_at", conn);
         cmd.Parameters.AddWithValue("j", job);
         var list = new List<string>();
         await using var r = await cmd.ExecuteReaderAsync();
@@ -578,7 +578,7 @@ public sealed class UpgradeChainTests
             await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND state = 'failed'", ("j", bad)).Result == 1, Wait, "malformed job failed");
             await Task.Delay(TimeSpan.FromSeconds(3));
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND state = 'pending'", ("j", old)));
-            Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", old)));
+            Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", old)));
             await w.StopAsync();
         }
 
@@ -586,7 +586,7 @@ public sealed class UpgradeChainTests
         Assert.DoesNotContain(VerThreeHandler.Received, j => j.Id == "bad");
 
         // Malformed data: Begin (execution counted), then PermanentFailure; the stored bytes are unchanged.
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j AND execution_number = 1 AND outcome = 'permanent_failure'", ("j", bad)));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j AND execution_number = 1 AND outcome = 'permanent_failure'", ("j", bad)));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_payloads WHERE job_id = @j AND payload_utf8 = @b", ("j", bad), ("b", badBytes)));
 
         // Complete chain v1 → v2 → v3: the old job is reserved, upgraded and run.
@@ -665,7 +665,7 @@ public sealed class StoreOutageTests
             $"{w.Script.Invocations.Count} invocations; store restored {restored.TotalSeconds:F1} s after the kill; diagnostics: "
             + string.Join(" | ", w.Engine.Health().Diagnostics.Take(6)));
         Assert.True(w.Events.Any(e => e.Name.StartsWith("pressureStop", StringComparison.Ordinal)), "admission did not back off");
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all GROUP BY job_id HAVING count(*) > 1) x"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts GROUP BY job_id HAVING count(*) > 1) x"));
         await w.StopAsync();
         Assert.Empty(SnapshotInvariants.Violations((await f.ReadCommittedSnapshot()).Model));
     }

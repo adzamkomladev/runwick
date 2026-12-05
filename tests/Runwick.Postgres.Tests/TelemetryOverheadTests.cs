@@ -116,7 +116,7 @@ public sealed class TelemetryOverheadTests(ITestOutputHelper output)
                    percentile_cont(0.99) WITHIN GROUP (ORDER BY a.execution_elapsed_ms) || ' ' ||
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM a.finished_at - a.authorized_at) * 1000 - a.execution_elapsed_ms) || ' ' ||
                    percentile_cont(0.99) WITHIN GROUP (ORDER BY extract(epoch FROM a.finished_at - a.authorized_at) * 1000 - a.execution_elapsed_ms)
-            FROM runwick.job_attempts_all AS a WHERE a.worker_instance_id = @w
+            FROM runwick.job_attempts AS a WHERE a.worker_instance_id = @w
             """, ("w", w.Engine.WorkerInstanceId));
         var p = rows.Single().Split(' ').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
         return new Run(mode, Jobs / elapsed, p[0], p[1], p[2], p[3], bytes, recorder?.Spans.Count ?? 0, recorder?.Measurements ?? 0,

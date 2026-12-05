@@ -2453,13 +2453,20 @@ BEGIN
     END IF;
 
     UPDATE runwick.jobs
-    SET state = 'running', execution_count = execution_count + 1, revision = revision + 1, updated_at = p_now,
-        attempt_execution_number = v_execution_number, attempt_authorized_at = p_now
+    SET state = 'running', execution_count = execution_count + 1, revision = revision + 1, updated_at = p_now
     WHERE application = p_application AND job_id = p_job_id AND state = 'reserved'
-      AND current_attempt_id = p_attempt_id AND ownership_token = p_token AND attempt_execution_number IS NULL
+      AND current_attempt_id = p_attempt_id AND ownership_token = p_token
     RETURNING execution_count, revision INTO v_executions, v_new_revision;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     IF v_n <> 1 OR v_executions <> v_total OR v_new_revision <> v_revision + 1 THEN
+        RETURN runwick.rw_no_effect_v1('InvariantFault', 'invalid_transition', p_now);
+    END IF;
+
+    UPDATE runwick.job_attempts
+    SET execution_number = v_execution_number, authorized_at = p_now
+    WHERE application = p_application AND attempt_id = p_attempt_id AND finished_at IS NULL AND execution_number IS NULL;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    IF v_n <> 1 THEN
         RETURN runwick.rw_no_effect_v1('InvariantFault', 'invalid_transition', p_now);
     END IF;
 
@@ -2495,13 +2502,19 @@ BEGIN
         CROSS JOIN LATERAL (SELECT j0.* FROM runwick.jobs AS j0 WHERE j0.application = p_application AND j0.job_id = x.job_id OFFSET 0) AS j
         JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
         WHERE j.state IN ('pending', 'retrying') AND j.cancel_requested_at IS NULL AND g.started_count < g.max_executions),
-    -- The open attempt lives on the job row; its job_attempts row is written once, when it closes (rw_close_v1).
+    ins_attempts AS (
+        INSERT INTO runwick.job_attempts (application, attempt_id, job_id, generation, reservation_number, execution_number,
+            worker_instance_id, ownership_token, reserved_at, authorized_at)
+        SELECT p_application, s.attempt_id, s.job_id, s.generation, s.reservation_number, s.execution_number, p_worker_id,
+               s.token, p_now, p_now
+        FROM s
+        ORDER BY s.ord
+        RETURNING 1),
     upd_jobs AS (
         UPDATE runwick.jobs AS j
         SET state = 'running', reservation_count = j.reservation_count + 1, execution_count = j.execution_count + 1,
             revision = j.revision + 2, current_attempt_id = s.attempt_id, worker_instance_id = p_worker_id,
-            ownership_token = s.token, lease_expires_at = v_expiry, attempt_reserved_at = p_now, attempt_authorized_at = p_now,
-            attempt_execution_number = s.execution_number, updated_at = p_now
+            ownership_token = s.token, lease_expires_at = v_expiry, updated_at = p_now
         FROM s
         WHERE j.application = p_application AND j.job_id = s.job_id AND j.revision = s.revision
         RETURNING 1),
@@ -2520,7 +2533,7 @@ BEGIN
         FROM s CROSS JOIN (VALUES (1, 'attempt_reserved'), (2, 'attempt_started')) AS k(step, kind)
         ORDER BY s.ord, k.step
         RETURNING 1)
-    SELECT ARRAY[(SELECT count(*) FROM s), (SELECT count(*) FROM upd_jobs),
+    SELECT ARRAY[(SELECT count(*) FROM s), (SELECT count(*) FROM ins_attempts), (SELECT count(*) FROM upd_jobs),
                  (SELECT count(*) FROM upd_generations), (SELECT count(*) FROM ins_events)],
            (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('ordinal', s.ord - 1, 'jobId', s.job_id,
                 'status', 'Applied', 'code', NULL::text,
@@ -2545,7 +2558,7 @@ BEGIN
             FROM s)
     INTO v_counts, v_items;
 
-    IF v_counts <> ARRAY[v_n, v_n, v_n, 2 * v_n]::bigint[] THEN
+    IF v_counts <> ARRAY[v_n, v_n, v_n, v_n, 2 * v_n]::bigint[] THEN
         RETURN NULL;
     END IF;
 
@@ -2560,15 +2573,12 @@ DECLARE
     v_n integer;
     v_revision bigint;
 BEGIN
-    -- A: the attempt row, written once and complete from the open attempt on the job row (read before J' clears it).
-    INSERT INTO runwick.job_attempts (application, attempt_id, job_id, generation, reservation_number, execution_number,
-        worker_instance_id, ownership_token, reserved_at, authorized_at, finished_at, execution_elapsed_ms, outcome, disposition,
-        applied_reason, retry_delay_ms, next_eligible_at, error, closed_by_command_id)
-    SELECT j.application, j.current_attempt_id, j.job_id, j.generation, j.reservation_count, j.attempt_execution_number,
-           j.worker_instance_id, j.ownership_token, j.attempt_reserved_at, j.attempt_authorized_at, p_now, p_elapsed_ms, p_outcome,
-           p_new_state, p_reason, p_retry_delay_ms, p_next_eligible_at, p_error, p_command_id
-    FROM runwick.jobs AS j
-    WHERE j.application = p_application AND j.job_id = p_job_id AND j.current_attempt_id = p_attempt_id AND j.ownership_token = p_token;
+    -- A
+    UPDATE runwick.job_attempts
+    SET finished_at = p_now, outcome = p_outcome, disposition = p_new_state, applied_reason = p_reason,
+        execution_elapsed_ms = p_elapsed_ms, retry_delay_ms = p_retry_delay_ms, next_eligible_at = p_next_eligible_at,
+        error = p_error, closed_by_command_id = p_command_id
+    WHERE application = p_application AND attempt_id = p_attempt_id AND job_id = p_job_id AND finished_at IS NULL;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     IF v_n <> 1 THEN
         RAISE EXCEPTION 'rw:invalid_transition' USING ERRCODE = 'RWI01';
@@ -2583,7 +2593,6 @@ BEGIN
     SET state = p_new_state,
         eligible_at = COALESCE(p_next_eligible_at, eligible_at),
         current_attempt_id = NULL, worker_instance_id = NULL, ownership_token = NULL, lease_expires_at = NULL,
-        attempt_reserved_at = NULL, attempt_authorized_at = NULL, attempt_execution_number = NULL,
         terminal_at = CASE WHEN p_new_state IN ('succeeded', 'failed', 'cancelled') THEN p_now END,
         terminal_reason = p_reason,
         revision = revision + 1,
@@ -3491,8 +3500,7 @@ DECLARE
 BEGIN
     WITH s AS MATERIALIZED (
         SELECT x.ord, x.command_id, x.job_id, x.attempt_id, x.token, x.elapsed_ms, x.error, j.generation, j.revision,
-               j.job_name, j.active_unique_key, j.current_attempt_id, j.ownership_token, j.reservation_count,
-               j.attempt_execution_number, j.worker_instance_id, j.attempt_reserved_at, j.attempt_authorized_at,
+               j.job_name, j.active_unique_key,
                pg_catalog.jsonb_build_object('jobId', x.job_id, 'generation', j.generation, 'revision', j.revision + 1,
                    'state', 'succeeded', 'attemptId', x.attempt_id, 'attemptOutcome', 'succeeded', 'disposition', 'succeeded',
                    'terminalReason', 'succeeded', 'eligibleAt', NULL::bigint, 'retryDelay', NULL::bigint) AS result
@@ -3500,17 +3508,13 @@ BEGIN
                      p_tokens[o.ord] AS token, p_elapsed_ms[o.ord] AS elapsed_ms, p_errors[o.ord] AS error
               FROM unnest(p_ordinals) AS o(ord)) AS x
         JOIN runwick.jobs AS j ON j.application = p_application AND j.job_id = x.job_id),
-    -- The attempt rows, written once and complete from the open attempts on the job rows (s read them before upd_jobs).
-    ins_attempts AS (
-        INSERT INTO runwick.job_attempts (application, attempt_id, job_id, generation, reservation_number, execution_number,
-            worker_instance_id, ownership_token, reserved_at, authorized_at, finished_at, execution_elapsed_ms, outcome, disposition,
-            applied_reason, error, closed_by_command_id)
-        SELECT p_application, s.attempt_id, s.job_id, s.generation, s.reservation_count, s.attempt_execution_number,
-               s.worker_instance_id, s.token, s.attempt_reserved_at, s.attempt_authorized_at, p_now, s.elapsed_ms, 'succeeded',
-               'succeeded', 'succeeded', s.error, s.command_id
+    upd_attempts AS (
+        UPDATE runwick.job_attempts AS a
+        SET finished_at = p_now, outcome = 'succeeded', disposition = 'succeeded', applied_reason = 'succeeded',
+            execution_elapsed_ms = s.elapsed_ms, retry_delay_ms = NULL, next_eligible_at = NULL, error = s.error,
+            closed_by_command_id = s.command_id
         FROM s
-        WHERE s.current_attempt_id = s.attempt_id AND s.ownership_token = s.token
-        ORDER BY s.ord
+        WHERE a.application = p_application AND a.attempt_id = s.attempt_id AND a.job_id = s.job_id AND a.finished_at IS NULL
         RETURNING 1),
     del_permits AS (
         DELETE FROM runwick.concurrency_permits AS p
@@ -3520,8 +3524,7 @@ BEGIN
     upd_jobs AS (
         UPDATE runwick.jobs AS j
         SET state = 'succeeded', current_attempt_id = NULL, worker_instance_id = NULL, ownership_token = NULL,
-            lease_expires_at = NULL, attempt_reserved_at = NULL, attempt_authorized_at = NULL, attempt_execution_number = NULL,
-            terminal_at = p_now, terminal_reason = 'succeeded', revision = j.revision + 1,
+            lease_expires_at = NULL, terminal_at = p_now, terminal_reason = 'succeeded', revision = j.revision + 1,
             updated_at = p_now
         FROM s
         WHERE j.application = p_application AND j.job_id = s.job_id AND j.current_attempt_id = s.attempt_id
@@ -3548,7 +3551,7 @@ BEGIN
         FROM s
         WHERE c.application = p_application AND c.retention_class = p_class AND c.command_id = s.command_id AND c.result IS NULL
         RETURNING 1)
-    SELECT ARRAY[(SELECT count(*) FROM s), (SELECT count(*) FROM ins_attempts), (SELECT count(*) FROM upd_jobs),
+    SELECT ARRAY[(SELECT count(*) FROM s), (SELECT count(*) FROM upd_attempts), (SELECT count(*) FROM upd_jobs),
                  (SELECT count(*) FROM ins_events), (SELECT count(*) FROM upd_receipts)],
            (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('commandId', s.command_id, 'status', 'Applied',
                 'effect', 'Applied', 'replayed', false, 'code', NULL::text, 'decidedAt', runwick.rw_ms_v1(p_now),
@@ -4152,11 +4155,14 @@ BEGIN
         v_fence_values := '{}';
     END IF;
 
-    -- The open attempt lives on the job row; its job_attempts row is written once, when it closes (rw_close_v1).
+    INSERT INTO runwick.job_attempts (
+        application, attempt_id, job_id, generation, reservation_number, worker_instance_id, ownership_token, reserved_at)
+    VALUES (p_application, v_attempt, p_job_id, v_generation, v_reservations + 1, p_worker_id, p_token, p_now);
+
     UPDATE runwick.jobs
     SET state = 'reserved', reservation_count = reservation_count + 1, revision = revision + 1,
         current_attempt_id = v_attempt, worker_instance_id = p_worker_id, ownership_token = p_token,
-        lease_expires_at = v_expiry, attempt_reserved_at = p_now, updated_at = p_now
+        lease_expires_at = v_expiry, updated_at = p_now
     WHERE application = p_application AND job_id = p_job_id AND state IN ('pending', 'retrying')
     RETURNING revision INTO v_new_revision;
     GET DIAGNOSTICS v_n = ROW_COUNT;
@@ -4664,9 +4670,6 @@ CREATE TABLE runwick.jobs (
     worker_instance_id uuid,
     ownership_token uuid,
     lease_expires_at timestamp with time zone,
-    attempt_reserved_at timestamp with time zone,
-    attempt_authorized_at timestamp with time zone,
-    attempt_execution_number integer,
     cancel_requested_at timestamp with time zone,
     cancel_reason text,
     cancel_requested_by text,
@@ -4685,8 +4688,8 @@ CREATE TABLE runwick.jobs (
     CONSTRAINT jobs_lease_ms_ck CHECK (((lease_expires_at IS NULL) OR (lease_expires_at = runwick.ms_floor(lease_expires_at)))),
     CONSTRAINT jobs_ownership_ck CHECK (
 CASE
-    WHEN (state = ANY (ARRAY['reserved'::text, 'running'::text])) THEN ((current_attempt_id IS NOT NULL) AND (worker_instance_id IS NOT NULL) AND (ownership_token IS NOT NULL) AND (lease_expires_at IS NOT NULL) AND (attempt_reserved_at IS NOT NULL) AND ((attempt_authorized_at IS NOT NULL) = (state = 'running'::text)) AND ((attempt_execution_number IS NOT NULL) = (state = 'running'::text)))
-    ELSE ((current_attempt_id IS NULL) AND (worker_instance_id IS NULL) AND (ownership_token IS NULL) AND (lease_expires_at IS NULL) AND (attempt_reserved_at IS NULL) AND (attempt_authorized_at IS NULL) AND (attempt_execution_number IS NULL))
+    WHEN (state = ANY (ARRAY['reserved'::text, 'running'::text])) THEN ((current_attempt_id IS NOT NULL) AND (worker_instance_id IS NOT NULL) AND (ownership_token IS NOT NULL) AND (lease_expires_at IS NOT NULL))
+    ELSE ((current_attempt_id IS NULL) AND (worker_instance_id IS NULL) AND (ownership_token IS NULL) AND (lease_expires_at IS NULL))
 END),
     CONSTRAINT jobs_payload_retained_ck CHECK ((payload_retained OR (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])))),
     CONSTRAINT jobs_payload_version_ck CHECK ((payload_version >= 1)),
@@ -4702,20 +4705,6 @@ CASE
 END),
     CONSTRAINT jobs_terminal_reason_ck CHECK (((terminal_reason IS NULL) OR ((state = 'succeeded'::text) AND (terminal_reason = 'succeeded'::text)) OR ((state = 'failed'::text) AND (terminal_reason = ANY (ARRAY['permanent_failure'::text, 'execution_budget_exhausted'::text, 'reservation_abandonment_exhausted'::text]))) OR ((state = 'cancelled'::text) AND (terminal_reason = ANY (ARRAY['user_cancelled'::text, 'cancellation_requested'::text, 'cancelled_before_start'::text, 'cancelled_while_waiting'::text])))))
 );
-
--- Every attempt: the closed ones (job_attempts, written once when the attempt closes) and the open one, which lives on
--- the job row until then. Readers that show attempts read this; writers never do.
-CREATE VIEW runwick.job_attempts_all AS
- SELECT a.application, a.attempt_id, a.job_id, a.generation, a.reservation_number, a.execution_number, a.worker_instance_id,
-    a.ownership_token, a.reserved_at, a.authorized_at, a.finished_at, a.execution_elapsed_ms, a.outcome, a.disposition,
-    a.applied_reason, a.retry_delay_ms, a.next_eligible_at, a.error, a.closed_by_command_id, a.usage
-   FROM runwick.job_attempts AS a
-UNION ALL
- SELECT j.application, j.current_attempt_id, j.job_id, j.generation, j.reservation_count, j.attempt_execution_number,
-    j.worker_instance_id, j.ownership_token, j.attempt_reserved_at, j.attempt_authorized_at, NULL, NULL, NULL, NULL, NULL, NULL,
-    NULL, NULL, NULL, NULL
-   FROM runwick.jobs AS j
-  WHERE j.current_attempt_id IS NOT NULL;
 
 CREATE TABLE runwick.management_audit (
     application runwick.rw_identifier NOT NULL,
@@ -5342,6 +5331,8 @@ CREATE INDEX events_job_history ON runwick.queue_events USING btree (application
 CREATE INDEX events_retention ON runwick.queue_events USING btree (application, occurred_at, event_id);
 
 CREATE INDEX job_attempts_errors ON runwick.job_attempts USING btree (application, finished_at) WHERE (error IS NOT NULL);
+
+CREATE UNIQUE INDEX job_attempts_one_open ON runwick.job_attempts USING btree (application, job_id) WHERE (finished_at IS NULL);
 
 CREATE INDEX job_concurrency_requirements_scope ON runwick.job_concurrency_requirements USING btree (application, scope_id, job_id);
 

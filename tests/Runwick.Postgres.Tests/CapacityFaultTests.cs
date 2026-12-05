@@ -79,7 +79,7 @@ public sealed class CapacityFaultTests
 
         Assert.Equal(16, maxEntries);
         Assert.Equal(16, w.Script.Invocations.Count);
-        Assert.Equal(16, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all"));
+        Assert.Equal(16, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
         Assert.Equal(8, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'pending'"));
         var released = await f.StoreNow();
         release.SetResult();
@@ -89,7 +89,7 @@ public sealed class CapacityFaultTests
         // before Begin (05 §9.3, lost:SafetyDeadline), so unstarted attempt rows are not replacements; and once released, a
         // lease that expired under starved renewals may be recovered and run again (at-least-once), which is not CAP-01.
         Assert.Equal(0, await f.CountAsync("""
-            SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all WHERE authorized_at IS NOT NULL AND authorized_at < @released
+            SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts WHERE authorized_at IS NOT NULL AND authorized_at < @released
                                   GROUP BY job_id HAVING count(*) > 1) x
             """, ("released", released)));
         Assert.Empty(SnapshotInvariants.Violations((await f.ReadCommittedSnapshot()).Model));
@@ -202,7 +202,7 @@ public sealed class CapacityFaultTests
         CheckStops(w, calm);
 
         await w.StopAsync();
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all GROUP BY job_id HAVING count(*) > 1) x"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts GROUP BY job_id HAVING count(*) > 1) x"));
         Assert.Empty(SnapshotInvariants.Violations((await f.ReadCommittedSnapshot()).Model));
     }
 

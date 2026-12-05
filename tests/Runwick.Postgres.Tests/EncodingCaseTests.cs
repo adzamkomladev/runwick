@@ -164,7 +164,7 @@ public sealed class EncodingCaseTests
         Assert.Matches("overflow|out of range|fence", second.ToString());
         Assert.Equal(long.MaxValue, await f.CountAsync("SELECT fencing_counter FROM runwick.concurrency_scopes WHERE scope_kind = 'resource'"));
         Assert.Equal("pending", (await f.ReadCommittedSnapshot()).Model.Jobs.Single(j => j.JobId == job).State);
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
         Assert.Equal(before.Model.Jobs.Single().Revision, (await f.ReadCommittedSnapshot()).Model.Jobs.Single().Revision);
     }
 
@@ -249,10 +249,10 @@ public sealed class EncodingCaseTests
 
         Assert.Equal(0, w.Script.InvocationsOf("malformed"));
         Assert.Equal(1, await f.CountAsync("SELECT execution_count FROM runwick.jobs WHERE job_id = @j", ("j", malformed)));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j AND outcome = 'permanent_failure' AND authorized_at IS NOT NULL", ("j", malformed)));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", malformed)));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j AND outcome = 'permanent_failure' AND authorized_at IS NOT NULL", ("j", malformed)));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", malformed)));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND state = 'pending'", ("j", unsupported)));
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", unsupported)));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", unsupported)));
         Assert.Equal(0, w.Script.InvocationsOf("unsupported"));
         Assert.NotEqual(Guid.Empty, ok);
         Assert.Empty(SnapshotInvariants.Violations((await f.ReadCommittedSnapshot()).Model));

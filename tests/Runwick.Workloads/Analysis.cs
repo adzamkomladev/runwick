@@ -205,7 +205,7 @@ internal static class Analysis
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY ms), percentile_cont(0.95) WITHIN GROUP (ORDER BY ms),
                    percentile_cont(0.99) WITHIN GROUP (ORDER BY ms), max(ms)
             FROM (SELECT extract(epoch FROM a.authorized_at - j.created_at) * 1000 AS ms
-                  FROM runwick.job_attempts_all a JOIN runwick.jobs j ON j.application = a.application AND j.job_id = a.job_id
+                  FROM runwick.job_attempts a JOIN runwick.jobs j ON j.application = a.application AND j.job_id = a.job_id
                   WHERE a.execution_number = 1 AND a.authorized_at BETWEEN @s AND @e) x
             """, conn))
         {
@@ -231,7 +231,7 @@ internal static class Analysis
         }
 
         o["rowsAtEnd"] = rows;
-        o["outcomes"] = await GroupAsync(conn, "SELECT coalesce(outcome, '(open)'), count(*) FROM runwick.job_attempts_all GROUP BY 1").ConfigureAwait(false);
+        o["outcomes"] = await GroupAsync(conn, "SELECT coalesce(outcome, '(open)'), count(*) FROM runwick.job_attempts GROUP BY 1").ConfigureAwait(false);
         o["states"] = await GroupAsync(conn, "SELECT state, count(*) FROM runwick.jobs GROUP BY 1").ConfigureAwait(false);
         o["plans"] = await PlansAsync(conn).ConfigureAwait(false);
         return o;

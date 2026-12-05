@@ -55,7 +55,7 @@ public sealed class TelemetryPeerTests
         Assert.Equal(0, Count(seenByA, "runwick.settlement.duration|confirmed"));
 
         // Durable history has the transition; the measurements A had made died with it.
-        Assert.Equal(["succeeded"], await TextAsync(f, "SELECT coalesce(outcome, '<open>') FROM runwick.job_attempts_all WHERE job_id = @j", ("j", job)));
+        Assert.Equal(["succeeded"], await TextAsync(f, "SELECT coalesce(outcome, '<open>') FROM runwick.job_attempts WHERE job_id = @j", ("j", job)));
         Assert.Equal(1, await f.CountAsync("SELECT execution_count FROM runwick.jobs WHERE job_id = @j", ("j", job)));
 
         // Peer B restarts the worker on the same store: it never begins the finished job, so it counts nothing for it.
@@ -78,6 +78,6 @@ public sealed class TelemetryPeerTests
         Assert.Equal(1, Count(seenByB, "runwick.execution.authorized"));
         Assert.Equal(1, Count(seenByB, "runwick.settlement.duration|confirmed"));
         Assert.Equal(1, await f.CountAsync("SELECT execution_count FROM runwick.jobs WHERE job_id = @j", ("j", job)));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", job)));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", job)));
     }
 }

@@ -647,6 +647,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
             "RWR01" => (StoreStatus.InvariantFault, "receipt_incomplete"),
             "RWI05" => (StoreStatus.InvariantFault, "key_row_missing"),
             "23505" when ex.ConstraintName is "jobs_pk" or "job_attempts_pk" or "concurrency_scopes_pk" => (StoreStatus.InvariantFault, "id_collision"),
+            "23505" when ex.ConstraintName == "job_attempts_one_open" => (StoreStatus.InvariantFault, "invalid_transition"),
             var s when s.StartsWith("23", StringComparison.Ordinal) => (StoreStatus.InvariantFault, "constraint_violation"),
             "42P01" or "42703" or "42883" or "42704" or "3F000" => (StoreStatus.UnsupportedVersion, "schema_incompatible"),
             "57014" => throw new StoreNotAppliedException("statement_timeout", ex),

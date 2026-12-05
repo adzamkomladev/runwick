@@ -45,7 +45,7 @@ public sealed class RetryBudgetTests
     }
 
     static Task<long> DelayOf(DriverFixture f, Guid attemptId) =>
-        f.CountAsync("SELECT retry_delay_ms FROM runwick.job_attempts_all WHERE attempt_id = @a", ("a", attemptId));
+        f.CountAsync("SELECT retry_delay_ms FROM runwick.job_attempts WHERE attempt_id = @a", ("a", attemptId));
 
     static Task<long> Unstarted(DriverFixture f, Guid jobId) => f.CountAsync("""
         SELECT g.consecutive_unstarted_count FROM runwick.jobs j JOIN runwick.job_generations g USING (application, job_id, generation)
@@ -58,7 +58,7 @@ public sealed class RetryBudgetTests
     /// <summary>eligible_at is the deciding instant plus the persisted delay (no redraw).</summary>
     static async Task AssertEligibleFromDelay(DriverFixture f, Guid attemptId) =>
         Assert.Equal(1, await f.CountAsync("""
-            SELECT count(*) FROM runwick.job_attempts_all a JOIN runwick.jobs j USING (application, job_id)
+            SELECT count(*) FROM runwick.job_attempts a JOIN runwick.jobs j USING (application, job_id)
             WHERE a.attempt_id = @a AND j.eligible_at = a.finished_at + a.retry_delay_ms * interval '1 millisecond'
             """, ("a", attemptId)));
 

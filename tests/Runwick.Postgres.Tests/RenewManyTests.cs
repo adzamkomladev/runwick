@@ -206,7 +206,7 @@ public sealed class RenewManyTests
         release.SetResult();
         await CapacityFaultTests.WaitCount(f, "SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'", 16, "all 16 succeeded");
         await w.StopAsync();
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all GROUP BY job_id HAVING count(*) > 1) x"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts GROUP BY job_id HAVING count(*) > 1) x"));
         Assert.Empty(await f.HistoryViolations());
     }
 }

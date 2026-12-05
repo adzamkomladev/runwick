@@ -48,7 +48,7 @@ public sealed class CapacityShareTests
     {
         var rows = await TextAsync(f, $"""
             SELECT left(j.{column}, 1) || CASE WHEN a.reserved_at < {before} THEN '1' ELSE '0' END
-            FROM runwick.job_attempts_all AS a
+            FROM runwick.job_attempts AS a
             JOIN runwick.jobs AS j ON j.application = a.application AND j.job_id = a.job_id
             WHERE a.worker_instance_id = @i
             ORDER BY a.reserved_at, a.attempt_id
@@ -76,13 +76,13 @@ public sealed class CapacityShareTests
     // lease that expired under starved renewals may be recovered and run again (at-least-once), which is not CAP-01.
     const string OneExecutionViolations = """
         SELECT count(*) FROM (
-            SELECT job_id FROM runwick.job_attempts_all GROUP BY job_id
+            SELECT job_id FROM runwick.job_attempts GROUP BY job_id
             HAVING count(*) FILTER (WHERE execution_number IS NOT NULL AND authorized_at < @released) > 1
                 OR count(*) FILTER (WHERE outcome = 'succeeded') <> 1) x
         """;
 
     static Task WaitAdmissions(DriverFixture f, WorkerHost w, int n, string what) =>
-        WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE worker_instance_id = @i",
+        WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE worker_instance_id = @i",
             ("i", w.Engine.WorkerInstanceId)).Result >= n, TimeSpan.FromMinutes(5), what);
 
     // ------------------------------------------------------------------ CAP-01 (fixed-mode remainder)
@@ -224,7 +224,7 @@ public sealed class CapacityShareTests
         var firstD = resumedAt + (await Order(f, w, "queue")).Skip(resumedAt).TakeWhile(k => k == 'o').Count();
         var seenAfter = TimeSpan.FromSeconds(await f.CountAsync("""
             SELECT ceil(extract(epoch FROM min(a.reserved_at) - @r))::bigint
-            FROM runwick.job_attempts_all AS a JOIN runwick.jobs AS j ON j.application = a.application AND j.job_id = a.job_id
+            FROM runwick.job_attempts AS a JOIN runwick.jobs AS j ON j.application = a.application AND j.job_id = a.job_id
             WHERE a.worker_instance_id = @i AND j.queue = 'default' AND a.reserved_at > @r
             """, ("i", w.Engine.WorkerInstanceId), ("r", resumedTime)));
         Assert.True(seenAfter <= WorkerSettings.HintMaxAge + TimeSpan.FromSeconds(8), $"default first admitted {seenAfter} after resume");

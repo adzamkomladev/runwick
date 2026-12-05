@@ -346,7 +346,7 @@ public sealed class ScalerCaseTests
         Assert.Equal((4, 4), (maxEntries, maxOutstanding));
         Assert.Equal(0, cancelled);
         Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state IN ('cancelled', 'failed')"));
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all GROUP BY job_id HAVING count(*) > 1) x"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts GROUP BY job_id HAVING count(*) > 1) x"));
         // History: 4 → 1 and 1 → 0 always. The clamped override writes a row only if it changed the target: when the
         // automatic loop had already reached 4 it is no transition (11 §5), so that row may be absent. Never above max.
         Assert.Equal(["0/1", "1/4"], await DispatchSupport.TextAsync(f, """
@@ -418,7 +418,7 @@ public sealed class ScalerCaseTests
         release.SetResult();
         await CapacityFaultTests.WaitCount(f, "SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'", 41, "all succeeded");
         await w.StopAsync();
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all GROUP BY job_id HAVING count(*) > 1) x"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts GROUP BY job_id HAVING count(*) > 1) x"));
         Assert.Empty(SnapshotInvariants.Violations((await f.ReadCommittedSnapshot()).Model));
     }
 }
@@ -479,7 +479,7 @@ public sealed class ScalerOutageTests
         Assert.All(samples, s => Assert.InRange(s.Target, 2, 4));
         Assert.True(Interlocked.Read(ref w.Engine.ScalerEstimateFailures) - failuresBefore >= 5, "the outage produced no unknown estimates");
         Assert.Equal(12, await f.CountAsync("SELECT count(*) FROM runwick.jobs"));
-        Assert.InRange(await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all"), 12, 12 * 3);
+        Assert.InRange(await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"), 12, 12 * 3);
         Assert.Empty(SnapshotInvariants.Violations((await f.ReadCommittedSnapshot()).Model));
     }
 }

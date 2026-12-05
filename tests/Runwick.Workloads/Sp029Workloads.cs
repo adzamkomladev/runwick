@@ -504,7 +504,7 @@ internal static class Sp029Workloads
             await Exec("""
                 CREATE TEMP TABLE seed_amap ON COMMIT DROP AS
                 SELECT m.new_job, a.attempt_id AS old_att, gen_random_uuid() AS new_att
-                FROM seed_map m JOIN runwick.job_attempts_all a ON a.application = 'wl' AND a.job_id = m.old_job
+                FROM seed_map m JOIN runwick.job_attempts a ON a.application = 'wl' AND a.job_id = m.old_job
                 """, tx).ConfigureAwait(false);
             await Exec($"""
                 INSERT INTO runwick.jobs

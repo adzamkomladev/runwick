@@ -137,7 +137,7 @@ internal static class SnapshotReader
                 r.IsDBNull(16) ? null : r.GetString(16))).ConfigureAwait(false);
         var attempts = await QueryAsync(conn, tx, """
             SELECT attempt_id, job_id, generation, reservation_number, execution_number, outcome, reserved_at, authorized_at, finished_at
-            FROM runwick.job_attempts_all ORDER BY job_id, reservation_number
+            FROM runwick.job_attempts ORDER BY job_id, reservation_number
             """, r => new AttemptRow(r.GetGuid(0), r.GetGuid(1), r.GetInt32(2), r.GetInt64(3), r.IsDBNull(4) ? null : r.GetInt32(4),
                 r.IsDBNull(5) ? null : r.GetString(5), T(r, 6), Tn(r, 7), Tn(r, 8))).ConfigureAwait(false);
         var permits = await QueryAsync(conn, tx,

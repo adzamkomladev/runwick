@@ -32,7 +32,7 @@ public sealed class ReserveAndBeginTests
         (await TextAsync(f, "SELECT state FROM runwick.jobs WHERE job_id = @j", ("j", job))).Single();
 
     static Task<long> Attempts(DriverFixture f, Guid job) =>
-        f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", job));
+        f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", job));
 
     static async Task<JobPosition> PositionAsync(DriverFixture f, Guid job)
     {
@@ -113,7 +113,7 @@ public sealed class ReserveAndBeginTests
         var blocked = await c.ReserveAndBeginAsync(4);
         Assert.Equal((StoreStatus.CapacityBlocked, StoreEffect.ObservedNoEffect), (blocked.Status, blocked.Effect));
         Assert.Equal(more[1], blocked.Error!.ResumeAfter!.JobId);
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = ANY(@j)", ("j", more)));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = ANY(@j)", ("j", more)));
 
         Assert.Empty(await f.HistoryViolations());
     }
@@ -177,7 +177,7 @@ public sealed class ReserveAndBeginTests
             Assert.Equal(JobStates.Pending, await StateAsync(f, x.JobId));
             Assert.Equal(0, await f.CountAsync("SELECT started_count FROM runwick.job_generations WHERE job_id = @j", ("j", x.JobId)));
             Assert.Equal(1, await f.CountAsync(
-                "SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j AND outcome = 'admission_deferred'", ("j", x.JobId)));
+                "SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j AND outcome = 'admission_deferred'", ("j", x.JobId)));
         }
 
         Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.rate_grants"));
@@ -280,7 +280,7 @@ public sealed class ReserveAndBeginTests
         var o = replay.Value!.Outcomes;
         Assert.Equal(ids, o.Select(x => x.JobId));
         Assert.Equal([StoreStatus.Applied, StoreStatus.CapacityBlocked, StoreStatus.Applied], o.Select(x => x.Status));
-        var attempts = await TextAsync(f, "SELECT attempt_id::text FROM runwick.job_attempts_all ORDER BY attempt_id");
+        var attempts = await TextAsync(f, "SELECT attempt_id::text FROM runwick.job_attempts ORDER BY attempt_id");
         Assert.Equal(attempts, o.Where(x => x.Begun is not null).Select(x => x.Begun!.Lease.Handle.AttemptId.ToString()).Order());
         var expectedPayloads = await TextAsync(f, """
             SELECT concat(j.job_id, ':', encode(p.payload_utf8, 'hex'), ':', (extract(epoch FROM j.created_at) * 1000)::bigint)
@@ -321,7 +321,7 @@ public sealed class ReserveAndBeginTests
         var hook = f.ArmFault(FaultPoint.AfterMutation, FaultSpec.Throw(), new FaultTarget { CommandId = id, Step = 2 });
         await Assert.ThrowsAsync<StoreNotAppliedException>(() => c.ReserveAndBeginAsync(3, commandId: id, notAfter: notAfter));
         Assert.Equal(1, hook.Fired);
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
         Assert.Equal(3, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'pending'"));
         Assert.Equal(0, await Receipts(f, id));
         Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.concurrency_scopes WHERE fencing_counter > 0"));
@@ -399,7 +399,7 @@ public sealed class ReserveAndBeginTests
         // Lock order holds: no deadlock was detected (the runner would have retried one), and every job ran exactly once.
         Assert.Equal(0, deadlocks);
         Assert.Equal(48, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'"));
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all WHERE authorized_at IS NOT NULL GROUP BY job_id HAVING count(*) > 1) x"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts WHERE authorized_at IS NOT NULL GROUP BY job_id HAVING count(*) > 1) x"));
         Assert.Empty(await f.HistoryViolations());
     }
 
@@ -427,7 +427,7 @@ public sealed class ReserveAndBeginTests
         Assert.True(await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'ReserveAndBegin'") > 0);
         Assert.True(w.Engine.AdmissionOpen);
         Assert.Equal(jobs, w.Script.Invocations.Count);
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all WHERE authorized_at IS NOT NULL GROUP BY job_id HAVING count(*) > 1) x"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts WHERE authorized_at IS NOT NULL GROUP BY job_id HAVING count(*) > 1) x"));
         Assert.Empty(await f.HistoryViolations());
     }
 
@@ -517,7 +517,7 @@ public sealed class ReserveAndBeginTests
             """);
         var fetched = await Scalar(FetchedSql) - before;
         Assert.True(applied >= 1);
-        Assert.Equal(8, await Scalar("SELECT count(*) FROM runwick.job_attempts_all WHERE worker_instance_id = @worker"));
+        Assert.Equal(8, await Scalar("SELECT count(*) FROM runwick.job_attempts WHERE worker_instance_id = @worker"));
         // 1,500 ready jobs: reading them all (twice) is at least 3,000 fetches; claiming 8 and reading their payloads is a few dozen.
         Assert.True(fetched < 300, $"the claim fetched {fetched} job rows through indexes");
         await tx.RollbackAsync();
@@ -610,7 +610,7 @@ public sealed class ReserveAndBeginTests
             SELECT jsonb_pretty(jsonb_build_object(
                 'jobs', (SELECT jsonb_agg(to_jsonb(j) ORDER BY j.job_id) FROM runwick.jobs AS j WHERE j.job_id = ANY (@ids)),
                 'generations', (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.job_id) FROM runwick.job_generations AS g WHERE g.job_id = ANY (@ids)),
-                'attempts', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.job_id) FROM runwick.job_attempts_all AS a WHERE a.job_id = ANY (@ids)),
+                'attempts', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.job_id) FROM runwick.job_attempts AS a WHERE a.job_id = ANY (@ids)),
                 'events', (SELECT jsonb_agg(to_jsonb(e) - 'event_id' || jsonb_build_object('seq', e.event_id - m.first) ORDER BY e.event_id)
                            FROM runwick.queue_events AS e,
                                 (SELECT min(x.event_id) AS first FROM runwick.queue_events AS x WHERE x.command_id = @cmd) AS m
@@ -624,7 +624,7 @@ public sealed class ReserveAndBeginTests
             """);
         var names = await Scalar("""
             SELECT jsonb_build_object(
-                'attempts', (SELECT jsonb_object_agg(a.attempt_id, a.job_id) FROM runwick.job_attempts_all AS a WHERE a.job_id = ANY (@ids)),
+                'attempts', (SELECT jsonb_object_agg(a.attempt_id, a.job_id) FROM runwick.job_attempts AS a WHERE a.job_id = ANY (@ids)),
                 'now', to_jsonb(s.decided_at) #>> '{}', 'nowMs', runwick.rw_ms_v1(s.decided_at)::text,
                 'lease', to_jsonb(runwick.ms_floor(s.decided_at + interval '30 seconds')) #>> '{}',
                 'leaseMs', runwick.rw_ms_v1(runwick.ms_floor(s.decided_at + interval '30 seconds'))::text,

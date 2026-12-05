@@ -219,7 +219,7 @@ public sealed class RateAdmissionReplicaTests
         // Exactly the deferred attempt's permit is gone; the running job keeps its own.
         Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.concurrency_permits WHERE job_id = @j", ("j", second)));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.concurrency_permits WHERE job_id = @j", ("j", first)));
-        Assert.Equal("admission_deferred", (await TextAsync(f, "SELECT outcome FROM runwick.job_attempts_all WHERE attempt_id = @a", ("a", lease.AttemptId))).Single());
+        Assert.Equal("admission_deferred", (await TextAsync(f, "SELECT outcome FROM runwick.job_attempts WHERE attempt_id = @a", ("a", lease.AttemptId))).Single());
 
         // Budgets and the abandonment guard are untouched; the job is pending with eligibility at the deferral.
         Assert.Equal("0/0/0/1/pending", (await TextAsync(f, """
@@ -269,7 +269,7 @@ public sealed class RateAdmissionReplicaTests
         Assert.Equal(2, deferred.Deferred!.BlockingScopes.Count);
         Assert.Equal(deferred.Deferred.EligibleAt.ToUnixTimeMilliseconds(),
             await f.CountAsync("SELECT (extract(epoch FROM eligible_at) * 1000)::bigint FROM runwick.jobs WHERE job_id = @j", ("j", deferredLease.JobId)));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE outcome = 'admission_deferred'"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'admission_deferred'"));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.queue_events WHERE event_kind = 'attempt_admission_deferred'"));
         Assert.Equal(2L, await RateSupport.Grants(f));
         await RateSupport.NoInvariantViolations(f);
@@ -437,7 +437,7 @@ public sealed class RateAdmissionReplicaTests
         }
 
         Assert.Equal(before, Deadlocks(c) + await RateSupport.PeerDeadlocks(peer));
-        Assert.Equal(12, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE outcome = 'admission_deferred'"));
+        Assert.Equal(12, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'admission_deferred'"));
         await RateSupport.NoInvariantViolations(f);
     }
 

@@ -125,7 +125,7 @@ public sealed class TransactionalCompletionTests
             Assert.Equal("succeeded", await State(f, job));
             Assert.Equal(0, await Ledger(f, job));
             Assert.Equal(["retryable_failure", "succeeded"],
-                await TextAsync(f, "SELECT outcome FROM runwick.job_attempts_all WHERE job_id = @j ORDER BY reserved_at", ("j", job)));
+                await TextAsync(f, "SELECT outcome FROM runwick.job_attempts WHERE job_id = @j ORDER BY reserved_at", ("j", job)));
             await w.StopAsync();
             await AssertInvariants(f);
         }
@@ -159,7 +159,7 @@ public sealed class TransactionalCompletionTests
             Assert.Equal("succeeded", await State(f, job));
             Assert.Equal(1, await Ledger(f, job));
             Assert.Equal(1, w.Script.InvocationsOf("pay"));
-            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", job)));
+            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", job)));
             await w.StopAsync();
             await AssertInvariants(f);
         }
@@ -204,7 +204,7 @@ public sealed class TransactionalCompletionTests
 
             Assert.Equal(RunwickErrorCodes.OwnershipLost, code);
             Assert.Equal(0, await Ledger(f, job));
-            Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j AND outcome = 'succeeded'", ("j", job)));
+            Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j AND outcome = 'succeeded'", ("j", job)));
             await AssertInvariants(f);
             await w.StopAsync();
         }
@@ -252,9 +252,9 @@ public sealed class TransactionalCompletionTests
             Assert.Equal("failed", await State(f, job));
             Assert.Equal(0, await Ledger(f, job));
             var attempts = await TextAsync(f, """
-                SELECT coalesce(outcome, '?') || ' ' || coalesce(error::text, 'null') FROM runwick.job_attempts_all WHERE job_id = @j ORDER BY reserved_at
+                SELECT coalesce(outcome, '?') || ' ' || coalesce(error::text, 'null') FROM runwick.job_attempts WHERE job_id = @j ORDER BY reserved_at
                 """, ("j", job));
-            var codes = await TextAsync(f, "SELECT coalesce(error->>'code', '') FROM runwick.job_attempts_all WHERE job_id = @j ORDER BY reserved_at", ("j", job));
+            var codes = await TextAsync(f, "SELECT coalesce(error->>'code', '') FROM runwick.job_attempts WHERE job_id = @j ORDER BY reserved_at", ("j", job));
             Assert.True(codes.SequenceEqual([RunwickErrorCodes.StagedCompletionNotCommitted]), "attempts: " + string.Join(" | ", attempts));
             await w.StopAsync();
             await AssertInvariants(f);
@@ -290,7 +290,7 @@ public sealed class TransactionalCompletionTests
             Assert.Equal("succeeded", await State(f, job));
             Assert.Equal(1, await Ledger(f, job));
             Assert.Equal(1, w.Script.InvocationsOf("pay"));
-            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", job)));
+            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", job)));
             await w.StopAsync();
             await AssertInvariants(f);
         }
