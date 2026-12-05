@@ -15,8 +15,11 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--system", default=""); ap.add_argument("--systems", default="", help="comma list, run one after another on this host"); ap.add_argument("--fresh-stores", action="store_true", help="recreate bench-pg / bench-redis before each library (pinned images and settings)"); ap.add_argument("--store-cpus", default="", help="docker --cpus for the store containers"); ap.add_argument("--store-tmpfs", action="store_true", help="keep the store container's data on tmpfs (a second, fast storage class); SQLite libraries use TMPDIR, set it to a tmpfs path"); ap.add_argument("--trace-round", action="store_true", help="one extra --trace run of each Runwick test, kept out of the timing rounds"); ap.add_argument("--workload", choices=["normal", "cpu"], required=True)
 ap.add_argument("--out", required=True); ap.add_argument("--rounds", type=int, default=3); ap.add_argument("--scale", type=int, default=1, help="divide job counts and seconds (smoke tests)")
 ap.add_argument("--first-round", type=int, default=1, help="number the rounds from here (re-run one round of some cells without touching the others)"); ap.add_argument("--tests", default="", help="comma list; default all for the workload")
+ap.add_argument("--base-root", default="", help="a second checkout (Runwick.Workloads built in Release): every runwick-* system gets a twin <system>@base run from it, same args and store, right next to it")
 a = ap.parse_args()
 SYSTEMS = [x for x in (a.systems or a.system).split(",") if x]
+# Head and base side by side: the order flips on even rounds, so each pair alternates who goes first and drift hits both arms equally.
+if a.base_root: SYSTEMS = [y for x in SYSTEMS for y in ([x, x + "@base"] if x.startswith("runwick") else [x])]
 if not SYSTEMS: ap.error("--system or --systems is required")
 os.makedirs(a.out, exist_ok=True)
 
@@ -43,16 +46,17 @@ TUNED = ["--buffered-finish", "--claim-ahead", "16", "--claims-in-flight", "2"] 
 
 
 def cmd(system, test, trace=False):
+    root = root_of(system); system = system.removesuffix("@base")
     mode, n, w, rate, secs = TESTS[a.workload][test]
     n //= a.scale; secs = max(5, secs // a.scale)
     k = int(test.split("-c")[1]) if mode in ("enqueue", "writefloor") else 1
     chunk = test == "bulk-100"
     if system.startswith("writefloor-"):
         store = {"writefloor-pg": "postgres", "writefloor-redis": "redis", "writefloor-sqlite": "sqlite"}[system]
-        return ["dotnet", f"{ROOT}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "writefloor", "--store", store, "--callers", str(k), "--n", str(max(100, n)), "--redis", REDIS], None
+        return ["dotnet", f"{root}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "writefloor", "--store", store, "--callers", str(k), "--n", str(max(100, n)), "--redis", REDIS], None
     if system.startswith("runwick"):
         store = {"runwick-pg": "postgres", "runwick-sqlite": "sqlite", "runwick-redis": "redis", "runwick-redis-tuned": "redis", "runwick-redis-fast": "redis", "runwick-pg-fast": "postgres"}[system]
-        c = ["dotnet", f"{ROOT}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "bench", "--store", store, "--mode", mode, "--n", str(n), "--workers", str(w)]
+        c = ["dotnet", f"{root}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "bench", "--store", store, "--mode", mode, "--n", str(n), "--workers", str(w)]
         if store == "redis": c += ["--redis", REDIS]
         c += {"enqueue": ["--calls", str(k)], "bulk": ["--calls", "1"], "drain": ["--calls", "1" if store == "redis" else "8", "--max-seconds", str(MAX_SECONDS)],
               "steady": ["--rate", str(rate), "--seconds", str(secs), "--calls", "16"]}[mode]
@@ -316,18 +320,22 @@ def reconcile(system, mode, r, norm, rc):
     return ok, "" if ok else f"succeeded {norm['succeeded']} failed {norm['failed']} unfinished {norm['unfinished']} of {expected}"
 
 
-def host():
+def host(root=ROOT):
     cpu = next((l.split(":", 1)[1].strip() for l in read("/proc/cpuinfo").splitlines() if l.startswith("model name")), platform.processor())
     mem = next((int(l.split()[1]) // 1024 for l in read("/proc/meminfo").splitlines() if l.startswith("MemTotal")), 0)
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
     return {"cpu": cpu, "cores": os.cpu_count(), "memMB": mem, "kernel": platform.release(), "commit": commit, "cpuIters": CPU_ITERS,
             "runner": os.environ.get("RUNNER_NAME"), "when": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+
+
+def root_of(system):
+    return os.path.abspath(a.base_root) if system.endswith("@base") else ROOT
 
 
 def lib_version(system, result):
     """The library and version this run measured: the harness's own report, or for Runwick the commit under test."""
     if system.startswith("runwick"):
-        d = subprocess.run(["git", "describe", "--tags", "--always"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        d = subprocess.run(["git", "describe", "--tags", "--always"], cwd=root_of(system), capture_output=True, text=True).stdout.strip()
         return f"runwick {d}"
     return (result or {}).get("system")
 
@@ -371,7 +379,8 @@ def manifest(libs):
             "runwick": {"describe": gitq("describe", "--tags", "--always").stdout.strip(), "commit": gitq("rev-parse", "HEAD").stdout.strip(),
                         "srcDirty": bool(gitq("status", "--porcelain", "--", "src").stdout.strip()),
                         "srcIdenticalToV0_1_5": gitq("diff", "--quiet", "v0.1.5", "HEAD", "--", "src").returncode == 0},
-            "libraries": libs, "stores": {k: store_manifest(k) for k in sorted({STORE[s] for s in SYSTEMS if STORE.get(s)})},
+            "libraries": libs, "stores": {k: store_manifest(k) for k in sorted({STORE[s.removesuffix("@base")] for s in SYSTEMS if STORE.get(s.removesuffix("@base"))})},
+            "base": {"describe": sh(["git", "-C", a.base_root, "describe", "--tags", "--always"]), "commit": sh(["git", "-C", a.base_root, "rev-parse", "HEAD"])} if a.base_root else None,
             "cpuQuota": quota, "outDirMount": mount, "gc": {"DOTNET_gcServer": "1"}, "orderPolicy": "reversed on even rounds"}
 
 
@@ -384,15 +393,15 @@ def main():
         order = SYSTEMS if rnd % 2 else SYSTEMS[::-1]
         for system in order:
             tag = f"{system}--{a.workload}"
-            kind = STORE[system]
+            kind = STORE[system.removesuffix("@base")]
             if a.fresh_stores and kind: reset_store(kind)
             store = Container(kind); pipe = Pipe(kind); atexit.register(pipe.close)
             if not os.path.exists(MANIFEST):
                 json.dump(manifest({}), open(MANIFEST, "w"), indent=2)
-            json.dump(host(), open(f"{a.out}/{tag}--host.json", "w"), indent=2)
+            json.dump(host(root_of(system)), open(f"{a.out}/{tag}--host.json", "w"), indent=2)
             for test in tests:
                 if test not in TESTS[a.workload] or (TESTS[a.workload][test][0] == "writefloor") != system.startswith("writefloor-"): continue
-                for trace in ([False, True] if (a.trace_round and rnd == a.first_round + a.rounds - 1 and system.startswith("runwick")) else [False]):
+                for trace in ([False, True] if (a.trace_round and rnd == a.first_round + a.rounds - 1 and system.startswith("runwick") and not system.endswith("@base")) else [False]):
                     c, cwd = cmd(system, test, trace)
                     name = f"{tag}--{test}--" + ("trace" if trace else f"r{rnd}"); outf = os.path.abspath(f"{a.out}/{name}.raw.json")
                     if os.path.exists(outf): os.remove(outf)
