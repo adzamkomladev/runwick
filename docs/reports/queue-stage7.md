@@ -182,6 +182,28 @@ about 1.85 ms, against a 237 µs bare write. The GitHub run measures about 1.6 m
 (River: 0.18 and 0.24 ms). With one caller these run one after another, so the client side is at least as large a cost as the
 server side. A profiling step on the single-add path runs before row 4, to check that the remaining rows aim at real cost.
 
+**Profile of one add** (`evidence/stage7/p1-profile/profile.md`, local host, so read the shares rather than the times). One add
+made 2 round trips: the call batch, then COMMIT. It ran about 10 nested database functions. The largest costs that can be removed:
+
+- the separate COMMIT round trip, about 15% of the add;
+- executor start and plan checks across those nested functions, about 12%;
+- 46 CHECK constraints on the 5 tables an add writes, about 9%;
+- on the client, a connection string and a capabilities JSON rebuilt on every add.
+
+The user then moved row 9 ahead of rows 4 to 8, and approved a new row that drops the CHECKs which only repeat validation the
+client already does. NOT NULL, keys, and any check the client does not make stay.
+
+| Row | Change | Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 | Decision |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 9 | Lean single add: one function for a plain job, a receipt written once, and COMMIT in the same round trip. The connection string and capabilities JSON are built once. | 1.053 | 1.072 | **1.525** | **1.637** | **1.658** | 1.021 | 1.063 | **Kept.** |
+
+Row 9 changes what a caller sees when a reply is lost. Every transport failure on the single-add path is now "outcome unknown", and
+the caller settles it by sending the same add again, which the idempotency key makes safe. Spec 03 §9.2 and 04 §10 were rewritten
+to match. This includes a pooled connection that was already broken, which used to report "not applied". Row 9 suites: PostgreSQL
+366/366, which includes the rewritten fault-point and lost-reply tests. Contract 535/535: one Redis finish-and-claim test, FC-11,
+failed once and passed 2 of 2 when rerun on its own. Outbox 79 passed with 2 skipped, Dashboard 57/57, Cli 21/21. Run 47534800924,
+Intel Xeon runner. Single add on GitHub: 443 → 676 jobs/s at 1 caller, 1,320 → 2,161 at 16.
+
 Row 1 also adds a "no orphan rows" check to the contract history checker. The history purge now deletes child rows itself, in the
 same transaction. Suites with rows 1 and 2 in: PostgreSQL 366/366 on 18, and 365/366 on 16. The one failure was PlanGuard
 `Only_driver_owned_function_calls_run_the_guard`, which passed when rerun on its own, so it is flaky. Contract 535/535, Cli 21/21,
