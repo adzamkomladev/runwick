@@ -220,8 +220,22 @@ The first row 4 run (47541478419) landed on an AMD EPYC 9V74 runner. Even paired
 so it decided nothing. It is kept as `evidence/stage7/p1b-r4-ci-amd/`. The rerun (47545547314) ran on Intel and decided. Row 4
 suites: PostgreSQL 366/366 on 18 and on 16. Contract and Outbox each had one test fail and then pass when rerun on its own.
 
-**Row 1 status.** Row 1 was kept because row 4 needed it. With row 4 reverted, that reason is gone. Row 1 stays for now, because
-row 5's payload-table option may also need it. If no later row needs it, it is reverted at the end of rows 5 to 8.
+**Row 1 reverted (dc02a08).** Row 1 was kept only because row 4 needed it. Row 4 is reverted and row 5 kept nothing (below), so
+no row needs it. On its own it gained 2 to 8%, under the keep rule. The 12 foreign keys are back.
+
+**Row 5, payload placement: nothing kept.** The bench gained a `--payload` size option, and `bench.yml` a matching `payload_bytes`
+input (Runwick systems only; competitors stay at 1 KiB). Each variant was measured against that tooling commit on the paired
+same-runner bench (`evidence/stage7/p1b-r5-ci/`):
+
+| Variant | 64 B | 1 KiB | 16 KiB |
+|---|---|---|---|
+| (c) own insert-only table, no key or trigger | 0.97 to 1.08 (AMD 9V45) | unusable: rounds 0.69 to 2.05 (AMD 9V74) | 1.00 to 1.04 (Intel) |
+| (a) payload on the job row | bulk 1.12, other tests 0.96 to 1.05 (AMD 9V45) | **drain 0.37 at 16 slots, 0.72 at 64** (AMD 7763) | 0.97 to 1.03 (Intel) |
+| (b) as (a), stored out of line | same bytes as (a) below about 2 KB | same as (a) | 0.91 to 1.07 (AMD 7763) |
+
+No variant gains 10% on its target (bulk add and backlog), and (a) slows drain badly at 1 KiB. The payload stays in `job_payloads`
+with its key and trigger. One caveat: the bench payload is a repeated character, which compresses to almost nothing, so 16 KiB
+here understates what out-of-line storage would do with real payloads.
 
 **Known flaky tests, and one that was a product race**
 
