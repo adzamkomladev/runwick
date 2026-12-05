@@ -204,6 +204,14 @@ to match. This includes a pooled connection that was already broken, which used 
 failed once and passed 2 of 2 when rerun on its own. Outbox 79 passed with 2 skipped, Dashboard 57/57, Cli 21/21. Run 47534800924,
 Intel Xeon runner. Single add on GitHub: 443 → 676 jobs/s at 1 caller, 1,320 → 2,161 at 16.
 
+| Row | Change | Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 | Decision |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| new | Drop the CHECKs that only repeat client validation. 7 of the 47 on the add tables qualified; the client does not fully enforce the other 40. | 0.988 | 0.986 | 1.026 | 1.005 | 1.005 | 1.010 | 1.016 | **Reverted.** No gain. Every CHECK stays, so rows written outside Runwick are still guarded. The audit of all 47 is in `evidence/stage7/p1b-checks/checks.md`. |
+
+The same round of changes makes the one-trip add run at READ COMMITTED explicitly, through a `SET transaction_isolation` at the
+start of the trip (e2c75e4). That stays as part of row 9. Before, it ran at the server's default isolation level, which an
+operator can change. Suites with it in: PostgreSQL 366/366, Contract 535/535, Outbox 79 (2 skipped), Dashboard 57/57, Cli 21/21.
+
 Row 1 also adds a "no orphan rows" check to the contract history checker. The history purge now deletes child rows itself, in the
 same transaction. Suites with rows 1 and 2 in: PostgreSQL 366/366 on 18, and 365/366 on 16. The one failure was PlanGuard
 `Only_driver_owned_function_calls_run_the_guard`, which passed when rerun on its own, so it is flaky. Contract 535/535, Cli 21/21,
