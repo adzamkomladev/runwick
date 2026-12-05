@@ -28,7 +28,9 @@ namespace Runwick.Postgres.Store;
 /// </summary>
 internal sealed class PgFaultSession : IAsyncDisposable
 {
-    static readonly FaultPoint[] ServerPoints = [FaultPoint.AfterLocksBeforeFreshTime, FaultPoint.BeforeFirstMutation, FaultPoint.AfterMutation];
+    // BeforeCommit is a server point only where COMMIT travels in the call's own round trip (dispatch_one_v1).
+    static readonly FaultPoint[] ServerPoints =
+        [FaultPoint.AfterLocksBeforeFreshTime, FaultPoint.BeforeFirstMutation, FaultPoint.AfterMutation, FaultPoint.BeforeCommit];
 
     readonly NpgsqlConnection _connection;
     readonly IFaultInjector _faults;
@@ -54,20 +56,22 @@ internal sealed class PgFaultSession : IAsyncDisposable
     /// <summary>What the injector threw at a server point, rethrown in place of the server's RWF01.</summary>
     public ExceptionDispatchInfo? Thrown { get; private set; }
 
-    public static async Task<PgFaultSession?> StartAsync(IFaultInjector faults, PgOp op, string connectionString, CancellationToken ct)
+    public static async Task<PgFaultSession?> StartAsync(IFaultInjector faults, PgOp op, Func<string> connectionString, bool commitInTrip,
+        CancellationToken ct)
     {
         if (faults is not IFaultPlanner planner)
         {
             return null;
         }
 
-        var points = ServerPoints.Where(p => planner.IsArmed(p, op.Operation, op.CommandId, op.Application)).Select(p => p.ToString()).ToArray();
+        var points = ServerPoints.Where(p => (commitInTrip || p != FaultPoint.BeforeCommit) && planner.IsArmed(p, op.Operation, op.CommandId, op.Application))
+            .Select(p => p.ToString()).ToArray();
         if (points.Length == 0)
         {
             return null;
         }
 
-        var connection = new NpgsqlConnection(connectionString);
+        var connection = new NpgsqlConnection(connectionString());
         await connection.OpenAsync(ct).ConfigureAwait(false);
         var session = new PgFaultSession(connection, faults, op, RandomNumberGenerator.GetInt32(1, int.MaxValue), points);
         await session.LockAsync(10001).ConfigureAwait(false);

@@ -319,11 +319,12 @@ public sealed class PgFaultProxy : IAsyncDisposable
                     await Task.Delay(owner.Latency, _abort.Token).ConfigureAwait(false);
                 }
 
-                if (IsCommit((char)header[0], body) && owner.TryClaimCommitDrop(_applicationName))
+                var commits = IsCommit((char)header[0], body);
+                if (commits && owner.TryClaimCommitDrop(_applicationName))
                 {
                     _commitInFlightToDrop = true;
                 }
-                else if (IsCommit((char)header[0], body) && owner.CommitDelayApplies(_applicationName))
+                else if (commits && owner.CommitDelayApplies(_applicationName))
                 {
                     _commitReplyToDelay = true;
                 }
@@ -394,7 +395,14 @@ public sealed class PgFaultProxy : IAsyncDisposable
             return buffer;
         }
 
-        static bool IsCommit(char type, byte[] body)
+        // Statement name -> SQL of this connection's prepared statements: a Bind to an auto-prepared statement carries no SQL.
+        readonly Dictionary<string, string> _prepared = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// A COMMIT, or a call whose COMMIT travels in its own round trip (dispatch_one_v1 without BEGIN, 04 Changes
+        /// 2026-12-05): dropping its reply up to ReadyForQuery is a committed call whose reply was lost.
+        /// </summary>
+        bool IsCommit(char type, byte[] body)
         {
             string? sql = type switch
             {
@@ -402,6 +410,8 @@ public sealed class PgFaultProxy : IAsyncDisposable
                 'Q' => Encoding.UTF8.GetString(body, 0, Math.Max(0, body.Length - 1)),
                 // Parse: statement name\0 query\0 ...
                 'P' => ReadParseQuery(body),
+                // Bind: portal\0 statement name\0 ...
+                'B' => _prepared.GetValueOrDefault(ReadBindStatement(body)),
                 _ => null,
             };
             if (sql is null)
@@ -409,10 +419,31 @@ public sealed class PgFaultProxy : IAsyncDisposable
                 return false;
             }
 
+            if (type == 'P' && ReadParseName(body) is { Length: > 0 } name)
+            {
+                // The Parse of a named statement is followed by its own Bind: only that Bind counts.
+                _prepared[name] = sql;
+                return false;
+            }
+
+            if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
             var trimmed = sql.Trim().TrimEnd(';').Trim();
             return trimmed.Equals("COMMIT", StringComparison.OrdinalIgnoreCase)
                 || trimmed.Equals("END", StringComparison.OrdinalIgnoreCase)
                 || trimmed.StartsWith("COMMIT ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static string ReadParseName(byte[] body) => Encoding.UTF8.GetString(body, 0, Array.IndexOf(body, (byte)0));
+
+        static string ReadBindStatement(byte[] body)
+        {
+            var portalEnd = Array.IndexOf(body, (byte)0);
+            var nameEnd = Array.IndexOf(body, (byte)0, portalEnd + 1);
+            return Encoding.UTF8.GetString(body, portalEnd + 1, nameEnd - portalEnd - 1);
         }
 
         static string ReadParseQuery(byte[] body)

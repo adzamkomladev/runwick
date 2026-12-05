@@ -305,7 +305,12 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
 
     static readonly long[] AcceptedRevisions = [Migrations.PgMigrator.CurrentRevision];
 
-    static string CapabilitiesJson()
+    static readonly Lazy<string> Capabilities = new(() => BuildCapabilitiesJson(false));
+    static readonly Lazy<string> HarnessCapabilities = new(() => BuildCapabilitiesJson(true));
+
+    static string CapabilitiesJson() => HarnessMarker ? HarnessCapabilities.Value : Capabilities.Value;
+
+    static string BuildCapabilitiesJson(bool harness)
     {
         var o = new JsonObject();
         foreach (var (name, version) in Hosting.RunwickRuntime.KnownCapabilities.OrderBy(c => c.Key, StringComparer.Ordinal))
@@ -313,7 +318,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
             o[name] = version;
         }
 
-        if (HarnessMarker)
+        if (harness)
         {
             o["rw:harness"] = 1;
         }
@@ -325,11 +330,18 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
     /// A driver-owned operation as one server function (04 §7.17): <c>[BEGIN, set_config, SELECT * FROM runwick.f(…)]</c>
     /// in one round trip, then COMMIT when the function applied an effect and ROLLBACK otherwise. COMMIT stays a separate
     /// message, so a failure before it is sent is not applied and one after it is outcome unknown (03 §9.2).
+    /// <para>
+    /// With <paramref name="commitInTrip"/> (a function that writes nothing unless it applies, dispatch_one_v1) there is no
+    /// BEGIN: <c>[set_config, SELECT * FROM runwick.f(…)]</c> runs as one implicit transaction that commits at the end of the
+    /// same round trip. An error reply means it rolled back; any other failure once the trip is sent is outcome unknown.
+    /// </para>
     /// </summary>
-    public Task<StoreReply<T>> CallAsync<T>(PgOp op, PgCall call, Func<PgRow, StoreReply<T>> map, CancellationToken ct) where T : class =>
-        WithRetriesAsync(op, () => CallOnceAsync(op, call, map, ct), ct);
+    public Task<StoreReply<T>> CallAsync<T>(PgOp op, PgCall call, Func<PgRow, StoreReply<T>> map, CancellationToken ct,
+        bool commitInTrip = false) where T : class =>
+        WithRetriesAsync(op, () => CallOnceAsync(op, call, map, commitInTrip, ct), ct);
 
-    async Task<StoreReply<T>> CallOnceAsync<T>(PgOp op, PgCall call, Func<PgRow, StoreReply<T>> map, CancellationToken ct) where T : class
+    async Task<StoreReply<T>> CallOnceAsync<T>(PgOp op, PgCall call, Func<PgRow, StoreReply<T>> map, bool commitInTrip, CancellationToken ct)
+        where T : class
     {
         NpgsqlConnection connection;
         var lap = PhaseTimings.Start();
@@ -343,6 +355,8 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
             throw new StoreNotAppliedException("store_unavailable", ex);
         }
 
+        ValueTask Fault(FaultPoint point) => faults.OnAsync(new FaultContext(point, op.Operation, op.CommandId, op.Application), ct);
+
         var commitSent = false;
         await using (connection.ConfigureAwait(false))
         {
@@ -350,28 +364,43 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
             PgFaultSession? session = null;
             try
             {
-                transaction = await connection.BeginTransactionAsync(PgParams.ReadCommitted, ct).ConfigureAwait(false);
-                var tx = new PgTx(connection, transaction, op, faults, ct);
-                await tx.Fault(FaultPoint.BeforeGateLock).ConfigureAwait(false);
-                session = await PgFaultSession.StartAsync(faults, op, sources.ListenConnectionString(), ct).ConfigureAwait(false);
+                if (!commitInTrip)
+                {
+                    transaction = await connection.BeginTransactionAsync(PgParams.ReadCommitted, ct).ConfigureAwait(false);
+                }
+
+                await Fault(FaultPoint.BeforeGateLock).ConfigureAwait(false);
+                session = await PgFaultSession.StartAsync(faults, op, sources.ListenConnectionString, commitInTrip, ct).ConfigureAwait(false);
 
                 // A planned server fault point may hold the call for as long as a test barrier: the statement timeout,
                 // which a client-side point never counted, is lifted for that call (harness only).
                 var timeouts = Timeouts(op);
+                commitSent = commitInTrip;
                 var row = await InvokeAsync(connection, transaction, op, call, staged: false,
                     session is null ? timeouts : (timeouts.LockMs, 0), session, ct).ConfigureAwait(false);
                 lap = PhaseTimings.Lap(lap, op.Operation, "function");
+                if (transaction is null)
+                {
+                    // Committed (or, for a no-effect reply, wrote nothing) when the reply arrived.
+                    if (row.Commits)
+                    {
+                        await Fault(FaultPoint.AfterCommitBeforeReply).ConfigureAwait(false);
+                    }
+
+                    return map(row);
+                }
+
                 if (!row.Commits)
                 {
                     await transaction.RollbackAsync(ct).ConfigureAwait(false);
                     return map(row);
                 }
 
-                await tx.Fault(FaultPoint.BeforeCommit).ConfigureAwait(false);
+                await Fault(FaultPoint.BeforeCommit).ConfigureAwait(false);
                 commitSent = true;
                 await transaction.CommitAsync(ct).ConfigureAwait(false);
                 PhaseTimings.Lap(lap, op.Operation, "commit");
-                await tx.Fault(FaultPoint.AfterCommitBeforeReply).ConfigureAwait(false);
+                await Fault(FaultPoint.AfterCommitBeforeReply).ConfigureAwait(false);
                 return map(row);
             }
             catch (PostgresException ex) when (ex.SqlState is "40P01" or "40001" or "55P03")
@@ -384,33 +413,45 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
 
                 throw new TransientConflictException(ex);
             }
-            catch (InjectedFaultException ex) when (!commitSent && ex.Kind is "Deadlock40P01" or "Serialization40001")
+            catch (InjectedFaultException ex) when ((!commitSent || session?.Thrown is not null) && ex.Kind is "Deadlock40P01" or "Serialization40001")
             {
                 throw new TransientConflictException(ex);
             }
-            catch (PostgresException ex) when (!commitSent && IsStalePlan(ex))
+            catch (PostgresException ex) when ((!commitSent || commitInTrip) && IsStalePlan(ex))
             {
                 Interlocked.Increment(ref _stalePlans);
                 await ForgetPreparedAsync(connection, transaction).ConfigureAwait(false);
                 sources.For(op.Lane).Clear();
                 throw new TransientConflictException(ex);
             }
-            catch (PostgresException ex) when (ex.SqlState == "40003")
+            // In-trip COMMIT: a shutdown or connection error may arrive after the implicit commit, so it is not proof of rollback.
+            catch (PostgresException ex) when (ex.SqlState == "40003"
+                || (commitInTrip && (ex.SqlState.StartsWith("57P", StringComparison.Ordinal) || ex.SqlState.StartsWith("08", StringComparison.Ordinal))))
             {
                 throw new StoreOutcomeUnknownException("commit_outcome_unknown", op.CommandId, op.Operation, ex);
             }
-            catch (PostgresException ex) when (!commitSent && FunctionInvariant(ex) is { } code)
+            catch (PostgresException ex) when ((!commitSent || commitInTrip) && FunctionInvariant(ex) is { } code)
             {
                 return StoreReply<T>.NoEffect(StoreStatus.InvariantFault, new StoreError(code), time.GetUtcNow());
             }
-            catch (PostgresException ex) when (!commitSent && ex.SqlState is "RWI03" or "RWI04")
+            catch (PostgresException ex) when ((!commitSent || commitInTrip) && ex.SqlState is "RWI03" or "RWI04")
             {
                 // Q8 (PF-05 §11): an R4 that matched no row keeps today's unclassified failure.
                 throw new InvalidOperationException(ex.SqlState == "RWI03" ? "Receipt finalization updated no row." : ex.MessageText, ex);
             }
+            catch (PostgresException ex) when (commitInTrip && ex.SqlState == "RWB01")
+            {
+                // dispatch_one_v1 passed its deadline after the writes and rolled back.
+                return StoreReply<T>.NoEffect(StoreStatus.CommandExpired, new StoreError("command_expired"), PgTime.Floor(time.GetUtcNow()));
+            }
             catch (PostgresException ex)
             {
                 return Classify<T>(op, ex);
+            }
+            catch (InjectedFaultException ex) when (session?.Thrown is not null)
+            {
+                // Thrown at a server point: the server replied with RWF01 and rolled back, also when COMMIT was in the trip.
+                throw new StoreNotAppliedException("store_unavailable", ex);
             }
             catch (Exception ex) when (commitSent && ex is not StoreOutcomeUnknownException)
             {
@@ -458,7 +499,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
         PgRow row;
         try
         {
-            session = await PgFaultSession.StartAsync(faults, op, sources.ListenConnectionString(), ct).ConfigureAwait(false);
+            session = await PgFaultSession.StartAsync(faults, op, sources.ListenConnectionString, commitInTrip: false, ct).ConfigureAwait(false);
             row = await InvokeAsync(connection, transaction, op, call, staged: true, null, session, ct).ConfigureAwait(false);
         }
         catch (InvalidOperationException ex)
@@ -498,7 +539,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
     }
 
     /// <summary>Sends the call batch and reads the function's reply row; an injected server fault is rethrown as injected.</summary>
-    async Task<PgRow> InvokeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, PgOp op, PgCall call, bool staged,
+    async Task<PgRow> InvokeAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, PgOp op, PgCall call, bool staged,
         (long LockMs, long StatementMs)? timeouts, PgFaultSession? session, CancellationToken ct)
     {
         using var batch = new NpgsqlBatch(connection, transaction);

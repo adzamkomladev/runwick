@@ -12,12 +12,15 @@ internal sealed partial class PgStore
     // calls use dispatch_v5: dispatch_v3's transactional wake for due jobs, plus one for a created delayed job that is its lane's
     // earliest. The outbox, management and schedule paths keep rw_dispatch_core_v3's transactional wake for due jobs; outbox and
     // management hand their created delayed jobs to the same post-commit pump as direct calls (a scheduled job is never delayed,
-    // 13 §3.2) (04 §7.2).
+    // 13 §3.2) (04 §7.2). A direct call of one plain job (CanGroup) uses dispatch_one_v1 instead, with its COMMIT in the same round
+    // trip (04 Changes 2026-12-05, lean single add).
 
     public async Task<StoreReply<DispatchResult>> DispatchAsync(StoreCommand<DispatchRequest> command, CancellationToken ct)
     {
-        var reply = await runner.CallAsync(DispatchOp(command), DispatchCall([command.Body.Item], many: false, continueOnConflict: false),
-            MapDispatch, ct).ConfigureAwait(false);
+        var plain = CanGroup(command);
+        var reply = await runner.CallAsync(DispatchOp(command),
+            plain ? DispatchOneCall(command.Body.Item) : DispatchCall([command.Body.Item], many: false, continueOnConflict: false),
+            MapDispatch, ct, commitInTrip: plain).ConfigureAwait(false);
         if (reply.Status == StoreStatus.Applied && !reply.Replayed)
         {
             Wake(command.Application, command.Body.Item, reply.Value, PgTime.Ms(reply.DecidedAt), null);
@@ -106,6 +109,22 @@ internal sealed partial class PgStore
         }
 
         return call;
+    }
+
+    /// <summary>dispatch_one_v1: one plain job as scalar arguments.</summary>
+    static PgCall DispatchOneCall(DispatchItem item)
+    {
+        var intent = item.Intent;
+        var policy = intent.Policy;
+        return new PgCall("dispatch_one_v1").P("p_invalid", InvalidDispatch([item]))
+            .P("p_job_id", intent.ProposedJobId).P("p_job_name", intent.JobName).P("p_payload_version", intent.PayloadVersion)
+            .P("p_profile_id", intent.SerializerProfileId).P("p_profile_version", intent.SerializerProfileVersion)
+            .P("p_queue", intent.Queue).P("p_priority", intent.Priority).P("p_not_before_ms", intent.NotBeforeMs)
+            .Bytes("p_payload", intent.PayloadUtf8).P("p_headers", Headers(item), NpgsqlDbType.Jsonb)
+            .P("p_max_executions", policy.MaxExecutions).P("p_max_unstarted", policy.MaxConsecutiveUnstartedAbandonments)
+            .P("p_timeout", policy.ExecutionTimeoutMs)
+            .P("p_retry", PolicyJson(policy.Retry).ToJsonString(), NpgsqlDbType.Jsonb)
+            .P("p_unstarted", PolicyJson(policy.UnstartedRetry).ToJsonString(), NpgsqlDbType.Jsonb);
     }
 
     static StoreReply<DispatchResult> MapDispatch(PgRow row) =>

@@ -156,12 +156,16 @@ public sealed class CommandIdentityTests
         var p = c.Prepared.Prepare(new PingJob("x"));
         var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "local"));
 
+        // A plain single dispatch has no COMMIT message: dispatch_one_v1 commits at the end of its own round trip, and the
+        // proxy drops that trip's reply (04 Changes 2026-12-05).
         var unknown = await Assert.ThrowsAsync<DispatchOutcomeUnknownException>(() => c.Prepared.DispatchAsync(p));
         await dropped.WaitAsync(Wait);
-        Assert.Contains("COMMIT", f.Proxy.DroppedCommitTags);
+        Assert.DoesNotContain("COMMIT", f.Proxy.DroppedCommitTags);
+        Assert.Equal(1, f.Proxy.CommitRepliesDropped);
         Assert.Equal(ErrorDisposition.OutcomeUnknown, unknown.Disposition);
 
-        // The broken pooled connection may surface once as a known-not-applied store error before the retry runs.
+        // The broken pooled connection may surface once before the retry runs: as a known-not-applied store error, or, for
+        // a plain single dispatch whose trip carries its COMMIT, as outcome unknown, which the same resend resolves.
         DispatchReceipt? retried = null;
         for (var i = 0; i < 3 && retried is null; i++)
         {
@@ -169,7 +173,7 @@ public sealed class CommandIdentityTests
             {
                 retried = await c.Prepared.DispatchAsync(unknown.Prepared!);
             }
-            catch (StoreUnavailableException)
+            catch (Exception ex) when (ex is StoreUnavailableException or DispatchOutcomeUnknownException)
             {
             }
         }

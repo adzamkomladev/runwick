@@ -967,6 +967,15 @@ A lost COMMIT acknowledgement stays unknown even if a later timeout or connectio
 | I/O loss, timeout or cancellation after COMMIT is sent, before its reply | **Outcome unknown**, `commit_outcome_unknown` |
 | Successful COMMIT reply | Decided |
 
+A call whose COMMIT travels in the same round trip as its statements (PostgreSQL `Dispatch/1` of one plain job, 04 Changes 2026-12-05) has no point between "sent" and "COMMIT sent". On that path:
+
+| Failure point | Classification |
+|---|---|
+| Connection acquisition/open fails, or a client fault before the trip is written | Not applied, `store_unavailable` |
+| Error reply (any statement, or the implicit COMMIT at the end of the trip) | Not applied, code per 04 §10; nothing committed. A shutdown or connection error reply is outcome unknown (it can follow the commit) |
+| Any I/O loss, timeout or cancellation once the trip is being written | **Outcome unknown**, `commit_outcome_unknown`; resolved by resending the same command (its receipt replays the recorded decision; the idempotency of the command ID makes the resend safe) or `ResolveCommand` |
+| Reply received | Decided |
+
 ### 9.3 Stable codes
 
 Codes are lowercase snake_case, stable across versions, and appear in `StoreError.Code`, exceptions, logs and receipts.

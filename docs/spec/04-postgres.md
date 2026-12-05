@@ -6,6 +6,15 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-05, lean single add)
+
+- Driver-owned `Dispatch/1` of one plain job (no uniqueness key, concurrency or rate scope, or schedule; the same test as grouped admission's `CanGroup`) now calls `dispatch_one_v1` with scalar arguments instead of `dispatch_v4` with one-element arrays. Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) adds `dispatch_one_v1` and `rw_receipt_replay_v1` (R2 of §6.3 for an ID that already has a receipt). Every other dispatch (keys, scopes, rates, schedules, batches, staging, outbox, management) keeps its path.
+- One round trip instead of two. The batch `[set_config + rw_plan_guard(), SELECT * FROM runwick.dispatch_one_v1(…)]` is sent without BEGIN, so it runs as one implicit transaction that commits at the end of the trip; there is no separate COMMIT message. The plan guard stays in the timeouts statement (it was already in the same trip).
+- Same replies, writes and events as `dispatch_v4` for such a job. The order of checks is unchanged: gates, then a committed receipt of the command ID replays or conflicts (R2/R3), then deadline and cap, then the validation bounds, then queue registration, then the decision time. Every refusal is decided before the first write, so a no-effect reply commits nothing. The receipt is inserted once, already decided (R1 and R4 in one insert); the insert waits behind an in-flight holder of the same ID and replays once that holder committed. Jobs, payload, generation and the `dispatched` event follow as single-row inserts. A deadline passed after the writes raises `RWB01`, which rolls the trip back and maps to `CommandExpired`.
+- The receipt triggers `storage_commands_*_decided` gain `WHEN (new.result IS NULL)`: a receipt inserted already decided queues no commit-time check, and a placeholder still does, so a placeholder can still never commit (`RWR01`).
+- Lost replies: on this path every transport failure once the trip is written is outcome unknown and is resolved by resending the same command (03 §9.2, §10 below). Fault hooks: `BeforeCommit` is a server point in `dispatch_one_v1` (after its last write, before the implicit commit); the client points `BeforeGateLock` (before the trip) and `AfterCommitBeforeReply` (after the reply) stay. The test proxy treats that trip as the COMMIT it can drop.
+- Client: the capabilities JSON is built once per process (twice with the harness marker), and the listener connection string is built only when a fault planner arms a server point.
+
 ## Changes (2026-12-05, no foreign keys between job tables)
 
 - Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) has no foreign keys among `jobs`, `job_generations`, `job_attempts`, `job_payloads`, `job_concurrency_requirements`, `job_rate_requirements` and `concurrency_permits`, nor from the requirement and permit tables to `concurrency_scopes` and `rate_scopes` (scopes are never deleted, so those keys guarded nothing and cost a check per added job or claim). Twelve keys are gone: `jobs_current_generation_fk`, `jobs_current_attempt_fk` (the two deferred ones), `job_generations_job_fk`, `job_attempts_generation_fk`, `job_payloads_job_fk`, `job_concurrency_requirements_job_fk`, `job_concurrency_requirements_scope_fk`, `job_rate_requirements_job_fk`, `job_rate_requirements_scope_fk`, `concurrency_permits_attempt_fk`, `concurrency_permits_requirement_fk`, `concurrency_permits_scope_fk`. Integrity between job tables is kept by the store functions, which write and delete a job's rows together in one transaction. Keys outside the job tables stay (`rate_grants_scope_fk`, the three schedule keys, the two worker-instance keys): none is checked when a job is added.
@@ -2082,9 +2091,12 @@ Grants are applied by a separate runner step (`0001_grants`) parameterized with 
 | `57P01`/`57P02`/`57P03` admin/crash shutdown, `08003`/`08006` connection failure, I/O exception, `TimeoutException`, `OperationCanceledException` | **before** COMMIT was written | not applied | `store_unavailable` (connection discarded) |
 | same failures | **after** COMMIT was written, before its reply | **outcome unknown** | `commit_outcome_unknown`; resolve by resubmitting the same command or ResolveCommand/1 |
 | `40003` statement_completion_unknown | COMMIT | outcome unknown | `commit_outcome_unknown` |
+| `RWB01` | `dispatch_one_v1`, deadline passed after its writes | not applied | `CommandExpired command_expired` |
 | COMMIT reply received | — | decided | — |
 
 The driver tracks whether the `COMMIT` message has been written to the socket; Npgsql's `CommitAsync` exceptions are classified with that flag. Provider cancellation is never treated as evidence of rollback once COMMIT was sent. Server error detail and parameters are never logged.
+
+A plain single `Dispatch/1` (`dispatch_one_v1`) sends no BEGIN and no COMMIT: its batch runs as one implicit transaction that commits when the server reaches the end of the round trip. The driver marks COMMIT as sent before it writes that batch. An error reply from any part of it means everything rolled back (classified by the rows above, as before COMMIT), except a shutdown or connection error (`57Pxx`, `08xxx`), which can follow the implicit commit and is outcome unknown; every transport failure, timeout or cancellation after that point is outcome unknown, `commit_outcome_unknown`, resolved by resending the same command, whose receipt replays (03 §9.2).
 
 ## 11. Tests
 
