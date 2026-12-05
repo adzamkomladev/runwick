@@ -6,8 +6,9 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
-## Changes (2026-12-05, payload on the job row)
+## Changes (2026-12-05, payload on the job row, stored out of line)
 
+- Stage 7 Phase 1B row 5, option (b): option (a) below plus `ALTER COLUMN payload_utf8 SET STORAGE EXTERNAL` on `jobs`. Once a job row passes PostgreSQL's TOAST threshold (about 2 kB) the payload moves to the TOAST table uncompressed, and the claim, finish and other job-row updates copy a pointer instead of the payload. Below the threshold (64 B and 1 KiB payloads) the payload stays inline exactly as in (a); storage only differs from (a) for large payloads, where (a) first tries compression and may keep a compressible payload inline.
 - Stage 7 Phase 1B row 5, option (a). Layout 2 (`0001_layout2.sql`, edited in place, still revision 33): the payload bytes and headers are columns of `jobs` (`payload_utf8 bytea`, `headers jsonb`, with the old size and headers checks as `jobs_payload_size_ck` and `jobs_headers_ck`). `job_payloads` goes, with its key `job_payloads_pk`, its constant `payload_encoding_version` column and the three profile triggers (`job_payloads_profile_insert`, `job_payloads_profile_update`, `jobs_profile_fixed`, with `rw_payload_profile_check` and `rw_job_profile_fixed`). The serializer profile is stored once, on the job row, so the agreement those triggers enforced is structural. Schema validation no longer requires them.
 - Adding a job writes one row instead of two. The claim, the claim replay, management detail and manual retry read the payload from the job row.
 - Detail expiry sets `payload_utf8` and `headers` to NULL with `payload_retained = false` in the same update; `jobs_payload_kept_ck` keeps `payload_retained` equal to "payload and headers present". The history purge has one table less to delete.

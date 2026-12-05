@@ -4622,6 +4622,10 @@ END),
     CONSTRAINT jobs_terminal_reason_ck CHECK (((terminal_reason IS NULL) OR ((state = 'succeeded'::text) AND (terminal_reason = 'succeeded'::text)) OR ((state = 'failed'::text) AND (terminal_reason = ANY (ARRAY['permanent_failure'::text, 'execution_budget_exhausted'::text, 'reservation_abandonment_exhausted'::text]))) OR ((state = 'cancelled'::text) AND (terminal_reason = ANY (ARRAY['user_cancelled'::text, 'cancellation_requested'::text, 'cancelled_before_start'::text, 'cancelled_while_waiting'::text])))))
 );
 
+-- Stage 7 row 5 (b): kept out of line, uncompressed, once the row passes the TOAST threshold (about 2 kB), so job-row updates
+-- copy a pointer, not the payload. Smaller payloads stay inline as in (a).
+ALTER TABLE ONLY runwick.jobs ALTER COLUMN payload_utf8 SET STORAGE EXTERNAL;
+
 CREATE TABLE runwick.management_audit (
     application runwick.rw_identifier NOT NULL,
     audit_id bigint NOT NULL,
