@@ -6,6 +6,12 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-05, insert-only payload table)
+
+- Stage 7 Phase 1B row 5, option (c). Layout 2 (`0001_layout2.sql`, edited in place, still revision 33): `job_payloads` loses its primary key `job_payloads_pk` and its two serializer profile columns, and the three profile triggers go (`job_payloads_profile_insert`, `job_payloads_profile_update`, `jobs_profile_fixed`, with their functions `rw_payload_profile_check` and `rw_job_profile_fixed`). The table is insert-only: one row per job, written in the job's add transaction, deleted by detail expiry and the history purge, never updated.
+- The serializer profile is stored on `jobs` only, so a payload cannot disagree with its job's profile; the agreement the triggers enforced (constraint name `job_payloads_job_profile_fk`) is now structural. Schema validation no longer requires the triggers.
+- The claim, management detail, detail expiry and purge find a job's payload by `(application, job_id)` through the plain index `job_payloads_job`. One payload per job is kept by the store functions; the committed-history check reports a job with two.
+
 ## Changes (2026-12-05, lean single add)
 
 - Driver-owned `Dispatch/1` of one plain job (no uniqueness key, concurrency or rate scope, or schedule; the same test as grouped admission's `CanGroup`) now calls `dispatch_one_v1` with scalar arguments instead of `dispatch_v4` with one-element arrays. Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) adds `dispatch_one_v1` and `rw_receipt_replay_v1` (R2 of §6.3 for an ID that already has a receipt). Every other dispatch (keys, scopes, rates, schedules, batches, staging, outbox, management) keeps its path.

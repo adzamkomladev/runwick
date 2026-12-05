@@ -82,6 +82,8 @@ internal static class CommittedHistory
                                       WHERE g.application = x.application AND g.job_id = x.job_id AND g.generation = x.generation)
                     UNION ALL SELECT 'job_payloads ' || x.job_id FROM runwick.job_payloads AS x
                     WHERE NOT EXISTS (SELECT 1 FROM runwick.jobs AS j WHERE j.application = x.application AND j.job_id = x.job_id)
+                    UNION ALL SELECT 'duplicate job_payloads ' || x.job_id FROM runwick.job_payloads AS x
+                    GROUP BY x.application, x.job_id HAVING count(*) > 1
                     UNION ALL SELECT 'job_concurrency_requirements ' || x.job_id FROM runwick.job_concurrency_requirements AS x
                     WHERE NOT EXISTS (SELECT 1 FROM runwick.jobs AS j WHERE j.application = x.application AND j.job_id = x.job_id)
                     UNION ALL SELECT 'job_rate_requirements ' || x.job_id FROM runwick.job_rate_requirements AS x

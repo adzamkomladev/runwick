@@ -82,10 +82,7 @@ internal static class StoredRows
 
                 break;
             default:
-                await f.ExecAsync("""
-                    WITH p AS (UPDATE runwick.job_payloads SET serializer_profile_id = @id WHERE job_id = @j RETURNING job_id)
-                    UPDATE runwick.jobs SET serializer_profile_id = @id WHERE job_id = (SELECT job_id FROM p)
-                    """, ("j", job), ("id", id));
+                await f.ExecAsync("UPDATE runwick.jobs SET serializer_profile_id = @id WHERE job_id = @j", ("j", job), ("id", id));
                 break;
         }
     }
