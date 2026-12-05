@@ -399,9 +399,8 @@ public sealed class PgFaultProxy : IAsyncDisposable
         readonly Dictionary<string, string> _prepared = new(StringComparer.Ordinal);
 
         /// <summary>
-        /// A COMMIT, or a call whose COMMIT travels in its own round trip (sent without BEGIN, 04 Changes 2026-12-05: lean
-        /// single add, one-trip claim and finish), which the driver opens with <see cref="InTripMarker"/>: dropping its reply
-        /// up to ReadyForQuery is a call whose reply was lost. The same functions staged in a caller's transaction do not match.
+        /// A COMMIT, or a call whose COMMIT travels in its own round trip (dispatch_one_v1 without BEGIN, 04 Changes
+        /// 2026-12-05): dropping its reply up to ReadyForQuery is a committed call whose reply was lost.
         /// </summary>
         bool IsCommit(char type, byte[] body)
         {
@@ -427,7 +426,7 @@ public sealed class PgFaultProxy : IAsyncDisposable
                 return false;
             }
 
-            if (sql.Contains(InTripMarker, StringComparison.Ordinal))
+            if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal))
             {
                 return true;
             }
@@ -437,9 +436,6 @@ public sealed class PgFaultProxy : IAsyncDisposable
                 || trimmed.Equals("END", StringComparison.OrdinalIgnoreCase)
                 || trimmed.StartsWith("COMMIT ", StringComparison.OrdinalIgnoreCase);
         }
-
-        /// <summary>The first statement of a driver call batch sent without BEGIN (PgRunner.InvokeAsync).</summary>
-        const string InTripMarker = "SET transaction_isolation TO 'read committed'";
 
         static string ReadParseName(byte[] body) => Encoding.UTF8.GetString(body, 0, Array.IndexOf(body, (byte)0));
 

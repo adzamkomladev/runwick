@@ -17,11 +17,10 @@ internal sealed partial class PgStore : IReserveAndBeginStore
 
         // Q, C (up to MaxJobs candidates, SKIP LOCKED), K/S/R across the claimed jobs in lock order, one fresh clock, then
         // runs of plain jobs set-based (rw_claim_plain_v2) and every other job through rw_reserve_job_v1 and rw_begin_job_v1, in
-        // candidate order, and one R4 for the command, run in runwick.reserve_and_begin_v3. Its COMMIT travels in the same
-        // round trip (04 Changes 2026-12-05, one-trip claim and finish).
+        // candidate order, and one R4 for the command, run in runwick.reserve_and_begin_v3.
         return runner.CallAsync(ClaimOp(command, PgLane.Admission), ClaimArgs(new PgCall("reserve_and_begin_v3"), command.Body),
             row => row.HasValue ? row.Applied(ReadClaimed(row)) : row.Reject<ClaimedJobs>(),
-            ct, commitInTrip: true);
+            ct);
     }
 
     static bool ValidClaim(ReserveAndBeginRequest request) =>

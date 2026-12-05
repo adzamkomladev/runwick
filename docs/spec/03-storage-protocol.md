@@ -6,15 +6,6 @@ This file defines the driver-neutral storage contract: internal records and inte
 
 Scope is M1 + M2 (PostgreSQL execution through gate G-1). Items marked **not in M2** are named only so that interfaces and records leave room for them; an M2 driver rejects them (§11).
 
-## Changes (2026-12-05, one-trip claim and finish)
-
-On PostgreSQL the claim the worker uses (`ReserveAndBegin/1`) and its finishes (`FinishMany/1` and `Finish/1`) now send their COMMIT in the same round trip as the call, as a plain single `Dispatch/1` already does (04 Changes 2026-12-05). §9.2 now names every call on that path and how each one's unknown outcome is settled:
-
-- Every transport failure (I/O loss, timeout, cancellation) once the trip is written is **outcome unknown**. An error reply still means nothing was committed.
-- A finish whose outcome is unknown is resent with the same command ID. If it committed, its receipt replays the recorded result and nothing changes a second time; if it did not, it applies now. A lost `FinishMany/1` is settled item by item, each item resent as its own `Finish/1`.
-- A claim whose outcome is unknown is not decided by a new claim. If it committed, the claimed jobs belong to a lease nobody holds, and they come back when that lease expires (recovery, §6). The worker also resends the same claim command while it still can, so a committed claim replays and is run by that worker; this is safe because the claim and its receipt commit together. Either way a job is never run by two owners: the late owner's commands are refused as stale.
-- A call on this path writes nothing it would have rolled back on the two-trip path: a no-effect reply (no work, paused, capacity blocked, expired, refused) leaves no receipt placeholder, and a broken invariant after writes rolls the whole trip back.
-
 ## Changes (2026-12-04, combined finish and claim on PostgreSQL)
 
 The PostgreSQL store implements `FinishAndClaim` (04 Changes 2026-12-04). Redis and PostgreSQL offer it; SQLite does not. On PostgreSQL it serves only finishes of jobs without a uniqueness key, a concurrency scope or a rate limit; a call that finishes any other job is refused with `UnsupportedVersion` / `combined_call_declined` and applies nothing, which the worker already treats as "finish and claim with separate calls from now on". The decision, receipt, reply and lost-reply rules below are unchanged.
@@ -976,23 +967,14 @@ A lost COMMIT acknowledgement stays unknown even if a later timeout or connectio
 | I/O loss, timeout or cancellation after COMMIT is sent, before its reply | **Outcome unknown**, `commit_outcome_unknown` |
 | Successful COMMIT reply | Decided |
 
-A call whose COMMIT travels in the same round trip as its statements has no point between "sent" and "COMMIT sent". On PostgreSQL these are `Dispatch/1` of one plain job, `ReserveAndBegin/1`, `FinishMany/1` and driver-owned `Finish/1` (04 Changes 2026-12-05, lean single add; one-trip claim and finish). Such a call writes nothing unless it applies: a no-effect reply commits nothing. On that path:
+A call whose COMMIT travels in the same round trip as its statements (PostgreSQL `Dispatch/1` of one plain job, 04 Changes 2026-12-05) has no point between "sent" and "COMMIT sent". On that path:
 
 | Failure point | Classification |
 |---|---|
 | Connection acquisition/open fails, or a client fault before the trip is written | Not applied, `store_unavailable` |
 | Error reply (any statement, or the implicit COMMIT at the end of the trip) | Not applied, code per 04 §10; nothing committed. A shutdown or connection error reply is outcome unknown (it can follow the commit) |
-| Any I/O loss, timeout or cancellation once the trip is being written | **Outcome unknown**, `commit_outcome_unknown`; settled per operation, below |
+| Any I/O loss, timeout or cancellation once the trip is being written | **Outcome unknown**, `commit_outcome_unknown`; resolved by resending the same command (its receipt replays the recorded decision; the idempotency of the command ID makes the resend safe) or `ResolveCommand` |
 | Reply received | Decided |
-
-How an unknown outcome on that path is settled:
-
-| Call | Settled by |
-|---|---|
-| `Dispatch/1` | Resending the same command: its receipt replays the recorded decision, so the resend is safe; or `ResolveCommand` |
-| `Finish/1` | Resending the same command until a reply arrives: a committed finish replays its receipt with no second change, an uncommitted one applies now (05 §12.4) |
-| `FinishMany/1` | Each item resent alone as its own `Finish/1` command, as above |
-| `ReserveAndBegin/1` | Lease expiry: a committed claim's jobs come back when its lease expires (recovery), and the lost lease's late commands are stale, so no job runs twice. A worker that can still reach the store resends the same claim command first (05 §9.1); a committed claim replays to it, an uncommitted one applies now |
 
 ### 9.3 Stable codes
 

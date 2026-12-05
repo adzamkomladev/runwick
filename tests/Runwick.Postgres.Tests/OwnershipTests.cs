@@ -527,26 +527,26 @@ public sealed class OwnershipTests
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", cmd.Body.Lease.JobId)));
         }
 
-        // Finish/1's COMMIT travels in its own round trip (04 Changes 2026-12-05, one-trip claim and finish): every
-        // transport failure once the trip is written is outcome unknown, and BeforeCommit is a server point.
-
-        // (a) The trip's reply dropped: outcome unknown; the receipt resolves it to the one recorded effect.
+        // (a) COMMIT reply dropped: outcome unknown; the receipt resolves it to the one recorded effect.
         var (a, aId) = await RunningFinishAsync("a");
         var dropped = proxy.ArmCommitReplyDrop(1, control);
         await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => c.Store.FinishAsync(a, CancellationToken.None));
         await dropped.WaitAsync(Wait);
-        Assert.DoesNotContain("COMMIT", proxy.DroppedCommitTags);
         Assert.IsType<ReceiptResolution.Recorded>(await ResolveAsync(aId));
         await AssertOneEffect(a);
 
-        // (b) Caller cancels while the reply is in flight: outcome unknown, never rollback evidence. The trip's reply is
-        // held 10 s (latency armed before the trip is written, which is when the proxy decides) and the cancel waits until
-        // the commit is visible.
+        // (b) Caller cancels while the COMMIT reply is in flight: outcome unknown, never rollback evidence. The reply is
+        // held 10 s and the cancel waits until the commit is visible. A cancel that reaches the server before it runs
+        // the COMMIT cancels it (a rollback, correctly reported as not applied), which a fixed 300 ms pause allowed on a
+        // loaded host (G-1 run 4).
         var (b, bId) = await RunningFinishAsync("b");
-        proxy.SetCommitReplyLatency(TimeSpan.FromSeconds(10), control);
+        var hb = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Barrier, FaultTarget.Command(b.CommandId));
         using (var cts = new CancellationTokenSource())
         {
             var pending = c.Store.FinishAsync(b, cts.Token);
+            await DriverFixture.WaitAtBarrier(hb, Wait);
+            proxy.SetCommitReplyLatency(TimeSpan.FromSeconds(10), control);
+            DriverFixture.ReleaseBarrier(hb);
             await CommittedAsync(f, b.CommandId);
             await cts.CancelAsync();
             await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => pending);
@@ -556,12 +556,17 @@ public sealed class OwnershipTests
         Assert.IsType<ReceiptResolution.Recorded>(await ResolveAsync(bId));
         await AssertOneEffect(b);
 
-        // (c) Failed at the server's BeforeCommit point, after the last write: the trip rolls back, the arbiter finds no
-        // receipt (known not applied) and the same command then applies once.
+        // (c) Severed before COMMIT is sent: nothing committed; the arbiter finds no receipt (known not applied)
+        // and the same command then applies once.
         var (cc, cId) = await RunningFinishAsync("c");
-        var hc = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Throw("Io"), FaultTarget.Command(cc.CommandId));
-        await Assert.ThrowsAsync<StoreNotAppliedException>(() => c.Store.FinishAsync(cc, CancellationToken.None));
-        Assert.Equal(1, hc.Fired);
+        var hc = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Barrier, FaultTarget.Command(cc.CommandId));
+        var severed = c.Store.FinishAsync(cc, CancellationToken.None);
+        await DriverFixture.WaitAtBarrier(hc, Wait);
+        Assert.True(proxy.Sever(control) >= 1);
+        await Task.Delay(200);
+        DriverFixture.ReleaseBarrier(hc);
+        var severedError = await Record.ExceptionAsync(() => severed);
+        Assert.True(severedError is StoreOutcomeUnknownException or StoreNotAppliedException, $"unexpected {severedError}");
         Assert.IsType<ReceiptResolution.NotObserved>(await ResolveAsync(cId));
         Assert.Equal(0, await Receipts(f, cc.CommandId));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND state = 'running'", ("j", cc.Body.Lease.JobId)));
@@ -569,30 +574,17 @@ public sealed class OwnershipTests
         Assert.Equal((StoreStatus.Applied, false), (retried.Status, retried.Replayed));
         await AssertOneEffect(cc);
 
-        // (d) Severed while the server holds the call at BeforeCommit: the trip was written, so outcome unknown whatever the
-        // server then did; resending the same command settles it with exactly one effect (applied now, or a replay).
+        // (d) Severed after COMMIT was forwarded (reply held by latency): outcome unknown, resolved to the effect.
         var (d, dId) = await RunningFinishAsync("d");
         var hd = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Barrier, FaultTarget.Command(d.CommandId));
         var lost = c.Store.FinishAsync(d, CancellationToken.None);
         await DriverFixture.WaitAtBarrier(hd, Wait);
-        Assert.True(proxy.Sever(control) >= 1);
-        await Task.Delay(200);
+        proxy.SetCommitReplyLatency(TimeSpan.FromSeconds(10), control);
         DriverFixture.ReleaseBarrier(hd);
+        await CommittedAsync(f, d.CommandId);
+        proxy.Sever(control);
         await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => lost);
-        StoreReply<FinishedAttempt>? resent = null;
-        for (var i = 0; i < 3 && resent is null; i++)
-        {
-            try
-            {
-                resent = await c.Store.FinishAsync(d, CancellationToken.None);
-            }
-            catch (Exception ex) when (ex is StoreNotAppliedException or StoreOutcomeUnknownException)
-            {
-            }
-        }
-
-        Assert.NotNull(resent);
-        Assert.Equal(StoreStatus.Applied, resent.Status);
+        proxy.SetCommitReplyLatency(TimeSpan.Zero);
         Assert.IsType<ReceiptResolution.Recorded>(await ResolveAsync(dId));
         await AssertOneEffect(d);
     }

@@ -28,8 +28,7 @@ namespace Runwick.Postgres.Store;
 /// </summary>
 internal sealed class PgFaultSession : IAsyncDisposable
 {
-    // BeforeCommit is a server point only where COMMIT travels in the call's own round trip (dispatch_one_v1,
-    // reserve_and_begin_v3, finish_many_v3, finish_v3).
+    // BeforeCommit is a server point only where COMMIT travels in the call's own round trip (dispatch_one_v1).
     static readonly FaultPoint[] ServerPoints =
         [FaultPoint.AfterLocksBeforeFreshTime, FaultPoint.BeforeFirstMutation, FaultPoint.AfterMutation, FaultPoint.BeforeCommit];
 
