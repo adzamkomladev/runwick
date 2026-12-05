@@ -4618,11 +4618,16 @@ CREATE TABLE runwick.job_generations (
     consecutive_unstarted_count integer DEFAULT 0 NOT NULL,
     CONSTRAINT job_generations_created_by_ck CHECK (((created_by IS NULL) OR ((octet_length(created_by) >= 1) AND (octet_length(created_by) <= 256)))),
     CONSTRAINT job_generations_generation_ck CHECK ((generation >= 1)),
+    CONSTRAINT job_generations_max_executions_ck CHECK (((max_executions >= 1) AND (max_executions <= 100))),
+    CONSTRAINT job_generations_max_unstarted_ck CHECK (((max_unstarted_abandonments >= 1) AND (max_unstarted_abandonments <= 100))),
     CONSTRAINT job_generations_reason_ck CHECK ((created_reason = ANY (ARRAY['initial'::text, 'scheduled'::text, 'manual_retry'::text, 'rerun_succeeded'::text]))),
+    CONSTRAINT job_generations_retry_ck CHECK (((jsonb_typeof(retry_policy) = 'object'::text) AND (retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text]))),
     CONSTRAINT job_generations_retry_version_ck CHECK (((retry_policy_version >= 1) AND (unstarted_retry_policy_version >= 1))),
     CONSTRAINT job_generations_snapshot_version_ck CHECK ((policy_snapshot_version >= 1)),
     CONSTRAINT job_generations_started_ck CHECK (((started_count >= 0) AND (started_count <= max_executions))),
-    CONSTRAINT job_generations_unstarted_ck CHECK (((consecutive_unstarted_count >= 0) AND (consecutive_unstarted_count <= max_unstarted_abandonments)))
+    CONSTRAINT job_generations_timeout_ck CHECK (((execution_timeout_ms IS NULL) OR ((execution_timeout_ms >= 1) AND (execution_timeout_ms <= '2592000000'::bigint)))),
+    CONSTRAINT job_generations_unstarted_ck CHECK (((consecutive_unstarted_count >= 0) AND (consecutive_unstarted_count <= max_unstarted_abandonments))),
+    CONSTRAINT job_generations_unstarted_retry_ck CHECK (((jsonb_typeof(unstarted_retry_policy) = 'object'::text) AND (unstarted_retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text])))
 );
 
 CREATE TABLE runwick.job_payloads (
@@ -4634,6 +4639,7 @@ CREATE TABLE runwick.job_payloads (
     serializer_profile_version integer NOT NULL,
     headers jsonb DEFAULT '{"business": {}, "diagnostic": {}}'::jsonb NOT NULL,
     CONSTRAINT job_payloads_encoding_ck CHECK ((payload_encoding_version = 1)),
+    CONSTRAINT job_payloads_headers_ck CHECK (((jsonb_typeof(headers) = 'object'::text) AND (jsonb_typeof((headers -> 'business'::text)) = 'object'::text) AND (jsonb_typeof((headers -> 'diagnostic'::text)) = 'object'::text))),
     CONSTRAINT job_payloads_size_ck CHECK (((octet_length(payload_utf8) >= 2) AND (octet_length(payload_utf8) <= 1048576)))
 );
 
@@ -4687,6 +4693,7 @@ CASE
 END),
     CONSTRAINT jobs_payload_retained_ck CHECK ((payload_retained OR (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])))),
     CONSTRAINT jobs_payload_version_ck CHECK ((payload_version >= 1)),
+    CONSTRAINT jobs_priority_ck CHECK ((priority = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text]))),
     CONSTRAINT jobs_profile_version_ck CHECK ((serializer_profile_version >= 1)),
     CONSTRAINT jobs_reservation_count_ck CHECK ((reservation_count >= 0)),
     CONSTRAINT jobs_revision_ck CHECK ((revision >= 1)),
