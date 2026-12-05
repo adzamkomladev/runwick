@@ -17,6 +17,7 @@ LABEL = {"runwick-redis-tuned": "Runwick Redis (tuned worker)", "runwick-pg-fast
          "wolverine-pg": "Wolverine (.NET, PG)", "wolverine-sqlite": "Wolverine (.NET, SQLite)", "wolverine-redis": "Wolverine (.NET, Redis)",
          "bullmq-dotnet-pg": "BullMQ .NET (PG)", "bullmq-dotnet-redis": "BullMQ .NET (Redis)", "bullmq": "BullMQ (Node, Redis)",
          "horizon": "Laravel Horizon (PHP, Redis)", "laravel-rust": "Laravel for Rust (Redis)", "celery": "Celery (Python, Redis)"}
+LABEL |= {s + "@base": LABEL[s] + " (base)" for s in ORDER}  # run.py --base-root twins: the same library built from the base ref
 runs = [json.load(open(f)) for f in glob.glob(f"{src}/**/*.json", recursive=True)
         if "--r" in os.path.basename(f) and not f.endswith(".raw.json")]
 hosts = {os.path.basename(f).rsplit("--host", 1)[0]: json.load(open(f)) for f in glob.glob(f"{src}/**/*--host.json", recursive=True)}
@@ -188,6 +189,19 @@ if bg:
     md += ["## Cost budgets", "", "Microseconds one synchronous caller has per accepted job at the single-caller target, against the mean cost of the bare store write (floor-c1) on this disk. "
            "If the floor already uses the budget, the target is out of reach on this hardware.", "", "| Store | Budget µs/job | Bare write µs | Left for Runwick µs |", "|---|---:|---:|---:|"]
     md += [f"| {st_} | {fmt(b_)} | {fmt(f_)} | {fmt(b_ - f_)} |" for st_, b_, f_ in bg] + [""]
+# Head vs base: run.py --base-root runs each runwick-* system and its @base twin next to each other on one runner, so only this ratio is a keep signal.
+ab = []
+for (wl, t, s), m in sorted(agg.items()):
+    b = agg.get((wl, t, s + "@base"))
+    if s.endswith("@base") or not b: continue
+    per = {r["round"]: METRICS[0][2](r) for r in cells[(wl, t, s)]}
+    ratios = [h / x for k, x in sorted((r["round"], METRICS[0][2](r)) for r in cells[(wl, t, s + "@base")]) if (h := per.get(k)) and x]
+    ab.append((LABEL[s], wl, t, m["thru"], b["thru"], m["thru"] / b["thru"] if m["thru"] and b["thru"] else None, ratios))
+if ab:
+    md += ["## Head vs base (same runner)", "", "Jobs/s medians over complete rounds of the head build and the base build, interleaved on one runner (who goes first alternates by round). "
+           "Ratio > 1 means head is faster.", "", "| Library | Test | Head | Base | Head/base | Per-round head/base | Min–max |", "|---|---|---:|---:|---:|---|---:|"]
+    md += [f"| {l} | {wl} {t} | {fmt(h)} | {fmt(b)} | {f'{q:.3f}' if q else '–'} | {', '.join(f'{x:.3f}' for x in rs) or '–'} | "
+           + (f"{min(rs):.3f}–{max(rs):.3f}" if rs else "–") + " |" for l, wl, t, h, b, q, rs in ab] + [""]
 if incomplete:
     md += ["## Incomplete rounds", "", "Reported, never counted in a median: the store did not agree with the harness that every accepted job finished.", "", "| Library | Test | Round | What the store holds | How far it got |", "|---|---|---:|---|---|"]
     for r in sorted(incomplete, key=lambda r: (r["system"], r["test"], r["round"])):
@@ -247,6 +261,9 @@ if tg:
 if bg:
     extra_html += "<section><h2>Cost budgets</h2><table><tr><th>Store</th><th>Budget µs/job</th><th>Bare write µs</th><th>Left µs</th></tr>" + "".join(
         f"<tr><td>{st_}</td><td>{fmt(b_)}</td><td>{fmt(f_)}</td><td>{fmt(b_ - f_)}</td></tr>" for st_, b_, f_ in bg) + "</table></section>"
+if ab:
+    extra_html += "<section><h2>Head vs base (same runner)</h2><table><tr><th>Library</th><th>Test</th><th>Head</th><th>Base</th><th>Head/base</th><th>Per round</th></tr>" + "".join(
+        f"<tr><td>{html.escape(l)}</td><td>{wl} {t}</td><td>{fmt(h)}</td><td>{fmt(b)}</td><td>{f'{q:.3f}' if q else '–'}</td><td>{', '.join(f'{x:.3f}' for x in rs) or '–'}</td></tr>" for l, wl, t, h, b, q, rs in ab) + "</table></section>"
 if incomplete:
     extra_html += "<section><h2>Incomplete rounds</h2><table><tr><th>Library</th><th>Test</th><th>Round</th><th>Store holds</th></tr>" + "".join(
         f"<tr><td>{html.escape(LABEL.get(r['system'], r['system']))}</td><td>{r['test']}</td><td>{r['round']}</td><td>{html.escape(r.get('incompleteReason') or '–')}</td></tr>" for r in incomplete) + "</table></section>"

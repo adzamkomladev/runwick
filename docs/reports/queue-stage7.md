@@ -55,15 +55,16 @@ more than 5%.
 | Single add, 1 caller | 517 → **2,012** (River 2,235) | 1,161 → **2,939** (BullMQ 3,265) | 773 → **2,149** (Wolverine 2,387) |
 | Single add, 16 callers | 1,472 → **7,529** (River 8,366) | 4,285 → **17,661** (Wolverine 19,624) | 2,111 → **≥ 2,006**, keep the lead (Wolverine 2,144, so 1,929 at 90%) |
 | Single add, 64 callers | 1,273 → **7,888** (River 8,764) | 4,347 → **25,840** (Wolverine 28,712) | 2,128 → **≥ 2,022**, keep the lead (Wolverine 2,282, so 2,054 at 90%) |
-| Bulk, 1,000 per call (PG) / 100 (Redis, SQLite) | failed → **47,488** | 7,412 → **15,895** | 4,283 → keep (no competitor bulk) |
+| Bulk, 1,000 per call (PG) / 100 (Redis, SQLite) | 6,946 → **46,201** (River 51,334, rerun) | 7,412 → **15,895** | 4,283 → keep (no competitor bulk) |
 | Drain, 16 slots | 1,988 → **7,627** | 2,724 → **8,083** | 1,677 → keep the lead (Wolverine 1,265) |
 | Drain, 64 slots | 3,125 → **8,504** (pg-boss) | 3,966 → **10,000** | 2,561 → keep the lead (Wolverine 1,252) |
 
 Notes:
 
 - The PostgreSQL fast worker drained 3,224 jobs/s at 16 slots and 3,770 at 64.
-- The PostgreSQL bulk number is missing because of the chunk-size problem (audit row 1). A rerun of the PostgreSQL same-host bulk
-  test with the fixed bench is needed before Phase 1 is measured against it.
+- PostgreSQL bulk at 1,000 per call failed in the first run because of the chunk-size problem (audit row 1). The PostgreSQL row
+  was rerun with the fixed bench (run 47505606443, `evidence/stage7/ci-baseline-pg-rerun/`). Runwick reached 6,946, River
+  51,334 and pg-boss 41,723. The other PostgreSQL numbers in that rerun are within 7% of the first run.
 - Wolverine PostgreSQL's steady-500 run did not complete. River's drain at 64 slots varied widely between rounds (33 to 19,764).
 - The fastest single durable write each store accepts from one caller (no queue code) is the floor: PostgreSQL 4,227 jobs/s
   (237 µs per write), SQLite 4,053 (247 µs), Redis 4,457 (224 µs).
@@ -82,7 +83,7 @@ A/A ratio is the second copy's median divided by the first's. Any gap from 1.00 
 | Drain, 1 slot | 86 (68 to 129) | 1.21 | 97 (87 to 102) | 0.92 | 145 (124 to 172) | 1.00 |
 
 PostgreSQL bulk at 1,000 jobs per call, with the chunk-size fix and 905 jobs per database call: median **3,681** jobs/s (2,871 to
-3,823), A/A 0.96, load 3.2 to 3.7. Bulk at 100 per call reached 2,615 on the same host. Larger calls alone make bulk about 1.4
+3,823), A/A 0.96, load 3.2 to 3.7. The raw files of this run were deleted by mistake. The GitHub rerun above is the evidence. Bulk at 100 per call reached 2,615 on the same host. Larger calls alone make bulk about 1.4
 times faster.
 
 Load at the start of each store's block: PostgreSQL 30.2, Redis 14.8, SQLite 9.7. Store CPU per job in the measured window, from
