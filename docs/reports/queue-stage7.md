@@ -284,6 +284,17 @@ need about four new column pairs, each with an index, which puts back most of th
 (rows 2, 3, 4, 6, the CHECK row, (a) and (b)) moved the rate by 6% or less, so row 7 was unlikely to reach 10%. The feed stays as it
 is. The user also chose to keep the plan order: the default worker's claim overlap stays in Phase 4.
 
+**Row 8, listing-index diet: reverted.** `jobs_created_list` was dropped and `jobs_state_list` made partial (retrying and ended
+jobs only), so a job wrote 4 index entries on add and claim instead of 6, and 5 instead of 6 on finish. Lists without a queue filter
+read one page per queue and merged them. The first paired run landed on an AMD EPYC 9V74 runner with rounds from 0.76 to 1.27
+(`evidence/stage7/p1b-r8-ci-amd/`) and was rerun. Paired run 47581698262 against 2d6b16d on an Intel runner (`evidence/stage7/p1b-r8-ci/`):
+
+| Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.021 | 1.041 | 1.002 | 1.001 | 1.014 | 1.002 | 0.997 |
+
+No test gained 10%. Reverted in 3afaa9f1; the listing indexes stay as they are.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
