@@ -69,3 +69,5 @@ Source: trace-sqlite/*.json (trace and statementProfile).
 - PG bulk 1,000 per call: skipped (known failure).
 - Load before every run is in each *.load.json and the "load" range column above; host load during the baseline was 2.3-30 (Redis block mostly lowest), outside load only (our suites were excluded).
 - Budgets are two traced runs per store, single sample each, not rates.
+
+Note (main agent): trace-postgres-fn (10:38-10:40 UTC) overlapped our own test suites and was moved to discarded-overlap/; budgets.md is the source for the cost tables. The postgres-bulk1000 folder (good run, 09:35-09:36, median 3,681) was deleted by mistake; it is rerun separately.
