@@ -1,0 +1,89 @@
+{
+  "system": "runwick",
+  "store": "postgres",
+  "mode": "enqueue",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "window": {
+    "startUtc": "2026-12-05T10:22:58.589Z",
+    "endUtc": "2026-12-05T10:23:15.104Z",
+    "storeCpuUsec": 9235317,
+    "storeCpuMsPerJob": 4.6177
+  },
+  "jobs": 2000,
+  "warmupJobs": 0,
+  "calls": 1,
+  "insertsPerSec": 121.1,
+  "insertLatencyMs": {
+    "p50": 6.41,
+    "p95": 17.05,
+    "p99": 38.99
+  },
+  "producerCalls": 2,
+  "pgGroup": {
+    "groups": 0,
+    "groupedCommands": 0,
+    "fallbacks": 0,
+    "meanGroupSize": 0
+  },
+  "finishReplayed": 0,
+  "batchClaims": 0,
+  "reservesSent": 0,
+  "claimsInFlightHighWater": 0,
+  "invocations": 0,
+  "finishesSent": 0,
+  "finishManyCalls": 0,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 115716096,
+  "gc": {
+    "pauseTotalMs": 100.4,
+    "pauseTimePercentage": 0.56,
+    "gen0": 52,
+    "gen1": 5,
+    "gen2": 4,
+    "allocatedMB": 215.3,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "postgres",
+    "mode": "enqueue",
+    "payloadBytes": 1024,
+    "callers": 1,
+    "workerSlots": 16,
+    "producerSlots": 2,
+    "bulkChunk": 100,
+    "pgGroup": true,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 2000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 2000,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}

@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "5.46 5.60 5.11", "top": ["89.3 VBCSCompiler", "14.5 MSBuild", "12.0 dockerd", "10.9 containerd", "7.0 Inertia.Net.Doc"]}, "after": {"cores": 8, "load": "4.86 5.46 5.07", "top": ["81.8 VBCSCompiler", "13.3 MSBuild", "12.0 dockerd", "10.9 containerd", "6.6 Inertia.Net.Doc"]}}

@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "5.50 4.85 4.72", "top": ["300 ps", "300 python3", "12.0 dockerd", "10.9 containerd", "6.2 rivet-engine"]}, "after": {"cores": 8, "load": "5.10 4.87 4.74", "top": ["12.0 dockerd", "10.9 containerd", "6.2 rivet-engine", "3.0 sshd", "2.5 2.1.335-4bf1cf4"]}}

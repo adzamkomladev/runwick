@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "5.27 4.20 4.62", "top": ["159 VBCSCompiler", "12.0 dockerd", "10.9 containerd", "6.2 rivet-engine", "2.5 2.1.335-4bf1cf4"]}, "after": {"cores": 8, "load": "4.41 4.12 4.58", "top": ["126 VBCSCompiler", "12.0 dockerd", "10.9 containerd", "6.2 rivet-engine", "2.5 2.1.335-4bf1cf4"]}}

@@ -1,0 +1,249 @@
+@@PHASE seed-start 1796465325948
+@@PHASE seed-end 1796465329273
+@@PHASE timed-start 1796465329389
+@@PHASE timed-end 1796465365216
+{
+  "system": "runwick",
+  "store": "postgres",
+  "mode": "drain",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "insertSeconds": 3.325,
+  "insertCalls": 8,
+  "readyBeforeStart": {
+    "pending": 20000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 20000,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  },
+  "progress": [
+    [
+      1,
+      359
+    ],
+    [
+      2,
+      857
+    ],
+    [
+      3,
+      1460
+    ],
+    [
+      4,
+      2059
+    ],
+    [
+      5,
+      2723
+    ],
+    [
+      6,
+      3308
+    ],
+    [
+      7,
+      3724
+    ],
+    [
+      8,
+      4163
+    ],
+    [
+      9,
+      4621
+    ],
+    [
+      10,
+      5190
+    ],
+    [
+      11,
+      5702
+    ],
+    [
+      12,
+      6076
+    ],
+    [
+      13,
+      6235
+    ],
+    [
+      14,
+      6428
+    ],
+    [
+      15,
+      7054
+    ],
+    [
+      16,
+      7452
+    ],
+    [
+      17,
+      8181
+    ],
+    [
+      18,
+      8569
+    ],
+    [
+      19,
+      9222
+    ],
+    [
+      20,
+      9885
+    ],
+    [
+      21,
+      10495
+    ],
+    [
+      22,
+      10973
+    ],
+    [
+      23,
+      11766
+    ],
+    [
+      24,
+      12502
+    ],
+    [
+      25,
+      13119
+    ],
+    [
+      26,
+      13746
+    ],
+    [
+      27,
+      14305
+    ],
+    [
+      28,
+      14933
+    ],
+    [
+      29,
+      15654
+    ],
+    [
+      30,
+      16369
+    ],
+    [
+      31,
+      17087
+    ],
+    [
+      32,
+      17733
+    ],
+    [
+      33,
+      18410
+    ],
+    [
+      34,
+      19120
+    ],
+    [
+      35,
+      19641
+    ]
+  ],
+  "clocks": {
+    "workerStartSeconds": 35.663,
+    "firstClaimSeconds": 35.662,
+    "firstClaimJobsPerSec": 560.8,
+    "workerStartJobsPerSec": 560.8
+  },
+  "jobs": 20000,
+  "accepted": 20000,
+  "failedDispatch": 0,
+  "finished": 20000,
+  "drained": true,
+  "drainWriteCommits": null,
+  "startToFirstClaimMs": 161.9,
+  "drainSeconds": 35.662,
+  "completionsPerSec": 560.8,
+  "window": {
+    "startUtc": "2026-12-05T10:08:49.551Z",
+    "endUtc": "2026-12-05T10:09:25.215Z",
+    "storeCpuUsec": 38981894,
+    "storeCpuMsPerJob": 1.9491
+  },
+  "finishReplayed": 0,
+  "batchClaims": 2379,
+  "reservesSent": 2380,
+  "claimsInFlightHighWater": 0,
+  "invocations": 20000,
+  "finishesSent": 20000,
+  "finishManyCalls": 938,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 163704832,
+  "gc": {
+    "pauseTotalMs": 1873.3,
+    "pauseTimePercentage": 4.6,
+    "gen0": 335,
+    "gen1": 231,
+    "gen2": 17,
+    "allocatedMB": 1838.7,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "postgres",
+    "mode": "drain",
+    "payloadBytes": 1024,
+    "callers": 8,
+    "workerSlots": 16,
+    "producerSlots": 8,
+    "bulkChunk": 100,
+    "pgGroup": true,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 0,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 20000,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 0,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}
