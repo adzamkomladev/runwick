@@ -1,0 +1,189 @@
+{
+  "system": "runwick-sqlite",
+  "store": "sqlite",
+  "mode": "drain",
+  "workers": 1,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "insertSeconds": 1.294,
+  "insertCalls": 8,
+  "readyBeforeStart": {
+    "pending": 3000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0
+  },
+  "progress": [
+    [
+      1,
+      81
+    ],
+    [
+      2,
+      222
+    ],
+    [
+      3,
+      334
+    ],
+    [
+      4,
+      482
+    ],
+    [
+      5,
+      633
+    ],
+    [
+      6,
+      790
+    ],
+    [
+      7,
+      932
+    ],
+    [
+      8,
+      1121
+    ],
+    [
+      9,
+      1290
+    ],
+    [
+      10,
+      1511
+    ],
+    [
+      11,
+      1696
+    ],
+    [
+      12,
+      1909
+    ],
+    [
+      13,
+      2079
+    ],
+    [
+      14,
+      2250
+    ],
+    [
+      15,
+      2424
+    ],
+    [
+      16,
+      2583
+    ],
+    [
+      17,
+      2706
+    ],
+    [
+      18,
+      2830
+    ],
+    [
+      19,
+      2942
+    ],
+    [
+      20.1,
+      2980
+    ]
+  ],
+  "clocks": {
+    "workerStartSeconds": 20.711,
+    "firstClaimSeconds": 20.71,
+    "firstClaimJobsPerSec": 144.9,
+    "workerStartJobsPerSec": 144.9
+  },
+  "jobs": 3000,
+  "accepted": 3000,
+  "failedDispatch": 0,
+  "finished": 3000,
+  "drained": true,
+  "drainWriteCommits": 3672,
+  "startToFirstClaimMs": 91.8,
+  "drainSeconds": 20.71,
+  "completionsPerSec": 144.9,
+  "window": {
+    "startUtc": "2026-12-05T03:31:41.722Z",
+    "endUtc": "2026-12-05T03:32:02.436Z"
+  },
+  "finishReplayed": 0,
+  "batchClaims": 3000,
+  "reservesSent": 3001,
+  "claimsInFlightHighWater": 0,
+  "invocations": 3000,
+  "finishesSent": 3000,
+  "finishManyCalls": 630,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "sqlite": {
+    "profile": "sqlite.wal-synchronous-full",
+    "engine": {
+      "sqlite_version": "3.53.3",
+      "sqlite_source_id": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62",
+      "journal_mode": "wal",
+      "synchronous": "full",
+      "topology": "local"
+    },
+    "writeCommits": 3704,
+    "busyConflicts": 0,
+    "writerConnectionsOpened": 1,
+    "writerStatements": null
+  },
+  "peakWorkingSetBytes": 147361792,
+  "gc": {
+    "pauseTotalMs": 308.9,
+    "pauseTimePercentage": 1.36,
+    "gen0": 129,
+    "gen1": 9,
+    "gen2": 4,
+    "allocatedMB": 568.1,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "sqlite",
+    "mode": "drain",
+    "payloadBytes": 1024,
+    "callers": 8,
+    "workerSlots": 1,
+    "producerSlots": 8,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 0,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 3000,
+    "failed": 0,
+    "cancelled": 0
+  }
+}

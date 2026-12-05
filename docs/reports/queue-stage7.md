@@ -1,0 +1,152 @@
+# Stage 7: queue speed, report
+
+Plan: [queue-throughput-stage-7-plan.md](../plans/queue-throughput-stage-7-plan.md). This file grows phase by phase. Phase 0 (gate G0) is below.
+
+## Phase 0: where we start
+
+### What "busy host" means here
+
+The local numbers in this report were measured while another project was building on the same 8-core machine. The 1-minute load
+was between 2.3 and 30 at the start of the runs, and most runs started above 8. The user chose to go ahead anyway rather than
+wait for a quiet machine. **Every local number in this report was measured on a busy host.** Every run's load is recorded next
+to its result in `evidence/stage7/phase0/<store>/*.load.json`. A `*` in the per-round lists marks a run that started with the
+load above the core count.
+
+The competitor comparison and the targets do not come from this machine. They come from the GitHub same-host run (below), where
+each store gets its own fresh runner.
+
+### 1. Fair-comparison audit
+
+We read every competitor harness in `eng/bench-compare/` and listed where the libraries were not measured the same way.
+
+| # | Mismatch | Effect | What we did |
+|---|---|---|---|
+| 1 | Runwick PostgreSQL bulk sent 100 jobs per call. River, pg-boss and BullMQ send 1,000. | Runwick bulk looked slower than it is. | `ci/run.py` now sends 1,000 per call on PostgreSQL. Redis and SQLite stay at 100, which is their real limit. The bench split 1,000-job calls by a 1 MiB payload budget, but the real limit is the 2 MiB batch envelope (about 922 bytes of overhead per job, and payloads are sent as base64). With 1 KiB payloads, a 1,000-job call went over the limit and failed. The bench now measures the real envelope size and picks the chunk size from that (905 jobs per call for 1 KiB payloads). |
+| 2 | Drain rates used different clocks. Runwick started at the first claim, the others at worker start. | Runwick drain looked slightly faster. | Every library's drain rate now uses the worker-start clock. A library with no worker-start figure shows a blank. |
+| 3 | Wolverine counted a job as done when its handler returned, before the finish was written. | Wolverine drain looked faster. | Wolverine's drain now waits until its store holds no unfinished messages. |
+| 4 | Steady-load latency measures different end points per library. | Latency columns were not comparable. | The report labels what each library's latency measures. |
+| 5 | Wolverine SQLite runs with `synchronous=NORMAL`. Runwick uses `FULL`, so it waits for the disk on every commit. | Wolverine SQLite does less disk work per job. | Recorded in the run settings. Phase 3 reports it next to every SQLite comparison. We did not change Wolverine's settings. |
+| 6 | Laravel's steady producer uses one caller. | Rough numbers only. | Not fixed. Laravel is not in the same-host layout. |
+| 7 | Laravel does extra work and uses a different clock. | Rough numbers only. | Not fixed, for the same reason. |
+| 8 | Worker tuning differed. River and pg-boss ran tuned settings, and Runwick ran its defaults. | Runwick drain looked worse. | Added `runwick-pg-fast` (the fast worker preset) to the same-host PostgreSQL run. |
+| 9 | BullMQ keeps only the last 1,000 finished jobs. | BullMQ does less cleanup work. | Noted in the README. |
+| 10 | Warm-up differs. For example, Wolverine sends one message first. | Small effect at start. | Noted. |
+| 11 | Per-library runs land on different runner CPUs. | Numbers from different runs are not comparable. | Competitor numbers come only from the same-host layout. |
+| 12 | Each harness polls for completion at a different interval. | Under 1% of a run's time. | Ignored. |
+
+The details are in `eng/bench-compare/ci/README.md` under "Fairness notes".
+
+### 2. Measured-window CPU
+
+The store CPU per job used to cover the whole process, including migrations and start-up. Small tests looked far more expensive
+than they are. The bench JSON now records the start and end of the measured window. `ab.sh` reads the store container's CPU
+(cgroup `cpu.stat`) for that window only and shows it as "Store CPU ms/job (window)". The end of a drain window is marked when the
+wait loop ends, which can be up to about 5 ms late.
+
+### 3. Baseline and targets (GitHub same-host run)
+
+Source: `bench.yml` same-host run 47447423045 on branch `stage7/baseline` (c86a514, product code = main 9d69640), 5 rounds per
+library. Results: `evidence/stage7/ci-baseline/bench-report/`. The table shows Runwick's median jobs/s now, the fastest
+competitor, and the **target, which is 90% of the fastest competitor**. When Runwick already leads, the target is to not lose
+more than 5%.
+
+| Test | PostgreSQL now → target | Redis now → target | SQLite now → target |
+|---|---|---|---|
+| Single add, 1 caller | 517 → **2,012** (River 2,235) | 1,161 → **2,939** (BullMQ 3,265) | 773 → **2,149** (Wolverine 2,387) |
+| Single add, 16 callers | 1,472 → **7,529** (River 8,366) | 4,285 → **17,661** (Wolverine 19,624) | 2,111 → **≥ 2,006**, keep the lead (Wolverine 2,144, so 1,929 at 90%) |
+| Single add, 64 callers | 1,273 → **7,888** (River 8,764) | 4,347 → **25,840** (Wolverine 28,712) | 2,128 → **≥ 2,022**, keep the lead (Wolverine 2,282, so 2,054 at 90%) |
+| Bulk, 1,000 per call (PG) / 100 (Redis, SQLite) | failed → **47,488** | 7,412 → **15,895** | 4,283 → keep (no competitor bulk) |
+| Drain, 16 slots | 1,988 → **7,627** | 2,724 → **8,083** | 1,677 → keep the lead (Wolverine 1,265) |
+| Drain, 64 slots | 3,125 → **8,504** (pg-boss) | 3,966 → **10,000** | 2,561 → keep the lead (Wolverine 1,252) |
+
+Notes:
+
+- The PostgreSQL fast worker drained 3,224 jobs/s at 16 slots and 3,770 at 64.
+- The PostgreSQL bulk number is missing because of the chunk-size problem (audit row 1). A rerun of the PostgreSQL same-host bulk
+  test with the fixed bench is needed before Phase 1 is measured against it.
+- Wolverine PostgreSQL's steady-500 run did not complete. River's drain at 64 slots varied widely between rounds (33 to 19,764).
+- The fastest single durable write each store accepts from one caller (no queue code) is the floor: PostgreSQL 4,227 jobs/s
+  (237 µs per write), SQLite 4,053 (247 µs), Redis 4,457 (224 µs).
+
+### 4. Local A/A baseline and noise (busy host)
+
+`eng/bench-compare/ab.sh` ran main against itself, alternating the two copies, for 5 rounds per test, one store at a time. The
+A/A ratio is the second copy's median divided by the first's. Any gap from 1.00 is noise, because the code is identical.
+
+| Test | PostgreSQL median (min to max) | PG A/A | Redis median (min to max) | Redis A/A | SQLite median (min to max) | SQLite A/A |
+|---|---|---|---|---|---|---|
+| Single add, 1 caller | 118 (98 to 139) | 1.10 | 177 (62 to 230) | 1.00 | 221 (186 to 260) | 1.08 |
+| Single add, 16 callers | 762 (490 to 897) | 1.11 | 1,198 (950 to 1,535) | 1.06 | 776 (534 to 996) | 0.92 |
+| Bulk, 100 per call | 2,615 (2,072 to 3,341) | 1.08 | 3,360 (3,171 to 3,826) | 1.02 | 3,250 (1,704 to 3,370) | 0.95 |
+| Drain, 16 slots | 663 (417 to 692) | 0.91 | 603 (458 to 695) | 1.07 | 903 (466 to 1,007) | 0.79 |
+| Drain, 1 slot | 86 (68 to 129) | 1.21 | 97 (87 to 102) | 0.92 | 145 (124 to 172) | 1.00 |
+
+PostgreSQL bulk at 1,000 jobs per call, with the chunk-size fix and 905 jobs per database call: median **3,681** jobs/s (2,871 to
+3,823), A/A 0.96, load 3.2 to 3.7. Bulk at 100 per call reached 2,615 on the same host. Larger calls alone make bulk about 1.4
+times faster.
+
+Load at the start of each store's block: PostgreSQL 30.2, Redis 14.8, SQLite 9.7. Store CPU per job in the measured window, from
+the first copy: PostgreSQL 4.2 ms for a single add, 0.19 ms for one job of a bulk add, and 7.9 ms for one job drained on one
+slot. Redis: 1.65, 0.15 and 3.1 ms. Store settings: PostgreSQL `fsync=on`, `synchronous_commit=on`. Redis `appendfsync always`.
+SQLite runs WAL with `synchronous=FULL`.
+
+The local numbers are 4 to 5 times lower than GitHub's (PostgreSQL single add: 118 here, 517 there). Most of the gap is the
+busy machine and this host's slower disk flushes. These numbers serve only for paired before/after comparisons, never for
+comparing against competitors.
+
+**Keep threshold.** On this busy host, main against main moved by up to 21% (PostgreSQL drain at 1 slot, SQLite drain at 16
+slots). A 10% gain cannot be told apart from noise here. So, as the user allowed:
+
+- **Local paired runs:** a change is kept on local evidence alone only if its gain on its target test is **at least 25%**. A
+  loss elsewhere counts only if it is larger than that test's A/A gap above.
+- **Gains between 10% and 25%** must also show at least 10% on the GitHub same-host run against this baseline, with no overlap
+  between the round ranges. GitHub rounds varied by 3 to 10% for most tests.
+- The plan's rule is unchanged otherwise: at least 10% on the target, and no more than a 5% loss elsewhere, judged on the GitHub
+  run.
+
+### 5. Per-call cost budgets (busy host)
+
+The full tables and the method are in [evidence/stage7/phase0/budgets.md](evidence/stage7/phase0/budgets.md). Each figure there is
+marked measured (M), derived (D) or inferred (I). The traces were taken on the busy host with one pair per test, so they are good
+to about 15%. They are slower than GitHub in absolute terms: a single PostgreSQL add costs 6.6 ms here and 1.9 ms there. Read them
+for **where the time goes**, not for how much there is.
+
+Microseconds per call (per job for bulk):
+
+| Store | Single add | One job of a bulk add | Claim (one job) | Finish (per job) |
+|---|---:|---:|---:|---:|
+| PostgreSQL | 6,600 (function 4,690, commit 1,260, client 640) | 450 | 8,770 (function 7,050, commit 1,710) | 3,640 |
+| SQLite | 5,250 (commit 3,090, statements 842, client 960) | 369 | 3,740 (commit 1,911) | 908 |
+| Redis | 4,260 (outside the script 3,580, script 681) | 261 | claim + finish 10,230 together | |
+
+Redis commands per job: 21 for a single add (ZADD 7, HSET 5, HMGET 2, HEXISTS 2, ...), 4.2 for one job of a bulk add, and 36 for
+claim plus finish. BullMQ uses 9 per add.
+
+The PostgreSQL batch envelope carries about 922 bytes of overhead per job, and the payload travels as base64. The envelope header
+is 393 bytes.
+
+**Where the time goes, apart from the durable write itself:**
+
+- **PostgreSQL:**
+  1. Fixed work around the row write is about half of the single-add function time (I). That is the receipt, the gate, the
+     trigger, the finalize step and the wrapper, which Phase 1B rows 1 to 6 remove or fold in.
+  2. Claiming one job per call costs more than a whole add.
+  3. Client time is 10% of a single add and 32% of a bulk job.
+- **SQLite:**
+  1. Receipt and bookkeeping statements are about half of a single add's statement time.
+  2. Parameter binding and C# row work inside the writer.
+  3. Client work outside the writer.
+- **Redis:**
+  1. Lua work itself is about 77% of script time.
+  2. The command count: 21 per add and 36 per claim plus finish.
+  3. 3,580 µs per add outside the script. Only the fsync part of that is floor, and the split is not measured.
+
+**Budget per job at the target rate**, from GitHub: PostgreSQL 497 µs, Redis 340 µs, SQLite 465 µs. After the floor write
+(237, 224 and 247 µs), that leaves 260, 116 and 219 µs for everything else. Phase 1 to 3 changes are judged against these.
+
+### 6. Event feed lag (note for users)
+
+The event feed (`ReadEventsAsync`) only returns events below the oldest write transaction still open anywhere on the PostgreSQL
+server (spec 08 §7.2), and it reports `Partial` while it waits. So the feed lags by as long as the longest open write
+transaction on the server, including ones in other applications. That is by design: a committed event is never skipped. The
+Phase 1A test fix (EventCursorTests run alone) does not change this behaviour.

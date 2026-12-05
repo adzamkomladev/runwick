@@ -1,0 +1,3 @@
+fsync on
+synchronous_commit on
+redis appendfsync always

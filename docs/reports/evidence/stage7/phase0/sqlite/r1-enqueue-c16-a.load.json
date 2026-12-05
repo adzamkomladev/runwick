@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "8.94 6.94 7.60", "top": ["94.7 MSBuild", "93.0 csc", "90.0 ilspycmd", "86.8 MSBuild", "84.2 MSBuild"]}, "after": {"cores": 8, "load": "9.05 7.06 7.63", "top": ["322 VBCSCompiler", "100 ps", "75.0 python3", "60.0 csc", "28.2 dotnet"]}}

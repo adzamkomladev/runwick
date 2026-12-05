@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "20.08 14.04 10.66", "top": ["28.0 VBCSCompiler", "26.5 VBCSCompiler", "17.3 VBCSCompiler", "14.1 dockerd", "12.8 containerd"]}, "after": {"cores": 8, "load": "16.32 13.64 10.64", "top": ["49.3 VBCSCompiler", "35.4 MSBuild", "26.1 VBCSCompiler", "18.9 sshd", "17.1 VBCSCompiler"]}}
