@@ -1,0 +1,26 @@
+jobs in diff 7893
+table rows per job (ins upd del hot_upd):
+  job_attempts                 ins 1.00 upd 2.00 del 0.00 hot 0.45
+  queue_events                 ins 3.00 upd 0.00 del 0.00 hot 0.00
+  storage_commands_durable     ins 1.00 upd 1.00 del 0.00 hot 1.00
+  jobs                         ins 0.00 upd 2.00 del 0.00 hot 0.00
+  storage_commands_ownership   ins 1.00 upd 1.00 del 0.00 hot 1.00
+  job_generations              ins 0.00 upd 1.00 del 0.00 hot 0.91
+functions: calls, self ms/job (us), per call self (ms)
+  rw_claim_plain_v2                  calls   7897  self   14420 ms  =  1827 us/job  (1.826 ms/call)
+  reserve_and_begin_v3               calls   7898  self    7769 ms  =   984 us/job  (0.984 ms/call)
+  rw_receipt_v1                      calls  15800  self    7368 ms  =   933 us/job  (0.466 ms/call)
+  rw_plan_guard                      calls  10484  self    6990 ms  =   886 us/job  (0.667 ms/call)
+  rw_finish_plain_v1                 calls   2374  self    6474 ms  =   820 us/job  (2.727 ms/call)
+  rw_gate_v1                         calls  10484  self    2898 ms  =   367 us/job  (0.276 ms/call)
+  finish_many_v2                     calls   2374  self    2836 ms  =   359 us/job  (1.195 ms/call)
+  rw_finalize_v1                     calls   8091  self    2614 ms  =   331 us/job  (0.323 ms/call)
+  storage_commands_assert_decided    calls  15799  self    1920 ms  =   243 us/job  (0.122 ms/call)
+  rw_ms_v1                           calls  47405  self    1053 ms  =   133 us/job  (0.022 ms/call)
+  finish_many_v3                     calls   2374  self    1000 ms  =   127 us/job  (0.421 ms/call)
+  rw_uuid_v7                         calls   7897  self     818 ms  =   104 us/job  (0.104 ms/call)
+  rw_close_v1                        calls    194  self     662 ms  =    84 us/job  (3.410 ms/call)
+  finish_v2                          calls    194  self     362 ms  =    46 us/job  (1.868 ms/call)
+  rw_frame_v1                        calls  10484  self     349 ms  =    44 us/job  (0.033 ms/call)
+  finish_v3                          calls    194  self     178 ms  =    23 us/job  (0.920 ms/call)
+  sum self = 7357 us/job

@@ -1,0 +1,760 @@
+{
+  "system": "runwick",
+  "store": "postgres",
+  "mode": "drain",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "insertSeconds": 3.434,
+  "insertCalls": 8,
+  "readyBeforeStart": {
+    "pending": 20000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 20000,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  },
+  "progress": [
+    [
+      1,
+      212
+    ],
+    [
+      2,
+      653
+    ],
+    [
+      3,
+      1156
+    ],
+    [
+      4,
+      1652
+    ],
+    [
+      5,
+      2083
+    ],
+    [
+      6,
+      2788
+    ],
+    [
+      7,
+      3397
+    ],
+    [
+      8,
+      4102
+    ],
+    [
+      9,
+      4822
+    ],
+    [
+      10,
+      5378
+    ],
+    [
+      11,
+      6066
+    ],
+    [
+      12,
+      6595
+    ],
+    [
+      13,
+      7202
+    ],
+    [
+      14,
+      7935
+    ],
+    [
+      15,
+      8630
+    ],
+    [
+      16,
+      9177
+    ],
+    [
+      17,
+      9677
+    ],
+    [
+      18,
+      10306
+    ],
+    [
+      19,
+      10946
+    ],
+    [
+      20,
+      11608
+    ],
+    [
+      21,
+      12250
+    ],
+    [
+      22,
+      12826
+    ],
+    [
+      23,
+      13290
+    ],
+    [
+      24,
+      13780
+    ],
+    [
+      25,
+      13937
+    ],
+    [
+      26,
+      14142
+    ],
+    [
+      27,
+      14622
+    ],
+    [
+      28,
+      15191
+    ],
+    [
+      29,
+      15704
+    ],
+    [
+      30,
+      16356
+    ],
+    [
+      31,
+      16881
+    ],
+    [
+      32,
+      17268
+    ],
+    [
+      33,
+      18012
+    ],
+    [
+      34,
+      18668
+    ],
+    [
+      35,
+      19248
+    ],
+    [
+      36,
+      19970
+    ]
+  ],
+  "clocks": {
+    "workerStartSeconds": 36.056,
+    "firstClaimSeconds": 36.067,
+    "firstClaimJobsPerSec": 554.5,
+    "workerStartJobsPerSec": 554.7
+  },
+  "drainManagedAllocatedBytes": 1147956664,
+  "jobs": 20000,
+  "accepted": 20000,
+  "failedDispatch": 0,
+  "finished": 20000,
+  "drained": true,
+  "drainWriteCommits": null,
+  "startToFirstClaimMs": 120.7,
+  "drainSeconds": 36.067,
+  "completionsPerSec": 554.5,
+  "window": {
+    "startUtc": "2026-12-05T17:43:37.450Z",
+    "endUtc": "2026-12-05T17:44:13.522Z",
+    "storeCpuUsec": 38224475,
+    "storeCpuMsPerJob": 1.9112
+  },
+  "finishReplayed": 0,
+  "batchClaims": 2383,
+  "reservesSent": 2384,
+  "claimsInFlightHighWater": 0,
+  "invocations": 20000,
+  "finishesSent": 20000,
+  "finishManyCalls": 953,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 162865152,
+  "trace": {
+    "phase:Admission:engineLane": {
+      "count": 2435,
+      "meanMs": 0.005,
+      "minMs": 0,
+      "p01Ms": 0,
+      "p50Ms": 0.001,
+      "p95Ms": 0.002,
+      "p99Ms": 0.005,
+      "maxMs": 5.621
+    },
+    "phase:CleanupBatch:commit": {
+      "count": 14,
+      "meanMs": 2.09,
+      "minMs": 0.473,
+      "p01Ms": 0.473,
+      "p50Ms": 1.242,
+      "p95Ms": 6.577,
+      "p99Ms": 6.577,
+      "maxMs": 6.577
+    },
+    "phase:CleanupBatch:driverLane": {
+      "count": 14,
+      "meanMs": 0.002,
+      "minMs": 0.001,
+      "p01Ms": 0.001,
+      "p50Ms": 0.001,
+      "p95Ms": 0.004,
+      "p99Ms": 0.004,
+      "maxMs": 0.004
+    },
+    "phase:CleanupBatch:open": {
+      "count": 14,
+      "meanMs": 0.016,
+      "minMs": 0.01,
+      "p01Ms": 0.01,
+      "p50Ms": 0.016,
+      "p95Ms": 0.033,
+      "p99Ms": 0.033,
+      "maxMs": 0.033
+    },
+    "phase:CleanupBatch:statements": {
+      "count": 14,
+      "meanMs": 31.648,
+      "minMs": 14.328,
+      "p01Ms": 14.328,
+      "p50Ms": 26.818,
+      "p95Ms": 64.351,
+      "p99Ms": 64.351,
+      "maxMs": 64.351
+    },
+    "phase:DispatchMany:commit": {
+      "count": 200,
+      "meanMs": 7.983,
+      "minMs": 0.83,
+      "p01Ms": 0.856,
+      "p50Ms": 4.674,
+      "p95Ms": 23.589,
+      "p99Ms": 40.636,
+      "maxMs": 55.699
+    },
+    "phase:DispatchMany:driverLane": {
+      "count": 200,
+      "meanMs": 0.003,
+      "minMs": 0.001,
+      "p01Ms": 0.001,
+      "p50Ms": 0.003,
+      "p95Ms": 0.006,
+      "p99Ms": 0.011,
+      "maxMs": 0.018
+    },
+    "phase:DispatchMany:function": {
+      "count": 200,
+      "meanMs": 48.82,
+      "minMs": 14.687,
+      "p01Ms": 15.762,
+      "p50Ms": 42.886,
+      "p95Ms": 99.965,
+      "p99Ms": 197.119,
+      "maxMs": 238.765
+    },
+    "phase:DispatchMany:open": {
+      "count": 200,
+      "meanMs": 1.095,
+      "minMs": 0.011,
+      "p01Ms": 0.012,
+      "p50Ms": 0.03,
+      "p95Ms": 2.139,
+      "p99Ms": 28.084,
+      "maxMs": 30.195
+    },
+    "phase:Finish:commit": {
+      "count": 24,
+      "meanMs": 4.537,
+      "minMs": 0.836,
+      "p01Ms": 0.836,
+      "p50Ms": 2.734,
+      "p95Ms": 14.441,
+      "p99Ms": 27.323,
+      "maxMs": 27.323
+    },
+    "phase:Finish:driverLane": {
+      "count": 24,
+      "meanMs": 0.001,
+      "minMs": 0,
+      "p01Ms": 0,
+      "p50Ms": 0.001,
+      "p95Ms": 0.002,
+      "p99Ms": 0.003,
+      "maxMs": 0.003
+    },
+    "phase:Finish:engineLane": {
+      "count": 977,
+      "meanMs": 0.001,
+      "minMs": 0,
+      "p01Ms": 0,
+      "p50Ms": 0,
+      "p95Ms": 0.002,
+      "p99Ms": 0.004,
+      "maxMs": 0.011
+    },
+    "phase:Finish:function": {
+      "count": 24,
+      "meanMs": 23.774,
+      "minMs": 3.965,
+      "p01Ms": 3.965,
+      "p50Ms": 15.541,
+      "p95Ms": 58.193,
+      "p99Ms": 87.939,
+      "maxMs": 87.939
+    },
+    "phase:Finish:open": {
+      "count": 24,
+      "meanMs": 0.011,
+      "minMs": 0.004,
+      "p01Ms": 0.004,
+      "p50Ms": 0.006,
+      "p95Ms": 0.029,
+      "p99Ms": 0.055,
+      "maxMs": 0.055
+    },
+    "phase:FinishMany:commit": {
+      "count": 953,
+      "meanMs": 3.315,
+      "minMs": 0.623,
+      "p01Ms": 0.73,
+      "p50Ms": 2.038,
+      "p95Ms": 8.73,
+      "p99Ms": 19.675,
+      "maxMs": 79.524
+    },
+    "phase:FinishMany:driverLane": {
+      "count": 953,
+      "meanMs": 0.001,
+      "minMs": 0,
+      "p01Ms": 0,
+      "p50Ms": 0.001,
+      "p95Ms": 0.002,
+      "p99Ms": 0.003,
+      "maxMs": 0.107
+    },
+    "phase:FinishMany:function": {
+      "count": 953,
+      "meanMs": 19.901,
+      "minMs": 3.393,
+      "p01Ms": 6.07,
+      "p50Ms": 15.686,
+      "p95Ms": 43.23,
+      "p99Ms": 99.139,
+      "maxMs": 271.563
+    },
+    "phase:FinishMany:open": {
+      "count": 953,
+      "meanMs": 0.17,
+      "minMs": 0.002,
+      "p01Ms": 0.003,
+      "p50Ms": 0.006,
+      "p95Ms": 0.026,
+      "p99Ms": 0.174,
+      "maxMs": 58.219
+    },
+    "phase:ManagementRead:driverLane": {
+      "count": 1,
+      "meanMs": 0.005,
+      "minMs": 0.005,
+      "p01Ms": 0.005,
+      "p50Ms": 0.005,
+      "p95Ms": 0.005,
+      "p99Ms": 0.005,
+      "maxMs": 0.005
+    },
+    "phase:ManagementRead:open": {
+      "count": 1,
+      "meanMs": 0.035,
+      "minMs": 0.035,
+      "p01Ms": 0.035,
+      "p50Ms": 0.035,
+      "p95Ms": 0.035,
+      "p99Ms": 0.035,
+      "maxMs": 0.035
+    },
+    "phase:ManagementRead:statements": {
+      "count": 1,
+      "meanMs": 92.51,
+      "minMs": 92.51,
+      "p01Ms": 92.51,
+      "p50Ms": 92.51,
+      "p95Ms": 92.51,
+      "p99Ms": 92.51,
+      "maxMs": 92.51
+    },
+    "phase:PublishPresence:commit": {
+      "count": 9,
+      "meanMs": 6.118,
+      "minMs": 0.55,
+      "p01Ms": 0.55,
+      "p50Ms": 1.344,
+      "p95Ms": 43.284,
+      "p99Ms": 43.284,
+      "maxMs": 43.284
+    },
+    "phase:PublishPresence:driverLane": {
+      "count": 9,
+      "meanMs": 0.001,
+      "minMs": 0,
+      "p01Ms": 0,
+      "p50Ms": 0.001,
+      "p95Ms": 0.005,
+      "p99Ms": 0.005,
+      "maxMs": 0.005
+    },
+    "phase:PublishPresence:function": {
+      "count": 9,
+      "meanMs": 12.798,
+      "minMs": 6.534,
+      "p01Ms": 6.534,
+      "p50Ms": 8.166,
+      "p95Ms": 49.27,
+      "p99Ms": 49.27,
+      "maxMs": 49.27
+    },
+    "phase:PublishPresence:open": {
+      "count": 9,
+      "meanMs": 0.013,
+      "minMs": 0.004,
+      "p01Ms": 0.004,
+      "p50Ms": 0.006,
+      "p95Ms": 0.032,
+      "p99Ms": 0.032,
+      "maxMs": 0.032
+    },
+    "phase:RegisterApplication:commit": {
+      "count": 1,
+      "meanMs": 5.441,
+      "minMs": 5.441,
+      "p01Ms": 5.441,
+      "p50Ms": 5.441,
+      "p95Ms": 5.441,
+      "p99Ms": 5.441,
+      "maxMs": 5.441
+    },
+    "phase:RegisterApplication:driverLane": {
+      "count": 1,
+      "meanMs": 0.137,
+      "minMs": 0.137,
+      "p01Ms": 0.137,
+      "p50Ms": 0.137,
+      "p95Ms": 0.137,
+      "p99Ms": 0.137,
+      "maxMs": 0.137
+    },
+    "phase:RegisterApplication:open": {
+      "count": 1,
+      "meanMs": 0.427,
+      "minMs": 0.427,
+      "p01Ms": 0.427,
+      "p50Ms": 0.427,
+      "p95Ms": 0.427,
+      "p99Ms": 0.427,
+      "maxMs": 0.427
+    },
+    "phase:RegisterApplication:statements": {
+      "count": 1,
+      "meanMs": 61.326,
+      "minMs": 61.326,
+      "p01Ms": 61.326,
+      "p50Ms": 61.326,
+      "p95Ms": 61.326,
+      "p99Ms": 61.326,
+      "maxMs": 61.326
+    },
+    "phase:RegisterQueue:commit": {
+      "count": 1,
+      "meanMs": 1.539,
+      "minMs": 1.539,
+      "p01Ms": 1.539,
+      "p50Ms": 1.539,
+      "p95Ms": 1.539,
+      "p99Ms": 1.539,
+      "maxMs": 1.539
+    },
+    "phase:RegisterQueue:driverLane": {
+      "count": 1,
+      "meanMs": 0.003,
+      "minMs": 0.003,
+      "p01Ms": 0.003,
+      "p50Ms": 0.003,
+      "p95Ms": 0.003,
+      "p99Ms": 0.003,
+      "maxMs": 0.003
+    },
+    "phase:RegisterQueue:open": {
+      "count": 1,
+      "meanMs": 0.038,
+      "minMs": 0.038,
+      "p01Ms": 0.038,
+      "p50Ms": 0.038,
+      "p95Ms": 0.038,
+      "p99Ms": 0.038,
+      "maxMs": 0.038
+    },
+    "phase:RegisterQueue:statements": {
+      "count": 1,
+      "meanMs": 36.845,
+      "minMs": 36.845,
+      "p01Ms": 36.845,
+      "p50Ms": 36.845,
+      "p95Ms": 36.845,
+      "p99Ms": 36.845,
+      "maxMs": 36.845
+    },
+    "phase:ReserveAndBegin:commit": {
+      "count": 2383,
+      "meanMs": 2.285,
+      "minMs": 0.372,
+      "p01Ms": 0.503,
+      "p50Ms": 1.38,
+      "p95Ms": 5.471,
+      "p99Ms": 14.384,
+      "maxMs": 227.162
+    },
+    "phase:ReserveAndBegin:driverLane": {
+      "count": 2384,
+      "meanMs": 0.001,
+      "minMs": 0,
+      "p01Ms": 0,
+      "p50Ms": 0.001,
+      "p95Ms": 0.002,
+      "p99Ms": 0.003,
+      "maxMs": 0.145
+    },
+    "phase:ReserveAndBegin:function": {
+      "count": 2384,
+      "meanMs": 11.503,
+      "minMs": 3.32,
+      "p01Ms": 4.071,
+      "p50Ms": 9.052,
+      "p95Ms": 25.317,
+      "p99Ms": 57.369,
+      "maxMs": 176.696
+    },
+    "phase:ReserveAndBegin:open": {
+      "count": 2384,
+      "meanMs": 0.009,
+      "minMs": 0.002,
+      "p01Ms": 0.003,
+      "p50Ms": 0.005,
+      "p95Ms": 0.019,
+      "p99Ms": 0.062,
+      "maxMs": 0.571
+    },
+    "sample:heldJobs": {
+      "count": 3057,
+      "meanMs": 23.062,
+      "minMs": 0,
+      "p01Ms": 0,
+      "p50Ms": 18,
+      "p95Ms": 46,
+      "p99Ms": 48,
+      "maxMs": 80
+    },
+    "sample:settlementQueue": {
+      "count": 3057,
+      "meanMs": 0.252,
+      "minMs": 0,
+      "p01Ms": 0,
+      "p50Ms": 0,
+      "p95Ms": 1,
+      "p99Ms": 11,
+      "maxMs": 27
+    },
+    "stage:due-\u003EhandlerInvoked": {
+      "count": 20000,
+      "meanMs": 19906.372,
+      "minMs": 3457.708,
+      "p01Ms": 4193.009,
+      "p50Ms": 19076.768,
+      "p95Ms": 34930.376,
+      "p99Ms": 36090.17,
+      "maxMs": 36312.915
+    },
+    "stage:handlerInvoked-\u003Efinished": {
+      "count": 20000,
+      "meanMs": 40.087,
+      "minMs": 8.167,
+      "p01Ms": 14.759,
+      "p50Ms": 37.383,
+      "p95Ms": 69.872,
+      "p99Ms": 137.582,
+      "maxMs": 299.91
+    },
+    "stage:reserved-\u003Efinished": {
+      "count": 20000,
+      "meanMs": 41.303,
+      "minMs": 8.929,
+      "p01Ms": 15.721,
+      "p50Ms": 38.484,
+      "p95Ms": 71.742,
+      "p99Ms": 138.992,
+      "maxMs": 327.49
+    },
+    "stage:reserved-\u003EhandlerInvoked": {
+      "count": 20000,
+      "meanMs": 1.216,
+      "minMs": 0.016,
+      "p01Ms": 0.144,
+      "p50Ms": 0.704,
+      "p95Ms": 3.345,
+      "p99Ms": 7.62,
+      "maxMs": 79.182
+    }
+  },
+  "traceCounters": {},
+  "writerQueueMs": {},
+  "pickupMs": {
+    "p50": 19076.768,
+    "p99": 36090.17,
+    "max": 36312.915
+  },
+  "gc": {
+    "pauseTotalMs": 1988.9,
+    "pauseTimePercentage": 4.78,
+    "gen0": 324,
+    "gen1": 225,
+    "gen2": 19,
+    "allocatedMB": 1815.4,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "lease": {
+    "leaseSeconds": 60,
+    "renewSeconds": 15,
+    "renewJitterSeconds": 3,
+    "jobMs": 0,
+    "runSeconds": 39.9,
+    "jobsFinished": 20000,
+    "completionsPerSec": 501.01,
+    "renewsSent": 0,
+    "renewManyCalls": 0,
+    "renewsPerJob": 0,
+    "renewsPerSec": 0,
+    "lostByCause": {},
+    "storeCounters": {
+      "walBytes": 322435792,
+      "transactions": 3631,
+      "rowsWritten": 304374,
+      "functionCalls:rw_uuid_v7": 19696,
+      "functionCalls:storage_commands_assert_decided": 22144,
+      "functionCalls:finish_many_v2": 935,
+      "functionCalls:rw_claim_plain_v2": 2340,
+      "functionCalls:reserve_and_begin_v3": 2340,
+      "functionCalls:dispatch_v4": 200,
+      "functionCalls:finish_many_v3": 935,
+      "functionCalls:finish_v2": 24,
+      "functionCalls:finish_v3": 24,
+      "functionCalls:ms_ceil": 20000,
+      "functionCalls:publish_presence_v1": 9,
+      "functionCalls:publish_presence_v2": 9,
+      "functionCalls:rw_close_v1": 24,
+      "functionCalls:rw_dispatch_core_v4": 200,
+      "functionCalls:rw_finalize_v1": 2564,
+      "functionCalls:rw_finish_job_v1": 24,
+      "functionCalls:rw_finish_plain_v1": 935,
+      "functionCalls:rw_finish_plan_v1": 48,
+      "functionCalls:rw_frame_v1": 3508,
+      "functionCalls:rw_gate_v1": 3508,
+      "functionCalls:rw_ms_v1": 118091,
+      "functionCalls:rw_no_effect_v1": 0,
+      "functionCalls:rw_ownership_v1": 19602,
+      "functionCalls:rw_payload_profile_check": 200,
+      "functionCalls:rw_plan_guard": 3508,
+      "functionCalls:rw_receipt_v1": 22142,
+      "functionMs:rw_uuid_v7": 686.315,
+      "functionMs:storage_commands_assert_decided": 1059.512,
+      "functionMs:finish_many_v2": 12183.201,
+      "functionMs:rw_claim_plain_v2": 9925.887,
+      "functionMs:reserve_and_begin_v3": 16679.476,
+      "functionMs:dispatch_v4": 4493.946,
+      "functionMs:finish_many_v3": 13010.77,
+      "functionMs:finish_v2": 217.278,
+      "functionMs:finish_v3": 300.349,
+      "functionMs:ms_ceil": 88.384,
+      "functionMs:publish_presence_v1": 46.481,
+      "functionMs:publish_presence_v2": 54.13,
+      "functionMs:rw_close_v1": 84.096,
+      "functionMs:rw_dispatch_core_v4": 3783.204,
+      "functionMs:rw_finalize_v1": 1308.23,
+      "functionMs:rw_finish_job_v1": 106.677,
+      "functionMs:rw_finish_plain_v1": 5106.825,
+      "functionMs:rw_finish_plan_v1": 4.447,
+      "functionMs:rw_frame_v1": 2886.738,
+      "functionMs:rw_gate_v1": 1363.61,
+      "functionMs:rw_ms_v1": 857.587,
+      "functionMs:rw_no_effect_v1": 0,
+      "functionMs:rw_ownership_v1": 78.566,
+      "functionMs:rw_payload_profile_check": 175.958,
+      "functionMs:rw_plan_guard": 2653.713,
+      "functionMs:rw_receipt_v1": 6245.383
+    }
+  },
+  "settings": {
+    "store": "postgres",
+    "mode": "drain",
+    "payloadBytes": 1024,
+    "callers": 8,
+    "workerSlots": 16,
+    "producerSlots": 8,
+    "bulkChunk": 100,
+    "pgGroup": true,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 0,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 20000,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 0,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}

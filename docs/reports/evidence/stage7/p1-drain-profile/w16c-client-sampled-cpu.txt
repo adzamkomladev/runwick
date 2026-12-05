@@ -1,0 +1,14 @@
+profile span ms 8405.587890625  active (non-wait) thread ms 13420  idle/wait thread ms 153693
+jobs in profile span ~4125
+category | ms | share | us per job
+Thread pool spin, idle workers, lock contention | 6060 | 45.2% | 1469
+GC suspension (thread caught at a GC safepoint) | 2583 | 19.2% | 626
+Bench harness, metrics, file reads | 1988 | 14.8% | 482
+Unknown native / runtime frames (no managed symbol) | 1589 | 11.8% | 385
+Payload encode, fingerprint, digest, JSON | 654 | 4.9% | 159
+Runwick worker (claim loop, settlement, lanes) | 411 | 3.1% | 100
+Npgsql socket read/write and connector | 59 | 0.4% | 14
+Npgsql command/batch/params | 53 | 0.4% | 13
+Runwick PostgreSQL store code | 22 | 0.2% | 5
+total active us/job 3253
+--- top leaf frames (active)

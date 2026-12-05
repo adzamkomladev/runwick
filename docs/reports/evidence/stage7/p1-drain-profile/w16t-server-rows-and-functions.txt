@@ -1,0 +1,26 @@
+jobs in diff 19347
+table rows per job (ins upd del hot_upd):
+  job_attempts                 ins 0.99 upd 2.01 del 0.00 hot 0.52
+  queue_events                 ins 2.99 upd 0.00 del 0.00 hot 0.00
+  storage_commands_durable     ins 1.01 upd 1.01 del 0.00 hot 0.44
+  jobs                         ins 0.00 upd 2.00 del 0.00 hot 0.00
+  job_generations              ins 0.00 upd 0.99 del 0.00 hot 0.33
+  storage_commands_ownership   ins 0.12 upd 0.12 del 0.00 hot 0.12
+functions: calls, self ms/job (us), per call self (ms)
+  rw_claim_plain_v2                  calls   2293  self    8496 ms  =   439 us/job  (3.705 ms/call)
+  rw_receipt_v1                      calls  21751  self    5927 ms  =   306 us/job  (0.272 ms/call)
+  rw_finish_plain_v1                 calls    920  self    4798 ms  =   248 us/job  (5.215 ms/call)
+  reserve_and_begin_v3               calls   2294  self    3605 ms  =   186 us/job  (1.571 ms/call)
+  rw_plan_guard                      calls   3244  self    2288 ms  =   118 us/job  (0.705 ms/call)
+  finish_many_v2                     calls    920  self    1571 ms  =    81 us/job  (1.708 ms/call)
+  rw_finalize_v1                     calls   2315  self    1114 ms  =    58 us/job  (0.481 ms/call)
+  rw_gate_v1                         calls   3244  self    1019 ms  =    53 us/job  (0.314 ms/call)
+  storage_commands_assert_decided    calls  21750  self     950 ms  =    49 us/job  (0.044 ms/call)
+  rw_ms_v1                           calls 115650  self     832 ms  =    43 us/job  (0.007 ms/call)
+  finish_many_v3                     calls    920  self     807 ms  =    42 us/job  (0.877 ms/call)
+  rw_uuid_v7                         calls  19237  self     427 ms  =    22 us/job  (0.022 ms/call)
+  rw_frame_v1                        calls   3244  self     124 ms  =     6 us/job  (0.038 ms/call)
+  finish_v3                          calls     22  self      82 ms  =     4 us/job  (3.736 ms/call)
+  rw_close_v1                        calls     22  self      80 ms  =     4 us/job  (3.659 ms/call)
+  rw_ownership_v1                    calls  19457  self      76 ms  =     4 us/job  (0.004 ms/call)
+  sum self = 1668 us/job

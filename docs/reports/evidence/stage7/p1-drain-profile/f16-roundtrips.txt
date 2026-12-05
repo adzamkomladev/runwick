@@ -1,0 +1,15 @@
+window 10.0 s; round trips 2221 per s 222.1
+round trip content                                            count    lat_ms   last_ms   c_bytes  s_bytes    per_s
+Q:COMMIT                                                       1106      2.47      2.47        12       18    110.6
+Q:BEGIN TRANSACTION ISOLA + rw_plan_guard + finish_many_v3      412      3.60     24.01      9793    12591     41.2
+Q:BEGIN TRANSACTION ISOLA + ?_auto0 + reserve_and_begin_v3      384      2.94     17.57      1313    44426     38.4
+Q:BEGIN TRANSACTION ISOLA + rw_plan_guard + reserve_and_begi    309      2.84     16.82      1279    41186     30.9
+P:WITH gate AS ( SELECT s.store_id, s.schema_revis + WITH ga      7      8.00      8.00      3175      590      0.7
+Q:BEGIN TRANSACTION ISOLA + ?_auto0 + publish_presence_v2 +       1      0.38      6.84      9733      623      0.1
+P:SELECT s.store_id, s.schema_revision, s.protocol + SELECT       1     11.28     11.28       672     3459      0.1
+Q:BEGIN TRANSACTION ISOLA + rw_plan_guard + publish_presence      1      0.65      5.80      9718      623      0.1
+--- statements parsed ---
+--- transaction intervals in window (batch send -> COMMIT reply), union over connections
+claim     txns   693  mean 22.65 ms (batch call 17.23, client gap 3.29, commit 2.13)  busy fraction (>=1 in flight) 0.93  mean concurrent 1.57  txn/s 69.3
+finish    txns   412  mean 30.33 ms (batch call 24.35, client gap 2.95, commit 3.03)  busy fraction (>=1 in flight) 0.88  mean concurrent 1.25  txn/s 41.2
+fraction of window with no claim/finish txn in flight: 0.02

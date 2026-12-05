@@ -1,0 +1,74 @@
+== w16p
+w16p window 11.2 s, rate 557/s jobs in 10s window 6370 load ['2.91', '2.79', '3.36']
+ claims 2396 (8.35 jobs/claim)  finishMany 947 (21.12 jobs/call)  finishesSent 20000  combinedCalls 0
+ server cgroup CPU in window 11.55 s (1.03 cores) = 1813 us/job ; bench-reported 2013 us/job (whole drain)
+ client process CPU in window 14.70 s (1.31 cores) = 2308 us/job (user 11.13 sys 3.57)
+ GC: allocated 90.6 KB/job, gen0 326 (1 per 61 jobs), gen1 223 gen2 20, pause 104 us/job (5.1%)
+load 1-min before/mid/after: 2.91 2.79 3.36
+== w16q
+w16q window 11.2 s, rate 632/s jobs in 10s window 7040 load ['2.42', '3.04', '3.17']
+ claims 2381 (8.40 jobs/claim)  finishMany 907 (22.05 jobs/call)  finishesSent 20000  combinedCalls 0
+ server cgroup CPU in window 11.91 s (1.06 cores) = 1691 us/job ; bench-reported 1718 us/job (whole drain)
+ client process CPU in window 13.76 s (1.23 cores) = 1955 us/job (user 10.17 sys 3.59)
+ GC: allocated 90.3 KB/job, gen0 325 (1 per 62 jobs), gen1 218 gen2 19, pause 89 us/job (4.9%)
+  .NET_TP_Worker               threads 17  cpu 7.63 s (user 5.01 sys 2.62) = 0.68 cores
+  .NET_Tiered_Com              threads  1  cpu 4.48 s (user 4.15 sys 0.33) = 0.40 cores
+  .NET_Timer                   threads  1  cpu 0.44 s (user 0.19 sys 0.25) = 0.04 cores
+  .NET_Sockets                 threads  1  cpu 0.40 s (user 0.09 sys 0.31) = 0.04 cores
+  dotnet                       threads  1  cpu 0.00 s (user 0.00 sys 0.00) = 0.00 cores
+  Console_logger_              threads  1  cpu 0.00 s (user 0.00 sys 0.00) = 0.00 cores
+  .NET_TP_Gate                 threads  1  cpu 0.00 s (user 0.00 sys 0.00) = 0.00 cores
+  .NET_SynchManag              threads  1  cpu 0.00 s (user 0.00 sys 0.00) = 0.00 cores
+  total 12.95 s over 11.2 s = 1.15 cores
+load 1-min before/mid/after: 2.42 3.04 3.17
+== w16
+w16 window 10.2 s, rate 562/s jobs in 10s window 5915 load ['2.45', '3.82', '4.70']
+ claims 2398 (8.34 jobs/claim)  finishMany 974 (20.53 jobs/call)  finishesSent 20000  combinedCalls 0
+ server cgroup CPU in window 10.99 s (1.08 cores) = 1858 us/job ; bench-reported 1821 us/job (whole drain)
+ client process CPU in window 12.29 s (1.21 cores) = 2078 us/job (user 9.35 sys 2.94)
+ GC: allocated 90.8 KB/job, gen0 325 (1 per 62 jobs), gen1 218 gen2 20, pause 95 us/job (4.7%)
+load 1-min before/mid/after: 2.45 3.82 4.70
+== f16p
+f16p window 11.1 s, rate 1586/s jobs in 10s window 17467 load ['3.58', '5.22', '6.14']
+ claims 3755 (15.98 jobs/claim)  finishMany 1998 (30.03 jobs/call)  finishesSent 60000  combinedCalls 0
+ server cgroup CPU in window 22.27 s (2.00 cores) = 1275 us/job ; bench-reported 1330 us/job (whole drain)
+ client process CPU in window 15.79 s (1.42 cores) = 904 us/job (user 11.77 sys 4.02)
+ GC: allocated 86.9 KB/job, gen0 949 (1 per 63 jobs), gen1 519 gen2 72, pause 100 us/job (13.0%)
+load 1-min before/mid/after: 3.58 5.22 6.14
+== f16
+f16 window 10.3 s, rate 1164/s jobs in 10s window 11839 load ['8.67', '9.84', '10.01']
+ claims 1251 (15.99 jobs/claim)  finishMany 719 (27.82 jobs/call)  finishesSent 20000  combinedCalls 0
+ server cgroup CPU in window 15.70 s (1.53 cores) = 1326 us/job ; bench-reported 1388 us/job (whole drain)
+ client process CPU in window 12.33 s (1.20 cores) = 1041 us/job (user 9.95 sys 2.38)
+ GC: allocated 88.6 KB/job, gen0 323 (1 per 62 jobs), gen1 168 gen2 27, pause 118 us/job (10.8%)
+load 1-min before/mid/after: 8.67 9.84 10.01
+== w1p
+w1p window 10.9 s, rate 93/s jobs in 10s window 1107 load ['4.53', '4.25', '3.94']
+ claims 8000 (1.00 jobs/claim)  finishMany 2361 (3.39 jobs/call)  finishesSent 8000  combinedCalls 0
+ server cgroup CPU in window 10.51 s (0.96 cores) = 9491 us/job ; bench-reported 9487 us/job (whole drain)
+ client process CPU in window 12.79 s (1.17 cores) = 11554 us/job (user 9.60 sys 3.19)
+ GC: allocated 145.5 KB/job, gen0 239 (1 per 33 jobs), gen1 120 gen2 10, pause 115 us/job (1.0%)
+load 1-min before/mid/after: 4.53 4.25 3.94
+== w1q
+w1q window 11.1 s, rate 109/s jobs in 10s window 1075 load ['3.17', '3.53', '2.92']
+ claims 6000 (1.00 jobs/claim)  finishMany 1679 (3.57 jobs/call)  finishesSent 6000  combinedCalls 0
+ server cgroup CPU in window 9.20 s (0.83 cores) = 8562 us/job ; bench-reported 7999 us/job (whole drain)
+ client process CPU in window 12.22 s (1.10 cores) = 11367 us/job (user 8.64 sys 3.58)
+ GC: allocated 145.0 KB/job, gen0 180 (1 per 33 jobs), gen1 84 gen2 9, pause 111 us/job (1.1%)
+  .NET_TP_Worker               threads  9  cpu 6.46 s (user 3.99 sys 2.47) = 0.58 cores
+  .NET_Tiered_Com              threads  1  cpu 4.05 s (user 3.69 sys 0.36) = 0.36 cores
+  .NET_Sockets                 threads  1  cpu 0.53 s (user 0.11 sys 0.42) = 0.05 cores
+  .NET_Timer                   threads  1  cpu 0.46 s (user 0.19 sys 0.27) = 0.04 cores
+  .NET_BGC                     threads  1  cpu 0.02 s (user 0.01 sys 0.01) = 0.00 cores
+  dotnet                       threads  1  cpu 0.00 s (user 0.00 sys 0.00) = 0.00 cores
+  Console_logger_              threads  1  cpu 0.00 s (user 0.00 sys 0.00) = 0.00 cores
+  .NET_TP_Gate                 threads  1  cpu 0.00 s (user 0.00 sys 0.00) = 0.00 cores
+  total 11.52 s over 11.1 s = 1.04 cores
+load 1-min before/mid/after: 3.17 3.53 2.92
+== w1
+w1 window 10.3 s, rate 133/s jobs in 10s window 849 load ['10.25', '8.63', '3.26']
+ claims 20000 (1.00 jobs/claim)  finishMany 4884 (4.10 jobs/call)  finishesSent 20000  combinedCalls 0
+ server cgroup CPU in window 8.92 s (0.86 cores) = 10503 us/job ; bench-reported 6436 us/job (whole drain)
+ client process CPU in window 11.92 s (1.15 cores) = 14040 us/job (user 8.60 sys 3.32)
+ GC: allocated 140.4 KB/job, gen0 566 (1 per 35 jobs), gen1 359 gen2 24, pause 114 us/job (1.5%)
+load 1-min before/mid/after: 10.25 8.63 3.26
