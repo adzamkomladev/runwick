@@ -56,6 +56,14 @@ public sealed class CommittedHistoryTests
         Assert.Contains(violations, v => v.Contains(retried.ToString("N"), StringComparison.Ordinal) && v.Contains("started_count", StringComparison.Ordinal));
         Assert.Contains(violations, v => v.Contains(running.ToString("N"), StringComparison.Ordinal) && v.Contains("state model=retrying store=cancelled", StringComparison.Ordinal));
         Assert.Equal(2, violations.Count);
+
+        // No foreign keys between job tables: a job row deleted on its own leaves orphans the check reports.
+        await f.ExecAsync("DELETE FROM runwick.jobs WHERE job_id = @j", ("j", released));
+        violations = await f.HistoryViolations();
+        foreach (var table in new[] { "job_generations", "job_payloads" })
+        {
+            Assert.Contains("orphan row: " + table + " " + released.ToString("D"), violations);
+        }
     }
 
     static async Task<long> Revision(DriverFixture f, Guid job) =>

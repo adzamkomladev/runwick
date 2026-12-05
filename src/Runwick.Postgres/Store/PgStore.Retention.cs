@@ -272,7 +272,7 @@ internal sealed partial class PgStore : IRetentionStore
         return kept == candidates.Count && candidates.Count < limits.Rows ? new Swept(kept, true) : new Swept(kept, false, last.At, last.Id.ToString("D"));
     }
 
-    /// <summary>Job history (17 §3.2): the job row and its cascade, only after detail expiry and with no live binding or permit.</summary>
+    /// <summary>Job history (17 §3.2): the job row and its child rows, only after detail expiry and with no live binding or permit.</summary>
     static async Task<Swept> PurgeJobsAsync(PgTx tx, DateTimeOffset cutoff, (DateTimeOffset At, Guid Id)? cursor, int rows)
     {
         using var c = tx.Sql($"""
@@ -298,7 +298,15 @@ internal sealed partial class PgStore : IRetentionStore
             return new Swept(0, true);
         }
 
-        using (var d = tx.Sql("DELETE FROM runwick.jobs WHERE application = @application AND job_id = ANY(@ids)")
+        // No foreign keys between job tables (04, 2026-12-05): this one statement removes the job and every child row.
+        using (var d = tx.Sql("""
+            WITH a AS (DELETE FROM runwick.job_attempts WHERE application = @application AND job_id = ANY(@ids)),
+                 g AS (DELETE FROM runwick.job_generations WHERE application = @application AND job_id = ANY(@ids)),
+                 p AS (DELETE FROM runwick.job_payloads WHERE application = @application AND job_id = ANY(@ids)),
+                 c AS (DELETE FROM runwick.job_concurrency_requirements WHERE application = @application AND job_id = ANY(@ids)),
+                 r AS (DELETE FROM runwick.job_rate_requirements WHERE application = @application AND job_id = ANY(@ids))
+            DELETE FROM runwick.jobs WHERE application = @application AND job_id = ANY(@ids)
+            """)
             .Arr("ids", [.. candidates.Select(x => x.Id)], NpgsqlDbType.Uuid))
         {
             Expect(await tx.ExecAsync(d).ConfigureAwait(false), candidates.Count);
