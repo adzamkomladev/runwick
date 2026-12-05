@@ -25,7 +25,7 @@ public sealed class RetentionTests(ITestOutputHelper output)
     /// <summary>Everything the policy and the fixed rules may delete; every other table must be unchanged by cleanup.</summary>
     static readonly HashSet<string> Deletable = new(StringComparer.Ordinal)
     {
-        "jobs", "job_payloads", "job_generations", "job_attempts", "job_concurrency_requirements", "dispatch_keys", "storage_commands",
+        "jobs", "job_payloads", "job_generation_history", "job_attempts", "job_concurrency_requirements", "dispatch_keys", "storage_commands",
         "outbox_deliveries", "schedule_occurrences", "schedule_audit_ranges", "scaling_events", "queue_events", "rate_grants", "management_audit",
         "worker_instances", "cleanup_progress",
     };
@@ -486,8 +486,6 @@ public sealed class RetentionTests(ITestOutputHelper output)
             FROM runwick.jobs AS j, ids AS i WHERE j.job_id = @t;
             INSERT INTO runwick.job_payloads SELECT (jsonb_populate_record(NULL::runwick.job_payloads, to_jsonb(p) || jsonb_build_object('job_id', i.job_id))).*
             FROM runwick.job_payloads AS p, ids AS i WHERE p.job_id = @t;
-            INSERT INTO runwick.job_generations SELECT (jsonb_populate_record(NULL::runwick.job_generations, to_jsonb(g) || jsonb_build_object('job_id', i.job_id))).*
-            FROM runwick.job_generations AS g, ids AS i WHERE g.job_id = @t;
             INSERT INTO runwick.job_attempts SELECT (jsonb_populate_record(NULL::runwick.job_attempts,
                 to_jsonb(a) || jsonb_build_object('job_id', i.job_id, 'attempt_id', gen_random_uuid()))).*
             FROM runwick.job_attempts AS a, ids AS i WHERE a.job_id = @t;

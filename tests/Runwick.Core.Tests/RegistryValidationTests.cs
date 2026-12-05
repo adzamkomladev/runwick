@@ -297,7 +297,7 @@ public sealed class RegistryValidationTests
     [Trait("Case", "SER-02")]
     public void Policy_bounds_match_the_storage_contract()
     {
-        // Spec 03 I-6 / spec 04 job_generations CHECKs / spec 01 I-23.
+        // Spec 03 I-6 / spec 04 jobs generation CHECKs / spec 01 I-23.
         var ok = TestHost.CompileApp(b => b.AddJob<PlainJob>()
             .WithMaxExecutions(100)
             .WithMaxUnstartedAbandonments(100)

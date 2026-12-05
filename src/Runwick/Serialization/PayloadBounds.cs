@@ -22,7 +22,7 @@ internal static class PayloadBounds
 
 /// <summary>
 /// Generation-policy bounds shared by registration and import (spec 03 I-6; spec 04
-/// <c>job_generations</c> CHECKs; spec 01 I-23).
+/// <c>jobs</c> generation CHECKs; spec 01 I-23).
 /// </summary>
 internal static class PolicyBounds
 {

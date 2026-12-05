@@ -187,7 +187,7 @@ public sealed class ControlTests
         Assert.Equal(("retried", 2, JobStates.Pending), (retried.Value!.Effect, retried.Value.Position.Generation, retried.Value.Position.State));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.dispatch_keys WHERE key = 'k1' AND bound_job_id = @j", ("j", job)));
         Assert.Equal(1, await f.CountAsync(
-            "SELECT count(*) FROM runwick.job_generations WHERE job_id = @j AND generation = 2 AND created_reason = 'manual_retry' AND started_count = 0", ("j", job)));
+            $"SELECT count(*) FROM {PgGenerations.All} AS g WHERE job_id = @j AND generation = 2 AND created_reason = 'manual_retry' AND started_count = 0", ("j", job)));
 
         // The new generation runs with a fresh budget; lifetime counters continue.
         var second = await RunAsync(c, job);
@@ -259,7 +259,7 @@ public sealed class ControlTests
         Assert.Equal(StoreStatus.InvalidState, (await c.Store.ManualRetryAsync(Retry(c, await PositionAsync(f, job)), CancellationToken.None)).Status);
         var rerun = await c.Store.RerunSucceededAsync(Retry(c, await PositionAsync(f, job)), CancellationToken.None);
         Assert.Equal(("rerun", 2), (rerun.Value!.Effect, rerun.Value.Position.Generation));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_generations WHERE job_id = @j AND created_reason = 'rerun_succeeded'", ("j", job)));
+        Assert.Equal(1, await f.CountAsync($"SELECT count(*) FROM {PgGenerations.All} AS g WHERE job_id = @j AND created_reason = 'rerun_succeeded'", ("j", job)));
 
         // 15 §12.2 rule 4: every committed job history is accepted by the ReferenceModel.
         Assert.Empty(await f.HistoryViolations());

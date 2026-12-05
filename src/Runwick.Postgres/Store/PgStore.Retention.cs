@@ -301,7 +301,7 @@ internal sealed partial class PgStore : IRetentionStore
         // No foreign keys between job tables (04, 2026-12-05): this one statement removes the job and every child row.
         using (var d = tx.Sql("""
             WITH a AS (DELETE FROM runwick.job_attempts WHERE application = @application AND job_id = ANY(@ids)),
-                 g AS (DELETE FROM runwick.job_generations WHERE application = @application AND job_id = ANY(@ids)),
+                 g AS (DELETE FROM runwick.job_generation_history WHERE application = @application AND job_id = ANY(@ids)),
                  p AS (DELETE FROM runwick.job_payloads WHERE application = @application AND job_id = ANY(@ids)),
                  c AS (DELETE FROM runwick.job_concurrency_requirements WHERE application = @application AND job_id = ANY(@ids)),
                  r AS (DELETE FROM runwick.job_rate_requirements WHERE application = @application AND job_id = ANY(@ids))

@@ -381,7 +381,7 @@ internal static class Sp029Workloads
     {
         var rows = await RowsAsync(cs, """
             SELECT coalesce(sum(n_live_tup), 0), coalesce(sum(seq_tup_read), 0) FROM pg_stat_user_tables
-            WHERE schemaname = 'runwick' AND relname IN ('jobs', 'job_attempts', 'job_generations', 'job_payloads')
+            WHERE schemaname = 'runwick' AND relname IN ('jobs', 'job_attempts', 'job_generation_history', 'job_payloads')
             """).ConfigureAwait(false);
         return new(Convert.ToInt64(rows[0][0], CultureInfo.InvariantCulture), Convert.ToInt64(rows[0][1], CultureInfo.InvariantCulture));
     }
@@ -477,7 +477,7 @@ internal static class Sp029Workloads
         await using (var cmd = new NpgsqlCommand("""
             SELECT table_name, column_name FROM information_schema.columns
             WHERE table_schema = 'runwick' AND data_type = 'timestamp with time zone'
-              AND table_name IN ('jobs', 'job_generations', 'job_attempts', 'job_payloads')
+              AND table_name IN ('jobs', 'job_attempts', 'job_payloads')
             """, conn))
         await using (var r = await cmd.ExecuteReaderAsync().ConfigureAwait(false))
         {
@@ -513,11 +513,6 @@ internal static class Sp029Workloads
                 LEFT JOIN seed_amap am ON am.new_job = m.new_job AND am.old_att = j.current_attempt_id
                 """, tx).ConfigureAwait(false);
             await Exec($"""
-                INSERT INTO runwick.job_generations
-                SELECT (jsonb_populate_record(NULL::runwick.job_generations, to_jsonb(g) || jsonb_build_object('job_id', m.new_job{Shift("job_generations", "g")}))).*
-                FROM seed_map m JOIN runwick.job_generations g ON g.application = 'wl' AND g.job_id = m.old_job
-                """, tx).ConfigureAwait(false);
-            await Exec($"""
                 INSERT INTO runwick.job_attempts
                 SELECT (jsonb_populate_record(NULL::runwick.job_attempts, to_jsonb(x) || jsonb_build_object('job_id', m.new_job, 'attempt_id', am.new_att{Shift("job_attempts", "x")}))).*
                 FROM seed_amap am JOIN seed_map m ON m.new_job = am.new_job
@@ -532,7 +527,7 @@ internal static class Sp029Workloads
             seeded += n;
         }
 
-        await Exec("ANALYZE runwick.jobs, runwick.job_generations, runwick.job_attempts, runwick.job_payloads").ConfigureAwait(false);
+        await Exec("ANALYZE runwick.jobs, runwick.job_attempts, runwick.job_payloads").ConfigureAwait(false);
         return new JsonObject
         {
             ["templateJobs"] = template, ["seeded"] = seeded, ["spanDays"] = spanDays,

@@ -91,7 +91,7 @@ public sealed class UniquenessTests
 
         // Payload, binding, generation policy and original trace unchanged; binding stores both digests and their version.
         var post = await f.ReadCommittedSnapshot();
-        foreach (var table in new[] { "jobs", "job_payloads", "job_generations", "dispatch_keys" })
+        foreach (var table in new[] { "jobs", "job_payloads", "job_generation_history", "dispatch_keys" })
         {
             Assert.Equal(pre[table], post[table]);
         }

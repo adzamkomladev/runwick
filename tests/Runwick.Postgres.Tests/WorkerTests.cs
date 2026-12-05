@@ -145,7 +145,7 @@ public sealed class WorkerTests
         Assert.Equal(0, w.Script.InvocationsOf("j"));
         Assert.Equal(["released"], await Outcomes(f, job));
         Assert.Equal(JobStates.Pending, await State(f, job));
-        Assert.Equal(0, await f.CountAsync("SELECT started_count + consecutive_unstarted_count FROM runwick.job_generations WHERE job_id = @j", ("j", job)));
+        Assert.Equal(0, await f.CountAsync("SELECT started_count + consecutive_unstarted_count FROM runwick.jobs WHERE job_id = @j", ("j", job)));
         await AssertInvariants(f);
     }
 

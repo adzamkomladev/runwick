@@ -460,7 +460,7 @@ public sealed class ScheduleStoreTests
             WHERE (j.job_name, j.payload_version, j.serializer_profile_id, j.serializer_profile_version)
                <> (d.job_name, d.payload_version, d.serializer_profile_id, d.serializer_profile_version)
             """));
-        Assert.Equal(await Jobs(f), await f.CountAsync("SELECT count(*) FROM runwick.job_generations WHERE created_reason = 'scheduled'"));
+        Assert.Equal(await Jobs(f), await f.CountAsync($"SELECT count(*) FROM {PgGenerations.All} AS g WHERE created_reason = 'scheduled'"));
     }
 
     [Fact]

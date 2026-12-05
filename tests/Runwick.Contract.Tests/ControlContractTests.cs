@@ -236,7 +236,7 @@ public sealed class ControlContractTests
         Assert.Equal(("retried", 2, JobStates.Pending), (retried.Value!.Effect, retried.Value.Position.Generation, retried.Value.Position.State));
         Assert.Equal(1, await Count(f, "SELECT count(*) FROM runwick.dispatch_keys WHERE key = 'k1' AND bound_job_id = @j", ("j", job)));
         Assert.Equal(1, await Count(f,
-            "SELECT count(*) FROM runwick.job_generations WHERE job_id = @j AND generation = 2 AND created_reason = 'manual_retry' AND started_count = 0", ("j", job)));
+            $"SELECT count(*) FROM {Cx.Gens(f, "g")} WHERE job_id = @j AND generation = 2 AND created_reason = 'manual_retry' AND started_count = 0", ("j", job)));
 
         var second = await RunAsync(c, job);
         Assert.Equal(2, second.Generation);
@@ -296,7 +296,7 @@ public sealed class ControlContractTests
         Assert.Equal(StoreStatus.InvalidState, (await Controls(c).ManualRetryAsync(Retry(c, await PositionAsync(c, job)), Ct)).Status);
         var rerun = await Controls(c).RerunSucceededAsync(Retry(c, await PositionAsync(c, job)), Ct);
         Assert.Equal(("rerun", 2), (rerun.Value!.Effect, rerun.Value.Position.Generation));
-        Assert.Equal(1, await Count(f, "SELECT count(*) FROM runwick.job_generations WHERE job_id = @j AND created_reason = 'rerun_succeeded'", ("j", job)));
+        Assert.Equal(1, await Count(f, $"SELECT count(*) FROM {Cx.Gens(f, "g")} WHERE job_id = @j AND created_reason = 'rerun_succeeded'", ("j", job)));
         await NoViolations(f);
     }
 

@@ -29,7 +29,7 @@ public sealed class RetentionContractTests
     /// <summary>Everything the policy and the fixed rules may delete; every other table must be unchanged by cleanup.</summary>
     static readonly HashSet<string> Deletable = new(StringComparer.Ordinal)
     {
-        "jobs", "job_payloads", "job_generations", "job_attempts", "job_concurrency_requirements", "dispatch_keys", "storage_commands",
+        "jobs", "job_payloads", "job_generations", "job_generation_history", "job_attempts", "job_concurrency_requirements", "dispatch_keys", "storage_commands",
         "outbox_deliveries", "schedule_occurrences", "schedule_audit_ranges", "scaling_events", "queue_events", "rate_grants", "management_audit",
         "worker_instances", "cleanup_progress",
     };

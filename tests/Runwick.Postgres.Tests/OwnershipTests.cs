@@ -184,8 +184,8 @@ public sealed class OwnershipTests
         Assert.Equal((StoreStatus.Applied, true, first.DecidedAt), (replay.Status, replay.Replayed, replay.DecidedAt));
         Assert.Equal(StoreStatus.StaleLease, competing.Status);
         Assert.Equal(1, await f.CountAsync("""
-            SELECT count(*) FROM runwick.jobs j JOIN runwick.job_generations g USING (application, job_id, generation)
-            WHERE j.job_id = @j AND j.state = 'pending' AND j.execution_count = 0 AND g.started_count = 0 AND g.consecutive_unstarted_count = 1
+            SELECT count(*) FROM runwick.jobs j
+            WHERE j.job_id = @j AND j.state = 'pending' AND j.execution_count = 0 AND j.started_count = 0 AND j.consecutive_unstarted_count = 1
             """, ("j", j1)));
         Assert.Equal(1, await f.CountAsync(
             "SELECT count(*) FROM runwick.job_attempts WHERE attempt_id = @a AND outcome = 'abandoned_before_start' AND execution_number IS NULL",
@@ -198,8 +198,8 @@ public sealed class OwnershipTests
         Assert.Equal((StoreStatus.Applied, true), (replay2.Status, replay2.Replayed));
         Assert.Equal(StoreStatus.StaleLease, competing2.Status);
         Assert.Equal(1, await f.CountAsync("""
-            SELECT count(*) FROM runwick.jobs j JOIN runwick.job_generations g USING (application, job_id, generation)
-            WHERE j.job_id = @j AND j.state = 'retrying' AND j.execution_count = 1 AND g.started_count = 1 AND g.consecutive_unstarted_count = 0
+            SELECT count(*) FROM runwick.jobs j
+            WHERE j.job_id = @j AND j.state = 'retrying' AND j.execution_count = 1 AND j.started_count = 1 AND j.consecutive_unstarted_count = 0
             """, ("j", j2)));
         Assert.Equal(1, await f.CountAsync("""
             SELECT count(*) FROM runwick.job_attempts a JOIN runwick.jobs j USING (application, job_id)

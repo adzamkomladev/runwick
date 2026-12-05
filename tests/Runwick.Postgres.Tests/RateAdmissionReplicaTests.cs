@@ -223,8 +223,8 @@ public sealed class RateAdmissionReplicaTests
 
         // Budgets and the abandonment guard are untouched; the job is pending with eligibility at the deferral.
         Assert.Equal("0/0/0/1/pending", (await TextAsync(f, """
-            SELECT g.started_count || '/' || g.consecutive_unstarted_count || '/' || j.execution_count || '/' || j.reservation_count || '/' || j.state
-            FROM runwick.jobs AS j JOIN runwick.job_generations AS g USING (application, job_id, generation)
+            SELECT j.started_count || '/' || j.consecutive_unstarted_count || '/' || j.execution_count || '/' || j.reservation_count || '/' || j.state
+            FROM runwick.jobs AS j
             WHERE j.job_id = @j
             """, ("j", second))).Single());
         var eligibleMs = await f.CountAsync("SELECT (extract(epoch FROM eligible_at) * 1000)::bigint FROM runwick.jobs WHERE job_id = @j", ("j", second));

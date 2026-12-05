@@ -25,7 +25,7 @@ internal static class SnapshotReader
         ("queue_controls", "application, queue"),
         ("jobs", "application, job_id"),
         ("job_payloads", "application, job_id"),
-        ("job_generations", "application, job_id, generation"),
+        ("job_generation_history", "application, job_id, generation"),
         ("job_attempts", "application, attempt_id"),
         ("concurrency_scopes", "application, scope_id"),
         ("job_concurrency_requirements", "application, job_id, scope_id"),
@@ -126,11 +126,10 @@ internal static class SnapshotReader
         static Guid? Gn(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetGuid(i);
 
         var jobs = await QueryAsync(conn, tx, """
-            SELECT j.job_id, j.state, j.generation, j.revision, g.started_count, j.execution_count, g.consecutive_unstarted_count,
-                   g.max_executions, g.max_unstarted_abandonments, j.current_attempt_id, j.ownership_token, j.worker_instance_id,
+            SELECT j.job_id, j.state, j.generation, j.revision, j.started_count, j.execution_count, j.consecutive_unstarted_count,
+                   j.max_executions, j.max_unstarted_abandonments, j.current_attempt_id, j.ownership_token, j.worker_instance_id,
                    j.lease_expires_at, j.cancel_requested_at IS NOT NULL, j.eligible_at, j.queue, j.terminal_reason
             FROM runwick.jobs AS j
-            JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
             ORDER BY j.job_id
             """, r => new JobRow(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.GetInt32(4), r.GetInt64(5), r.GetInt32(6),
                 r.GetInt32(7), r.GetInt32(8), Gn(r, 9), Gn(r, 10), Gn(r, 11), Tn(r, 12), r.GetBoolean(13), T(r, 14), r.GetString(15),

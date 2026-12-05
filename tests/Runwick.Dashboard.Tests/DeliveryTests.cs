@@ -189,7 +189,7 @@ public sealed class DeliveryTests
         Assert.Equal(HttpStatusCode.Conflict, follow.StatusCode); // the client reloads with a GET; nothing resends the POST
         Assert.Equal(HttpStatusCode.SeeOther, (await browser.PostAsync($"/runwick/runs/{job}/retry", position, id)).StatusCode); // same command ID
         Assert.Equal(1, await h.AuditsAsync(id));
-        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.job_generations WHERE job_id = @j", ("j", job)));
+        Assert.Equal(2, await f.CountAsync($"SELECT count(*) FROM {PgGenerations.All} AS g WHERE job_id = @j", ("j", job)));
     }
 
     [Fact]

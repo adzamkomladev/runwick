@@ -216,18 +216,20 @@ internal sealed partial class PgStore : IJobControlStore
                 var now = tx.Now;
                 var generation = job.Generation + 1;
                 var reason = rerun ? "rerun_succeeded" : "manual_retry";
+                // The previous generation moves to the history table; the job row then carries the new one (same policy).
                 using (var g = tx.Sql("""
-                    INSERT INTO runwick.job_generations (
+                    INSERT INTO runwick.job_generation_history (
                         application, job_id, generation, created_at, created_by, created_reason, policy_snapshot_version,
                         max_executions, max_unstarted_abandonments, execution_timeout_ms,
-                        retry_policy, retry_policy_version, unstarted_retry_policy, unstarted_retry_policy_version)
-                    SELECT application, job_id, @generation, @now, @subject, @reason, policy_snapshot_version,
-                           max_executions, max_unstarted_abandonments, execution_timeout_ms,
-                           retry_policy, retry_policy_version, unstarted_retry_policy, unstarted_retry_policy_version
-                    FROM runwick.job_generations
-                    WHERE application = @application AND job_id = @job_id AND generation = @previous
-                    """).P("generation", generation).P("now", now).P("subject", r.Actor.Subject).P("reason", reason)
-                        .P("job_id", r.JobId).P("previous", job.Generation))
+                        retry_policy, retry_policy_version, unstarted_retry_policy, unstarted_retry_policy_version,
+                        started_count, consecutive_unstarted_count)
+                    SELECT application, job_id, generation, generation_created_at, generation_created_by, generation_created_reason,
+                           policy_snapshot_version, max_executions, max_unstarted_abandonments, execution_timeout_ms,
+                           retry_policy, retry_policy_version, unstarted_retry_policy, unstarted_retry_policy_version,
+                           started_count, consecutive_unstarted_count
+                    FROM runwick.jobs
+                    WHERE application = @application AND job_id = @job_id AND generation = @previous AND revision = @revision
+                    """).P("job_id", r.JobId).P("previous", job.Generation).P("revision", job.Revision))
                 {
                     Expect(await tx.ExecAsync(g).ConfigureAwait(false), 1);
                 }
@@ -237,9 +239,12 @@ internal sealed partial class PgStore : IJobControlStore
                     SET state = 'pending', generation = @generation, revision = revision + 1, eligible_at = @now,
                         terminal_at = NULL, terminal_reason = NULL,
                         cancel_requested_at = NULL, cancel_reason = NULL, cancel_requested_by = NULL,
+                        generation_created_at = @now, generation_created_by = @subject, generation_created_reason = @reason,
+                        started_count = 0, consecutive_unstarted_count = 0,
                         updated_at = @now
                     WHERE application = @application AND job_id = @job_id AND revision = @revision
-                    """).P("generation", generation).P("now", now).P("job_id", r.JobId).P("revision", job.Revision))
+                    """).P("generation", generation).P("now", now).P("subject", r.Actor.Subject).P("reason", reason)
+                        .P("job_id", r.JobId).P("revision", job.Revision))
                 {
                     Expect(await tx.ExecAsync(u).ConfigureAwait(false), 1);
                 }

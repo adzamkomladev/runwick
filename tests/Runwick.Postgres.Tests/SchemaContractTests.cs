@@ -76,7 +76,7 @@ public sealed class SchemaContractTests
         var rows = await QueryAsync(f.AdminConnectionString, """
             SELECT max_executions, retry_policy::text, unstarted_retry_policy::text, retry_policy_version, unstarted_retry_policy_version,
                    policy_snapshot_version
-            FROM runwick.job_generations
+            FROM runwick.jobs
             """, r => (Max: r.GetInt32(0), Retry: r.GetString(1), Unstarted: r.GetString(2), V1: r.GetInt32(3), V2: r.GetInt32(4), V3: r.GetInt32(5)));
         var row = Assert.Single(rows);
         Assert.Equal(4, row.Max);

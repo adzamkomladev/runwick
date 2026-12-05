@@ -224,7 +224,7 @@ internal static class Analysis
         }
 
         var rows = new JsonObject();
-        foreach (var table in new[] { "jobs", "job_attempts", "job_generations", "storage_commands", "queue_events", "concurrency_permits", "worker_instances" })
+        foreach (var table in new[] { "jobs", "job_attempts", "job_generation_history", "storage_commands", "queue_events", "concurrency_permits", "worker_instances" })
         {
             await using var cmd = new NpgsqlCommand($"SELECT count(*) FROM runwick.{table}", conn);
             rows[table] = (long)(await cmd.ExecuteScalarAsync().ConfigureAwait(false))!;

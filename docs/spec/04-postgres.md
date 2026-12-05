@@ -6,6 +6,11 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-05, generation folded into the job row)
+
+- Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) has no `job_generations` table. A job's current generation lives on its `jobs` row: `generation_created_at`, `generation_created_by`, `generation_created_reason`, `policy_snapshot_version`, `max_executions`, `max_unstarted_abandonments`, `execution_timeout_ms`, `retry_policy`, `retry_policy_version`, `unstarted_retry_policy`, `unstarted_retry_policy_version`, `started_count`, `consecutive_unstarted_count`, with the generation CHECKs moved to `jobs` (`jobs_gen_*`). Dispatch writes one row per job instead of two; Reserve, Begin, Finish, Release, Recover and the batched claim read and update the job row only.
+- ManualRetry and RerunSucceeded first copy the ending generation's columns into the insert-only `job_generation_history` table (primary key `(application, job_id, generation)`, no CHECKs: it only holds values that passed them on `jobs`), then update the job row to the new generation (same policy, counters reset, new created time, actor and reason). Job detail reads past generations from the history table and the current one from `jobs`. The history purge deletes the job's history rows with it.
+
 ## Changes (2026-12-05, no foreign keys between job tables)
 
 - Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) has no foreign keys among `jobs`, `job_generations`, `job_attempts`, `job_payloads`, `job_concurrency_requirements`, `job_rate_requirements` and `concurrency_permits`, nor from the requirement and permit tables to `concurrency_scopes` and `rate_scopes` (scopes are never deleted, so those keys guarded nothing and cost a check per added job or claim). Twelve keys are gone: `jobs_current_generation_fk`, `jobs_current_attempt_fk` (the two deferred ones), `job_generations_job_fk`, `job_attempts_generation_fk`, `job_payloads_job_fk`, `job_concurrency_requirements_job_fk`, `job_concurrency_requirements_scope_fk`, `job_rate_requirements_job_fk`, `job_rate_requirements_scope_fk`, `concurrency_permits_attempt_fk`, `concurrency_permits_requirement_fk`, `concurrency_permits_scope_fk`. Integrity between job tables is kept by the store functions, which write and delete a job's rows together in one transaction. Keys outside the job tables stay (`rate_grants_scope_fk`, the three schedule keys, the two worker-instance keys): none is checked when a job is added.
@@ -406,7 +411,7 @@ The §6.1 batching rule ("statements whose inputs do not depend on prior results
 | `queue_controls` | yes | Registered queues; pause flag and revision |
 | `jobs` | yes | Hot job row: identity tuple, seven states, generation/revision, counters, ownership, eligibility |
 | `job_payloads` | yes | Original UTF-8 payload bytes, profile, headers; immutable |
-| `job_generations` | yes | Per-generation policy snapshot and counters |
+| `job_generation_history` | yes | Earlier generations of a retried or rerun job (the current one is on `jobs`; 2026-12-05) |
 | `job_attempts` | yes | One row per reservation; outcome and disposition |
 | `concurrency_scopes` | yes | Distributed concurrency limits (queue / job-type / resource) and fencing counters |
 | `job_concurrency_requirements` | yes | Immutable job → scope membership |
