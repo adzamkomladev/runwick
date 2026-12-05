@@ -6,6 +6,10 @@ This file defines the driver-neutral storage contract: internal records and inte
 
 Scope is M1 + M2 (PostgreSQL execution through gate G-1). Items marked **not in M2** are named only so that interfaces and records leave room for them; an M2 driver rejects them (§11).
 
+## Changes (2026-12-05, receipts: one write on add, one receipt per finish batch)
+
+Storage only; replies, command identity and replay rules are unchanged (04 Changes 2026-12-05, receipts). On PostgreSQL, as on Redis since 2026-11-20 (22 §3.2), the finishes applied by one `FinishMany/1` call (and so by the finish half of `FinishAndClaim`) share one receipt that holds each item's result under its command ID, instead of one `Finish` receipt each. Where the Changes entries of 2026-11-02 (PF-06 batched finish) and 2026-11-17 (combined finish and claim) say each item or finish "has its own receipt", read: each item's reply is recorded under its own command ID and fingerprint, and resending that one `Finish/1` (alone, in another batch, or the whole batch again) replays exactly that reply, or conflicts on a changed body. The 2026-11-02 sentence "`ResolveCommandAsync` on an item's command ID answers as for any Finish" no longer holds on PostgreSQL and Redis: a batch item's receipt is found through its attempt (PostgreSQL) or its call (Redis), not by its command ID alone, so `ResolveCommandAsync` does not see it. Finishes are never resolved that way; the worker resolves a lost finish by resending it (§9.2, 05 §12). A `Finish/1` sent alone keeps its own receipt.
+
 ## Changes (2026-12-04, combined finish and claim on PostgreSQL)
 
 The PostgreSQL store implements `FinishAndClaim` (04 Changes 2026-12-04). Redis and PostgreSQL offer it; SQLite does not. On PostgreSQL it serves only finishes of jobs without a uniqueness key, a concurrency scope or a rate limit; a call that finishes any other job is refused with `UnsupportedVersion` / `combined_call_declined` and applies nothing, which the worker already treats as "finish and claim with separate calls from now on". The decision, receipt, reply and lost-reply rules below are unchanged.

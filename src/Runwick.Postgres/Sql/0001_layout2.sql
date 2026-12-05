@@ -223,7 +223,7 @@ BEGIN
         RETURN v_reply;
     END IF;
 
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, v_reply.status, v_reply.result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, v_reply.status, v_reply.result, v_now);
     IF v_reply.status = 'Applied' THEN
         PERFORM runwick.rw_fault('AfterMutation', 1, p_faults); -- rw:fault
     END IF;
@@ -240,8 +240,6 @@ DECLARE
     v_gate runwick.rw_reply_v1;
     v_receipt runwick.rw_reply_v1;
     v_replies runwick.rw_reply_v1[];
-    v_mine integer[];
-    v_other integer[];
     v_fresh integer[] := '{}';
     v_survivors integer[] := '{}';
     v_unregistered integer[];
@@ -279,54 +277,15 @@ BEGIN
 
     v_replies := pg_catalog.array_fill(NULL::runwick.rw_reply_v1, ARRAY[v_n]);
 
-    -- R1 for the whole group in command-ID order, the order every group and singleton takes receipt rows.
-    WITH ins AS (
-        INSERT INTO runwick.storage_commands (
-            application, retention_class, command_id, operation, operation_version, protocol_epoch,
-            fingerprint, fingerprint_version, not_after, receipt_codec_version, retain_until)
-        SELECT p_application, p_class, a.id, 'Dispatch', 1, 1, a.fp, 1, a.na, 1,
-               a.na + CASE p_class WHEN 'ownership' THEN interval '10 minutes' ELSE interval '24 hours' END
-        FROM unnest(p_command_ids, p_fingerprints, p_not_afters) AS a(id, fp, na)
-        ORDER BY a.id
-        ON CONFLICT DO NOTHING
-        RETURNING command_id)
-    SELECT COALESCE(pg_catalog.array_agg(u.o::integer ORDER BY u.o), '{}') INTO v_mine
-    FROM ins JOIN unnest(p_command_ids) WITH ORDINALITY AS u(id, o) ON u.id = ins.command_id;
-
-    -- R3 for the inserted rows: the same ID under the other retention class is a different operation.
-    v_other := ARRAY(SELECT u.o::integer FROM unnest(p_command_ids) WITH ORDINALITY AS u(id, o)
-                     WHERE u.o = ANY (v_mine)
-                       AND EXISTS (SELECT 1 FROM runwick.storage_commands AS c
-                                   WHERE c.application = p_application
-                                     AND c.retention_class = CASE p_class WHEN 'ownership' THEN 'durable' ELSE 'ownership' END
-                                     AND c.command_id = u.id));
-
-    -- R2 for rows that already existed (a replay, a conflict, or a holder that rolled back meanwhile), one by one in
-    -- command-ID order, exactly as a single dispatch sees them.
-    FOR v_i IN SELECT u.o::integer FROM unnest(p_command_ids) WITH ORDINALITY AS u(id, o)
-               WHERE NOT (u.o = ANY (v_mine)) ORDER BY u.id LOOP
+    -- R1-R3 per command in command-ID order, the order every group and singleton takes command locks, exactly as a single
+    -- dispatch sees them: a replay, a conflict, an expired or too-far deadline, or a new command. Nothing is written yet.
+    FOR v_i IN SELECT u.o::integer FROM unnest(p_command_ids) WITH ORDINALITY AS u(id, o) ORDER BY u.id LOOP
         v_receipt := runwick.rw_receipt_v1(p_application, p_class, p_command_ids[v_i], 'Dispatch',
             p_fingerprints[v_i], p_not_afters[v_i], p_deadline_cap);
         IF v_receipt.status IS NULL THEN
-            v_mine := v_mine || v_i; -- the holder rolled back and this call inserted the placeholder
             v_fresh := v_fresh || v_i;
         ELSE
             v_replies[v_i] := v_receipt;
-        END IF;
-    END LOOP;
-
-    -- The receipt clock for the rows inserted by the set statement (rw_receipt_v1 checked its own).
-    v_clock := pg_catalog.clock_timestamp();
-    FOR v_i IN 1 .. v_n LOOP
-        CONTINUE WHEN NOT (v_i = ANY (v_mine)) OR v_i = ANY (v_fresh);
-        IF v_i = ANY (v_other) THEN
-            v_replies[v_i] := runwick.rw_no_effect_v1('CommandConflict', 'command_conflict', NULL);
-        ELSIF v_clock >= p_not_afters[v_i] THEN
-            v_replies[v_i] := runwick.rw_no_effect_v1('CommandExpired', 'command_expired', runwick.ms_floor(v_clock));
-        ELSIF p_not_afters[v_i] - v_clock > p_deadline_cap THEN
-            v_replies[v_i] := runwick.rw_no_effect_v1('InvalidRequest', 'deadline_too_far', runwick.ms_floor(v_clock));
-        ELSE
-            v_fresh := v_fresh || v_i;
         END IF;
     END LOOP;
 
@@ -400,25 +359,20 @@ BEGIN
             RAISE EXCEPTION 'plain dispatch member expired after writes' USING ERRCODE = 'RWB01';
         END IF;
 
-        -- R4 for the group.
-        UPDATE runwick.storage_commands AS c
-        SET status = 'Applied', result = (v_replies[s.i]).result, decided_at = v_now
+        -- R4 for the group: each applied command's receipt, inserted once, decided. Refused commands write none.
+        INSERT INTO runwick.storage_commands (
+            application, retention_class, command_id, operation, operation_version, protocol_epoch,
+            fingerprint, fingerprint_version, not_after, receipt_codec_version, retain_until, status, result, decided_at)
+        SELECT p_application, p_class, p_command_ids[s.i], 'Dispatch', 1, 1, p_fingerprints[s.i], 1, p_not_afters[s.i], 1,
+               p_not_afters[s.i] + CASE p_class WHEN 'ownership' THEN interval '10 minutes' ELSE interval '24 hours' END,
+               'Applied', (v_replies[s.i]).result, v_now
         FROM unnest(v_survivors) AS s(i)
-        WHERE c.application = p_application AND c.retention_class = p_class
-          AND c.command_id = p_command_ids[s.i] AND c.result IS NULL;
+        ORDER BY p_command_ids[s.i]
+        ON CONFLICT DO NOTHING;
         GET DIAGNOSTICS v_count = ROW_COUNT;
         IF v_count <> pg_catalog.cardinality(v_survivors) THEN
             RAISE EXCEPTION 'rw:receipt_finalization' USING ERRCODE = 'RWI03';
         END IF;
-    END IF;
-
-    -- Placeholders this call inserted for refused commands must not commit (a single dispatch rolls its own back).
-    IF EXISTS (SELECT 1 FROM unnest(v_mine) AS m(i) WHERE NOT (m.i = ANY (v_survivors))) THEN
-        DELETE FROM runwick.storage_commands AS c
-        USING unnest(v_mine) AS m(i)
-        WHERE NOT (m.i = ANY (v_survivors))
-          AND c.application = p_application AND c.retention_class = p_class AND c.command_id = p_command_ids[m.i]
-          AND c.result IS NULL;
     END IF;
 
     RETURN NEXT runwick.rw_applied_v1('Applied', NULL, v_now, NULL);
@@ -432,7 +386,7 @@ CREATE FUNCTION runwick.dispatch_one_v1(p_application text, p_command_id uuid, p
 -- Driver-owned Dispatch/1 of one plain job (no uniqueness key, scope, rate or schedule), sent without BEGIN so its COMMIT
 -- travels in the same round trip (04 Changes 2026-12-05, lean single add). Replies and writes equal dispatch_v4's for that
 -- job. Every refusal is decided before the first write, so a no-effect reply commits nothing; the receipt is inserted once,
--- already decided, so its deferred check does not run; a deadline passed after the writes raises RWB01 (rolled back).
+-- already decided; a deadline passed after the writes raises RWB01 (rolled back).
 DECLARE
     v_reply runwick.rw_reply_v1;
     v_clock timestamptz;
@@ -445,7 +399,8 @@ BEGIN
         RETURN v_reply;
     END IF;
 
-    -- R2/R3 (04 §6.3) before anything else: a committed receipt of this ID replays or conflicts.
+    -- R1, then R2/R3 (04 §6.3) before anything else: a committed receipt of this ID replays or conflicts.
+    PERFORM runwick.rw_command_lock_v1(p_application, p_command_id);
     PERFORM 1 FROM runwick.storage_commands AS c
     WHERE c.application = p_application AND c.retention_class = ANY (ARRAY['durable', 'ownership']) AND c.command_id = p_command_id;
     IF FOUND THEN
@@ -480,7 +435,7 @@ BEGIN
     PERFORM runwick.rw_fault('BeforeFirstMutation', 0, p_faults); -- rw:fault
     v_result := pg_catalog.jsonb_build_object('jobId', p_job_id, 'disposition', 'Created', 'match', 'None', 'policyDrift', false);
 
-    -- R1 and R4 in one insert. It waits for an in-flight holder of the same ID; when that holder committed, this call replays.
+    -- R4, the receipt's only write. The command's lock is held, so a conflict here is another operation's use of the ID.
     INSERT INTO runwick.storage_commands (
         application, retention_class, command_id, operation, operation_version, protocol_epoch,
         fingerprint, fingerprint_version, not_after, receipt_codec_version, retain_until, status, result, decided_at)
@@ -556,7 +511,7 @@ BEGIN
     END IF;
 
     v_result := CASE WHEN p_many THEN pg_catalog.jsonb_build_object('items', v_items) ELSE (v_items -> 0) - 'ordinal' END;
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_result, v_now);
     RETURN runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
 END
 $fn$;
@@ -593,7 +548,7 @@ BEGIN
     END IF;
 
     v_result := CASE WHEN p_many THEN pg_catalog.jsonb_build_object('items', v_items) ELSE (v_items -> 0) - 'ordinal' END;
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_result, v_now);
     RETURN runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
 END
 $fn$;
@@ -672,12 +627,11 @@ BEGIN
     END LOOP;
 
     IF (v_rows[1]).effect IS DISTINCT FROM 'Applied' THEN
+        -- A claim that applied nothing wrote no receipt; the finishes still commit.
         IF (v_rows[1]).status = 'InvariantFault' THEN
             RETURN NEXT v_rows[1];
             RETURN;
         END IF;
-
-        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
     ELSIF NOT (v_rows[1]).replayed THEN
         -- The claim applied now: the client commits even when every finish was a replay.
         v_finish.replayed := false;
@@ -706,6 +660,7 @@ DECLARE
     v_clock timestamptz;
     v_now timestamptz;
     v_applied integer := 0;
+    v_receipt uuid;
 BEGIN
     IF v_n IS NULL OR v_n < 1 OR v_n > 32
        OR pg_catalog.cardinality(p_not_afters) IS DISTINCT FROM v_n OR pg_catalog.cardinality(p_fingerprints) IS DISTINCT FROM v_n
@@ -728,17 +683,14 @@ BEGIN
 
     v_done := pg_catalog.array_fill(NULL::jsonb, ARRAY[v_n]);
 
-    -- R1-R3 per item (rank 3), in command-ID order: a replay returns its recorded reply; a refusal (conflict, expired,
-    -- deadline too far, incomplete receipt) is that item's outcome; NULL leaves the item to decide.
+    -- R1-R3 per item (rank 3), in command-ID order: a replay (of its own receipt or of its item in the batch receipt that
+    -- closed its attempt) returns its recorded reply; a refusal (conflict, expired, deadline too far, incomplete receipt)
+    -- is that item's outcome; NULL leaves the item to decide. Nothing is written per item.
     FOR v_k IN SELECT o.k FROM unnest(p_command_ids) WITH ORDINALITY AS o(id, k) ORDER BY o.id LOOP
-        v_item := runwick.rw_receipt_v1(p_application, p_class, p_command_ids[v_k], 'Finish', p_fingerprints[v_k],
-            p_not_afters[v_k], p_deadline_cap);
+        v_item := runwick.rw_finish_receipt_v1(p_application, p_class, p_command_ids[v_k], p_fingerprints[v_k],
+            p_attempt_ids[v_k], p_not_afters[v_k], p_deadline_cap);
         IF v_item.status IS NULL THEN
             CONTINUE;
-        END IF;
-
-        IF NOT v_item.replayed THEN
-            PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_ids[v_k]);
         END IF;
 
         v_done[v_k] := pg_catalog.jsonb_build_object('commandId', p_command_ids[v_k], 'status', v_item.status, 'effect', v_item.effect,
@@ -791,6 +743,8 @@ BEGIN
     END IF;
 
     PERFORM runwick.rw_fault('BeforeFirstMutation', 0, p_faults); -- rw:fault
+    -- The batch receipt's ID: every attempt this call closes names it (job_attempts.closed_by_receipt_id).
+    v_receipt := runwick.rw_uuid_v7(v_now);
 
     -- The plain items, from the locked rows at v_now: a new command not expired, outcome succeeded, owned (the ownership
     -- check passes), no cancel request (the plan is 'succeeded' either way; kept on the per-job path), no concurrency scope.
@@ -819,7 +773,7 @@ BEGIN
         END IF;
 
         IF pg_catalog.cardinality(v_run) > 0 THEN
-            v_run_items := runwick.rw_finish_plain_v1(p_application, p_class, v_now, p_command_ids, p_job_ids, p_attempt_ids,
+            v_run_items := runwick.rw_finish_plain_v1(p_application, v_receipt, v_now, p_command_ids, p_job_ids, p_attempt_ids,
                 p_tokens, p_elapsed_ms, p_errors, v_run);
             FOR v_i IN 1 .. pg_catalog.cardinality(v_run) LOOP
                 v_done[v_run[v_i]] := v_run_items -> (v_i - 1);
@@ -839,14 +793,11 @@ BEGIN
         ELSE
             v_item := runwick.rw_finish_job_v1(p_application, p_command_ids[v_k], v_now, p_job_ids[v_k], p_attempt_ids[v_k],
                 p_worker_ids[v_k], p_tokens[v_k], p_generations[v_k], p_outcomes[v_k], p_elapsed_ms[v_k], p_requested_delays_ms[v_k],
-                p_errors[v_k], p_entropies[v_k], NULL);
+                p_errors[v_k], p_entropies[v_k], NULL, v_receipt);
         END IF;
 
         IF v_item.effect = 'Applied' THEN
-            PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_ids[v_k], 'Applied', v_item.result, v_now);
             v_applied := v_applied + 1;
-        ELSE
-            PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_ids[v_k]);
         END IF;
 
         v_done[v_k] := pg_catalog.jsonb_build_object('commandId', p_command_ids[v_k], 'status', v_item.status, 'effect', v_item.effect,
@@ -855,6 +806,23 @@ BEGIN
             PERFORM runwick.rw_fault('AfterMutation', v_k, p_faults); -- rw:fault
         END IF;
     END LOOP;
+
+    -- R4 for the batch: one receipt that holds every finish applied here, keyed by command ID with its fingerprint and
+    -- result. It is kept as long as the last of their own receipts would be (latest NotAfter + 24 h).
+    IF v_applied > 0 THEN
+        INSERT INTO runwick.storage_commands (
+            application, retention_class, command_id, operation, operation_version, protocol_epoch,
+            fingerprint, fingerprint_version, not_after, receipt_codec_version, retain_until, status, result, decided_at)
+        SELECT p_application, p_class, v_receipt, 'FinishMany', 1, 1,
+               pg_catalog.sha256(pg_catalog.string_agg(p_fingerprints[i.k], ''::bytea ORDER BY i.k)), 1,
+               pg_catalog.max(p_not_afters[i.k]), 1, pg_catalog.max(p_not_afters[i.k]) + interval '24 hours', 'Applied',
+               pg_catalog.jsonb_build_object('items', pg_catalog.jsonb_object_agg(p_command_ids[i.k]::text,
+                   pg_catalog.jsonb_build_object('fingerprint', pg_catalog.encode(p_fingerprints[i.k], 'hex'),
+                       'result', v_done[i.k] -> 'result'))),
+               v_now
+        FROM pg_catalog.generate_subscripts(p_command_ids, 1) AS i(k)
+        WHERE v_done[i.k] ->> 'effect' = 'Applied' AND v_done[i.k] ->> 'replayed' = 'false';
+    END IF;
 
     v_reply := runwick.rw_applied_v1('Applied', NULL, v_now, pg_catalog.jsonb_build_object('items', pg_catalog.to_jsonb(v_done)));
     v_reply.replayed := v_applied = 0;
@@ -897,8 +865,15 @@ DECLARE
     v_clock timestamptz;
     v_now timestamptz;
 BEGIN
-    v_reply := runwick.rw_frame_v1(p_application, p_command_id, p_operation, p_not_after, p_fingerprint, p_class, p_deadline_cap,
+    -- The frame's gates only (no fingerprint), then R1-R3 of a finish: its own receipt or its item in a batch receipt.
+    v_reply := runwick.rw_frame_v1(p_application, p_command_id, p_operation, p_not_after, NULL, p_class, p_deadline_cap,
         p_store_id, p_revisions, p_epoch, p_capabilities, p_is_creation, p_allow_drain, p_staged);
+    IF v_reply.status IS NOT NULL THEN
+        RETURN v_reply;
+    END IF;
+
+    v_reply := runwick.rw_finish_receipt_v1(p_application, p_class, p_command_id, p_fingerprint, p_attempt_id, p_not_after,
+        p_deadline_cap);
     IF v_reply.status IS NOT NULL THEN
         RETURN v_reply;
     END IF;
@@ -956,7 +931,7 @@ BEGIN
         RETURN v_reply;
     END IF;
 
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_reply.result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_reply.result, v_now);
     PERFORM runwick.rw_fault('AfterMutation', 1, p_faults); -- rw:fault
     RETURN v_reply;
 END
@@ -992,7 +967,7 @@ BEGIN
         RETURN v_reply;
     END IF;
 
-    RETURN runwick.rw_materialize_core_v1(p_application, p_command_id, p_not_after, p_class, p_schedule_id, p_expected_definition, p_expected_control,
+    RETURN runwick.rw_materialize_core_v1(p_application, p_command_id, p_not_after, p_class, p_operation, p_fingerprint, p_schedule_id, p_expected_definition, p_expected_control,
         p_expected_cursor, p_expected_episode, p_cutoff, p_max_plan_bytes, p_occ_scheduled, p_occ_keys, p_occ_from,
         p_occ_through, p_occ_coalesced, p_after_through, p_after_next, p_after_scan, p_after_episode,
         p_after_episode_cutoff, p_after_episode_emitted, p_after_episode_limit, p_review_reason, p_clear, p_audit_from,
@@ -1053,7 +1028,7 @@ BEGIN
                 v_replies := v_replies || pg_catalog.jsonb_build_object(v_plan.p_command_id::text, pg_catalog.to_jsonb(v_reply));
             END IF;
         EXCEPTION WHEN SQLSTATE 'RWS32' THEN
-            -- Expiry or conflict can leave an undecided receipt in the subtransaction.
+            -- Expiry or conflict: the subtransaction gives back the command's lock.
             v_replies := v_replies || pg_catalog.jsonb_build_object(v_plan.p_command_id::text, pg_catalog.to_jsonb(v_reply));
         END;
     END LOOP;
@@ -1063,8 +1038,8 @@ BEGIN
     WHERE s.application = p_application AND p.p_command_id = ANY (v_pending)
     ORDER BY s.schedule_id FOR UPDATE OF s;
 
-    -- Take receipts in command order, schedule rows in schedule order, and unique job inserts in job order.
-    -- Keep receipt locks across item savepoints so overlapping groups follow the same order.
+    -- Take command locks in command order, schedule rows in schedule order, and unique job inserts in job order.
+    -- Keep command locks across item savepoints so overlapping groups follow the same order.
     FOR v_plan IN
         SELECT p.* FROM unnest(v_plans) AS p
         WHERE p.p_command_id = ANY (v_pending)
@@ -1072,6 +1047,7 @@ BEGIN
     LOOP
         BEGIN
             v_reply := runwick.rw_materialize_core_v1(p_application, v_plan.p_command_id, v_plan.p_not_after, p_class,
+                p_operation, v_plan.p_fingerprint,
                 v_plan.p_schedule_id,
                 v_plan.p_expected_definition,
                 v_plan.p_expected_control,
@@ -1123,10 +1099,8 @@ BEGIN
                 RAISE SQLSTATE 'RWS31';
             END IF;
         EXCEPTION WHEN SQLSTATE 'RWS31' THEN
-            -- Roll back the item effect while preserving its response. The receipt was seeded outside the savepoint.
-            DELETE FROM runwick.storage_commands
-            WHERE application = p_application AND retention_class = p_class
-              AND command_id = v_plan.p_command_id AND result IS NULL;
+            -- Roll back the item effect while preserving its response. Its receipt was never written (R4 is the last step).
+            NULL;
         END;
         v_replies := v_replies || pg_catalog.jsonb_build_object(v_plan.p_command_id::text, pg_catalog.to_jsonb(v_reply));
     END LOOP;
@@ -1321,7 +1295,7 @@ BEGIN
                 RAISE SQLSTATE 'RWS41';
             END IF;
         EXCEPTION WHEN SQLSTATE 'RWS41' THEN
-            -- The subtransaction rolled the item back, its receipt placeholder included; the reply is kept.
+            -- The subtransaction rolled the item back and gave back its command lock; the reply is kept.
             NULL;
         END;
         v_replies := v_replies || pg_catalog.jsonb_build_object(v_item.p_command_id::text, pg_catalog.to_jsonb(v_reply));
@@ -1391,7 +1365,7 @@ BEGIN
         v_result := pg_catalog.jsonb_build_object('jobId', v_job, 'disposition', v_disposition, 'match', v_match,
             'policyDrift', v_drift, 'firstDelivery', false, 'deliveredAt', runwick.rw_ms_v1(v_delivered),
             'acceptUntil', runwick.rw_ms_v1(v_accept), 'confirmedProfile', v_confirmed);
-        PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+        PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_result, v_now);
         RETURN runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
     END IF;
 
@@ -1434,7 +1408,7 @@ BEGIN
     v_result := pg_catalog.jsonb_build_object('jobId', v_job, 'disposition', v_items -> 0 ->> 'disposition',
         'match', v_items -> 0 ->> 'match', 'policyDrift', (v_items -> 0 ->> 'policyDrift')::boolean, 'firstDelivery', true,
         'deliveredAt', runwick.rw_ms_v1(v_now), 'acceptUntil', runwick.rw_ms_v1(p_accept_until), 'confirmedProfile', p_profile);
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_result, v_now);
     RETURN runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
 END
 $fn$;
@@ -1577,7 +1551,7 @@ BEGIN
     v_result := pg_catalog.jsonb_build_object('jobId', p_job_id, 'generation', v_generation, 'revision', v_new_revision,
         'state', v_new_state, 'attemptId', p_attempt_id, 'attemptOutcome', v_outcome, 'disposition', v_new_state,
         'terminalReason', v_reason, 'eligibleAt', runwick.rw_ms_v1(v_eligible), 'retryDelay', v_delay);
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_result, v_now);
     RETURN runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
 END
 $fn$;
@@ -1667,7 +1641,7 @@ BEGIN
     v_result := pg_catalog.jsonb_build_object('jobId', p_job_id, 'generation', v_generation, 'revision', v_new_revision,
         'state', v_new_state, 'attemptId', p_attempt_id, 'disposition', v_new_state,
         'eligibleAt', CASE WHEN v_cancel THEN NULL ELSE runwick.rw_ms_v1(v_eligible_at) END);
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_result, v_now);
     RETURN runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
 END
 $fn$;
@@ -2127,7 +2101,7 @@ BEGIN
     END IF;
 
     v_result := pg_catalog.jsonb_build_object('items', v_items);
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_result, v_now);
     RETURN NEXT runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
     RETURN QUERY
         SELECT 'Payload'::text, 'Applied'::text, NULL::text, NULL::text, p.job_id, NULL::uuid, NULL::timestamptz, NULL::uuid,
@@ -2241,7 +2215,7 @@ BEGIN
         RETURN v_reply;
     END IF;
 
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_reply.result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_reply.result, v_now);
     PERFORM runwick.rw_fault('AfterMutation', 1, p_faults); -- rw:fault
     v_reply.payload := v_payload;
     v_reply.headers := v_headers;
@@ -2566,7 +2540,7 @@ BEGIN
 END
 $fn$;
 
-CREATE FUNCTION runwick.rw_close_v1(p_application text, p_command_id uuid, p_now timestamp with time zone, p_job_id uuid, p_attempt_id uuid, p_token uuid, p_generation integer, p_revision bigint, p_job_name text, p_active_key text, p_outcome text, p_new_state text, p_reason text, p_event_kind text, p_elapsed_ms bigint, p_retry_delay_ms bigint, p_next_eligible_at timestamp with time zone, p_error jsonb, p_event_details jsonb) RETURNS bigint
+CREATE FUNCTION runwick.rw_close_v1(p_application text, p_command_id uuid, p_now timestamp with time zone, p_job_id uuid, p_attempt_id uuid, p_token uuid, p_generation integer, p_revision bigint, p_job_name text, p_active_key text, p_outcome text, p_new_state text, p_reason text, p_event_kind text, p_elapsed_ms bigint, p_retry_delay_ms bigint, p_next_eligible_at timestamp with time zone, p_error jsonb, p_event_details jsonb, p_receipt_id uuid DEFAULT NULL::uuid) RETURNS bigint
     LANGUAGE plpgsql
     AS $fn$
 DECLARE
@@ -2577,7 +2551,7 @@ BEGIN
     UPDATE runwick.job_attempts
     SET finished_at = p_now, outcome = p_outcome, disposition = p_new_state, applied_reason = p_reason,
         execution_elapsed_ms = p_elapsed_ms, retry_delay_ms = p_retry_delay_ms, next_eligible_at = p_next_eligible_at,
-        error = p_error, closed_by_command_id = p_command_id
+        error = p_error, closed_by_command_id = p_command_id, closed_by_receipt_id = p_receipt_id
     WHERE application = p_application AND attempt_id = p_attempt_id AND job_id = p_job_id AND finished_at IS NULL;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     IF v_n <> 1 THEN
@@ -2624,14 +2598,13 @@ BEGIN
 END
 $fn$;
 
-CREATE FUNCTION runwick.rw_discard_receipt_v1(p_application text, p_class text, p_command_id uuid) RETURNS void
-    LANGUAGE plpgsql
+CREATE FUNCTION runwick.rw_command_lock_v1(p_application text, p_command_id uuid) RETURNS void
+    LANGUAGE sql
     AS $fn$
-BEGIN
-    DELETE FROM runwick.storage_commands AS c
-    WHERE c.application = p_application AND c.retention_class = p_class AND c.command_id = p_command_id
-      AND c.result IS NULL AND c.xmin = pg_catalog.xid(pg_catalog.pg_current_xact_id());
-END
+-- R1 (04 §6.3): the command ID's lock, held to the end of the transaction instead of a placeholder row. A second send of
+-- the same ID waits here until the first commits (its next statement then sees the receipt) or rolls back.
+SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'runwick.command/' || p_application || '/' || p_command_id::text, 0));
 $fn$;
 
 CREATE FUNCTION runwick.rw_dispatch_core_v3(p_application text, p_command_id uuid, p_not_after timestamp with time zone, p_continue boolean, p_created_reason text, p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb, INOUT p_steps integer, INOUT p_now timestamp with time zone, OUT o_reject runwick.rw_reply_v1, OUT o_items jsonb) RETURNS record
@@ -3403,15 +3376,21 @@ END
 $fn$;
 -- rw:fault-end
 
-CREATE FUNCTION runwick.rw_finalize_v1(p_application text, p_class text, p_command_id uuid, p_status text, p_result jsonb, p_decided_at timestamp with time zone) RETURNS void
+CREATE FUNCTION runwick.rw_finalize_v1(p_application text, p_class text, p_command_id uuid, p_operation text, p_fingerprint bytea, p_not_after timestamp with time zone, p_status text, p_result jsonb, p_decided_at timestamp with time zone) RETURNS void
     LANGUAGE plpgsql
     AS $fn$
+-- R4 (04 §6.3): the receipt's only write, already decided. The caller holds the command's lock (R1), so no other send of
+-- this ID inserts meanwhile; a row that is there anyway belongs to another operation's misuse of the ID.
 DECLARE
     v_n integer;
 BEGIN
-    UPDATE runwick.storage_commands
-    SET status = p_status, result = p_result, decided_at = p_decided_at
-    WHERE application = p_application AND retention_class = p_class AND command_id = p_command_id AND result IS NULL;
+    INSERT INTO runwick.storage_commands (
+        application, retention_class, command_id, operation, operation_version, protocol_epoch,
+        fingerprint, fingerprint_version, not_after, receipt_codec_version, retain_until, status, result, decided_at)
+    VALUES (p_application, p_class, p_command_id, p_operation, 1, 1, p_fingerprint, 1, p_not_after, 1,
+            p_not_after + CASE p_class WHEN 'ownership' THEN interval '10 minutes' ELSE interval '24 hours' END,
+            p_status, p_result, p_decided_at)
+    ON CONFLICT DO NOTHING;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     IF v_n <> 1 THEN
         RAISE EXCEPTION 'rw:receipt_finalization' USING ERRCODE = 'RWI03';
@@ -3419,7 +3398,37 @@ BEGIN
 END
 $fn$;
 
-CREATE FUNCTION runwick.rw_finish_job_v1(p_application text, p_command_id uuid, p_now timestamp with time zone, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_outcome text, p_elapsed_ms bigint, p_requested_delay_ms bigint, p_error jsonb, p_entropy bigint, p_faults jsonb) RETURNS runwick.rw_reply_v1
+CREATE FUNCTION runwick.rw_finish_receipt_v1(p_application text, p_class text, p_command_id uuid, p_fingerprint bytea, p_attempt_id uuid, p_not_after timestamp with time zone, p_deadline_cap interval) RETURNS runwick.rw_reply_v1
+    LANGUAGE plpgsql
+    AS $fn$
+-- R1-R3 of a Finish/1 command (04 §6.3), alone or as a FinishMany/1 item: its item in the batch receipt that closed its
+-- attempt (job_attempts.closed_by_receipt_id) replays or conflicts; otherwise rw_receipt_v1 (its own receipt, expiry, cap).
+DECLARE
+    v_item jsonb;
+    v_decided timestamptz;
+    v_reply runwick.rw_reply_v1;
+BEGIN
+    PERFORM runwick.rw_command_lock_v1(p_application, p_command_id);
+    SELECT c.result -> 'items' -> p_command_id::text, c.decided_at INTO v_item, v_decided
+    FROM runwick.job_attempts AS a
+    JOIN runwick.storage_commands AS c
+      ON c.application = a.application AND c.retention_class = p_class AND c.command_id = a.closed_by_receipt_id
+    WHERE a.application = p_application AND a.attempt_id = p_attempt_id AND a.closed_by_command_id = p_command_id;
+    IF v_item IS NOT NULL THEN
+        IF pg_catalog.decode(v_item ->> 'fingerprint', 'hex') <> p_fingerprint THEN
+            RETURN runwick.rw_no_effect_v1('CommandConflict', 'command_conflict', NULL);
+        END IF;
+
+        v_reply := runwick.rw_applied_v1('Applied', NULL, v_decided, v_item -> 'result');
+        v_reply.replayed := true;
+        RETURN v_reply;
+    END IF;
+
+    RETURN runwick.rw_receipt_v1(p_application, p_class, p_command_id, 'Finish', p_fingerprint, p_not_after, p_deadline_cap);
+END
+$fn$;
+
+CREATE FUNCTION runwick.rw_finish_job_v1(p_application text, p_command_id uuid, p_now timestamp with time zone, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_outcome text, p_elapsed_ms bigint, p_requested_delay_ms bigint, p_error jsonb, p_entropy bigint, p_faults jsonb, p_receipt_id uuid DEFAULT NULL::uuid) RETURNS runwick.rw_reply_v1
     LANGUAGE plpgsql
     AS $fn$
 DECLARE
@@ -3482,7 +3491,7 @@ BEGIN
     PERFORM runwick.rw_fault('BeforeFirstMutation', 0, p_faults); -- rw:fault
     v_new_revision := runwick.rw_close_v1(p_application, p_command_id, p_now, p_job_id, p_attempt_id, p_token, v_generation,
         v_revision, v_job_name, v_active_key, p_outcome, v_new_state, v_reason, 'attempt_finished',
-        p_elapsed_ms, v_delay, v_eligible, p_error, NULL);
+        p_elapsed_ms, v_delay, v_eligible, p_error, NULL, p_receipt_id);
     v_result := pg_catalog.jsonb_build_object('jobId', p_job_id, 'generation', v_generation, 'revision', v_new_revision,
         'state', v_new_state, 'attemptId', p_attempt_id, 'attemptOutcome', p_outcome, 'disposition', v_new_state,
         'terminalReason', v_reason, 'eligibleAt', runwick.rw_ms_v1(v_eligible), 'retryDelay', v_delay);
@@ -3490,7 +3499,7 @@ BEGIN
 END
 $fn$;
 
-CREATE FUNCTION runwick.rw_finish_plain_v1(p_application text, p_class text, p_now timestamp with time zone, p_command_ids uuid[], p_job_ids uuid[], p_attempt_ids uuid[], p_tokens uuid[], p_elapsed_ms bigint[], p_errors jsonb[], p_ordinals integer[]) RETURNS jsonb
+CREATE FUNCTION runwick.rw_finish_plain_v1(p_application text, p_receipt_id uuid, p_now timestamp with time zone, p_command_ids uuid[], p_job_ids uuid[], p_attempt_ids uuid[], p_tokens uuid[], p_elapsed_ms bigint[], p_errors jsonb[], p_ordinals integer[]) RETURNS jsonb
     LANGUAGE plpgsql
     AS $fn$
 DECLARE
@@ -3512,7 +3521,7 @@ BEGIN
         UPDATE runwick.job_attempts AS a
         SET finished_at = p_now, outcome = 'succeeded', disposition = 'succeeded', applied_reason = 'succeeded',
             execution_elapsed_ms = s.elapsed_ms, retry_delay_ms = NULL, next_eligible_at = NULL, error = s.error,
-            closed_by_command_id = s.command_id
+            closed_by_command_id = s.command_id, closed_by_receipt_id = p_receipt_id
         FROM s
         WHERE a.application = p_application AND a.attempt_id = s.attempt_id AND a.job_id = s.job_id AND a.finished_at IS NULL
         RETURNING 1),
@@ -3544,22 +3553,16 @@ BEGIN
                    'terminalReason', 'succeeded')
         FROM s
         ORDER BY s.ord
-        RETURNING 1),
-    upd_receipts AS (
-        UPDATE runwick.storage_commands AS c
-        SET status = 'Applied', result = s.result, decided_at = p_now
-        FROM s
-        WHERE c.application = p_application AND c.retention_class = p_class AND c.command_id = s.command_id AND c.result IS NULL
         RETURNING 1)
     SELECT ARRAY[(SELECT count(*) FROM s), (SELECT count(*) FROM upd_attempts), (SELECT count(*) FROM upd_jobs),
-                 (SELECT count(*) FROM ins_events), (SELECT count(*) FROM upd_receipts)],
+                 (SELECT count(*) FROM ins_events)],
            (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('commandId', s.command_id, 'status', 'Applied',
                 'effect', 'Applied', 'replayed', false, 'code', NULL::text, 'decidedAt', runwick.rw_ms_v1(p_now),
                 'result', s.result) ORDER BY s.ord)
             FROM s)
     INTO v_counts, v_items;
 
-    IF v_counts <> ARRAY[v_n, v_n, v_n, v_n, v_n]::bigint[] THEN
+    IF v_counts <> ARRAY[v_n, v_n, v_n, v_n]::bigint[] THEN
         RAISE EXCEPTION 'rw:invalid_transition' USING ERRCODE = 'RWI01';
     END IF;
 
@@ -3686,7 +3689,7 @@ BEGIN
 END
 $fn$;
 
-CREATE FUNCTION runwick.rw_materialize_core_v1(p_application text, p_command_id uuid, p_not_after timestamp with time zone, p_class text, p_schedule_id uuid, p_expected_definition bigint, p_expected_control bigint, p_expected_cursor bigint, p_expected_episode uuid, p_cutoff timestamp with time zone, p_max_plan_bytes bigint, p_occ_scheduled timestamp with time zone[], p_occ_keys text[], p_occ_from timestamp with time zone[], p_occ_through timestamp with time zone[], p_occ_coalesced boolean[], p_after_through timestamp with time zone, p_after_next timestamp with time zone, p_after_scan timestamp with time zone, p_after_episode uuid, p_after_episode_cutoff timestamp with time zone, p_after_episode_emitted integer, p_after_episode_limit integer, p_review_reason text, p_clear boolean, p_audit_from timestamp with time zone[], p_audit_through timestamp with time zone[], p_audit_reasons text[], p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb DEFAULT NULL::jsonb) RETURNS runwick.rw_reply_v1
+CREATE FUNCTION runwick.rw_materialize_core_v1(p_application text, p_command_id uuid, p_not_after timestamp with time zone, p_class text, p_operation text, p_fingerprint bytea, p_schedule_id uuid, p_expected_definition bigint, p_expected_control bigint, p_expected_cursor bigint, p_expected_episode uuid, p_cutoff timestamp with time zone, p_max_plan_bytes bigint, p_occ_scheduled timestamp with time zone[], p_occ_keys text[], p_occ_from timestamp with time zone[], p_occ_through timestamp with time zone[], p_occ_coalesced boolean[], p_after_through timestamp with time zone, p_after_next timestamp with time zone, p_after_scan timestamp with time zone, p_after_episode uuid, p_after_episode_cutoff timestamp with time zone, p_after_episode_emitted integer, p_after_episode_limit integer, p_review_reason text, p_clear boolean, p_audit_from timestamp with time zone[], p_audit_through timestamp with time zone[], p_audit_reasons text[], p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb DEFAULT NULL::jsonb) RETURNS runwick.rw_reply_v1
     LANGUAGE plpgsql
     AS $fn$
 DECLARE
@@ -3845,7 +3848,7 @@ BEGIN
             ORDER BY o.i)
         FROM unnest(p_occ_keys) WITH ORDINALITY AS o(key, i)), '[]'::jsonb);
     v_result := pg_catalog.jsonb_build_object('scheduleId', p_schedule_id, 'cursorRevision', v_cursor + 1, 'occurrences', v_occurrences);
-    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint, p_not_after, 'Applied', v_result, v_now);
     RETURN runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
 END
 $fn$;
@@ -3994,52 +3997,18 @@ $fn$;
 CREATE FUNCTION runwick.rw_receipt_v1(p_application text, p_class text, p_command_id uuid, p_operation text, p_fingerprint bytea, p_not_after timestamp with time zone, p_deadline_cap interval) RETURNS runwick.rw_reply_v1
     LANGUAGE plpgsql
     AS $fn$
+-- R1-R3 (04 §6.3). Nothing is written here: the receipt is inserted once, decided, by R4 (rw_finalize_v1), and a refused
+-- command leaves no receipt. NULL means a new command.
 DECLARE
-    v_inserted boolean;
-    v_operation text;
-    v_version integer;
-    v_fingerprint bytea;
-    v_status text;
-    v_result jsonb;
-    v_decided timestamptz;
     v_clock timestamptz;
-    v_reply runwick.rw_reply_v1;
 BEGIN
-    -- R1 (04 §6.3)
-    INSERT INTO runwick.storage_commands (
-        application, retention_class, command_id, operation, operation_version, protocol_epoch,
-        fingerprint, fingerprint_version, not_after, receipt_codec_version, retain_until)
-    VALUES (p_application, p_class, p_command_id, p_operation, 1, 1, p_fingerprint, 1, p_not_after, 1,
-            p_not_after + CASE p_class WHEN 'ownership' THEN interval '10 minutes' ELSE interval '24 hours' END)
-    ON CONFLICT DO NOTHING
-    RETURNING true INTO v_inserted;
-
-    IF v_inserted THEN
-        -- R3: the same ID under the other retention class is a different operation.
-        IF EXISTS (SELECT 1 FROM runwick.storage_commands AS c
-                   WHERE c.application = p_application
-                     AND c.retention_class = CASE p_class WHEN 'ownership' THEN 'durable' ELSE 'ownership' END
-                     AND c.command_id = p_command_id) THEN
-            RETURN runwick.rw_no_effect_v1('CommandConflict', 'command_conflict', NULL);
-        END IF;
-    ELSE
-        -- R2: a new statement, so it sees the holder's committed row.
-        SELECT c.operation, c.operation_version, c.fingerprint, c.status, c.result, c.decided_at
-        INTO v_operation, v_version, v_fingerprint, v_status, v_result, v_decided
-        FROM runwick.storage_commands AS c
-        WHERE c.application = p_application AND c.retention_class = p_class AND c.command_id = p_command_id
-        FOR UPDATE;
-        IF NOT FOUND OR v_operation <> p_operation OR v_version <> 1 OR v_fingerprint <> p_fingerprint THEN
-            RETURN runwick.rw_no_effect_v1('CommandConflict', 'command_conflict', NULL);
-        END IF;
-
-        IF v_result IS NULL OR v_status IS NULL OR v_decided IS NULL THEN
-            RETURN runwick.rw_no_effect_v1('InvariantFault', 'receipt_incomplete', NULL);
-        END IF;
-
-        v_reply := runwick.rw_applied_v1(v_status, NULL, v_decided, v_result);
-        v_reply.replayed := true;
-        RETURN v_reply;
+    -- R1: the command's lock. R2/R3 then read a committed receipt of the ID in either class (a new statement, so it sees a
+    -- holder that committed while this call waited).
+    PERFORM runwick.rw_command_lock_v1(p_application, p_command_id);
+    PERFORM 1 FROM runwick.storage_commands AS c
+    WHERE c.application = p_application AND c.retention_class = ANY (ARRAY['durable', 'ownership']) AND c.command_id = p_command_id;
+    IF FOUND THEN
+        RETURN runwick.rw_receipt_replay_v1(p_application, p_class, p_command_id, p_operation, p_fingerprint);
     END IF;
 
     v_clock := pg_catalog.clock_timestamp();
@@ -4238,6 +4207,7 @@ DECLARE
     v_accepted_schedules uuid[];
     v_replies jsonb;
     v_n integer;
+    v_command uuid;
 BEGIN
     -- Cases that version 2 decides, found before anything is written.
     IF NOT COALESCE((SELECT c.required_capabilities ? 'scheduler' FROM runwick.application_controls AS c
@@ -4245,25 +4215,19 @@ BEGIN
        OR EXISTS (SELECT 1 FROM unnest(p_plans) AS p
                   WHERE p.p_not_after <= v_clock OR p.p_not_after - v_clock > p_deadline_cap OR p.p_invalid IS NOT NULL
                      OR NOT EXISTS (SELECT 1 FROM runwick.queue_controls AS q
-                                    WHERE q.application = p_application AND q.queue = p.p_queues[1]))
-       OR EXISTS (SELECT 1 FROM runwick.storage_commands AS c
-                  WHERE c.application = p_application AND c.retention_class IN ('ownership', 'durable')
-                    AND c.command_id = ANY (v_commands)) THEN
+                                    WHERE q.application = p_application AND q.queue = p.p_queues[1])) THEN
         RETURN NULL;
     END IF;
 
-    -- R1 for every plan (04 §6.3). A receipt that appeared since the check is a concurrent send of the same command.
-    INSERT INTO runwick.storage_commands (
-        application, retention_class, command_id, operation, operation_version, protocol_epoch,
-        fingerprint, fingerprint_version, not_after, receipt_codec_version, retain_until)
-    SELECT p_application, p_class, p.p_command_id, p_operation, 1, 1, p.p_fingerprint, 1, p.p_not_after, 1,
-           p.p_not_after + CASE p_class WHEN 'ownership' THEN interval '10 minutes' ELSE interval '24 hours' END
-    FROM unnest(p_plans) AS p
-    ORDER BY p.p_command_id
-    ON CONFLICT DO NOTHING;
-    GET DIAGNOSTICS v_n = ROW_COUNT;
-    IF v_n <> v_count THEN
-        RAISE SQLSTATE 'RWS33';
+    -- R1 for every plan in command order (04 §6.3; p_plans is sorted by command ID), then R2: any committed receipt of
+    -- these IDs (a replay or a conflict) is version 2's to decide.
+    FOREACH v_command IN ARRAY v_commands LOOP
+        PERFORM runwick.rw_command_lock_v1(p_application, v_command);
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM runwick.storage_commands AS c
+               WHERE c.application = p_application AND c.retention_class IN ('ownership', 'durable')
+                 AND c.command_id = ANY (v_commands)) THEN
+        RETURN NULL;
     END IF;
 
     PERFORM 1 FROM runwick.schedules AS s
@@ -4300,12 +4264,6 @@ BEGIN
     v_rejects := COALESCE(v_rejects, '{}'::jsonb);
 
     -- A refused plan keeps no receipt and no effect, as in version 2.
-    IF v_rejects <> '{}'::jsonb THEN
-        DELETE FROM runwick.storage_commands
-        WHERE application = p_application AND retention_class = p_class AND result IS NULL
-          AND command_id = ANY (ARRAY(SELECT k::uuid FROM pg_catalog.jsonb_object_keys(v_rejects) AS k));
-    END IF;
-
     v_accepted := ARRAY(SELECT p.p_command_id FROM unnest(p_plans) AS p WHERE NOT v_rejects ? p.p_command_id::text);
     v_accepted_schedules := ARRAY(SELECT p.p_schedule_id FROM unnest(p_plans) AS p WHERE p.p_command_id = ANY (v_accepted));
     v_clock := pg_catalog.clock_timestamp();
@@ -4415,11 +4373,16 @@ BEGIN
     WHERE p.p_command_id = ANY (v_accepted);
     v_replies := COALESCE(v_replies, '{}'::jsonb);
 
-    UPDATE runwick.storage_commands AS c
-    SET status = 'Applied', result = r.value, decided_at = v_now
-    FROM pg_catalog.jsonb_each(v_replies) AS r
-    WHERE c.application = p_application AND c.retention_class = p_class AND c.command_id = ANY (v_accepted)
-      AND c.command_id = r.key::uuid AND c.result IS NULL;
+    INSERT INTO runwick.storage_commands (
+        application, retention_class, command_id, operation, operation_version, protocol_epoch,
+        fingerprint, fingerprint_version, not_after, receipt_codec_version, retain_until, status, result, decided_at)
+    SELECT p_application, p_class, p.p_command_id, p_operation, 1, 1, p.p_fingerprint, 1, p.p_not_after, 1,
+           p.p_not_after + CASE p_class WHEN 'ownership' THEN interval '10 minutes' ELSE interval '24 hours' END,
+           'Applied', v_replies -> p.p_command_id::text, v_now
+    FROM unnest(p_plans) AS p
+    WHERE p.p_command_id = ANY (v_accepted)
+    ORDER BY p.p_command_id
+    ON CONFLICT DO NOTHING;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     IF v_n <> pg_catalog.cardinality(v_accepted) THEN
         RAISE EXCEPTION 'rw:receipt_finalization' USING ERRCODE = 'RWI03';
@@ -4579,6 +4542,7 @@ CREATE TABLE runwick.job_attempts (
     next_eligible_at timestamp with time zone,
     error jsonb,
     closed_by_command_id uuid,
+    closed_by_receipt_id uuid,
     usage jsonb,
     CONSTRAINT job_attempts_authorized_ck CHECK (((execution_number IS NULL) = (authorized_at IS NULL))),
     CONSTRAINT job_attempts_closed_ck CHECK ((((finished_at IS NULL) = (outcome IS NULL)) AND ((finished_at IS NULL) = (disposition IS NULL)) AND ((finished_at IS NULL) = (closed_by_command_id IS NULL)))),
@@ -5404,7 +5368,8 @@ CREATE TRIGGER job_payloads_profile_update AFTER UPDATE ON runwick.job_payloads 
 
 CREATE CONSTRAINT TRIGGER jobs_profile_fixed AFTER UPDATE OF serializer_profile_id, serializer_profile_version ON runwick.jobs NOT DEFERRABLE INITIALLY IMMEDIATE FOR EACH ROW WHEN ((((old.serializer_profile_id)::text IS DISTINCT FROM (new.serializer_profile_id)::text) OR (old.serializer_profile_version IS DISTINCT FROM new.serializer_profile_version))) EXECUTE FUNCTION runwick.rw_job_profile_fixed();
 
--- A receipt inserted already decided (dispatch_one_v1) queues no commit-time check; a placeholder still does.
+-- Server functions insert receipts already decided, which queues no commit-time check; a placeholder (the client-side
+-- runner's R1) still does.
 CREATE CONSTRAINT TRIGGER storage_commands_durable_decided AFTER INSERT ON runwick.storage_commands_durable DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.result IS NULL)) EXECUTE FUNCTION runwick.storage_commands_assert_decided();
 
 CREATE CONSTRAINT TRIGGER storage_commands_ownership_decided AFTER INSERT ON runwick.storage_commands_ownership DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.result IS NULL)) EXECUTE FUNCTION runwick.storage_commands_assert_decided();

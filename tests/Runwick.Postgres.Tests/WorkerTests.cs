@@ -390,7 +390,7 @@ public sealed class WorkerTests
         Assert.Equal(JobStates.Succeeded, await State(f, job));
         Assert.Equal(["succeeded"], await Outcomes(f, job));
         Assert.Equal(1, w.Script.InvocationsOf("j"));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'"));
+        Assert.Equal(1, await f.CountAsync(DispatchSupport.FinishReceiptsSql));
 
         // No Renew between the unknown Finish and its resolution: no renewal event after the handler ran.
         var events = w.Events.Select(e => e.Name).ToList();

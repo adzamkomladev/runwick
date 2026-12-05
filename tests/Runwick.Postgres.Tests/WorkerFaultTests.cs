@@ -107,7 +107,7 @@ public sealed class WorkerFaultTests
         Assert.Equal(1, w.EventCount("finishReplayed"));
         Assert.Equal(["succeeded"], await Outcomes(f, job));
         Assert.Equal(1, w.Script.InvocationsOf("j"));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'"));
+        Assert.Equal(1, await f.CountAsync(DispatchSupport.FinishReceiptsSql));
         Assert.DoesNotContain("renewed", EventsAfter(w, "handlerInvoked"));
         await AssertInvariants(f);
     }
@@ -303,7 +303,7 @@ public sealed class WorkerFaultTests
             Assert.Equal(JobStates.Succeeded, await State(f, job));
             Assert.Equal(["succeeded"], await Outcomes(f, job));
             Assert.Equal(1, w.Script.InvocationsOf("j"));
-            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'"));
+            Assert.Equal(1, await f.CountAsync(DispatchSupport.FinishReceiptsSql));
             Assert.False(Diagnosed(w, "expired without a receipt"));
             await w.StopAsync();
             await AssertInvariants(f);
@@ -321,7 +321,7 @@ public sealed class WorkerFaultTests
 
             // NotAfter = send instant + lifetime, and the receipt commits after the send: waiting a lifetime from the
             // observed receipt guarantees every resubmission after the prune is past NotAfter.
-            await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'").GetAwaiter().GetResult() == 1,
+            await WorkerHost.WaitUntil(() => f.CountAsync(DispatchSupport.FinishReceiptsSql).GetAwaiter().GetResult() == 1,
                 Wait, "Finish receipt committed");
             await Task.Delay(w.Engine.Options.OwnershipCommandLifetime + TimeSpan.FromSeconds(1));
             // Finish receipts are in the durable partition (retain_until ≥ not_after + 24 h, 04 §4.7).
@@ -333,7 +333,7 @@ public sealed class WorkerFaultTests
             Assert.Equal(JobStates.Succeeded, await State(f, job));
             Assert.Equal(["succeeded"], await Outcomes(f, job));
             Assert.Equal(1, w.Script.InvocationsOf("j"));
-            Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'"));
+            Assert.Equal(0, await f.CountAsync(DispatchSupport.FinishReceiptsSql));
             await w.StopAsync();
             await AssertInvariants(f);
         }
@@ -514,7 +514,7 @@ public sealed class WorkerFaultTests
             f.Faults.DisarmAll();
             await Task.Delay(TimeSpan.FromSeconds(13));
             Assert.DoesNotContain("finished", EventsAfter(w, "lost:SafetyDeadline"));
-            Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'"));
+            Assert.Equal(0, await f.CountAsync(DispatchSupport.FinishReceiptsSql));
             await w.StopAsync();
         }
     }

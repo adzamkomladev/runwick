@@ -423,7 +423,7 @@ internal sealed record FinishManyRequest(IReadOnlyList<StoreCommand<FinishReques
 
 /// <summary>
 /// Value of an Applied FinishMany: one reply per item, in request order, each exactly the reply Finish/1 would give that
-/// command at the same decision time (Applied fresh or replayed from the item's own receipt, StaleLease, InvalidState,
+/// command at the same decision time (Applied fresh or replayed from the item's receipt, StaleLease, InvalidState,
 /// NotFound, CommandExpired, CommandConflict, InvalidRequest <c>deadline_too_far</c>, InvariantFault <c>receipt_incomplete</c>).
 /// </summary>
 internal sealed record FinishedMany(IReadOnlyList<StoreReply<FinishedAttempt>> Outcomes);
