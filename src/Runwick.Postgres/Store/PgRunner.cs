@@ -542,23 +542,6 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
     async Task<PgRow> InvokeAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, PgOp op, PgCall call, bool staged,
         (long LockMs, long StatementMs)? timeouts, PgFaultSession? session, CancellationToken ct)
     {
-        if (call.Copy is { } copy)
-        {
-            // Bulk rows ride a binary COPY on this transaction, ahead of the call (04 Changes 2026-12-06). Its target table is
-            // ON COMMIT DELETE ROWS and the rows must be visible to the call, so it never runs without a driver-owned BEGIN.
-            if (transaction is null || staged)
-            {
-                throw new InvalidOperationException($"runwick.{call.Function} needs a driver-owned transaction for its COPY.");
-            }
-
-            var import = await connection.BeginBinaryImportAsync(copy.Sql, ct).ConfigureAwait(false);
-            await using (import.ConfigureAwait(false))
-            {
-                await copy.Write(import, ct).ConfigureAwait(false);
-                await import.CompleteAsync(ct).ConfigureAwait(false);
-            }
-        }
-
         using var batch = new NpgsqlBatch(connection, transaction);
         if (transaction is null)
         {

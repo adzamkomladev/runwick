@@ -1,4 +1,3 @@
-using Npgsql;
 using Runwick.Harness.Faults;
 using Runwick.Harness.Jobs;
 using Runwick.Harness.Store;
@@ -8,10 +7,7 @@ using static Runwick.Postgres.Tests.DispatchSupport;
 
 namespace Runwick.Postgres.Tests;
 
-/// <summary>
-/// BATCH-01..03 (inferred, 07 §13): batch atomicity, per-ordinal receipts, conflicts. BATCH-04: a driver-owned batch, sent by
-/// binary COPY (04 Changes 2026-12-06), writes what the array path (staging) writes, and resends and retries replay.
-/// </summary>
+/// <summary>BATCH-01..03 (inferred, 07 §13): batch atomicity, per-ordinal receipts, conflicts.</summary>
 public sealed class BatchTests
 {
     static string Ns(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
@@ -163,99 +159,5 @@ public sealed class BatchTests
 
         Assert.Equal(deadlocksBefore, Deadlocks(c) + Deadlocks(b));
         Assert.Equal(2 + 2 * iterations, await Jobs(f));
-    }
-
-    /// <summary>One row per dispatched job of a command, in ordinal order, without its IDs and times.</summary>
-    const string RowsSql = """
-        SELECT (e.details ->> 'ordinal') || '|' || j.job_name || '|' || j.queue || '|' || j.priority || '|' || j.state
-            || '|' || (j.eligible_at > j.created_at)::text || '|' || pg_catalog.encode(p.payload_utf8, 'hex') || '|' || p.headers::text
-            || '|' || g.max_executions || '|' || g.max_unstarted_abandonments || '|' || g.execution_timeout_ms
-            || '|' || g.retry_policy::text || '|' || g.unstarted_retry_policy::text || '|' || e.details::text
-            || '|' || COALESCE((SELECT pg_catalog.string_agg(s.scope_kind || ':' || s.scope_key, ',' ORDER BY s.scope_kind, s.scope_key)
-                       FROM runwick.job_concurrency_requirements AS r
-                       JOIN runwick.concurrency_scopes AS s ON s.application = r.application AND s.scope_id = r.scope_id
-                       WHERE r.application = j.application AND r.job_id = j.job_id), '')
-        FROM runwick.queue_events AS e
-        JOIN runwick.jobs AS j ON j.application = e.application AND j.job_id = e.job_id
-        JOIN runwick.job_payloads AS p ON p.application = j.application AND p.job_id = j.job_id
-        JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = 1
-        WHERE e.application = @a AND e.command_id = @c AND e.event_kind = 'dispatched'
-        ORDER BY (e.details ->> 'ordinal')::integer
-        """;
-
-    /// <summary>Plain, windowed (key per tag), scoped, delayed and metadata items; the same jobs whatever the tag.</summary>
-    static List<BatchDispatchItem> Mixed(string tag, DateTimeOffset notBefore) => [.. Enumerable.Range(0, 40).Select(i => (i % 5) switch
-    {
-        0 => new BatchDispatchItem(new PingJob("p" + i)),
-        1 => new BatchDispatchItem(new PingJob("w" + i), Window(tag + i)),
-        2 => new BatchDispatchItem(new ResourceJob("r" + i, "res" + (i % 3))),
-        3 => new BatchDispatchItem(new PingJob("d" + i), new DispatchOptions { NotBefore = notBefore }),
-        _ => new BatchDispatchItem(new PingJob("m" + i), new DispatchOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "t" + i } }),
-    })];
-
-    [Fact]
-    [Trait("Category", "Fault")]
-    [Trait("Item", "SP-006")]
-    [Trait("Case", "BATCH-04")]
-    public async Task Batch_by_copy_writes_what_the_array_path_writes_and_resends_replay()
-    {
-        await using var f = await DriverFixture.StartAsync(Ns("batch04"));
-        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
-        var notBefore = DateTimeOffset.UtcNow.AddHours(1);
-
-        // Equivalence: the same jobs through the driver (COPY into dispatch_many_v1) and through staging (arrays into
-        // dispatch_v5) give the same rows, events and per-ordinal dispositions.
-        var copied = c.Prepared.PrepareMany(Mixed("a", notBefore));
-        var viaCopy = await c.Prepared.DispatchAsync(copied);
-        var arrayed = c.Prepared.PrepareMany(Mixed("b", notBefore));
-        StagedBatch viaArrays;
-        await using (var conn = await OpenBusinessAsync(f))
-        {
-            await using var tx = await conn.BeginTransactionAsync();
-            viaArrays = await Staging(c).StageManyAsync(arrayed, tx);
-            await tx.CommitAsync();
-        }
-
-        Assert.Equal(viaArrays.Items.Select(i => (i.Ordinal, i.Staged!.Disposition, i.Staged.DuplicateMatch, i.Staged.PolicyDrift)),
-            viaCopy.Items.Select(i => (i.Ordinal, i.Receipt!.Disposition, i.Receipt.DuplicateMatch, i.Receipt.PolicyDrift)));
-        Assert.Equal(copied.Items.Select(i => i.ProposedJobId), viaCopy.Items.Select(i => i.Receipt!.JobId.Value));
-        var copyRows = await TextAsync(f, RowsSql, ("a", f.Application), ("c", copied.OperationId.Value));
-        Assert.Equal(40, copyRows.Count);
-        Assert.Equal(await TextAsync(f, RowsSql, ("a", f.Application), ("c", arrayed.OperationId.Value)), copyRows);
-        Assert.Equal(16, await f.CountAsync("SELECT count(*) FROM runwick.dispatch_keys WHERE application = @a AND bound_job_id IS NOT NULL",
-            ("a", f.Application)));
-
-        // A bench-sized batch (905 jobs, 1 KiB payloads): the reply is lost after COMMIT, the resend replays the receipt.
-        var pad = new string('x', 1024);
-        var bulk = c.Prepared.PrepareMany([.. Enumerable.Range(0, 905).Select(i => new BatchDispatchItem(new PingJob(pad + i)))]);
-        var drop = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Command(bulk.OperationId.Value));
-        var unknown = await Assert.ThrowsAsync<DispatchOutcomeUnknownException>(() => c.Prepared.DispatchAsync(bulk));
-        Assert.Equal(1, drop.Fired);
-        var jobs = await Jobs(f);
-        var replayed = await c.Prepared.DispatchAsync(unknown.PreparedBatch!);
-        Assert.Equal(bulk.Items.Select(i => i.ProposedJobId), replayed.Items.Select(i => i.Receipt!.JobId.Value));
-        Assert.All(replayed.Items, i => Assert.Equal(DispatchDisposition.Created, i.Receipt!.Disposition));
-        Assert.Equal(jobs, await Jobs(f));
-        Assert.Equal(905, (await TextAsync(f, RowsSql, ("a", f.Application), ("c", bulk.OperationId.Value))).Count);
-        Assert.Equal(1, await Receipts(f, bulk.OperationId.Value));
-
-        // A transient conflict inside the function rolls back the COPY's rows with it; the retry sends them again, once.
-        var retried = c.Prepared.PrepareMany(Mixed("c", notBefore));
-        var deadlock = f.ArmFault(FaultPoint.BeforeFirstMutation, FaultSpec.Throw("Deadlock40P01"),
-            FaultTarget.Command(retried.OperationId.Value));
-        var afterRetry = await c.Prepared.DispatchAsync(retried);
-        Assert.Equal(1, deadlock.Fired);
-        Assert.Equal(40, afterRetry.Items.Count);
-        Assert.Equal(copyRows.Count, (await TextAsync(f, RowsSql, ("a", f.Application), ("c", retried.OperationId.Value))).Count);
-
-        // The staging table is per connection and empty once each transaction ends.
-        var work = await c.Store.Sources.For(Runwick.Postgres.Store.PgLane.Producer).OpenConnectionAsync();
-        await using (work)
-        {
-            using var count = new NpgsqlCommand("SELECT count(*) FROM pg_temp.rw_dispatch_rows", work);
-            Assert.Equal(0L, (long)(await count.ExecuteScalarAsync())!);
-        }
-
-        Assert.Empty(SnapshotInvariants.Violations((await f.ReadCommittedSnapshot()).Model));
     }
 }

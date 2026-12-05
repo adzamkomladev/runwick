@@ -6,33 +6,6 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
-## Changes (2026-12-06, bulk add by binary COPY)
-
-- Stage 7 row 10, on trial until its paired benchmark decides whether it stays. Driver-owned `DispatchMany/1` (a bulk add through
-  the dispatcher) no longer sends its items as 22 parallel array arguments to `dispatch_v4`. It streams them, one row per item, with
-  PostgreSQL's binary `COPY` into a temporary table, and then calls the new `dispatch_many_v1`, which reads that table. Layout 2
-  (`0001_layout2.sql`, edited in place, still revision 33) adds `dispatch_many_v1`. Every other dispatch keeps its path: a single add
-  (`dispatch_one_v1`, or `dispatch_v4` for one job with keys or scopes), staging in the caller's transaction (`dispatch_v5`, arrays),
-  the outbox, schedules and management.
-- The temporary table `rw_dispatch_rows` is created once on each connection of the work pool, when Npgsql opens that connection. It
-  is `ON COMMIT DELETE ROWS`, so it is empty again at every commit, and a rollback discards the rows it received. The pools already
-  skip the reset sequence on return (PF-08), so the table lives as long as the connection and no call creates or drops it (no catalog
-  churn, and the function's cached plans stay valid). The runtime role needs the database's `TEMPORARY` privilege, which PostgreSQL
-  grants to `PUBLIC` by default; without it every work-pool connection fails to open.
-- One call, in order, inside one transaction on one connection: BEGIN and `COPY … FROM STDIN (FORMAT BINARY)` (the client waits for
-  the server to accept the copy), the rows and the end of the copy (the client waits for the row count), then the usual batch of
-  timeouts, plan guard and `SELECT * FROM runwick.dispatch_many_v1(…)`, then COMMIT. That is 4 round trips instead of 2: the
-  trial is whether cheaper encoding and parsing of a large batch pays for the 2 extra trips.
-- Same replies, receipts, writes and events as before. `dispatch_many_v1` runs the frame first (gates, receipt, replay), so a refusal
-  or a replay never reads the rows; it then folds the rows back into the arrays of `rw_dispatch_core_v4`, in ordinal order, in one
-  statement, and finalizes as `dispatch_v4` does for a batch. Validation bounds, the envelope limits, fingerprints and the error
-  mapping are unchanged.
-- Failures follow §10 unchanged: COMMIT is still a separate message, so any failure during the copy or the call is not applied and
-  one after COMMIT was sent is outcome unknown, resolved by resending the same command (the resend copies the rows again and replays
-  the receipt). A transient conflict retries the whole call, copy included, on a new transaction. The fault points are where they
-  were: `BeforeGateLock` before the copy, the server points inside the function, `BeforeCommit` and `AfterCommitBeforeReply` around
-  COMMIT. Poolers in transaction mode (not certified, §9) would break this path, since the table belongs to a session.
-
 ## Changes (2026-12-06, lifecycle events stay stored rows)
 
 - Stage 7 row 7 proposed reading the added, started and finished events from the `jobs` and `job_attempts` rows instead of storing

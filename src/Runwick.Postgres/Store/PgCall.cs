@@ -16,15 +16,6 @@ internal sealed class PgCall(string function)
 
     public string Function => function;
 
-    /// <summary>Rows sent by binary COPY on the call's transaction before the call batch (driver-owned calls only).</summary>
-    public (string Sql, Func<NpgsqlBinaryImporter, CancellationToken, Task> Write)? Copy { get; private set; }
-
-    public PgCall Rows(string copySql, Func<NpgsqlBinaryImporter, CancellationToken, Task> write)
-    {
-        Copy = (copySql, write);
-        return this;
-    }
-
     public IReadOnlyList<(string Name, object Value, NpgsqlDbType Type)> Parameters => _parameters;
 
     public PgCall P(string name, object? value, NpgsqlDbType type)
