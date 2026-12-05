@@ -237,6 +237,19 @@ No variant gains 10% on its target (bulk add and backlog), and (a) slows drain b
 with its key and trigger. One caveat: the bench payload is a repeated character, which compresses to almost nothing, so 16 KiB
 here understates what out-of-line storage would do with real payloads.
 
+**Row 6, receipts: reverted.** An add wrote its receipt once, already decided, behind a per-command advisory lock instead of a
+placeholder row. A finish batch wrote one receipt holding every item's result, and each attempt named the batch receipt, so a
+single finish resent alone still replayed its own result. Suites were green (PostgreSQL 369/369 on 18 and 16, Contract 535/535).
+Paired run 47565552271 against c6d8b63 (`evidence/stage7/p1b-r6-ci/`):
+
+| Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.023 | 0.983 | 1.008 | 1.002 | 0.997 | 1.057 | 1.056 |
+
+Drain gained about 6% in every round (1.03 to 1.09), under the 10% bar. Row 6 also narrowed resend behaviour (a batch item could not
+be found by ResolveCommand, and one whose job history was purged before its receipt expired was decided again instead of
+replayed), which would have needed the user's approval. Reverted in a3dfdb8.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
