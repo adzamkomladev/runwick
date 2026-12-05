@@ -6,6 +6,18 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-06, lifecycle events stay stored rows)
+
+- Stage 7 row 7 proposed reading the added, started and finished events from the `jobs` and `job_attempts` rows instead of storing
+  them in `queue_events`. It was not done, by the user's decision, and the event feed (spec 08 §7) is unchanged. Reading them from the
+  rows would have changed what the feed returns: (1) reserved, started and dispatched events would lose or change their command ID,
+  because the rows do not keep those commands; (2) dispatches made through management would no longer show who made them; (3) events
+  would live as long as their job instead of expiring on their own clock, so events of waiting or running jobs would never expire and
+  all of a job's events would disappear together when the job is purged; (4) admission-deferred events would lose their blocking
+  scopes and rate time; (5) keeping resume-from-cursor and the never-skip rule (08 §7.2) would need about four new transaction-ID
+  and event-ID column pairs, each with an index, which puts back most of the cost the change meant to remove. The paired benchmarks
+  also showed that removing server-side work from each add or finish moved the rate by 6% or less (Stage 7 report, rows 2 to 6).
+
 ## Changes (2026-12-05, listing-index diet)
 
 - Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) keeps fewer full indexes on `jobs`. No `jobs` update is HOT (Changes 2026-11-23, jobs index diet), so every row version a job gets (add, claim, start, each lease renewal, finish) writes one entry into every full index, plus the partial indexes whose condition it meets. The management list indexes were three of the five full ones.

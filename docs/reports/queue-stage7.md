@@ -277,6 +277,13 @@ Paired run 47575260322 against ad6bd9c on an Intel runner (`evidence/stage7/p1b-
 
 No test gained 10%. Reverted in e046fe65.
 
+**Row 7, events read from the job rows: skipped (user's decision, 2026-12-06).** A read-only check found the event feed's content
+would change: command IDs on reserved, started and dispatched events; the actor on management dispatches; events expiring with their
+job instead of on their own clock; lost details on admission-deferred events. Keeping the feed's cursor and never-skip rule would
+need about four new column pairs, each with an index, which puts back most of the saving. Every server-side cut measured so far
+(rows 2, 3, 4, 6, the CHECK row, (a) and (b)) moved the rate by 6% or less, so row 7 was unlikely to reach 10%. The feed stays as it
+is. The user also chose to keep the plan order: the default worker's claim overlap stays in Phase 4.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
