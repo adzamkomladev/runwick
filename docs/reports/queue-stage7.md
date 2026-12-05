@@ -250,6 +250,22 @@ Drain gained about 6% in every round (1.03 to 1.09), under the 10% bar. Row 6 al
 be found by ResolveCommand, and one whose job history was purged before its receipt expired was decided again instead of
 replayed), which would have needed the user's approval. Reverted in a3dfdb8.
 
+**Addition (a), one-trip COMMIT for claim and finish: reverted.** The default worker's claim (`reserve_and_begin_v3`), batched finish
+(`finish_many_v3`) and single finish (`finish_v3`) sent COMMIT in the same round trip, as row 9 does for adds. A call that did not
+apply deleted its receipt placeholder so nothing stray was committed. Suites were green (PostgreSQL 371/371 on 18 and 16, Contract
+535/535). Paired run 47570625811 against 3d14516 on an Intel runner (`evidence/stage7/p1b-a-ci/`):
+
+| Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.012 | 0.988 | 0.995 | 1.002 | 0.998 | 1.062 | 1.022 |
+
+Drain gained 6% at 16 slots and 2% at 64, under the 10% bar. Reverted in 9a08501e.
+
+**What rows 6 and (a) tell us about drain.** Two changes that each cut work from every claim and finish moved drain by only 2 to 6%.
+With the default worker, each pool claims one batch at a time, so the drain rate is jobs per claim divided by the claim cycle, and
+neither server work nor round trips are the main part of that cycle. The drain profile already measured +180% from overlapping
+claims (the fast worker's settings). That is Phase 4's worker-defaults work, not a layout change.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
