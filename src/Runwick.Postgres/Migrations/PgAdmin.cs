@@ -16,14 +16,13 @@ public static partial class RunwickPostgresMigrations
         return await PgAdmin.InTransactionAsync(connectionString, "admission", async (conn, tx) =>
         {
             await PgAdmin.LockStoreAsync(conn, tx, cancellationToken).ConfigureAwait(false);
-            var locked = await PgAdmin.LockApplicationsAsync(conn, tx, application, cancellationToken).ConfigureAwait(false);
             var rows = new List<(string App, long Revision, string Mode)>();
             using (var select = new NpgsqlCommand("""
                 SELECT application, revision, admission_mode FROM runwick.application_controls
-                WHERE application = ANY (@apps) ORDER BY application FOR UPDATE
+                WHERE @app::text IS NULL OR application = @app ORDER BY application FOR UPDATE
                 """, conn, tx))
             {
-                select.Parameters.AddWithValue("apps", locked);
+                select.Parameters.AddWithValue("app", (object?)application ?? DBNull.Value);
                 var r = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 await using (r.ConfigureAwait(false))
                 {
@@ -90,14 +89,13 @@ public static partial class RunwickPostgresMigrations
         return await PgAdmin.InTransactionAsync(connectionString, "capability", async (conn, tx) =>
         {
             await PgAdmin.LockStoreAsync(conn, tx, cancellationToken).ConfigureAwait(false);
-            var locked = await PgAdmin.LockApplicationsAsync(conn, tx, application, cancellationToken).ConfigureAwait(false);
             var rows = new List<(string App, long Revision, string Required)>();
             using (var select = new NpgsqlCommand("""
                 SELECT application, revision, required_capabilities::text FROM runwick.application_controls
-                WHERE application = ANY (@apps) ORDER BY application FOR UPDATE
+                WHERE @app::text IS NULL OR application = @app ORDER BY application FOR UPDATE
                 """, conn, tx))
             {
-                select.Parameters.AddWithValue("apps", locked);
+                select.Parameters.AddWithValue("app", (object?)application ?? DBNull.Value);
                 var r = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 await using (r.ConfigureAwait(false))
                 {
@@ -208,12 +206,6 @@ public static partial class RunwickPostgresMigrations
         await PgAdmin.InTransactionAsync(connectionString, "reidentify", async (conn, tx) =>
         {
             Guid old;
-            // The store gate exclusive (04 §5.1 rank 1): waits for every command in flight and admits none until commit.
-            using (var gate = new NpgsqlCommand("SELECT pg_advisory_xact_lock(-1, 0)", conn, tx))
-            {
-                await gate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
             using (var meta = new NpgsqlCommand("SELECT store_id FROM runwick.store_metadata WHERE singleton_id = 1 FOR UPDATE", conn, tx))
             {
                 old = (Guid)(await meta.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
@@ -334,43 +326,13 @@ internal static class PgAdmin
         }
     }
 
-    /// <summary>04 §7.15 step 1: the store gate, shared (a store-gate change cannot run alongside), then the installed revision.</summary>
+    /// <summary>04 §7.15 step 1: the store gate row, shared (the application change then waits for every in-flight holder).</summary>
     internal static async Task LockStoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
     {
-        using (var gate = new NpgsqlCommand("SELECT pg_advisory_xact_lock_shared(-1, 0)", conn, tx))
-        {
-            await gate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        }
-
-        using var cmd = new NpgsqlCommand("SELECT schema_revision FROM runwick.store_metadata WHERE singleton_id = 1", conn, tx);
+        using var cmd = new NpgsqlCommand("SELECT schema_revision FROM runwick.store_metadata WHERE singleton_id = 1 FOR SHARE", conn, tx);
         if (await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not long revision || revision < 1)
         {
             throw new PostgresMigrationException("store_not_initialized", "The store is not installed; run migrate first.");
         }
-    }
-
-    /// <summary>
-    /// 04 §7.15 step 2: the application gates exclusive, in key order, so the change waits for every command of those applications in
-    /// flight and admits none until commit. Returns the applications locked; one registered after this statement is left alone.
-    /// </summary>
-    internal static async Task<string[]> LockApplicationsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string? application, CancellationToken ct)
-    {
-        // The lock is a volatile target-list call, so PostgreSQL runs it after the sort: keys are taken in ascending order.
-        using var cmd = new NpgsqlCommand("""
-            SELECT application, pg_advisory_xact_lock(-2, hashtext(application)) FROM runwick.application_controls
-            WHERE @app::text IS NULL OR application = @app ORDER BY hashtext(application), application
-            """, conn, tx);
-        cmd.Parameters.AddWithValue("app", (object?)application ?? DBNull.Value);
-        var apps = new List<string>();
-        var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        await using (r.ConfigureAwait(false))
-        {
-            while (await r.ReadAsync(ct).ConfigureAwait(false))
-            {
-                apps.Add(r.GetString(0));
-            }
-        }
-
-        return [.. apps];
     }
 }

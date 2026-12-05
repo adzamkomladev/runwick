@@ -28,6 +28,7 @@ internal sealed partial class PgStore : IReadinessDiagnostics
                     SELECT s.store_id, s.schema_revision, s.protocol_epoch, s.migration_mode, clock_timestamp() AS observed_at
                     FROM runwick.store_metadata AS s
                     WHERE s.singleton_id = 1
+                    FOR SHARE
                 ),
                 lanes AS (
                     SELECT l.queue, l.priority
@@ -184,6 +185,7 @@ internal sealed partial class PgStore : IReadinessDiagnostics
                     SELECT s.store_id, s.schema_revision, s.protocol_epoch, s.migration_mode, clock_timestamp() AS observed_at
                     FROM runwick.store_metadata AS s
                     WHERE s.singleton_id = 1
+                    FOR SHARE
                 ),
                 live AS (
                     SELECT w.instance_id, w.capability_revision
@@ -345,6 +347,7 @@ internal sealed partial class PgStore : IReadinessDiagnostics
                     SELECT s.store_id, s.schema_revision, s.protocol_epoch, s.migration_mode, clock_timestamp() AS observed_at
                     FROM runwick.store_metadata AS s
                     WHERE s.singleton_id = 1
+                    FOR SHARE
                 )
                 SELECT g.store_id, g.schema_revision, g.protocol_epoch, g.migration_mode,
                        e.job_id, e.current_attempt_id, e.ownership_token, e.state, e.lease_expires_at

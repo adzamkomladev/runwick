@@ -14,7 +14,7 @@ namespace Runwick.Postgres.Tests;
 /// </summary>
 public sealed class RateGateRaceTests
 {
-    /// <summary>An uncommitted 04 §7.15 gate change on the admin connection (store gate shared, application gate exclusive, then UPDATE).</summary>
+    /// <summary>An uncommitted 04 §7.15 gate change on the admin connection (FOR UPDATE on the application row, then UPDATE).</summary>
     sealed class GateChange(NpgsqlConnection conn, NpgsqlTransaction tx) : IAsyncDisposable
     {
         public static async Task<GateChange> StartAsync(DriverFixture f, string set)
@@ -24,8 +24,8 @@ public sealed class RateGateRaceTests
             var tx = await conn.BeginTransactionAsync();
             foreach (var sql in new[]
             {
-                "SELECT pg_advisory_xact_lock_shared(-1, 0)",
-                "SELECT pg_advisory_xact_lock(-2, hashtext(@a))",
+                "SELECT revision FROM runwick.store_metadata WHERE singleton_id = 1 FOR SHARE",
+                "SELECT revision FROM runwick.application_controls WHERE application = @a FOR UPDATE",
                 $"UPDATE runwick.application_controls SET {set}, revision = revision + 1, updated_at = runwick.ms_floor(clock_timestamp()) WHERE application = @a",
             })
             {
@@ -225,7 +225,7 @@ public sealed class RateGateRaceTests
                 bool applied;
                 if (oldFirst)
                 {
-                    // The command holds the gate shared (at BeforeCommit, or in its open business transaction);
+                    // The command holds the gate FOR SHARE (at BeforeCommit, or in its open business transaction);
                     // the change waits for it, and the command commits under the old gate.
                     var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     var staged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -332,11 +332,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
             {
                 await PhaseAsync(conn, migration, "validate", async tx =>
                 {
-                    // The store gate exclusive (04 §5.1 rank 1), then its row: waits for every command in flight.
-                    using (var lockRow = new NpgsqlCommand("""
-                        SELECT pg_advisory_xact_lock(-1, 0);
-                        SELECT revision FROM runwick.store_metadata WHERE singleton_id = 1 FOR UPDATE
-                        """, conn, tx))
+                    using (var lockRow = new NpgsqlCommand("SELECT revision FROM runwick.store_metadata WHERE singleton_id = 1 FOR UPDATE", conn, tx))
                     {
                         await lockRow.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                     }

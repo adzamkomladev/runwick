@@ -152,6 +152,7 @@ internal sealed partial class PgStore : IScheduleStore, IScheduleGroupStore
                     SELECT m.store_id, m.schema_revision, m.protocol_epoch, m.migration_mode, clock_timestamp() AS observed_at
                     FROM runwick.store_metadata AS m
                     WHERE m.singleton_id = 1
+                    FOR SHARE
                 )
                 SELECT g.store_id, g.schema_revision, g.protocol_epoch, g.migration_mode, g.observed_at, {nextScan}, x.*
                 FROM gate AS g

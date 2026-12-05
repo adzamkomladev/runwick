@@ -3520,15 +3520,10 @@ DECLARE
     v_caps jsonb;
     v_admission text;
 BEGIN
-    -- G1 (04 §6.2): the store gate, a shared advisory lock (04 §5.1 rank 1), then the row in a fresh snapshot.
-    PERFORM pg_catalog.pg_advisory_xact_lock_shared(-1, 0);
+    -- G1 (04 §6.2)
     SELECT m.store_id, m.schema_revision, m.protocol_epoch, m.migration_mode, m.fault_hooks
     INTO v_store, v_revision, v_epoch, v_mode, v_hooks
-    FROM runwick.store_metadata AS m WHERE m.singleton_id = 1;
-    -- A caller's REPEATABLE READ or SERIALIZABLE snapshot may predate the lock wait: the row lock turns a change committed since into 40001.
-    IF pg_catalog.current_setting('transaction_isolation') <> 'read committed' THEN
-        PERFORM 1 FROM runwick.store_metadata AS m WHERE m.singleton_id = 1 FOR SHARE;
-    END IF;
+    FROM runwick.store_metadata AS m WHERE m.singleton_id = 1 FOR SHARE;
     IF NOT FOUND THEN
         RETURN runwick.rw_no_effect_v1('UnsupportedVersion', 'schema_incompatible', NULL);
     END IF;
@@ -3550,14 +3545,10 @@ BEGIN
         RETURN runwick.rw_no_effect_v1('UnsupportedVersion', 'schema_incompatible', NULL, 'fault_hooks');
     END IF;
 
-    -- G2 (04 §6.2): the application gate, shared (rank 2), then the row.
-    PERFORM pg_catalog.pg_advisory_xact_lock_shared(-2, pg_catalog.hashtext(p_application));
+    -- G2 (04 §6.2)
     SELECT a.required_protocol_epoch, a.required_capabilities, a.admission_mode
     INTO v_app_epoch, v_caps, v_admission
-    FROM runwick.application_controls AS a WHERE a.application = p_application;
-    IF pg_catalog.current_setting('transaction_isolation') <> 'read committed' THEN
-        PERFORM 1 FROM runwick.application_controls AS a WHERE a.application = p_application FOR SHARE;
-    END IF;
+    FROM runwick.application_controls AS a WHERE a.application = p_application FOR SHARE;
     IF NOT FOUND THEN
         RETURN runwick.rw_no_effect_v1('AdmissionClosed', 'application_not_registered', NULL);
     END IF;
