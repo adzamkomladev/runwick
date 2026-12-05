@@ -354,6 +354,13 @@ internal sealed class CompletionCoordinator(WorkerEngine engine)
             return taken;
         }
 
+        // A call refused while this loop waited for the gate set the switch before releasing it (FC-11): finish alone, as above.
+        if (Volatile.Read(ref _combinedOff))
+        {
+            inline.Dispose();
+            return taken;
+        }
+
         var rest = taken.Except(members).ToList();
         var done = new TaskCompletionSource();
         pool.TrackClaim(done.Task);
