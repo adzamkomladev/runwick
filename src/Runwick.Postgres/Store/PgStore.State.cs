@@ -105,8 +105,9 @@ internal sealed partial class PgStore
             .P("p_requested_delay_ms", request.RequestedRetryDelay is { } d ? (long?)Math.Max(1, CeilMs(d)) : null)
             .Json("p_error", ErrorJson(request.Error)).Entropy("p_entropy")
             .P("p_usage", request.Usage is { } u ? ResourceUsageJson.Write(u) : null, NpgsqlDbType.Jsonb);
+        // Driver-owned, the COMMIT travels in the call's own round trip (04 Changes 2026-12-05, one-trip claim and finish).
         return transaction is null
-            ? runner.CallAsync(op, call, MapFinished, ct)
+            ? runner.CallAsync(op, call, MapFinished, ct, commitInTrip: true)
             : runner.StageCallAsync(transaction, op, call, MapFinished, ct);
     }
 

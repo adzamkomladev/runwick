@@ -331,7 +331,8 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
     /// in one round trip, then COMMIT when the function applied an effect and ROLLBACK otherwise. COMMIT stays a separate
     /// message, so a failure before it is sent is not applied and one after it is outcome unknown (03 §9.2).
     /// <para>
-    /// With <paramref name="commitInTrip"/> (a function that writes nothing unless it applies, dispatch_one_v1) there is no
+    /// With <paramref name="commitInTrip"/> (a function that writes nothing unless it applies: dispatch_one_v1, reserve_and_begin_v3,
+    /// finish_many_v3, finish_v3) there is no
     /// BEGIN: <c>[SET transaction_isolation, set_config, SELECT * FROM runwick.f(…)]</c> runs as one implicit transaction that commits at the end of the
     /// same round trip. An error reply means it rolled back; any other failure once the trip is sent is outcome unknown.
     /// </para>

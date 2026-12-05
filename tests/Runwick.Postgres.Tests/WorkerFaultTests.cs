@@ -115,6 +115,29 @@ public sealed class WorkerFaultTests
     [Fact]
     [Trait("Category", "Fault")]
     [Trait("Item", "SP-009")]
+    [Trait("Case", "END-01c")]
+    public async Task Claim_trip_reply_dropped_on_the_wire_runs_the_job_once()
+    {
+        // One-trip claim (04 Changes 2026-12-05): the proxy drops the reply of the worker's ReserveAndBegin trip on its work
+        // connection, which carries the claim's COMMIT. The worker resubmits the same claim command, which replays.
+        await using var f = await DriverFixture.StartAsync(Ns("end01c"), StoreProfile.DirectPrimaryViaProxy);
+        await using var w = Host(f, concurrency: 4, divisor: 1);
+        var job = await Dispatch(w, "j");
+        var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work"));
+        await w.StartAsync();
+        await dropped.WaitAsync(Wait);
+
+        await WaitState(f, job, JobStates.Succeeded);
+        Assert.Equal(1, f.Proxy.CommitRepliesDropped);
+        Assert.Equal(["succeeded"], await Outcomes(f, job));
+        Assert.Equal(1, w.Script.InvocationsOf("j"));
+        Assert.Equal(1, await Count(f, "SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", job));
+        await AssertInvariants(f);
+    }
+
+    [Fact]
+    [Trait("Category", "Fault")]
+    [Trait("Item", "SP-009")]
     [Trait("Case", "TIME-02")]
     public async Task Renew_replies_delayed_by_the_proxy_keep_the_deadline_from_the_send_instant()
     {

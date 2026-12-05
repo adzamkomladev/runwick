@@ -737,10 +737,6 @@ BEGIN
             CONTINUE;
         END IF;
 
-        IF NOT v_item.replayed THEN
-            PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_ids[v_k]);
-        END IF;
-
         v_done[v_k] := pg_catalog.jsonb_build_object('commandId', p_command_ids[v_k], 'status', v_item.status, 'effect', v_item.effect,
             'replayed', v_item.replayed, 'code', v_item.code, 'decidedAt', runwick.rw_ms_v1(v_item.decided_at), 'result', v_item.result);
     END LOOP;
@@ -787,6 +783,8 @@ BEGIN
     v_clock := pg_catalog.clock_timestamp();
     v_now := runwick.ms_floor(v_clock);
     IF v_clock >= p_not_after THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_ids[i.k])
+        FROM pg_catalog.generate_subscripts(p_command_ids, 1) AS i(k) WHERE v_done[i.k] IS NULL;
         RETURN runwick.rw_no_effect_v1('CommandExpired', 'command_expired', v_now);
     END IF;
 
@@ -877,7 +875,12 @@ BEGIN
         FROM ROWS FROM (pg_catalog.unnest(p_attempt_ids), pg_catalog.unnest(p_usages)) WITH ORDINALITY AS u(attempt_id, usage, k)
         WHERE u.usage IS NOT NULL
           AND (v_reply.result -> 'items' -> (u.k::integer - 1) ->> 'effect') = 'Applied'
+          AND (v_reply.result -> 'items' -> (u.k::integer - 1) ->> 'replayed') = 'false'
           AND a.application = p_application AND a.attempt_id = u.attempt_id AND a.usage IS NULL;
+    END IF;
+    IF v_reply.effect = 'Applied' AND v_reply.replayed IS NOT TRUE THEN
+        -- The last point before the COMMIT that ends a one-trip call (04 Changes 2026-12-05, one-trip claim and finish).
+        PERFORM runwick.rw_fault('BeforeCommit', 0, p_faults); -- rw:fault
     END IF;
     RETURN v_reply;
 END
@@ -947,12 +950,15 @@ BEGIN
     v_clock := pg_catalog.clock_timestamp();
     v_now := runwick.ms_floor(v_clock);
     IF v_clock >= p_not_after THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN runwick.rw_no_effect_v1('CommandExpired', 'command_expired', v_now);
     END IF;
 
     v_reply := runwick.rw_finish_job_v1(p_application, p_command_id, v_now, p_job_id, p_attempt_id, p_worker_id, p_token, p_generation,
         p_outcome, p_elapsed_ms, p_requested_delay_ms, p_error, p_entropy, p_faults);
     IF v_reply.effect <> 'Applied' THEN
+        -- No write before this refusal but the receipt placeholder: removing it leaves nothing to commit.
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN v_reply;
     END IF;
 
@@ -972,9 +978,14 @@ BEGIN
         p_store_id, p_revisions, p_epoch, p_capabilities, p_is_creation, p_allow_drain, p_staged,
         p_job_id, p_attempt_id, p_worker_id, p_token, p_generation, p_outcome, p_elapsed_ms, p_requested_delay_ms, p_error, p_entropy,
         p_faults);
-    IF p_usage IS NOT NULL AND v_reply.effect = 'Applied' THEN
+    -- Not on a replay: a call whose trip carries its COMMIT writes nothing unless it applies now.
+    IF p_usage IS NOT NULL AND v_reply.effect = 'Applied' AND v_reply.replayed IS NOT TRUE THEN
         UPDATE runwick.job_attempts SET usage = p_usage
         WHERE application = p_application AND attempt_id = p_attempt_id AND usage IS NULL;
+    END IF;
+    IF v_reply.effect = 'Applied' AND v_reply.replayed IS NOT TRUE THEN
+        -- The last point before the COMMIT that ends a one-trip call (04 Changes 2026-12-05, one-trip claim and finish).
+        PERFORM runwick.rw_fault('BeforeCommit', 0, p_faults); -- rw:fault
     END IF;
     RETURN v_reply;
 END
@@ -1897,6 +1908,9 @@ $fn$;
 CREATE FUNCTION runwick.reserve_and_begin_v3(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_queue text, p_priority text, p_after_eligible_at timestamp with time zone, p_after_job_id uuid, p_names text[], p_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_lease interval, p_worker_id uuid, p_tokens uuid[], p_min_defer interval, p_defer_jitters_ms integer[], p_faults jsonb DEFAULT NULL::jsonb) RETURNS SETOF runwick.rw_reply_v1
     LANGUAGE plpgsql
     AS $fn$
+-- Sent without BEGIN by the driver, so its COMMIT travels in the same round trip (04 Changes 2026-12-05, one-trip claim
+-- and finish): a no-effect reply removes the receipt placeholder it inserted (rw_discard_receipt_v1) and writes nothing
+-- else; a broken invariant after writes raises RWI01, which rolls the trip back.
 DECLARE
     v_reply runwick.rw_reply_v1;
     v_job runwick.rw_reply_v1;
@@ -1959,11 +1973,13 @@ BEGIN
     WHERE q.application = p_application AND q.queue = p_queue
     FOR SHARE;
     IF NOT FOUND THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN NEXT runwick.rw_no_effect_v1('NoWork', 'queue_not_registered', NULL);
         RETURN;
     END IF;
 
     IF v_paused THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN NEXT runwick.rw_no_effect_v1('QueuePaused', 'queue_paused', NULL);
         RETURN;
     END IF;
@@ -1990,6 +2006,7 @@ BEGIN
           LIMIT v_max
           FOR NO KEY UPDATE OF j SKIP LOCKED) AS c;
     IF pg_catalog.cardinality(v_ids) = 0 THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN NEXT runwick.rw_no_effect_v1('NoWork', 'no_work', NULL);
         RETURN;
     END IF;
@@ -2040,6 +2057,7 @@ BEGIN
     v_clock := pg_catalog.clock_timestamp();
     v_now := runwick.ms_floor(v_clock);
     IF v_clock >= p_not_after THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN NEXT runwick.rw_no_effect_v1('CommandExpired', 'command_expired', v_now);
         RETURN;
     END IF;
@@ -2066,9 +2084,8 @@ BEGIN
             v_run_items := runwick.rw_claim_plain_v2(p_application, p_command_id, v_now, p_lease, p_worker_id, p_queue, p_priority,
                 v_run_ids, v_run_tokens, v_run_ords);
             IF v_run_items IS NULL THEN
-                -- A broken invariant rolls the whole command back.
-                RETURN NEXT runwick.rw_no_effect_v1('InvariantFault', 'invalid_transition', v_now);
-                RETURN;
+                -- A broken invariant rolls the whole command back (raised: the trip may carry its COMMIT).
+                RAISE EXCEPTION 'rw:invalid_transition' USING ERRCODE = 'RWI01';
             END IF;
 
             v_items := v_items || v_run_items;
@@ -2094,9 +2111,8 @@ BEGIN
         END IF;
 
         IF v_job.effect <> 'Applied' THEN
-            -- A broken invariant rolls the whole command back.
-            RETURN NEXT v_job;
-            RETURN;
+            -- A broken invariant rolls the whole command back (raised: the trip may carry its COMMIT).
+            RAISE EXCEPTION 'rw:invalid_transition' USING ERRCODE = 'RWI01';
         END IF;
 
         v_result := v_job.result;
@@ -2105,8 +2121,7 @@ BEGIN
         v_job := runwick.rw_begin_job_v1(p_application, p_command_id, v_now, v_ids[v_i], v_attempt, p_worker_id, p_tokens[v_i],
             v_generation, p_min_defer, p_defer_jitters_ms[v_i], NULL);
         IF v_job.effect <> 'Applied' THEN
-            RETURN NEXT v_job;
-            RETURN;
+            RAISE EXCEPTION 'rw:invalid_transition' USING ERRCODE = 'RWI01';
         END IF;
 
         IF v_job.status = 'Applied' THEN
@@ -2121,6 +2136,7 @@ BEGIN
     -- Nothing reserved: no effect, as a blocked Reserve (the first blocked scope; resume after the last candidate).
     IF v_first_blocked IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM pg_catalog.jsonb_array_elements(v_items) AS i WHERE i ->> 'status' <> 'CapacityBlocked') THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN NEXT runwick.rw_no_effect_v1('CapacityBlocked', 'capacity_blocked', v_now, NULL, NULL, v_first_blocked,
             v_last_eligible, v_last_job);
         RETURN;
@@ -2128,6 +2144,8 @@ BEGIN
 
     v_result := pg_catalog.jsonb_build_object('items', v_items);
     PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
+    -- The last point before the COMMIT that ends a one-trip call; the harness holds or fails the call here.
+    PERFORM runwick.rw_fault('BeforeCommit', 0, p_faults); -- rw:fault
     RETURN NEXT runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
     RETURN QUERY
         SELECT 'Payload'::text, 'Applied'::text, NULL::text, NULL::text, p.job_id, NULL::uuid, NULL::timestamptz, NULL::uuid,
@@ -4020,6 +4038,7 @@ BEGIN
                    WHERE c.application = p_application
                      AND c.retention_class = CASE p_class WHEN 'ownership' THEN 'durable' ELSE 'ownership' END
                      AND c.command_id = p_command_id) THEN
+            PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
             RETURN runwick.rw_no_effect_v1('CommandConflict', 'command_conflict', NULL);
         END IF;
     ELSE
@@ -4042,12 +4061,15 @@ BEGIN
         RETURN v_reply;
     END IF;
 
+    -- A refusal below leaves no placeholder behind, so a caller whose trip carries its COMMIT commits nothing.
     v_clock := pg_catalog.clock_timestamp();
     IF v_clock >= p_not_after THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN runwick.rw_no_effect_v1('CommandExpired', 'command_expired', runwick.ms_floor(v_clock));
     END IF;
 
     IF p_not_after - v_clock > p_deadline_cap THEN
+        PERFORM runwick.rw_discard_receipt_v1(p_application, p_class, p_command_id);
         RETURN runwick.rw_no_effect_v1('InvalidRequest', 'deadline_too_far', runwick.ms_floor(v_clock));
     END IF;
 

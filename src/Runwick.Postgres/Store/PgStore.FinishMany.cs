@@ -25,13 +25,14 @@ internal sealed partial class PgStore : IFinishManyStore
 
         // Gates; each item's receipt (R1-R3) in command-ID order; J (UUID order), K (terminal plans), S (UUID order); one
         // fresh clock; then runs of plain succeeded items set-based (rw_finish_plain_v1) and every other item through
-        // rw_finish_job_v1 and its own R4, in request order, run in runwick.finish_many_v2.
+        // rw_finish_job_v1 and its own R4, in request order, run in runwick.finish_many_v2. Its COMMIT travels in the same
+        // round trip (04 Changes 2026-12-05, one-trip claim and finish): a lost reply resolves each item by its own Finish/1.
         return runner.CallAsync(
             Op(command.Application, command.CommandId, Operations.FinishMany, command.NotAfter, null, PgLane.Settlement),
             FinishItems(new PgCall("finish_many_v3"), items, "p_"),
             row => row.HasValue ? new StoreReply<FinishedMany>(StoreStatus.Applied, StoreEffect.Applied, false, ReadFinishedMany(row), null, row.Decided)
                 : row.Reject<FinishedMany>(),
-            ct);
+            ct, commitInTrip: true);
     }
 
     static bool ValidFinishItems(IReadOnlyList<StoreCommand<FinishRequest>> items, string application) =>

@@ -1,6 +1,7 @@
 using Npgsql;
 using Runwick.Harness.Faults;
 using Runwick.Harness.Jobs;
+using Runwick.Harness.Proxy;
 using Runwick.Harness.Store;
 using Runwick.Protocol;
 using Runwick.Registration;
@@ -646,5 +647,101 @@ public sealed class ReserveAndBeginTests
         }
 
         return (text.Replace(command.ToString(), "<command>", StringComparison.Ordinal), (calls[0], calls[1], calls[2]));
+    }
+
+    [Fact]
+    [Trait("Category", "Fault")]
+    [Trait("Item", "PF-06")]
+    [Trait("Case", "RAB-13")]
+    public async Task A_claim_failed_at_the_server_before_its_in_trip_commit_applies_nothing()
+    {
+        // One-trip claim (04 Changes 2026-12-05): BeforeCommit is a server point in reserve_and_begin_v3, after its last write.
+        await using var f = await DriverFixture.StartAsync(Ns("rab13"));
+        var c = await f.OpenClient(configure: Register);
+        var ids = await DispatchAsync(c, new PingJob("a"), new PingJob("b"));
+        var pre = await f.ReadCommittedSnapshot();
+        var id = Guid.CreateVersion7();
+        var notAfter = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
+
+        var h = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Throw("Io"), FaultTarget.Command(id));
+        await Assert.ThrowsAsync<StoreNotAppliedException>(() => c.ReserveAndBeginAsync(2, commandId: id, notAfter: notAfter));
+        Assert.Equal(1, h.Fired);
+        Assert.Empty(pre.DiffTables(await f.ReadCommittedSnapshot()));
+        Assert.Equal(0, await Receipts(f, id));
+
+        // A no-effect claim commits nothing either: no receipt placeholder survives the trip's COMMIT.
+        var other = Guid.CreateVersion7();
+        Assert.Equal(StoreStatus.NoWork, (await c.ReserveAndBeginAsync(2, queue: "unregistered-q", commandId: other, notAfter: notAfter)).Status);
+        Assert.Equal(0, await Receipts(f, other));
+
+        // The same command then applies once.
+        var applied = await c.ReserveAndBeginAsync(2, commandId: id, notAfter: notAfter);
+        Assert.Equal((StoreStatus.Applied, false), (applied.Status, applied.Replayed));
+        Assert.Equal(ids, applied.Value!.Outcomes.Select(x => x.JobId));
+        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
+        Assert.Equal(1, await Receipts(f, id));
+        Assert.Empty(await f.HistoryViolations());
+    }
+
+    [Fact]
+    [Trait("Category", "Fault")]
+    [Trait("Item", "PF-06")]
+    [Trait("Case", "RAB-14")]
+    public async Task A_dropped_one_trip_claim_is_outcome_unknown_and_never_runs_a_job_twice()
+    {
+        // The proxy drops the reply of the claim's only round trip (its COMMIT travels in it): outcome unknown.
+        await using var f = await DriverFixture.StartAsync(Ns("rab14"), StoreProfile.DirectPrimaryViaProxy);
+        var c = await f.OpenClient(configure: Register);
+        var job = (await DispatchAsync(c, new PingJob("a"))).Single();
+        var id = Guid.CreateVersion7();
+        var notAfter = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
+        var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "local"));
+        var unknown = await Record.ExceptionAsync(() => c.ReserveAndBeginAsync(1, lease: TimeSpan.FromSeconds(2), commandId: id, notAfter: notAfter));
+        await dropped.WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.IsType<StoreOutcomeUnknownException>(unknown);
+        Assert.DoesNotContain("COMMIT", f.Proxy.DroppedCommitTags);
+
+        // It committed: the job is running under the lost lease, with one attempt and one receipt.
+        Assert.Equal(JobStates.Running, await StateAsync(f, job));
+        Assert.Equal(1, await Attempts(f, job));
+        Assert.Equal(1, await Receipts(f, id));
+
+        // (a) The worker's path: the same command again replays the recorded claim (the broken pooled connection may
+        // surface once first) and applies nothing new.
+        StoreReply<ClaimedJobs>? replay = null;
+        for (var i = 0; i < 3 && replay is null; i++)
+        {
+            try
+            {
+                replay = await c.ReserveAndBeginAsync(1, lease: TimeSpan.FromSeconds(2), commandId: id, notAfter: notAfter);
+            }
+            catch (Exception ex) when (ex is StoreNotAppliedException or StoreOutcomeUnknownException)
+            {
+            }
+        }
+
+        Assert.NotNull(replay);
+        Assert.Equal((StoreStatus.Applied, true), (replay.Status, replay.Replayed));
+        var lease = replay.Value!.Outcomes.Single().Begun!.Lease.Handle;
+        Assert.Equal(1, await Attempts(f, job));
+        Assert.Equal(StoreStatus.NoWork, (await c.ReserveAndBeginAsync(1)).Status);
+
+        // (b) Never resolved (the owner gave up): the lease expires and recovery closes the attempt; the lost owner's late
+        // Finish is stale, so the one execution is never run or settled twice.
+        ExpiredLease? expired = null;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (expired is null)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the lost claim's lease never expired");
+            await Task.Delay(100);
+            expired = (await c.Store.ListExpiredLeasesAsync(c.Application, 10, CancellationToken.None)).SingleOrDefault(e => e.JobId == job);
+        }
+
+        Assert.Equal(lease.AttemptId, expired.AttemptId);
+        Assert.Equal(StoreStatus.Applied, (await c.RecoverAsync(expired)).Status);
+        Assert.Equal(StoreStatus.StaleLease, (await c.FinishAsync(lease, AttemptOutcome.Succeeded)).Status);
+        Assert.Equal(1, await f.CountAsync("SELECT execution_count FROM runwick.jobs WHERE job_id = @j", ("j", job)));
+        Assert.Equal(1, await Attempts(f, job));
+        Assert.Empty(await f.HistoryViolations());
     }
 }

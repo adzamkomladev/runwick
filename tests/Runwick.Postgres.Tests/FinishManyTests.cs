@@ -1,6 +1,7 @@
 using Npgsql;
 using Runwick.Harness.Faults;
 using Runwick.Harness.Jobs;
+using Runwick.Harness.Proxy;
 using Runwick.Harness.Store;
 using Runwick.Protocol;
 using static Runwick.Postgres.Tests.DispatchSupport;
@@ -577,5 +578,81 @@ public sealed class FinishManyTests
         }
 
         return (text, (calls[0], calls[1]));
+    }
+
+    [Fact]
+    [Trait("Category", "Fault")]
+    [Trait("Item", "PF-06")]
+    [Trait("Case", "FM-12")]
+    public async Task A_batch_failed_at_the_server_before_its_in_trip_commit_applies_nothing()
+    {
+        // One-trip finish (04 Changes 2026-12-05): BeforeCommit is a server point in finish_many_v3, after its last write.
+        await using var f = await DriverFixture.StartAsync(Ns("fm12"));
+        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
+        var leases = await RunningAsync(c, Pings(2));
+        var items = leases.Select(l => c.FinishCommand(l, AttemptOutcome.Succeeded)).ToArray();
+        var pre = await f.ReadCommittedSnapshot();
+        var id = Guid.CreateVersion7();
+
+        var h = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Throw("Io"), FaultTarget.Command(id));
+        await Assert.ThrowsAsync<StoreNotAppliedException>(() => c.FinishManyAsync(items, commandId: id));
+        Assert.Equal(1, h.Fired);
+        Assert.Empty(pre.DiffTables(await f.ReadCommittedSnapshot()));
+        Assert.Equal(0, await FinishReceipts(f));
+
+        // The items then apply once, and a resend of the batch replays every item with no second change.
+        var applied = await c.FinishManyAsync(items);
+        Assert.All(applied.Value!.Outcomes, o => Assert.Equal((StoreStatus.Applied, false), (o.Status, o.Replayed)));
+        var settled = await f.ReadCommittedSnapshot();
+        var again = await c.FinishManyAsync(items);
+        Assert.All(again.Value!.Outcomes, o => Assert.Equal((StoreStatus.Applied, true), (o.Status, o.Replayed)));
+        Assert.Empty(settled.DiffTables(await f.ReadCommittedSnapshot()));
+        Assert.Equal(2, await FinishReceipts(f));
+        Assert.Empty(await f.HistoryViolations());
+    }
+
+    [Fact]
+    [Trait("Category", "Fault")]
+    [Trait("Item", "PF-06")]
+    [Trait("Case", "FM-13")]
+    public async Task A_dropped_one_trip_batch_is_outcome_unknown_and_each_resent_item_replays()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("fm13"), StoreProfile.DirectPrimaryViaProxy);
+        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
+        var leases = await RunningAsync(c, Pings(2));
+        var items = leases.Select(l => c.FinishCommand(l, AttemptOutcome.Succeeded)).ToArray();
+
+        // The proxy drops the reply of the batch's only round trip (its COMMIT travels in it).
+        var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("control", "local"));
+        var lost = await Record.ExceptionAsync(() => c.FinishManyAsync(items));
+        await dropped.WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.IsType<StoreOutcomeUnknownException>(lost);
+        Assert.DoesNotContain("COMMIT", f.Proxy.DroppedCommitTags);
+        var committed = await f.ReadCommittedSnapshot();
+        Assert.Equal(2, await FinishReceipts(f));
+
+        // Each item resolves alone with its own command, as the worker does: a replay of the recorded effect, no second change.
+        foreach (var item in items)
+        {
+            StoreReply<FinishedAttempt>? reply = null;
+            for (var i = 0; i < 3 && reply is null; i++)
+            {
+                try
+                {
+                    reply = await c.FinishAsync(item);
+                }
+                catch (Exception ex) when (ex is StoreNotAppliedException or StoreOutcomeUnknownException)
+                {
+                    // The broken pooled connection may surface once before the resend runs.
+                }
+            }
+
+            Assert.NotNull(reply);
+            Assert.Equal((StoreStatus.Applied, true, JobStates.Succeeded), (reply.Status, reply.Replayed, reply.Value!.Disposition));
+        }
+
+        Assert.Empty(committed.DiffTables(await f.ReadCommittedSnapshot()));
+        Assert.Equal(2, await FinishReceipts(f));
+        Assert.Empty(await f.HistoryViolations());
     }
 }
