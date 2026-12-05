@@ -6,6 +6,14 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-05, listing-index diet)
+
+- Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) keeps fewer full indexes on `jobs`. No `jobs` update is HOT (Changes 2026-11-23, jobs index diet), so every row version a job gets (add, claim, start, each lease renewal, finish) writes one entry into every full index, plus the partial indexes whose condition it meets. The management list indexes were three of the five full ones.
+  - `jobs_created_list (application, created_at DESC, job_id DESC)` is dropped. A job list with no queue filter (no filter at all, a job-name filter, or a pending, reserved or running state filter) now takes each queue's newest page from `jobs_queue_list` read backwards and merges those pages in one statement. The queues are the caller's allowed queues, or for a caller allowed every queue a skip scan of `jobs_queue_list` (one probe per queue, as `ListJobTypes` does over `jobs_name_list`). Results and page order are the same: newest first by `(created_at, job_id)`, and the cursor works as before.
+  - `jobs_state_list` keeps its columns but only holds `retrying`, `succeeded`, `failed` and `cancelled` jobs. A job is written into it when it ends or goes back to retrying, not when it is added, claimed, started or renewed. A filter on one of those four states (without a queue filter) reads it as before. The pending, reserved and running filters use the per-queue read above; inside each queue the planner can also use `jobs_ready` or `jobs_expired_lease`. The list query repeats the matching partial-index condition as a literal next to the state parameter, so a cached plan can use the partial index.
+- Index entries written per job, before → after: add 6 → 4 (primary key, `jobs_queue_list`, `jobs_name_list`, `jobs_ready`); claim 6 → 4 (`jobs_expired_lease` instead of `jobs_ready`); start and each renewal 6 → 4; finish 6 → 5 (adds `jobs_state_list` and `jobs_detail_retention`); a retry 6 → 5.
+- What can be slower: a list across many queues reads up to one page per queue before merging (cheap for tens of queues, more for hundreds). A scoped caller's state filter on a terminal state still reads `jobs_state_list` and skips other queues' rows, as before. Job stats (created in range) already used `jobs_queue_list`.
+
 ## Changes (2026-12-05, lean single add)
 
 - Driver-owned `Dispatch/1` of one plain job (no uniqueness key, concurrency or rate scope, or schedule; the same test as grouped admission's `CanGroup`) now calls `dispatch_one_v1` with scalar arguments instead of `dispatch_v4` with one-element arrays. Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) adds `dispatch_one_v1` and `rw_receipt_replay_v1` (R2 of §6.3 for an ID that already has a receipt). Every other dispatch (keys, scopes, rates, schedules, batches, staging, outbox, management) keeps its path.
@@ -1067,7 +1075,11 @@ Kinds written in M2: `dispatched` (per created job), `policy_drift` (per reused-
 | `jobs_ready` | `(application, queue, priority, eligible_at, job_id) WHERE state IN ('pending','retrying')` | Reserve candidate cursor `(eligible_at, job_id)`; readiness probe |
 | `jobs_expired_lease` | `(application, lease_expires_at, job_id) WHERE state IN ('reserved','running')` | ListExpiredLeases |
 | `jobs_terminal_retention` | `(application, terminal_at, job_id) WHERE detail_expired_at IS NOT NULL AND state IN ('succeeded','failed','cancelled')` (0028; before: every terminal job) | History purge; ended jobs with expired detail in job stats |
-| `jobs_queue_list` | `(application, queue, created_at, job_id)` | Bounded job lists |
+| `jobs_queue_list` | `(application, queue, created_at, job_id)` | Job lists: a queue filter, and every list without one (one page per queue, merged); created jobs in job stats |
+| `jobs_name_list` | `(application, queue, job_name)` | `ListJobTypes` skip scan (0020) |
+| `jobs_state_list` | `(application, state, created_at DESC, job_id DESC) WHERE state IN ('retrying','succeeded','failed','cancelled')` | Job lists filtered on one of those states (partial since 2026-12-05) |
+| `jobs_detail_retention` | `(application, state, terminal_at, job_id) WHERE detail_expired_at IS NULL AND state IN ('succeeded','failed','cancelled')` | Detail expiry; ended jobs with detail in job stats |
+| `jobs_created_list` | Dropped 2026-12-05 (listing-index diet); lists without a queue filter read `jobs_queue_list` per queue | — |
 | `jobs_profile_uq` | Dropped by 0028; payload profile agreement is enforced by the triggers `job_payloads_profile_insert`, `job_payloads_profile_update`, `jobs_profile_fixed` | — |
 | `job_attempts_*_uq`, `job_attempts_one_open` | see DDL | Attempt history; one open attempt |
 | `job_concurrency_requirements_scope` | `(application, scope_id, job_id)` | Scope → jobs diagnostics, FK checks |

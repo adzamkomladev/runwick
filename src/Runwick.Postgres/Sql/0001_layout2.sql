@@ -5338,8 +5338,6 @@ CREATE INDEX job_concurrency_requirements_scope ON runwick.job_concurrency_requi
 
 CREATE INDEX job_rate_requirements_scope ON runwick.job_rate_requirements USING btree (application, rate_scope_id);
 
-CREATE INDEX jobs_created_list ON runwick.jobs USING btree (application, created_at DESC, job_id DESC);
-
 CREATE INDEX jobs_detail_retention ON runwick.jobs USING btree (application, state, terminal_at, job_id) WHERE ((detail_expired_at IS NULL) AND (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])));
 
 CREATE INDEX jobs_expired_lease ON runwick.jobs USING btree (application, lease_expires_at, job_id) WHERE (state = ANY (ARRAY['reserved'::text, 'running'::text]));
@@ -5350,7 +5348,7 @@ CREATE INDEX jobs_queue_list ON runwick.jobs USING btree (application, queue, cr
 
 CREATE INDEX jobs_ready ON runwick.jobs USING btree (application, queue, priority, eligible_at, job_id) WHERE (state = ANY (ARRAY['pending'::text, 'retrying'::text]));
 
-CREATE INDEX jobs_state_list ON runwick.jobs USING btree (application, state, created_at DESC, job_id DESC);
+CREATE INDEX jobs_state_list ON runwick.jobs USING btree (application, state, created_at DESC, job_id DESC) WHERE (state = ANY (ARRAY['retrying'::text, 'succeeded'::text, 'failed'::text, 'cancelled'::text]));
 
 CREATE INDEX jobs_terminal_retention ON runwick.jobs USING btree (application, terminal_at, job_id) WHERE ((detail_expired_at IS NOT NULL) AND (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])));
 
