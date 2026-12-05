@@ -105,6 +105,12 @@ slots). A 10% gain cannot be told apart from noise here. So, as the user allowed
 - The plan's rule is unchanged otherwise: at least 10% on the target, and no more than a 5% loss elsewhere, judged on the GitHub
   run.
 
+**Update, Phase 1B.** GitHub hands out different hardware from run to run. The row 1 run (47521409885) landed on an AMD EPYC
+runner whose bare PostgreSQL write floor was 1,582 jobs/s, against 4,230 on the Intel Xeon baseline runner. So two separate GitHub
+runs cannot be compared. `bench.yml` now takes a `base_ref` input: it builds the base commit as well and runs head and base in
+alternating rounds on the same runner. In those paired runs, the per-round head/base ratios stay within about ±3%. **Keep decisions
+now use the paired same-runner run.** The local busy-host bench is only a quick smoke check.
+
 ### 5. Per-call cost budgets (busy host)
 
 The full tables and the method are in [evidence/stage7/phase0/budgets.md](evidence/stage7/phase0/budgets.md). Each figure there is
@@ -151,3 +157,26 @@ The event feed (`ReadEventsAsync`) only returns events below the oldest write tr
 server (spec 08 §7.2), and it reports `Partial` while it waits. So the feed lags by as long as the longest open write
 transaction on the server, including ones in other applications. That is by design: a committed event is never skipped. The
 Phase 1A test fix (EventCursorTests run alone) does not change this behaviour.
+
+## Phase 1: PostgreSQL layout 2
+
+### 1A. One baseline migration (revision 33)
+
+Migrations 0001 to 0032 are replaced by one file, `0001_layout2.sql`. A store at layout 1 is refused with
+`schema_validation_failed`: drain it, create a new schema or database, and point Runwick at it. Suites: PostgreSQL 366/366 on
+postgres:18 and postgres:16. EventCursor tests passed 3 of 3 on their own. The test count fell from 459 because the 96 kill-after-phase cases (one per old migration) became 3, and
+RCPT-01 (an old-layout receipt) was removed.
+
+### 1B. Layout changes
+
+Head/base is the ratio of jobs/s medians from the paired same-runner GitHub run, 5 rounds each.
+
+| Row | Change | Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 | Decision |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | No foreign keys between job tables (12 removed) | 1.068 | 1.082 | 1.019 | 1.062 | 1.053 | 1.046 | 1.052 | **Kept: row 4 needs it.** The gain is below 10%, but once the attempt row is written at close, the job row's deferred key to its current attempt cannot hold. |
+| 2 | Gates as shared advisory locks | 0.973 | 0.999 | 0.994 | 0.995 | 0.994 | 0.999 | 0.996 | **Reverted.** No gain. The row locks on the gate rows were not a bottleneck at these rates. |
+
+Row 1 also adds a "no orphan rows" check to the contract history checker. The history purge now deletes child rows itself, in the
+same transaction. Suites with rows 1 and 2 in: PostgreSQL 366/366 on 18, and 365/366 on 16. The one failure was PlanGuard
+`Only_driver_owned_function_calls_run_the_guard`, which passed when rerun on its own, so it is flaky. Contract 535/535, Cli 21/21,
+Outbox 79 passed with 2 skipped. Runs: 47524290865 (row 1), 47524293372 (row 2).
