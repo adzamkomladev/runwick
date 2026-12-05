@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "9.46 7.00 7.62", "top": ["117 csc", "101 objcopy", "30.8 dotnet", "25.0 dotnet", "13.8 dockerd"]}, "after": {"cores": 8, "load": "8.94 6.94 7.60", "top": ["300 ps", "100 python3", "96.8 MSBuild", "93.7 csc", "88.2 ilspycmd"]}}

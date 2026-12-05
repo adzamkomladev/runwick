@@ -1,0 +1,305 @@
+{
+  "system": "runwick",
+  "store": "postgres",
+  "mode": "drain",
+  "workers": 1,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "insertSeconds": 2.518,
+  "insertCalls": 8,
+  "readyBeforeStart": {
+    "pending": 3000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 3000,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  },
+  "progress": [
+    [
+      1,
+      23
+    ],
+    [
+      2,
+      48
+    ],
+    [
+      3,
+      79
+    ],
+    [
+      4,
+      149
+    ],
+    [
+      5,
+      200
+    ],
+    [
+      6,
+      240
+    ],
+    [
+      7,
+      287
+    ],
+    [
+      8,
+      365
+    ],
+    [
+      9,
+      403
+    ],
+    [
+      10,
+      438
+    ],
+    [
+      11,
+      481
+    ],
+    [
+      12,
+      536
+    ],
+    [
+      13,
+      610
+    ],
+    [
+      14.1,
+      685
+    ],
+    [
+      15,
+      745
+    ],
+    [
+      16,
+      808
+    ],
+    [
+      17,
+      869
+    ],
+    [
+      18,
+      935
+    ],
+    [
+      19,
+      1003
+    ],
+    [
+      20,
+      1059
+    ],
+    [
+      21,
+      1114
+    ],
+    [
+      22,
+      1188
+    ],
+    [
+      23,
+      1249
+    ],
+    [
+      24,
+      1281
+    ],
+    [
+      25,
+      1344
+    ],
+    [
+      26,
+      1396
+    ],
+    [
+      27,
+      1475
+    ],
+    [
+      28,
+      1545
+    ],
+    [
+      29,
+      1613
+    ],
+    [
+      30,
+      1711
+    ],
+    [
+      31,
+      1798
+    ],
+    [
+      32,
+      1889
+    ],
+    [
+      33,
+      1971
+    ],
+    [
+      34,
+      2074
+    ],
+    [
+      35,
+      2138
+    ],
+    [
+      36,
+      2170
+    ],
+    [
+      37,
+      2203
+    ],
+    [
+      38,
+      2260
+    ],
+    [
+      39,
+      2294
+    ],
+    [
+      40,
+      2330
+    ],
+    [
+      41,
+      2385
+    ],
+    [
+      42,
+      2447
+    ],
+    [
+      43,
+      2494
+    ],
+    [
+      44,
+      2559
+    ],
+    [
+      45,
+      2621
+    ],
+    [
+      46,
+      2685
+    ],
+    [
+      47,
+      2771
+    ],
+    [
+      48,
+      2842
+    ],
+    [
+      49,
+      2921
+    ],
+    [
+      50,
+      2997
+    ]
+  ],
+  "clocks": {
+    "workerStartSeconds": 50.036,
+    "firstClaimSeconds": 50.038,
+    "firstClaimJobsPerSec": 60,
+    "workerStartJobsPerSec": 60
+  },
+  "jobs": 3000,
+  "accepted": 3000,
+  "failedDispatch": 0,
+  "finished": 3000,
+  "drained": true,
+  "drainWriteCommits": null,
+  "startToFirstClaimMs": 161.2,
+  "drainSeconds": 50.038,
+  "completionsPerSec": 60,
+  "window": {
+    "startUtc": "2026-12-05T03:04:02.531Z",
+    "endUtc": "2026-12-05T03:04:52.571Z",
+    "storeCpuUsec": 29510156,
+    "storeCpuMsPerJob": 9.8367
+  },
+  "finishReplayed": 0,
+  "batchClaims": 3000,
+  "reservesSent": 3001,
+  "claimsInFlightHighWater": 0,
+  "invocations": 3000,
+  "finishesSent": 3000,
+  "finishManyCalls": 1057,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 175419392,
+  "gc": {
+    "pauseTotalMs": 1054.3,
+    "pauseTimePercentage": 1.88,
+    "gen0": 126,
+    "gen1": 56,
+    "gen2": 12,
+    "allocatedMB": 633.4,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "postgres",
+    "mode": "drain",
+    "payloadBytes": 1024,
+    "callers": 8,
+    "workerSlots": 1,
+    "producerSlots": 8,
+    "bulkChunk": 100,
+    "pgGroup": true,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 0,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 3000,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 0,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}

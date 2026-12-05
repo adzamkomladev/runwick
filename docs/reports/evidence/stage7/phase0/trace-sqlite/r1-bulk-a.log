@@ -1,0 +1,364 @@
+@@PHASE timed-start 1796463117138
+@@PHASE timed-end 1796463125505
+{
+  "system": "runwick-sqlite",
+  "store": "sqlite",
+  "mode": "bulk",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "batchItems": 100,
+  "callLatencyMs": {
+    "p50": 33.43,
+    "p95": 71.71,
+    "p99": 212.52,
+    "max": 353.67
+  },
+  "jobs": 20000,
+  "calls": 1,
+  "failedDispatch": 0,
+  "insertsPerSec": 2390.9,
+  "window": {
+    "startUtc": "2026-12-05T09:31:57.140Z",
+    "endUtc": "2026-12-05T09:32:05.505Z"
+  },
+  "finishReplayed": 0,
+  "batchClaims": 0,
+  "reservesSent": 0,
+  "claimsInFlightHighWater": 0,
+  "invocations": 0,
+  "finishesSent": 0,
+  "finishManyCalls": 0,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "sqlite": {
+    "profile": "sqlite.wal-synchronous-full",
+    "engine": {
+      "sqlite_version": "3.53.3",
+      "sqlite_source_id": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62",
+      "journal_mode": "wal",
+      "synchronous": "full",
+      "topology": "local"
+    },
+    "writeCommits": 202,
+    "busyConflicts": 0,
+    "writerConnectionsOpened": 1,
+    "writerStatements": 2822,
+    "statementProfile": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 202,
+        "elapsedMs": 1427
+      },
+      {
+        "statementPrefix": "INSERT INTO runwick_jobs (application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_vers",
+        "calls": 200,
+        "elapsedMs": 454
+      },
+      {
+        "statementPrefix": "INSERT INTO runwick_queue_events (application, job_id, command_id, event_kind, occurred_at, details) VALUES (@p0, @p1, @",
+        "calls": 200,
+        "elapsedMs": 201
+      },
+      {
+        "statementPrefix": "INSERT INTO runwick_job_payloads (application, job_id, payload_utf8, payload_encoding_version, serializer_profile_id, se",
+        "calls": 200,
+        "elapsedMs": 200
+      },
+      {
+        "statementPrefix": "INSERT INTO runwick_job_generations (application, job_id, generation, created_at, created_reason, max_executions, max_un",
+        "calls": 200,
+        "elapsedMs": 140
+      },
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 202,
+        "elapsedMs": 34
+      },
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 202,
+        "elapsedMs": 16
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 202,
+        "elapsedMs": 15
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 202,
+        "elapsedMs": 12
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 202,
+        "elapsedMs": 9
+      },
+      {
+        "statementPrefix": "BEGIN IMMEDIATE",
+        "calls": 202,
+        "elapsedMs": 8
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_queue_controls WHERE application = @application AND queue IN (SELECT value FROM json_each(@",
+        "calls": 200,
+        "elapsedMs": 6
+      },
+      {
+        "statementPrefix": "SELECT revision, required_protocol_epoch, required_capabilities, admission_mode",
+        "calls": 1,
+        "elapsedMs": 3
+      },
+      {
+        "statementPrefix": "PRAGMA busy_timeout = 2000",
+        "calls": 202,
+        "elapsedMs": 2
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 202,
+        "elapsedMs": 1
+      },
+      {
+        "statementPrefix": "SELECT queue, paused, revision FROM runwick_queue_controls WHERE application = @application AND queue IN (@q0)",
+        "calls": 1,
+        "elapsedMs": 0
+      },
+      {
+        "statementPrefix": "INSERT INTO runwick_queue_controls (application, queue, created_at, updated_at) VALUES (@application, @queue, @now, @now",
+        "calls": 1,
+        "elapsedMs": 0
+      },
+      {
+        "statementPrefix": "INSERT INTO runwick_application_controls (application, created_at, updated_at) VALUES (@application, @now, @now)",
+        "calls": 1,
+        "elapsedMs": 0
+      }
+    ],
+    "walBytesAfterRun": 4688592,
+    "walAfterRun": {
+      "autoCheckpointPages": 1000,
+      "busy": false,
+      "logFrames": 851,
+      "checkpointedFrames": 0,
+      "elapsedMs": 0.091
+    }
+  },
+  "peakWorkingSetBytes": 115630080,
+  "trace": {
+    "phase:DispatchMany:beginImmediate": {
+      "count": 200,
+      "meanMs": 0.067,
+      "minMs": 0.023,
+      "p01Ms": 0.024,
+      "p50Ms": 0.042,
+      "p95Ms": 0.182,
+      "p99Ms": 0.549,
+      "maxMs": 1.662
+    },
+    "phase:DispatchMany:commit": {
+      "count": 200,
+      "meanMs": 10.766,
+      "minMs": 2.859,
+      "p01Ms": 3.047,
+      "p50Ms": 6.233,
+      "p95Ms": 30.401,
+      "p99Ms": 71.178,
+      "maxMs": 89.98
+    },
+    "phase:DispatchMany:driverLane": {
+      "count": 200,
+      "meanMs": 0.003,
+      "minMs": 0.001,
+      "p01Ms": 0.001,
+      "p50Ms": 0.002,
+      "p95Ms": 0.006,
+      "p99Ms": 0.012,
+      "maxMs": 0.051
+    },
+    "phase:DispatchMany:statements": {
+      "count": 200,
+      "meanMs": 20.647,
+      "minMs": 9.83,
+      "p01Ms": 10.178,
+      "p50Ms": 16.699,
+      "p95Ms": 34.366,
+      "p99Ms": 64.999,
+      "maxMs": 272.777
+    },
+    "phase:DispatchMany:writerQueue": {
+      "count": 200,
+      "meanMs": 1.816,
+      "minMs": 0.063,
+      "p01Ms": 0.069,
+      "p50Ms": 0.18,
+      "p95Ms": 1.021,
+      "p99Ms": 3.383,
+      "maxMs": 296.83
+    },
+    "phase:RegisterApplication:beginImmediate": {
+      "count": 1,
+      "meanMs": 1.219,
+      "minMs": 1.219,
+      "p01Ms": 1.219,
+      "p50Ms": 1.219,
+      "p95Ms": 1.219,
+      "p99Ms": 1.219,
+      "maxMs": 1.219
+    },
+    "phase:RegisterApplication:commit": {
+      "count": 1,
+      "meanMs": 3.878,
+      "minMs": 3.878,
+      "p01Ms": 3.878,
+      "p50Ms": 3.878,
+      "p95Ms": 3.878,
+      "p99Ms": 3.878,
+      "maxMs": 3.878
+    },
+    "phase:RegisterApplication:driverLane": {
+      "count": 1,
+      "meanMs": 0.144,
+      "minMs": 0.144,
+      "p01Ms": 0.144,
+      "p50Ms": 0.144,
+      "p95Ms": 0.144,
+      "p99Ms": 0.144,
+      "maxMs": 0.144
+    },
+    "phase:RegisterApplication:statements": {
+      "count": 1,
+      "meanMs": 14.603,
+      "minMs": 14.603,
+      "p01Ms": 14.603,
+      "p50Ms": 14.603,
+      "p95Ms": 14.603,
+      "p99Ms": 14.603,
+      "maxMs": 14.603
+    },
+    "phase:RegisterApplication:writerQueue": {
+      "count": 1,
+      "meanMs": 0.149,
+      "minMs": 0.149,
+      "p01Ms": 0.149,
+      "p50Ms": 0.149,
+      "p95Ms": 0.149,
+      "p99Ms": 0.149,
+      "maxMs": 0.149
+    },
+    "phase:RegisterQueue:beginImmediate": {
+      "count": 1,
+      "meanMs": 0.091,
+      "minMs": 0.091,
+      "p01Ms": 0.091,
+      "p50Ms": 0.091,
+      "p95Ms": 0.091,
+      "p99Ms": 0.091,
+      "maxMs": 0.091
+    },
+    "phase:RegisterQueue:commit": {
+      "count": 1,
+      "meanMs": 2.3,
+      "minMs": 2.3,
+      "p01Ms": 2.3,
+      "p50Ms": 2.3,
+      "p95Ms": 2.3,
+      "p99Ms": 2.3,
+      "maxMs": 2.3
+    },
+    "phase:RegisterQueue:driverLane": {
+      "count": 1,
+      "meanMs": 0.004,
+      "minMs": 0.004,
+      "p01Ms": 0.004,
+      "p50Ms": 0.004,
+      "p95Ms": 0.004,
+      "p99Ms": 0.004,
+      "maxMs": 0.004
+    },
+    "phase:RegisterQueue:statements": {
+      "count": 1,
+      "meanMs": 4.31,
+      "minMs": 4.31,
+      "p01Ms": 4.31,
+      "p50Ms": 4.31,
+      "p95Ms": 4.31,
+      "p99Ms": 4.31,
+      "maxMs": 4.31
+    },
+    "phase:RegisterQueue:writerQueue": {
+      "count": 1,
+      "meanMs": 0.084,
+      "minMs": 0.084,
+      "p01Ms": 0.084,
+      "p50Ms": 0.084,
+      "p95Ms": 0.084,
+      "p99Ms": 0.084,
+      "maxMs": 0.084
+    }
+  },
+  "traceCounters": {},
+  "writerQueueMs": {
+    "DispatchMany": {
+      "count": 200,
+      "p99": 3.383,
+      "max": 296.83
+    },
+    "RegisterApplication": {
+      "count": 1,
+      "p99": 0.149,
+      "max": 0.149
+    },
+    "RegisterQueue": {
+      "count": 1,
+      "p99": 0.084,
+      "max": 0.084
+    }
+  },
+  "gc": {
+    "pauseTotalMs": 350.7,
+    "pauseTimePercentage": 3.93,
+    "gen0": 187,
+    "gen1": 131,
+    "gen2": 29,
+    "allocatedMB": 963.3,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "sqlite",
+    "mode": "bulk",
+    "payloadBytes": 1024,
+    "callers": 1,
+    "workerSlots": 16,
+    "producerSlots": 2,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 20000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0
+  }
+}

@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "10.47 11.30 9.64", "top": ["125 VBCSCompiler", "94.4 postgres", "68.2 VBCSCompiler", "34.5 VBCSCompiler", "31.2 dotnet"]}, "after": {"cores": 8, "load": "9.69 11.10 9.59", "top": ["118 VBCSCompiler", "117 dotnet", "94.2 postgres", "67.7 VBCSCompiler", "34.1 VBCSCompiler"]}}

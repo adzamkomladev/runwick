@@ -6,20 +6,20 @@
         "type": "Direct",
         "requested": "[1.10.4, )",
         "resolved": "1.10.4",
-        "contentHash": "sMzicZm8MWQ2jNggvD/1sQvUDbmPD1vqppPGOug5lvqse1jszRETPczighDMjtNRbtg92RIvVSZ6zL0WFLmEsA=="
+        "contentHash": "6P6M5ILf/pMN7r/Lb16VFt1Odq0j3R0IoR26EvKf3ciLmbdU+HDCodOpihjUpGIOOop5G8s17siCs7gGxFYiOQ=="
       },
       "runwick": {
         "type": "Project",
         "dependencies": {
           "Cronos": "[0.13.0, )",
           "NodaTime": "[3.3.7, )",
-          "Runwick.Contracts": "[0.1.5, )"
+          "Runwick.Contracts": "[0.2.0, )"
         }
       },
       "runwick.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "Runwick": "[0.1.5, )"
+          "Runwick": "[0.2.0, )"
         }
       },
       "runwick.contracts": {
@@ -29,14 +29,14 @@
         "type": "Project",
         "dependencies": {
           "Inertia.Net": "[1.10.4, )",
-          "Runwick.AspNetCore": "[0.1.5, )"
+          "Runwick.AspNetCore": "[0.2.0, )"
         }
       },
       "runwick.postgres": {
         "type": "Project",
         "dependencies": {
           "Npgsql": "[10.0.3, )",
-          "Runwick": "[0.1.5, )"
+          "Runwick": "[0.2.0, )"
         }
       },
       "Cronos": {

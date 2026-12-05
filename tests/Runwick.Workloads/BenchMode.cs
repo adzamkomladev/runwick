@@ -58,8 +58,6 @@ namespace Runwick.Workloads;
 internal static class BenchMode
 {
     const string DefaultAdmin = "Host=127.0.0.1;Port=55499;Username=postgres;Password=pg;Database=postgres";
-    // Leave space in the 2 MiB envelope for base64 expansion and per-item metadata.
-    const int BatchPayloadBudget = 1024 * 1024;
 
     // existing: --sqlite-reuse, a file another run (a crash-run segment) owns; it is never deleted here.
     sealed class SqliteBenchDirectory(string parent, bool keep, string? existing = null) : IDisposable
@@ -77,6 +75,26 @@ internal static class BenchMode
                 try { Directory.Delete(FullName, recursive: true); } catch (IOException) { }
             }
         }
+    }
+
+    /// <summary>
+    /// The largest chunk ≤ <paramref name="batchItems"/> whose batch envelope fits <see cref="PayloadBounds.MaxEnvelopeBytes"/>,
+    /// measured from real one- and two-item envelopes of the bench job (19-digit ids, the widest a sequence gets).
+    /// </summary>
+    static int FitChunk(Runwick.Dispatching.DispatchPreparer preparer, int batchItems, int payload, DispatchOptions? options)
+    {
+        int Size(int count) => preparer.PrepareMany(Guid.Empty, [.. Enumerable.Range(0, count)
+            .Select(_ => new BatchDispatchItem(LoadJob.Create(long.MaxValue, payload), options))], null, int.MaxValue).Export().Length;
+        var one = Size(1);
+        var perItem = Size(2) - one;
+        // + 3: ordinals grow from one digit to at most four.
+        var chunk = Math.Clamp((PayloadBounds.MaxEnvelopeBytes - (one - perItem)) / (perItem + 3), 1, batchItems);
+        if (Size(chunk) > PayloadBounds.MaxEnvelopeBytes)
+        {
+            throw new InvalidOperationException($"Bench chunk {chunk} does not fit the batch envelope.");
+        }
+
+        return chunk;
     }
 
     public static async Task<int> RunAsync(Args a)
@@ -142,7 +160,7 @@ internal static class BenchMode
             return 2;
         }
 
-        // --batch-items n: items per DispatchMany call (default the portable 100; PostgreSQL accepts up to 1,000); the 1 MiB byte budget still applies.
+        // --batch-items n: items per DispatchMany call (default the portable 100; PostgreSQL accepts up to 1,000); cut further so the envelope fits 2 MiB.
         var batchCap = store == "postgres" ? PayloadBounds.PostgresMaxBatchItems : PayloadBounds.MaxBatchItems;
         var batchItems = a.Int("batch-items", PayloadBounds.MaxBatchItems);
         if (batchItems < 1 || batchItems > batchCap)
@@ -150,8 +168,6 @@ internal static class BenchMode
             Console.Error.WriteLine($"--batch-items must be between 1 and {batchCap} for {store}");
             return 2;
         }
-
-        var chunk = Math.Min(batchItems, BatchPayloadBudget / payload);
 
         var holdRead = a.Has("sqlite-hold-read");
         if (holdRead && (store != "sqlite" || mode != "drain" || !a.Has("trace")))
@@ -540,6 +556,8 @@ internal static class BenchMode
         // The Runwick host, plus the outbox relay when --outbox-rate is set.
         var hosted = new HostedGroup([.. provider.GetServices<IHostedService>()]);
         var dispatcher = provider.GetRequiredService<IJobDispatcher>();
+        var chunk = FitChunk(provider.GetRequiredService<Runwick.Dispatching.DispatchPreparer>(), batchItems, payload,
+            a.OptStr("fixture") == "f1" ? new DispatchOptions { NotBefore = DateTimeOffset.UtcNow.AddDays(1) } : null);
         var driver = provider.GetRequiredService<IRunwickStore>();
         var sqlite = driver as SqliteStore;
         long sqliteStatements = 0;

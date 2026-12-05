@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "7.46 8.06 8.00", "top": ["200 ps", "200 python3", "165 VBCSCompiler", "13.7 dockerd", "12.4 containerd"]}, "after": {"cores": 8, "load": "8.21 8.19 8.04", "top": ["300 ps", "200 python3", "159 VBCSCompiler", "70.8 MSBuild", "69.7 MSBuild"]}}

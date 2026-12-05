@@ -1,0 +1,74 @@
+block start pg-trace load 8.93 3.05 2.07 09:29:26
+09:29:26 r1-enqueue-c1-a (load 8.93)
+09:29:43 r1-enqueue-c1-b (load 7.45)
+09:29:58 r1-bulk-a (load 6.11)
+09:30:13 r1-bulk-b (load 5.81)
+09:30:23 r1-drain-w1-a (load 4.89)
+09:30:57 r1-drain-w1-b (load 4.61)
+| Test | System | Rate/s median | min to max | p50 ms | p99 ms | Store CPU ms/job (window) | Load at start | Heavy runs | Per round (rate, inserted/completed) |
+|---|---|---|---|---|---|---|---|---|---|
+| bulk | Runwick main | 1875 | 1875 to 1875 |  |  | 0.288 | 6.1 to 6.1 | 0 of 1 | r1 1875 |
+| bulk | Runwick prototype | 2733 | 2733 to 2733 |  |  | 0.202 | 5.8 to 5.8 | 0 of 1 | r1 2733 |
+| drain-w1 | Runwick main | 104 | 104 to 104 |  |  | 7.867 | 4.9 to 4.9 | 0 of 1 | r1 104 |
+| drain-w1 | Runwick prototype | 96.1 | 96.1 to 96.1 |  |  | 8.614 | 4.6 to 4.6 | 0 of 1 | r1 96.1 |
+| enqueue-c1 | Runwick main | 147 | 147 to 147 | 5.9 | 20.0 | 3.942 | 8.9 to 8.9 | 1 of 1 | r1 147 * |
+| enqueue-c1 | Runwick prototype | 157 | 157 to 157 | 5.5 | 16.8 | 3.685 | 7.5 to 7.5 | 0 of 1 | r1 157 |
+
+Rate is inserts/s for enqueue tests and completions/s otherwise. Latency is per insert call for enqueue and insert-to-finish for steady. * = heavy load at start (1-minute load average above core count).
+
+block start sqlite-trace load 4.33 3.17 2.23 09:31:33
+09:31:33 r1-enqueue-c1-a (load 4.33)
+09:31:44 r1-enqueue-c1-b (load 4.58)
+09:31:56 r1-bulk-a (load 5.69)
+09:32:05 r1-bulk-b (load 5.65)
+09:32:13 r1-drain-w1-a (load 5.43)
+09:32:30 r1-drain-w1-b (load 4.81)
+| Test | System | Rate/s median | min to max | p50 ms | p99 ms | Load at start | Heavy runs | Per round (rate, inserted/completed) |
+|---|---|---|---|---|---|---|---|---|
+| bulk | Runwick main | 2391 | 2391 to 2391 |  |  | 5.7 to 5.7 | 0 of 1 | r1 2391 |
+| bulk | Runwick prototype | 3129 | 3129 to 3129 |  |  | 5.7 to 5.7 | 0 of 1 | r1 3129 |
+| drain-w1 | Runwick main | 191 | 191 to 191 |  |  | 5.4 to 5.4 | 0 of 1 | r1 191 |
+| drain-w1 | Runwick prototype | 217 | 217 to 217 |  |  | 4.8 to 4.8 | 0 of 1 | r1 217 |
+| enqueue-c1 | Runwick main | 210 | 210 to 210 | 3.9 | 17.2 | 4.3 to 4.3 | 0 of 1 | r1 210 |
+| enqueue-c1 | Runwick prototype | 174 | 174 to 174 | 4.6 | 20.0 | 4.6 to 4.6 | 0 of 1 | r1 174 |
+
+Rate is inserts/s for enqueue tests and completions/s otherwise. Latency is per insert call for enqueue and insert-to-finish for steady. * = heavy load at start (1-minute load average above core count).
+
+block start redis-trace load 4.26 3.52 2.44 09:32:46
+09:32:46 r1-enqueue-c1-a (load 4.26)
+09:32:55 r1-enqueue-c1-b (load 4.23)
+09:33:05 r1-bulk-a (load 4.36)
+09:33:12 r1-bulk-b (load 4.49)
+09:33:18 r1-drain-w1-a (load 4.25)
+09:33:49 r1-drain-w1-b (load 3.75)
+| Test | System | Rate/s median | min to max | p50 ms | p99 ms | Store CPU ms/job (window) | Load at start | Heavy runs | Per round (rate, inserted/completed) |
+|---|---|---|---|---|---|---|---|---|---|
+| bulk | Runwick main | 3951 | 3951 to 3951 |  |  | 0.136 | 4.4 to 4.4 | 0 of 1 | r1 3951 |
+| bulk | Runwick prototype | 3724 | 3724 to 3724 |  |  | 0.138 | 4.5 to 4.5 | 0 of 1 | r1 3724 |
+| drain-w1 | Runwick main | 106 | 106 to 106 |  |  | 2.872 | 4.2 to 4.2 | 0 of 1 | r1 106 |
+| drain-w1 | Runwick prototype | 90.8 | 90.8 to 90.8 |  |  | 3.397 | 3.8 to 3.8 | 0 of 1 | r1 90.8 |
+| enqueue-c1 | Runwick main | 254 | 254 to 254 | 3.6 | 8.5 | 1.176 | 4.3 to 4.3 | 0 of 1 | r1 254 |
+| enqueue-c1 | Runwick prototype | 218 | 218 to 218 | 3.8 | 14.7 | 1.418 | 4.2 to 4.2 | 0 of 1 | r1 218 |
+
+Rate is inserts/s for enqueue tests and completions/s otherwise. Latency is per insert call for enqueue and insert-to-finish for steady. * = heavy load at start (1-minute load average above core count).
+
+block start redis-cmds load 3.81 3.58 2.57 09:34:24
+block start pg-bulk1000 load 3.59 3.52 2.61 09:35:19
+09:35:19 r1-bulk-a (load 3.59)
+09:35:29 r1-bulk-b (load 3.57)
+09:35:38 r2-bulk-b (load 3.44)
+09:35:46 r2-bulk-a (load 3.29)
+09:35:55 r3-bulk-a (load 3.25)
+09:36:06 r3-bulk-b (load 3.69)
+09:36:15 r4-bulk-b (load 3.66)
+09:36:24 r4-bulk-a (load 3.48)
+09:36:33 r5-bulk-a (load 3.44)
+09:36:41 r5-bulk-b (load 3.22)
+| Test | System | Rate/s median | min to max | p50 ms | p99 ms | Store CPU ms/job (window) | Load at start | Heavy runs | Per round (rate, inserted/completed) |
+|---|---|---|---|---|---|---|---|---|---|
+| bulk | Runwick main | 3681 | 2871 to 3823 |  |  | 0.125 | 3.2 to 3.6 | 0 of 5 | r1 3200; r2 3823; r3 2871; r4 3681; r5 3689 |
+| bulk | Runwick prototype | 3533 | 3464 to 4039 |  |  | 0.137 | 3.2 to 3.7 | 0 of 5 | r1 3464; r2 3533; r3 3770; r4 3487; r5 4039 |
+
+Rate is inserts/s for enqueue tests and completions/s otherwise. Latency is per insert call for enqueue and insert-to-finish for steady. * = heavy load at start (1-minute load average above core count).
+
+BUDGETSDONE

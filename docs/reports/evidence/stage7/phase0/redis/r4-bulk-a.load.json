@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "3.84 4.62 7.40", "top": ["61.7 node-MainThread", "55.0 chrome-headless", "50.0 chrome-headless", "46.1 dotnet", "45.4 chrome-headless"]}, "after": {"cores": 8, "load": "3.93 4.62 7.39", "top": ["200 ps", "200 python3", "136 chrome-headless", "53.6 chrome-headless", "47.0 dotnet"]}}

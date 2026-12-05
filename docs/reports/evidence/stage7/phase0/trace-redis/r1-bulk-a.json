@@ -1,0 +1,93 @@
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "bulk",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "batchItems": 100,
+  "callLatencyMs": {
+    "p50": 23.91,
+    "p95": 34.52,
+    "p99": 46.72,
+    "max": 189.84
+  },
+  "jobs": 20000,
+  "calls": 1,
+  "failedDispatch": 0,
+  "insertsPerSec": 3951.4,
+  "window": {
+    "startUtc": "2026-12-05T09:33:06.532Z",
+    "endUtc": "2026-12-05T09:33:11.595Z",
+    "storeCpuUsec": 2710652,
+    "storeCpuMsPerJob": 0.1355
+  },
+  "finishReplayed": 0,
+  "batchClaims": 0,
+  "reservesSent": 0,
+  "claimsInFlightHighWater": 0,
+  "invocations": 0,
+  "finishesSent": 0,
+  "finishManyCalls": 0,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 119922688,
+  "trace": {},
+  "traceCounters": {
+    "redis:describe:NONE": 1,
+    "redis:describe:OK": 1,
+    "redis:dispatch:R": 200,
+    "redis:register_application:R": 1,
+    "redis:register_queue:R": 1
+  },
+  "writerQueueMs": {},
+  "gc": {
+    "pauseTotalMs": 331.6,
+    "pauseTimePercentage": 5.72,
+    "gen0": 131,
+    "gen1": 100,
+    "gen2": 21,
+    "allocatedMB": 773.4,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "redis",
+    "mode": "bulk",
+    "payloadBytes": 1024,
+    "callers": 1,
+    "workerSlots": 16,
+    "producerSlots": 2,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 20000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 20000,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}

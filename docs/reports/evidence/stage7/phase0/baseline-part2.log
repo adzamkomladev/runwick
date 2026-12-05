@@ -1,0 +1,218 @@
+block start postgres load 30.15 13.69 10.29 02:51:36
+02:51:36 r3-enqueue-c1-a (load 30.15)
+02:51:58 r3-enqueue-c1-b (load 27.10)
+02:52:17 r3-enqueue-c16-a (load 22.20)
+02:52:30 r3-enqueue-c16-b (load 21.12)
+02:52:44 r3-drain-w16-a (load 20.08)
+02:53:19 r3-drain-w16-b (load 16.32)
+02:54:08 r3-bulk-a (load 18.61)
+02:54:22 r3-bulk-b (load 20.02)
+02:54:32 r3-drain-w1-a (load 18.38)
+02:55:21 r3-drain-w1-b (load 21.54)
+02:55:59 r4-enqueue-c1-b (load 16.73)
+02:56:18 r4-enqueue-c1-a (load 13.32)
+02:56:35 r4-enqueue-c16-b (load 9.96)
+02:56:52 r4-enqueue-c16-a (load 11.72)
+02:57:09 r4-drain-w16-b (load 12.51)
+02:57:41 r4-drain-w16-a (load 9.30)
+02:58:15 r4-bulk-b (load 6.84)
+02:58:25 r4-bulk-a (load 6.25)
+02:58:34 r4-drain-w1-b (load 6.07)
+02:59:04 r4-drain-w1-a (load 5.34)
+02:59:35 r5-enqueue-c1-a (load 6.17)
+02:59:52 r5-enqueue-c1-b (load 5.88)
+03:00:19 r5-enqueue-c16-a (load 5.27)
+03:00:43 r5-enqueue-c16-b (load 11.09)
+03:01:02 r5-drain-w16-a (load 13.63)
+03:01:59 r5-drain-w16-b (load 8.62)
+03:02:47 r5-bulk-a (load 8.56)
+03:03:02 r5-bulk-b (load 7.31)
+03:03:15 r5-drain-w1-a (load 6.86)
+03:03:56 r5-drain-w1-b (load 5.90)
+| Test | System | Rate/s median | min to max | p50 ms | p99 ms | Store CPU ms/job (window) | Load at start | Heavy runs | Per round (rate, inserted/completed) |
+|---|---|---|---|---|---|---|---|---|---|
+| bulk | Runwick main | 2615 | 2072 to 3341 |  |  | 0.187 | 6.2 to 18.6 | 3 of 5 | r1 3341 *; r2 2615; r3 2149 *; r4 3298; r5 2072 * |
+| bulk | Runwick prototype | 2825 | 2300 to 3488 |  |  | 0.180 | 6.8 to 20.0 | 2 of 5 | r1 3488 *; r2 2300; r3 2825 *; r4 3117; r5 2425 |
+| drain-w1 | Runwick main | 85.8 | 68.4 to 129 |  |  | 7.902 | 5.3 to 18.4 | 2 of 5 | r1 129 *; r2 85.8; r3 68.4 *; r4 112; r5 82.5 |
+| drain-w1 | Runwick prototype | 104 | 60.0 to 114 |  |  | 7.283 | 5.9 to 21.5 | 1 of 5 | r1 110; r2 104; r3 93.0 *; r4 114; r5 60.0 |
+| drain-w16 | Runwick main | 663 | 417 to 692 |  |  | 1.567 | 8.4 to 20.1 | 5 of 5 | r1 511 *; r2 682 *; r3 663 *; r4 692 *; r5 417 * |
+| drain-w16 | Runwick prototype | 603 | 492 to 758 |  |  | 1.859 | 8.6 to 16.3 | 5 of 5 | r1 603 *; r2 603 *; r3 492 *; r4 758 *; r5 528 * |
+| enqueue-c1 | Runwick main | 118 | 98.2 to 139 | 7.0 | 26.5 | 4.189 | 6.2 to 30.1 | 3 of 5 | r1 98.2 *; r2 102; r3 118 *; r4 137 *; r5 139 |
+| enqueue-c1 | Runwick prototype | 130 | 83.6 to 142 | 6.2 | 28.5 | 4.376 | 5.9 to 27.1 | 3 of 5 | r1 119 *; r2 142; r3 131 *; r4 130 *; r5 83.6 |
+| enqueue-c16 | Runwick main | 762 | 490 to 897 | 16.4 | 81.8 | 3.612 | 5.3 to 22.2 | 4 of 5 | r1 762 *; r2 812 *; r3 897 *; r4 674 *; r5 490 |
+| enqueue-c16 | Runwick prototype | 848 | 653 to 935 | 14.9 | 58.6 | 3.326 | 6.6 to 21.1 | 4 of 5 | r1 916 *; r2 848; r3 935 *; r4 753 *; r5 653 * |
+
+Rate is inserts/s for enqueue tests and completions/s otherwise. Latency is per insert call for enqueue and insert-to-finish for steady. * = heavy load at start (1-minute load average above core count).
+
+block end postgres load 14.81 10.68 10.58
+block start redis load 14.81 10.68 10.58 03:04:53
+03:04:54 r1-enqueue-c1-a (load 17.55)
+03:05:29 r1-enqueue-c1-b (load 21.61)
+03:05:45 r1-enqueue-c16-a (load 19.06)
+03:05:57 r1-enqueue-c16-b (load 18.03)
+03:06:10 r1-drain-w16-a (load 16.90)
+03:06:48 r1-drain-w16-b (load 10.85)
+03:07:28 r1-bulk-a (load 7.40)
+03:07:35 r1-bulk-b (load 6.65)
+03:07:43 r1-drain-w1-a (load 6.36)
+03:08:18 r1-drain-w1-b (load 5.30)
+03:08:53 r2-enqueue-c1-b (load 5.04)
+03:09:06 r2-enqueue-c1-a (load 5.55)
+03:09:18 r2-enqueue-c16-b (load 5.23)
+03:09:27 r2-enqueue-c16-a (load 4.74)
+03:09:36 r2-drain-w16-b (load 4.49)
+03:10:21 r2-drain-w16-a (load 6.35)
+03:10:57 r2-bulk-b (load 5.29)
+03:11:05 r2-bulk-a (load 4.94)
+03:11:13 r2-drain-w1-b (load 4.63)
+03:11:44 r2-drain-w1-a (load 3.69)
+03:12:17 r3-enqueue-c1-a (load 2.87)
+03:12:27 r3-enqueue-c1-b (load 2.58)
+03:12:36 r3-enqueue-c16-a (load 2.41)
+03:12:44 r3-enqueue-c16-b (load 2.34)
+03:12:51 r3-drain-w16-a (load 2.39)
+03:13:25 r3-drain-w16-b (load 2.86)
+03:13:56 r3-bulk-a (load 2.74)
+03:14:04 r3-bulk-b (load 2.63)
+03:14:11 r3-drain-w1-a (load 2.66)
+03:14:43 r3-drain-w1-b (load 2.99)
+03:15:23 r4-enqueue-c1-b (load 3.82)
+03:15:36 r4-enqueue-c1-a (load 3.99)
+03:15:48 r4-enqueue-c16-b (load 3.53)
+03:15:57 r4-enqueue-c16-a (load 3.30)
+03:16:09 r4-drain-w16-b (load 3.88)
+03:16:43 r4-drain-w16-a (load 3.78)
+03:17:32 r4-bulk-b (load 3.98)
+03:17:40 r4-bulk-a (load 3.84)
+03:17:48 r4-drain-w1-b (load 3.93)
+03:18:28 r4-drain-w1-a (load 6.03)
+03:19:04 r5-enqueue-c1-a (load 5.97)
+03:19:15 r5-enqueue-c1-b (load 6.00)
+03:19:27 r5-enqueue-c16-a (load 6.48)
+03:19:36 r5-enqueue-c16-b (load 7.46)
+03:19:47 r5-drain-w16-a (load 7.74)
+03:20:32 r5-drain-w16-b (load 7.33)
+03:21:08 r5-bulk-a (load 7.12)
+03:21:15 r5-bulk-b (load 7.14)
+03:21:22 r5-drain-w1-a (load 6.73)
+03:21:55 r5-drain-w1-b (load 7.63)
+| Test | System | Rate/s median | min to max | p50 ms | p99 ms | Store CPU ms/job (window) | Load at start | Heavy runs | Per round (rate, inserted/completed) |
+|---|---|---|---|---|---|---|---|---|---|
+| bulk | Runwick main | 3360 | 3171 to 3826 |  |  | 0.145 | 2.7 to 7.4 | 0 of 5 | r1 3570; r2 3360; r3 3209; r4 3171; r5 3826 |
+| bulk | Runwick prototype | 3422 | 3008 to 3700 |  |  | 0.140 | 2.6 to 7.1 | 0 of 5 | r1 3422; r2 3008; r3 3515; r4 3263; r5 3700 |
+| drain-w1 | Runwick main | 96.7 | 86.9 to 102 |  |  | 3.063 | 2.7 to 6.7 | 0 of 5 | r1 90.7; r2 96.7; r3 102; r4 86.9; r5 99.0 |
+| drain-w1 | Runwick prototype | 88.7 | 78.1 to 105 |  |  | 3.096 | 3.0 to 7.6 | 0 of 5 | r1 94.1; r2 105; r3 78.1; r4 80.2; r5 88.7 |
+| drain-w16 | Runwick main | 603 | 458 to 695 |  |  | 0.850 | 2.4 to 16.9 | 1 of 5 | r1 603 *; r2 667; r3 695; r4 458; r5 498 |
+| drain-w16 | Runwick prototype | 646 | 512 to 776 |  |  | 0.758 | 2.9 to 10.8 | 1 of 5 | r1 589 *; r2 512; r3 776; r4 692; r5 646 |
+| enqueue-c1 | Runwick main | 177 | 62.0 to 230 | 4.6 | 23.4 | 1.650 | 2.9 to 17.6 | 1 of 5 | r1 62.0 *; r2 177; r3 230; r4 175; r5 200 |
+| enqueue-c1 | Runwick prototype | 177 | 142 to 239 | 4.7 | 19.0 | 1.400 | 2.6 to 21.6 | 1 of 5 | r1 142 *; r2 164; r3 239; r4 177; r5 192 |
+| enqueue-c16 | Runwick main | 1198 | 950 to 1535 | 11.4 | 41.0 | 0.482 | 2.4 to 19.1 | 1 of 5 | r1 950 *; r2 1246; r3 1535; r4 984; r5 1198 |
+| enqueue-c16 | Runwick prototype | 1272 | 849 to 1532 | 10.7 | 37.8 | 0.537 | 2.3 to 18.0 | 1 of 5 | r1 849 *; r2 1321; r3 1532; r4 1272; r5 1079 |
+
+Rate is inserts/s for enqueue tests and completions/s otherwise. Latency is per insert call for enqueue and insert-to-finish for steady. * = heavy load at start (1-minute load average above core count).
+
+block end redis load 9.74 6.97 7.62
+block start sqlite load 9.74 6.97 7.62 03:22:31
+03:22:31 r1-enqueue-c1-a (load 9.74)
+03:22:39 r1-enqueue-c1-b (load 9.46)
+03:22:48 r1-enqueue-c16-a (load 8.94)
+03:23:02 r1-enqueue-c16-b (load 9.05)
+03:23:19 r1-drain-w16-a (load 15.11)
+03:23:53 r1-drain-w16-b (load 12.51)
+03:24:27 r1-bulk-a (load 9.57)
+03:24:34 r1-bulk-b (load 9.20)
+03:24:42 r1-drain-w1-a (load 9.65)
+03:25:08 r1-drain-w1-b (load 8.12)
+03:25:36 r2-enqueue-c1-b (load 8.63)
+03:25:44 r2-enqueue-c1-a (load 7.46)
+03:25:54 r2-enqueue-c16-b (load 8.21)
+03:26:12 r2-enqueue-c16-a (load 9.39)
+03:26:31 r2-drain-w16-b (load 18.10)
+03:27:16 r2-drain-w16-a (load 18.87)
+03:27:43 r2-bulk-b (load 14.55)
+03:27:50 r2-bulk-a (load 12.46)
+03:27:57 r2-drain-w1-b (load 11.55)
+03:28:19 r2-drain-w1-a (load 9.58)
+03:28:43 r3-enqueue-c1-a (load 10.21)
+03:28:53 r3-enqueue-c1-b (load 9.40)
+03:29:04 r3-enqueue-c16-a (load 9.56)
+03:29:24 r3-enqueue-c16-b (load 18.05)
+03:29:39 r3-drain-w16-a (load 20.47)
+03:30:26 r3-drain-w16-b (load 14.36)
+03:31:02 r3-bulk-a (load 10.30)
+03:31:10 r3-bulk-b (load 9.26)
+03:31:18 r3-drain-w1-a (load 8.67)
+03:31:39 r3-drain-w1-b (load 7.19)
+03:32:02 r4-enqueue-c1-b (load 6.49)
+03:32:16 r4-enqueue-c1-a (load 7.25)
+03:32:28 r4-enqueue-c16-b (load 7.72)
+03:32:41 r4-enqueue-c16-a (load 7.39)
+03:32:53 r4-drain-w16-b (load 7.44)
+03:33:30 r4-drain-w16-a (load 7.08)
+03:34:20 r4-bulk-b (load 14.78)
+03:34:38 r4-bulk-a (load 21.55)
+03:34:51 r4-drain-w1-b (load 21.29)
+03:35:24 r4-drain-w1-a (load 19.73)
+03:35:48 r5-enqueue-c1-a (load 15.89)
+03:35:57 r5-enqueue-c1-b (load 13.60)
+03:36:06 r5-enqueue-c16-a (load 11.73)
+03:36:16 r5-enqueue-c16-b (load 10.16)
+03:36:27 r5-drain-w16-a (load 8.98)
+03:36:55 r5-drain-w16-b (load 6.10)
+03:37:25 r5-bulk-a (load 4.39)
+03:37:31 r5-bulk-b (load 4.52)
+03:37:38 r5-drain-w1-a (load 4.24)
+03:37:58 r5-drain-w1-b (load 3.83)
+| Test | System | Rate/s median | min to max | p50 ms | p99 ms | Load at start | Heavy runs | Per round (rate, inserted/completed) |
+|---|---|---|---|---|---|---|---|---|
+| bulk | Runwick main | 3250 | 1704 to 3370 |  |  | 4.4 to 21.6 | 4 of 5 | r1 3250 *; r2 3333 *; r3 2829 *; r4 1704 *; r5 3370 |
+| bulk | Runwick prototype | 3084 | 1252 to 3525 |  |  | 4.5 to 14.8 | 4 of 5 | r1 2720 *; r2 3525 *; r3 3084 *; r4 1252 *; r5 3193 |
+| drain-w1 | Runwick main | 145 | 124 to 172 |  |  | 4.2 to 19.7 | 4 of 5 | r1 124 *; r2 145 *; r3 153 *; r4 145 *; r5 172 |
+| drain-w1 | Runwick prototype | 145 | 97.8 to 156 |  |  | 3.8 to 21.3 | 3 of 5 | r1 121 *; r2 149 *; r3 145; r4 97.8 *; r5 156 |
+| drain-w16 | Runwick main | 903 | 466 to 1007 |  |  | 7.1 to 20.5 | 4 of 5 | r1 903 *; r2 1007 *; r3 526 *; r4 466; r5 950 * |
+| drain-w16 | Runwick prototype | 712 | 590 to 856 |  |  | 6.1 to 18.1 | 3 of 5 | r1 830 *; r2 590 *; r3 712 *; r4 662; r5 856 |
+| enqueue-c1 | Runwick main | 221 | 186 to 260 | 3.4 | 16.4 | 7.2 to 15.9 | 3 of 5 | r1 260 *; r2 219; r3 221 *; r4 186; r5 254 * |
+| enqueue-c1 | Runwick prototype | 239 | 152 to 247 | 3.4 | 15.5 | 6.5 to 13.6 | 4 of 5 | r1 245 *; r2 247 *; r3 192 *; r4 152; r5 239 * |
+| enqueue-c16 | Runwick main | 776 | 534 to 996 | 16.3 | 89.2 | 7.4 to 11.7 | 4 of 5 | r1 776 *; r2 555 *; r3 534 *; r4 920; r5 996 * |
+| enqueue-c16 | Runwick prototype | 714 | 611 to 1015 | 18.7 | 71.7 | 7.7 to 18.1 | 4 of 5 | r1 664 *; r2 611 *; r3 714 *; r4 786; r5 1015 * |
+
+Rate is inserts/s for enqueue tests and completions/s otherwise. Latency is per insert call for enqueue and insert-to-finish for steady. * = heavy load at start (1-minute load average above core count).
+
+block end sqlite load 3.65 8.89 9.48
+block start pg-bulk1000 load 3.65 8.89 9.48 03:38:19
+03:38:19 r1-bulk-a (load 3.65)
+eng/bench-compare/ab.sh: line 34: 1093505 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r1-bulk-a failed
+03:38:22 r1-bulk-b (load 3.65)
+eng/bench-compare/ab.sh: line 34: 1093580 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r1-bulk-b failed
+03:38:25 r2-bulk-b (load 3.52)
+eng/bench-compare/ab.sh: line 34: 1093676 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r2-bulk-b failed
+03:38:29 r2-bulk-a (load 3.52)
+eng/bench-compare/ab.sh: line 34: 1093872 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r2-bulk-a failed
+03:38:32 r3-bulk-a (load 3.31)
+eng/bench-compare/ab.sh: line 34: 1093956 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r3-bulk-a failed
+03:38:35 r3-bulk-b (load 3.29)
+eng/bench-compare/ab.sh: line 34: 1094111 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r3-bulk-b failed
+03:38:38 r4-bulk-b (load 3.29)
+eng/bench-compare/ab.sh: line 34: 1094326 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r4-bulk-b failed
+03:38:42 r4-bulk-a (load 3.19)
+eng/bench-compare/ab.sh: line 34: 1094392 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r4-bulk-a failed
+03:38:45 r5-bulk-a (load 3.33)
+eng/bench-compare/ab.sh: line 34: 1094523 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r5-bulk-a failed
+03:38:48 r5-bulk-b (load 3.33)
+eng/bench-compare/ab.sh: line 34: 1094608 Aborted                 (core dumped) dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1
+  r5-bulk-b failed
+| Test | System | Rate/s median | min to max | p50 ms | p99 ms | Load at start | Heavy runs | Per round (rate, inserted/completed) |
+|---|---|---|---|---|---|---|---|---|
+
+Rate is inserts/s for enqueue tests and completions/s otherwise. Latency is per insert call for enqueue and insert-to-finish for steady. * = heavy load at start (1-minute load average above core count).
+
+ALLDONE

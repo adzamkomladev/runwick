@@ -1,0 +1,1 @@
+{"before": {"cores": 8, "load": "5.55 9.21 10.23", "top": ["300 ps", "45.9 VBCSCompiler", "22.5 VBCSCompiler", "18.5 VBCSCompiler", "13.9 dockerd"]}, "after": {"cores": 8, "load": "5.23 9.02 10.15", "top": ["45.4 VBCSCompiler", "22.2 VBCSCompiler", "18.4 VBCSCompiler", "13.9 dockerd", "12.6 VBCSCompiler"]}}
