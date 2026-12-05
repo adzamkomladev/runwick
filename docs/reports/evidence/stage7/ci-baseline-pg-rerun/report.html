@@ -1,0 +1,1394 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Queue library benchmark</title><style>
+body{font:14px/1.5 system-ui,sans-serif;max-width:1200px;margin:2rem auto;padding:0 1rem;color:#111}
+table{border-collapse:collapse;margin:.5rem 0 1rem;font-variant-numeric:tabular-nums}td,th{border-bottom:1px solid #ddd;padding:4px 10px;text-align:right}
+td:first-child,th:first-child{text-align:left}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:1rem}
+figure{margin:0}figcaption{font-weight:600}section{border-top:2px solid #eee;padding-top:.5rem;margin-top:1.5rem}svg text{fill:currentColor}
+@media (prefers-color-scheme:dark){body{background:#111;color:#eee}td,th{border-color:#333}section{border-color:#333}}
+</style><h1>Queue library benchmark</h1><p>Every library ran on a fresh GitHub-hosted runner (ubuntu-24.04), either one runner per library or, in same-host mode, one runner per store with the libraries one after another and the store container recreated for each, against its own PostgreSQL 18 or Redis 8.2 (AOF, appendfsync always) container, or a local SQLite file. normal = a 1 KiB no-op job; cpu = the same job doing 50,000 SHA-256 rounds over 1 KiB (≈0.1–0.5 s of one core, depending on the language). Cells are medians over rounds. *App* = every process the benchmark started (producers + workers + driver); *Store* = the database container. *CPU ms/job* = app + store CPU time per finished job. *Wire B/job* = bytes in and out of the store container per job. Runners can differ in CPU model: see Hosts.</p><section><h2>normal · floor-c1</h2><p>The cheapest durable 1 KiB write the store accepts, one caller, no queue code (mean µs per write is the budget)</p><table><tr><th>Library</th><th>Jobs/s</th><th>Mean µs/write</th><th>p50 ms</th><th>p99 ms</th><th>Timed CPU ms/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th></tr><tr><td>Floor: one INSERT (PG)</td><td>4,230</td><td>236</td><td>–</td><td>–</td><td>0.38</td><td>1,198</td><td>–</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 52" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">Floor: one INSERT (PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#6b7280"/>
+<text x="590.0" y="23" font-size="11">4,230</text>
+</svg></figure><figure><figcaption>Mean µs/write <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 52" width="100%" role="img" aria-label="Mean µs/write">
+<text x="200" y="24" text-anchor="end" font-size="12">Floor: one INSERT (PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#6b7280"/>
+<text x="590.0" y="23" font-size="11">236</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 52" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">Floor: one INSERT (PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#6b7280"/>
+<text x="590.0" y="23" font-size="11">0.38</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 52" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">Floor: one INSERT (PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#6b7280"/>
+<text x="590.0" y="23" font-size="11">1,198</text>
+</svg></figure></div></section><section><h2>normal · floor-c16</h2><p>The same write from 16 concurrent callers</p><table><tr><th>Library</th><th>Jobs/s</th><th>Mean µs/write</th><th>p50 ms</th><th>p99 ms</th><th>Timed CPU ms/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th></tr><tr><td>Floor: one INSERT (PG)</td><td>14,662</td><td>68.2</td><td>–</td><td>–</td><td>0.19</td><td>1,213</td><td>–</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 52" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">Floor: one INSERT (PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#6b7280"/>
+<text x="590.0" y="23" font-size="11">14,662</text>
+</svg></figure><figure><figcaption>Mean µs/write <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 52" width="100%" role="img" aria-label="Mean µs/write">
+<text x="200" y="24" text-anchor="end" font-size="12">Floor: one INSERT (PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#6b7280"/>
+<text x="590.0" y="23" font-size="11">68.2</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 52" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">Floor: one INSERT (PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#6b7280"/>
+<text x="590.0" y="23" font-size="11">0.19</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 52" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">Floor: one INSERT (PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#6b7280"/>
+<text x="590.0" y="23" font-size="11">1,213</text>
+</svg></figure></div></section><section><h2>normal · enqueue-c1</h2><p>Push one job at a time, 1 caller (jobs added/s, add latency)</p><table><tr><th>Library</th><th>Jobs/s</th><th>p50 ms</th><th>p99 ms</th><th>Timed CPU ms/job</th><th>Timed wire B/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th><th>App CPU %</th><th>Store CPU %</th><th>CPU ms/job</th><th>Wire B/job</th><th>Disk write B/job</th></tr><tr><td>Runwick PostgreSQL</td><td>525</td><td>1.8</td><td>4.2</td><td>2.7</td><td>3,432</td><td>4,160</td><td>–</td><td>81.6</td><td>52.3</td><td>3.2</td><td>4,459</td><td>49,082</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>525</td><td>1.8</td><td>4.4</td><td>2.7</td><td>3,432</td><td>4,160</td><td>–</td><td>82.7</td><td>51.9</td><td>3.2</td><td>4,460</td><td>49,066</td></tr><tr><td>River (Go, PG)</td><td>2,243</td><td>0.45</td><td>0.60</td><td>0.21</td><td>3,296</td><td>1,830</td><td>–</td><td>39.2</td><td>54.4</td><td>0.45</td><td>3,319</td><td>24,990</td></tr><tr><td>pg-boss (Node, PG)</td><td>1,327</td><td>0.75</td><td>1.1</td><td>0.71</td><td>4,608</td><td>1,689</td><td>–</td><td>27.8</td><td>70.9</td><td>0.85</td><td>4,649</td><td>25,047</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="23" font-size="11">2,243</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="224.8" height="17" rx="3" fill="#10b981"/>
+<text x="434.8" y="45" font-size="11">1,327</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="88.9" height="17" rx="3" fill="#2563eb"/>
+<text x="298.9" y="67" font-size="11">525</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="88.9" height="17" rx="3" fill="#1e40af"/>
+<text x="298.9" y="89" font-size="11">525</text>
+</svg></figure><figure><figcaption>p50 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p50 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="96.6" height="17" rx="3" fill="#059669"/>
+<text x="306.6" y="23" font-size="11">0.45</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="163.9" height="17" rx="3" fill="#10b981"/>
+<text x="373.9" y="45" font-size="11">0.75</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="67" font-size="11">1.8</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">1.8</text>
+</svg></figure><figure><figcaption>p99 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p99 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="51.9" height="17" rx="3" fill="#059669"/>
+<text x="261.9" y="23" font-size="11">0.60</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="97.7" height="17" rx="3" fill="#10b981"/>
+<text x="307.7" y="45" font-size="11">1.1</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="365.3" height="17" rx="3" fill="#2563eb"/>
+<text x="575.3" y="67" font-size="11">4.2</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">4.4</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="29.9" height="17" rx="3" fill="#059669"/>
+<text x="239.9" y="23" font-size="11">0.21</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="99.5" height="17" rx="3" fill="#10b981"/>
+<text x="309.5" y="45" font-size="11">0.71</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="378.7" height="17" rx="3" fill="#2563eb"/>
+<text x="588.7" y="67" font-size="11">2.7</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">2.7</text>
+</svg></figure><figure><figcaption>Timed wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="271.8" height="17" rx="3" fill="#059669"/>
+<text x="481.8" y="23" font-size="11">3,296</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="283.0" height="17" rx="3" fill="#2563eb"/>
+<text x="493.0" y="45" font-size="11">3,432</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="283.0" height="17" rx="3" fill="#1e40af"/>
+<text x="493.0" y="67" font-size="11">3,432</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">4,608</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="154.3" height="17" rx="3" fill="#10b981"/>
+<text x="364.3" y="23" font-size="11">1,689</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="167.2" height="17" rx="3" fill="#059669"/>
+<text x="377.2" y="45" font-size="11">1,830</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="67" font-size="11">4,160</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">4,160</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="127.7" height="17" rx="3" fill="#10b981"/>
+<text x="337.7" y="23" font-size="11">27.8</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="180.1" height="17" rx="3" fill="#059669"/>
+<text x="390.1" y="45" font-size="11">39.2</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="374.9" height="17" rx="3" fill="#2563eb"/>
+<text x="584.9" y="67" font-size="11">81.6</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">82.7</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="10" width="278.2" height="17" rx="3" fill="#1e40af"/>
+<text x="488.2" y="23" font-size="11">51.9</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="280.3" height="17" rx="3" fill="#2563eb"/>
+<text x="490.3" y="45" font-size="11">52.3</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="291.6" height="17" rx="3" fill="#059669"/>
+<text x="501.6" y="67" font-size="11">54.4</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">70.9</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="53.1" height="17" rx="3" fill="#059669"/>
+<text x="263.1" y="23" font-size="11">0.45</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="100.9" height="17" rx="3" fill="#10b981"/>
+<text x="310.9" y="45" font-size="11">0.85</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.4" height="17" rx="3" fill="#1e40af"/>
+<text x="589.4" y="67" font-size="11">3.2</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">3.2</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="271.3" height="17" rx="3" fill="#059669"/>
+<text x="481.3" y="23" font-size="11">3,319</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="364.5" height="17" rx="3" fill="#2563eb"/>
+<text x="574.5" y="45" font-size="11">4,459</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="364.6" height="17" rx="3" fill="#1e40af"/>
+<text x="574.6" y="67" font-size="11">4,460</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">4,649</text>
+</svg></figure><figure><figcaption>Disk write B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Disk write B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="193.5" height="17" rx="3" fill="#059669"/>
+<text x="403.5" y="23" font-size="11">24,990</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="193.9" height="17" rx="3" fill="#10b981"/>
+<text x="403.9" y="45" font-size="11">25,047</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.9" height="17" rx="3" fill="#1e40af"/>
+<text x="589.9" y="67" font-size="11">49,066</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">49,082</text>
+</svg></figure></div></section><section><h2>normal · enqueue-c16</h2><p>Push one job at a time, 16 concurrent callers</p><table><tr><th>Library</th><th>Jobs/s</th><th>p50 ms</th><th>p99 ms</th><th>Timed CPU ms/job</th><th>Timed wire B/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th><th>App CPU %</th><th>Store CPU %</th><th>CPU ms/job</th><th>Wire B/job</th><th>Disk write B/job</th></tr><tr><td>Runwick PostgreSQL</td><td>1,399</td><td>10.2</td><td>27.1</td><td>2.5</td><td>3,428</td><td>4,282</td><td>–</td><td>123</td><td>205</td><td>2.6</td><td>3,635</td><td>26,717</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>1,420</td><td>10.2</td><td>27.0</td><td>2.5</td><td>3,427</td><td>4,284</td><td>–</td><td>125</td><td>203</td><td>2.6</td><td>3,633</td><td>26,675</td></tr><tr><td>River (Go, PG)</td><td>8,656</td><td>1.7</td><td>3.9</td><td>0.34</td><td>3,311</td><td>1,838</td><td>–</td><td>85.6</td><td>199</td><td>0.35</td><td>3,315</td><td>18,647</td></tr><tr><td>pg-boss (Node, PG)</td><td>4,570</td><td>3.3</td><td>7.7</td><td>0.76</td><td>4,616</td><td>1,790</td><td>–</td><td>48.6</td><td>275</td><td>0.79</td><td>4,625</td><td>16,738</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="23" font-size="11">8,656</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="200.6" height="17" rx="3" fill="#10b981"/>
+<text x="410.6" y="45" font-size="11">4,570</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="62.3" height="17" rx="3" fill="#1e40af"/>
+<text x="272.3" y="67" font-size="11">1,420</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="61.4" height="17" rx="3" fill="#2563eb"/>
+<text x="271.4" y="89" font-size="11">1,399</text>
+</svg></figure><figure><figcaption>p50 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p50 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="63.6" height="17" rx="3" fill="#059669"/>
+<text x="273.6" y="23" font-size="11">1.7</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="123.4" height="17" rx="3" fill="#10b981"/>
+<text x="333.4" y="45" font-size="11">3.3</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="379.6" height="17" rx="3" fill="#2563eb"/>
+<text x="589.6" y="67" font-size="11">10.2</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">10.2</text>
+</svg></figure><figure><figcaption>p99 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p99 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="54.7" height="17" rx="3" fill="#059669"/>
+<text x="264.7" y="23" font-size="11">3.9</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="108.1" height="17" rx="3" fill="#10b981"/>
+<text x="318.1" y="45" font-size="11">7.7</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="378.2" height="17" rx="3" fill="#1e40af"/>
+<text x="588.2" y="67" font-size="11">27.0</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">27.1</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="51.1" height="17" rx="3" fill="#059669"/>
+<text x="261.1" y="23" font-size="11">0.34</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="113.1" height="17" rx="3" fill="#10b981"/>
+<text x="323.1" y="45" font-size="11">0.76</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="377.3" height="17" rx="3" fill="#1e40af"/>
+<text x="587.3" y="67" font-size="11">2.5</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">2.5</text>
+</svg></figure><figure><figcaption>Timed wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="272.6" height="17" rx="3" fill="#059669"/>
+<text x="482.6" y="23" font-size="11">3,311</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="282.1" height="17" rx="3" fill="#1e40af"/>
+<text x="492.1" y="45" font-size="11">3,427</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="282.2" height="17" rx="3" fill="#2563eb"/>
+<text x="492.2" y="67" font-size="11">3,428</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">4,616</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="158.8" height="17" rx="3" fill="#10b981"/>
+<text x="368.8" y="23" font-size="11">1,790</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="163.1" height="17" rx="3" fill="#059669"/>
+<text x="373.1" y="45" font-size="11">1,838</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="379.8" height="17" rx="3" fill="#2563eb"/>
+<text x="589.8" y="67" font-size="11">4,282</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">4,284</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="147.4" height="17" rx="3" fill="#10b981"/>
+<text x="357.4" y="23" font-size="11">48.6</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="259.6" height="17" rx="3" fill="#059669"/>
+<text x="469.6" y="45" font-size="11">85.6</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="373.0" height="17" rx="3" fill="#2563eb"/>
+<text x="583.0" y="67" font-size="11">123</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">125</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="274.5" height="17" rx="3" fill="#059669"/>
+<text x="484.5" y="23" font-size="11">199</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="280.5" height="17" rx="3" fill="#1e40af"/>
+<text x="490.5" y="45" font-size="11">203</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="283.0" height="17" rx="3" fill="#2563eb"/>
+<text x="493.0" y="67" font-size="11">205</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">275</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="50.4" height="17" rx="3" fill="#059669"/>
+<text x="260.4" y="23" font-size="11">0.35</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="112.9" height="17" rx="3" fill="#10b981"/>
+<text x="322.9" y="45" font-size="11">0.79</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="377.4" height="17" rx="3" fill="#1e40af"/>
+<text x="587.4" y="67" font-size="11">2.6</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">2.6</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="272.4" height="17" rx="3" fill="#059669"/>
+<text x="482.4" y="23" font-size="11">3,315</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="298.5" height="17" rx="3" fill="#1e40af"/>
+<text x="508.5" y="45" font-size="11">3,633</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="298.7" height="17" rx="3" fill="#2563eb"/>
+<text x="508.7" y="67" font-size="11">3,635</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">4,625</text>
+</svg></figure><figure><figcaption>Disk write B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Disk write B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="238.1" height="17" rx="3" fill="#10b981"/>
+<text x="448.1" y="23" font-size="11">16,738</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="265.2" height="17" rx="3" fill="#059669"/>
+<text x="475.2" y="45" font-size="11">18,647</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.4" height="17" rx="3" fill="#1e40af"/>
+<text x="589.4" y="67" font-size="11">26,675</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">26,717</text>
+</svg></figure></div></section><section><h2>normal · enqueue-c64</h2><p>Push one job at a time, 64 concurrent callers</p><table><tr><th>Library</th><th>Jobs/s</th><th>p50 ms</th><th>p99 ms</th><th>Timed CPU ms/job</th><th>Timed wire B/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th><th>App CPU %</th><th>Store CPU %</th><th>CPU ms/job</th><th>Wire B/job</th><th>Disk write B/job</th></tr><tr><td>Runwick PostgreSQL</td><td>1,158</td><td>45.5</td><td>200</td><td>3.2</td><td>3,481</td><td>4,815</td><td>–</td><td>107</td><td>238</td><td>3.3</td><td>3,688</td><td>17,329</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>1,147</td><td>45.8</td><td>211</td><td>3.2</td><td>3,481</td><td>4,810</td><td>–</td><td>106</td><td>240</td><td>3.3</td><td>3,689</td><td>17,334</td></tr><tr><td>River (Go, PG)</td><td>8,914</td><td>6.9</td><td>11.2</td><td>0.34</td><td>3,311</td><td>1,839</td><td>–</td><td>90.5</td><td>210</td><td>0.36</td><td>3,317</td><td>10,741</td></tr><tr><td>pg-boss (Node, PG)</td><td>4,143</td><td>12.6</td><td>56.9</td><td>0.87</td><td>4,626</td><td>1,926</td><td>–</td><td>48.2</td><td>294</td><td>0.90</td><td>4,636</td><td>7,237</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="23" font-size="11">8,914</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="176.6" height="17" rx="3" fill="#10b981"/>
+<text x="386.6" y="45" font-size="11">4,143</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="49.3" height="17" rx="3" fill="#2563eb"/>
+<text x="259.3" y="67" font-size="11">1,158</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="48.9" height="17" rx="3" fill="#1e40af"/>
+<text x="258.9" y="89" font-size="11">1,147</text>
+</svg></figure><figure><figcaption>p50 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p50 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="56.9" height="17" rx="3" fill="#059669"/>
+<text x="266.9" y="23" font-size="11">6.9</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="104.6" height="17" rx="3" fill="#10b981"/>
+<text x="314.6" y="45" font-size="11">12.6</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="377.8" height="17" rx="3" fill="#2563eb"/>
+<text x="587.8" y="67" font-size="11">45.5</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">45.8</text>
+</svg></figure><figure><figcaption>p99 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p99 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="20.1" height="17" rx="3" fill="#059669"/>
+<text x="230.1" y="23" font-size="11">11.2</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="102.3" height="17" rx="3" fill="#10b981"/>
+<text x="312.3" y="45" font-size="11">56.9</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="359.9" height="17" rx="3" fill="#2563eb"/>
+<text x="569.9" y="67" font-size="11">200</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">211</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="40.4" height="17" rx="3" fill="#059669"/>
+<text x="250.4" y="23" font-size="11">0.34</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="101.9" height="17" rx="3" fill="#10b981"/>
+<text x="311.9" y="45" font-size="11">0.87</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="376.7" height="17" rx="3" fill="#2563eb"/>
+<text x="586.7" y="67" font-size="11">3.2</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">3.2</text>
+</svg></figure><figure><figcaption>Timed wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="272.0" height="17" rx="3" fill="#059669"/>
+<text x="482.0" y="23" font-size="11">3,311</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="285.9" height="17" rx="3" fill="#2563eb"/>
+<text x="495.9" y="45" font-size="11">3,481</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="285.9" height="17" rx="3" fill="#1e40af"/>
+<text x="495.9" y="67" font-size="11">3,481</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">4,626</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="145.1" height="17" rx="3" fill="#059669"/>
+<text x="355.1" y="23" font-size="11">1,839</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="152.0" height="17" rx="3" fill="#10b981"/>
+<text x="362.0" y="45" font-size="11">1,926</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.6" height="17" rx="3" fill="#1e40af"/>
+<text x="589.6" y="67" font-size="11">4,810</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">4,815</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="171.5" height="17" rx="3" fill="#10b981"/>
+<text x="381.5" y="23" font-size="11">48.2</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="322.0" height="17" rx="3" fill="#059669"/>
+<text x="532.0" y="45" font-size="11">90.5</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="376.1" height="17" rx="3" fill="#1e40af"/>
+<text x="586.1" y="67" font-size="11">106</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">107</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="271.2" height="17" rx="3" fill="#059669"/>
+<text x="481.2" y="23" font-size="11">210</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="308.5" height="17" rx="3" fill="#2563eb"/>
+<text x="518.5" y="45" font-size="11">238</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="310.5" height="17" rx="3" fill="#1e40af"/>
+<text x="520.5" y="67" font-size="11">240</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">294</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="40.5" height="17" rx="3" fill="#059669"/>
+<text x="250.5" y="23" font-size="11">0.36</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="102.4" height="17" rx="3" fill="#10b981"/>
+<text x="312.4" y="45" font-size="11">0.90</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="376.9" height="17" rx="3" fill="#2563eb"/>
+<text x="586.9" y="67" font-size="11">3.3</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">3.3</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="271.9" height="17" rx="3" fill="#059669"/>
+<text x="481.9" y="23" font-size="11">3,317</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="302.3" height="17" rx="3" fill="#2563eb"/>
+<text x="512.3" y="45" font-size="11">3,688</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="302.4" height="17" rx="3" fill="#1e40af"/>
+<text x="512.4" y="67" font-size="11">3,689</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">4,636</text>
+</svg></figure><figure><figcaption>Disk write B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Disk write B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="158.7" height="17" rx="3" fill="#10b981"/>
+<text x="368.7" y="23" font-size="11">7,237</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="235.5" height="17" rx="3" fill="#059669"/>
+<text x="445.5" y="45" font-size="11">10,741</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="379.9" height="17" rx="3" fill="#2563eb"/>
+<text x="589.9" y="67" font-size="11">17,329</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">17,334</text>
+</svg></figure></div></section><section><h2>normal · bulk</h2><p>Push 20,000 jobs with the library&#x27;s bulk API</p><table><tr><th>Library</th><th>Jobs/s</th><th>Timed CPU ms/job</th><th>Timed wire B/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th><th>App CPU %</th><th>Store CPU %</th><th>CPU ms/job</th><th>Wire B/job</th><th>Disk write B/job</th></tr><tr><td>Runwick PostgreSQL</td><td>6,946</td><td>0.20</td><td>1,643</td><td>3,400</td><td>–</td><td>87.7</td><td>41.8</td><td>0.25</td><td>1,746</td><td>11,309</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>6,755</td><td>0.20</td><td>1,643</td><td>3,400</td><td>–</td><td>88.2</td><td>40.0</td><td>0.26</td><td>1,745</td><td>11,316</td></tr><tr><td>River (Go, PG)</td><td>51,334</td><td>0.03</td><td>2,316</td><td>1,793</td><td>–</td><td>51.8</td><td>76.1</td><td>0.03</td><td>2,317</td><td>5,784</td></tr><tr><td>pg-boss (Node, PG)</td><td>41,723</td><td>0.03</td><td>1,005</td><td>1,601</td><td>–</td><td>35.4</td><td>77.4</td><td>0.04</td><td>1,061</td><td>5,551</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="23" font-size="11">51,334</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="308.9" height="17" rx="3" fill="#10b981"/>
+<text x="518.9" y="45" font-size="11">41,723</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="51.4" height="17" rx="3" fill="#2563eb"/>
+<text x="261.4" y="67" font-size="11">6,946</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="50.0" height="17" rx="3" fill="#1e40af"/>
+<text x="260.0" y="89" font-size="11">6,755</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="47.7" height="17" rx="3" fill="#059669"/>
+<text x="257.7" y="23" font-size="11">0.03</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="47.7" height="17" rx="3" fill="#10b981"/>
+<text x="257.7" y="45" font-size="11">0.03</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="378.1" height="17" rx="3" fill="#2563eb"/>
+<text x="588.1" y="67" font-size="11">0.20</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">0.20</text>
+</svg></figure><figure><figcaption>Timed wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="164.9" height="17" rx="3" fill="#10b981"/>
+<text x="374.9" y="23" font-size="11">1,005</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="269.6" height="17" rx="3" fill="#2563eb"/>
+<text x="479.6" y="45" font-size="11">1,643</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="269.6" height="17" rx="3" fill="#1e40af"/>
+<text x="479.6" y="67" font-size="11">1,643</text>
+<text x="200" y="90" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="89" font-size="11">2,316</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="178.9" height="17" rx="3" fill="#10b981"/>
+<text x="388.9" y="23" font-size="11">1,601</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="200.4" height="17" rx="3" fill="#059669"/>
+<text x="410.4" y="45" font-size="11">1,793</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="67" font-size="11">3,400</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">3,400</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="152.5" height="17" rx="3" fill="#10b981"/>
+<text x="362.5" y="23" font-size="11">35.4</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="223.2" height="17" rx="3" fill="#059669"/>
+<text x="433.2" y="45" font-size="11">51.8</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="377.8" height="17" rx="3" fill="#2563eb"/>
+<text x="587.8" y="67" font-size="11">87.7</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">88.2</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="10" width="196.4" height="17" rx="3" fill="#1e40af"/>
+<text x="406.4" y="23" font-size="11">40.0</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="205.2" height="17" rx="3" fill="#2563eb"/>
+<text x="415.2" y="45" font-size="11">41.8</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="373.6" height="17" rx="3" fill="#059669"/>
+<text x="583.6" y="67" font-size="11">76.1</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">77.4</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="43.2" height="17" rx="3" fill="#059669"/>
+<text x="253.2" y="23" font-size="11">0.03</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="58.1" height="17" rx="3" fill="#10b981"/>
+<text x="268.1" y="45" font-size="11">0.04</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="378.5" height="17" rx="3" fill="#2563eb"/>
+<text x="588.5" y="67" font-size="11">0.25</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">0.26</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="174.0" height="17" rx="3" fill="#10b981"/>
+<text x="384.0" y="23" font-size="11">1,061</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="286.2" height="17" rx="3" fill="#1e40af"/>
+<text x="496.2" y="45" font-size="11">1,745</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="286.4" height="17" rx="3" fill="#2563eb"/>
+<text x="496.4" y="67" font-size="11">1,746</text>
+<text x="200" y="90" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="89" font-size="11">2,317</text>
+</svg></figure><figure><figcaption>Disk write B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Disk write B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="186.4" height="17" rx="3" fill="#10b981"/>
+<text x="396.4" y="23" font-size="11">5,551</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="194.2" height="17" rx="3" fill="#059669"/>
+<text x="404.2" y="45" font-size="11">5,784</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="379.8" height="17" rx="3" fill="#2563eb"/>
+<text x="589.8" y="67" font-size="11">11,309</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">11,316</text>
+</svg></figure></div></section><section><h2>normal · bulk-100</h2><p>Push 20,000 jobs, 100 per call for every library that takes a chunk size</p><table><tr><th>Library</th><th>Jobs/s</th><th>Timed CPU ms/job</th><th>Timed wire B/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th><th>App CPU %</th><th>Store CPU %</th><th>CPU ms/job</th><th>Wire B/job</th><th>Disk write B/job</th></tr><tr><td>Runwick PostgreSQL</td><td>6,463</td><td>0.20</td><td>1,649</td><td>3,427</td><td>–</td><td>78.5</td><td>44.7</td><td>0.25</td><td>1,751</td><td>7,812</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>6,371</td><td>0.20</td><td>1,649</td><td>3,425</td><td>–</td><td>78.1</td><td>44.4</td><td>0.25</td><td>1,752</td><td>7,808</td></tr><tr><td>River (Go, PG)</td><td>43,140</td><td>0.03</td><td>2,310</td><td>1,784</td><td>–</td><td>68.1</td><td>68.0</td><td>0.04</td><td>2,324</td><td>4,255</td></tr><tr><td>pg-boss (Node, PG)</td><td>35,917</td><td>0.03</td><td>1,080</td><td>1,590</td><td>–</td><td>32.8</td><td>73.4</td><td>0.04</td><td>1,088</td><td>3,895</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="23" font-size="11">43,140</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="316.4" height="17" rx="3" fill="#10b981"/>
+<text x="526.4" y="45" font-size="11">35,917</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="56.9" height="17" rx="3" fill="#2563eb"/>
+<text x="266.9" y="67" font-size="11">6,463</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="56.1" height="17" rx="3" fill="#1e40af"/>
+<text x="266.1" y="89" font-size="11">6,371</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="52.9" height="17" rx="3" fill="#10b981"/>
+<text x="262.9" y="23" font-size="11">0.03</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="60.5" height="17" rx="3" fill="#059669"/>
+<text x="270.5" y="45" font-size="11">0.03</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="376.2" height="17" rx="3" fill="#1e40af"/>
+<text x="586.2" y="67" font-size="11">0.20</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">0.20</text>
+</svg></figure><figure><figcaption>Timed wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="177.7" height="17" rx="3" fill="#10b981"/>
+<text x="387.7" y="23" font-size="11">1,080</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="271.3" height="17" rx="3" fill="#2563eb"/>
+<text x="481.3" y="45" font-size="11">1,649</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="271.3" height="17" rx="3" fill="#1e40af"/>
+<text x="481.3" y="67" font-size="11">1,649</text>
+<text x="200" y="90" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="89" font-size="11">2,310</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="176.3" height="17" rx="3" fill="#10b981"/>
+<text x="386.3" y="23" font-size="11">1,590</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="197.9" height="17" rx="3" fill="#059669"/>
+<text x="407.9" y="45" font-size="11">1,784</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.8" height="17" rx="3" fill="#1e40af"/>
+<text x="589.8" y="67" font-size="11">3,425</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">3,427</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="158.8" height="17" rx="3" fill="#10b981"/>
+<text x="368.8" y="23" font-size="11">32.8</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="329.7" height="17" rx="3" fill="#059669"/>
+<text x="539.7" y="45" font-size="11">68.1</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="378.1" height="17" rx="3" fill="#1e40af"/>
+<text x="588.1" y="67" font-size="11">78.1</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">78.5</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="10" width="229.9" height="17" rx="3" fill="#1e40af"/>
+<text x="439.9" y="23" font-size="11">44.4</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="231.4" height="17" rx="3" fill="#2563eb"/>
+<text x="441.4" y="45" font-size="11">44.7</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="352.0" height="17" rx="3" fill="#059669"/>
+<text x="562.0" y="67" font-size="11">68.0</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">73.4</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="54.3" height="17" rx="3" fill="#059669"/>
+<text x="264.3" y="23" font-size="11">0.04</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="60.3" height="17" rx="3" fill="#10b981"/>
+<text x="270.3" y="45" font-size="11">0.04</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="375.5" height="17" rx="3" fill="#1e40af"/>
+<text x="585.5" y="67" font-size="11">0.25</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">0.25</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="177.9" height="17" rx="3" fill="#10b981"/>
+<text x="387.9" y="23" font-size="11">1,088</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="286.3" height="17" rx="3" fill="#2563eb"/>
+<text x="496.3" y="45" font-size="11">1,751</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="286.5" height="17" rx="3" fill="#1e40af"/>
+<text x="496.5" y="67" font-size="11">1,752</text>
+<text x="200" y="90" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="89" font-size="11">2,324</text>
+</svg></figure><figure><figcaption>Disk write B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Disk write B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="189.5" height="17" rx="3" fill="#10b981"/>
+<text x="399.5" y="23" font-size="11">3,895</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="207.0" height="17" rx="3" fill="#059669"/>
+<text x="417.0" y="45" font-size="11">4,255</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.8" height="17" rx="3" fill="#1e40af"/>
+<text x="589.8" y="67" font-size="11">7,808</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">7,812</text>
+</svg></figure></div></section><section><h2>normal · drain-w16</h2><p>Process a ready backlog with 16 worker slots (store-confirmed jobs finished/s from worker start)</p><table><tr><th>Library</th><th>Jobs/s</th><th>Confirmed/s, first claim</th><th>Confirmed/s, from start</th><th>Done %</th><th>Timed CPU ms/job</th><th>Timed wire B/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th><th>App CPU %</th><th>Store CPU %</th><th>Store mem MB</th><th>CPU ms/job</th><th>Wire B/job</th><th>Disk write B/job</th></tr><tr><td>Runwick PostgreSQL</td><td>1,841</td><td>1,841</td><td>1,841</td><td>100</td><td>1.2</td><td>3,726</td><td>7,630</td><td>–</td><td>100</td><td>120</td><td>710</td><td>1.5</td><td>5,482</td><td>42,137</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>3,131</td><td>3,132</td><td>3,131</td><td>100</td><td>1.0</td><td>3,639</td><td>7,835</td><td>–</td><td>126</td><td>176</td><td>725</td><td>1.4</td><td>5,395</td><td>41,179</td></tr><tr><td>River (Go, PG)</td><td>7,833</td><td>–</td><td>7,833</td><td>100</td><td>0.12</td><td>2,634</td><td>3,989</td><td>–</td><td>42.3</td><td>53.3</td><td>352</td><td>0.14</td><td>3,776</td><td>19,773</td></tr><tr><td>pg-boss (Node, PG)</td><td>5,907</td><td>–</td><td>5,907</td><td>100</td><td>0.18</td><td>1,762</td><td>3,031</td><td>–</td><td>29.6</td><td>76.7</td><td>348</td><td>0.22</td><td>2,822</td><td>16,867</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="23" font-size="11">7,833</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="286.5" height="17" rx="3" fill="#10b981"/>
+<text x="496.5" y="45" font-size="11">5,907</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="151.9" height="17" rx="3" fill="#1e40af"/>
+<text x="361.9" y="67" font-size="11">3,131</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="89.3" height="17" rx="3" fill="#2563eb"/>
+<text x="299.3" y="89" font-size="11">1,841</text>
+</svg></figure><figure><figcaption>Confirmed/s, first claim <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 74" width="100%" role="img" aria-label="Confirmed/s, first claim">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="23" font-size="11">3,132</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="223.4" height="17" rx="3" fill="#2563eb"/>
+<text x="433.4" y="45" font-size="11">1,841</text>
+</svg></figure><figure><figcaption>Confirmed/s, from start <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Confirmed/s, from start">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="23" font-size="11">7,833</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="286.5" height="17" rx="3" fill="#10b981"/>
+<text x="496.5" y="45" font-size="11">5,907</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="151.9" height="17" rx="3" fill="#1e40af"/>
+<text x="361.9" y="67" font-size="11">3,131</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="89.3" height="17" rx="3" fill="#2563eb"/>
+<text x="299.3" y="89" font-size="11">1,841</text>
+</svg></figure><figure><figcaption>Done % <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Done %">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="23" font-size="11">100</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="45" font-size="11">100</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="67" font-size="11">100</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">100</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="38.8" height="17" rx="3" fill="#059669"/>
+<text x="248.8" y="23" font-size="11">0.12</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="58.2" height="17" rx="3" fill="#10b981"/>
+<text x="268.2" y="45" font-size="11">0.18</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="345.1" height="17" rx="3" fill="#1e40af"/>
+<text x="555.1" y="67" font-size="11">1.0</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">1.2</text>
+</svg></figure><figure><figcaption>Timed wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="179.7" height="17" rx="3" fill="#10b981"/>
+<text x="389.7" y="23" font-size="11">1,762</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="268.6" height="17" rx="3" fill="#059669"/>
+<text x="478.6" y="45" font-size="11">2,634</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="371.1" height="17" rx="3" fill="#1e40af"/>
+<text x="581.1" y="67" font-size="11">3,639</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">3,726</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="147.0" height="17" rx="3" fill="#10b981"/>
+<text x="357.0" y="23" font-size="11">3,031</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="193.5" height="17" rx="3" fill="#059669"/>
+<text x="403.5" y="45" font-size="11">3,989</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="370.1" height="17" rx="3" fill="#2563eb"/>
+<text x="580.1" y="67" font-size="11">7,630</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">7,835</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="89.1" height="17" rx="3" fill="#10b981"/>
+<text x="299.1" y="23" font-size="11">29.6</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="127.3" height="17" rx="3" fill="#059669"/>
+<text x="337.3" y="45" font-size="11">42.3</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="302.4" height="17" rx="3" fill="#2563eb"/>
+<text x="512.4" y="67" font-size="11">100</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">126</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="114.8" height="17" rx="3" fill="#059669"/>
+<text x="324.8" y="23" font-size="11">53.3</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="165.2" height="17" rx="3" fill="#10b981"/>
+<text x="375.2" y="45" font-size="11">76.7</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="257.6" height="17" rx="3" fill="#2563eb"/>
+<text x="467.6" y="67" font-size="11">120</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">176</text>
+</svg></figure><figure><figcaption>Store mem MB <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store mem MB">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="182.7" height="17" rx="3" fill="#10b981"/>
+<text x="392.7" y="23" font-size="11">348</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="184.4" height="17" rx="3" fill="#059669"/>
+<text x="394.4" y="45" font-size="11">352</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="372.0" height="17" rx="3" fill="#2563eb"/>
+<text x="582.0" y="67" font-size="11">710</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">725</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="35.0" height="17" rx="3" fill="#059669"/>
+<text x="245.0" y="23" font-size="11">0.14</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="55.9" height="17" rx="3" fill="#10b981"/>
+<text x="265.9" y="45" font-size="11">0.22</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="352.9" height="17" rx="3" fill="#1e40af"/>
+<text x="562.9" y="67" font-size="11">1.4</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">1.5</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="195.6" height="17" rx="3" fill="#10b981"/>
+<text x="405.6" y="23" font-size="11">2,822</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="261.7" height="17" rx="3" fill="#059669"/>
+<text x="471.7" y="45" font-size="11">3,776</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="374.0" height="17" rx="3" fill="#1e40af"/>
+<text x="584.0" y="67" font-size="11">5,395</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">5,482</text>
+</svg></figure><figure><figcaption>Disk write B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Disk write B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="152.1" height="17" rx="3" fill="#10b981"/>
+<text x="362.1" y="23" font-size="11">16,867</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="178.3" height="17" rx="3" fill="#059669"/>
+<text x="388.3" y="45" font-size="11">19,773</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="371.4" height="17" rx="3" fill="#1e40af"/>
+<text x="581.4" y="67" font-size="11">41,179</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">42,137</text>
+</svg></figure></div></section><section><h2>normal · drain-w64</h2><p>Process a ready backlog with 64 worker slots</p><table><tr><th>Library</th><th>Jobs/s</th><th>Confirmed/s, first claim</th><th>Confirmed/s, from start</th><th>Done %</th><th>Timed CPU ms/job</th><th>Timed wire B/job</th><th>Timed WAL B/job</th><th>Timed Redis cmds/job</th><th>App CPU %</th><th>Store CPU %</th><th>Store mem MB</th><th>CPU ms/job</th><th>Wire B/job</th><th>Disk write B/job</th></tr><tr><td>Runwick PostgreSQL</td><td>2,950</td><td>2,950</td><td>2,950</td><td>100</td><td>0.88</td><td>3,595</td><td>7,997</td><td>–</td><td>116</td><td>139</td><td>728</td><td>1.2</td><td>5,351</td><td>25,997</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>3,689</td><td>3,690</td><td>3,689</td><td>100</td><td>0.96</td><td>3,593</td><td>8,156</td><td>–</td><td>132</td><td>185</td><td>733</td><td>1.3</td><td>5,348</td><td>26,221</td></tr><tr><td>River (Go, PG)</td><td>33.3</td><td>–</td><td>33.3</td><td>100</td><td>0.24</td><td>2,643</td><td>4,125</td><td>–</td><td>0.50</td><td>0.40</td><td>394</td><td>0.25</td><td>3,785</td><td>26,010</td></tr><tr><td>pg-boss (Node, PG)</td><td>8,930</td><td>–</td><td>8,930</td><td>100</td><td>0.12</td><td>1,581</td><td>3,137</td><td>–</td><td>31.7</td><td>78.6</td><td>360</td><td>0.16</td><td>2,640</td><td>10,514</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="23" font-size="11">8,930</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="157.0" height="17" rx="3" fill="#1e40af"/>
+<text x="367.0" y="45" font-size="11">3,689</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="125.5" height="17" rx="3" fill="#2563eb"/>
+<text x="335.5" y="67" font-size="11">2,950</text>
+<text x="200" y="90" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="76" width="1.4" height="17" rx="3" fill="#059669"/>
+<text x="211.4" y="89" font-size="11">33.3</text>
+</svg></figure><figure><figcaption>Confirmed/s, first claim <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 74" width="100%" role="img" aria-label="Confirmed/s, first claim">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="23" font-size="11">3,690</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="303.8" height="17" rx="3" fill="#2563eb"/>
+<text x="513.8" y="45" font-size="11">2,950</text>
+</svg></figure><figure><figcaption>Confirmed/s, from start <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Confirmed/s, from start">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="23" font-size="11">8,930</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="157.0" height="17" rx="3" fill="#1e40af"/>
+<text x="367.0" y="45" font-size="11">3,689</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="125.5" height="17" rx="3" fill="#2563eb"/>
+<text x="335.5" y="67" font-size="11">2,950</text>
+<text x="200" y="90" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="76" width="1.4" height="17" rx="3" fill="#059669"/>
+<text x="211.4" y="89" font-size="11">33.3</text>
+</svg></figure><figure><figcaption>Done % <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Done %">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="23" font-size="11">100</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="45" font-size="11">100</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="67" font-size="11">100</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">100</text>
+</svg></figure><figure><figcaption>Timed CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="48.7" height="17" rx="3" fill="#10b981"/>
+<text x="258.7" y="23" font-size="11">0.12</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="93.4" height="17" rx="3" fill="#059669"/>
+<text x="303.4" y="45" font-size="11">0.24</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="347.1" height="17" rx="3" fill="#2563eb"/>
+<text x="557.1" y="67" font-size="11">0.88</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">0.96</text>
+</svg></figure><figure><figcaption>Timed wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="167.1" height="17" rx="3" fill="#10b981"/>
+<text x="377.1" y="23" font-size="11">1,581</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="279.4" height="17" rx="3" fill="#059669"/>
+<text x="489.4" y="45" font-size="11">2,643</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.8" height="17" rx="3" fill="#1e40af"/>
+<text x="589.8" y="67" font-size="11">3,593</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">3,595</text>
+</svg></figure><figure><figcaption>Timed WAL B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Timed WAL B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="146.2" height="17" rx="3" fill="#10b981"/>
+<text x="356.2" y="23" font-size="11">3,137</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="192.2" height="17" rx="3" fill="#059669"/>
+<text x="402.2" y="45" font-size="11">4,125</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="372.6" height="17" rx="3" fill="#2563eb"/>
+<text x="582.6" y="67" font-size="11">7,997</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">8,156</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="1.4" height="17" rx="3" fill="#059669"/>
+<text x="211.4" y="23" font-size="11">0.50</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="91.0" height="17" rx="3" fill="#10b981"/>
+<text x="301.0" y="45" font-size="11">31.7</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="331.5" height="17" rx="3" fill="#2563eb"/>
+<text x="541.5" y="67" font-size="11">116</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">132</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="1.0" height="17" rx="3" fill="#059669"/>
+<text x="211.0" y="23" font-size="11">0.40</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="161.6" height="17" rx="3" fill="#10b981"/>
+<text x="371.6" y="45" font-size="11">78.6</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="285.8" height="17" rx="3" fill="#2563eb"/>
+<text x="495.8" y="67" font-size="11">139</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">185</text>
+</svg></figure><figure><figcaption>Store mem MB <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store mem MB">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="186.8" height="17" rx="3" fill="#10b981"/>
+<text x="396.8" y="23" font-size="11">360</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="204.1" height="17" rx="3" fill="#059669"/>
+<text x="414.1" y="45" font-size="11">394</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="377.4" height="17" rx="3" fill="#2563eb"/>
+<text x="587.4" y="67" font-size="11">728</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">733</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="49.0" height="17" rx="3" fill="#10b981"/>
+<text x="259.0" y="23" font-size="11">0.16</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="75.6" height="17" rx="3" fill="#059669"/>
+<text x="285.6" y="45" font-size="11">0.25</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="362.4" height="17" rx="3" fill="#2563eb"/>
+<text x="572.4" y="67" font-size="11">1.2</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">1.3</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="187.5" height="17" rx="3" fill="#10b981"/>
+<text x="397.5" y="23" font-size="11">2,640</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="268.8" height="17" rx="3" fill="#059669"/>
+<text x="478.8" y="45" font-size="11">3,785</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.8" height="17" rx="3" fill="#1e40af"/>
+<text x="589.8" y="67" font-size="11">5,348</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">5,351</text>
+</svg></figure><figure><figcaption>Disk write B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Disk write B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="152.4" height="17" rx="3" fill="#10b981"/>
+<text x="362.4" y="23" font-size="11">10,514</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="376.8" height="17" rx="3" fill="#2563eb"/>
+<text x="586.8" y="45" font-size="11">25,997</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="376.9" height="17" rx="3" fill="#059669"/>
+<text x="586.9" y="67" font-size="11">26,010</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">26,221</text>
+</svg></figure></div></section><section><h2>normal · steady-100</h2><p>100 jobs/s arriving for 30 s: finished/s and enqueue-to-finished latency</p><table><tr><th>Library</th><th>Jobs/s</th><th>p50 ms</th><th>p99 ms</th><th>Done %</th><th>App CPU %</th><th>App mem MB</th><th>Store CPU %</th><th>Store mem MB</th><th>CPU ms/job</th><th>Wire B/job</th><th>Latency spans</th></tr><tr><td>Runwick PostgreSQL</td><td>99.8</td><td>55.1</td><td>82.3</td><td>100</td><td>35.5</td><td>115</td><td>35.5</td><td>590</td><td>7.4</td><td>9,182</td><td>dispatch → stored finish</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>99.8</td><td>59.5</td><td>119</td><td>100</td><td>34.5</td><td>131</td><td>34.5</td><td>592</td><td>7.1</td><td>9,169</td><td>dispatch → stored finish</td></tr><tr><td>River (Go, PG)</td><td>99.8</td><td>125</td><td>245</td><td>100</td><td>7.7</td><td>17.3</td><td>6.9</td><td>383</td><td>1.5</td><td>6,797</td><td>insert → completion event</td></tr><tr><td>pg-boss (Node, PG)</td><td>99.8</td><td>253</td><td>501</td><td>100</td><td>4.9</td><td>87.8</td><td>8.4</td><td>345</td><td>1.3</td><td>6,257</td><td>created → handler return</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="23" font-size="11">99.8</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="379.9" height="17" rx="3" fill="#10b981"/>
+<text x="589.9" y="45" font-size="11">99.8</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="379.8" height="17" rx="3" fill="#2563eb"/>
+<text x="589.8" y="67" font-size="11">99.8</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="379.8" height="17" rx="3" fill="#1e40af"/>
+<text x="589.8" y="89" font-size="11">99.8</text>
+</svg></figure><figure><figcaption>p50 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p50 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="10" width="82.8" height="17" rx="3" fill="#2563eb"/>
+<text x="292.8" y="23" font-size="11">55.1</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="89.4" height="17" rx="3" fill="#1e40af"/>
+<text x="299.4" y="45" font-size="11">59.5</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="187.1" height="17" rx="3" fill="#059669"/>
+<text x="397.1" y="67" font-size="11">125</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">253</text>
+</svg></figure><figure><figcaption>p99 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p99 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="10" width="62.4" height="17" rx="3" fill="#2563eb"/>
+<text x="272.4" y="23" font-size="11">82.3</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="90.2" height="17" rx="3" fill="#1e40af"/>
+<text x="300.2" y="45" font-size="11">119</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="185.7" height="17" rx="3" fill="#059669"/>
+<text x="395.7" y="67" font-size="11">245</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">501</text>
+</svg></figure><figure><figcaption>Done % <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Done %">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="23" font-size="11">100</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="45" font-size="11">100</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="67" font-size="11">100</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">100</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="52.5" height="17" rx="3" fill="#10b981"/>
+<text x="262.5" y="23" font-size="11">4.9</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="82.4" height="17" rx="3" fill="#059669"/>
+<text x="292.4" y="45" font-size="11">7.7</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="369.3" height="17" rx="3" fill="#1e40af"/>
+<text x="579.3" y="67" font-size="11">34.5</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">35.5</text>
+</svg></figure><figure><figcaption>App mem MB <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App mem MB">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="50.2" height="17" rx="3" fill="#059669"/>
+<text x="260.2" y="23" font-size="11">17.3</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="254.7" height="17" rx="3" fill="#10b981"/>
+<text x="464.7" y="45" font-size="11">87.8</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="334.7" height="17" rx="3" fill="#2563eb"/>
+<text x="544.7" y="67" font-size="11">115</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">131</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="73.9" height="17" rx="3" fill="#059669"/>
+<text x="283.9" y="23" font-size="11">6.9</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="89.9" height="17" rx="3" fill="#10b981"/>
+<text x="299.9" y="45" font-size="11">8.4</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="369.3" height="17" rx="3" fill="#1e40af"/>
+<text x="579.3" y="67" font-size="11">34.5</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">35.5</text>
+</svg></figure><figure><figcaption>Store mem MB <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store mem MB">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="221.1" height="17" rx="3" fill="#10b981"/>
+<text x="431.1" y="23" font-size="11">345</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="245.9" height="17" rx="3" fill="#059669"/>
+<text x="455.9" y="45" font-size="11">383</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="378.4" height="17" rx="3" fill="#2563eb"/>
+<text x="588.4" y="67" font-size="11">590</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">592</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="68.6" height="17" rx="3" fill="#10b981"/>
+<text x="278.6" y="23" font-size="11">1.3</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="75.3" height="17" rx="3" fill="#059669"/>
+<text x="285.3" y="45" font-size="11">1.5</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="367.9" height="17" rx="3" fill="#1e40af"/>
+<text x="577.9" y="67" font-size="11">7.1</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">7.4</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="258.9" height="17" rx="3" fill="#10b981"/>
+<text x="468.9" y="23" font-size="11">6,257</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="281.3" height="17" rx="3" fill="#059669"/>
+<text x="491.3" y="45" font-size="11">6,797</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="379.5" height="17" rx="3" fill="#1e40af"/>
+<text x="589.5" y="67" font-size="11">9,169</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">9,182</text>
+</svg></figure></div></section><section><h2>normal · steady-500</h2><p>500 jobs/s arriving for 30 s</p><table><tr><th>Library</th><th>Jobs/s</th><th>p50 ms</th><th>p99 ms</th><th>Done %</th><th>App CPU %</th><th>App mem MB</th><th>Store CPU %</th><th>Store mem MB</th><th>CPU ms/job</th><th>Wire B/job</th><th>Latency spans</th></tr><tr><td>Runwick PostgreSQL</td><td>500</td><td>32.4</td><td>376</td><td>100</td><td>85.4</td><td>139</td><td>152</td><td>804</td><td>4.9</td><td>8,047</td><td>dispatch → stored finish</td></tr><tr><td>Runwick PostgreSQL (fast worker)</td><td>499</td><td>64.0</td><td>303</td><td>100</td><td>69.2</td><td>148</td><td>117</td><td>813</td><td>3.9</td><td>7,413</td><td>dispatch → stored finish</td></tr><tr><td>River (Go, PG)</td><td>499</td><td>82.7</td><td>216</td><td>100</td><td>27.2</td><td>17.6</td><td>27.1</td><td>350</td><td>1.1</td><td>6,737</td><td>insert → completion event</td></tr><tr><td>pg-boss (Node, PG)</td><td>492</td><td>259</td><td>504</td><td>100</td><td>9.0</td><td>142</td><td>30.1</td><td>346</td><td>0.79</td><td>6,167</td><td>created → handler return</td></tr></table><div class="grid"><figure><figcaption>Jobs/s <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Jobs/s">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="23" font-size="11">500</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="379.8" height="17" rx="3" fill="#1e40af"/>
+<text x="589.8" y="45" font-size="11">499</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="379.8" height="17" rx="3" fill="#059669"/>
+<text x="589.8" y="67" font-size="11">499</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="374.1" height="17" rx="3" fill="#10b981"/>
+<text x="584.1" y="89" font-size="11">492</text>
+</svg></figure><figure><figcaption>p50 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p50 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="10" width="47.6" height="17" rx="3" fill="#2563eb"/>
+<text x="257.6" y="23" font-size="11">32.4</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="93.9" height="17" rx="3" fill="#1e40af"/>
+<text x="303.9" y="45" font-size="11">64.0</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="121.4" height="17" rx="3" fill="#059669"/>
+<text x="331.4" y="67" font-size="11">82.7</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">259</text>
+</svg></figure><figure><figcaption>p99 ms <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="p99 ms">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="162.5" height="17" rx="3" fill="#059669"/>
+<text x="372.5" y="23" font-size="11">216</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="228.4" height="17" rx="3" fill="#1e40af"/>
+<text x="438.4" y="45" font-size="11">303</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="283.7" height="17" rx="3" fill="#2563eb"/>
+<text x="493.7" y="67" font-size="11">376</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">504</text>
+</svg></figure><figure><figcaption>Done % <small>(higher is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Done %">
+<text x="200" y="24" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="10" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="23" font-size="11">100</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="32" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="45" font-size="11">100</text>
+<text x="200" y="68" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="54" width="380.0" height="17" rx="3" fill="#059669"/>
+<text x="590.0" y="67" font-size="11">100</text>
+<text x="200" y="90" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#10b981"/>
+<text x="590.0" y="89" font-size="11">100</text>
+</svg></figure><figure><figcaption>App CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="40.0" height="17" rx="3" fill="#10b981"/>
+<text x="250.0" y="23" font-size="11">9.0</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="121.0" height="17" rx="3" fill="#059669"/>
+<text x="331.0" y="45" font-size="11">27.2</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="307.9" height="17" rx="3" fill="#1e40af"/>
+<text x="517.9" y="67" font-size="11">69.2</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">85.4</text>
+</svg></figure><figure><figcaption>App mem MB <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="App mem MB">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="45.1" height="17" rx="3" fill="#059669"/>
+<text x="255.1" y="23" font-size="11">17.6</text>
+<text x="200" y="46" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="32" width="356.7" height="17" rx="3" fill="#2563eb"/>
+<text x="566.7" y="45" font-size="11">139</text>
+<text x="200" y="68" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="54" width="362.8" height="17" rx="3" fill="#10b981"/>
+<text x="572.8" y="67" font-size="11">142</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">148</text>
+</svg></figure><figure><figcaption>Store CPU % <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store CPU %">
+<text x="200" y="24" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="10" width="67.5" height="17" rx="3" fill="#059669"/>
+<text x="277.5" y="23" font-size="11">27.1</text>
+<text x="200" y="46" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="32" width="75.0" height="17" rx="3" fill="#10b981"/>
+<text x="285.0" y="45" font-size="11">30.1</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="290.8" height="17" rx="3" fill="#1e40af"/>
+<text x="500.8" y="67" font-size="11">117</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">152</text>
+</svg></figure><figure><figcaption>Store mem MB <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Store mem MB">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="161.9" height="17" rx="3" fill="#10b981"/>
+<text x="371.9" y="23" font-size="11">346</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="163.6" height="17" rx="3" fill="#059669"/>
+<text x="373.6" y="45" font-size="11">350</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="54" width="375.6" height="17" rx="3" fill="#2563eb"/>
+<text x="585.6" y="67" font-size="11">804</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#1e40af"/>
+<text x="590.0" y="89" font-size="11">813</text>
+</svg></figure><figure><figcaption>CPU ms/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="CPU ms/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="60.9" height="17" rx="3" fill="#10b981"/>
+<text x="270.9" y="23" font-size="11">0.79</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="84.0" height="17" rx="3" fill="#059669"/>
+<text x="294.0" y="45" font-size="11">1.1</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="297.9" height="17" rx="3" fill="#1e40af"/>
+<text x="507.9" y="67" font-size="11">3.9</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">4.9</text>
+</svg></figure><figure><figcaption>Wire B/job <small>(lower is better)</small></figcaption>
+<svg viewBox="0 0 640 118" width="100%" role="img" aria-label="Wire B/job">
+<text x="200" y="24" text-anchor="end" font-size="12">pg-boss (Node, PG)</text>
+<rect x="206" y="10" width="291.2" height="17" rx="3" fill="#10b981"/>
+<text x="501.2" y="23" font-size="11">6,167</text>
+<text x="200" y="46" text-anchor="end" font-size="12">River (Go, PG)</text>
+<rect x="206" y="32" width="318.1" height="17" rx="3" fill="#059669"/>
+<text x="528.1" y="45" font-size="11">6,737</text>
+<text x="200" y="68" text-anchor="end" font-size="12">Runwick PostgreSQL (fast worker)</text>
+<rect x="206" y="54" width="350.1" height="17" rx="3" fill="#1e40af"/>
+<text x="560.1" y="67" font-size="11">7,413</text>
+<text x="200" y="90" text-anchor="end" font-size="12">Runwick PostgreSQL</text>
+<rect x="206" y="76" width="380.0" height="17" rx="3" fill="#2563eb"/>
+<text x="590.0" y="89" font-size="11">8,047</text>
+</svg></figure></div></section><section><h2>Baseline → target</h2><table><tr><th>Store</th><th>Single add, 1 caller</th><th>Single add, 16 callers</th><th>Single add, 64 callers</th><th>Bulk add (native chunk)</th><th>Bulk add (100 per call)</th><th>Drain, 16 slots</th><th>Drain, 64 slots</th></tr><tr><td>PostgreSQL</td><td>525 → 2,019 (River)</td><td>1,399 → 7,790 (River)</td><td>1,158 → 8,022 (River)</td><td>6,946 → 46,200 (River)</td><td>6,463 → 38,826 (River)</td><td>1,841 → 7,050 (River)</td><td>2,950 → 8,037 (pg-boss)</td></tr><tr><td>Redis</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr><td>SQLite</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr></table></section><section><h2>Cost budgets</h2><table><tr><th>Store</th><th>Budget µs/job</th><th>Bare write µs</th><th>Left µs</th></tr><tr><td>PostgreSQL</td><td>495</td><td>236</td><td>259</td></tr></table></section><section><h2>Hosts</h2><table><tr><th>Run</th><th>CPU</th><th>Cores</th><th>RAM MB</th><th>Commit</th></tr><tr><td>pgboss--normal</td><td>Intel(R) Xeon(R) 6975P-C</td><td>4</td><td>15,701</td><td>cd26eb10</td></tr><tr><td>river--normal</td><td>Intel(R) Xeon(R) 6975P-C</td><td>4</td><td>15,701</td><td>cd26eb10</td></tr><tr><td>runwick-pg--normal</td><td>Intel(R) Xeon(R) 6975P-C</td><td>4</td><td>15,701</td><td>cd26eb10</td></tr><tr><td>runwick-pg-fast--normal</td><td>Intel(R) Xeon(R) 6975P-C</td><td>4</td><td>15,701</td><td>cd26eb10</td></tr><tr><td>writefloor-pg--normal</td><td>Intel(R) Xeon(R) 6975P-C</td><td>4</td><td>15,701</td><td>cd26eb10</td></tr></table></section></html>

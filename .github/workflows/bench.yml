@@ -22,6 +22,9 @@ on:
         default: per-library
         type: choice
         options: [per-library, same-host]
+      base_ref:
+        description: "same-host layout only: a branch, tag or sha to run beside this ref; every runwick-* system gets a twin <system>@base on the same runner, interleaved, and the report adds Head vs base"
+        default: ""
 permissions:
   contents: read
 env:
@@ -158,6 +161,13 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build tests/Runwick.Workloads/Runwick.Workloads.csproj -c Release
+      - name: Build base ref
+        if: inputs.base_ref != ''
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$(git rev-parse --verify -q "origin/$BASE_REF^{commit}" || git rev-parse --verify "$BASE_REF^{commit}")"
+          dotnet build "$RUNNER_TEMP/base/tests/Runwick.Workloads/Runwick.Workloads.csproj" -c Release
       - if: matrix.store != 'sqlite'
         run: |
           dotnet build $BC/wolverine/bench-wolverine.csproj -c Release
@@ -182,10 +192,11 @@ jobs:
       - name: Benchmark
         env:
           PICK: ${{ inputs.systems }}
+          BASE: ${{ inputs.base_ref != '' && format('--base-root {0}/base', runner.temp) || '' }}
         run: |
           systems="${{ matrix.systems }}"
           if [ -n "$PICK" ]; then systems=$(python3 -c "import os; p=[x.strip() for x in os.environ['PICK'].split(',')]; print(','.join(s for s in '$systems'.split(',') if s in p or s.startswith('writefloor-')))"); fi
-          python3 $BC/ci/run.py --systems "$systems" --workload normal --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --fresh-stores --trace-round --out results
+          python3 $BC/ci/run.py --systems "$systems" --workload normal --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --fresh-stores --trace-round $BASE --out results
       - if: always()
         uses: actions/upload-artifact@v4
         with:
