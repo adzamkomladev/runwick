@@ -15,6 +15,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--system", default=""); ap.add_argument("--systems", default="", help="comma list, run one after another on this host"); ap.add_argument("--fresh-stores", action="store_true", help="recreate bench-pg / bench-redis before each library (pinned images and settings)"); ap.add_argument("--store-cpus", default="", help="docker --cpus for the store containers"); ap.add_argument("--store-tmpfs", action="store_true", help="keep the store container's data on tmpfs (a second, fast storage class); SQLite libraries use TMPDIR, set it to a tmpfs path"); ap.add_argument("--trace-round", action="store_true", help="one extra --trace run of each Runwick test, kept out of the timing rounds"); ap.add_argument("--workload", choices=["normal", "cpu"], required=True)
 ap.add_argument("--out", required=True); ap.add_argument("--rounds", type=int, default=3); ap.add_argument("--scale", type=int, default=1, help="divide job counts and seconds (smoke tests)")
 ap.add_argument("--first-round", type=int, default=1, help="number the rounds from here (re-run one round of some cells without touching the others)"); ap.add_argument("--tests", default="", help="comma list; default all for the workload")
+ap.add_argument("--payload-bytes", type=int, default=1024, help="Runwick systems only (bench --payload); competitors keep their 1 KiB job")
 ap.add_argument("--base-root", default="", help="a second checkout (Runwick.Workloads built in Release): every runwick-* system gets a twin <system>@base run from it, same args and store, right next to it")
 a = ap.parse_args()
 SYSTEMS = [x for x in (a.systems or a.system).split(",") if x]
@@ -63,6 +64,7 @@ def cmd(system, test, trace=False):
         if system == "runwick-redis-tuned" and mode in ("drain", "steady"): c += TUNED
         # Stage 5 fast profile: claim ahead 32, two claims in flight (Redis also buffers finishes).
         if system in ("runwick-redis-fast", "runwick-pg-fast") and mode in ("drain", "steady"): c += ["--claim-ahead", "32", "--claims-in-flight", "2"] + (["--buffered-finish"] if store == "redis" else [])
+        c += ["--payload", str(a.payload_bytes)]
         if chunk: c += ["--batch-items", "100"]
         elif mode == "bulk" and store == "postgres": c += ["--batch-items", "1000"]  # native chunk, like River, pg-boss and BullMQ; Redis and SQLite cap at 100
         if trace: c += ["--trace"]

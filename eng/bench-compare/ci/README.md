@@ -49,6 +49,8 @@ Extra systems and tests in this mode:
 - `runwick-redis-tuned`: Runwick Redis with `--buffered-finish --claim-ahead 16 --claims-in-flight 2`, kept apart from the default arm.
 - `enqueue-c64`, and `bulk-100` (100 items per call for every library that takes a chunk size) beside `bulk` (each library's native chunk).
 - `--trace-round`: one extra `--trace` run per Runwick test, stored as `...--trace.json`, never in a median.
+- `payload_bytes` (input, default 1024; `run.py --payload-bytes N`, passed as the bench's `--payload`): payload size for `runwick-*` systems
+  (and their `@base` twins) only. Competitors and write floors keep their 1 KiB job, so with another size compare Runwick head with base, not with them.
 - `base_ref` (input; `run.py --base-root DIR`): builds that ref too and gives every `runwick-*` system a twin `<system>@base` with the same args and a fresh store, run right
   next to it (who goes first alternates by round). The report adds **Head vs base (same runner)**: both medians, head/base, per-round ratios and min-max.
   Runners differ in CPU and disk, so keep decisions use this ratio, never a comparison with an older run.
