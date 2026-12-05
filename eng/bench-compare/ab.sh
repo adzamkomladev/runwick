@@ -10,6 +10,8 @@
 #   measured window (default bench-pg for postgres, bench-redis for redis, none for sqlite).
 #   BENCH_STEADY_CALLS (default 1, set above 1 for open-loop arrivals).
 #   BENCH_ENQUEUE_N overrides both enqueue sizes (defaults 2000 at one caller and 10000 at 16 callers).
+#   BENCH_START_ROUND (default 1) resumes a block at that round.
+#   BENCH_EXTRA extra bench args for every run (e.g. "--batch-items 1000").
 #   BENCH_WARMUP_JOBS warms the producer in the same enqueue process before measuring (default 0).
 set -euo pipefail
 a="$1"; b="$2"; out="$3"; mkdir -p "$out"
@@ -25,6 +27,7 @@ container="${BENCH_CONTAINER-$container}"
 if [[ -n "$container" ]]; then
   export RUNWICK_BENCH_STORE_CGROUP="/sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' "$container").scope"
 fi
+if [[ -n "${BENCH_EXTRA:-}" ]]; then read -ra extra <<< "$BENCH_EXTRA"; bench_args+=("${extra[@]}"); fi
 if [[ "${BENCH_TRACE:-0}" == 1 ]]; then bench_args+=(--trace); fi
 if [[ -n "${BENCH_WARMUP_JOBS:-}" ]]; then bench_args+=(--warmup-jobs "$BENCH_WARMUP_JOBS"); fi
 snap() { echo "{\"cores\": $(nproc), \"load\": \"$(cut -d' ' -f1-3 /proc/loadavg)\", \"top\": $(ps -eo pcpu=,comm= --sort=-pcpu | head -5 | python3 -c 'import sys,json; print(json.dumps([" ".join(l.split()) for l in sys.stdin]))')}"; }
@@ -35,7 +38,7 @@ one() { # round test variant dll args...
   dotnet "$dll" bench "${bench_args[@]}" --db "bench_ab_$v" "$@" --out "$out/$name.json" > "$out/$name.log" 2>&1 || echo "  $name failed"
   echo "{\"before\": $before, \"after\": $(snap)}" > "$out/$name.load.json"
 }
-for ((r = 1; r <= rounds; r++)); do
+for ((r = ${BENCH_START_ROUND:-1}; r <= rounds; r++)); do
   for t in "enqueue-c1|--mode enqueue --n $enqueue_one --calls 1" "enqueue-c16|--mode enqueue --n $enqueue_many --calls 16" \
            "drain-w16|--mode drain --n $n --workers 16 --calls 8" "steady-100|--mode steady --rate 100 --seconds $secs --workers 16 --calls $steady_calls" \
            "bulk|--mode bulk --n 20000 --calls 1" "drain-w1|--mode drain --n 3000 --workers 1 --calls 8"; do
