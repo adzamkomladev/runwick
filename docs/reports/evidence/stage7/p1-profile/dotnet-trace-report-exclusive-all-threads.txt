@@ -1,0 +1,41 @@
+Top 40 Functions (Exclusive)                                                  Inclusive           Exclusive           
+1.  LowLevelLifoSemaphore.WaitForSignal(int32)                                36.13%              34.11%              
+2.  Monitor.Wait(class System.Object,int32)                                   20.01%              20.01%              
+3.  WaitHandle.WaitOneNoCheck(int32,bool,class System.Object,value class W    20%                 20%                 
+4.  Missing Symbol                                                            10.26%              10.24%              
+5.  EventSource.DefineEventPipeEvents()                                       10%                 10%                 
+6.  LowLevelLifoSemaphore.WaitNative(class Microsoft.Win32.SafeHandles.Saf    1.99%               1.99%               
+7.  Thread.<PollGC>g__PollGCWorker|67_0()                                     0.96%               0.96%               
+8.  LowLevelLifoSemaphore.Wait(int32,bool)                                    34.92%              0.59%               
+9.  PortableThreadPool+WorkerThread.MaybeAddWorkingWorker(class System.Thr    0.4%                0.39%               
+10. Monitor.Enter_Slowpath(class System.Object)                               0.23%               0.23%               
+11. RunwickJsonProfile.Serialize(class System.Object,class System.Type)       0.16%               0.1%                
+12. __Canon]].ToList()                                                        0.1%                0.09%               
+13. TextInfo.ChangeCaseCommon(class System.String)                            0.07%               0.07%               
+14. DispatchPreparer.PrepareItem(class Runwick.IQueueJob,class Runwick.Dis    0.23%               0.07%               
+15. DbConnectionOptions.GetKeyValuePair(class System.String,int32,class Sy    0.08%               0.06%               
+16. PgCall.Bind(class Npgsql.NpgsqlParameterCollection)                       0.07%               0.06%               
+17. MemoryStream.set_Capacity(int32)                                          0.05%               0.05%               
+18. PgRunner.CapabilitiesJson()                                               0.07%               0.04%               
+19. Buffer.MemmoveInternal(unsigned int8&,unsigned int8&,unsigned int)        0.04%               0.04%               
+20. __Canon].Resize(int32,bool)                                               0.1%                0.04%               
+21. StringBuilder.ToString()                                                  0.03%               0.03%               
+22. DbConnectionStringBuilder.set_ConnectionString(class System.String)       0.14%               0.03%               
+23. String.Join(class System.String,class System.Collections.Generic.IEnum    0.09%               0.03%               
+24. String.Concat(value class System.ReadOnlySpan`1<class System.String>)     0.04%               0.03%               
+25. SqlQueryParser.ParseRawQuery(class Npgsql.NpgsqlCommand,class Npgsql.N    0.08%               0.03%               
+26. StringBuilder.AppendWithExpansion(wchar)                                  0.03%               0.03%               
+27. __Canon].AddWithResize(!0)                                                0.08%               0.03%               
+28. PgRunner+<InvokeAsync>d__38.MoveNext()                                    1.14%               0.03%               
+29. String.Ctor(value class System.ReadOnlySpan`1<wchar>)                     0.06%               0.03%               
+30. CanonicalEncoder.Utf8(class System.String)                                0.03%               0.03%               
+31. __Canon].Resize(int32,bool)                                               0.07%               0.03%               
+32. DataTypeName.ToArrayName()                                                0.02%               0.02%               
+33. DispatchPreparer.Prepare(value class System.Guid,class Runwick.IQueueJ    0.7%                0.02%               
+34. Fingerprints.Retry(class Runwick.Serialization.RetryPolicy)               0.06%               0.02%               
+35. String.Ctor(wchar,int32)                                                  0.02%               0.02%               
+36. BufferedStream.EnsureShadowBufferAllocated()                              0.02%               0.02%               
+37. JsonObject.InitializeDictionary()                                         0.05%               0.02%               
+38. __Canon].GetStateMachineBox(!!0&,class System.Threading.Tasks.Task`1<!    0.08%               0.02%               
+39. CryptoStream+<WriteAsyncCore>d__53.MoveNext()                             0.02%               0.02%               
+40. Cryptography!Interop+Crypto.EvpMdCtxCreate(int)                           0.02%               0.02%               

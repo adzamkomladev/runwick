@@ -1,0 +1,14 @@
+            funcname             | calls | total_ms_per_call | self_ms_per_call 
+---------------------------------+-------+-------------------+------------------
+ rw_dispatch_core_v4             |  5500 |             1.561 |            1.475
+ rw_receipt_v1                   |  5500 |             0.410 |            0.410
+ rw_gate_v1                      |  5500 |             0.252 |            0.252
+ rw_plan_guard                   |  5500 |             0.235 |            0.235
+ rw_finalize_v1                  |  5500 |             0.215 |            0.215
+ dispatch_v4                     |  5500 |             2.607 |            0.136
+ storage_commands_assert_decided |  5502 |             0.134 |            0.134
+ rw_payload_profile_check        |  5500 |             0.070 |            0.070
+ rw_frame_v1                     |  5500 |             0.694 |            0.032
+ ms_ceil                         |  5500 |             0.016 |            0.016
+(10 rows)
+

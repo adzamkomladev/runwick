@@ -1,0 +1,8 @@
+20 s window, adds 2946 (ticks of 10 ms: user sys)
+1 0 1 0.003 ms/add postgres
+71 2 1 0.01 ms/add postgres: checkpointer
+72 1 5 0.02 ms/add postgres: background writer
+74 0 2 0.007 ms/add postgres: walwriter
+75 0 1 0.003 ms/add postgres: autovacuum launcher
+9578 486 116 2.043 ms/add postgres: postgres p1prof_f 172.17.0.1(51648) idle
+9579 505 106 2.074 ms/add postgres: postgres p1prof_f 172.17.0.1(51660) idle

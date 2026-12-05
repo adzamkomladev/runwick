@@ -1,0 +1,10 @@
+total cpu ms 11569 per add us 2725
+threadpool spin / lock                                        2880 ms     679 us/add  24.9%
+GC suspension / allocation                                    2776 ms     654 us/add  24.0%
+payload encode, fingerprint, digest                           1804 ms     425 us/add  15.6%
+Npgsql read / protocol / socket                               1603 ms     378 us/add  13.9%
+Runwick pipeline (runner, store, grouper, dispatcher)          818 ms     193 us/add   7.1%
+connection-string rebuild (ListenConnectionString)             777 ms     183 us/add   6.7%
+Npgsql parameter writing / parse                               561 ms     132 us/add   4.8%
+capabilities JSON per call                                     270 ms      64 us/add   2.3%
+async machinery                                                 81 ms      19 us/add   0.7%

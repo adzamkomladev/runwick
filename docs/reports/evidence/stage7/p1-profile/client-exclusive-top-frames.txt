@@ -1,0 +1,30 @@
+--excl
+2775.7 System.Private.CoreLib!System.Threading.Thread.<PollGC>g__PollGCWorker|67_0()
+1790.6 System.Private.CoreLib!System.Threading.LowLevelLifoSemaphore.Wait(int32,bool)
+1517.3 ?!?
+695.1 System.Private.CoreLib!System.Threading.Monitor.Enter_Slowpath(class System.Object)
+355.3 System.Private.CoreLib!System.Threading.PortableThreadPool+WorkerThread.MaybeAddWorkingWorker(class System.Thr
+300.3 Runwick!Runwick.Serialization.RunwickJsonProfile.Serialize(class System.Object,class System.Type)
+266.5 System.Linq!System.Linq.Enumerable+OrderedIterator`1[System.ValueTuple`2[System.__Canon,System.__Canon]].ToLis
+217.7 System.Private.CoreLib!System.Globalization.TextInfo.ChangeCaseCommon(class System.String)
+213.8 Runwick!Runwick.Dispatching.DispatchPreparer.PrepareItem(class Runwick.IQueueJob,class Runwick.DispatchOptions
+186.4 System.Data.Common!System.Data.Common.DbConnectionOptions.GetKeyValuePair(class System.String,int32,class Syst
+176.6 Runwick.Postgres!Runwick.Postgres.Store.PgCall.Bind(class Npgsql.NpgsqlParameterCollection)
+159.9 System.Private.CoreLib!System.IO.MemoryStream.set_Capacity(int32)
+126.3 Runwick.Postgres!Runwick.Postgres.Store.PgRunner.CapabilitiesJson()
+114.9 System.Private.CoreLib!System.Buffer.MemmoveInternal(unsigned int8&,unsigned int8&,unsigned int)
+112.0 System.Private.CoreLib!System.Collections.Generic.Dictionary`2[System.__Canon,System.__Canon].Resize(int32,boo
+102.7 System.Private.CoreLib!System.Text.StringBuilder.ToString()
+97.4 System.Data.Common!System.Data.Common.DbConnectionStringBuilder.set_ConnectionString(class System.String)
+94.0 System.Private.CoreLib!System.String.Join(class System.String,class System.Collections.Generic.IEnumerable`1<c
+92.1 System.Private.CoreLib!System.String.Concat(value class System.ReadOnlySpan`1<class System.String>)
+88.2 Npgsql!Npgsql.SqlQueryParser.ParseRawQuery(class Npgsql.NpgsqlCommand,class Npgsql.NpgsqlBatchCommand,bool,boo
+86.0 System.Private.CoreLib!System.Text.StringBuilder.AppendWithExpansion(wchar)
+83.9 System.Private.CoreLib!System.Collections.Generic.List`1[System.__Canon].AddWithResize(!0)
+83.2 Runwick.Postgres!Runwick.Postgres.Store.PgRunner+<InvokeAsync>d__38.MoveNext()
+82.9 System.Private.CoreLib!System.String.Ctor(value class System.ReadOnlySpan`1<wchar>)
+79.5 Runwick!Runwick.Serialization.CanonicalEncoder.Utf8(class System.String)
+77.2 System.Collections!System.Collections.Generic.OrderedDictionary`2[System.__Canon,System.__Canon].Resize(int32,
+75.1 Npgsql!Npgsql.Internal.Postgres.DataTypeName.ToArrayName()
+72.3 Runwick!Runwick.Dispatching.DispatchPreparer.Prepare(value class System.Guid,class Runwick.IQueueJob,class Run
+69.7 Runwick!Runwick.Serialization.Fingerprints.Retry(class Runwick.Serialization.RetryPolicy)
