@@ -162,7 +162,7 @@ public sealed class ReadinessPlanTests
     /// Adds rows up to <paramref name="total"/>: 80 % succeeded history, 20 % pending spread over 4 queues × 3 lanes, and
     /// 1 % of the pending rows with an unsupported tuple (payload version 9). Eligibility is in the past, oldest first.
     /// Each row gets the generation row of <paramref name="template"/>, a job dispatched through the product, and each
-    /// pending row its payload row (history rows are loaded as pruned, <c>payload_retained = false</c>). The rows are
+    /// pending row the template's payload (history rows are loaded as pruned, <c>payload_retained = false</c>). The rows are
     /// consistent by construction, so the load session skips the per-row foreign-key triggers
     /// (<c>session_replication_role = replica</c>): checking 10⁶ deferred keys one by one dominated the load time.
     /// </summary>
@@ -174,12 +174,11 @@ public sealed class ReadinessPlanTests
             ORDER BY ordinal_position
             """, ("t", table)));
         var generation = await Columns("job_generations");
-        var payload = await Columns("job_payloads");
         await LongExecAsync(f, replica: true, $"""
             WITH ins AS (
                 INSERT INTO runwick.jobs (application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_version,
                                           queue, priority, state, eligible_at, created_at, updated_at, terminal_at, terminal_reason,
-                                          payload_retained)
+                                          payload_retained, payload_utf8, headers)
                 SELECT @a, gen_random_uuid(), 'test.work',
                        CASE WHEN i % 10 >= 8 AND i % 1000 = 9 THEN 9 ELSE 1 END,
                        @pid, @pv,
@@ -189,20 +188,16 @@ public sealed class ReadinessPlanTests
                        t, t, t,
                        CASE WHEN i % 10 < 8 THEN t END,
                        CASE WHEN i % 10 < 8 THEN 'succeeded' END,
-                       i % 10 >= 8
+                       i % 10 >= 8,
+                       CASE WHEN i % 10 >= 8 THEN tp.payload_utf8 END, CASE WHEN i % 10 >= 8 THEN tp.headers END
                 FROM generate_series(@from, @to - 1) AS i
                 CROSS JOIN LATERAL (SELECT runwick.ms_floor(now() - interval '1 day' + i * interval '1 ms') AS t) AS x
-                RETURNING application, job_id, payload_retained
-            ),
-            g AS (
-                INSERT INTO runwick.job_generations (application, job_id, {generation})
-                SELECT ins.application, ins.job_id, {generation}
-                FROM ins CROSS JOIN (SELECT * FROM runwick.job_generations WHERE job_id = @tpl) AS tg
+                CROSS JOIN (SELECT payload_utf8, headers FROM runwick.jobs WHERE job_id = @tpl) AS tp
+                RETURNING application, job_id
             )
-            INSERT INTO runwick.job_payloads (application, job_id, {payload})
-            SELECT ins.application, ins.job_id, {payload}
-            FROM ins CROSS JOIN (SELECT * FROM runwick.job_payloads WHERE job_id = @tpl) AS tp
-            WHERE ins.payload_retained
+            INSERT INTO runwick.job_generations (application, job_id, {generation})
+            SELECT ins.application, ins.job_id, {generation}
+            FROM ins CROSS JOIN (SELECT * FROM runwick.job_generations WHERE job_id = @tpl) AS tg
             """, ("a", f.Application), ("pid", RunwickJsonProfile.ProfileId), ("pv", RunwickJsonProfile.ProfileVersion), ("from", from), ("to", total),
             ("tpl", template));
     }
@@ -380,7 +375,7 @@ public sealed class ReadinessPlanTests
                 await LoadAsync(f, template, from, Math.Min(size, from + 250_000));
             }
 
-            await LongExecAsync(f, replica: false, "VACUUM (ANALYZE) runwick.jobs, runwick.job_generations, runwick.job_payloads");
+            await LongExecAsync(f, replica: false, "VACUUM (ANALYZE) runwick.jobs, runwick.job_generations");
             loaded = size;
             Assert.Equal(size + 2, await f.CountAsync("SELECT count(*) FROM runwick.jobs"));
             foreach (var (name, sql) in statements)

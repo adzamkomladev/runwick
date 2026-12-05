@@ -40,14 +40,14 @@ internal static class StoredRows
                 await using (var conn = new Npgsql.NpgsqlConnection(f.AdminConnectionString))
                 {
                     await conn.OpenAsync();
-                    using var cmd = new Npgsql.NpgsqlCommand("SELECT payload_utf8 FROM runwick.job_payloads WHERE job_id = @j", conn);
+                    using var cmd = new Npgsql.NpgsqlCommand("SELECT payload_utf8 FROM runwick.jobs WHERE job_id = @j", conn);
                     cmd.Parameters.AddWithValue("j", job);
                     return (byte[])(await cmd.ExecuteScalarAsync())!;
                 }
         }
     }
 
-    /// <summary>Whether the job row and its payload row both carry this profile (PostgreSQL and SQLite keep it in both; Redis in the job hash).</summary>
+    /// <summary>Whether the job carries this profile (SQLite keeps it in the job and payload rows; PostgreSQL on the job row; Redis in the job hash).</summary>
     public static async Task<bool> ProfileIsAsync(DriverFixture f, Guid job, string id, int version)
     {
         if (f.Kind == StoreKind.Redis)
@@ -56,7 +56,13 @@ internal static class StoredRows
             return h["profile"] == id && h["profver"] == version.ToString(CultureInfo.InvariantCulture);
         }
 
-        var t = f.Kind == StoreKind.Sqlite ? "runwick_" : "runwick.";
+        if (f.Kind == StoreKind.Postgres)
+        {
+            return await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND serializer_profile_id = @id AND serializer_profile_version = @v",
+                ("j", job), ("id", id), ("v", version)) == 1;
+        }
+
+        var t = "runwick_";
         var sql = $"SELECT count(*) FROM {t}jobs AS j JOIN {t}job_payloads AS p USING (application, job_id) WHERE j.job_id = @j " +
                   "AND j.serializer_profile_id = @id AND p.serializer_profile_id = @id AND j.serializer_profile_version = @v AND p.serializer_profile_version = @v";
         return await f.CountAsync(sql, ("j", f.Kind == StoreKind.Sqlite ? Blob(job) : job), ("id", id), ("v", version)) == 1;
@@ -82,10 +88,7 @@ internal static class StoredRows
 
                 break;
             default:
-                await f.ExecAsync("""
-                    WITH p AS (UPDATE runwick.job_payloads SET serializer_profile_id = @id WHERE job_id = @j RETURNING job_id)
-                    UPDATE runwick.jobs SET serializer_profile_id = @id WHERE job_id = (SELECT job_id FROM p)
-                    """, ("j", job), ("id", id));
+                await f.ExecAsync("UPDATE runwick.jobs SET serializer_profile_id = @id WHERE job_id = @j", ("j", job), ("id", id));
                 break;
         }
     }
@@ -109,7 +112,7 @@ internal static class StoredRows
 
                 break;
             default:
-                await f.ExecAsync("UPDATE runwick.job_payloads SET payload_utf8 = @b WHERE job_id = @j", ("j", job), ("b", bytes));
+                await f.ExecAsync("UPDATE runwick.jobs SET payload_utf8 = @b WHERE job_id = @j", ("j", job), ("b", bytes));
                 break;
         }
     }

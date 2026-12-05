@@ -145,8 +145,8 @@ public sealed class HarnessSelfTests
         var a = await f.ReadCommittedSnapshot();
         var b = await f.ReadCommittedSnapshot();
         Assert.Empty(a.DiffTables(b));
-        Assert.Contains(a["job_payloads"], row => row.Contains("payload_utf8=len:", StringComparison.Ordinal));
-        Assert.DoesNotContain(a["job_payloads"], row => row.Contains("\"Id\"", StringComparison.Ordinal));
+        Assert.Contains(a["jobs"], row => row.Contains("payload_utf8=len:", StringComparison.Ordinal));
+        Assert.DoesNotContain(a["jobs"], row => row.Contains("\"Id\"", StringComparison.Ordinal));
     }
 
     [Fact]

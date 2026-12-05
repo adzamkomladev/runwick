@@ -60,7 +60,7 @@ public sealed class CommittedHistoryTests
         // No foreign keys between job tables: a job row deleted on its own leaves orphans the check reports.
         await f.ExecAsync("DELETE FROM runwick.jobs WHERE job_id = @j", ("j", released));
         violations = await f.HistoryViolations();
-        foreach (var table in new[] { "job_generations", "job_payloads" })
+        foreach (var table in new[] { "job_generations" })
         {
             Assert.Contains("orphan row: " + table + " " + released.ToString("D"), violations);
         }

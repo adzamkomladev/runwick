@@ -206,13 +206,12 @@ public sealed class EncodingCaseTests
         }
 
         Assert.Equal(0, await f.CountAsync("""
-            SELECT count(*) FROM runwick.jobs AS j JOIN runwick.job_payloads AS p USING (application, job_id)
-            WHERE j.serializer_profile_id <> @id OR p.serializer_profile_id <> @id
-               OR j.serializer_profile_version <> @v OR p.serializer_profile_version <> @v
+            SELECT count(*) FROM runwick.jobs AS j
+            WHERE j.serializer_profile_id <> @id OR j.serializer_profile_version <> @v
             """, ("id", RunwickJsonProfile.ProfileId), ("v", RunwickJsonProfile.ProfileVersion)));
         foreach (var (job, bytes) in sent)
         {
-            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_payloads WHERE job_id = @j AND payload_utf8 = @b", ("j", job), ("b", bytes)));
+            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND payload_utf8 = @b", ("j", job), ("b", bytes)));
         }
     }
 
@@ -227,13 +226,9 @@ public sealed class EncodingCaseTests
         var unsupported = (await w.DispatchAsync("unsupported")).JobId.Value;
         var malformed = (await w.DispatchAsync("malformed")).JobId.Value;
 
-        // Same job name and payload version under a profile this worker does not support; one statement keeps the
-        // jobs → job_payloads profile reference consistent.
-        await f.ExecAsync("""
-            WITH p AS (UPDATE runwick.job_payloads SET serializer_profile_id = 'runwick.json-unsupported' WHERE job_id = @j RETURNING job_id)
-            UPDATE runwick.jobs SET serializer_profile_id = 'runwick.json-unsupported' WHERE job_id = (SELECT job_id FROM p)
-            """, ("j", unsupported));
-        await f.ExecAsync("UPDATE runwick.job_payloads SET payload_utf8 = @b WHERE job_id = @j", ("j", malformed), ("b", Encoding.UTF8.GetBytes("""{"id":""")));
+        // Same job name and payload version under a profile this worker does not support (the profile is held on jobs only).
+        await f.ExecAsync("UPDATE runwick.jobs SET serializer_profile_id = 'runwick.json-unsupported' WHERE job_id = @j", ("j", unsupported));
+        await f.ExecAsync("UPDATE runwick.jobs SET payload_utf8 = @b WHERE job_id = @j", ("j", malformed), ("b", Encoding.UTF8.GetBytes("""{"id":""")));
 
         await w.StartAsync();
         var ok = (await w.DispatchAsync("ok")).JobId.Value;

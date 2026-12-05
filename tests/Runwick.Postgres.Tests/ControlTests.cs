@@ -232,8 +232,7 @@ public sealed class ControlTests
         await c.Store.CancelAsync(Cancel(c, await PositionAsync(f, job)), CancellationToken.None);
 
         // Harness pruning stands in for retention (SP-021).
-        await f.ExecAsync("UPDATE runwick.jobs SET payload_retained = false WHERE job_id = @j", ("j", job));
-        await f.ExecAsync("DELETE FROM runwick.job_payloads WHERE job_id = @j", ("j", job));
+        await f.ExecAsync("UPDATE runwick.jobs SET payload_retained = false, payload_utf8 = NULL, headers = NULL WHERE job_id = @j", ("j", job));
 
         var reply = await c.Store.ManualRetryAsync(Retry(c, await PositionAsync(f, job)), CancellationToken.None);
         Assert.Equal((StoreStatus.HistoryUnavailable, "payload_unavailable"), (reply.Status, reply.Error!.Code));

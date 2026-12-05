@@ -274,8 +274,15 @@ public sealed class ControlContractTests
         await Controls(c).CancelAsync(Cancel(c, await PositionAsync(c, job)), Ct);
 
         // Harness pruning stands in for retention.
-        await Exec(f, "UPDATE runwick.jobs SET payload_retained = false WHERE job_id = @j", ("j", job));
-        await Exec(f, "DELETE FROM runwick.job_payloads WHERE job_id = @j", ("j", job));
+        if (f.Kind == StoreKind.Postgres)
+        {
+            await Exec(f, "UPDATE runwick.jobs SET payload_retained = false, payload_utf8 = NULL, headers = NULL WHERE job_id = @j", ("j", job));
+        }
+        else
+        {
+            await Exec(f, "UPDATE runwick.jobs SET payload_retained = false WHERE job_id = @j", ("j", job));
+            await Exec(f, "DELETE FROM runwick.job_payloads WHERE job_id = @j", ("j", job));
+        }
 
         var reply = await Controls(c).ManualRetryAsync(Retry(c, await PositionAsync(c, job)), Ct);
         Assert.Equal((StoreStatus.HistoryUnavailable, "payload_unavailable"), (reply.Status, reply.Error!.Code));

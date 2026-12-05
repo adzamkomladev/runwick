@@ -283,8 +283,8 @@ public sealed class ReserveAndBeginTests
         var attempts = await TextAsync(f, "SELECT attempt_id::text FROM runwick.job_attempts ORDER BY attempt_id");
         Assert.Equal(attempts, o.Where(x => x.Begun is not null).Select(x => x.Begun!.Lease.Handle.AttemptId.ToString()).Order());
         var expectedPayloads = await TextAsync(f, """
-            SELECT concat(j.job_id, ':', encode(p.payload_utf8, 'hex'), ':', (extract(epoch FROM j.created_at) * 1000)::bigint)
-            FROM runwick.job_payloads AS p JOIN runwick.jobs AS j USING (application, job_id)
+            SELECT concat(j.job_id, ':', encode(j.payload_utf8, 'hex'), ':', (extract(epoch FROM j.created_at) * 1000)::bigint)
+            FROM runwick.jobs AS j
             WHERE j.application = @app AND j.job_id = ANY(@ids)
             ORDER BY j.job_id
             """, ("app", f.Application), ("ids", new[] { ids[0], ids[2] }));

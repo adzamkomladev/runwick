@@ -567,7 +567,7 @@ public sealed class UpgradeChainTests
         var mid = (await v2.Dispatcher.DispatchAsync(new VerTwo("mid", 7))).JobId.Value;
         var bad = (await v2.Dispatcher.DispatchAsync(new VerTwo("bad", 1))).JobId.Value;
         var badBytes = "{\"id\":"u8.ToArray();
-        await f.ExecAsync("UPDATE runwick.job_payloads SET payload_utf8 = @b WHERE job_id = @j", ("b", badBytes), ("j", bad));
+        await f.ExecAsync("UPDATE runwick.jobs SET payload_utf8 = @b WHERE job_id = @j", ("b", badBytes), ("j", bad));
 
         // Gap: the worker decodes v2 and v3 only. The v1 job is never reserved.
         await using (var w = WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 2, configure: r => V3(r, withV1Step: false)))
@@ -587,7 +587,7 @@ public sealed class UpgradeChainTests
 
         // Malformed data: Begin (execution counted), then PermanentFailure; the stored bytes are unchanged.
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j AND execution_number = 1 AND outcome = 'permanent_failure'", ("j", bad)));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_payloads WHERE job_id = @j AND payload_utf8 = @b", ("j", bad), ("b", badBytes)));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND payload_utf8 = @b", ("j", bad), ("b", badBytes)));
 
         // Complete chain v1 → v2 → v3: the old job is reserved, upgraded and run.
         await using (var w = WorkerHost.Create(f.ClientConnectionString("worker2"), f.Application, f.Faults, 2, configure: r => V3(r, withV1Step: true)))

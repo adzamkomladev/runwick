@@ -189,8 +189,7 @@ internal sealed partial class PgStore : IJobControlStore
                 }
 
                 using (var p = tx.Sql("""
-                    SELECT j.payload_retained AND EXISTS (
-                               SELECT 1 FROM runwick.job_payloads AS p WHERE p.application = j.application AND p.job_id = j.job_id),
+                    SELECT j.payload_retained AND j.payload_utf8 IS NOT NULL,
                            EXISTS (SELECT 1 FROM runwick.queue_controls AS q WHERE q.application = j.application AND q.queue = j.queue)
                     FROM runwick.jobs AS j
                     WHERE j.application = @application AND j.job_id = @job_id

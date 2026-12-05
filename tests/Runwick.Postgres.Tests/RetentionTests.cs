@@ -25,7 +25,7 @@ public sealed class RetentionTests(ITestOutputHelper output)
     /// <summary>Everything the policy and the fixed rules may delete; every other table must be unchanged by cleanup.</summary>
     static readonly HashSet<string> Deletable = new(StringComparer.Ordinal)
     {
-        "jobs", "job_payloads", "job_generations", "job_attempts", "job_concurrency_requirements", "dispatch_keys", "storage_commands",
+        "jobs", "job_generations", "job_attempts", "job_concurrency_requirements", "dispatch_keys", "storage_commands",
         "outbox_deliveries", "schedule_occurrences", "schedule_audit_ranges", "scaling_events", "queue_events", "rate_grants", "management_audit",
         "worker_instances", "cleanup_progress",
     };
@@ -100,7 +100,7 @@ public sealed class RetentionTests(ITestOutputHelper output)
         return await c.Store.ManualRetryAsync(c.Command(new RetryRequest(job, p.Generation, p.Revision, Actor), commandId), CancellationToken.None);
     }
 
-    static Task<long> Payloads(DriverFixture f, Guid job) => f.CountAsync("SELECT count(*) FROM runwick.job_payloads WHERE job_id = @j", ("j", job));
+    static Task<long> Payloads(DriverFixture f, Guid job) => f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND payload_utf8 IS NOT NULL", ("j", job));
 
     static Task<long> Exists(DriverFixture f, Guid job) => f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j", ("j", job));
 
@@ -484,8 +484,6 @@ public sealed class RetentionTests(ITestOutputHelper output)
             CREATE TEMP TABLE ids AS SELECT gen_random_uuid() AS job_id FROM generate_series(2, @n);
             INSERT INTO runwick.jobs SELECT (jsonb_populate_record(NULL::runwick.jobs, to_jsonb(j) || jsonb_build_object('job_id', i.job_id))).*
             FROM runwick.jobs AS j, ids AS i WHERE j.job_id = @t;
-            INSERT INTO runwick.job_payloads SELECT (jsonb_populate_record(NULL::runwick.job_payloads, to_jsonb(p) || jsonb_build_object('job_id', i.job_id))).*
-            FROM runwick.job_payloads AS p, ids AS i WHERE p.job_id = @t;
             INSERT INTO runwick.job_generations SELECT (jsonb_populate_record(NULL::runwick.job_generations, to_jsonb(g) || jsonb_build_object('job_id', i.job_id))).*
             FROM runwick.job_generations AS g, ids AS i WHERE g.job_id = @t;
             INSERT INTO runwick.job_attempts SELECT (jsonb_populate_record(NULL::runwick.job_attempts,
@@ -493,7 +491,7 @@ public sealed class RetentionTests(ITestOutputHelper output)
             FROM runwick.job_attempts AS a, ids AS i WHERE a.job_id = @t;
             """, ("n", Seeded), ("t", template));
         await AgeAsync(f, TimeSpan.FromDays(200));
-        var bytes = await f.CountAsync("SELECT octet_length(payload_utf8) FROM runwick.job_payloads WHERE job_id = @t", ("t", template));
+        var bytes = await f.CountAsync("SELECT octet_length(payload_utf8) FROM runwick.jobs WHERE job_id = @t", ("t", template));
 
         // Live work during cleanup.
         using var stop = new CancellationTokenSource();
@@ -641,7 +639,7 @@ public sealed class RetentionTests(ITestOutputHelper output)
         {
             await blocker.OpenAsync();
             await using var tx = await blocker.BeginTransactionAsync();
-            await ExecAsync(blocker, tx, "LOCK TABLE runwick.job_payloads IN ACCESS EXCLUSIVE MODE");
+            await ExecAsync(blocker, tx, "LOCK TABLE runwick.job_attempts IN ACCESS EXCLUSIVE MODE");
             var failed = await c.Store.RunCleanupBatchAsync(c.Application, RecordClasses.JobDetailFailed, three, CancellationToken.None);
             Assert.Equal(("failed", "lock_timeout"), (failed.Status, failed.ErrorCode));
             await tx.RollbackAsync();

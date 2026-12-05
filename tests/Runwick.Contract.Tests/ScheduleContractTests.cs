@@ -309,12 +309,11 @@ public sealed class ScheduleContractTests
               AND g.details = s.details AND g.actor_id IS NOT DISTINCT FROM s.actor_id
             """, ("single", single[0].CommandId)));
         Assert.Equal(8, await Count(f, """
-            SELECT count(*) FROM runwick.jobs AS g JOIN runwick.job_generations AS gg USING (application, job_id)
-            JOIN runwick.job_payloads AS gp USING (application, job_id), runwick.jobs AS s
-            JOIN runwick.job_generations AS sg USING (application, job_id) JOIN runwick.job_payloads AS sp USING (application, job_id)
+            SELECT count(*) FROM runwick.jobs AS g JOIN runwick.job_generations AS gg USING (application, job_id), runwick.jobs AS s
+            JOIN runwick.job_generations AS sg USING (application, job_id)
             WHERE s.job_id = @job AND g.job_id <> s.job_id
-              AND (g.state, g.queue, g.priority, g.eligible_at = g.created_at, gg.created_reason, gg.max_executions, gp.headers - 'schedule')
-                = (s.state, s.queue, s.priority, s.eligible_at = s.created_at, sg.created_reason, sg.max_executions, sp.headers - 'schedule')
+              AND (g.state, g.queue, g.priority, g.eligible_at = g.created_at, gg.created_reason, gg.max_executions, g.headers - 'schedule')
+                = (s.state, s.queue, s.priority, s.eligible_at = s.created_at, sg.created_reason, sg.max_executions, s.headers - 'schedule')
             """, ("job", single[0].Body.Occurrences[0].ProposedJobId)));
 
         // Resending the group replays every plan with its original job; nothing new is written.
@@ -399,7 +398,7 @@ public sealed class ScheduleContractTests
         Assert.Equal(StoreStatus.Applied, reply.Value.Outcomes[2].Status);
         Assert.Equal(2, await Jobs(f));
         Assert.Equal(0, await Count(f, "SELECT count(*) FROM runwick.jobs WHERE job_id = @j", ("j", b.Occurrences[0].ProposedJobId)));
-        Assert.Equal(0, await Count(f, "SELECT count(*) FROM runwick.job_payloads WHERE job_id = @j", ("j", b.Occurrences[0].ProposedJobId)));
+        Assert.Equal(0, await Count(f, "SELECT count(*) FROM runwick.job_generations WHERE job_id = @j", ("j", b.Occurrences[0].ProposedJobId)));
         Assert.Equal(2, await Count(f, "SELECT count(*) FROM runwick.queue_events WHERE event_kind = 'dispatched'"));
         Assert.Equal(2, await Count(f, "SELECT count(*) FROM runwick.queue_events WHERE event_kind = 'schedule_materialized'"));
         Assert.Equal(2, await Count(f, "SELECT count(*) FROM runwick.storage_commands WHERE operation = 'MaterializeOccurrences'"));

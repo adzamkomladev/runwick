@@ -574,7 +574,6 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
         return set;
     }
 
-    static readonly string[] ProfileTriggers = ["job_payloads_profile_insert", "job_payloads_profile_update", "jobs_profile_fixed"];
     static readonly string[] ReceiptTriggers = ["storage_commands_ownership_decided", "storage_commands_durable_decided"];
 
     static async Task ValidateCatalogAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyList<Migration> applied, bool hooks, CancellationToken ct)
@@ -609,13 +608,6 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
               AND tgenabled = 'O' AND tgdeferrable AND tginitdeferred
             """, ct).ConfigureAwait(false);
         problems.AddRange(ReceiptTriggers.Where(x => !triggers.Contains(x)).Select(x => "missing trigger " + x));
-
-        // The payload profile agreement is enforced by triggers instead of a composite foreign key.
-        var profile = await ListAsync(conn, tx, """
-            SELECT tgname FROM pg_trigger
-            WHERE tgname IN ('job_payloads_profile_insert', 'job_payloads_profile_update', 'jobs_profile_fixed') AND tgenabled = 'O'
-            """, ct).ConfigureAwait(false);
-        problems.AddRange(ProfileTriggers.Where(x => !profile.Contains(x)).Select(x => "missing trigger " + x));
 
         // Function bodies (04 §8.3, PF-05): every function of these migrations, with this variant's body digest.
         var digests = (await ListAsync(conn, tx, FunctionDigestSql, ct).ConfigureAwait(false))

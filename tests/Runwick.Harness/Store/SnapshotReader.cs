@@ -24,7 +24,6 @@ internal static class SnapshotReader
         ("application_controls", "application"),
         ("queue_controls", "application, queue"),
         ("jobs", "application, job_id"),
-        ("job_payloads", "application, job_id"),
         ("job_generations", "application, job_id, generation"),
         ("job_attempts", "application, attempt_id"),
         ("concurrency_scopes", "application, scope_id"),

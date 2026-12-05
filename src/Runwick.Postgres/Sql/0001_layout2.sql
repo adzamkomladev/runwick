@@ -356,22 +356,14 @@ BEGIN
         PERFORM runwick.rw_fault('BeforeFirstMutation', 0, p_faults); -- rw:fault
 
         INSERT INTO runwick.jobs (application, job_id, job_name, payload_version, serializer_profile_id,
-            serializer_profile_version, queue, priority, state, eligible_at, created_at, updated_at)
+            serializer_profile_version, queue, priority, state, eligible_at, created_at, updated_at, payload_utf8, headers)
         SELECT p_application, a.job_id, a.job_name, a.payload_version, a.profile_id, a.profile_version, a.queue, a.priority,
                'pending',
                runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + a.not_before_ms * interval '1 millisecond', v_now), v_now)),
-               v_now, v_now
+               v_now, v_now, a.payload, a.headers
         FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
-                    p_not_before_ms) WITH ORDINALITY
-             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, o)
-        WHERE a.o = ANY (v_survivors)
-        ORDER BY a.job_id;
-
-        INSERT INTO runwick.job_payloads (application, job_id, payload_utf8, payload_encoding_version,
-            serializer_profile_id, serializer_profile_version, headers)
-        SELECT p_application, a.job_id, a.payload, 1, a.profile_id, a.profile_version, a.headers
-        FROM unnest(p_job_ids, p_payloads, p_profile_ids, p_profile_versions, p_headers) WITH ORDINALITY
-             AS a(job_id, payload, profile_id, profile_version, headers, o)
+                    p_not_before_ms, p_payloads, p_headers) WITH ORDINALITY
+             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, payload, headers, o)
         WHERE a.o = ANY (v_survivors)
         ORDER BY a.job_id;
 
@@ -494,14 +486,10 @@ BEGIN
     END IF;
 
     INSERT INTO runwick.jobs (application, job_id, job_name, payload_version, serializer_profile_id,
-        serializer_profile_version, queue, priority, state, eligible_at, created_at, updated_at)
+        serializer_profile_version, queue, priority, state, eligible_at, created_at, updated_at, payload_utf8, headers)
     VALUES (p_application, p_job_id, p_job_name, p_payload_version, p_profile_id, p_profile_version, p_queue, p_priority, 'pending',
             runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + p_not_before_ms * interval '1 millisecond', v_now), v_now)),
-            v_now, v_now);
-
-    INSERT INTO runwick.job_payloads (application, job_id, payload_utf8, payload_encoding_version,
-        serializer_profile_id, serializer_profile_version, headers)
-    VALUES (p_application, p_job_id, p_payload, 1, p_profile_id, p_profile_version, p_headers);
+            v_now, v_now, p_payload, p_headers);
 
     INSERT INTO runwick.job_generations (application, job_id, generation, created_at, created_reason,
         max_executions, max_unstarted_abandonments, execution_timeout_ms, retry_policy, unstarted_retry_policy)
@@ -1934,16 +1922,11 @@ BEGIN
     IF v_reply.replayed THEN
         RETURN NEXT v_reply;
         RETURN QUERY
-            SELECT 'Payload'::text, 'Applied'::text, NULL::text, NULL::text, p.job_id, NULL::uuid, NULL::timestamptz, NULL::uuid,
-                   NULL::timestamptz, true, NULL::jsonb, p.payload_utf8, p.headers, j.created_at
-            FROM runwick.job_payloads AS p
-            CROSS JOIN LATERAL (
-                SELECT j.created_at FROM runwick.jobs AS j
-                WHERE j.application = p_application AND j.job_id = p.job_id
-                OFFSET 0
-            ) AS j
-            WHERE p.application = p_application
-              AND p.job_id = ANY (ARRAY(
+            SELECT 'Payload'::text, 'Applied'::text, NULL::text, NULL::text, j.job_id, NULL::uuid, NULL::timestamptz, NULL::uuid,
+                   NULL::timestamptz, true, NULL::jsonb, j.payload_utf8, j.headers, j.created_at
+            FROM runwick.jobs AS j
+            WHERE j.application = p_application AND j.payload_utf8 IS NOT NULL
+              AND j.job_id = ANY (ARRAY(
                   SELECT (i ->> 'jobId')::uuid FROM pg_catalog.jsonb_array_elements(v_reply.result -> 'items') AS i
                   WHERE i ->> 'status' = 'Applied'));
         RETURN;
@@ -2130,15 +2113,10 @@ BEGIN
     PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_now);
     RETURN NEXT runwick.rw_applied_v1('Applied', NULL, v_now, v_result);
     RETURN QUERY
-        SELECT 'Payload'::text, 'Applied'::text, NULL::text, NULL::text, p.job_id, NULL::uuid, NULL::timestamptz, NULL::uuid,
-               NULL::timestamptz, false, NULL::jsonb, p.payload_utf8, p.headers, j.created_at
-        FROM runwick.job_payloads AS p
-        CROSS JOIN LATERAL (
-            SELECT j.created_at FROM runwick.jobs AS j
-            WHERE j.application = p_application AND j.job_id = p.job_id
-            OFFSET 0
-        ) AS j
-        WHERE p.application = p_application AND p.job_id = ANY (v_begun);
+        SELECT 'Payload'::text, 'Applied'::text, NULL::text, NULL::text, j.job_id, NULL::uuid, NULL::timestamptz, NULL::uuid,
+               NULL::timestamptz, false, NULL::jsonb, j.payload_utf8, j.headers, j.created_at
+        FROM runwick.jobs AS j
+        WHERE j.application = p_application AND j.payload_utf8 IS NOT NULL AND j.job_id = ANY (v_begun);
     RETURN;
 END
 $fn$;
@@ -2159,10 +2137,10 @@ BEGIN
     v_reply := runwick.rw_frame_v1(p_application, p_command_id, p_operation, p_not_after, p_fingerprint, p_class, p_deadline_cap,
         p_store_id, p_revisions, p_epoch, p_capabilities, p_is_creation, p_allow_drain, p_staged);
     IF v_reply.replayed THEN
-        -- The reservation's payload row is immutable; the receipt names the job.
-        SELECT p.payload_utf8, p.headers, j.created_at INTO v_payload, v_headers, v_created
-        FROM runwick.job_payloads AS p JOIN runwick.jobs AS j USING (application, job_id)
-        WHERE p.application = p_application AND p.job_id = (v_reply.result ->> 'jobId')::uuid;
+        -- The reservation's payload is immutable; the receipt names the job.
+        SELECT j.payload_utf8, j.headers, j.created_at INTO v_payload, v_headers, v_created
+        FROM runwick.jobs AS j
+        WHERE j.application = p_application AND j.job_id = (v_reply.result ->> 'jobId')::uuid AND j.payload_utf8 IS NOT NULL;
         IF NOT FOUND THEN
             RAISE EXCEPTION 'payload row missing for a waiting job' USING ERRCODE = 'RWI04';
         END IF;
@@ -2212,9 +2190,9 @@ BEGIN
         RETURN runwick.rw_no_effect_v1('NoWork', 'no_work', NULL);
     END IF;
 
-    SELECT p.payload_utf8, p.headers, j.created_at INTO v_payload, v_headers, v_created
-    FROM runwick.job_payloads AS p JOIN runwick.jobs AS j USING (application, job_id)
-    WHERE p.application = p_application AND p.job_id = v_job_id;
+    SELECT j.payload_utf8, j.headers, j.created_at INTO v_payload, v_headers, v_created
+    FROM runwick.jobs AS j
+    WHERE j.application = p_application AND j.job_id = v_job_id AND j.payload_utf8 IS NOT NULL;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'payload row missing for a waiting job' USING ERRCODE = 'RWI04';
     END IF;
@@ -2885,28 +2863,21 @@ BEGIN
     IF pg_catalog.cardinality(v_created) > 0 THEN
         INSERT INTO runwick.jobs (
             application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_version,
-            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key)
+            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key, payload_utf8, headers)
         SELECT p_application, a.job_id, a.job_name, a.payload_version, a.profile_id, a.profile_version,
                a.queue, a.priority, 'pending',
                runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + a.not_before_ms * interval '1 millisecond', v_now), v_now)),
-               v_now, v_now, a.active_key
-        FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
-                    p_not_before_ms, p_active_keys) WITH ORDINALITY
-             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key, o)
-        WHERE a.o = ANY (v_created)
-        ORDER BY a.job_id;
-
-        INSERT INTO runwick.job_payloads (
-            application, job_id, payload_utf8, payload_encoding_version, serializer_profile_id, serializer_profile_version, headers)
-        SELECT p_application, a.job_id, a.payload, 1, a.profile_id, a.profile_version,
+               v_now, v_now, a.active_key, a.payload,
                CASE WHEN a.headers -> 'schedule' -> 'scheduledAt' = 'null'::jsonb
                     -- A manual trigger: its occurrence is the decision time of the command that creates the job.
                     THEN pg_catalog.jsonb_set(a.headers, '{schedule}', (a.headers -> 'schedule')
                          || pg_catalog.jsonb_build_object('scheduledAt', runwick.rw_ms_v1(v_now), 'coveredFrom', runwick.rw_ms_v1(v_now),
                                                           'coveredUntil', runwick.rw_ms_v1(v_now)))
                     ELSE a.headers END
-        FROM unnest(p_job_ids, p_payloads, p_profile_ids, p_profile_versions, p_headers) WITH ORDINALITY
-             AS a(job_id, payload, profile_id, profile_version, headers, o)
+        FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
+                    p_not_before_ms, p_active_keys, p_payloads, p_headers) WITH ORDINALITY
+             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key,
+                  payload, headers, o)
         WHERE a.o = ANY (v_created)
         ORDER BY a.job_id;
 
@@ -3256,28 +3227,21 @@ BEGIN
     IF pg_catalog.cardinality(v_created) > 0 THEN
         INSERT INTO runwick.jobs (
             application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_version,
-            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key)
+            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key, payload_utf8, headers)
         SELECT p_application, a.job_id, a.job_name, a.payload_version, a.profile_id, a.profile_version,
                a.queue, a.priority, 'pending',
                runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + a.not_before_ms * interval '1 millisecond', v_now), v_now)),
-               v_now, v_now, a.active_key
-        FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
-                    p_not_before_ms, p_active_keys) WITH ORDINALITY
-             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key, o)
-        WHERE a.o = ANY (v_created)
-        ORDER BY a.job_id;
-
-        INSERT INTO runwick.job_payloads (
-            application, job_id, payload_utf8, payload_encoding_version, serializer_profile_id, serializer_profile_version, headers)
-        SELECT p_application, a.job_id, a.payload, 1, a.profile_id, a.profile_version,
+               v_now, v_now, a.active_key, a.payload,
                CASE WHEN a.headers -> 'schedule' -> 'scheduledAt' = 'null'::jsonb
                     -- A manual trigger: its occurrence is the decision time of the command that creates the job.
                     THEN pg_catalog.jsonb_set(a.headers, '{schedule}', (a.headers -> 'schedule')
                          || pg_catalog.jsonb_build_object('scheduledAt', runwick.rw_ms_v1(v_now), 'coveredFrom', runwick.rw_ms_v1(v_now),
                                                           'coveredUntil', runwick.rw_ms_v1(v_now)))
                     ELSE a.headers END
-        FROM unnest(p_job_ids, p_payloads, p_profile_ids, p_profile_versions, p_headers) WITH ORDINALITY
-             AS a(job_id, payload, profile_id, profile_version, headers, o)
+        FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
+                    p_not_before_ms, p_active_keys, p_payloads, p_headers) WITH ORDINALITY
+             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key,
+                  payload, headers, o)
         WHERE a.o = ANY (v_created)
         ORDER BY a.job_id;
 
@@ -3670,22 +3634,6 @@ BEGIN
 END
 $fn$;
 
-CREATE FUNCTION runwick.rw_job_profile_fixed() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $fn$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM runwick.job_payloads AS p
-        WHERE p.application = NEW.application AND p.job_id = NEW.job_id
-          AND (p.serializer_profile_id IS DISTINCT FROM NEW.serializer_profile_id
-               OR p.serializer_profile_version IS DISTINCT FROM NEW.serializer_profile_version)) THEN
-        RAISE EXCEPTION 'serializer profile of a job with a payload cannot change'
-            USING ERRCODE = 'foreign_key_violation', TABLE = 'job_payloads', CONSTRAINT = 'job_payloads_job_profile_fk';
-    END IF;
-    RETURN NULL;
-END
-$fn$;
-
 CREATE FUNCTION runwick.rw_materialize_core_v1(p_application text, p_command_id uuid, p_not_after timestamp with time zone, p_class text, p_schedule_id uuid, p_expected_definition bigint, p_expected_control bigint, p_expected_cursor bigint, p_expected_episode uuid, p_cutoff timestamp with time zone, p_max_plan_bytes bigint, p_occ_scheduled timestamp with time zone[], p_occ_keys text[], p_occ_from timestamp with time zone[], p_occ_through timestamp with time zone[], p_occ_coalesced boolean[], p_after_through timestamp with time zone, p_after_next timestamp with time zone, p_after_scan timestamp with time zone, p_after_episode uuid, p_after_episode_cutoff timestamp with time zone, p_after_episode_emitted integer, p_after_episode_limit integer, p_review_reason text, p_clear boolean, p_audit_from timestamp with time zone[], p_audit_through timestamp with time zone[], p_audit_reasons text[], p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb DEFAULT NULL::jsonb) RETURNS runwick.rw_reply_v1
     LANGUAGE plpgsql
     AS $fn$
@@ -3889,23 +3837,6 @@ BEGIN
         RETURN runwick.rw_no_effect_v1('InvalidState', 'invalid_state', p_now);
     END IF;
 
-    RETURN NULL;
-END
-$fn$;
-
-CREATE FUNCTION runwick.rw_payload_profile_check() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $fn$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM rw_new_payloads AS p
-        LEFT JOIN runwick.jobs AS j ON j.application = p.application AND j.job_id = p.job_id
-        WHERE j.job_id IS NULL
-           OR j.serializer_profile_id IS DISTINCT FROM p.serializer_profile_id
-           OR j.serializer_profile_version IS DISTINCT FROM p.serializer_profile_version) THEN
-        RAISE EXCEPTION 'payload serializer profile does not match its job'
-            USING ERRCODE = 'foreign_key_violation', TABLE = 'job_payloads', CONSTRAINT = 'job_payloads_job_profile_fk';
-    END IF;
     RETURN NULL;
 END
 $fn$;
@@ -4319,18 +4250,11 @@ BEGIN
         -- The dispatch effect of rw_dispatch_core_v3 for one keyless item per plan, all plans in job order.
         INSERT INTO runwick.jobs (
             application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_version,
-            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key)
+            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key, payload_utf8, headers)
         SELECT p_application, p.p_job_ids[1], p.p_job_names[1], p.p_payload_versions[1], p.p_profile_ids[1], p.p_profile_versions[1],
                p.p_queues[1], p.p_priorities[1], 'pending',
                runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + p.p_not_before_ms[1] * interval '1 millisecond', v_now), v_now)),
-               v_now, v_now, NULL
-        FROM unnest(p_plans) AS p
-        WHERE p.p_command_id = ANY (v_accepted)
-        ORDER BY p.p_job_ids[1];
-
-        INSERT INTO runwick.job_payloads (
-            application, job_id, payload_utf8, payload_encoding_version, serializer_profile_id, serializer_profile_version, headers)
-        SELECT p_application, p.p_job_ids[1], p.p_payloads[1], 1, p.p_profile_ids[1], p.p_profile_versions[1],
+               v_now, v_now, NULL, p.p_payloads[1],
                CASE WHEN p.p_headers[1] -> 'schedule' -> 'scheduledAt' = 'null'::jsonb
                     THEN pg_catalog.jsonb_set(p.p_headers[1], '{schedule}', (p.p_headers[1] -> 'schedule')
                          || pg_catalog.jsonb_build_object('scheduledAt', runwick.rw_ms_v1(v_now), 'coveredFrom', runwick.rw_ms_v1(v_now),
@@ -4630,19 +4554,6 @@ CREATE TABLE runwick.job_generations (
     CONSTRAINT job_generations_unstarted_retry_ck CHECK (((jsonb_typeof(unstarted_retry_policy) = 'object'::text) AND (unstarted_retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text])))
 );
 
-CREATE TABLE runwick.job_payloads (
-    application runwick.rw_identifier NOT NULL,
-    job_id uuid NOT NULL,
-    payload_utf8 bytea NOT NULL,
-    payload_encoding_version integer DEFAULT 1 NOT NULL,
-    serializer_profile_id runwick.rw_identifier NOT NULL,
-    serializer_profile_version integer NOT NULL,
-    headers jsonb DEFAULT '{"business": {}, "diagnostic": {}}'::jsonb NOT NULL,
-    CONSTRAINT job_payloads_encoding_ck CHECK ((payload_encoding_version = 1)),
-    CONSTRAINT job_payloads_headers_ck CHECK (((jsonb_typeof(headers) = 'object'::text) AND (jsonb_typeof((headers -> 'business'::text)) = 'object'::text) AND (jsonb_typeof((headers -> 'diagnostic'::text)) = 'object'::text))),
-    CONSTRAINT job_payloads_size_ck CHECK (((octet_length(payload_utf8) >= 2) AND (octet_length(payload_utf8) <= 1048576)))
-);
-
 CREATE TABLE runwick.job_rate_requirements (
     application runwick.rw_identifier NOT NULL,
     job_id uuid NOT NULL,
@@ -4678,6 +4589,8 @@ CREATE TABLE runwick.jobs (
     active_unique_key runwick.rw_key,
     payload_retained boolean DEFAULT true NOT NULL,
     detail_expired_at timestamp with time zone,
+    payload_utf8 bytea,
+    headers jsonb,
     CONSTRAINT jobs_cancel_by_ck CHECK (((cancel_requested_by IS NULL) OR ((octet_length(cancel_requested_by) >= 1) AND (octet_length(cancel_requested_by) <= 256)))),
     CONSTRAINT jobs_cancel_ck CHECK (((cancel_requested_at IS NOT NULL) OR ((cancel_reason IS NULL) AND (cancel_requested_by IS NULL)))),
     CONSTRAINT jobs_cancel_reason_ck CHECK (((cancel_reason IS NULL) OR (octet_length(cancel_reason) <= 512))),
@@ -4692,6 +4605,9 @@ CASE
     ELSE ((current_attempt_id IS NULL) AND (worker_instance_id IS NULL) AND (ownership_token IS NULL) AND (lease_expires_at IS NULL))
 END),
     CONSTRAINT jobs_payload_retained_ck CHECK ((payload_retained OR (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])))),
+    CONSTRAINT jobs_payload_kept_ck CHECK ((payload_retained = ((payload_utf8 IS NOT NULL) AND (headers IS NOT NULL)))),
+    CONSTRAINT jobs_payload_size_ck CHECK (((octet_length(payload_utf8) >= 2) AND (octet_length(payload_utf8) <= 1048576))),
+    CONSTRAINT jobs_headers_ck CHECK (((jsonb_typeof(headers) = 'object'::text) AND (jsonb_typeof((headers -> 'business'::text)) = 'object'::text) AND (jsonb_typeof((headers -> 'diagnostic'::text)) = 'object'::text))),
     CONSTRAINT jobs_payload_version_ck CHECK ((payload_version >= 1)),
     CONSTRAINT jobs_priority_ck CHECK ((priority = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text]))),
     CONSTRAINT jobs_profile_version_ck CHECK ((serializer_profile_version >= 1)),
@@ -5226,9 +5142,6 @@ ALTER TABLE ONLY runwick.job_concurrency_requirements
 ALTER TABLE ONLY runwick.job_generations
     ADD CONSTRAINT job_generations_pk PRIMARY KEY (application, job_id, generation);
 
-ALTER TABLE ONLY runwick.job_payloads
-    ADD CONSTRAINT job_payloads_pk PRIMARY KEY (application, job_id);
-
 ALTER TABLE ONLY runwick.job_rate_requirements
     ADD CONSTRAINT job_rate_requirements_pk PRIMARY KEY (application, job_id, rate_scope_id);
 
@@ -5397,12 +5310,6 @@ ALTER INDEX runwick.storage_commands_pk ATTACH PARTITION runwick.storage_command
 ALTER INDEX runwick.command_retention ATTACH PARTITION runwick.storage_commands_ownership_application_retain_until_command_idx;
 
 ALTER INDEX runwick.storage_commands_pk ATTACH PARTITION runwick.storage_commands_ownership_pkey;
-
-CREATE TRIGGER job_payloads_profile_insert AFTER INSERT ON runwick.job_payloads REFERENCING NEW TABLE AS rw_new_payloads FOR EACH STATEMENT EXECUTE FUNCTION runwick.rw_payload_profile_check();
-
-CREATE TRIGGER job_payloads_profile_update AFTER UPDATE ON runwick.job_payloads REFERENCING NEW TABLE AS rw_new_payloads FOR EACH STATEMENT EXECUTE FUNCTION runwick.rw_payload_profile_check();
-
-CREATE CONSTRAINT TRIGGER jobs_profile_fixed AFTER UPDATE OF serializer_profile_id, serializer_profile_version ON runwick.jobs NOT DEFERRABLE INITIALLY IMMEDIATE FOR EACH ROW WHEN ((((old.serializer_profile_id)::text IS DISTINCT FROM (new.serializer_profile_id)::text) OR (old.serializer_profile_version IS DISTINCT FROM new.serializer_profile_version))) EXECUTE FUNCTION runwick.rw_job_profile_fixed();
 
 -- A receipt inserted already decided (dispatch_one_v1) queues no commit-time check; a placeholder still does.
 CREATE CONSTRAINT TRIGGER storage_commands_durable_decided AFTER INSERT ON runwick.storage_commands_durable DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.result IS NULL)) EXECUTE FUNCTION runwick.storage_commands_assert_decided();

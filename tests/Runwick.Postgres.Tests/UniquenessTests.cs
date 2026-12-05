@@ -49,7 +49,7 @@ public sealed class UniquenessTests
         });
         Assert.Equal(1, await Jobs(f));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.dispatch_keys WHERE key_kind = 'active' AND bound_job_id IS NOT NULL"));
-        var payload = Assert.Single(await TextAsync(f, "SELECT convert_from(payload_utf8, 'UTF8') FROM runwick.job_payloads"));
+        var payload = Assert.Single(await TextAsync(f, "SELECT convert_from(payload_utf8, 'UTF8') FROM runwick.jobs"));
         Assert.Contains($"\"{created.Id}\"", payload, StringComparison.Ordinal);
     }
 
@@ -91,7 +91,7 @@ public sealed class UniquenessTests
 
         // Payload, binding, generation policy and original trace unchanged; binding stores both digests and their version.
         var post = await f.ReadCommittedSnapshot();
-        foreach (var table in new[] { "jobs", "job_payloads", "job_generations", "dispatch_keys" })
+        foreach (var table in new[] { "jobs", "job_generations", "dispatch_keys" })
         {
             Assert.Equal(pre[table], post[table]);
         }

@@ -524,7 +524,7 @@ internal sealed partial class PgStore : IManagementQueryStore
                 }
 
                 using var d = tx.Sql(payload
-                    ? "SELECT convert_from(payload_utf8, 'UTF8'), headers::text, NULL FROM runwick.job_payloads WHERE application = @application AND job_id = @id"
+                    ? "SELECT convert_from(payload_utf8, 'UTF8'), headers::text, NULL FROM runwick.jobs WHERE application = @application AND job_id = @id AND payload_utf8 IS NOT NULL"
                     : "SELECT NULL, NULL, error::text FROM runwick.job_attempts WHERE application = @application AND attempt_id = @id").P("id", r.TargetId);
                 var rows = await tx.QueryAsync(d, x => (Payload: Str(x, 0), Headers: Str(x, 1), Error: Str(x, 2))).ConfigureAwait(false);
                 if (rows.Count == 0)

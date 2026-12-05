@@ -218,16 +218,15 @@ internal sealed partial class PgStore : IRetentionStore
     static async Task<Swept> ExpireDetailAsync(PgTx tx, string[] states, DateTimeOffset cutoff, (DateTimeOffset At, Guid Id)? cursor, CleanupLimits limits)
     {
         // One ordered jobs_detail_retention range per state (its leading key), merged: a state array on the leading key gives no
-        // order, and the literal state list lets the partial index be proven. Payload size is a keyed lookup per kept row.
+        // order, and the literal state list lets the partial index be proven. The payload is on the job row.
         using var c = tx.Sql($"""
             SELECT j.job_id, j.terminal_at,
-                   COALESCE((SELECT octet_length(p.payload_utf8) FROM runwick.job_payloads AS p
-                             WHERE p.application = j.application AND p.job_id = j.job_id), 0)
+                   COALESCE(j.payload_bytes, 0)
                      + COALESCE((SELECT sum(octet_length(a.error::text)) FROM runwick.job_attempts AS a
                                  WHERE a.application = j.application AND a.job_id = j.job_id AND a.error IS NOT NULL), 0)
             FROM unnest(@states) AS s(state)
             CROSS JOIN LATERAL (
-                SELECT x.application, x.job_id, x.terminal_at FROM runwick.jobs AS x
+                SELECT x.application, x.job_id, x.terminal_at, octet_length(x.payload_utf8) AS payload_bytes FROM runwick.jobs AS x
                 WHERE x.application = @application AND x.state = s.state AND x.state IN ('succeeded', 'failed', 'cancelled')
                   AND x.detail_expired_at IS NULL AND x.terminal_at < @cutoff
                   {(cursor is null ? "" : "AND (x.terminal_at, x.job_id) > (@cursor_at, @cursor_id)")}
@@ -255,12 +254,14 @@ internal sealed partial class PgStore : IRetentionStore
         var ids = candidates.Take(kept).Select(x => x.Id).ToArray();
         string[] statements =
         [
-            "DELETE FROM runwick.job_payloads WHERE application = @application AND job_id = ANY(@ids)",
             """
             UPDATE runwick.job_attempts SET error = jsonb_build_object('code', error -> 'code', 'expired', true)
             WHERE application = @application AND job_id = ANY(@ids) AND error IS NOT NULL
             """,
-            "UPDATE runwick.jobs SET payload_retained = false, detail_expired_at = runwick.ms_floor(@now) WHERE application = @application AND job_id = ANY(@ids)",
+            """
+            UPDATE runwick.jobs SET payload_retained = false, payload_utf8 = NULL, headers = NULL, detail_expired_at = runwick.ms_floor(@now)
+            WHERE application = @application AND job_id = ANY(@ids)
+            """,
         ];
         foreach (var sql in statements)
         {
@@ -302,7 +303,6 @@ internal sealed partial class PgStore : IRetentionStore
         using (var d = tx.Sql("""
             WITH a AS (DELETE FROM runwick.job_attempts WHERE application = @application AND job_id = ANY(@ids)),
                  g AS (DELETE FROM runwick.job_generations WHERE application = @application AND job_id = ANY(@ids)),
-                 p AS (DELETE FROM runwick.job_payloads WHERE application = @application AND job_id = ANY(@ids)),
                  c AS (DELETE FROM runwick.job_concurrency_requirements WHERE application = @application AND job_id = ANY(@ids)),
                  r AS (DELETE FROM runwick.job_rate_requirements WHERE application = @application AND job_id = ANY(@ids))
             DELETE FROM runwick.jobs WHERE application = @application AND job_id = ANY(@ids)

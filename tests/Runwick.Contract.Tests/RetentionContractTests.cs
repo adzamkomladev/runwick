@@ -150,7 +150,9 @@ public sealed class RetentionContractTests
 
     internal static Task<long> Exists(DriverFixture f, Guid job) => CountAsync(f, $"SELECT count(*) FROM {T(f, "jobs")} WHERE job_id = @j", ("j", job));
 
-    internal static Task<long> Payloads(DriverFixture f, Guid job) => CountAsync(f, $"SELECT count(*) FROM {T(f, "job_payloads")} WHERE job_id = @j", ("j", job));
+    internal static Task<long> Payloads(DriverFixture f, Guid job) => f.Kind == StoreKind.Postgres
+        ? CountAsync(f, "SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND payload_utf8 IS NOT NULL", ("j", job))
+        : CountAsync(f, $"SELECT count(*) FROM {T(f, "job_payloads")} WHERE job_id = @j", ("j", job));
 
     internal static Task<long> Expired(DriverFixture f, Guid job) =>
         CountAsync(f, $"SELECT count(*) FROM {T(f, "jobs")} WHERE job_id = @j AND detail_expired_at IS NOT NULL AND NOT payload_retained", ("j", job));

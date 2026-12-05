@@ -381,7 +381,7 @@ internal static class Sp029Workloads
     {
         var rows = await RowsAsync(cs, """
             SELECT coalesce(sum(n_live_tup), 0), coalesce(sum(seq_tup_read), 0) FROM pg_stat_user_tables
-            WHERE schemaname = 'runwick' AND relname IN ('jobs', 'job_attempts', 'job_generations', 'job_payloads')
+            WHERE schemaname = 'runwick' AND relname IN ('jobs', 'job_attempts', 'job_generations')
             """).ConfigureAwait(false);
         return new(Convert.ToInt64(rows[0][0], CultureInfo.InvariantCulture), Convert.ToInt64(rows[0][1], CultureInfo.InvariantCulture));
     }
@@ -477,7 +477,7 @@ internal static class Sp029Workloads
         await using (var cmd = new NpgsqlCommand("""
             SELECT table_name, column_name FROM information_schema.columns
             WHERE table_schema = 'runwick' AND data_type = 'timestamp with time zone'
-              AND table_name IN ('jobs', 'job_generations', 'job_attempts', 'job_payloads')
+              AND table_name IN ('jobs', 'job_generations', 'job_attempts')
             """, conn))
         await using (var r = await cmd.ExecuteReaderAsync().ConfigureAwait(false))
         {
@@ -523,16 +523,11 @@ internal static class Sp029Workloads
                 FROM seed_amap am JOIN seed_map m ON m.new_job = am.new_job
                 JOIN runwick.job_attempts x ON x.application = 'wl' AND x.attempt_id = am.old_att
                 """, tx).ConfigureAwait(false);
-            await Exec($"""
-                INSERT INTO runwick.job_payloads
-                SELECT (jsonb_populate_record(NULL::runwick.job_payloads, to_jsonb(p) || jsonb_build_object('job_id', m.new_job{Shift("job_payloads", "p")}))).*
-                FROM seed_map m JOIN runwick.job_payloads p ON p.application = 'wl' AND p.job_id = m.old_job
-                """, tx).ConfigureAwait(false);
             await tx.CommitAsync().ConfigureAwait(false);
             seeded += n;
         }
 
-        await Exec("ANALYZE runwick.jobs, runwick.job_generations, runwick.job_attempts, runwick.job_payloads").ConfigureAwait(false);
+        await Exec("ANALYZE runwick.jobs, runwick.job_generations, runwick.job_attempts").ConfigureAwait(false);
         return new JsonObject
         {
             ["templateJobs"] = template, ["seeded"] = seeded, ["spanDays"] = spanDays,
