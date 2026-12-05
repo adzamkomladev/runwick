@@ -212,6 +212,27 @@ The same round of changes makes the one-trip add run at READ COMMITTED explicitl
 start of the trip (e2c75e4). That stays as part of row 9. Before, it ran at the server's default isolation level, which an
 operator can change. Suites with it in: PostgreSQL 366/366, Contract 535/535, Outbox 79 (2 skipped), Dashboard 57/57, Cli 21/21.
 
+| Row | Change | Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 | Decision |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 4 | Attempt row written once, when the attempt closes. While a job runs, its attempt lives on the job row. | 1.030 | 1.018 | 1.004 | 1.000 | 0.990 | 1.048 | 1.020 | **Reverted.** Below 10%. |
+
+The first row 4 run (47541478419) landed on an AMD EPYC 9V74 runner. Even paired, its per-round ratios ranged from 0.64 to 1.70,
+so it decided nothing. It is kept as `evidence/stage7/p1b-r4-ci-amd/`. The rerun (47545547314) ran on Intel and decided. Row 4
+suites: PostgreSQL 366/366 on 18 and on 16. Contract and Outbox each had one test fail and then pass when rerun on its own.
+
+**Row 1 status.** Row 1 was kept because row 4 needed it. With row 4 reverted, that reason is gone. Row 1 stays for now, because
+row 5's payload-table option may also need it. If no later row needs it, it is reverted at the end of rows 5 to 8.
+
+**Known flaky tests, and one that was a product race**
+
+| Test | Seen | Cause | Status |
+|---|---|---|---|
+| FC-11 `A_refused_call_stops_the_option_and_separate_calls_finish_everything` | Redis (row 9 run), PostgreSQL (row 4 run) | **Product race.** A completion loop checked the combined-call switch, then took the claim gate. Meanwhile another loop's call was refused and released the gate, so a second combined call went out after the refusal. That breaks spec 05 §69. | Fixed in aaabd5e: the switch is checked again once the gate is held. |
+| Outbox `A_stalled_relay_whose_group_answers_after_a_takeover_cannot_confirm_with_its_stale_tokens` (Postgres) | main and Phase 1A, rows 3 and 4 | Timing under load (a message stays leased) | Flaky. Not investigated in Stage 7. |
+| OUTBOX-09 (Postgres) | main | Timing | Flaky |
+| ScheduleCaseTests hosted-scheduler timeout | Phase 1A, postgres:18 | Timing | Flaky |
+| PlanGuard `Only_driver_owned_function_calls_run_the_guard` | rows 1 and 2, postgres:16 | Not known | Flaky |
+
 Row 1 also adds a "no orphan rows" check to the contract history checker. The history purge now deletes child rows itself, in the
 same transaction. Suites with rows 1 and 2 in: PostgreSQL 366/366 on 18, and 365/366 on 16. The one failure was PlanGuard
 `Only_driver_owned_function_calls_run_the_guard`, which passed when rerun on its own, so it is flaky. Contract 535/535, Cli 21/21,
