@@ -6,6 +6,7 @@ using Runwick.Protocol;
 namespace Runwick.Postgres.Tests;
 
 /// <summary>The commit-safe event cursor (08 §7): EVT-01, EVT-02.</summary>
+[Collection("EventHorizon")]
 public sealed class EventCursorTests
 {
     static string Ns(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
@@ -103,3 +104,11 @@ public sealed class EventCursorTests
         Assert.Empty(await f.HistoryViolations());
     }
 }
+
+/// <summary>
+/// The cursor horizon is cluster-wide (08 §7.2): any write transaction open on the shared server, in any test database,
+/// hides newer events. Parallel tests hold such transactions for 10 s and more by design (PGX-08, UPG-03, fault barriers),
+/// so these cases run with no other test in parallel.
+/// </summary>
+[CollectionDefinition("EventHorizon", DisableParallelization = true)]
+public sealed class EventHorizonCollection;
