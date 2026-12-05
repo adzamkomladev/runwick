@@ -62,7 +62,7 @@ internal static class CommittedHistory
                            a.reserved_at, a.authorized_at, a.finished_at, a.outcome, c.operation
                     FROM runwick.job_attempts AS a
                     LEFT JOIN runwick.storage_commands AS c
-                      ON c.application = a.application AND c.command_id = COALESCE(a.closed_by_receipt_id, a.closed_by_command_id)
+                      ON c.application = a.application AND c.command_id = a.closed_by_command_id
                     ORDER BY a.application, a.job_id, a.reservation_number
                     """, r => new Attempt(r.GetString(0), r.GetGuid(1), r.GetGuid(2), r.GetInt32(3), r.GetInt64(4), r.GetGuid(5), T(r, 6), Tn(r, 7), Tn(r, 8),
                         Sn(r, 9), Sn(r, 10))).ConfigureAwait(false)).ToLookup(a => (a.Application, a.JobId));
@@ -226,9 +226,6 @@ internal static class CommittedHistory
         var op = a.ClosedBy switch
         {
             "Finish" => ModelOp.Finish,
-
-            // A FinishMany/1 batch receipt (04 Changes 2026-12-05, receipts) settles the attempts it closed as their Finish.
-            "FinishMany" => ModelOp.Finish,
             "Recover" => ModelOp.Recover,
             "ReleaseReservation" => ModelOp.Release,
             "Begin" when a.Outcome == "admission_deferred" => ModelOp.BeginDeferred,

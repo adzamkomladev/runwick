@@ -6,18 +6,6 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
-## Changes (2026-12-05, receipts: one write on add, one receipt per finish batch)
-
-Layout 2 (`0001_layout2.sql`, edited in place, still revision 33). No reply, protocol operation, manifest entry or receipt codec changes; only how receipts are stored. Stage 7, Phase 1B row 6.
-
-- **Every server function writes a receipt once, already decided.** Before, R1 inserted an empty placeholder row, the work ran, and R4 filled it in (an insert, an update, and a commit-time trigger check per command). Now R1 is a lock on the command ID instead of a row: `rw_command_lock_v1` takes `pg_advisory_xact_lock(hashtextextended('runwick.command/<application>/<command ID>', 0))`, held to the end of the transaction. A second send of the same ID waits on that lock; when the first commits, the second's next statement sees the receipt and replays (or conflicts); when the first rolls back, the second goes ahead. R2/R3 then read a committed receipt of the ID in either class (`rw_receipt_v1`, as `dispatch_one_v1` already did). R4 (`rw_finalize_v1`, which now also takes the operation, fingerprint and NotAfter) is the receipt's only write: one insert of the decided row. A command that ends without effect writes nothing, so `rw_discard_receipt_v1` and every "delete this placeholder" step are gone. This covers every function that used R1/R4: single and bulk adds (`dispatch_v3`/`v4`/`v5`), the dispatch group (`dispatch_group_v1`, now R1–R3 per command in command-ID order and one insert for the applied commands), schedule materialization (`rw_materialize_core_v1` gains operation and fingerprint; the set-based schedule group takes its locks in command order before its existing-receipt check, and inserts the accepted plans' receipts), outbox delivery, claim, begin, reserve, finish, recover and release. `dispatch_one_v1` takes the same lock before its R2 read. Because no undecided row is ever inserted by them, the deferred receipt trigger never fires for these paths.
-- **What keeps a placeholder.** The client-side runner (`PgRunner.AcquireReceiptAsync`, used by registration, management, schedule edits, controls, retention and rate policy edits) still inserts a placeholder and updates it, and the `storage_commands_*_decided` triggers stay for it. Those are not on the add, claim or finish paths, and nothing in their bodies needs the change. An operation runs on one path only, so the two lock styles never meet for the same command.
-- **One receipt per finish batch.** `FinishMany/1` (`finish_many_v2`, so also `finish_many_v3` and `finish_and_claim_v1`) no longer writes one `Finish` receipt row per finished job. The call writes one durable receipt row, operation `FinishMany`, with a server-made ID (UUIDv7 at the decision time), only when at least one item applied. Its `result` is `{"items": {"<item command ID>": {"fingerprint": "<hex>", "result": {…}}}}` for every item applied in this call; status `Applied` and `decided_at` are the row's (all items of a call share one decision time). Its fingerprint is the SHA-256 of the items' fingerprints; its NotAfter is the latest item NotAfter, so it is kept (NotAfter + 24 h) as long as the last of the per-item receipts would have been, and ordinary receipt cleanup removes it.
-- **The attempt names the receipt that settled it.** New column `job_attempts.closed_by_receipt_id uuid` (null unless a batch closed the attempt). `rw_close_v1` and `rw_finish_job_v1` take it as an optional last argument; `rw_finish_plain_v1` takes the receipt ID instead of the retention class. `closed_by_command_id` keeps the item's own command ID as before.
-- **Resending one finish.** A finish, alone (`finish_v2`) or as a batch item, now runs `rw_finish_receipt_v1` for R1–R3: the command lock, then the attempt named in the request (primary-key read) if it was closed by this command ID through a batch receipt, then that receipt's item for this ID. Same fingerprint: replay that item's own result with the batch's decision time (`Replayed = true`), nothing written. Different fingerprint: `CommandConflict`. Otherwise the usual R2/R3 by command ID (a finish's own receipt), then the expiry and cap checks. So resending one finish out of a batch, alone, in another batch or the whole batch again, returns exactly that item's earlier reply, as before. The batch takes the item locks in command-ID order before the job locks, so a concurrent resend waits and then replays.
-- **Limits, stated.** (1) A batch item's receipt is found through its attempt, so `ResolveCommand/1` on a batch item's command ID does not find it and answers as for an unknown command (`NotObserved`, then `NotApplied` after the NotAfter). As on Redis (22 §3.2), `ResolveCommand/1` is never used for finishes: the worker resolves a lost finish by resending it. (2) A later command of another operation that reuses a batch item's command ID is not refused as a conflict (it has no row of its own to collide with); command IDs are fresh per command, so only a client bug does this. (3) If the job's history is purged before the receipt (job history can be as short as one hour), a later resend of a batch item is decided anew instead of replayed; a finish is only resent by its own process within its NotAfter, long before that.
-- **Lock order (§5.1):** rank 3 is now the command lock (advisory, per command ID, command-ID order when a call holds several) followed by reads of committed receipts; a receipt row is inserted only at R4, at the end. No table is added, so the plan guard's table list (PLAN-04) is unchanged; `job_attempts` gains a column, no index.
-
 ## Changes (2026-12-05, lean single add)
 
 - Driver-owned `Dispatch/1` of one plain job (no uniqueness key, concurrency or rate scope, or schedule; the same test as grouped admission's `CanGroup`) now calls `dispatch_one_v1` with scalar arguments instead of `dispatch_v4` with one-element arrays. Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) adds `dispatch_one_v1` and `rw_receipt_replay_v1` (R2 of §6.3 for an ID that already has a receipt). Every other dispatch (keys, scopes, rates, schedules, batches, staging, outbox, management) keeps its path.
@@ -1056,10 +1044,9 @@ A row is created by `RegisterQueue/1` (seed-if-absent) and never deleted. `pause
 ### 4.7 Command receipts
 
 - Partitions: `storage_commands_ownership` (Reserve, Begin, Recover, ReleaseReservation; `retain_until ≥ not_after + 10 min`) and `storage_commands_durable` (everything else; `≥ not_after + 24 h`). `storage_commands_no_renew_ck` forbids Renew receipts (R1).
-- `status`/`result`/`decided_at` are null only for an uncommitted placeholder, which only the client-side runner still writes (Changes 2026-12-05, receipts: server functions insert the receipt once, decided). The constraint triggers raise `RWR01` at COMMIT if a placeholder would commit (PGX-05). Callers must not run `SET CONSTRAINTS ALL IMMEDIATE` inside a transaction that stages Runwick work.
-- A `FinishMany/1` call stores one receipt (operation `FinishMany`, server-made ID) holding every finish it applied, keyed by the item's command ID; each closed attempt names it in `job_attempts.closed_by_receipt_id` (Changes 2026-12-05, receipts).
+- `status`/`result`/`decided_at` are null only for an uncommitted placeholder. The constraint triggers raise `RWR01` at COMMIT if a placeholder would commit (PGX-05). Callers must not run `SET CONSTRAINTS ALL IMMEDIATE` inside a transaction that stages Runwick work.
 - Every receipt read is a primary-key lookup: it names the retention class. The cross-class conflict probe (R3) names the other class; a read by command ID alone (the schedule group's existing-receipt check, management's `CommandNotAfter`, ResolveCommand without an operation) names both classes. Before 0030 the index `command_by_id (application, command_id)` served those reads.
-- Both partitions have `fillfactor = 70` (0030), so the client-side runner's R4 update usually fits on the placeholder's page and is HOT (no new index entries).
+- Both partitions have `fillfactor = 70` (0030), so the R4 update usually fits on the placeholder's page and is HOT (no new index entries).
 
 ### 4.8 Queue events
 
@@ -1071,7 +1058,7 @@ Kinds written in M2: `dispatched` (per created job), `policy_drift` (per reused-
 
 ### 4.10 Receipt-placeholder trigger
 
-`runwick.storage_commands_assert_decided()` re-reads the row by primary key at commit (the row may have been updated after the insert that queued the trigger) and raises `RWR01` if any decision column is null. It is attached as a deferred constraint trigger to each partition; a future partition must receive the same trigger in its migration. It fires only for a row inserted undecided (`WHEN (new.result IS NULL)`), which since Changes 2026-12-05 (receipts) only the client-side runner writes.
+`runwick.storage_commands_assert_decided()` re-reads the row by primary key at commit (the row may have been updated after the insert that queued the trigger) and raises `RWR01` if any decision column is null. It is attached as a deferred constraint trigger to each partition; a future partition must receive the same trigger in its migration.
 
 ### 4.11 Indexes
 
@@ -1108,9 +1095,7 @@ Every normal path acquires, in this order and never backwards:
 ```text
 1  store_metadata             FOR SHARE            (FOR UPDATE only for a store-gate change)
 2  application_controls       FOR SHARE            (FOR UPDATE only for an application-gate change; INSERT … DO NOTHING by RegisterApplication)
-3  command lock, receipt      server functions: pg_advisory_xact_lock(command ID) in command-ID order, then reads of committed
-                              receipts (the receipt row is inserted at R4, at the end); client-side runner: INSERT … ON
-                              CONFLICT DO NOTHING, then SELECT … FOR UPDATE
+3  storage_commands receipt   INSERT … ON CONFLICT DO NOTHING, then SELECT … FOR UPDATE
 3a outbox delivery identity  pg_advisory_xact_lock(hash(application, source, message)), then outbox_deliveries FOR UPDATE (ReceiveOutbox only)
    [schedule rows: spec 13]
 4  queue_controls             sorted by queue (C)  FOR SHARE (Reserve) | FOR UPDATE (SetQueueState)
@@ -1270,8 +1255,6 @@ WHERE application = @application
   AND command_id = @command_id
   AND result IS NULL;
 ```
-
-Server functions (Changes 2026-12-05, receipts) do not run the R1 insert or the R4 update above: R1 is `rw_command_lock_v1` (an advisory lock on the command ID, to the end of the transaction), R2/R3 read a committed row of the ID in either class, and R4 inserts the decided row once (`status`, `result`, `decided_at` set). A finish's R1–R3 also look for its item in the `FinishMany` receipt that closed its attempt. The statements above are the client-side runner's.
 
 Driver logic: R1 inserted → R3 (a row → `CommandConflict`, roll back). R1 not inserted → R2: operation/version/fingerprint differ → `CommandConflict`; `result` null → `InvariantFault receipt_incomplete`; otherwise return the recorded reply with `Replayed = true` and **roll back** (nothing new is written). Then `SELECT clock_timestamp()`: `≥ @not_after` → `CommandExpired`; `@not_after − now` above the class cap (60 s ownership operations, 10 min others) → `InvalidRequest deadline_too_far`. `@retention_class` is a pure function of `@operation` (03 §8.4); `@fingerprint` is the 02 §8.3 command digest; `@result` is receipt codec v1 (03 §8.5).
 

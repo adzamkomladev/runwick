@@ -73,15 +73,11 @@ public sealed class FinishAndClaimTests
         return model;
     }
 
-    static Task<long> Receipts(DriverFixture f, params Guid[] ids) => DispatchSupport.CommandReceipts(f, ids);
+    static Task<long> Receipts(DriverFixture f, params Guid[] ids) =>
+        f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE command_id = ANY (@ids)", ("ids", ids));
 
-    // The rows holding those receipts: own rows, and the FinishMany/1 batch receipt holding the finishes (04 Changes 2026-12-05, receipts).
     static Task<long> Transactions(DriverFixture f, params Guid[] ids) =>
-        f.CountAsync("""
-            SELECT count(DISTINCT xmin::text) FROM runwick.storage_commands AS c
-            WHERE c.command_id = ANY (@ids)
-               OR (c.operation = 'FinishMany' AND EXISTS (SELECT 1 FROM jsonb_object_keys(c.result -> 'items') AS k WHERE k::uuid = ANY (@ids)))
-            """, ("ids", ids));
+        f.CountAsync("SELECT count(DISTINCT xmin::text) FROM runwick.storage_commands WHERE command_id = ANY (@ids)", ("ids", ids));
 
     [Fact]
     [Trait("Case", "PFC-01")]
@@ -433,7 +429,7 @@ public sealed class FinishAndClaimTests
 
         Assert.True(Interlocked.Read(ref combined) > 50, $"only {combined} combined calls");
         Assert.Equal((0L, 0L), (ContractDeadlocks(c1), ContractDeadlocks(c2)));
-        Assert.Equal(plain + other, await f.CountAsync(DispatchSupport.FinishReceiptsSql));
+        Assert.Equal(plain + other, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'"));
         await c1.DisposeAsync(); // closed backends report their statistics
         await c2.DisposeAsync();
         await Task.Delay(500);
@@ -474,7 +470,7 @@ public sealed class FinishAndClaimTests
         await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'").Result == jobs,
             TimeSpan.FromSeconds(240), "every job settled");
         Assert.Equal(jobs, w1.Script.Invocations.Count + w2.Script.Invocations.Count);
-        Assert.Equal(jobs, await f.CountAsync(DispatchSupport.FinishReceiptsSql));
+        Assert.Equal(jobs, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'"));
         var completions = new[] { w1.Engine.Completion, w2.Engine.Completion };
         Assert.True(completions.Sum(x => Interlocked.Read(ref x.CombinedCalls)) >= 1, "the combined call was never tried");
         Assert.All(completions, x => Assert.Equal(0, Interlocked.Read(ref x.CombinedClaimed)));

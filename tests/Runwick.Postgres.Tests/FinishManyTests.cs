@@ -9,9 +9,8 @@ namespace Runwick.Postgres.Tests;
 
 /// <summary>
 /// FinishMany/1 (performance plan PF-06 batched finish, 03/04/05/07 "Changes (2026-11-02, PF-06 batched finish)"): one call
-/// settles up to 32 Finish/1 commands; every item is exactly a Finish/1 with its own command ID, and no item's refusal or
-/// replay affects another. The applied items share one durable batch receipt (04 Changes 2026-12-05, receipts) that the
-/// attempts name, so resending any one item alone replays that item's own result. Each case ends with the ReferenceModel check of every committed history.
+/// settles up to 32 Finish/1 commands; every item is exactly a Finish/1 with its own command ID and its own durable receipt,
+/// and no item's refusal or replay affects another. Each case ends with the ReferenceModel check of every committed history.
 /// </summary>
 public sealed class FinishManyTests
 {
@@ -20,7 +19,7 @@ public sealed class FinishManyTests
     static async Task<string> StateAsync(DriverFixture f, Guid job) =>
         (await TextAsync(f, "SELECT state FROM runwick.jobs WHERE job_id = @j", ("j", job))).Single();
 
-    static Task<long> FinishReceipts(DriverFixture f) => f.CountAsync(DispatchSupport.FinishReceiptsSql);
+    static Task<long> FinishReceipts(DriverFixture f) => f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'");
 
     /// <summary>Dispatches the jobs and claims them all with one ReserveAndBegin; returns the begun leases in dispatch order.</summary>
     static async Task<LeaseHandle[]> RunningAsync(TestClient c, params IQueueJob[] jobs)
@@ -67,19 +66,12 @@ public sealed class FinishManyTests
         Assert.Equal(("ownership_mismatch", "job_terminal"), (o[1].Error!.Code, o[4].Error!.Code));
         Assert.All(new[] { o[1], o[4] }, x => Assert.Equal(StoreEffect.ObservedNoEffect, x.Effect));
 
-        // Every applied item: its item in the call's one FinishMany receipt, no row of its own; its attempt closed by its ID
-        // and naming that receipt.
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'FinishMany'"));
+        // Every applied item: its own receipt under its own command ID, operation Finish; its attempt closed by that ID.
         foreach (var i in new[] { 0, 2, 3 })
         {
             Assert.Equal(JobStates.Succeeded, o[i].Value!.Position.State);
             Assert.Equal(reply.DecidedAt, o[i].DecidedAt);
-            Assert.Equal(0, await Receipts(f, items[i].CommandId));
-            Assert.Equal(["FinishMany"], await TextAsync(f, """
-                SELECT r.operation FROM runwick.job_attempts AS a
-                JOIN runwick.storage_commands AS r ON r.command_id = a.closed_by_receipt_id
-                WHERE a.closed_by_command_id = @c AND r.result -> 'items' ? @c::text
-                """, ("c", items[i].CommandId)));
+            Assert.Equal(["Finish"], await TextAsync(f, "SELECT operation FROM runwick.storage_commands WHERE command_id = @c", ("c", items[i].CommandId)));
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE closed_by_command_id = @c", ("c", items[i].CommandId)));
             Assert.Equal(JobStates.Succeeded, await StateAsync(f, items[i].Body.Lease.JobId));
         }
@@ -157,8 +149,7 @@ public sealed class FinishManyTests
         var conflict = await c.FinishManyAsync([changed, items[2]]);
         Assert.Equal([StoreStatus.CommandConflict, StoreStatus.Applied], conflict.Value!.Outcomes.Select(x => x.Status));
         Assert.True(conflict.Value.Outcomes[1].Replayed);
-        Assert.Equal(1, await CommandReceipts(f, items[0].CommandId));
-        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'FinishMany'"));
+        Assert.Equal(1, await Receipts(f, items[0].CommandId));
         Assert.Empty(await f.HistoryViolations());
     }
 
@@ -476,88 +467,6 @@ public sealed class FinishManyTests
     [Fact]
     [Trait("Category", "Contract")]
     [Trait("Item", "PF-06")]
-    [Trait("Case", "FM-12")]
-    public async Task One_batch_receipt_answers_a_single_resend_with_that_items_own_result()
-    {
-        // 04 Changes (2026-12-05, receipts): the call writes one receipt for all the finishes it applied. A set-path item, a
-        // keyed set-path item and a per-job item (a retry) each replay alone with their own result and change nothing.
-        await using var f = await DriverFixture.StartAsync(Ns("fm12"));
-        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
-        var leases = await RunningAsync(c, new PingJob("a"), new PingJob("b"), new KeyedJob("c", "key-12"));
-        var items = new[]
-        {
-            c.FinishCommand(leases[0], AttemptOutcome.Succeeded),
-            c.FinishCommand(leases[1], AttemptOutcome.RetryableFailure, requestedDelay: TimeSpan.FromSeconds(5),
-                error: new AttemptError("boom", "System.Exception", "boom", null)),
-            c.FinishCommand(leases[2], AttemptOutcome.Succeeded),
-        };
-        var batch = await c.FinishManyAsync(items);
-        Assert.All(batch.Value!.Outcomes, x => Assert.Equal((StoreStatus.Applied, false), (x.Status, x.Replayed)));
-
-        // One receipt row for the call holding the three items, none of their own, and every closed attempt names it.
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'FinishMany'"));
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish'"));
-        Assert.Equal(3, await f.CountAsync("""
-            SELECT count(*) FROM runwick.job_attempts AS a
-            JOIN runwick.storage_commands AS r ON r.command_id = a.closed_by_receipt_id AND r.operation = 'FinishMany'
-            WHERE a.attempt_id = ANY (@a) AND r.result -> 'items' ? a.closed_by_command_id::text
-            """, ("a", leases.Select(l => l.AttemptId).ToArray())));
-        var snapshot = await f.ReadCommittedSnapshot();
-        var events = await f.CountAsync("SELECT count(*) FROM runwick.queue_events");
-
-        // Each item resent alone as Finish/1: its own recorded reply (its job, its outcome), not another item's.
-        for (var i = 0; i < items.Length; i++)
-        {
-            var single = await c.FinishAsync(items[i]);
-            Assert.Equal((StoreStatus.Applied, StoreEffect.Applied, true), (single.Status, single.Effect, single.Replayed));
-            Assert.Equal(batch.Value.Outcomes[i].Value, single.Value);
-            Assert.Equal(batch.Value.Outcomes[i].DecidedAt, single.DecidedAt);
-            Assert.Equal(leases[i].JobId, single.Value!.Position.JobId);
-        }
-
-        Assert.Equal((JobStates.Retrying, "retryable_failure"), (batch.Value.Outcomes[1].Value!.Disposition, batch.Value.Outcomes[1].Value!.AttemptOutcome));
-
-        // A changed body under an item's ID is that ID's CommandConflict. Nothing above changed a row or wrote an event.
-        var changed = c.FinishCommand(leases[1], AttemptOutcome.PermanentFailure, commandId: items[1].CommandId, notAfter: items[1].NotAfter);
-        Assert.Equal(StoreStatus.CommandConflict, (await c.FinishAsync(changed)).Status);
-        Assert.Empty(snapshot.DiffTables(await f.ReadCommittedSnapshot()));
-        Assert.Equal(events, await f.CountAsync("SELECT count(*) FROM runwick.queue_events"));
-        Assert.Empty(await f.HistoryViolations());
-    }
-
-    [Fact]
-    [Trait("Category", "Fault")]
-    [Trait("Item", "PF-06")]
-    [Trait("Case", "FM-13")]
-    public async Task A_lost_batch_reply_is_resolved_by_resending_the_batch()
-    {
-        await using var f = await DriverFixture.StartAsync(Ns("fm13"));
-        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
-        var leases = await RunningAsync(c, Pings(3));
-        var items = leases.Select(l => c.FinishCommand(l, AttemptOutcome.Succeeded)).ToArray();
-        var id = Guid.CreateVersion7();
-        var drop = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Command(id));
-        await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => c.FinishManyAsync(items, commandId: id));
-        Assert.Equal(1, drop.Fired);
-        var snapshot = await f.ReadCommittedSnapshot();
-        var events = await f.CountAsync("SELECT count(*) FROM runwick.queue_events");
-
-        // The same items in a new call: each replays its item of the one receipt the lost call wrote, at that call's
-        // decision time; nothing is applied twice.
-        var again = await c.FinishManyAsync(items);
-        Assert.Equal(StoreStatus.Applied, again.Status);
-        Assert.All(again.Value!.Outcomes, x => Assert.Equal((StoreStatus.Applied, true, JobStates.Succeeded), (x.Status, x.Replayed, x.Value!.Disposition)));
-        Assert.Equal(leases.Select(l => l.JobId), again.Value.Outcomes.Select(x => x.Value!.Position.JobId));
-        Assert.Single(again.Value.Outcomes.Select(x => x.DecidedAt).Distinct());
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'FinishMany'"));
-        Assert.Empty(snapshot.DiffTables(await f.ReadCommittedSnapshot()));
-        Assert.Equal(events, await f.CountAsync("SELECT count(*) FROM runwick.queue_events"));
-        Assert.Empty(await f.HistoryViolations());
-    }
-
-    [Fact]
-    [Trait("Category", "Contract")]
-    [Trait("Item", "PF-06")]
     [Trait("Case", "FM-11")]
     public async Task The_set_based_finish_writes_exactly_what_the_per_job_finish_writes()
     {
@@ -641,11 +550,7 @@ public sealed class FinishManyTests
             SELECT jsonb_pretty(jsonb_build_object(
                 'jobs', (SELECT jsonb_agg(to_jsonb(j) ORDER BY j.job_id) FROM runwick.jobs AS j WHERE j.job_id = ANY (@ids)),
                 'generations', (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.job_id) FROM runwick.job_generations AS g WHERE g.job_id = ANY (@ids)),
-                'attempts', (SELECT jsonb_agg(to_jsonb(a) - 'closed_by_receipt_id'
-                                 || jsonb_build_object('byReceipt', EXISTS (SELECT 1 FROM runwick.storage_commands AS r
-                                                                            WHERE r.command_id = a.closed_by_receipt_id))
-                                 ORDER BY a.job_id)
-                             FROM runwick.job_attempts AS a WHERE a.job_id = ANY (@ids)),
+                'attempts', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.job_id) FROM runwick.job_attempts AS a WHERE a.job_id = ANY (@ids)),
                 'events', (SELECT jsonb_agg(to_jsonb(e) - 'event_id' || jsonb_build_object('seq', e.event_id - m.first) ORDER BY e.event_id)
                            FROM runwick.queue_events AS e,
                                 (SELECT min(x.event_id) AS first FROM runwick.queue_events AS x WHERE x.command_id = ANY (@cmds)) AS m
@@ -655,17 +560,12 @@ public sealed class FinishManyTests
                 'permits', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.scope_id, p.job_id) FROM runwick.concurrency_permits AS p),
                 'receipts', (SELECT jsonb_agg(jsonb_build_object('command', s.command_id, 'operation', s.operation, 'status', s.status,
                                  'result', s.result, 'decided_at', s.decided_at) ORDER BY s.command_id)
-                             FROM runwick.storage_commands AS s WHERE s.command_id = ANY (@cmds)),
-                'batchReceipts', (SELECT jsonb_agg(jsonb_build_object('operation', s.operation, 'status', s.status,
-                                      'result', s.result, 'decided_at', s.decided_at))
-                                  FROM runwick.storage_commands AS s
-                                  WHERE s.operation = 'FinishMany' AND s.result -> 'items' ?| ARRAY(SELECT x::text FROM unnest(@cmds) AS x))))
+                             FROM runwick.storage_commands AS s WHERE s.command_id = ANY (@cmds))))
             """);
         var names = await Scalar("""
             SELECT jsonb_build_object('now', to_jsonb(s.decided_at) #>> '{}', 'nowMs', runwick.rw_ms_v1(s.decided_at)::text,
                 'tx', '"tx_id": "' || pg_current_xact_id() || '"')::text
-            FROM runwick.storage_commands AS s
-            WHERE s.operation = 'FinishMany' AND s.result -> 'items' ?| ARRAY(SELECT x::text FROM unnest(@cmds) AS x) LIMIT 1
+            FROM runwick.storage_commands AS s WHERE s.command_id = ANY (@cmds) AND s.decided_at IS NOT NULL LIMIT 1
             """);
         await tx.RollbackAsync();
 

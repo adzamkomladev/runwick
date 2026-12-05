@@ -51,24 +51,6 @@ internal static class DispatchSupport
     public static Task<long> Receipts(DriverFixture f, Guid commandId) =>
         f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE command_id = @c", ("c", commandId));
 
-    /// <summary>
-    /// Finish receipts, one per finish: a Finish/1's own row, or its item in the FinishMany/1 batch receipt that settled it
-    /// (04 Changes 2026-12-05, receipts: one receipt per finish batch).
-    /// </summary>
-    public const string FinishReceiptsSql = """
-        SELECT (SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish')
-             + (SELECT count(*) FROM runwick.storage_commands AS c, jsonb_object_keys(c.result -> 'items') AS k
-                WHERE c.operation = 'FinishMany')
-        """;
-
-    /// <summary>The receipts that answer these command IDs: their own rows plus their items in FinishMany/1 batch receipts.</summary>
-    public static Task<long> CommandReceipts(DriverFixture f, params Guid[] ids) =>
-        f.CountAsync("""
-            SELECT (SELECT count(*) FROM runwick.storage_commands WHERE command_id = ANY (@ids))
-                 + (SELECT count(*) FROM runwick.storage_commands AS c, jsonb_object_keys(c.result -> 'items') AS k
-                    WHERE c.operation = 'FinishMany' AND k::uuid = ANY (@ids))
-            """, ("ids", ids));
-
     public static async Task<List<string>> TextAsync(DriverFixture f, string sql, params (string Name, object Value)[] parameters)
     {
         await using var conn = new NpgsqlConnection(f.AdminConnectionString);

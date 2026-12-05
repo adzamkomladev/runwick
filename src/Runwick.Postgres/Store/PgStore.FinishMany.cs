@@ -11,9 +11,8 @@ internal sealed partial class PgStore : IFinishManyStore
 
     /// <summary>
     /// Settles up to 32 Finish/1 commands in one transaction (runwick.finish_many_v2). Each item keeps its own command ID,
-    /// NotAfter and fingerprint (exactly the ones Finish/1 would send for it); the applied items share one durable
-    /// FinishMany receipt that their attempts name, so a single Finish/1 resubmission of an item replays what the batch
-    /// recorded for it (04 Changes 2026-12-05, receipts). Items are validated here as
+    /// NotAfter and fingerprint (exactly the ones Finish/1 would send for it) and gets its own durable Finish receipt, so
+    /// a single Finish/1 resubmission of an item replays what the batch recorded for it. Items are validated here as
     /// Finish/1 validates its request; an item Finish/1 would refuse before the call makes the whole call InvalidRequest.
     /// </summary>
     public Task<StoreReply<FinishedMany>> FinishManyAsync(StoreCommand<FinishManyRequest> command, CancellationToken ct)
@@ -24,9 +23,9 @@ internal sealed partial class PgStore : IFinishManyStore
             return Task.FromResult(StoreReply<FinishedMany>.NoEffect(StoreStatus.InvalidRequest, new StoreError("invalid_request"), time.GetUtcNow()));
         }
 
-        // Gates; each item's R1-R3 (its lock, then its receipt) in command-ID order; J (UUID order), K (terminal plans), S
-        // (UUID order); one fresh clock; then runs of plain succeeded items set-based (rw_finish_plain_v1) and every other
-        // item through rw_finish_job_v1, in request order; then one batch receipt (R4), run in runwick.finish_many_v2.
+        // Gates; each item's receipt (R1-R3) in command-ID order; J (UUID order), K (terminal plans), S (UUID order); one
+        // fresh clock; then runs of plain succeeded items set-based (rw_finish_plain_v1) and every other item through
+        // rw_finish_job_v1 and its own R4, in request order, run in runwick.finish_many_v2.
         return runner.CallAsync(
             Op(command.Application, command.CommandId, Operations.FinishMany, command.NotAfter, null, PgLane.Settlement),
             FinishItems(new PgCall("finish_many_v3"), items, "p_"),

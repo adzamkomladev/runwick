@@ -147,15 +147,9 @@ internal static class SnapshotReader
             SELECT key_kind, key, bound_job_id, key_kind = 'active', expires_at
             FROM runwick.dispatch_keys WHERE bound_job_id IS NOT NULL ORDER BY job_name, key_kind, key
             """, r => new DispatchKeyRow(r.GetString(0), r.GetString(1), r.GetGuid(2), r.GetBoolean(3), Tn(r, 4))).ConfigureAwait(false);
-        // A FinishMany/1 batch receipt holds one Finish/1 receipt per item (04 Changes 2026-12-05, receipts): one row each, as on Redis.
-        var receipts = await QueryAsync(conn, tx, """
-            SELECT command_id, operation, retention_class, result IS NOT NULL FROM runwick.storage_commands WHERE operation <> 'FinishMany'
-            UNION ALL
-            SELECT k.id::uuid, 'Finish', c.retention_class, true
-            FROM runwick.storage_commands AS c, jsonb_object_keys(c.result -> 'items') AS k(id)
-            WHERE c.operation = 'FinishMany'
-            ORDER BY 3, 1
-            """, r => new ReceiptRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3))).ConfigureAwait(false);
+        var receipts = await QueryAsync(conn, tx,
+            "SELECT command_id, operation, retention_class, result IS NOT NULL FROM runwick.storage_commands ORDER BY retention_class, command_id",
+            r => new ReceiptRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3))).ConfigureAwait(false);
         return new StoreSnapshot(readAt, jobs, attempts, permits, keys, receipts);
     }
 
