@@ -635,19 +635,50 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
 
         """;
 
+    /// <summary>
+    /// The gate locks of 04 §5.1 ranks 1–2: transaction advisory locks, store (-1, 0) then application (-2, hashtext(application)),
+    /// shared for every command and exclusive for a gate change. Each is its own statement, so the row reads after it run in a
+    /// snapshot taken once the lock is held.
+    /// </summary>
+    const string GateLocksSql = """
+        SELECT pg_advisory_xact_lock_shared(-1, 0);
+        SELECT pg_advisory_xact_lock_shared(-2, hashtext(@application));
+
+        """;
+
+    /// <summary>ActivateCapabilities changes the application gate: it takes that lock exclusive directly (04 §5.1 rule 3).</summary>
+    const string GateLocksExclusiveSql = """
+        SELECT pg_advisory_xact_lock_shared(-1, 0);
+        SELECT pg_advisory_xact_lock(-2, hashtext(@application));
+
+        """;
+
+    /// <summary>
+    /// A caller-owned transaction may run under REPEATABLE READ or SERIALIZABLE, whose snapshot can predate the lock wait: the gate
+    /// rows are then also read FOR SHARE, which turns a gate change committed since into 40001. Under READ COMMITTED the filter
+    /// matches no row and nothing is locked.
+    /// </summary>
+    const string SnapshotGuardSql = """
+        SELECT 1 FROM runwick.store_metadata
+        WHERE singleton_id = 1 AND current_setting('transaction_isolation') <> 'read committed' FOR SHARE;
+        SELECT 1 FROM runwick.application_controls
+        WHERE application = @application AND current_setting('transaction_isolation') <> 'read committed' FOR SHARE;
+
+        """;
+
     const string G1Sql = """
         SELECT store_id, schema_revision, protocol_epoch, migration_mode, fault_hooks
-        FROM runwick.store_metadata WHERE singleton_id = 1 FOR SHARE
+        FROM runwick.store_metadata WHERE singleton_id = 1
         """;
 
     const string G2Sql = """
         SELECT revision, required_protocol_epoch, required_capabilities::text, admission_mode
-        FROM runwick.application_controls WHERE application = @application FOR SHARE
+        FROM runwick.application_controls WHERE application = @application
         """;
 
     /// <summary>
-    /// G1/G2 with the checks of 03 §10.1; returns a rejection or null. The timeouts, G1 and G2 go in one round trip
-    /// (04 §6.1: their inputs do not depend on prior results; G2 runs after G1's lock and no decision precedes it).
+    /// G1/G2 with the checks of 03 §10.1; returns a rejection or null. The timeouts, the gate locks, G1 and G2 go in one round trip
+    /// (04 §6.1: their inputs do not depend on prior results; G1 and G2 run after the locks and no decision precedes them).
     /// RegisterApplication seeds its G2 row after G1's checks, so it sends G2 separately.
     /// </summary>
     async Task<StoreReply<T>?> CheckGatesAsync<T>(PgTx tx, (long LockMs, long StatementMs)? timeouts) where T : class
@@ -655,7 +686,9 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
         var op = tx.Op;
         var seeds = op.Operation == Operations.RegisterApplication;
         List<object?[]>? apps = null;
-        using (var g1 = tx.Sql((timeouts is null ? "" : TimeoutsSql) + G1Sql + (seeds ? "" : ";\n" + G2Sql)))
+        var locks = (op.Operation == Operations.ActivateCapabilities ? GateLocksExclusiveSql : GateLocksSql)
+            + (timeouts is null ? SnapshotGuardSql : "");
+        using (var g1 = tx.Sql((timeouts is null ? "" : TimeoutsSql) + locks + G1Sql + (seeds ? "" : ";\n" + G2Sql)))
         {
             if (timeouts is { } t)
             {
@@ -664,7 +697,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
             }
 
             var sets = await tx.QueryBatchAsync(g1).ConfigureAwait(false);
-            var rows = sets[timeouts is null ? 0 : 1];
+            var rows = sets[seeds ? ^1 : ^2];
             if (!seeds)
             {
                 apps = sets[^1];

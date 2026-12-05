@@ -17,7 +17,7 @@ public sealed class RedisServerWideCollection;
 /// <summary>
 /// Makes protocol commands wait on the store the way a contended lock does, then lets them go. This is how the "waits on a lock" cases
 /// (CMD-04, OWN-03) get their wait on every driver:
-/// PostgreSQL holds the resource-scope rows and the application's control row <c>FOR UPDATE</c> in an open transaction;
+/// PostgreSQL holds the resource-scope rows <c>FOR UPDATE</c> and the application's gate lock exclusive in an open transaction;
 /// SQLite holds its single writer inside another command at a <c>BeforeCommit</c> barrier, so later commands queue behind it;
 /// Redis has no locks, so <c>CLIENT PAUSE ... WRITE</c> keeps every script waiting in the server until it is released (the server then
 /// decides each one with its own clock, which is the property the cases check).
@@ -42,11 +42,11 @@ internal sealed class WriteHold : IAsyncDisposable
                 hold._pg = new NpgsqlConnection(f.ClientConnectionString("app", "business"));
                 await hold._pg.OpenAsync();
                 hold._tx = await hold._pg.BeginTransactionAsync();
-                // The scope rows hold Reserve/Renew/Finish; the control row (every command's gate reads it FOR SHARE) holds a
-                // Dispatch, which takes no scope lock now that job tables have no foreign keys (04, 2026-12-05).
+                // The scope rows hold Reserve/Renew/Finish; the application gate lock held exclusive (every command takes it shared,
+                // 04 §5.1 rank 2) holds a Dispatch, which takes no scope lock now that job tables have no foreign keys (04, 2026-12-05).
                 await using (var cmd = new NpgsqlCommand("""
                     SELECT 1 FROM runwick.concurrency_scopes WHERE scope_kind = 'resource' FOR UPDATE;
-                    SELECT 1 FROM runwick.application_controls WHERE application = @a FOR UPDATE
+                    SELECT pg_advisory_xact_lock(-2, hashtext(@a))
                     """, hold._pg, hold._tx))
                 {
                     cmd.Parameters.AddWithValue("a", f.Application);

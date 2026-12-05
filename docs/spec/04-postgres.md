@@ -6,6 +6,14 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-05, gates as shared advisory locks)
+
+- The store and application gates are transaction advisory locks, not `FOR SHARE` row locks: every command takes `pg_advisory_xact_lock_shared(-1, 0)` (store) then `pg_advisory_xact_lock_shared(-2, hashtext(application))` (application), each in its own statement, then reads `store_metadata` and `application_controls` with plain selects whose snapshot is taken after the locks are held. No row header is written and no MultiXact is created per call. A change to a gate takes the same key with `pg_advisory_xact_lock` (exclusive) before it reads or writes the row: the store change (migration validate, `ReassignStoreId`) the store key; the application change (`SetAdmissionMode`, operator `ActivateCapability`, the `ActivateCapabilities` command) the store key shared and then each application key exclusive in ascending key order. So the guarantee is unchanged: a command that passed the gate holds the shared keys until it commits, and no gate change can commit in between (§5.1, §6.2, §7.15).
+- Keys use the two-integer advisory form; no other Runwick lock can share them. The migration lock and the outbox delivery identity use the one-`bigint` form, a separate key space in PostgreSQL. The harness fault hooks use the two-integer form with a first key from 1 to 2³¹−1; the gates use −1 and −2. Two applications whose names hash alike share a key: their gate changes and commands wait for each other, which is safe.
+- A caller-owned transaction under `REPEATABLE READ` or `SERIALIZABLE` may have taken its snapshot before the lock wait. It then also reads the same two rows `FOR SHARE`, which raises `40001` if a gate change committed since; under `READ COMMITTED` (every driver-owned call) no row is locked.
+- `ReadinessProbe`, `ListExpiredLeases`, the scaling estimate and the due-schedule scan read `store_metadata` without a lock (P-16): they write nothing, and one statement reads one snapshot.
+- §5.3 (implicit locks from foreign keys) is rewritten: since the job tables have no foreign keys, adding or claiming a job takes no implicit row lock.
+
 ## Changes (2026-12-05, no foreign keys between job tables)
 
 - Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) has no foreign keys among `jobs`, `job_generations`, `job_attempts`, `job_payloads`, `job_concurrency_requirements`, `job_rate_requirements` and `concurrency_permits`, nor from the requirement and permit tables to `concurrency_scopes` and `rate_scopes` (scopes are never deleted, so those keys guarded nothing and cost a check per added job or claim). Twelve keys are gone: `jobs_current_generation_fk`, `jobs_current_attempt_fk` (the two deferred ones), `job_generations_job_fk`, `job_attempts_generation_fk`, `job_payloads_job_fk`, `job_concurrency_requirements_job_fk`, `job_concurrency_requirements_scope_fk`, `job_rate_requirements_job_fk`, `job_rate_requirements_scope_fk`, `concurrency_permits_attempt_fk`, `concurrency_permits_requirement_fk`, `concurrency_permits_scope_fk`. Integrity between job tables is kept by the store functions, which write and delete a job's rows together in one transaction. Keys outside the job tables stay (`rate_grants_scope_fk`, the three schedule keys, the two worker-instance keys): none is checked when a job is added.
@@ -354,7 +362,7 @@ The §6.1 batching rule ("statements whose inputs do not depend on prior results
 | P-13 | Deadlock (`40P01`), serialization (`40001`) and lock-timeout (`55P03`) rollbacks of driver-owned transactions are retried with the same command identity, at most 3 retries, control backoff (100 ms nominal, ×2, cap 1 s, equal jitter), within NotAfter and the caller's budget. |
 | P-14 | Database roles: a migration role owns the schema; the runtime role gets DML only, with `store_metadata`/`schema_migrations` read-only and `application_controls` SELECT + INSERT (seed) only (§9.3). |
 | P-15 | Indexes added beyond the sources: `jobs_queue_list`, `job_concurrency_requirements_scope`, `permits_job_attempt`, `permits_job_scope`, `command_by_id` (dropped by 0030), `events_retention`, `worker_capabilities_tuple`; `events_job_history` is partial (`job_id IS NOT NULL`). |
-| P-16 | Readiness probe and expired-lease listing are single statements that take the store gate `FOR SHARE` in a CTE (one round trip each). |
+| P-16 | Readiness probe and expired-lease listing are single statements that read the store gate in a CTE without a lock (one round trip each; Changes 2026-12-05, gates as shared advisory locks). |
 | P-17 | Receipt cleanup (SP-021, not M2) shape is fixed here so the G-1 harness `PruneReceipts` uses the production predicate (§7.16). |
 
 ### Implementation choices (2026-10-30, SP-005 implementation)
@@ -1089,8 +1097,11 @@ The script ends by inserting the singleton store row with a fresh `store_id`, `s
 Every normal path acquires, in this order and never backwards:
 
 ```text
-1  store_metadata             FOR SHARE            (FOR UPDATE only for a store-gate change)
-2  application_controls       FOR SHARE            (FOR UPDATE only for an application-gate change; INSERT … DO NOTHING by RegisterApplication)
+1  store gate                 pg_advisory_xact_lock_shared(-1, 0), then store_metadata read
+                              (exclusive pg_advisory_xact_lock(-1, 0) only for a store-gate change, then the row FOR UPDATE)
+2  application gate           pg_advisory_xact_lock_shared(-2, hashtext(application)), then application_controls read
+                              (exclusive only for an application-gate change, then the row FOR UPDATE; several applications in
+                              ascending key order; RegisterApplication: shared, then INSERT … DO NOTHING)
 3  storage_commands receipt   INSERT … ON CONFLICT DO NOTHING, then SELECT … FOR UPDATE
 3a outbox delivery identity  pg_advisory_xact_lock(hash(application, source, message)), then outbox_deliveries FOR UPDATE (ReceiveOutbox only)
    [schedule rows: spec 13]
@@ -1106,15 +1117,15 @@ Every normal path acquires, in this order and never backwards:
 Rules:
 
 1. Fresh `clock_timestamp()` is read after the last potentially blocking lock and is the decision time.
-2. Rows of one rank are locked explicitly in sorted order with `ORDER BY … FOR …` (PostgreSQL locks rows in the sort order of the result). Query order is not relied on for implicit FK locks; those are controlled by insert order (§5.3).
-3. A gate lock is never upgraded after a lower rank is held. Gate-changing transactions take the exclusive gate lock directly and never acquire job/key/scope rows afterward.
+2. Rows of one rank are locked explicitly in sorted order with `ORDER BY … FOR …` (PostgreSQL locks rows in the sort order of the result). Unique-index waits are controlled by insert order (§5.3).
+3. A gate lock is never upgraded after a lower rank is held. Gate-changing transactions take the exclusive gate lock directly and never acquire job/key/scope rows afterward. The gate rows are written only under the exclusive key, so a reader holding the shared key sees them unchanged until it commits. Under `REPEATABLE READ` or `SERIALIZABLE` (caller-owned transactions only) both gate rows are also read `FOR SHARE`, after the keys, so a change committed after the caller's snapshot fails with `40001`.
 4. Fresh job creation (Dispatch) is the one deliberate exception to rank 5: brand-new job rows are inserted after key locks. New IDs are preallocated and asserted absent (plain INSERT; a unique violation is `id_collision`, never permission to update). **Dispatch never locks an existing job.**
 5. No lock is held across handler execution, payload decoding, retry sleeps or external I/O. Caller-owned business transactions may hold their own locks outside this order; whole-transaction retry is the caller's.
 6. A known deadlock or lock timeout rolls back the entire operation; the retry keeps the command identity (P-13).
 
 ### 5.2 Lock-order matrix
 
-"—" means not touched. Ranks 1–3 are identical for every receipt-bearing mutation: store `FOR SHARE` → application `FOR SHARE` → receipt row.
+"—" means not touched. Ranks 1–3 are identical for every receipt-bearing mutation: store key shared → application key shared → receipt row. "SHARE" in the gate column means the shared advisory key and a plain read of the row.
 
 | Operation | 1–2 Gates | 3 Receipt | 4 Queue control | 5 Jobs | 6 Dispatch keys | 7 Concurrency scopes | 8 Dependent writes (in this order) |
 |---|---|---|---|---|---|---|---|
@@ -1130,28 +1141,27 @@ Rules:
 | Finish/1 | SHARE / SHARE | yes | — | FOR NO KEY UPDATE | active key FOR UPDATE when terminal | FOR UPDATE sorted | attempt close, permits delete, generation (none), job, key clear, event |
 | Recover/1 | SHARE / SHARE | yes | — | FOR NO KEY UPDATE | active key FOR UPDATE when terminal | FOR UPDATE sorted | attempt close, permits delete, generation (k), job, key clear, event |
 | ReleaseReservation/1 | SHARE / SHARE | yes | — | FOR NO KEY UPDATE | active key FOR UPDATE only when a cancellation terminalizes | FOR UPDATE sorted | attempt close, permits delete, job, key clear, event |
-| ReadinessProbe/1 | store SHARE (CTE) | — | read | read (no lock) | — | — | — |
-| ListExpiredLeases/1 | store SHARE (CTE) | — | — | read (no lock) | — | — | — |
+| ReadinessProbe/1 | store read (CTE, no lock) | — | read | read (no lock) | — | — | — |
+| ListExpiredLeases/1 | store read (CTE, no lock) | — | — | read (no lock) | — | — | — |
 | PublishPresence/1 | SHARE / SHARE | — | — | — | — | — | worker_instances upsert, worker_capabilities insert |
 | ResolveCommand/1 | SHARE / SHARE | INSERT…DO NOTHING / FOR UPDATE, then ROLLBACK | — | — | — | — | — |
 | Receipt cleanup (SP-021; harness) | SHARE / SHARE | DELETE … FOR UPDATE SKIP LOCKED | — | — | — | — | — |
-| Store-gate change (migration validate/activate) | store FOR UPDATE | — | — | — | — | — | ledger |
-| Application-gate change (harness; SetApplicationMode/1 not in M2) | store SHARE; app FOR UPDATE | yes | — | — | — | — | — |
+| Store-gate change (migration validate, ReassignStoreId) | store key exclusive, then row FOR UPDATE | — | — | — | — | — | ledger |
+| Application-gate change (SetAdmissionMode, ActivateCapability, ActivateCapabilities/1) | store key shared; app keys exclusive (ascending key), then rows FOR UPDATE | ActivateCapabilities/1 only | — | — | — | — | — |
 | Not in M2: Cancel/1 | SHARE / SHARE | yes | — | FOR NO KEY UPDATE | active key only when a waiting job terminalizes | scopes only then | audit, event |
 | Not in M2: ManualRetry/1 | SHARE / SHARE | yes | — | FOR NO KEY UPDATE | active key FOR UPDATE | if validation requires | new generation, audit |
 | Not in M2: rate-aware Begin | SHARE / SHARE | yes | — | FOR NO KEY UPDATE | terminal active key | FOR UPDATE sorted | then rate scopes FOR UPDATE sorted, grants |
 
-### 5.3 Implicit locks from foreign keys and why they cannot cycle
+### 5.3 Implicit locks
 
-| Implicit lock | Taken by | Conflicts with | Why no cycle |
-|---|---|---|---|
-| KEY SHARE on `concurrency_scopes` row | Dispatch inserting `job_concurrency_requirements` (ascending scope_id); Reserve inserting permits | FOR UPDATE held by Reserve/Renew/Finish/Recover/Release | Dispatch waits holding only rank-6 keys and new rows; scope holders never wait for keys or for new jobs afterward |
-| KEY SHARE on `job_concurrency_requirements` row | Reserve inserting permits | Nothing in M2 (requirements never updated/deleted) | — |
-| KEY SHARE on `job_generations` row | Reserve inserting an attempt | Only DELETE/key update (none in M2); `started_count` updates take NO KEY UPDATE, which does not conflict | — |
-| KEY SHARE on `job_attempts` row | Permit insert (own new attempt); deferred `jobs` FK at commit | Only DELETE (none in M2) | — |
-| KEY SHARE on `jobs` row | Payload/generation/requirement inserts (own new job) | FOR UPDATE / DELETE (none on existing jobs in M2) | `FOR NO KEY UPDATE` on jobs does not conflict with KEY SHARE |
-| Unique-index wait on `concurrency_scopes` natural key | Two dispatches provisioning the same scope | each other | Both insert in sorted (kind, key) order after sorted keys |
-| Unique-index wait on `dispatch_keys` PK | Two dispatches creating the same key | each other | Both insert in one sorted pass before any other rank-6+ lock |
+The job tables have no foreign keys (Changes 2026-12-05), so adding, claiming or finishing a job takes no implicit `KEY SHARE` lock. Two implicit waits remain, both on unique indexes, and neither can cycle:
+
+| Implicit wait | Taken by | Why no cycle |
+|---|---|---|
+| Unique-index wait on `concurrency_scopes` natural key | Two dispatches provisioning the same scope | Both insert in sorted (kind, key) order after sorted keys |
+| Unique-index wait on `dispatch_keys` PK | Two dispatches creating the same key | Both insert in one sorted pass before any other rank-6+ lock |
+
+The keys outside the job tables (`rate_grants_scope_fk`, the schedule keys, the worker-instance keys) take `KEY SHARE` on their parent when a child is written; no parent is deleted or has its key changed while the store runs.
 
 Forced-interleaving tests (PGX-04, ADM-03) remain required; written ordering is not a proof of deadlock freedom.
 
@@ -1174,7 +1184,7 @@ claim half (ReserveAndBegin, unchanged): gates SHARE (already held) → claim re
 1. *The claim receipt (rank 3).* Its row can be held only by another execution of the same claim command: a resend of that `ReserveAndBegin/1` alone, or a second combined call carrying it. That execution locks candidate jobs with `SKIP LOCKED` (it never waits for a job row), and it holds no lock this call waits for later: this call waits for nothing after the receipt that the other execution could hold before it (queue control is shared; candidates are skipped, not waited for; keys and scopes are taken in rank order by both). A cycle would need the other execution to wait for one of this call's finished jobs, which it never does.
 2. *The queue-control row (rank 4, `FOR SHARE`).* It conflicts only with `SetQueueState` (`FOR UPDATE`), which locks nothing after that row (rule 3). A transaction that waits for nothing after its lock cannot be part of a cycle.
 
-The gates are taken again `FOR SHARE` by the claim half; they are already held by this transaction and never wait. Tests: PFC-09 runs combined calls from two clients whose claims take keyed and scoped jobs, resends each claim alone at the same moment as the combined call carrying it, and pauses and resumes the queue continuously; no deadlock is reported. PFC-10 runs two workers with scoped jobs and the option on.
+The gate keys are taken again (shared) by the claim half; they are already held by this transaction and never wait. Tests: PFC-09 runs combined calls from two clients whose claims take keyed and scoped jobs, resends each claim alone at the same moment as the combined call carrying it, and pauses and resumes the queue continuously; no deadlock is reported. PFC-10 runs two workers with scoped jobs and the option on.
 
 ## 6. Transaction runner
 
@@ -1197,20 +1207,28 @@ Caller-owned staging (`StageAsync`/`StageManyAsync`) runs the same statements on
 
 ```sql
 -- G1
+SELECT pg_advisory_xact_lock_shared(-1, 0);
+SELECT pg_advisory_xact_lock_shared(-2, hashtext(@application));   -- pg_advisory_xact_lock for ActivateCapabilities/1
 SELECT store_id, schema_revision, protocol_epoch, migration_mode,
        compatibility_manifest_version, manifest_digest, revision
 FROM runwick.store_metadata
-WHERE singleton_id = 1
-FOR SHARE;
+WHERE singleton_id = 1;
 
 -- G2
 SELECT revision, required_protocol_epoch, required_capabilities, admission_mode
 FROM runwick.application_controls
-WHERE application = @application
-FOR SHARE;
+WHERE application = @application;
+
+-- caller-owned only, after the keys: locks nothing under READ COMMITTED
+SELECT 1 FROM runwick.store_metadata
+WHERE singleton_id = 1 AND current_setting('transaction_isolation') <> 'read committed' FOR SHARE;
+SELECT 1 FROM runwick.application_controls
+WHERE application = @application AND current_setting('transaction_isolation') <> 'read committed' FOR SHARE;
 ```
 
-The driver caches the parsed store manifest keyed by `(revision, manifest_digest)` and re-parses only when either changes; the gate *check* itself runs in every transaction (03 §10.1). A missing G2 row rejects with `application_not_registered` (except RegisterApplication). Many concurrent `FOR SHARE` lockers on one row create MultiXacts and write the tuple header; this cost is measured in PGX-07.
+Each lock is its own statement: under `READ COMMITTED` the next statement takes its snapshot after the lock is granted, so it reads the gate as last committed. `rw_gate_v1` runs the same steps in PL/pgSQL (the `FOR SHARE` reads under an `IF` on the isolation level).
+
+The driver caches the parsed store manifest keyed by `(revision, manifest_digest)` and re-parses only when either changes; the gate *check* itself runs in every transaction (03 §10.1). A missing G2 row rejects with `application_not_registered` (except RegisterApplication). The shared advisory keys live only in the lock table: no tuple header write, no MultiXact, no WAL.
 
 ### 6.3 Receipt statements (R1–R4)
 
@@ -1886,11 +1904,16 @@ WHERE application = @application AND queue = @queue;
 ### 7.15 Application-gate change (harness only in M2)
 
 ```sql
-SELECT revision FROM runwick.store_metadata WHERE singleton_id = 1 FOR SHARE;
+SELECT pg_advisory_xact_lock_shared(-1, 0);
+SELECT schema_revision FROM runwick.store_metadata WHERE singleton_id = 1;
+SELECT application, pg_advisory_xact_lock(-2, hashtext(application))   -- waits for every command of the application in flight
+FROM runwick.application_controls
+WHERE application = @application                   -- or every application: keys in ascending order
+ORDER BY hashtext(application), application;
 SELECT revision, admission_mode, required_capabilities
 FROM runwick.application_controls
-WHERE application = @application
-FOR UPDATE;                                        -- waits for every in-flight FOR SHARE holder
+WHERE application = ANY (@locked)                  -- an application registered after the lock statement is left alone
+FOR UPDATE;
 UPDATE runwick.application_controls
 SET admission_mode = @mode, required_capabilities = @required_capabilities,
     revision = revision + 1, updated_at = runwick.ms_floor(clock_timestamp()), actor_subject = @actor

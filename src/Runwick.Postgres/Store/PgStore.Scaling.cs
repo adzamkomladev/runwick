@@ -37,7 +37,6 @@ internal sealed partial class PgStore : IScalingStore
                     SELECT s.store_id, s.schema_revision, s.protocol_epoch, s.migration_mode, clock_timestamp() AS observed_at
                     FROM runwick.store_metadata AS s
                     WHERE s.singleton_id = 1
-                    FOR SHARE
                 ),
                 live AS (
                     SELECT w.instance_id, w.capability_revision

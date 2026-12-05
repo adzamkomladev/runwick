@@ -20,7 +20,7 @@ public sealed class GateBlockingTests
         await using var c = await f.OpenClient(configure: r => TestJobs.Register(r));
         await using var conn = await OpenBusinessAsync(f);
         await using var tx = await conn.BeginTransactionAsync(Ct);
-        await Staging(c).StageAsync(new PingJob("staged"), tx); // takes the store gate (FOR SHARE) and stays open
+        await Staging(c).StageAsync(new PingJob("staged"), tx); // takes the gate locks shared and stays open
 
         var revision = await f.CountAsync("SELECT schema_revision FROM runwick.store_metadata");
         var metadataRevision = await f.CountAsync("SELECT revision FROM runwick.store_metadata");
@@ -34,7 +34,7 @@ public sealed class GateBlockingTests
         Assert.Equal(("open", 1L), (status.Applications.Single().AdmissionMode, status.Applications.Single().GateRevision));
 
         // (b) The validate phase of the last migration, run again for a store whose validate and activate were not recorded,
-        // waits for the same row lock and fails the same way, recording the failure and changing nothing else.
+        // waits for the same gate lock and fails the same way, recording the failure and changing nothing else.
         var last = PgMigrator.Migrations[^1].Id;
         await f.ExecAsync("DELETE FROM runwick.schema_migrations WHERE migration_id = @id AND phase IN ('validate', 'activate')", ("id", last));
         clock.Restart();
