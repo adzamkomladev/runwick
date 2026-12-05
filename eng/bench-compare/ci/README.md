@@ -54,6 +54,11 @@ Extra systems and tests in this mode:
 - `base_ref` (input; `run.py --base-root DIR`): builds that ref too and gives every `runwick-*` system a twin `<system>@base` with the same args and a fresh store, run right
   next to it (who goes first alternates by round). The report adds **Head vs base (same runner)**: both medians, head/base, per-round ratios and min-max.
   Runners differ in CPU and disk, so keep decisions use this ratio, never a comparison with an older run.
+- `long_minutes` (input, same-host; `run.py --long-minutes M`): runs only the `long` test, for `runwick-*` systems (and twins). On one store,
+  producers (16 calls in flight) and the default worker run together for M minutes (divided by `scale`), closed loop: no more than
+  1,000 accepted jobs unfinished (bench `--mode steady --max-backlog 1000 --windows`). It reports finished/s overall and in the first and
+  last 10%, p99 in both, and the largest dead-row count and size of `jobs` and `job_attempts`; Head vs base shows the overall and the
+  last-10% rate. The base ref must contain this test (a base without it is reported incomplete). No trace round.
 
 ### Result contract
 

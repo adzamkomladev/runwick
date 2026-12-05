@@ -16,6 +16,7 @@ ap.add_argument("--system", default=""); ap.add_argument("--systems", default=""
 ap.add_argument("--out", required=True); ap.add_argument("--rounds", type=int, default=3); ap.add_argument("--scale", type=int, default=1, help="divide job counts and seconds (smoke tests)")
 ap.add_argument("--first-round", type=int, default=1, help="number the rounds from here (re-run one round of some cells without touching the others)"); ap.add_argument("--tests", default="", help="comma list; default all for the workload")
 ap.add_argument("--payload-bytes", type=int, default=1024, help="Runwick systems only (bench --payload); competitors keep their 1 KiB job")
+ap.add_argument("--long-minutes", type=float, default=0, help="run only the long test (Runwick systems): one store, closed-loop add and drain for this many minutes (divided by --scale)")
 ap.add_argument("--base-root", default="", help="a second checkout (Runwick.Workloads built in Release): every runwick-* system gets a twin <system>@base run from it, same args and store, right next to it")
 a = ap.parse_args()
 SYSTEMS = [x for x in (a.systems or a.system).split(",") if x]
@@ -32,7 +33,8 @@ TESTS = {
                "bulk": ("bulk", 20000, 16, 0, 0), "bulk-100": ("bulk", 20000, 16, 0, 0),  # bulk = each library's native chunk; bulk-100 = 100 items per call for every library
                "floor-c1": ("writefloor", 2000, 1, 0, 0), "floor-c16": ("writefloor", 4000, 16, 0, 0),  # writefloor-* systems only: the cheapest durable write, no queue code
                "drain-w16": ("drain", 20000, 16, 0, 0), "drain-w64": ("drain", 20000, 64, 0, 0),
-               "steady-100": ("steady", 0, 16, 100, 30), "steady-500": ("steady", 0, 16, 500, 30)},
+               "steady-100": ("steady", 0, 16, 100, 30), "steady-500": ("steady", 0, 16, 500, 30),
+               "long": ("long", 0, 16, 0, 0)},  # --long-minutes only: producers and the default worker together on one store, as fast as it drains
     "cpu": {"drain-w16": ("drain", 400, 16, 0, 0), "steady-4": ("steady", 0, 16, 4, 60)},
 }
 STORE = {"writefloor-pg": "bench-pg", "writefloor-redis": "bench-redis", "writefloor-sqlite": None, "runwick-redis-tuned": "bench-redis", "runwick-redis-fast": "bench-redis", "runwick-pg-fast": "bench-pg", "runwick-pg": "bench-pg", "river": "bench-pg", "pgboss": "bench-pg", "bullmq-dotnet-pg": "bench-pg", "wolverine-pg": "bench-pg",
@@ -40,6 +42,7 @@ STORE = {"writefloor-pg": "bench-pg", "writefloor-redis": "bench-redis", "writef
          "bullmq-dotnet-redis": "bench-redis", "wolverine-redis": "bench-redis",
          "runwick-sqlite": None, "wolverine-sqlite": None}
 MAX_SECONDS = 600
+LONG_BACKLOG = 1000  # long test: unfinished jobs the producers may run ahead of the worker (closed loop)
 MANIFEST = f"{a.out}/manifest-{SYSTEMS[0]}-{a.workload}.json"  # one per job: merged artifact folders must not collide (and no "--r", which report.py reads as a run)
 
 
@@ -49,7 +52,7 @@ TUNED = ["--buffered-finish", "--claim-ahead", "16", "--claims-in-flight", "2"] 
 def cmd(system, test, trace=False):
     root = root_of(system); system = system.removesuffix("@base")
     mode, n, w, rate, secs = TESTS[a.workload][test]
-    n //= a.scale; secs = max(5, secs // a.scale)
+    n //= a.scale; secs = max(5, (int(a.long_minutes * 60) if mode == "long" else secs) // a.scale)
     k = int(test.split("-c")[1]) if mode in ("enqueue", "writefloor") else 1
     chunk = test == "bulk-100"
     if system.startswith("writefloor-"):
@@ -57,13 +60,14 @@ def cmd(system, test, trace=False):
         return ["dotnet", f"{root}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "writefloor", "--store", store, "--callers", str(k), "--n", str(max(100, n)), "--redis", REDIS], None
     if system.startswith("runwick"):
         store = {"runwick-pg": "postgres", "runwick-sqlite": "sqlite", "runwick-redis": "redis", "runwick-redis-tuned": "redis", "runwick-redis-fast": "redis", "runwick-pg-fast": "postgres"}[system]
-        c = ["dotnet", f"{root}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "bench", "--store", store, "--mode", mode, "--n", str(n), "--workers", str(w)]
+        c = ["dotnet", f"{root}/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "bench", "--store", store, "--mode", "steady" if mode == "long" else mode, "--n", str(n), "--workers", str(w)]
         if store == "redis": c += ["--redis", REDIS]
         c += {"enqueue": ["--calls", str(k)], "bulk": ["--calls", "1"], "drain": ["--calls", "1" if store == "redis" else "8", "--max-seconds", str(MAX_SECONDS)],
-              "steady": ["--rate", str(rate), "--seconds", str(secs), "--calls", "16"]}[mode]
-        if system == "runwick-redis-tuned" and mode in ("drain", "steady"): c += TUNED
+              "steady": ["--rate", str(rate), "--seconds", str(secs), "--calls", "16"],
+              "long": ["--rate", "100000", "--seconds", str(secs), "--calls", "16", "--max-backlog", str(LONG_BACKLOG), "--windows"]}[mode]
+        if system == "runwick-redis-tuned" and mode in ("drain", "steady", "long"): c += TUNED
         # Stage 5 fast profile: claim ahead 32, two claims in flight (Redis also buffers finishes).
-        if system in ("runwick-redis-fast", "runwick-pg-fast") and mode in ("drain", "steady"): c += ["--claim-ahead", "32", "--claims-in-flight", "2"] + (["--buffered-finish"] if store == "redis" else [])
+        if system in ("runwick-redis-fast", "runwick-pg-fast") and mode in ("drain", "steady", "long"): c += ["--claim-ahead", "32", "--claims-in-flight", "2"] + (["--buffered-finish"] if store == "redis" else [])
         c += ["--payload", str(a.payload_bytes)]
         if chunk: c += ["--batch-items", "100"]
         elif mode == "bulk" and store == "postgres": c += ["--batch-items", "1000"]  # native chunk, like River, pg-boss and BullMQ; Redis and SQLite cap at 100
@@ -205,7 +209,7 @@ def store_counters(pipe):
     return {}
 
 
-def run_sampled(c, cwd, env, store, pipe):
+def run_sampled(c, cwd, env, store, pipe, limit=MAX_SECONDS + 600):
     p = subprocess.Popen(c, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     stop = threading.Event(); app_s, st_s, phases, out_l, err_l = [], [], {}, [], []
     def loop():
@@ -226,7 +230,7 @@ def run_sampled(c, cwd, env, store, pipe):
     st0 = store.sample() if store.ok else None
     ths = [threading.Thread(target=f, daemon=True) for f in (loop, read_err, read_out)]
     for th in ths: th.start()
-    killer = threading.Timer(MAX_SECONDS + 600, lambda: os.killpg(p.pid, signal.SIGKILL)); killer.start()
+    killer = threading.Timer(limit, lambda: os.killpg(p.pid, signal.SIGKILL)); killer.start()
     p.wait(); t1 = time.time(); killer.cancel(); stop.set()
     for th in ths: th.join()
     if store.ok: st_s.append((t1, *store.sample()))  # closing reading: a run shorter than one interval would otherwise have none after its work
@@ -317,7 +321,8 @@ def reconcile(system, mode, r, norm, rc):
     if mode in ("enqueue", "bulk"):
         ok = norm["accepted"] >= n - (r.get("failedDispatch") or 0)
         return ok, "" if ok else f"store holds {norm['accepted']} of {n} offered"
-    expected = r.get("inserted") if mode == "steady" else n - (r.get("failedDispatch") or 0)
+    if mode == "long" and "windows" not in r: return False, "no windows in the result (a build older than the long test)"
+    expected = r.get("inserted") if mode in ("steady", "long") else n - (r.get("failedDispatch") or 0)
     ok = norm["unfinished"] == 0 and norm["succeeded"] + norm["failed"] >= (expected or 0)
     return ok, "" if ok else f"succeeded {norm['succeeded']} failed {norm['failed']} unfinished {norm['unfinished']} of {expected}"
 
@@ -348,7 +353,7 @@ def gitq(*c):
 
 def reset_store(kind):
     """Recreate a store container exactly as the workflow does (pinned image tag, the Runwick Redis profile), so each library starts on a fresh server."""
-    sh(["docker", "rm", "-f", kind]); cpus = ["--cpus", a.store_cpus] if a.store_cpus else []
+    sh(["docker", "rm", "-f", "-v", kind]); cpus = ["--cpus", a.store_cpus] if a.store_cpus else []  # -v: the data volume too, or long runs fill the runner disk
     cpus += ["--tmpfs", "/var/lib/postgresql" if kind == "bench-pg" else "/data"] if a.store_tmpfs else []
     if kind == "bench-pg":
         sh(["docker", "run", "-d", "--name", kind, *cpus, "-p", "127.0.0.1:55499:5432", "-e", "POSTGRES_PASSWORD=pg", "postgres:18"])
@@ -390,7 +395,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     libs = {}; failures = incomplete = 0
     env = dict(os.environ, BENCH_CPU_ITERS=str(CPU_ITERS if a.workload == "cpu" else 0), DOTNET_NOLOGO="1", DOTNET_gcServer="1")
-    tests = a.tests.split(",") if a.tests else list(TESTS[a.workload])
+    tests = a.tests.split(",") if a.tests else ["long"] if a.long_minutes else [t for t in TESTS[a.workload] if t != "long"]
     for rnd in range(a.first_round, a.first_round + a.rounds):
         order = SYSTEMS if rnd % 2 else SYSTEMS[::-1]
         for system in order:
@@ -403,14 +408,15 @@ def main():
             json.dump(host(root_of(system)), open(f"{a.out}/{tag}--host.json", "w"), indent=2)
             for test in tests:
                 if test not in TESTS[a.workload] or (TESTS[a.workload][test][0] == "writefloor") != system.startswith("writefloor-"): continue
-                for trace in ([False, True] if (a.trace_round and rnd == a.first_round + a.rounds - 1 and system.startswith("runwick") and not system.endswith("@base")) else [False]):
+                if test == "long" and not system.startswith("runwick"): continue
+                for trace in ([False, True] if (a.trace_round and rnd == a.first_round + a.rounds - 1 and system.startswith("runwick") and not system.endswith("@base") and test != "long") else [False]):
                     c, cwd = cmd(system, test, trace)
                     name = f"{tag}--{test}--" + ("trace" if trace else f"r{rnd}"); outf = os.path.abspath(f"{a.out}/{name}.raw.json")
                     if os.path.exists(outf): os.remove(outf)
                     print(time.strftime("%H:%M:%S"), name, flush=True)
                     ru0 = resource.getrusage(resource.RUSAGE_CHILDREN)
                     full = c + ["-out" if system == "river" else "--out", outf]
-                    rc, out, err, app_s, st_s, st0, t1, ru1, phases = run_sampled(full, cwd, env, store, pipe)
+                    rc, out, err, app_s, st_s, st0, t1, ru1, phases = run_sampled(full, cwd, env, store, pipe, *([a.long_minutes * 60 / a.scale + 900] if test == "long" else []))
                     open(f"{a.out}/{name}.log", "w").write(" ".join(full) + "\n" + out[-6000:] + "\n--- stderr ---\n" + err[-6000:])
                     try: result = json.load(open(outf))
                     except (OSError, ValueError): result = None

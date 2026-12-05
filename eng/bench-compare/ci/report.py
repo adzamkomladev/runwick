@@ -40,6 +40,10 @@ def med(xs):
     return st.median(xs) if xs else None
 
 
+def mb(t):
+    return (t["tableBytes"] + t["indexBytes"]) / 2**20 if t else None
+
+
 def done_pct(j):  # share of the offered jobs that finished: drains report finished (or failed, River), steady runs completed/inserted
     if j.get("inserted"): return 100 * j.get("completed", 0) / j["inserted"]
     if j.get("mode") != "drain" or not j.get("jobs"): return None
@@ -49,7 +53,7 @@ def done_pct(j):  # share of the offered jobs that finished: drains report finis
 # (key, label, getter, unit, higher is better)
 METRICS = [
     # Drains: every library on the worker-start clock (store-confirmed); blank where a harness reports no worker-start figure.
-    ("thru", "Jobs/s", lambda r: g(r, "derived.confirmedPerSec_workerStart") if r["test"].startswith("drain") else g(r, "result.insertsPerSec") or g(r, "result.completionsPerSec") or g(r, "result.writesPerSec"), "", True),
+    ("thru", "Jobs/s", lambda r: g(r, "derived.confirmedPerSec_workerStart") if r["test"].startswith("drain") else g(r, "result.windows.overallPerSec") or g(r, "result.insertsPerSec") or g(r, "result.completionsPerSec") or g(r, "result.writesPerSec"), "", True),
     ("p50", "p50 ms", lambda r: g(r, "result.latencyMs.p50") or g(r, "result.insertLatencyMs.p50"), "", False),
     ("p99", "p99 ms", lambda r: g(r, "result.latencyMs.p99") or g(r, "result.insertLatencyMs.p99"), "", False),
     ("done", "Done %", lambda r: done_pct(r["result"]), "", True),
@@ -68,6 +72,15 @@ METRICS = [
     ("twal", "Timed WAL B/job", lambda r: g(r, "derived.timed.walBytesPerJob"), "", False),
     ("tcmd", "Timed Redis cmds/job", lambda r: g(r, "derived.timed.redisCommandsPerJob"), "", False),
     ("mean", "Mean µs/write", lambda r: g(r, "result.meanMicrosPerWrite"), "", False),
+    # Long test (Stage 7 row 11): first and last 10% of the offers, and what the busiest tables hold (largest dead-row count seen, size at the end).
+    ("lfirst", "Jobs/s, first 10%", lambda r: g(r, "result.windows.first.perSec"), "", True),
+    ("llast", "Jobs/s, last 10%", lambda r: g(r, "result.windows.last.perSec"), "", True),
+    ("lp99f", "p99 ms, first 10%", lambda r: g(r, "result.windows.first.p99Ms"), "", False),
+    ("lp99l", "p99 ms, last 10%", lambda r: g(r, "result.windows.last.p99Ms"), "", False),
+    ("jdead", "jobs max dead rows", lambda r: g(r, "result.tables.jobs.maxDeadRows"), "", False),
+    ("jmb", "jobs MB (table+index)", lambda r: mb(g(r, "result.tables.jobs")), "", False),
+    ("adead", "job_attempts max dead rows", lambda r: g(r, "result.tables.job_attempts.maxDeadRows"), "", False),
+    ("amb", "job_attempts MB (table+index)", lambda r: mb(g(r, "result.tables.job_attempts")), "", False),
 ]
 cells = {}
 every = {}  # all rounds of a cell, complete or not
@@ -100,16 +113,18 @@ failed = sorted({(r["system"], r["workload"], r["test"]) for r in runs if not r.
 incomplete = [r for r in runs if r.get("ok") and not r["complete"] and not r.get("trace")]
 skipped = sorted({(r["system"], r["test"]) for r in runs if g(r, "result.skipped")})
 
-TESTS = {"normal": ["floor-c1", "floor-c16", "enqueue-c1", "enqueue-c16", "enqueue-c64", "bulk", "bulk-100", "drain-w16", "drain-w64", "steady-100", "steady-500"], "cpu": ["drain-w16", "steady-4"]}
+TESTS = {"normal": ["floor-c1", "floor-c16", "enqueue-c1", "enqueue-c16", "enqueue-c64", "bulk", "bulk-100", "drain-w16", "drain-w64", "steady-100", "steady-500", "long"], "cpu": ["drain-w16", "steady-4"]}
 DESC = {"floor-c1": "The cheapest durable 1 KiB write the store accepts, one caller, no queue code (mean µs per write is the budget)", "floor-c16": "The same write from 16 concurrent callers",
         "enqueue-c64": "Push one job at a time, 64 concurrent callers", "bulk-100": "Push 20,000 jobs, 100 per call for every library that takes a chunk size",
         "enqueue-c1": "Push one job at a time, 1 caller (jobs added/s, add latency)", "enqueue-c16": "Push one job at a time, 16 concurrent callers",
         "bulk": "Push 20,000 jobs with the library's bulk API", "drain-w16": "Process a ready backlog with 16 worker slots (store-confirmed jobs finished/s from worker start)",
         "drain-w64": "Process a ready backlog with 64 worker slots", "steady-100": "100 jobs/s arriving for 30 s: finished/s and enqueue-to-finished latency",
-        "steady-500": "500 jobs/s arriving for 30 s", "steady-4": "4 CPU-heavy jobs/s arriving for 60 s: finished/s and enqueue-to-finished latency"}
+        "steady-500": "500 jobs/s arriving for 30 s",
+        "long": "Runwick only: producers and the default worker together on one store for the long_minutes input, at most 1,000 jobs unfinished (closed loop): finished/s overall and in the first and last 10%, and dead rows and size of jobs and job_attempts", "steady-4": "4 CPU-heavy jobs/s arriving for 60 s: finished/s and enqueue-to-finished latency"}
 COLS = {"floor": ["thru", "mean", "p50", "p99", "tcpj", "twal", "tcmd"], "enqueue": ["thru", "p50", "p99", "tcpj", "twire", "twal", "tcmd", "acpu", "scpu", "cpj", "bpj", "wpj"],
         "bulk": ["thru", "tcpj", "twire", "twal", "tcmd", "acpu", "scpu", "cpj", "bpj", "wpj"],
-        "drain": ["thru", "cfc", "cfs", "done", "tcpj", "twire", "twal", "tcmd", "acpu", "scpu", "smem", "cpj", "bpj", "wpj"], "steady": ["thru", "p50", "p99", "done", "acpu", "amem", "scpu", "smem", "cpj", "bpj"]}
+        "drain": ["thru", "cfc", "cfs", "done", "tcpj", "twire", "twal", "tcmd", "acpu", "scpu", "smem", "cpj", "bpj", "wpj"], "steady": ["thru", "p50", "p99", "done", "acpu", "amem", "scpu", "smem", "cpj", "bpj"],
+        "long": ["thru", "lfirst", "llast", "p99", "lp99f", "lp99l", "jdead", "jmb", "adead", "amb", "done", "scpu", "smem"]}
 MLAB = {m[0]: m[1] for m in METRICS}
 
 
@@ -194,9 +209,11 @@ ab = []
 for (wl, t, s), m in sorted(agg.items()):
     b = agg.get((wl, t, s + "@base"))
     if s.endswith("@base") or not b: continue
-    per = {r["round"]: METRICS[0][2](r) for r in cells[(wl, t, s)]}
-    ratios = [h / x for k, x in sorted((r["round"], METRICS[0][2](r)) for r in cells[(wl, t, s + "@base")]) if (h := per.get(k)) and x]
-    ab.append((LABEL[s], wl, t, m["thru"], b["thru"], m["thru"] / b["thru"] if m["thru"] and b["thru"] else None, ratios))
+    for key, suffix in [("thru", "")] + ([("llast", " (last 10%)")] if t == "long" else []):
+        get = next(x[2] for x in METRICS if x[0] == key)
+        per = {r["round"]: get(r) for r in cells[(wl, t, s)]}
+        ratios = [h / x for k, x in sorted((r["round"], get(r)) for r in cells[(wl, t, s + "@base")]) if (h := per.get(k)) and x]
+        ab.append((LABEL[s], wl, t + suffix, m[key], b[key], m[key] / b[key] if m[key] and b[key] else None, ratios))
 if ab:
     md += ["## Head vs base (same runner)", "", "Jobs/s medians over complete rounds of the head build and the base build, interleaved on one runner (who goes first alternates by round). "
            "Ratio > 1 means head is faster.", "", "| Library | Test | Head | Base | Head/base | Per-round head/base | Min–max |", "|---|---|---:|---:|---:|---|---:|"]

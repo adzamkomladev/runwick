@@ -30,6 +30,9 @@ namespace Runwick.Workloads;
 /// like the River and pg-boss benches, or open loop with <c>--calls n</c>), and measure dispatch call start to confirmed
 /// finish per job; then wait up to 60 s for the rest to finish.</item>
 /// </list>
+/// Long steady run (the bench's <c>long</c> test, Stage 7 row 11): <c>--max-backlog b</c> makes steady closed loop (offer only while
+/// fewer than <c>--calls</c> dispatches are in flight and fewer than b jobs are unfinished); <c>--windows</c> adds finished/s and latency
+/// in the first and last 10% of the offers and, on PostgreSQL, dead rows and sizes of <c>jobs</c> and <c>job_attempts</c>.
 /// Usage: <c>bench --mode drain|enqueue|bulk|steady [--no-usage] [--n 20000] [--rate 100] [--seconds 120] [--workers 16]
 /// [--payload 1024] [--job-ms 0] [--calls 1] [--store postgres|sqlite|redis] [--redis-topology standalone|sentinel|cluster] [--out file.json] [--trace] [--sqlite-count-statements]</c>.
 /// <c>--fixture f1|f2</c> (bulk) seeds the Stage 5 discovery backlogs (future-heavy, foreign contracts ahead).
@@ -216,6 +219,8 @@ internal static class BenchMode
         Func<Task<JsonObject>>? storeCounters = null;
         // --store-clock (report mode): the store server's clock against this host's; null for SQLite, whose clock is this host's.
         Func<Task<JsonObject>>? storeClock = null;
+        // --windows on PostgreSQL: dead rows and sizes of jobs and job_attempts (the bench's long test).
+        Func<Task<JsonObject>>? tableStats = null;
         var keepSqlite = a.Has("sqlite-keep");
         using var sqliteDirectory = store == "sqlite"
             ? new SqliteBenchDirectory(a.OptStr("sqlite-dir") ?? Path.GetTempPath(), keepSqlite, a.OptStr("sqlite-reuse"))
@@ -400,6 +405,7 @@ internal static class BenchMode
                 return await ClockOffsetAsync(async () => new DateTimeOffset(DateTime.SpecifyKind((DateTime)(await cmd.ExecuteScalarAsync().ConfigureAwait(false))!, DateTimeKind.Utc))).ConfigureAwait(false);
             };
             storeCounters = () => PostgresCountersAsync(counterCs, database);
+            tableStats = () => PostgresTableStatsAsync(counterCs);
             // Grouped producer admission (PF2-B1) is on by default; --no-pg-group turns it off (--pg-group is kept as a no-op).
             // It only groups callers beyond the producer slots (--producer-calls).
             useStore = r => r.UsePostgres(storeCs, o => o.GroupProducerAdmission = !a.Has("no-pg-group"));
@@ -597,6 +603,23 @@ internal static class BenchMode
         var finishedAt = new ConcurrentDictionary<Guid, long>();   // steady: finish seen before the receipt returned
         var latency = new LatencyReservoir();
         var enqueueCallLatency = new LatencyReservoir(); // steady: per accepted Dispatch call
+        // --windows (steady; the bench's long test): finishes by finish time and latency by dispatch time in the first and the last
+        // 10% of the offer window, [first from, first to, last from, last to] in clock ticks; nothing counts until the offers start.
+        var windows = a.Has("windows");
+        var maxBacklog = a.Int("max-backlog", 0);
+        long[] windowTicks = [long.MaxValue, long.MaxValue, long.MaxValue, long.MaxValue];
+        var windowFinished = new long[2];
+        LatencyReservoir[] windowLatency = [new(), new()];
+        int WindowOf(long ticks) => ticks >= windowTicks[0] && ticks < windowTicks[1] ? 0 : ticks >= windowTicks[2] && ticks < windowTicks[3] ? 1 : -1;
+        void AddLatency(long started, long done)
+        {
+            latency.Add(Ms(done - started));
+            if (windows && WindowOf(started) is var w and >= 0)
+            {
+                windowLatency[w].Add(Ms(done - started));
+            }
+        }
+
         var delayMs = a.Double("delay-ms", 0); // steady: each job is not eligible until this long after its offer (a delayed-job workload)
         // --trace: per-job stage gaps (reserved -> handler invoked -> finish confirmed) and per-call store phases.
         var trace = a.Has("trace");
@@ -738,11 +761,16 @@ internal static class BenchMode
                     var id = entry.Reserved.Position.JobId;
                     if (dispatchedAt.TryRemove(id, out var started))
                     {
-                        latency.Add(Ms(now - started));
+                        AddLatency(started, now);
                     }
                     else
                     {
                         finishedAt[id] = now;
+                    }
+
+                    if (windows && WindowOf(now) is var w and >= 0)
+                    {
+                        Interlocked.Increment(ref windowFinished[w]);
                     }
                 }
 
@@ -1310,9 +1338,22 @@ internal static class BenchMode
             // --calls 1 (default): one Dispatch at a time on a fixed schedule, like the River and pg-boss steady modes
             // (a slow call delays the next arrival; the schedule catches up). --calls n: open loop, each arrival sent on
             // schedule with up to n calls in flight (beyond that the producer's local admission refuses it).
+            var tenth = (long)(seconds * Stopwatch.Frequency / 10);
+            var stopTicks = startTicks + tenth * 10;
+            (windowTicks[1], windowTicks[2], windowTicks[3], windowTicks[0]) = (startTicks + tenth, stopTicks - tenth, stopTicks, startTicks);
+            var tables = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+            var tableSampler = windows && tableStats is not null ? Task.Run(async () =>
+            {
+                while (clock.Elapsed < stopAt)
+                {
+                    await SampleTablesAsync().ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                }
+            }) : Task.CompletedTask;
             Phase("timed-start");
             await OfferAsync(() => clock.Elapsed < stopAt).ConfigureAwait(false);
             var completedByEndOfOffers = Interlocked.Read(ref finished);
+            var offersEndedAt = clock.Elapsed;
             // A crashing segment keeps offering until it is killed, so the kill lands with jobs queued and (with --job-ms)
             // inside their handler; otherwise the queue drains while the segment writes its result and no job crosses a crash.
             _ = crash ? OfferAsync(() => true) : Task.CompletedTask;
@@ -1328,6 +1369,19 @@ internal static class BenchMode
             {
                 while (keepGoing())
                 {
+                    // --max-backlog b (closed loop, the bench's long test): offer only while fewer than --calls dispatches are in flight
+                    // and fewer than b accepted jobs are unfinished, so the producers run as fast as the store drains.
+                    while (maxBacklog > 0 && keepGoing() && (Interlocked.Read(ref sequence) - Interlocked.Read(ref dispatched) - Interlocked.Read(ref failedDispatch) >= calls
+                        || Interlocked.Read(ref dispatched) - Interlocked.Read(ref finished) >= maxBacklog))
+                    {
+                        await Task.Delay(1).ConfigureAwait(false);
+                    }
+
+                    if (!keepGoing())
+                    {
+                        break;
+                    }
+
                     var task = DispatchOneAsync(LoadJob.Create(Interlocked.Increment(ref sequence), payload));
                     if (calls == 1)
                     {
@@ -1393,14 +1447,14 @@ internal static class BenchMode
                     }
                     if (finishedAt.TryRemove(id, out var done))
                     {
-                        latency.Add(Ms(done - started));
+                        AddLatency(started, done);
                         return;
                     }
 
                     dispatchedAt[id] = started;
                     if (finishedAt.TryRemove(id, out done) && dispatchedAt.TryRemove(id, out _))
                     {
-                        latency.Add(Ms(done - started)); // the finish landed between the two checks
+                        AddLatency(started, done); // the finish landed between the two checks
                     }
                 }
                 catch (Exception ex) when (ex is RunwickException or NpgsqlException or TimeoutException)
@@ -1540,6 +1594,42 @@ internal static class BenchMode
                 return snapshot;
             }
             result["latencySamples"] = s.Count;
+            result["maxBacklog"] = maxBacklog;
+            if (windows)
+            {
+                var tenthSeconds = (double)tenth / Stopwatch.Frequency;
+                JsonObject Part(int i) => new()
+                {
+                    ["finished"] = Interlocked.Read(ref windowFinished[i]),
+                    ["perSec"] = Math.Round(Interlocked.Read(ref windowFinished[i]) / tenthSeconds, 1),
+                    ["p50Ms"] = Math.Round(windowLatency[i].Summarize().P50Ms, 2),
+                    ["p99Ms"] = Math.Round(windowLatency[i].Summarize().P99Ms, 2),
+                };
+                result["windows"] = new JsonObject
+                {
+                    ["seconds"] = Math.Round(tenthSeconds, 2),
+                    ["overallPerSec"] = Math.Round(completedByEndOfOffers / offersEndedAt.TotalSeconds, 1),
+                    ["first"] = Part(0),
+                    ["last"] = Part(1),
+                };
+                if (tableStats is not null)
+                {
+                    await tableSampler.ConfigureAwait(false);
+                    await SampleTablesAsync().ConfigureAwait(false); // at the end
+                    result["tables"] = new JsonObject([.. tables.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]);
+                }
+            }
+
+            // The latest figures per table plus the largest dead-row count any sample saw.
+            async Task SampleTablesAsync()
+            {
+                foreach (var (name, now) in await tableStats!().ConfigureAwait(false))
+                {
+                    var row = (JsonObject)now!.DeepClone();
+                    row["maxDeadRows"] = Math.Max((long)row["deadRows"]!, tables.TryGetValue(name, out var before) ? (long)before["maxDeadRows"]! : 0);
+                    tables[name] = row;
+                }
+            }
             if (sampleSeconds > 0)
             {
                 result["samples"] = samples;
@@ -2282,6 +2372,29 @@ internal static class BenchMode
         }
 
         return counters;
+    }
+
+    /// <summary>Dead and live rows, vacuum and analyze counts and on-disk sizes of the two tables every job rewrites.</summary>
+    static async Task<JsonObject> PostgresTableStatsAsync(string connectionString)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT relname, n_dead_tup, n_live_tup, autovacuum_count, autoanalyze_count, pg_relation_size(relid), pg_indexes_size(relid)
+            FROM pg_stat_user_tables WHERE schemaname = 'runwick' AND relname IN ('jobs', 'job_attempts')
+            """, connection);
+        var tables = new JsonObject();
+        await using var rows = await cmd.ExecuteReaderAsync().ConfigureAwait(false);
+        while (await rows.ReadAsync().ConfigureAwait(false))
+        {
+            tables[rows.GetString(0)] = new JsonObject
+            {
+                ["deadRows"] = rows.GetInt64(1), ["liveRows"] = rows.GetInt64(2), ["autovacuums"] = rows.GetInt64(3),
+                ["autoanalyzes"] = rows.GetInt64(4), ["tableBytes"] = rows.GetInt64(5), ["indexBytes"] = rows.GetInt64(6),
+            };
+        }
+
+        return tables;
     }
 
     internal static async Task<JsonObject> CountOutboxSourceAsync(string sourceCs, bool postgres = false)
