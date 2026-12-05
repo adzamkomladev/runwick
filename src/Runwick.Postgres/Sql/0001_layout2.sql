@@ -5409,6 +5409,42 @@ CREATE CONSTRAINT TRIGGER storage_commands_durable_decided AFTER INSERT ON runwi
 
 CREATE CONSTRAINT TRIGGER storage_commands_ownership_decided AFTER INSERT ON runwick.storage_commands_ownership DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.result IS NULL)) EXECUTE FUNCTION runwick.storage_commands_assert_decided();
 
+ALTER TABLE ONLY runwick.concurrency_permits
+    ADD CONSTRAINT concurrency_permits_attempt_fk FOREIGN KEY (application, job_id, attempt_id) REFERENCES runwick.job_attempts(application, job_id, attempt_id);
+
+ALTER TABLE ONLY runwick.concurrency_permits
+    ADD CONSTRAINT concurrency_permits_requirement_fk FOREIGN KEY (application, job_id, scope_id) REFERENCES runwick.job_concurrency_requirements(application, job_id, scope_id);
+
+ALTER TABLE ONLY runwick.concurrency_permits
+    ADD CONSTRAINT concurrency_permits_scope_fk FOREIGN KEY (application, scope_id) REFERENCES runwick.concurrency_scopes(application, scope_id);
+
+ALTER TABLE ONLY runwick.job_attempts
+    ADD CONSTRAINT job_attempts_generation_fk FOREIGN KEY (application, job_id, generation) REFERENCES runwick.job_generations(application, job_id, generation) ON DELETE CASCADE;
+
+ALTER TABLE ONLY runwick.job_concurrency_requirements
+    ADD CONSTRAINT job_concurrency_requirements_job_fk FOREIGN KEY (application, job_id) REFERENCES runwick.jobs(application, job_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY runwick.job_concurrency_requirements
+    ADD CONSTRAINT job_concurrency_requirements_scope_fk FOREIGN KEY (application, scope_id) REFERENCES runwick.concurrency_scopes(application, scope_id);
+
+ALTER TABLE ONLY runwick.job_generations
+    ADD CONSTRAINT job_generations_job_fk FOREIGN KEY (application, job_id) REFERENCES runwick.jobs(application, job_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY runwick.job_payloads
+    ADD CONSTRAINT job_payloads_job_fk FOREIGN KEY (application, job_id) REFERENCES runwick.jobs(application, job_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY runwick.job_rate_requirements
+    ADD CONSTRAINT job_rate_requirements_job_fk FOREIGN KEY (application, job_id) REFERENCES runwick.jobs(application, job_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY runwick.job_rate_requirements
+    ADD CONSTRAINT job_rate_requirements_scope_fk FOREIGN KEY (application, rate_scope_id) REFERENCES runwick.rate_scopes(application, rate_scope_id);
+
+ALTER TABLE ONLY runwick.jobs
+    ADD CONSTRAINT jobs_current_attempt_fk FOREIGN KEY (application, job_id, current_attempt_id) REFERENCES runwick.job_attempts(application, job_id, attempt_id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY runwick.jobs
+    ADD CONSTRAINT jobs_current_generation_fk FOREIGN KEY (application, job_id, generation) REFERENCES runwick.job_generations(application, job_id, generation) DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY runwick.rate_grants
     ADD CONSTRAINT rate_grants_scope_fk FOREIGN KEY (application, rate_scope_id) REFERENCES runwick.rate_scopes(application, rate_scope_id);
 

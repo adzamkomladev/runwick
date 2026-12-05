@@ -574,6 +574,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
         return set;
     }
 
+    static readonly string[] DeferredForeignKeys = ["jobs_current_generation_fk", "jobs_current_attempt_fk"];
     static readonly string[] ProfileTriggers = ["job_payloads_profile_insert", "job_payloads_profile_update", "jobs_profile_fixed"];
     static readonly string[] ReceiptTriggers = ["storage_commands_ownership_decided", "storage_commands_durable_decided"];
 
@@ -596,12 +597,14 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
         problems.AddRange(invalid.Select(x => "invalid index " + x));
 
         var constraints = await ListAsync(conn, tx, """
-            SELECT conname || ':' || convalidated
+            SELECT conname || ':' || convalidated || ':' || condeferrable || ':' || condeferred
             FROM pg_constraint AS k JOIN pg_namespace AS n ON n.oid = k.connamespace WHERE n.nspname = 'runwick'
             """, ct).ConfigureAwait(false);
         var byName = constraints.Select(c => c.Split(':')).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First());
         problems.AddRange(expectedConstraints.Where(x => !byName.ContainsKey(x)).Select(x => "missing constraint " + x));
         problems.AddRange(byName.Values.Where(p => p[1] != "true").Select(p => "unvalidated constraint " + p[0]));
+        problems.AddRange(DeferredForeignKeys.Where(x => !byName.TryGetValue(x, out var p) || p[2] != "true" || p[3] != "true")
+            .Select(x => "constraint not deferred " + x));
 
         var triggers = await ListAsync(conn, tx, """
             SELECT tgname FROM pg_trigger

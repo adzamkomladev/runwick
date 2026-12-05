@@ -73,33 +73,7 @@ internal static class CommittedHistory
                     ORDER BY event_id
                     """, r => new Cancel(r.GetString(0), r.GetGuid(1), r.GetInt32(2), T(r, 3))).ConfigureAwait(false)).ToLookup(c => (c.Application, c.JobId));
 
-                // Layout 2 has no foreign keys between job tables (04, 2026-12-05): every child row must still have its parent.
-                var orphans = await QueryAsync(conn, tx, """
-                    SELECT 'job_generations ' || x.job_id FROM runwick.job_generations AS x
-                    WHERE NOT EXISTS (SELECT 1 FROM runwick.jobs AS j WHERE j.application = x.application AND j.job_id = x.job_id)
-                    UNION ALL SELECT 'job_attempts ' || x.attempt_id FROM runwick.job_attempts AS x
-                    WHERE NOT EXISTS (SELECT 1 FROM runwick.job_generations AS g
-                                      WHERE g.application = x.application AND g.job_id = x.job_id AND g.generation = x.generation)
-                    UNION ALL SELECT 'job_payloads ' || x.job_id FROM runwick.job_payloads AS x
-                    WHERE NOT EXISTS (SELECT 1 FROM runwick.jobs AS j WHERE j.application = x.application AND j.job_id = x.job_id)
-                    UNION ALL SELECT 'job_concurrency_requirements ' || x.job_id FROM runwick.job_concurrency_requirements AS x
-                    WHERE NOT EXISTS (SELECT 1 FROM runwick.jobs AS j WHERE j.application = x.application AND j.job_id = x.job_id)
-                    UNION ALL SELECT 'job_rate_requirements ' || x.job_id FROM runwick.job_rate_requirements AS x
-                    WHERE NOT EXISTS (SELECT 1 FROM runwick.jobs AS j WHERE j.application = x.application AND j.job_id = x.job_id)
-                    UNION ALL SELECT 'concurrency_permits ' || x.job_id FROM runwick.concurrency_permits AS x
-                    WHERE NOT EXISTS (SELECT 1 FROM runwick.job_attempts AS a
-                                      WHERE a.application = x.application AND a.job_id = x.job_id AND a.attempt_id = x.attempt_id)
-                       OR NOT EXISTS (SELECT 1 FROM runwick.job_concurrency_requirements AS r
-                                      WHERE r.application = x.application AND r.job_id = x.job_id AND r.scope_id = x.scope_id)
-                    UNION ALL SELECT 'jobs without current generation ' || j.job_id FROM runwick.jobs AS j
-                    WHERE NOT EXISTS (SELECT 1 FROM runwick.job_generations AS g
-                                      WHERE g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation)
-                    UNION ALL SELECT 'jobs without current attempt ' || j.job_id FROM runwick.jobs AS j
-                    WHERE j.current_attempt_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM runwick.job_attempts AS a
-                                      WHERE a.application = j.application AND a.job_id = j.job_id AND a.attempt_id = j.current_attempt_id)
-                    """, r => "orphan row: " + r.GetString(0)).ConfigureAwait(false);
-
-                return [.. Evaluate(jobs, gens, attempts, cancels), .. orphans];
+                return Evaluate(jobs, gens, attempts, cancels);
             }
         }
     }
