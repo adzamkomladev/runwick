@@ -175,8 +175,14 @@ Head/base is the ratio of jobs/s medians from the paired same-runner GitHub run,
 |---|---|---:|---:|---:|---:|---:|---:|---:|---|
 | 1 | No foreign keys between job tables (12 removed) | 1.068 | 1.082 | 1.019 | 1.062 | 1.053 | 1.046 | 1.052 | **Kept: row 4 needs it.** The gain is below 10%, but once the attempt row is written at close, the job row's deferred key to its current attempt cannot hold. |
 | 2 | Gates as shared advisory locks | 0.973 | 0.999 | 0.994 | 0.995 | 0.994 | 0.999 | 0.996 | **Reverted.** No gain. The row locks on the gate rows were not a bottleneck at these rates. |
+| 3 | Generation folded into the job row (`job_generations` replaced by a history table written only on manual retry or rerun) | 0.980 | 1.011 | 1.005 | 1.013 | 0.983 | 0.992 | 1.021 | **Reverted.** No gain. Write-ahead log per bulk job fell by about 6%, but the rate did not move. |
+
+**What rows 2 and 3 tell us.** Removing server-side rows and checks has not moved the rate. A single add from one caller takes
+about 1.85 ms, against a 237 µs bare write. The GitHub run measures about 1.6 ms of client CPU and 1.0 ms of PostgreSQL CPU per add
+(River: 0.18 and 0.24 ms). With one caller these run one after another, so the client side is at least as large a cost as the
+server side. A profiling step on the single-add path runs before row 4, to check that the remaining rows aim at real cost.
 
 Row 1 also adds a "no orphan rows" check to the contract history checker. The history purge now deletes child rows itself, in the
 same transaction. Suites with rows 1 and 2 in: PostgreSQL 366/366 on 18, and 365/366 on 16. The one failure was PlanGuard
 `Only_driver_owned_function_calls_run_the_guard`, which passed when rerun on its own, so it is flaky. Contract 535/535, Cli 21/21,
-Outbox 79 passed with 2 skipped. Runs: 47524290865 (row 1), 47524293372 (row 2).
+Outbox 79 passed with 2 skipped. Runs: 47524290865 (row 1), 47524293372 (row 2), 47527816478 (row 3). Row 3 suites: PostgreSQL 365/366 (one test inserted jobs rows by hand without the moved columns), Contract 535/535, Outbox 78 + 1 known flaky, Dashboard 57/57, Cli 21/21.
