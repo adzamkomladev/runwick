@@ -332,7 +332,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
     /// message, so a failure before it is sent is not applied and one after it is outcome unknown (03 §9.2).
     /// <para>
     /// With <paramref name="commitInTrip"/> (a function that writes nothing unless it applies, dispatch_one_v1) there is no
-    /// BEGIN: <c>[set_config, SELECT * FROM runwick.f(…)]</c> runs as one implicit transaction that commits at the end of the
+    /// BEGIN: <c>[SET transaction_isolation, set_config, SELECT * FROM runwick.f(…)]</c> runs as one implicit transaction that commits at the end of the
     /// same round trip. An error reply means it rolled back; any other failure once the trip is sent is outcome unknown.
     /// </para>
     /// </summary>
@@ -543,6 +543,13 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
         (long LockMs, long StatementMs)? timeouts, PgFaultSession? session, CancellationToken ct)
     {
         using var batch = new NpgsqlBatch(connection, transaction);
+        if (transaction is null)
+        {
+            // In-trip COMMIT (no BEGIN): pin the implicit transaction to READ COMMITTED as BeginTransactionAsync does. A plain
+            // SET as the first statement applies to this transaction only; SET LOCAL / SET TRANSACTION would warn outside BEGIN.
+            batch.BatchCommands.Add(new NpgsqlBatchCommand("SET transaction_isolation TO 'read committed'"));
+        }
+
         if (staged)
         {
             batch.BatchCommands.Add(new NpgsqlBatchCommand("SAVEPOINT runwick_stage"));
