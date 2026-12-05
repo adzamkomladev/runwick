@@ -6,6 +6,12 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-05, PostgreSQL layout 2 baseline)
+
+- Migrations `0001_initial` to `0032_finish_and_claim` are replaced by one baseline, `0001_layout2.sql`, schema revision 33. It was generated from a store migrated to revision 32 (`pg_dump --schema-only --schema=runwick`) and cleaned: four functions no current code calls are gone (`reserve_and_begin_v2`, `rw_claim_plain_v1`, `materialize_occurrences_v3`, `materialize_schedule_group_v1`), and the name-domain checks `rw_identifier_grammar` and `rw_job_name_grammar` are validated (they were `NOT VALID` since 0031). Every other table, index, constraint, trigger and function body is unchanged, so behaviour is unchanged. The manifest lists the same operations; only `schemaRevision` changes.
+- Revision 33 is above every layout-1 revision, so a layout-1 binary refuses the new store (`migration_unknown` at migrate, `schema_incompatible` at run time). This binary refuses a layout-1 store (revision 1 to 32): `migrate` fails with `schema_validation_failed`, start-up with `StoreIncompatibleException`, and `doctor` reports `fail`; each message says to drain the old store, create a new schema or database, point Runwick at it and run migrate (23 Changes 2026-12-05). There is no in-place upgrade.
+- §8.2 below describes the phases with `0001_initial` and revision 1; they now apply to `0001_layout2` and revision 33. A store whose baseline expand ran but whose validate did not (revision 0, `maintenance`) is refused at start-up with "migration has not finished; run migrate".
+
 ## Changes (2026-12-04, combined finish and claim)
 
 - Migration `0032_finish_and_claim`, schema revision 32, adds the driver-only function `finish_and_claim_v1`. No table, index, event kind, receipt codec or protocol operation changes; the manifest changes only its schema revision.

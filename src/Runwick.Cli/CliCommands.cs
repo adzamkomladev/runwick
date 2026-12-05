@@ -859,7 +859,9 @@ internal static class CliCommands
                     return;
                 }
 
-                checks.Add(MigrationCheck(revision, mode, PgMigrator.CurrentRevision));
+                checks.Add(revision > 0 && revision < PgMigrator.CurrentRevision
+                    ? new DoctorCheck("store.migration", "fail", $"store revision {revision.ToString(CultureInfo.InvariantCulture)} is PostgreSQL layout 1: not upgraded in place; drain it, create a new schema or database, point Runwick at it and run migrate")
+                    : MigrationCheck(revision, mode, PgMigrator.CurrentRevision));
             }
         }
         catch (Exception ex) when (ex is NpgsqlException or IOException or TimeoutException or ArgumentException)

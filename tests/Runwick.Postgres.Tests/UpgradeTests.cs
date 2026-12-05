@@ -50,7 +50,7 @@ public sealed class UpgradeTests
             var secondWaiting = new TaskCompletionSource();
             var first = new PgMigrator(cs, async (phase, conn) =>
             {
-                if (phase == "0003_outbox:validate")
+                if (phase == "0001_layout2:validate")
                 {
                     holding.TrySetResult();
                     await secondWaiting.Task;
@@ -64,7 +64,7 @@ public sealed class UpgradeTests
 
             Assert.Equal("migration_connection_lost", (await Assert.ThrowsAsync<PostgresMigrationException>(() => first)).Code);
             var resumed = await second.WaitAsync(Wait, Ct);
-            Assert.Equal(AllPhases.SkipWhile(p => p != "0003_outbox:validate").Skip(1), resumed.AppliedPhases);
+            Assert.Equal(AllPhases.SkipWhile(p => p != "0001_layout2:validate").Skip(1), resumed.AppliedPhases);
 
             // Every (migration, phase) is applied exactly once, and nothing diverged.
             Assert.Equal(4L * PgMigrator.Migrations.Count, await Count(admin, "SELECT count(*) FROM runwick.schema_migrations WHERE state = 'applied'"));
@@ -193,10 +193,11 @@ public sealed class UpgradeTests
             Assert.Equal("schema_validation_failed", failure.Code);
             Assert.Contains("invalid index " + damaged, failure.Message, StringComparison.Ordinal);
 
-            // The last recorded safe mode: previous revision, normal, a failed ledger row, and a client of this binary refuses the store.
-            var revision = PgMigrator.Migrations[^2].TargetRevision; // the revision before the newest migration
+            // The last recorded safe mode: the revision before the newest migration (0 and maintenance while the baseline is the
+            // only one), a failed ledger row, and a client of this binary refuses the store.
+            var (revision, mode) = PgMigrator.Migrations.Count > 1 ? (PgMigrator.Migrations[^2].TargetRevision, "normal") : (0L, "maintenance");
             Assert.Equal(revision, await Count(admin, "SELECT schema_revision FROM runwick.store_metadata"));
-            Assert.Equal(1, await Count(admin, $"SELECT count(*) FROM runwick.store_metadata WHERE migration_mode = 'normal'"));
+            Assert.Equal(1, await Count(admin, $"SELECT count(*) FROM runwick.store_metadata WHERE migration_mode = '{mode}'"));
             Assert.Equal(1, await Count(admin, $"SELECT count(*) FROM runwick.schema_migrations WHERE migration_id = '{last}' AND phase = 'validate' AND state = 'failed'"));
             Assert.Equal(0, await Count(admin, $"SELECT count(*) FROM runwick.schema_migrations WHERE migration_id = '{last}' AND phase = 'validate' AND state = 'applied'"));
             await using (var client = new BareClient(server, db, ns))

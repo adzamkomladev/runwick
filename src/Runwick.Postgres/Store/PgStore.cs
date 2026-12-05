@@ -68,6 +68,14 @@ internal sealed partial class PgStore(PgDataSources sources, PgRunner runner, Ti
                     {
                         EngineVersion = conn.PostgreSqlVersion.ToString(),
                     };
+                    if (descriptor.SchemaRevision < Migrations.PgMigrator.CurrentRevision)
+                    {
+                        // Revision 0: the baseline's expand ran but validate did not (an interrupted or failed migrate).
+                        throw new StoreIncompatibleException((descriptor.SchemaRevision == 0
+                            ? "The store's migration has not finished; run migrate."
+                            : Migrations.PgMigrator.OldLayoutMessage) + " (schema_incompatible)");
+                    }
+
                     if (descriptor.SchemaRevision == Migrations.PgMigrator.CurrentRevision)
                     {
                         // PF-05 (Q7): the function bodies must be this binary's, for the store's variant, and a fault-hooks

@@ -94,7 +94,8 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
     /// </summary>
     internal bool FaultHooks { get; init; }
 
-    [GeneratedRegex(@"CREATE FUNCTION runwick\.([a-z0-9_]+)\(.*?AS \$fn\$(.*?)\$fn\$|^DROP FUNCTION runwick\.([a-z0-9_]+)\(", RegexOptions.Singleline | RegexOptions.Multiline)]
+    // The signature part crosses no semicolon, so a function with a SQL-standard body (ms_floor) never borrows the next body.
+    [GeneratedRegex(@"CREATE FUNCTION runwick\.([a-z0-9_]+)\([^;]*?AS \$fn\$(.*?)\$fn\$|^DROP FUNCTION runwick\.([a-z0-9_]+)\(", RegexOptions.Singleline | RegexOptions.Multiline)]
     private static partial Regex FunctionPattern();
 
     /// <summary>
@@ -108,7 +109,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
         {
             foreach (Match f in FunctionPattern().Matches(m.SqlFor(hooks)))
             {
-                // A later migration drops a superseded function (0010: reserve_v1, begin_v1): it is no longer expected.
+                // A later migration drops a superseded function: it is no longer expected.
                 if (f.Groups[3].Success)
                 {
                     map.Remove(f.Groups[3].Value);
@@ -166,41 +167,13 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
         WHERE n.nspname = 'runwick'
         """;
 
-    /// <summary>All migrations in apply order; numbers are assigned in merge order (08 Changes, plan "Migration numbering").</summary>
+    /// <summary>
+    /// All migrations in apply order. Layout 2 (2026-12-05) starts from one baseline at revision 33, above every layout-1
+    /// revision (1 to 32), so a layout-1 binary refuses a layout-2 store and this binary refuses a layout-1 store (23 Changes).
+    /// </summary>
     internal static IReadOnlyList<Migration> Migrations { get; } =
     [
-        new("0001_initial", LoadSql("0001_initial.sql"), 1),
-        new("0002_controls", LoadSql("0002_controls.sql"), 2),
-        new("0003_outbox", LoadSql("0003_outbox.sql"), 3),
-        new("0004_rates", LoadSql("0004_rates.sql"), 4),
-        new("0005_readiness", LoadSql("0005_readiness.sql"), 5),
-        new("0006_scheduler", LoadSql("0006_scheduler.sql"), 6),
-        new("0007_scaling", LoadSql("0007_scaling.sql"), 7),
-        new("0008_renew_many", LoadSql("0008_renew_many.sql"), 8),
-        new("0009_functions", LoadSql("0009_functions.sql"), 9),
-        new("0010_reserve_and_begin", LoadSql("0010_reserve_and_begin.sql"), 10),
-        new("0011_finish_many", LoadSql("0011_finish_many.sql"), 11),
-        new("0012_set_claim", LoadSql("0012_set_claim.sql"), 12),
-        new("0013_set_finish", LoadSql("0013_set_finish.sql"), 13),
-        new("0014_set_dispatch", LoadSql("0014_set_dispatch.sql"), 14),
-        new("0015_management", LoadSql("0015_management.sql"), 15),
-        new("0016_retention", LoadSql("0016_retention.sql"), 16),
-        new("0017_management_dispatch", LoadSql("0017_management_dispatch.sql"), 17),
-        new("0018_attempt_usage", LoadSql("0018_attempt_usage.sql"), 18),
-        new("0019_worker_detail", LoadSql("0019_worker_detail.sql"), 19),
-        new("0020_stats_indexes", LoadSql("0020_stats_indexes.sql"), 20),
-        new("0021_client_wake", LoadSql("0021_client_wake.sql"), 21),
-        new("0022_schedule_groups", LoadSql("0022_schedule_groups.sql"), 22),
-        new("0023_outbox_group", LoadSql("0023_outbox_group.sql"), 23),
-        new("0024_schedule_groups_eight", LoadSql("0024_schedule_groups_eight.sql"), 24),
-        new("0025_claim_keyed", LoadSql("0025_claim_keyed.sql"), 25),
-        new("0026_schedule_group_set", LoadSql("0026_schedule_group_set.sql"), 26),
-        new("0027_staged_delayed_wake", LoadSql("0027_staged_delayed_wake.sql"), 27),
-        new("0028_jobs_index_diet", LoadSql("0028_jobs_index_diet.sql"), 28),
-        new("0029_dispatch_group", LoadSql("0029_dispatch_group.sql"), 29),
-        new("0030_receipt_by_key", LoadSql("0030_receipt_by_key.sql"), 30),
-        new("0031_plan_guard", LoadSql("0031_plan_guard.sql"), 31),
-        new("0032_finish_and_claim", LoadSql("0032_finish_and_claim.sql"), 32),
+        new("0001_layout2", LoadSql("0001_layout2.sql"), 33),
     ];
 
     /// <summary>The schema revision this binary writes to (03 §10.1): the last migration's target.</summary>
@@ -208,7 +181,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
 
     internal static string InitialSql => Migrations[0].Sql;
 
-    /// <summary>Checksum of <c>0001_initial</c>.</summary>
+    /// <summary>Checksum of the first migration.</summary>
     internal static byte[] Checksum => Migrations[0].Checksum;
 
     static string LoadSql(string name)
@@ -320,6 +293,11 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
     {
         var applied = new List<string>();
         var ledger = await ReadLedgerAsync(conn, ct).ConfigureAwait(false);
+        if (ledger.Count > 0 && !ledger.Keys.Any(k => k.Id == Migrations[0].Id) && await StoreRevisionAsync(conn, ct).ConfigureAwait(false) < Migrations[0].TargetRevision)
+        {
+            throw new PostgresMigrationException("schema_validation_failed", OldLayoutMessage);
+        }
+
         foreach (var ((id, phase), checksum) in ledger)
         {
             var known = Migrations.FirstOrDefault(m => m.Id == id)
@@ -411,6 +389,17 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
             await r.ReadAsync(ct).ConfigureAwait(false);
             return new PostgresMigrationResult(r.GetGuid(0), r.GetInt64(1), applied);
         }
+    }
+
+    /// <summary>The refusal of a layout-1 store (revision 32 or below), at migrate and at start-up (23 Changes 2026-12-05).</summary>
+    internal const string OldLayoutMessage =
+        "The store uses PostgreSQL layout 1 (revision 32 or below); this release needs layout 2 and does not upgrade it in place. "
+        + "Drain the old store, create a new schema or database, point Runwick at it and run migrate.";
+
+    static async Task<long> StoreRevisionAsync(NpgsqlConnection conn, CancellationToken ct)
+    {
+        using var cmd = new NpgsqlCommand("SELECT schema_revision FROM runwick.store_metadata WHERE singleton_id = 1", conn);
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) as long? ?? 0;
     }
 
     async Task AfterPhaseAsync(string phase, NpgsqlConnection conn)
@@ -564,7 +553,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
         var set = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in migrations)
         {
-            // An index a migration drops and does not recreate (0030: command_by_id) is no longer expected.
+            // An index a later migration drops and does not recreate is no longer expected.
             set.ExceptWith(DroppedIndexPattern().Matches(m.Sql).Select(x => x.Groups[1].Value));
             set.UnionWith(TablePattern().Matches(m.Sql).Select(x => x.Groups[1].Value));
             set.UnionWith(IndexPattern().Matches(m.Sql).Select(x => x.Groups[1].Value));
@@ -587,8 +576,6 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
 
     static readonly string[] DeferredForeignKeys = ["jobs_current_generation_fk", "jobs_current_attempt_fk"];
     static readonly string[] ProfileTriggers = ["job_payloads_profile_insert", "job_payloads_profile_update", "jobs_profile_fixed"];
-    // 0031 replaced the name-domain checks with equal, cheaper ones NOT VALID: stored values passed the old check.
-    static readonly string[] NotValidByDesign = ["rw_identifier_grammar", "rw_job_name_grammar"];
     static readonly string[] ReceiptTriggers = ["storage_commands_ownership_decided", "storage_commands_durable_decided"];
 
     static async Task ValidateCatalogAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyList<Migration> applied, bool hooks, CancellationToken ct)
@@ -615,7 +602,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
             """, ct).ConfigureAwait(false);
         var byName = constraints.Select(c => c.Split(':')).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First());
         problems.AddRange(expectedConstraints.Where(x => !byName.ContainsKey(x)).Select(x => "missing constraint " + x));
-        problems.AddRange(byName.Values.Where(p => p[1] != "true" && !NotValidByDesign.Contains(p[0])).Select(p => "unvalidated constraint " + p[0]));
+        problems.AddRange(byName.Values.Where(p => p[1] != "true").Select(p => "unvalidated constraint " + p[0]));
         problems.AddRange(DeferredForeignKeys.Where(x => !byName.TryGetValue(x, out var p) || p[2] != "true" || p[3] != "true")
             .Select(x => "constraint not deferred " + x));
 
@@ -626,15 +613,12 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
             """, ct).ConfigureAwait(false);
         problems.AddRange(ReceiptTriggers.Where(x => !triggers.Contains(x)).Select(x => "missing trigger " + x));
 
-        // 0028: the payload profile agreement is enforced by triggers instead of a composite foreign key.
-        if (applied.Any(m => m.Id == "0028_jobs_index_diet"))
-        {
-            var profile = await ListAsync(conn, tx, """
-                SELECT tgname FROM pg_trigger
-                WHERE tgname IN ('job_payloads_profile_insert', 'job_payloads_profile_update', 'jobs_profile_fixed') AND tgenabled = 'O'
-                """, ct).ConfigureAwait(false);
-            problems.AddRange(ProfileTriggers.Where(x => !profile.Contains(x)).Select(x => "missing trigger " + x));
-        }
+        // The payload profile agreement is enforced by triggers instead of a composite foreign key.
+        var profile = await ListAsync(conn, tx, """
+            SELECT tgname FROM pg_trigger
+            WHERE tgname IN ('job_payloads_profile_insert', 'job_payloads_profile_update', 'jobs_profile_fixed') AND tgenabled = 'O'
+            """, ct).ConfigureAwait(false);
+        problems.AddRange(ProfileTriggers.Where(x => !profile.Contains(x)).Select(x => "missing trigger " + x));
 
         // Function bodies (04 §8.3, PF-05): every function of these migrations, with this variant's body digest.
         var digests = (await ListAsync(conn, tx, FunctionDigestSql, ct).ConfigureAwait(false))

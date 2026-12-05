@@ -12,7 +12,7 @@ namespace Runwick.Postgres.Tests;
 public sealed class MigrationTests
 {
     const string SpecManifest = """
-        {"manifestVersion":1,"schemaRevision":32,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
+        {"manifestVersion":1,"schemaRevision":33,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
          "windowFingerprintVersions":[1],"retryEvaluators":["exponential-v1"],
          "operations":{"Describe":[1],"RegisterApplication":[1],"RegisterQueue":[1],"RegisterScope":[1],"Dispatch":[1],
            "DispatchMany":[1],"ResolveCommand":[1],"ReadinessProbe":[1,2],"PublishPresence":[1],"ListExpiredLeases":[1],
@@ -74,102 +74,9 @@ public sealed class MigrationTests
     }
 
     [Theory]
-    [InlineData("0001_initial:expand", 0L)]
-    [InlineData("0001_initial:validate", 1L)]
-    [InlineData("0001_initial:activate", 1L)]
-    [InlineData("0002_controls:expand", 1L)]
-    [InlineData("0002_controls:validate", 2L)]
-    [InlineData("0002_controls:activate", 2L)]
-    [InlineData("0003_outbox:expand", 2L)]
-    [InlineData("0003_outbox:validate", 3L)]
-    [InlineData("0003_outbox:activate", 3L)]
-    [InlineData("0004_rates:expand", 3L)]
-    [InlineData("0004_rates:validate", 4L)]
-    [InlineData("0004_rates:activate", 4L)]
-    [InlineData("0005_readiness:expand", 4L)]
-    [InlineData("0005_readiness:validate", 5L)]
-    [InlineData("0005_readiness:activate", 5L)]
-    [InlineData("0006_scheduler:expand", 5L)]
-    [InlineData("0006_scheduler:validate", 6L)]
-    [InlineData("0006_scheduler:activate", 6L)]
-    [InlineData("0007_scaling:expand", 6L)]
-    [InlineData("0007_scaling:validate", 7L)]
-    [InlineData("0007_scaling:activate", 7L)]
-    [InlineData("0008_renew_many:expand", 7L)]
-    [InlineData("0008_renew_many:validate", 8L)]
-    [InlineData("0008_renew_many:activate", 8L)]
-    [InlineData("0009_functions:expand", 8L)]
-    [InlineData("0009_functions:validate", 9L)]
-    [InlineData("0009_functions:activate", 9L)]
-    [InlineData("0010_reserve_and_begin:expand", 9L)]
-    [InlineData("0010_reserve_and_begin:validate", 10L)]
-    [InlineData("0010_reserve_and_begin:activate", 10L)]
-    [InlineData("0011_finish_many:expand", 10L)]
-    [InlineData("0011_finish_many:validate", 11L)]
-    [InlineData("0011_finish_many:activate", 11L)]
-    [InlineData("0012_set_claim:expand", 11L)]
-    [InlineData("0012_set_claim:validate", 12L)]
-    [InlineData("0012_set_claim:activate", 12L)]
-    [InlineData("0013_set_finish:expand", 12L)]
-    [InlineData("0013_set_finish:validate", 13L)]
-    [InlineData("0013_set_finish:activate", 13L)]
-    [InlineData("0014_set_dispatch:expand", 13L)]
-    [InlineData("0014_set_dispatch:validate", 14L)]
-    [InlineData("0014_set_dispatch:activate", 14L)]
-    [InlineData("0015_management:expand", 14L)]
-    [InlineData("0015_management:validate", 15L)]
-    [InlineData("0015_management:activate", 15L)]
-    [InlineData("0016_retention:expand", 15L)]
-    [InlineData("0016_retention:validate", 16L)]
-    [InlineData("0016_retention:activate", 16L)]
-    [InlineData("0017_management_dispatch:expand", 16L)]
-    [InlineData("0017_management_dispatch:validate", 17L)]
-    [InlineData("0017_management_dispatch:activate", 17L)]
-    [InlineData("0018_attempt_usage:expand", 17L)]
-    [InlineData("0018_attempt_usage:validate", 18L)]
-    [InlineData("0018_attempt_usage:activate", 18L)]
-    [InlineData("0019_worker_detail:expand", 18L)]
-    [InlineData("0019_worker_detail:validate", 19L)]
-    [InlineData("0019_worker_detail:activate", 19L)]
-    [InlineData("0020_stats_indexes:expand", 19L)]
-    [InlineData("0020_stats_indexes:validate", 20L)]
-    [InlineData("0020_stats_indexes:activate", 20L)]
-    [InlineData("0021_client_wake:expand", 20L)]
-    [InlineData("0021_client_wake:validate", 21L)]
-    [InlineData("0021_client_wake:activate", 21L)]
-    [InlineData("0022_schedule_groups:expand", 21L)]
-    [InlineData("0022_schedule_groups:validate", 22L)]
-    [InlineData("0022_schedule_groups:activate", 22L)]
-    [InlineData("0023_outbox_group:expand", 22L)]
-    [InlineData("0023_outbox_group:validate", 23L)]
-    [InlineData("0023_outbox_group:activate", 23L)]
-    [InlineData("0024_schedule_groups_eight:expand", 23L)]
-    [InlineData("0024_schedule_groups_eight:validate", 24L)]
-    [InlineData("0024_schedule_groups_eight:activate", 24L)]
-    [InlineData("0025_claim_keyed:expand", 24L)]
-    [InlineData("0025_claim_keyed:validate", 25L)]
-    [InlineData("0025_claim_keyed:activate", 25L)]
-    [InlineData("0026_schedule_group_set:expand", 25L)]
-    [InlineData("0026_schedule_group_set:validate", 26L)]
-    [InlineData("0026_schedule_group_set:activate", 26L)]
-    [InlineData("0027_staged_delayed_wake:expand", 26L)]
-    [InlineData("0027_staged_delayed_wake:validate", 27L)]
-    [InlineData("0027_staged_delayed_wake:activate", 27L)]
-    [InlineData("0028_jobs_index_diet:expand", 27L)]
-    [InlineData("0028_jobs_index_diet:validate", 28L)]
-    [InlineData("0028_jobs_index_diet:activate", 28L)]
-    [InlineData("0029_dispatch_group:expand", 28L)]
-    [InlineData("0029_dispatch_group:validate", 29L)]
-    [InlineData("0029_dispatch_group:activate", 29L)]
-    [InlineData("0030_receipt_by_key:expand", 29L)]
-    [InlineData("0030_receipt_by_key:validate", 30L)]
-    [InlineData("0030_receipt_by_key:activate", 30L)]
-    [InlineData("0031_plan_guard:expand", 30L)]
-    [InlineData("0031_plan_guard:validate", 31L)]
-    [InlineData("0031_plan_guard:activate", 31L)]
-    [InlineData("0032_finish_and_claim:expand", 31L)]
-    [InlineData("0032_finish_and_claim:validate", 32L)]
-    [InlineData("0032_finish_and_claim:activate", 32L)]
+    [InlineData("0001_layout2:expand", 0L)]
+    [InlineData("0001_layout2:validate", 33L)]
+    [InlineData("0001_layout2:activate", 33L)]
     public async Task Session_killed_after_a_phase_resumes_from_catalog_state(string killAfter, long revisionAfterKill)
     {
         var server = await StoreServer.SharedAsync();
@@ -251,9 +158,40 @@ public sealed class MigrationTests
         {
             var cs = server.ConnectionStringFor(db, pooling: false);
             await RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken);
-            await StoreServer.ExecAsync(cs, "UPDATE runwick.schema_migrations SET checksum = sha256('tampered') WHERE phase = 'expand' AND migration_id = '0002_controls'");
+            await StoreServer.ExecAsync(cs, "UPDATE runwick.schema_migrations SET checksum = sha256('tampered') WHERE phase = 'expand' AND migration_id = '0001_layout2'");
             var ex = await Assert.ThrowsAsync<PostgresMigrationException>(() => RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken));
             Assert.Equal("migration_checksum_mismatch", ex.Code);
+        }
+        finally
+        {
+            await server.DropDatabaseAsync(db);
+        }
+    }
+
+    [Fact]
+    [Trait("Case", "INIT-02")]
+    public async Task A_layout_1_store_is_refused_by_migrate_and_at_start_up()
+    {
+        var server = await StoreServer.SharedAsync();
+        var ns = Ns("init_layout1");
+        var db = await server.CreateEmptyDatabaseAsync(ns);
+        try
+        {
+            var cs = server.ConnectionStringFor(db, pooling: false);
+            await RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken);
+
+            // What a layout-1 store looks like to this binary: its own ledger rows and a revision of 32 or below.
+            await StoreServer.ExecAsync(cs, """
+                UPDATE runwick.schema_migrations SET migration_id = '0032_finish_and_claim', target_schema_revision = 32;
+                UPDATE runwick.store_metadata SET schema_revision = 32;
+                """);
+            var ex = await Assert.ThrowsAsync<PostgresMigrationException>(() => RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken));
+            Assert.Equal("schema_validation_failed", ex.Code);
+            Assert.Contains("create a new schema or database", ex.Message, StringComparison.Ordinal);
+
+            await using var client = new TemplateFreeClient(server, db, ns);
+            var refused = await Assert.ThrowsAsync<StoreIncompatibleException>(client.EnsureReadyAsync);
+            Assert.Contains("layout 1", refused.Message, StringComparison.Ordinal);
         }
         finally
         {
