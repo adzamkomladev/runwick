@@ -175,7 +175,7 @@ public sealed class ReserveAndBeginTests
             Assert.True(x.Deferred!.EligibleAt >= reply.DecidedAt + TimeSpan.FromMilliseconds(250));
             Assert.Single(x.Deferred.BlockingScopes);
             Assert.Equal(JobStates.Pending, await StateAsync(f, x.JobId));
-            Assert.Equal(0, await f.CountAsync("SELECT started_count FROM runwick.jobs WHERE job_id = @j", ("j", x.JobId)));
+            Assert.Equal(0, await f.CountAsync("SELECT started_count FROM runwick.job_generations WHERE job_id = @j", ("j", x.JobId)));
             Assert.Equal(1, await f.CountAsync(
                 "SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j AND outcome = 'admission_deferred'", ("j", x.JobId)));
         }
@@ -239,7 +239,7 @@ public sealed class ReserveAndBeginTests
         var c = await f.OpenClient(configure: Register);
         var ids = await DispatchAsync(c, new PingJob("a"), new KeyedJob("k", "key-1"), new PingJob("b"), new PingJob("c"));
         await f.ExecAsync("UPDATE runwick.jobs SET cancel_requested_at = now() WHERE job_id = @j", ("j", ids[1]));
-        await f.ExecAsync("UPDATE runwick.jobs SET started_count = max_executions WHERE job_id = @j", ("j", ids[2]));
+        await f.ExecAsync("UPDATE runwick.job_generations SET started_count = max_executions WHERE job_id = @j", ("j", ids[2]));
 
         var reply = await c.ReserveAndBeginAsync(4);
         Assert.Equal(StoreStatus.Applied, reply.Status);
@@ -609,7 +609,7 @@ public sealed class ReserveAndBeginTests
         var dump = await Scalar("""
             SELECT jsonb_pretty(jsonb_build_object(
                 'jobs', (SELECT jsonb_agg(to_jsonb(j) ORDER BY j.job_id) FROM runwick.jobs AS j WHERE j.job_id = ANY (@ids)),
-                'history', (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.job_id, g.generation) FROM runwick.job_generation_history AS g WHERE g.job_id = ANY (@ids)),
+                'generations', (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.job_id) FROM runwick.job_generations AS g WHERE g.job_id = ANY (@ids)),
                 'attempts', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.job_id) FROM runwick.job_attempts AS a WHERE a.job_id = ANY (@ids)),
                 'events', (SELECT jsonb_agg(to_jsonb(e) - 'event_id' || jsonb_build_object('seq', e.event_id - m.first) ORDER BY e.event_id)
                            FROM runwick.queue_events AS e,

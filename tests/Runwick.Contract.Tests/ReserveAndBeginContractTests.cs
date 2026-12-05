@@ -177,7 +177,7 @@ public sealed class ReserveAndBeginContractTests
     {
         StoreKind.Redis => RedisAdmin.SpendBudget(f.Application, job),
         StoreKind.Sqlite => f.ExecAsync("UPDATE runwick_job_generations SET started_count = max_executions WHERE job_id = @j", ("j", job)),
-        _ => f.ExecAsync("UPDATE runwick.jobs SET started_count = max_executions WHERE job_id = @j", ("j", job)),
+        _ => f.ExecAsync("UPDATE runwick.job_generations SET started_count = max_executions WHERE job_id = @j", ("j", job)),
     };
 
     [Theory]

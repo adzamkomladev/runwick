@@ -666,7 +666,7 @@ internal static class G2Workloads
                 """).ConfigureAwait(false);
             var created = await ScalarAsync(store, "SELECT count(*) FROM runwick.schedule_occurrences WHERE application = 'wl' AND disposition = 'created'").ConfigureAwait(false);
             var scheduledJobs = await ScalarAsync(store,
-                $"SELECT count(*) FROM {PgGenerations.All} AS g WHERE application = 'wl' AND generation = 1 AND created_reason = 'scheduled'").ConfigureAwait(false);
+                "SELECT count(*) FROM runwick.job_generations WHERE application = 'wl' AND generation = 1 AND created_reason = 'scheduled'").ConfigureAwait(false);
             var orphans = await ScalarAsync(store, """
                 SELECT count(*) FROM runwick.schedule_occurrences o WHERE o.application = 'wl' AND o.disposition = 'created'
                   AND NOT EXISTS (SELECT 1 FROM runwick.jobs j WHERE j.application = o.application AND j.job_id = o.job_id)

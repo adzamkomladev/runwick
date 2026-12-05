@@ -65,7 +65,7 @@ public sealed class ReceiveOutboxProtocolTests
         Assert.Equal(1, await o.JobsAsync());
         Assert.Equal(1, await o.MappingsAsync());
         Assert.Equal(1, await ReceiptsFor(o, command.CommandId));
-        Assert.Equal(1, await o.Destination.CountAsync($"SELECT count(*) FROM {PgGenerations.All} AS g"));
+        Assert.Equal(1, await o.Destination.CountAsync("SELECT count(*) FROM runwick.job_generations"));
     }
 
     [Fact]

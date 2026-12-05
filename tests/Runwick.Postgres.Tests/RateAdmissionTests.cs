@@ -176,8 +176,8 @@ public sealed class RateAdmissionTests
         Assert.Equal("admission_deferred", (await TextAsync(f, "SELECT outcome FROM runwick.job_attempts WHERE attempt_id = @a", ("a", lease.AttemptId))).Single());
         Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.concurrency_permits WHERE job_id = @j", ("j", second)));
         Assert.Equal("0/0/0/pending", (await TextAsync(f, """
-            SELECT j.started_count || '/' || j.consecutive_unstarted_count || '/' || j.execution_count || '/' || j.state
-            FROM runwick.jobs AS j
+            SELECT g.started_count || '/' || g.consecutive_unstarted_count || '/' || j.execution_count || '/' || j.state
+            FROM runwick.jobs AS j JOIN runwick.job_generations AS g USING (application, job_id, generation)
             WHERE j.job_id = @j
             """, ("j", second))).Single());
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.queue_events WHERE event_kind = 'attempt_admission_deferred'"));
@@ -340,7 +340,7 @@ public sealed class RateAdmissionTests
         var times = await TextAsync(f, "SELECT (extract(epoch FROM authorized_at) * 1000)::bigint::text FROM runwick.rate_grants ORDER BY authorized_at");
         var ms = times.Select(t => long.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToList();
         Assert.All(ms.Zip(ms.Skip(1)), p => Assert.True(p.Second - p.First >= 2_000, $"grants {p.First} and {p.Second} share a window"));
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE consecutive_unstarted_count > 0"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_generations WHERE consecutive_unstarted_count > 0"));
         await w.StopAsync();
 
         Assert.Empty(await f.HistoryViolations());

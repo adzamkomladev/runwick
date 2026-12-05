@@ -315,7 +315,7 @@ public sealed class ScheduleCaseTests
         var occurrences = await f.CountAsync("SELECT count(*) FROM runwick.schedule_occurrences");
         Assert.True(occurrences >= 2, $"{occurrences} occurrences");
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.schedule_occurrences WHERE occurrence_kind = 'manual'"));
-        Assert.Equal(occurrences, await f.CountAsync($"SELECT count(*) FROM {PgGenerations.All} AS g WHERE created_reason = 'scheduled'"));
+        Assert.Equal(occurrences, await f.CountAsync("SELECT count(*) FROM runwick.job_generations WHERE created_reason = 'scheduled'"));
     }
 
     // ------------------------------------------------------------------ SCHED-11

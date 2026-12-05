@@ -58,7 +58,7 @@ public sealed class CommandIdentityTests
         Assert.Single(replies.Select(r => r.DecidedAt).Distinct());
 
         Assert.Equal(1, await Jobs(f));
-        Assert.Equal(1, await f.CountAsync($"SELECT count(*) FROM {PgGenerations.All} AS g WHERE application = @a", ("a", f.Application)));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_generations WHERE application = @a", ("a", f.Application)));
         Assert.Equal(1, await Receipts(f, p.OperationId.Value));
     }
 

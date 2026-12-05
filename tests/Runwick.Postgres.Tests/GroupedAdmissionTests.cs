@@ -107,7 +107,7 @@ public sealed class GroupedAdmissionTests
         Assert.Equal(5, await Jobs(f));
 
         // The grouped rows equal a single dispatch's, apart from IDs and times.
-        const string Shape = $"""
+        const string Shape = """
             SELECT j.job_name || '|' || j.queue || '|' || j.priority || '|' || j.state || '|' || j.payload_version || '|' ||
                    j.serializer_profile_id || '|' || j.serializer_profile_version || '|' || encode(p.payload_utf8, 'hex') || '|' ||
                    p.payload_encoding_version || '|' || p.headers::text || '|' || g.generation || '|' || g.created_reason || '|' ||
@@ -116,7 +116,7 @@ public sealed class GroupedAdmissionTests
                    c.status || '|' || c.operation || '|' || c.retention_class || '|' || (c.retain_until - c.not_after)::text
             FROM runwick.jobs j
             JOIN runwick.job_payloads p ON p.application = j.application AND p.job_id = j.job_id
-            JOIN {PgGenerations.All} g ON g.application = j.application AND g.job_id = j.job_id
+            JOIN runwick.job_generations g ON g.application = j.application AND g.job_id = j.job_id
             JOIN runwick.queue_events e ON e.application = j.application AND e.job_id = j.job_id
             JOIN runwick.storage_commands c ON c.application = j.application AND c.command_id = e.command_id
             WHERE j.job_id = @id

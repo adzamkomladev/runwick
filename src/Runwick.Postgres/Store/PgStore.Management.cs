@@ -86,11 +86,7 @@ internal sealed partial class PgStore : IManagementQueryStore
 
             using var g = tx.Sql("""
                 SELECT generation, created_reason, created_by, created_at, started_count, max_executions
-                FROM runwick.job_generation_history WHERE application = @application AND job_id = @job_id
-                UNION ALL
-                SELECT generation, generation_created_reason, generation_created_by, generation_created_at, started_count, max_executions
-                FROM runwick.jobs WHERE application = @application AND job_id = @job_id
-                ORDER BY 1
+                FROM runwick.job_generations WHERE application = @application AND job_id = @job_id ORDER BY generation
                 """).P("job_id", jobId);
             var generations = await tx.QueryAsync(g, r => new JobGenerationInfo(r.GetInt32(0), r.GetString(1), Str(r, 2), PgTime.Read(r, 3),
                 r.GetInt32(4), r.GetInt32(5))).ConfigureAwait(false);

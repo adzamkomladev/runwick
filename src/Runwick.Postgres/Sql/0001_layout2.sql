@@ -157,16 +157,26 @@ BEGIN
         RETURN v_reply;
     END IF;
 
-    -- J, with the current generation's budget on the locked row.
-    SELECT j.cancel_requested_at, j.active_unique_key, j.max_executions, j.started_count
-    INTO v_cancel, v_active_key, v_max_executions, v_started
+    -- J
+    SELECT j.cancel_requested_at, j.active_unique_key
+    INTO v_cancel, v_active_key
     FROM runwick.jobs AS j
     WHERE j.application = p_application AND j.job_id = p_job_id
     FOR NO KEY UPDATE;
     v_found := FOUND;
 
+    -- G behind J: a separate statement, so its snapshot is taken after the job lock.
     IF v_found THEN
-        v_rated := EXISTS (SELECT 1 FROM runwick.job_rate_requirements AS rr WHERE rr.application = p_application AND rr.job_id = p_job_id);
+        SELECT g.max_executions, g.started_count,
+               EXISTS (SELECT 1 FROM runwick.job_rate_requirements AS rr WHERE rr.application = j.application AND rr.job_id = j.job_id)
+        INTO v_max_executions, v_started, v_rated
+        FROM runwick.jobs AS j
+        JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
+        WHERE j.application = p_application AND j.job_id = p_job_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'generation row missing' USING ERRCODE = 'RWI04';
+        END IF;
+
         v_plan := CASE WHEN v_cancel IS NOT NULL THEN 'cancel' WHEN v_started >= v_max_executions THEN 'exhausted' ELSE 'authorize' END;
         v_rated := v_plan = 'authorize' AND v_rated;
     END IF;
@@ -346,17 +356,14 @@ BEGIN
         PERFORM runwick.rw_fault('BeforeFirstMutation', 0, p_faults); -- rw:fault
 
         INSERT INTO runwick.jobs (application, job_id, job_name, payload_version, serializer_profile_id,
-            serializer_profile_version, queue, priority, state, eligible_at, created_at, updated_at,
-            generation_created_at, generation_created_reason, max_executions, max_unstarted_abandonments, execution_timeout_ms,
-            retry_policy, unstarted_retry_policy)
+            serializer_profile_version, queue, priority, state, eligible_at, created_at, updated_at)
         SELECT p_application, a.job_id, a.job_name, a.payload_version, a.profile_id, a.profile_version, a.queue, a.priority,
                'pending',
                runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + a.not_before_ms * interval '1 millisecond', v_now), v_now)),
-               v_now, v_now, v_now, 'initial', a.max_executions, a.max_unstarted, a.timeout, a.retry, a.unstarted
+               v_now, v_now
         FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
-                    p_not_before_ms, p_max_executions, p_max_unstarted, p_timeouts, p_retry, p_unstarted) WITH ORDINALITY
-             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms,
-                  max_executions, max_unstarted, timeout, retry, unstarted, o)
+                    p_not_before_ms) WITH ORDINALITY
+             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, o)
         WHERE a.o = ANY (v_survivors)
         ORDER BY a.job_id;
 
@@ -365,6 +372,14 @@ BEGIN
         SELECT p_application, a.job_id, a.payload, 1, a.profile_id, a.profile_version, a.headers
         FROM unnest(p_job_ids, p_payloads, p_profile_ids, p_profile_versions, p_headers) WITH ORDINALITY
              AS a(job_id, payload, profile_id, profile_version, headers, o)
+        WHERE a.o = ANY (v_survivors)
+        ORDER BY a.job_id;
+
+        INSERT INTO runwick.job_generations (application, job_id, generation, created_at, created_reason,
+            max_executions, max_unstarted_abandonments, execution_timeout_ms, retry_policy, unstarted_retry_policy)
+        SELECT p_application, a.job_id, 1, v_now, 'initial', a.max_executions, a.max_unstarted, a.timeout, a.retry, a.unstarted
+        FROM unnest(p_job_ids, p_max_executions, p_max_unstarted, p_timeouts, p_retry, p_unstarted) WITH ORDINALITY
+             AS a(job_id, max_executions, max_unstarted, timeout, retry, unstarted, o)
         WHERE a.o = ANY (v_survivors)
         ORDER BY a.job_id;
 
@@ -646,7 +661,8 @@ BEGIN
         SELECT COALESCE(pg_catalog.array_agg(j.job_id), '{}') INTO v_closing
         FROM pg_catalog.generate_subscripts(p_job_ids, 1) AS i(k)
         JOIN runwick.jobs AS j ON j.application = p_application AND j.job_id = p_job_ids[i.k]
-        CROSS JOIN LATERAL runwick.rw_finish_plan_v1(true, p_outcomes[i.k], j.cancel_requested_at, j.started_count, j.max_executions) AS p
+        JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
+        CROSS JOIN LATERAL runwick.rw_finish_plan_v1(true, p_outcomes[i.k], j.cancel_requested_at, g.started_count, g.max_executions) AS p
         WHERE v_done[i.k] IS NULL AND j.active_unique_key IS NOT NULL AND p.o_state IN ('succeeded', 'failed', 'cancelled');
 
         -- K: their active keys (rank 6, bytewise).
@@ -687,6 +703,7 @@ BEGIN
         SELECT COALESCE(pg_catalog.array_agg(i.k), '{}') INTO v_plain
         FROM pg_catalog.generate_subscripts(p_job_ids, 1) AS i(k)
         JOIN runwick.jobs AS j ON j.application = p_application AND j.job_id = p_job_ids[i.k]
+        JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
         WHERE v_done[i.k] IS NULL AND v_clock < p_not_afters[i.k] AND p_outcomes[i.k] = 'succeeded'
           AND j.cancel_requested_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM runwick.job_concurrency_requirements AS r
@@ -788,13 +805,23 @@ BEGIN
         RETURN v_reply;
     END IF;
 
-    -- J, with the current generation's budget on the locked row.
-    SELECT j.cancel_requested_at, j.active_unique_key, j.max_executions, j.started_count
-    INTO v_cancel, v_active_key, v_max_executions, v_started
+    -- J, then G behind it (a separate statement: its snapshot follows the job lock).
+    SELECT j.cancel_requested_at, j.active_unique_key
+    INTO v_cancel, v_active_key
     FROM runwick.jobs AS j
     WHERE j.application = p_application AND j.job_id = p_job_id
     FOR NO KEY UPDATE;
     v_found := FOUND;
+
+    IF v_found THEN
+        SELECT g.max_executions, g.started_count INTO v_max_executions, v_started
+        FROM runwick.jobs AS j
+        JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
+        WHERE j.application = p_application AND j.job_id = p_job_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'generation row missing' USING ERRCODE = 'RWI04';
+        END IF;
+    END IF;
 
     SELECT p.o_state INTO v_new_state
     FROM runwick.rw_finish_plan_v1(v_found, p_outcome, v_cancel, v_started, v_max_executions) AS p;
@@ -1357,11 +1384,8 @@ BEGIN
 
     -- J
     SELECT j.state, j.generation, j.revision, j.current_attempt_id, j.ownership_token, j.lease_expires_at,
-           j.cancel_requested_at IS NOT NULL, j.active_unique_key, j.job_name,
-           j.max_executions, j.max_unstarted_abandonments, j.started_count, j.consecutive_unstarted_count,
-           j.retry_policy, j.unstarted_retry_policy
-    INTO v_state, v_generation, v_revision, v_attempt, v_token, v_lease, v_cancel, v_active_key, v_job_name,
-         v_max_executions, v_max_unstarted, v_started, v_unstarted, v_retry, v_unstarted_retry
+           j.cancel_requested_at IS NOT NULL, j.active_unique_key, j.job_name
+    INTO v_state, v_generation, v_revision, v_attempt, v_token, v_lease, v_cancel, v_active_key, v_job_name
     FROM runwick.jobs AS j
     WHERE j.application = p_application AND j.job_id = p_job_id
     FOR NO KEY UPDATE;
@@ -1371,6 +1395,16 @@ BEGIN
 
     IF v_attempt IS DISTINCT FROM p_attempt_id OR v_token IS DISTINCT FROM p_token OR v_state NOT IN ('reserved', 'running') THEN
         RETURN runwick.rw_no_effect_v1('StaleLease', 'stale_lease', NULL);
+    END IF;
+
+    -- G
+    SELECT g.max_executions, g.max_unstarted_abandonments, g.started_count, g.consecutive_unstarted_count,
+           g.retry_policy, g.unstarted_retry_policy
+    INTO v_max_executions, v_max_unstarted, v_started, v_unstarted, v_retry, v_unstarted_retry
+    FROM runwick.job_generations AS g
+    WHERE g.application = p_application AND g.job_id = p_job_id AND g.generation = v_generation;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'generation row missing' USING ERRCODE = 'RWI04';
     END IF;
 
     v_reserved := v_state = 'reserved';
@@ -1417,7 +1451,7 @@ BEGIN
 
     PERFORM runwick.rw_fault('BeforeFirstMutation', 0, p_faults); -- rw:fault
     IF v_reserved AND NOT v_cancel THEN
-        UPDATE runwick.jobs
+        UPDATE runwick.job_generations
         SET consecutive_unstarted_count = consecutive_unstarted_count + 1
         WHERE application = p_application AND job_id = p_job_id AND generation = v_generation;
         GET DIAGNOSTICS v_n = ROW_COUNT;
@@ -1482,16 +1516,22 @@ BEGIN
 
     -- J
     SELECT j.state, j.generation, j.revision, j.current_attempt_id, j.worker_instance_id, j.ownership_token,
-           j.lease_expires_at, j.cancel_requested_at IS NOT NULL, j.active_unique_key, j.job_name, j.eligible_at, j.started_count
-    INTO v_state, v_generation, v_revision, v_attempt, v_worker, v_token, v_lease, v_cancel, v_active_key, v_job_name, v_eligible_at,
-         v_started
+           j.lease_expires_at, j.cancel_requested_at IS NOT NULL, j.active_unique_key, j.job_name, j.eligible_at
+    INTO v_state, v_generation, v_revision, v_attempt, v_worker, v_token, v_lease, v_cancel, v_active_key, v_job_name, v_eligible_at
     FROM runwick.jobs AS j
     WHERE j.application = p_application AND j.job_id = p_job_id
     FOR NO KEY UPDATE;
     v_found := FOUND;
 
     IF v_found THEN
-        -- K (a cancelled release only) and S.
+        -- G, then K (a cancelled release only) and S.
+        SELECT g.started_count INTO v_started
+        FROM runwick.job_generations AS g
+        WHERE g.application = p_application AND g.job_id = p_job_id AND g.generation = v_generation;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'generation row missing' USING ERRCODE = 'RWI04';
+        END IF;
+
         IF v_cancel AND v_active_key IS NOT NULL THEN
             PERFORM 1 FROM runwick.dispatch_keys
             WHERE application = p_application AND job_name = v_job_name AND key_kind = 'active' AND key = v_active_key
@@ -1858,13 +1898,14 @@ BEGIN
 
     -- Begin plans, from the locked rows (a reservation changes neither the cancel request nor the budget), and the jobs
     -- that require a concurrency scope (Reserve's capacity check and fences).
-    SELECT COALESCE(pg_catalog.array_agg(j.job_id) FILTER (WHERE j.cancel_requested_at IS NOT NULL OR j.started_count >= j.max_executions), '{}'),
-           COALESCE(pg_catalog.array_agg(j.job_id) FILTER (WHERE j.cancel_requested_at IS NULL AND j.started_count < j.max_executions
+    SELECT COALESCE(pg_catalog.array_agg(j.job_id) FILTER (WHERE j.cancel_requested_at IS NOT NULL OR g.started_count >= g.max_executions), '{}'),
+           COALESCE(pg_catalog.array_agg(j.job_id) FILTER (WHERE j.cancel_requested_at IS NULL AND g.started_count < g.max_executions
                AND EXISTS (SELECT 1 FROM runwick.job_rate_requirements AS rr WHERE rr.application = j.application AND rr.job_id = j.job_id)), '{}'),
            COALESCE(pg_catalog.array_agg(j.job_id) FILTER (WHERE EXISTS (
                SELECT 1 FROM runwick.job_concurrency_requirements AS cr WHERE cr.application = j.application AND cr.job_id = j.job_id)), '{}')
     INTO v_closing, v_rated, v_scoped
     FROM runwick.jobs AS j
+    JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
     WHERE j.application = p_application AND j.job_id = ANY (v_ids);
 
     -- K: active keys of the jobs whose Begin closes (rank 6, bytewise).
@@ -2166,17 +2207,24 @@ DECLARE
 BEGIN
     -- J (locked by the caller)
     SELECT j.state, j.generation, j.revision, j.current_attempt_id, j.worker_instance_id, j.ownership_token,
-           j.lease_expires_at, j.cancel_requested_at, j.active_unique_key, j.job_name,
-           j.max_executions, j.started_count, j.execution_count,
-           EXISTS (SELECT 1 FROM runwick.job_rate_requirements AS rr WHERE rr.application = j.application AND rr.job_id = j.job_id)
-    INTO v_state, v_generation, v_revision, v_attempt, v_worker, v_token, v_lease, v_cancel, v_active_key, v_job_name,
-         v_max_executions, v_started, v_executions, v_rated
+           j.lease_expires_at, j.cancel_requested_at, j.active_unique_key, j.job_name
+    INTO v_state, v_generation, v_revision, v_attempt, v_worker, v_token, v_lease, v_cancel, v_active_key, v_job_name
     FROM runwick.jobs AS j
     WHERE j.application = p_application AND j.job_id = p_job_id;
     v_found := FOUND;
 
-    -- The plan.
+    -- G behind J, and the plan.
     IF v_found THEN
+        SELECT g.max_executions, g.started_count, j.execution_count,
+               EXISTS (SELECT 1 FROM runwick.job_rate_requirements AS rr WHERE rr.application = j.application AND rr.job_id = j.job_id)
+        INTO v_max_executions, v_started, v_executions, v_rated
+        FROM runwick.jobs AS j
+        JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
+        WHERE j.application = p_application AND j.job_id = p_job_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'generation row missing' USING ERRCODE = 'RWI04';
+        END IF;
+
         v_plan := CASE WHEN v_cancel IS NOT NULL THEN 'cancel' WHEN v_started >= v_max_executions THEN 'exhausted' ELSE 'authorize' END;
         v_rated := v_plan = 'authorize' AND v_rated;
     END IF;
@@ -2298,15 +2346,21 @@ BEGIN
     -- The effects: the job is locked, so the execution number, total and new revision are known and checked.
     v_execution_number := v_started + 1;
     v_total := v_executions + 1;
+    UPDATE runwick.job_generations
+    SET started_count = started_count + 1, consecutive_unstarted_count = 0
+    WHERE application = p_application AND job_id = p_job_id AND generation = p_generation AND started_count < max_executions
+    RETURNING started_count INTO v_n;
+    IF v_n IS DISTINCT FROM v_execution_number THEN
+        RETURN runwick.rw_no_effect_v1('InvariantFault', 'invalid_transition', p_now);
+    END IF;
+
     UPDATE runwick.jobs
-    SET state = 'running', execution_count = execution_count + 1, revision = revision + 1, updated_at = p_now,
-        started_count = started_count + 1, consecutive_unstarted_count = 0
+    SET state = 'running', execution_count = execution_count + 1, revision = revision + 1, updated_at = p_now
     WHERE application = p_application AND job_id = p_job_id AND state = 'reserved'
       AND current_attempt_id = p_attempt_id AND ownership_token = p_token
-      AND generation = p_generation AND started_count < max_executions
-    RETURNING execution_count, revision, started_count INTO v_executions, v_new_revision, v_started;
+    RETURNING execution_count, revision INTO v_executions, v_new_revision;
     GET DIAGNOSTICS v_n = ROW_COUNT;
-    IF v_n <> 1 OR v_executions <> v_total OR v_new_revision <> v_revision + 1 OR v_started <> v_execution_number THEN
+    IF v_n <> 1 OR v_executions <> v_total OR v_new_revision <> v_revision + 1 THEN
         RETURN runwick.rw_no_effect_v1('InvariantFault', 'invalid_transition', p_now);
     END IF;
 
@@ -2340,15 +2394,16 @@ DECLARE
 BEGIN
     WITH s AS MATERIALIZED (
         SELECT x.ord, x.job_id, x.token, runwick.rw_uuid_v7(p_now) AS attempt_id, j.generation, j.revision,
-               j.reservation_count + 1 AS reservation_number, j.started_count + 1 AS execution_number,
+               j.reservation_count + 1 AS reservation_number, g.started_count + 1 AS execution_number,
                j.execution_count + 1 AS total, j.eligible_at, j.job_name, j.payload_version, j.serializer_profile_id,
-               j.serializer_profile_version, j.max_executions, j.max_unstarted_abandonments, j.execution_timeout_ms,
-               j.retry_policy, j.unstarted_retry_policy
+               j.serializer_profile_version, g.max_executions, g.max_unstarted_abandonments, g.execution_timeout_ms,
+               g.retry_policy, g.unstarted_retry_policy
         FROM unnest(p_ids, p_tokens, p_ordinals) AS x(job_id, token, ord)
         -- The job is read by its key alone (OFFSET 0 keeps the lookup apart from the state test below): with the state test
         -- inside the join, a backlog the statistics have not seen yet makes the planner scan the whole ready index once per call.
         CROSS JOIN LATERAL (SELECT j0.* FROM runwick.jobs AS j0 WHERE j0.application = p_application AND j0.job_id = x.job_id OFFSET 0) AS j
-        WHERE j.state IN ('pending', 'retrying') AND j.cancel_requested_at IS NULL AND j.started_count < j.max_executions),
+        JOIN runwick.job_generations AS g ON g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation
+        WHERE j.state IN ('pending', 'retrying') AND j.cancel_requested_at IS NULL AND g.started_count < g.max_executions),
     ins_attempts AS (
         INSERT INTO runwick.job_attempts (application, attempt_id, job_id, generation, reservation_number, execution_number,
             worker_instance_id, ownership_token, reserved_at, authorized_at)
@@ -2361,11 +2416,16 @@ BEGIN
         UPDATE runwick.jobs AS j
         SET state = 'running', reservation_count = j.reservation_count + 1, execution_count = j.execution_count + 1,
             revision = j.revision + 2, current_attempt_id = s.attempt_id, worker_instance_id = p_worker_id,
-            ownership_token = s.token, lease_expires_at = v_expiry, updated_at = p_now,
-            started_count = j.started_count + 1, consecutive_unstarted_count = 0
+            ownership_token = s.token, lease_expires_at = v_expiry, updated_at = p_now
         FROM s
         WHERE j.application = p_application AND j.job_id = s.job_id AND j.revision = s.revision
-          AND j.started_count = s.execution_number - 1 AND j.started_count < j.max_executions
+        RETURNING 1),
+    upd_generations AS (
+        UPDATE runwick.job_generations AS g
+        SET started_count = g.started_count + 1, consecutive_unstarted_count = 0
+        FROM s
+        WHERE g.application = p_application AND g.job_id = s.job_id AND g.generation = s.generation
+          AND g.started_count = s.execution_number - 1 AND g.started_count < g.max_executions
         RETURNING 1),
     ins_events AS (
         INSERT INTO runwick.queue_events (application, job_id, attempt_id, command_id, event_kind, occurred_at, details)
@@ -2376,7 +2436,7 @@ BEGIN
         ORDER BY s.ord, k.step
         RETURNING 1)
     SELECT ARRAY[(SELECT count(*) FROM s), (SELECT count(*) FROM ins_attempts), (SELECT count(*) FROM upd_jobs),
-                 (SELECT count(*) FROM ins_events)],
+                 (SELECT count(*) FROM upd_generations), (SELECT count(*) FROM ins_events)],
            (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('ordinal', s.ord - 1, 'jobId', s.job_id,
                 'status', 'Applied', 'code', NULL::text,
                 -- The Reserve receipt result (rw_reserve_job_v1, codec v1): no scopes, so no fences.
@@ -2400,7 +2460,7 @@ BEGIN
             FROM s)
     INTO v_counts, v_items;
 
-    IF v_counts <> ARRAY[v_n, v_n, v_n, 2 * v_n]::bigint[] THEN
+    IF v_counts <> ARRAY[v_n, v_n, v_n, v_n, 2 * v_n]::bigint[] THEN
         RETURN NULL;
     END IF;
 
@@ -2722,23 +2782,19 @@ BEGIN
         WHERE application = p_application AND job_name = k_names[v_j] AND key_kind = k_kinds[v_j] AND key = k_keys[v_j];
     END LOOP;
 
-    -- 7. New jobs (with their first generation) and payloads in ascending job_id. Each statement reads the items as rows (one unnest of
+    -- 7. New jobs, payloads, generations in ascending job_id. Each statement reads the items as rows (one unnest of
     -- the parallel arrays) instead of indexing every array once per item.
     IF pg_catalog.cardinality(v_created) > 0 THEN
         INSERT INTO runwick.jobs (
             application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_version,
-            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key,
-            generation_created_at, generation_created_reason, max_executions, max_unstarted_abandonments, execution_timeout_ms,
-            retry_policy, unstarted_retry_policy)
+            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key)
         SELECT p_application, a.job_id, a.job_name, a.payload_version, a.profile_id, a.profile_version,
                a.queue, a.priority, 'pending',
                runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + a.not_before_ms * interval '1 millisecond', v_now), v_now)),
-               v_now, v_now, a.active_key,
-               v_now, p_created_reason, a.max_executions, a.max_unstarted, a.timeout, a.retry, a.unstarted
+               v_now, v_now, a.active_key
         FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
-                    p_not_before_ms, p_active_keys, p_max_executions, p_max_unstarted, p_timeouts, p_retry, p_unstarted) WITH ORDINALITY
-             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key,
-                  max_executions, max_unstarted, timeout, retry, unstarted, o)
+                    p_not_before_ms, p_active_keys) WITH ORDINALITY
+             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key, o)
         WHERE a.o = ANY (v_created)
         ORDER BY a.job_id;
 
@@ -2753,6 +2809,16 @@ BEGIN
                     ELSE a.headers END
         FROM unnest(p_job_ids, p_payloads, p_profile_ids, p_profile_versions, p_headers) WITH ORDINALITY
              AS a(job_id, payload, profile_id, profile_version, headers, o)
+        WHERE a.o = ANY (v_created)
+        ORDER BY a.job_id;
+
+        INSERT INTO runwick.job_generations (
+            application, job_id, generation, created_at, created_reason,
+            max_executions, max_unstarted_abandonments, execution_timeout_ms, retry_policy, unstarted_retry_policy)
+        SELECT p_application, a.job_id, 1, v_now, p_created_reason, a.max_executions, a.max_unstarted,
+               a.timeout, a.retry, a.unstarted
+        FROM unnest(p_job_ids, p_max_executions, p_max_unstarted, p_timeouts, p_retry, p_unstarted) WITH ORDINALITY
+             AS a(job_id, max_executions, max_unstarted, timeout, retry, unstarted, o)
         WHERE a.o = ANY (v_created)
         ORDER BY a.job_id;
 
@@ -3087,23 +3153,19 @@ BEGIN
         WHERE application = p_application AND job_name = k_names[v_j] AND key_kind = k_kinds[v_j] AND key = k_keys[v_j];
     END LOOP;
 
-    -- 7. New jobs (with their first generation) and payloads in ascending job_id. Each statement reads the items as rows (one unnest of
+    -- 7. New jobs, payloads, generations in ascending job_id. Each statement reads the items as rows (one unnest of
     -- the parallel arrays) instead of indexing every array once per item.
     IF pg_catalog.cardinality(v_created) > 0 THEN
         INSERT INTO runwick.jobs (
             application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_version,
-            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key,
-            generation_created_at, generation_created_reason, max_executions, max_unstarted_abandonments, execution_timeout_ms,
-            retry_policy, unstarted_retry_policy)
+            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key)
         SELECT p_application, a.job_id, a.job_name, a.payload_version, a.profile_id, a.profile_version,
                a.queue, a.priority, 'pending',
                runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + a.not_before_ms * interval '1 millisecond', v_now), v_now)),
-               v_now, v_now, a.active_key,
-               v_now, p_created_reason, a.max_executions, a.max_unstarted, a.timeout, a.retry, a.unstarted
+               v_now, v_now, a.active_key
         FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
-                    p_not_before_ms, p_active_keys, p_max_executions, p_max_unstarted, p_timeouts, p_retry, p_unstarted) WITH ORDINALITY
-             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key,
-                  max_executions, max_unstarted, timeout, retry, unstarted, o)
+                    p_not_before_ms, p_active_keys) WITH ORDINALITY
+             AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key, o)
         WHERE a.o = ANY (v_created)
         ORDER BY a.job_id;
 
@@ -3118,6 +3180,16 @@ BEGIN
                     ELSE a.headers END
         FROM unnest(p_job_ids, p_payloads, p_profile_ids, p_profile_versions, p_headers) WITH ORDINALITY
              AS a(job_id, payload, profile_id, profile_version, headers, o)
+        WHERE a.o = ANY (v_created)
+        ORDER BY a.job_id;
+
+        INSERT INTO runwick.job_generations (
+            application, job_id, generation, created_at, created_reason,
+            max_executions, max_unstarted_abandonments, execution_timeout_ms, retry_policy, unstarted_retry_policy)
+        SELECT p_application, a.job_id, 1, v_now, p_created_reason, a.max_executions, a.max_unstarted,
+               a.timeout, a.retry, a.unstarted
+        FROM unnest(p_job_ids, p_max_executions, p_max_unstarted, p_timeouts, p_retry, p_unstarted) WITH ORDINALITY
+             AS a(job_id, max_executions, max_unstarted, timeout, retry, unstarted, o)
         WHERE a.o = ANY (v_created)
         ORDER BY a.job_id;
 
@@ -3275,15 +3347,22 @@ DECLARE
     v_new_revision bigint;
     v_result jsonb;
 BEGIN
-    -- J (locked by the caller), with the current generation's budget and retry policy.
+    -- J (locked by the caller), then G.
     SELECT j.state, j.generation, j.revision, j.current_attempt_id, j.worker_instance_id, j.ownership_token,
-           j.lease_expires_at, j.cancel_requested_at, j.active_unique_key, j.job_name,
-           j.max_executions, j.started_count, j.retry_policy
-    INTO v_state, v_generation, v_revision, v_attempt, v_worker, v_token, v_lease, v_cancel, v_active_key, v_job_name,
-         v_max_executions, v_started, v_retry
+           j.lease_expires_at, j.cancel_requested_at, j.active_unique_key, j.job_name
+    INTO v_state, v_generation, v_revision, v_attempt, v_worker, v_token, v_lease, v_cancel, v_active_key, v_job_name
     FROM runwick.jobs AS j
     WHERE j.application = p_application AND j.job_id = p_job_id;
     v_found := FOUND;
+
+    IF v_found THEN
+        SELECT g.max_executions, g.started_count, g.retry_policy INTO v_max_executions, v_started, v_retry
+        FROM runwick.job_generations AS g
+        WHERE g.application = p_application AND g.job_id = p_job_id AND g.generation = v_generation;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'generation row missing' USING ERRCODE = 'RWI04';
+        END IF;
+    END IF;
 
     SELECT p.o_state, p.o_reason INTO v_new_state, v_reason
     FROM runwick.rw_finish_plan_v1(v_found, p_outcome, v_cancel, v_started, v_max_executions) AS p;
@@ -3878,14 +3957,21 @@ DECLARE
 BEGIN
     -- The claimed row (locked by the caller): the values step C returned.
     SELECT j.state, j.eligible_at, j.generation, j.revision, j.reservation_count,
-           j.job_name, j.payload_version, j.serializer_profile_id, j.serializer_profile_version,
-           j.max_executions, j.max_unstarted_abandonments, j.execution_timeout_ms, j.retry_policy, j.unstarted_retry_policy
-    INTO v_state, v_eligible, v_generation, v_revision, v_reservations, v_name, v_payload_version, v_profile_id, v_profile_version,
-         v_max_executions, v_max_unstarted, v_timeout, v_retry, v_unstarted
+           j.job_name, j.payload_version, j.serializer_profile_id, j.serializer_profile_version
+    INTO v_state, v_eligible, v_generation, v_revision, v_reservations, v_name, v_payload_version, v_profile_id, v_profile_version
     FROM runwick.jobs AS j
     WHERE j.application = p_application AND j.job_id = p_job_id;
     IF NOT FOUND OR v_state NOT IN ('pending', 'retrying') THEN
         RETURN runwick.rw_no_effect_v1('InvariantFault', 'invalid_transition', p_now);
+    END IF;
+
+    -- G: the generation's policy (dependent of the locked job).
+    SELECT g.max_executions, g.max_unstarted_abandonments, g.execution_timeout_ms, g.retry_policy, g.unstarted_retry_policy
+    INTO v_max_executions, v_max_unstarted, v_timeout, v_retry, v_unstarted
+    FROM runwick.job_generations AS g
+    WHERE g.application = p_application AND g.job_id = p_job_id AND g.generation = v_generation;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'generation row missing' USING ERRCODE = 'RWI04';
     END IF;
 
     -- S (already locked by the caller, UUID order): capacity, fencing and the current counters.
@@ -4103,14 +4189,11 @@ BEGIN
         -- The dispatch effect of rw_dispatch_core_v3 for one keyless item per plan, all plans in job order.
         INSERT INTO runwick.jobs (
             application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_version,
-            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key,
-            generation_created_at, generation_created_reason, max_executions, max_unstarted_abandonments, execution_timeout_ms,
-            retry_policy, unstarted_retry_policy)
+            queue, priority, state, eligible_at, created_at, updated_at, active_unique_key)
         SELECT p_application, p.p_job_ids[1], p.p_job_names[1], p.p_payload_versions[1], p.p_profile_ids[1], p.p_profile_versions[1],
                p.p_queues[1], p.p_priorities[1], 'pending',
                runwick.ms_ceil(GREATEST(COALESCE('epoch'::timestamptz + p.p_not_before_ms[1] * interval '1 millisecond', v_now), v_now)),
-               v_now, v_now, NULL,
-               v_now, 'scheduled', p.p_max_executions[1], p.p_max_unstarted[1], p.p_timeouts[1], p.p_retry[1], p.p_unstarted[1]
+               v_now, v_now, NULL
         FROM unnest(p_plans) AS p
         WHERE p.p_command_id = ANY (v_accepted)
         ORDER BY p.p_job_ids[1];
@@ -4123,6 +4206,15 @@ BEGIN
                          || pg_catalog.jsonb_build_object('scheduledAt', runwick.rw_ms_v1(v_now), 'coveredFrom', runwick.rw_ms_v1(v_now),
                                                           'coveredUntil', runwick.rw_ms_v1(v_now)))
                     ELSE p.p_headers[1] END
+        FROM unnest(p_plans) AS p
+        WHERE p.p_command_id = ANY (v_accepted)
+        ORDER BY p.p_job_ids[1];
+
+        INSERT INTO runwick.job_generations (
+            application, job_id, generation, created_at, created_reason,
+            max_executions, max_unstarted_abandonments, execution_timeout_ms, retry_policy, unstarted_retry_policy)
+        SELECT p_application, p.p_job_ids[1], 1, v_now, 'scheduled', p.p_max_executions[1], p.p_max_unstarted[1],
+               p.p_timeouts[1], p.p_retry[1], p.p_unstarted[1]
         FROM unnest(p_plans) AS p
         WHERE p.p_command_id = ANY (v_accepted)
         ORDER BY p.p_job_ids[1];
@@ -4377,7 +4469,7 @@ CREATE TABLE runwick.job_concurrency_requirements (
     scope_id uuid NOT NULL
 );
 
-CREATE TABLE runwick.job_generation_history (
+CREATE TABLE runwick.job_generations (
     application runwick.rw_identifier NOT NULL,
     job_id uuid NOT NULL,
     generation integer NOT NULL,
@@ -4392,8 +4484,20 @@ CREATE TABLE runwick.job_generation_history (
     retry_policy_version integer DEFAULT 1 NOT NULL,
     unstarted_retry_policy jsonb NOT NULL,
     unstarted_retry_policy_version integer DEFAULT 1 NOT NULL,
-    started_count integer NOT NULL,
-    consecutive_unstarted_count integer NOT NULL
+    started_count integer DEFAULT 0 NOT NULL,
+    consecutive_unstarted_count integer DEFAULT 0 NOT NULL,
+    CONSTRAINT job_generations_created_by_ck CHECK (((created_by IS NULL) OR ((octet_length(created_by) >= 1) AND (octet_length(created_by) <= 256)))),
+    CONSTRAINT job_generations_generation_ck CHECK ((generation >= 1)),
+    CONSTRAINT job_generations_max_executions_ck CHECK (((max_executions >= 1) AND (max_executions <= 100))),
+    CONSTRAINT job_generations_max_unstarted_ck CHECK (((max_unstarted_abandonments >= 1) AND (max_unstarted_abandonments <= 100))),
+    CONSTRAINT job_generations_reason_ck CHECK ((created_reason = ANY (ARRAY['initial'::text, 'scheduled'::text, 'manual_retry'::text, 'rerun_succeeded'::text]))),
+    CONSTRAINT job_generations_retry_ck CHECK (((jsonb_typeof(retry_policy) = 'object'::text) AND (retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text]))),
+    CONSTRAINT job_generations_retry_version_ck CHECK (((retry_policy_version >= 1) AND (unstarted_retry_policy_version >= 1))),
+    CONSTRAINT job_generations_snapshot_version_ck CHECK ((policy_snapshot_version >= 1)),
+    CONSTRAINT job_generations_started_ck CHECK (((started_count >= 0) AND (started_count <= max_executions))),
+    CONSTRAINT job_generations_timeout_ck CHECK (((execution_timeout_ms IS NULL) OR ((execution_timeout_ms >= 1) AND (execution_timeout_ms <= '2592000000'::bigint)))),
+    CONSTRAINT job_generations_unstarted_ck CHECK (((consecutive_unstarted_count >= 0) AND (consecutive_unstarted_count <= max_unstarted_abandonments))),
+    CONSTRAINT job_generations_unstarted_retry_ck CHECK (((jsonb_typeof(unstarted_retry_policy) = 'object'::text) AND (unstarted_retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text])))
 );
 
 CREATE TABLE runwick.job_payloads (
@@ -4444,19 +4548,6 @@ CREATE TABLE runwick.jobs (
     active_unique_key runwick.rw_key,
     payload_retained boolean DEFAULT true NOT NULL,
     detail_expired_at timestamp with time zone,
-    generation_created_at timestamp with time zone NOT NULL,
-    generation_created_by text,
-    generation_created_reason text NOT NULL COLLATE pg_catalog."C",
-    policy_snapshot_version integer DEFAULT 1 NOT NULL,
-    max_executions integer NOT NULL,
-    max_unstarted_abandonments integer NOT NULL,
-    execution_timeout_ms bigint,
-    retry_policy jsonb NOT NULL,
-    retry_policy_version integer DEFAULT 1 NOT NULL,
-    unstarted_retry_policy jsonb NOT NULL,
-    unstarted_retry_policy_version integer DEFAULT 1 NOT NULL,
-    started_count integer DEFAULT 0 NOT NULL,
-    consecutive_unstarted_count integer DEFAULT 0 NOT NULL,
     CONSTRAINT jobs_cancel_by_ck CHECK (((cancel_requested_by IS NULL) OR ((octet_length(cancel_requested_by) >= 1) AND (octet_length(cancel_requested_by) <= 256)))),
     CONSTRAINT jobs_cancel_ck CHECK (((cancel_requested_at IS NOT NULL) OR ((cancel_reason IS NULL) AND (cancel_requested_by IS NULL)))),
     CONSTRAINT jobs_cancel_reason_ck CHECK (((cancel_reason IS NULL) OR (octet_length(cancel_reason) <= 512))),
@@ -4464,17 +4555,6 @@ CREATE TABLE runwick.jobs (
     CONSTRAINT jobs_eligible_ms_ck CHECK ((eligible_at = runwick.ms_floor(eligible_at))),
     CONSTRAINT jobs_execution_count_ck CHECK (((execution_count >= 0) AND (execution_count <= reservation_count))),
     CONSTRAINT jobs_generation_ck CHECK ((generation >= 1)),
-    CONSTRAINT jobs_gen_created_by_ck CHECK (((generation_created_by IS NULL) OR ((octet_length(generation_created_by) >= 1) AND (octet_length(generation_created_by) <= 256)))),
-    CONSTRAINT jobs_gen_max_executions_ck CHECK (((max_executions >= 1) AND (max_executions <= 100))),
-    CONSTRAINT jobs_gen_max_unstarted_ck CHECK (((max_unstarted_abandonments >= 1) AND (max_unstarted_abandonments <= 100))),
-    CONSTRAINT jobs_gen_reason_ck CHECK ((generation_created_reason = ANY (ARRAY['initial'::text, 'scheduled'::text, 'manual_retry'::text, 'rerun_succeeded'::text]))),
-    CONSTRAINT jobs_gen_retry_ck CHECK (((jsonb_typeof(retry_policy) = 'object'::text) AND (retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text]))),
-    CONSTRAINT jobs_gen_retry_version_ck CHECK (((retry_policy_version >= 1) AND (unstarted_retry_policy_version >= 1))),
-    CONSTRAINT jobs_gen_snapshot_version_ck CHECK ((policy_snapshot_version >= 1)),
-    CONSTRAINT jobs_gen_started_ck CHECK (((started_count >= 0) AND (started_count <= max_executions))),
-    CONSTRAINT jobs_gen_timeout_ck CHECK (((execution_timeout_ms IS NULL) OR ((execution_timeout_ms >= 1) AND (execution_timeout_ms <= '2592000000'::bigint)))),
-    CONSTRAINT jobs_gen_unstarted_ck CHECK (((consecutive_unstarted_count >= 0) AND (consecutive_unstarted_count <= max_unstarted_abandonments))),
-    CONSTRAINT jobs_gen_unstarted_retry_ck CHECK (((jsonb_typeof(unstarted_retry_policy) = 'object'::text) AND (unstarted_retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text]))),
     CONSTRAINT jobs_lease_ms_ck CHECK (((lease_expires_at IS NULL) OR (lease_expires_at = runwick.ms_floor(lease_expires_at)))),
     CONSTRAINT jobs_ownership_ck CHECK (
 CASE
@@ -5013,8 +5093,8 @@ ALTER TABLE ONLY runwick.job_attempts
 ALTER TABLE ONLY runwick.job_concurrency_requirements
     ADD CONSTRAINT job_concurrency_requirements_pk PRIMARY KEY (application, job_id, scope_id);
 
-ALTER TABLE ONLY runwick.job_generation_history
-    ADD CONSTRAINT job_generation_history_pk PRIMARY KEY (application, job_id, generation);
+ALTER TABLE ONLY runwick.job_generations
+    ADD CONSTRAINT job_generations_pk PRIMARY KEY (application, job_id, generation);
 
 ALTER TABLE ONLY runwick.job_payloads
     ADD CONSTRAINT job_payloads_pk PRIMARY KEY (application, job_id);

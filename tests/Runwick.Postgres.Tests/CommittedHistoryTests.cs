@@ -50,7 +50,7 @@ public sealed class CommittedHistoryTests
         Assert.Empty(await f.HistoryViolations());
 
         // A counter the model would not reach, and a cancellation with no committed record of it.
-        await f.ExecAsync("UPDATE runwick.jobs SET started_count = 1 WHERE job_id = @j AND generation = 1", ("j", retried));
+        await f.ExecAsync("UPDATE runwick.job_generations SET started_count = 1 WHERE job_id = @j AND generation = 1", ("j", retried));
         await f.ExecAsync("DELETE FROM runwick.queue_events WHERE job_id = @j AND event_kind = 'job_cancel_requested'", ("j", running));
         var violations = await f.HistoryViolations();
         Assert.Contains(violations, v => v.Contains(retried.ToString("N"), StringComparison.Ordinal) && v.Contains("started_count", StringComparison.Ordinal));
@@ -58,10 +58,12 @@ public sealed class CommittedHistoryTests
         Assert.Equal(2, violations.Count);
 
         // No foreign keys between job tables: a job row deleted on its own leaves orphans the check reports.
-        await f.ExecAsync("DELETE FROM runwick.jobs WHERE job_id = ANY (@j)", ("j", new[] { released, failed }));
+        await f.ExecAsync("DELETE FROM runwick.jobs WHERE job_id = @j", ("j", released));
         violations = await f.HistoryViolations();
-        Assert.Contains("orphan row: job_payloads " + released.ToString("D"), violations);
-        Assert.Contains("orphan row: job_generation_history " + failed.ToString("D"), violations);
+        foreach (var table in new[] { "job_generations", "job_payloads" })
+        {
+            Assert.Contains("orphan row: " + table + " " + released.ToString("D"), violations);
+        }
     }
 
     static async Task<long> Revision(DriverFixture f, Guid job) =>

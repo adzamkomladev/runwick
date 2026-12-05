@@ -383,8 +383,8 @@ public sealed class RateScalingContractTests
         }
         if (Sqlish(f))
         {
-            Assert.Equal(1, await Count(f, $"""
-                SELECT count(*) FROM runwick.jobs AS j JOIN {Cx.Gens(f, "g")} USING (application, job_id, generation)
+            Assert.Equal(1, await Count(f, """
+                SELECT count(*) FROM runwick.jobs AS j JOIN runwick.job_generations AS g USING (application, job_id, generation)
                 WHERE j.job_id = @j AND g.started_count = 0 AND g.consecutive_unstarted_count = 0 AND j.execution_count = 0 AND j.state = 'pending'
                 """, ("j", second)));
         }
@@ -548,7 +548,7 @@ public sealed class RateScalingContractTests
         Assert.Equal(3, await Count(f, "SELECT count(*) FROM runwick.rate_grants"));
         if (Sqlish(f))
         {
-            Assert.Equal(0, await Count(f, $"SELECT count(*) FROM {Cx.Gens(f, "g")} WHERE consecutive_unstarted_count > 0"));
+            Assert.Equal(0, await Count(f, "SELECT count(*) FROM runwick.job_generations WHERE consecutive_unstarted_count > 0"));
         }
         await w.StopAsync(Ct);
         await NoViolations(f);

@@ -48,7 +48,7 @@ public sealed class RetryBudgetTests
         f.CountAsync("SELECT retry_delay_ms FROM runwick.job_attempts WHERE attempt_id = @a", ("a", attemptId));
 
     static Task<long> Unstarted(DriverFixture f, Guid jobId) => f.CountAsync("""
-        SELECT j.consecutive_unstarted_count FROM runwick.jobs j
+        SELECT g.consecutive_unstarted_count FROM runwick.jobs j JOIN runwick.job_generations g USING (application, job_id, generation)
         WHERE j.job_id = @j
         """, ("j", jobId));
 

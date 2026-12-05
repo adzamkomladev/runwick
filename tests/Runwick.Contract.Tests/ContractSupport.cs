@@ -54,17 +54,6 @@ internal static class Cx
     public static DateTimeOffset NotAfter(TimeSpan lifetime) =>
         DateTimeOffset.FromUnixTimeMilliseconds((DateTimeOffset.UtcNow + lifetime).ToUnixTimeMilliseconds());
 
-    /// <summary>
-    /// Every job's generation rows in admin SQL: PostgreSQL keeps the current one on <c>jobs</c> and earlier ones in a history table
-    /// (<see cref="PgGenerations"/>); SQLite and the Redis admin view keep a generations table. Redis gets the bare name its admin SQL matches.
-    /// </summary>
-    public static string Gens(DriverFixture f, string alias) => f.Kind switch
-    {
-        StoreKind.Postgres => PgGenerations.All + " AS " + alias,
-        StoreKind.Redis => "runwick.job_generations",
-        _ => "runwick.job_generations AS " + alias,
-    };
-
     /// <summary>Admin SQL text for the store: the PostgreSQL form, with SQLite's table names.</summary>
     public static string Q(DriverFixture f, string sql) => f.Kind == StoreKind.Sqlite ? sql.Replace("runwick.", "runwick_", StringComparison.Ordinal) : sql;
 
@@ -108,7 +97,7 @@ internal static class Cx
     /// <summary>The names of snapshot tables that hold jobs, payloads, generations and dispatch keys in this store's snapshot.</summary>
     public static IEnumerable<string> JobDataTables(DriverFixture f, IEnumerable<string> changed) => f.Kind == StoreKind.Redis
         ? changed.Where(t => t.StartsWith("job:", StringComparison.Ordinal) || t.StartsWith("pay:", StringComparison.Ordinal) || t.StartsWith("keys:", StringComparison.Ordinal))
-        : changed.Where(t => t is "jobs" or "job_payloads" or "job_generations" or "job_generation_history" or "dispatch_keys");
+        : changed.Where(t => t is "jobs" or "job_payloads" or "job_generations" or "dispatch_keys");
 
     /// <summary>
     /// Rules the committed histories break. PostgreSQL and SQLite replay every job's attempts through the ReferenceModel; the Redis keys do not

@@ -549,7 +549,7 @@ public sealed class FinishManyTests
         var dump = await Scalar("""
             SELECT jsonb_pretty(jsonb_build_object(
                 'jobs', (SELECT jsonb_agg(to_jsonb(j) ORDER BY j.job_id) FROM runwick.jobs AS j WHERE j.job_id = ANY (@ids)),
-                'history', (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.job_id, g.generation) FROM runwick.job_generation_history AS g WHERE g.job_id = ANY (@ids)),
+                'generations', (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.job_id) FROM runwick.job_generations AS g WHERE g.job_id = ANY (@ids)),
                 'attempts', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.job_id) FROM runwick.job_attempts AS a WHERE a.job_id = ANY (@ids)),
                 'events', (SELECT jsonb_agg(to_jsonb(e) - 'event_id' || jsonb_build_object('seq', e.event_id - m.first) ORDER BY e.event_id)
                            FROM runwick.queue_events AS e,

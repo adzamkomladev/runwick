@@ -308,10 +308,10 @@ public sealed class ScheduleContractTests
             WHERE g.event_kind = 'dispatched' AND s.event_kind = 'dispatched' AND s.command_id = @single AND g.command_id <> s.command_id
               AND g.details = s.details AND g.actor_id IS NOT DISTINCT FROM s.actor_id
             """, ("single", single[0].CommandId)));
-        Assert.Equal(8, await Count(f, $"""
-            SELECT count(*) FROM runwick.jobs AS g JOIN {Cx.Gens(f, "gg")} USING (application, job_id)
+        Assert.Equal(8, await Count(f, """
+            SELECT count(*) FROM runwick.jobs AS g JOIN runwick.job_generations AS gg USING (application, job_id)
             JOIN runwick.job_payloads AS gp USING (application, job_id), runwick.jobs AS s
-            JOIN {Cx.Gens(f, "sg")} USING (application, job_id) JOIN runwick.job_payloads AS sp USING (application, job_id)
+            JOIN runwick.job_generations AS sg USING (application, job_id) JOIN runwick.job_payloads AS sp USING (application, job_id)
             WHERE s.job_id = @job AND g.job_id <> s.job_id
               AND (g.state, g.queue, g.priority, g.eligible_at = g.created_at, gg.created_reason, gg.max_executions, gp.headers - 'schedule')
                 = (s.state, s.queue, s.priority, s.eligible_at = s.created_at, sg.created_reason, sg.max_executions, sp.headers - 'schedule')
@@ -842,7 +842,7 @@ public sealed class ScheduleContractTests
             WHERE (j.job_name, j.payload_version, j.serializer_profile_id, j.serializer_profile_version)
                <> (d.job_name, d.payload_version, d.serializer_profile_id, d.serializer_profile_version)
             """));
-        Assert.Equal(await Jobs(f), await Count(f, $"SELECT count(*) FROM {Cx.Gens(f, "g")} WHERE created_reason = 'scheduled'"));
+        Assert.Equal(await Jobs(f), await Count(f, "SELECT count(*) FROM runwick.job_generations WHERE created_reason = 'scheduled'"));
         Assert.Equal(1, await Count(f, "SELECT count(*) FROM runwick.queue_events WHERE event_kind = 'schedule_materialized'"));
     }
 
@@ -1056,7 +1056,7 @@ public sealed class ScheduleContractTests
         Assert.True(Interlocked.Read(ref w.Services.GetRequiredService<SchedulerService>().Materializations) >= 1);
         await w.StopAsync(Ct);
         Assert.Equal(1, await Count(f, "SELECT count(*) FROM runwick.queue_events WHERE event_kind = 'schedule_registered'"));
-        Assert.Equal(await Occurrences(f), await Count(f, $"SELECT count(*) FROM {Cx.Gens(f, "g")} WHERE created_reason = 'scheduled'"));
+        Assert.Equal(await Occurrences(f), await Count(f, "SELECT count(*) FROM runwick.job_generations WHERE created_reason = 'scheduled'"));
     }
 
     [Theory]
