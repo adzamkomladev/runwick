@@ -13,7 +13,8 @@ internal sealed partial class PgStore
     // earliest. The outbox, management and schedule paths keep rw_dispatch_core_v3's transactional wake for due jobs; outbox and
     // management hand their created delayed jobs to the same post-commit pump as direct calls (a scheduled job is never delayed,
     // 13 §3.2) (04 §7.2). A direct call of one plain job (CanGroup) uses dispatch_one_v1 instead, with its COMMIT in the same round
-    // trip (04 Changes 2026-12-05, lean single add).
+    // trip (04 Changes 2026-12-05, lean single add). A direct DispatchMany/1 uses dispatch_many_v1, its items sent by binary COPY
+    // (04 Changes 2026-12-06, bulk add by binary COPY).
 
     public async Task<StoreReply<DispatchResult>> DispatchAsync(StoreCommand<DispatchRequest> command, CancellationToken ct)
     {
@@ -32,7 +33,7 @@ internal sealed partial class PgStore
     public async Task<StoreReply<DispatchBatchResult>> DispatchManyAsync(StoreCommand<DispatchBatchRequest> command, CancellationToken ct)
     {
         var items = command.Body.Items;
-        var reply = await runner.CallAsync(DispatchManyOp(command), DispatchCall(items, many: true, command.Body.ContinueOnConflict),
+        var reply = await runner.CallAsync(DispatchManyOp(command), DispatchRowsCall(items, command.Body.ContinueOnConflict),
             MapDispatchMany, ct).ConfigureAwait(false);
         if (reply.Status == StoreStatus.Applied && !reply.Replayed && reply.Value is { } value)
         {
@@ -111,6 +112,66 @@ internal sealed partial class PgStore
         return call;
     }
 
+    /// <summary>
+    /// The bulk-add staging table (04 Changes 2026-12-06): one per work-pool connection, created when the connection opens. Its
+    /// columns are the arrays of rw_dispatch_core_v4 plus the ordinal; ON COMMIT DELETE ROWS empties it at every commit, and a
+    /// rollback discards the rows it received.
+    /// </summary>
+    internal const string DispatchRowsTableSql = """
+        CREATE TEMP TABLE rw_dispatch_rows (
+            ord integer, job_id uuid, job_name text, payload_version integer, profile_id text, profile_version integer, queue text,
+            priority text, not_before_ms bigint, active_key text, window_key text, window_ms bigint, business bytea, policy bytea,
+            payload bytea, headers jsonb, max_executions integer, max_unstarted integer, timeout bigint, retry jsonb, unstarted jsonb,
+            scopes jsonb, rates jsonb) ON COMMIT DELETE ROWS
+        """;
+
+    const string DispatchRowsCopySql = """
+        COPY pg_temp.rw_dispatch_rows (ord, job_id, job_name, payload_version, profile_id, profile_version, queue, priority,
+            not_before_ms, active_key, window_key, window_ms, business, policy, payload, headers, max_executions, max_unstarted,
+            timeout, retry, unstarted, scopes, rates) FROM STDIN (FORMAT BINARY)
+        """;
+
+    /// <summary>Driver-owned DispatchMany/1: dispatch_many_v1, its items sent by binary COPY instead of array arguments.</summary>
+    static PgCall DispatchRowsCall(IReadOnlyList<DispatchItem> items, bool continueOnConflict) =>
+        new PgCall("dispatch_many_v1").P("p_continue", continueOnConflict).P("p_invalid", InvalidDispatch(items))
+            .Rows(DispatchRowsCopySql, (import, ct) => WriteRowsAsync(import, items, ct));
+
+    /// <summary>One row per item in ordinal order (1-based), the same values <see cref="DispatchArgs"/> sends as arrays.</summary>
+    static async Task WriteRowsAsync(NpgsqlBinaryImporter import, IReadOnlyList<DispatchItem> items, CancellationToken ct)
+    {
+        for (var o = 0; o < items.Count; o++)
+        {
+            var item = items[o];
+            var i = item.Intent;
+            await import.StartRowAsync(ct).ConfigureAwait(false);
+            await Col(o + 1, NpgsqlDbType.Integer).ConfigureAwait(false);
+            await Col(i.ProposedJobId, NpgsqlDbType.Uuid).ConfigureAwait(false);
+            await Col(i.JobName, NpgsqlDbType.Text).ConfigureAwait(false);
+            await Col(i.PayloadVersion, NpgsqlDbType.Integer).ConfigureAwait(false);
+            await Col(i.SerializerProfileId, NpgsqlDbType.Text).ConfigureAwait(false);
+            await Col(i.SerializerProfileVersion, NpgsqlDbType.Integer).ConfigureAwait(false);
+            await Col(i.Queue, NpgsqlDbType.Text).ConfigureAwait(false);
+            await Col(i.Priority, NpgsqlDbType.Text).ConfigureAwait(false);
+            await Col(i.NotBeforeMs, NpgsqlDbType.Bigint).ConfigureAwait(false);
+            await Col(i.ActiveKey, NpgsqlDbType.Text).ConfigureAwait(false);
+            await Col(i.WindowKey, NpgsqlDbType.Text).ConfigureAwait(false);
+            await Col(i.WindowMs, NpgsqlDbType.Bigint).ConfigureAwait(false);
+            await Col(item.Digests.Business, NpgsqlDbType.Bytea).ConfigureAwait(false);
+            await Col(item.Digests.Policy, NpgsqlDbType.Bytea).ConfigureAwait(false);
+            await Col(i.PayloadUtf8, NpgsqlDbType.Bytea).ConfigureAwait(false);
+            await Col(Headers(item), NpgsqlDbType.Jsonb).ConfigureAwait(false);
+            await Col(i.Policy.MaxExecutions, NpgsqlDbType.Integer).ConfigureAwait(false);
+            await Col(i.Policy.MaxConsecutiveUnstartedAbandonments, NpgsqlDbType.Integer).ConfigureAwait(false);
+            await Col(i.Policy.ExecutionTimeoutMs, NpgsqlDbType.Bigint).ConfigureAwait(false);
+            await Col(PolicyJson(i.Policy.Retry).ToJsonString(), NpgsqlDbType.Jsonb).ConfigureAwait(false);
+            await Col(PolicyJson(i.Policy.UnstartedRetry).ToJsonString(), NpgsqlDbType.Jsonb).ConfigureAwait(false);
+            await Col(ScopesJson(item), NpgsqlDbType.Jsonb).ConfigureAwait(false);
+            await Col(RatesJson(item), NpgsqlDbType.Jsonb).ConfigureAwait(false);
+        }
+
+        Task Col(object? value, NpgsqlDbType type) => value is null ? import.WriteNullAsync(ct) : import.WriteAsync(value, type, ct);
+    }
+
     /// <summary>dispatch_one_v1: one plain job as scalar arguments.</summary>
     static PgCall DispatchOneCall(DispatchItem item)
     {
@@ -158,7 +219,8 @@ internal sealed partial class PgStore
         return null;
     }
 
-    /// <summary>The items of rw_dispatch_core_v3 and rw_dispatch_core_v4 as parallel arrays in ordinal order.</summary>
+    /// <summary>The items of rw_dispatch_core_v3 and rw_dispatch_core_v4 as parallel arrays in ordinal order (every path but
+    /// driver-owned DispatchMany/1, which sends the same values by COPY: <see cref="WriteRowsAsync"/>).</summary>
     static IEnumerable<(string Name, object? Value, NpgsqlDbType Type)> DispatchArgs(IReadOnlyList<DispatchItem> items)
     {
         const NpgsqlDbType A = NpgsqlDbType.Array;
@@ -183,15 +245,19 @@ internal sealed partial class PgStore
         yield return ("p_timeouts", MapItems(items, static i => i.Intent.Policy.ExecutionTimeoutMs), A | NpgsqlDbType.Bigint);
         yield return ("p_retry", MapItems(items, static i => PolicyJson(i.Intent.Policy.Retry).ToJsonString()), A | NpgsqlDbType.Jsonb);
         yield return ("p_unstarted", MapItems(items, static i => PolicyJson(i.Intent.Policy.UnstartedRetry).ToJsonString()), A | NpgsqlDbType.Jsonb);
-        yield return ("p_scopes", MapItems(items, static i => new JsonArray([.. i.Scopes.Select(s => (JsonNode)new JsonObject
-            {
-                ["kind"] = s.Kind, ["key"] = s.Key, ["capacity"] = s.Capacity,
-            })]).ToJsonString()), A | NpgsqlDbType.Jsonb);
-        yield return ("p_rates", MapItems(items, static i => new JsonArray([.. i.Rates.Select(r => (JsonNode)new JsonObject
-            {
-                ["kind"] = r.Kind, ["key"] = r.Key, ["limit"] = r.Limit, ["windowMs"] = r.WindowMs,
-            })]).ToJsonString()), A | NpgsqlDbType.Jsonb);
+        yield return ("p_scopes", MapItems(items, ScopesJson), A | NpgsqlDbType.Jsonb);
+        yield return ("p_rates", MapItems(items, RatesJson), A | NpgsqlDbType.Jsonb);
     }
+
+    static string ScopesJson(DispatchItem i) => new JsonArray([.. i.Scopes.Select(s => (JsonNode)new JsonObject
+    {
+        ["kind"] = s.Kind, ["key"] = s.Key, ["capacity"] = s.Capacity,
+    })]).ToJsonString();
+
+    static string RatesJson(DispatchItem i) => new JsonArray([.. i.Rates.Select(r => (JsonNode)new JsonObject
+    {
+        ["kind"] = r.Kind, ["key"] = r.Key, ["limit"] = r.Limit, ["windowMs"] = r.WindowMs,
+    })]).ToJsonString();
 
     static T[] MapItems<T>(IReadOnlyList<DispatchItem> items, Func<DispatchItem, T> project)
     {

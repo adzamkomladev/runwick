@@ -598,6 +598,63 @@ BEGIN
 END
 $fn$;
 
+-- Driver-owned DispatchMany/1 (04 Changes 2026-12-06, bulk add by binary COPY): the items arrive by binary COPY into the
+-- session's pg_temp.rw_dispatch_rows (created when the work pool opens the connection, ON COMMIT DELETE ROWS) on this
+-- call's transaction, not as array arguments. One statement folds them back into the arrays of rw_dispatch_core_v4 in
+-- ordinal order, so replies, writes and events equal dispatch_v4's with p_many. The rows are read only after the frame, so
+-- a gate refusal or a replay never touches them.
+CREATE FUNCTION runwick.dispatch_many_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_continue boolean, p_invalid text, p_faults jsonb DEFAULT NULL::jsonb) RETURNS runwick.rw_reply_v1
+    LANGUAGE plpgsql
+    AS $fn$
+DECLARE
+    v_reply runwick.rw_reply_v1;
+    v_core record;
+    v_result jsonb;
+BEGIN
+    v_reply := runwick.rw_frame_v1(p_application, p_command_id, p_operation, p_not_after, p_fingerprint, p_class, p_deadline_cap,
+        p_store_id, p_revisions, p_epoch, p_capabilities, p_is_creation, p_allow_drain, p_staged);
+    IF v_reply.status IS NOT NULL THEN
+        RETURN v_reply;
+    END IF;
+
+    SELECT c.p_steps, c.p_now, c.o_reject, c.o_items INTO v_core
+    FROM (SELECT COALESCE(pg_catalog.array_agg(r.job_id ORDER BY r.ord), '{}') AS job_ids,
+                 COALESCE(pg_catalog.array_agg(r.job_name ORDER BY r.ord), '{}') AS job_names,
+                 COALESCE(pg_catalog.array_agg(r.payload_version ORDER BY r.ord), '{}') AS payload_versions,
+                 COALESCE(pg_catalog.array_agg(r.profile_id ORDER BY r.ord), '{}') AS profile_ids,
+                 COALESCE(pg_catalog.array_agg(r.profile_version ORDER BY r.ord), '{}') AS profile_versions,
+                 COALESCE(pg_catalog.array_agg(r.queue ORDER BY r.ord), '{}') AS queues,
+                 COALESCE(pg_catalog.array_agg(r.priority ORDER BY r.ord), '{}') AS priorities,
+                 COALESCE(pg_catalog.array_agg(r.not_before_ms ORDER BY r.ord), '{}') AS not_before_ms,
+                 COALESCE(pg_catalog.array_agg(r.active_key ORDER BY r.ord), '{}') AS active_keys,
+                 COALESCE(pg_catalog.array_agg(r.window_key ORDER BY r.ord), '{}') AS window_keys,
+                 COALESCE(pg_catalog.array_agg(r.window_ms ORDER BY r.ord), '{}') AS window_ms,
+                 COALESCE(pg_catalog.array_agg(r.business ORDER BY r.ord), '{}') AS business,
+                 COALESCE(pg_catalog.array_agg(r.policy ORDER BY r.ord), '{}') AS policy,
+                 COALESCE(pg_catalog.array_agg(r.payload ORDER BY r.ord), '{}') AS payloads,
+                 COALESCE(pg_catalog.array_agg(r.headers ORDER BY r.ord), '{}') AS headers,
+                 COALESCE(pg_catalog.array_agg(r.max_executions ORDER BY r.ord), '{}') AS max_executions,
+                 COALESCE(pg_catalog.array_agg(r.max_unstarted ORDER BY r.ord), '{}') AS max_unstarted,
+                 COALESCE(pg_catalog.array_agg(r.timeout ORDER BY r.ord), '{}') AS timeouts,
+                 COALESCE(pg_catalog.array_agg(r.retry ORDER BY r.ord), '{}') AS retry,
+                 COALESCE(pg_catalog.array_agg(r.unstarted ORDER BY r.ord), '{}') AS unstarted,
+                 COALESCE(pg_catalog.array_agg(r.scopes ORDER BY r.ord), '{}') AS scopes,
+                 COALESCE(pg_catalog.array_agg(r.rates ORDER BY r.ord), '{}') AS rates
+          FROM pg_temp.rw_dispatch_rows AS r) AS a
+    CROSS JOIN LATERAL runwick.rw_dispatch_core_v4(p_application, p_command_id, p_not_after, p_continue, 'initial', p_invalid,
+        a.job_ids, a.job_names, a.payload_versions, a.profile_ids, a.profile_versions, a.queues, a.priorities, a.not_before_ms,
+        a.active_keys, a.window_keys, a.window_ms, a.business, a.policy, a.payloads, a.headers, a.max_executions, a.max_unstarted,
+        a.timeouts, a.retry, a.unstarted, a.scopes, a.rates, p_faults, 0, NULL) AS c;
+    IF (v_core.o_reject).status IS NOT NULL THEN
+        RETURN v_core.o_reject;
+    END IF;
+
+    v_result := pg_catalog.jsonb_build_object('items', v_core.o_items);
+    PERFORM runwick.rw_finalize_v1(p_application, p_class, p_command_id, 'Applied', v_result, v_core.p_now);
+    RETURN runwick.rw_applied_v1('Applied', NULL, v_core.p_now, v_result);
+END
+$fn$;
+
 CREATE FUNCTION runwick.dispatch_v5(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_many boolean, p_continue boolean, p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb DEFAULT NULL::jsonb) RETURNS runwick.rw_reply_v1
     LANGUAGE plpgsql
     AS $fn$

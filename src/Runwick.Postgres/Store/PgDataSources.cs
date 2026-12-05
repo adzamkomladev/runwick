@@ -140,10 +140,11 @@ internal sealed partial class PgDataSources : IAsyncDisposable
             CancellationTimeout = 2000,
             KeepAlive = 15,
 
-            // No session state outlives a transaction on these pools (PF-08), with one exception: settings are
+            // No session state outlives a transaction on these pools (PF-08), with two exceptions: settings are
             // transaction-local (set_config(..., true)), the migration lock and LISTEN use their own connections, and no
-            // cursor or temp table is used. The exception is the plan guard's state (runwick.plan_sig and plan_next, 0031),
-            // kept on the connection on purpose; a stale or missing one only costs one extra size check or re-plan. The reset sequence
+            // cursor is used. The exceptions are the plan guard's state (runwick.plan_sig and plan_next, 0031), kept on the
+            // connection on purpose (a stale or missing one only costs one extra size check or re-plan), and the work pool's
+            // bulk-add staging table (ON COMMIT DELETE ROWS, so it is empty between transactions). The reset sequence
             // (CLOSE ALL … UNLISTEN *, 7 statements on every return) is skipped; an open transaction is still rolled
             // back on return.
             NoResetOnClose = true,
@@ -156,7 +157,23 @@ internal sealed partial class PgDataSources : IAsyncDisposable
             csb.Timeout = 5;
         }
 
-        return new NpgsqlDataSourceBuilder(csb.ConnectionString).Build();
+        var builder = new NpgsqlDataSourceBuilder(csb.ConnectionString);
+        if (role == "work")
+        {
+            // Bulk add's COPY target, once per physical connection (04 Changes 2026-12-06); it lives as long as the connection.
+            builder.UsePhysicalConnectionInitializer(
+                conn => { using var cmd = new NpgsqlCommand(PgStore.DispatchRowsTableSql, conn); cmd.ExecuteNonQuery(); },
+                async conn =>
+                {
+                    var cmd = new NpgsqlCommand(PgStore.DispatchRowsTableSql, conn);
+                    await using (cmd.ConfigureAwait(false))
+                    {
+                        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                    }
+                });
+        }
+
+        return builder.Build();
     }
 
     internal const string PlanMode = "-c plan_cache_mode=force_custom_plan";
