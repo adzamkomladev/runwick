@@ -3913,92 +3913,49 @@ $fn$;
 CREATE FUNCTION runwick.rw_plan_guard() RETURNS void
     LANGUAGE plpgsql
     AS $fn$
-DECLARE
-    -- Tables that grow with job volume and have two or more indexes (PLAN-04 keeps this list complete).
-    c_tables CONSTANT text[] := ARRAY['jobs', 'job_attempts', 'queue_events', 'dispatch_keys', 'concurrency_permits',
-        'job_concurrency_requirements', 'job_rate_requirements', 'rate_grants', 'schedule_occurrences',
-        'storage_commands_durable', 'storage_commands_ownership', 'outbox_deliveries', 'scaling_events',
-        'management_audit', 'schedule_audit_ranges'];
-    v_old text := COALESCE(pg_catalog.current_setting('runwick.plan_sig', true), '');
-    -- Unset or 0: this connection has not read the sizes itself yet, so this call does (and may analyze with its own rights).
-    v_own boolean := COALESCE(NULLIF(pg_catalog.current_setting('runwick.plan_next', true), '')::float8, 0) = 0;
-    v_sig text;
-    v_lock boolean;
-    v_rel regclass;
-    v_size bigint;
-    v_class text;
-    v_pages integer;
 BEGIN
-    -- The last shared signature, and whether this call runs the next size check (the last is 50 ms old and no other
-    -- transaction is running one).
-    SELECT s.signature, s.locked INTO v_sig, v_lock FROM runwick.rw_plan_shared(v_own) AS s;
-    IF v_own OR v_lock THEN
-        v_sig := '';
-        FOR i IN 1 .. pg_catalog.cardinality(c_tables) LOOP
-            v_rel := ('runwick.' || c_tables[i])::regclass;
-            v_size := pg_catalog.pg_relation_size(v_rel);
-            -- 64 kB steps: 0 → '0', 1-3 → '1', 4-15 → '2', 16 and more → '3'.
-            v_class := pg_catalog.substr('01112222222222223', LEAST(v_size / 65536, 16)::int + 1, 1);
-            IF v_class IN ('1', '2') AND v_class > COALESCE(NULLIF(pg_catalog.substr(v_old, i, 1), ''), '0') THEN
-                SELECT c.relpages INTO v_pages FROM pg_catalog.pg_class AS c WHERE c.oid = v_rel;
-                IF v_pages::bigint * 4 <= v_size / 8192 THEN
-                    EXECUTE 'ANALYZE (SKIP_LOCKED) runwick.' || pg_catalog.quote_ident(c_tables[i]);
+    IF pg_catalog.date_part('epoch', pg_catalog.clock_timestamp())
+            >= COALESCE(NULLIF(pg_catalog.current_setting('runwick.plan_next', true), '')::float8, 0) THEN
+        DECLARE
+            -- Tables that grow with job volume and have two or more indexes (PLAN-04 keeps this list complete).
+            c_tables CONSTANT text[] := ARRAY['jobs', 'job_attempts', 'queue_events', 'dispatch_keys', 'concurrency_permits',
+                'job_concurrency_requirements', 'job_rate_requirements', 'rate_grants', 'schedule_occurrences',
+                'storage_commands_durable', 'storage_commands_ownership', 'outbox_deliveries', 'scaling_events',
+                'management_audit', 'schedule_audit_ranges'];
+            v_old text := COALESCE(pg_catalog.current_setting('runwick.plan_sig', true), '');
+            v_sig text := '';
+            v_rel regclass;
+            v_size bigint;
+            v_class text;
+            v_pages integer;
+        BEGIN
+            FOR i IN 1 .. pg_catalog.cardinality(c_tables) LOOP
+                v_rel := ('runwick.' || c_tables[i])::regclass;
+                v_size := pg_catalog.pg_relation_size(v_rel);
+                -- 64 kB steps: 0 → '0', 1-3 → '1', 4-15 → '2', 16 and more → '3'.
+                v_class := pg_catalog.substr('01112222222222223', LEAST(v_size / 65536, 16)::int + 1, 1);
+                IF v_class IN ('1', '2') AND v_class > COALESCE(NULLIF(pg_catalog.substr(v_old, i, 1), ''), '0') THEN
+                    SELECT c.relpages INTO v_pages FROM pg_catalog.pg_class AS c WHERE c.oid = v_rel;
+                    IF v_pages::bigint * 4 <= v_size / 8192 THEN
+                        EXECUTE 'ANALYZE (SKIP_LOCKED) runwick.' || pg_catalog.quote_ident(c_tables[i]);
+                    END IF;
                 END IF;
+                v_sig := v_sig || v_class;
+            END LOOP;
+            IF v_sig <> v_old THEN
+                DISCARD PLANS;
+                -- Session-level so it stays with the pooled connection; a rolled-back transaction restores the old value,
+                -- which costs one more discard on the next check.
+                PERFORM pg_catalog.set_config('runwick.plan_sig', v_sig, false);
             END IF;
-            v_sig := v_sig || v_class;
-        END LOOP;
-        IF v_lock THEN
-            PERFORM runwick.rw_plan_shared_set(v_sig);
-        END IF;
-        IF v_own THEN
             PERFORM pg_catalog.set_config('runwick.plan_next',
-                pg_catalog.date_part('epoch', pg_catalog.clock_timestamp())::text, false);
-        END IF;
-    END IF;
-    -- NULL only before the first shared check has committed: nothing to compare yet.
-    IF v_sig <> v_old THEN
-        DISCARD PLANS;
-        -- Session-level so it stays with the pooled connection; a rolled-back transaction restores the old value,
-        -- which costs one more discard on the next call.
-        PERFORM pg_catalog.set_config('runwick.plan_sig', v_sig, false);
+                (pg_catalog.date_part('epoch', pg_catalog.clock_timestamp()) + 0.05)::text, false);
+        END;
     END IF;
     PERFORM pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true);
     PERFORM pg_catalog.set_config('enable_seqscan', 'off', true);
     PERFORM pg_catalog.set_config('enable_hashjoin', 'off', true);
     PERFORM pg_catalog.set_config('enable_mergejoin', 'off', true);
-END
-$fn$;
-
-CREATE FUNCTION runwick.rw_plan_shared(p_force boolean, OUT signature text, OUT locked boolean) RETURNS record
-    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-    AS $fn$
--- The plan guard's shared state (runwick.plan_state): the last committed signature, and whether the caller now holds the
--- right to run the next size check (it is due, or p_force, and no other transaction holds it). Never waits.
--- Definer's rights so any role that may call the guard can use it; its own search_path keeps the caller's from
--- shadowing an operator or function. Stays executable by PUBLIC, like rw_plan_shared_set: the guard runs with the
--- caller's rights and the schema grants no function to named roles.
-DECLARE
-    v_checked timestamptz;
-BEGIN
-    SELECT s.signature, s.checked_at INTO signature, v_checked FROM runwick.plan_state AS s WHERE s.singleton_id = 1;
-    locked := false;
-    IF p_force OR v_checked IS NULL OR pg_catalog.clock_timestamp() - v_checked >= interval '50 milliseconds' THEN
-        -- Held to the end of the caller's transaction, which also commits (or rolls back) the new row.
-        locked := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('runwick.plan_state', 0));
-    END IF;
-END
-$fn$;
-
-CREATE FUNCTION runwick.rw_plan_shared_set(p_signature text) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-    AS $fn$
--- Called by the guard only while it holds the plan_state advisory lock, so no other writer holds the row: never waits.
-BEGIN
-    UPDATE runwick.plan_state SET checked_at = pg_catalog.clock_timestamp(), signature = p_signature WHERE singleton_id = 1;
-    IF NOT FOUND THEN
-        -- The store's first check, or the first after a crash emptied the unlogged table.
-        INSERT INTO runwick.plan_state (singleton_id, checked_at, signature) VALUES (1, pg_catalog.clock_timestamp(), p_signature);
-    END IF;
 END
 $fn$;
 
@@ -4805,15 +4762,6 @@ CREATE TABLE runwick.outbox_deliveries (
     CONSTRAINT outbox_deliveries_window_ck CHECK (((delivered_at < accept_until) AND (retain_until >= (accept_until + '24:00:00'::interval))))
 );
 
--- The plan guard's shared state (04 Changes 2026-12-05): when the guarded tables' sizes were last read and their signature.
--- One row, rewritten at most every 50 ms; unlogged (no WAL), so a crash empties it and the next guard call writes it again.
-CREATE UNLOGGED TABLE runwick.plan_state (
-    singleton_id smallint NOT NULL,
-    checked_at timestamp with time zone NOT NULL,
-    signature text NOT NULL COLLATE pg_catalog."C",
-    CONSTRAINT plan_state_singleton_ck CHECK ((singleton_id = 1))
-);
-
 CREATE TABLE runwick.pool_controls (
     application runwick.rw_identifier NOT NULL,
     instance_id uuid NOT NULL,
@@ -5295,9 +5243,6 @@ ALTER TABLE ONLY runwick.management_audit
 
 ALTER TABLE ONLY runwick.outbox_deliveries
     ADD CONSTRAINT outbox_deliveries_pk PRIMARY KEY (application, source_store_id, message_id);
-
-ALTER TABLE ONLY runwick.plan_state
-    ADD CONSTRAINT plan_state_pk PRIMARY KEY (singleton_id);
 
 ALTER TABLE ONLY runwick.pool_controls
     ADD CONSTRAINT pool_controls_pk PRIMARY KEY (application, instance_id, pool_name);

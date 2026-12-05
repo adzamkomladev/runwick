@@ -527,7 +527,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
 
     // ------------------------------------------------------------------ validation (04 §8.3)
 
-    [GeneratedRegex(@"CREATE (?:UNLOGGED )?TABLE runwick\.([a-z_]+)")]
+    [GeneratedRegex(@"CREATE TABLE runwick\.([a-z_]+)")]
     private static partial Regex TablePattern();
 
     [GeneratedRegex(@"CREATE (?:UNIQUE )?INDEX ([a-z_]+)")]
