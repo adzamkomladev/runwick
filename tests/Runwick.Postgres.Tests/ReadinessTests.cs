@@ -118,7 +118,7 @@ public sealed class ReadinessTests
         var reserves = Interlocked.Read(ref pool.ReservesSent);
         var receipts = await ClaimReceiptsAsync(f);
         var events = await f.CountAsync("SELECT count(*) FROM runwick.queue_events");
-        var attempts = await f.CountAsync("SELECT count(*) FROM runwick.job_attempts");
+        var attempts = await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all");
         var before = (await DispatchSupport.TextAsync(f, rows)).Single();
         var window = TimeSpan.FromSeconds(10);
         await Task.Delay(window);
@@ -129,7 +129,7 @@ public sealed class ReadinessTests
         Assert.InRange(sent, 0, (long)(window.TotalSeconds / 1.6) + 4);
         Assert.Equal(receipts, await ClaimReceiptsAsync(f));
         Assert.Equal(events, await f.CountAsync("SELECT count(*) FROM runwick.queue_events"));
-        Assert.Equal(attempts, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
+        Assert.Equal(attempts, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all"));
         Assert.Equal(before, (await DispatchSupport.TextAsync(f, rows)).Single());
         Assert.Equal(2, typed.Script.Invocations.Count);
         Assert.Equal(backlog - 2, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'pending'"));
@@ -217,7 +217,7 @@ public sealed class ReadinessTests
 
         foreach (var job in new[] { ping, parked })
         {
-            Assert.Equal(0, await f.CountAsync($"SELECT count(*) FROM runwick.job_attempts WHERE job_id = '{job}'"));
+            Assert.Equal(0, await f.CountAsync($"SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = '{job}'"));
             Assert.Equal(1, await f.CountAsync($"SELECT count(*) FROM runwick.jobs WHERE job_id = '{job}' AND state = 'pending'"));
         }
 
@@ -321,7 +321,7 @@ public sealed class ReadinessTests
         await f.SetQueuePaused(f.Application, "default", true);
         var paused = (await producer.Dispatcher.DispatchAsync(new WorkJob("while-paused"))).JobId.Value;
         await Task.Delay(TimeSpan.FromSeconds(5));
-        Assert.Equal(0, await f.CountAsync($"SELECT count(*) FROM runwick.job_attempts WHERE job_id = '{paused}'"));
+        Assert.Equal(0, await f.CountAsync($"SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = '{paused}'"));
         await f.SetQueuePaused(f.Application, "default", false);
         await WorkerHost.WaitUntil(() => w.Script.Completed.ContainsKey("while-paused"), bound, "resume discovered by polling");
 
@@ -330,7 +330,7 @@ public sealed class ReadinessTests
         var orphan = (await producer.Dispatcher.DispatchAsync(new WorkJob("orphan"), new DispatchOptions { Queue = "other" })).JobId.Value;
         Assert.Equal(StoreStatus.Applied, (await producer.ReserveAsync(queue: "other", lease: TimeSpan.FromSeconds(1))).Status);
         await WorkerHost.WaitUntil(
-            () => f.CountAsync($"SELECT count(*) FROM runwick.job_attempts WHERE job_id = '{orphan}' AND outcome = 'abandoned_before_start'").Result == 1,
+            () => f.CountAsync($"SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = '{orphan}' AND outcome = 'abandoned_before_start'").Result == 1,
             Wait, "the dead owner's lease recovered by polling");
         Assert.NotEqual(first, orphan);
 
@@ -375,6 +375,6 @@ public sealed class ReadinessTests
 
     static async Task<string> OwnershipAsync(DriverFixture f, Guid job) =>
         string.Join("/", await f.CountAsync($"SELECT count(*) FROM runwick.concurrency_permits WHERE job_id = '{job}'"),
-            await f.CountAsync($"SELECT count(*) FROM runwick.job_attempts WHERE job_id = '{job}' AND finished_at IS NULL"),
+            await f.CountAsync($"SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = '{job}' AND finished_at IS NULL"),
             await f.CountAsync($"SELECT count(*) FROM runwick.jobs WHERE job_id = '{job}' AND state = 'running'"));
 }

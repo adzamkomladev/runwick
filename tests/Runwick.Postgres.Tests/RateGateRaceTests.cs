@@ -56,7 +56,7 @@ public sealed class RateGateRaceTests
     /// <summary>Rows any family could write; a command that observed the new gate must leave this unchanged.</summary>
     static Task<long> Footprint(DriverFixture f) => f.CountAsync("""
         SELECT (SELECT count(*) FROM runwick.jobs) + (SELECT coalesce(sum(revision), 0) FROM runwick.jobs)
-             + (SELECT count(*) FROM runwick.job_attempts) + (SELECT count(*) FROM runwick.storage_commands)
+             + (SELECT count(*) FROM runwick.job_attempts_all) + (SELECT count(*) FROM runwick.storage_commands)
              + (SELECT count(*) FROM runwick.worker_instances) + (SELECT coalesce(sum(presence_sequence), 0) FROM runwick.worker_instances)
              + (SELECT count(*) FROM runwick.queue_controls) + (SELECT count(*) FROM runwick.rate_grants)
         """);

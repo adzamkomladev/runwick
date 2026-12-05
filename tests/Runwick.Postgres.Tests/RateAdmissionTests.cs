@@ -173,7 +173,7 @@ public sealed class RateAdmissionTests
 
         // Nothing charged in the scope that had room; the attempt closed admission_deferred, permits gone, budgets unchanged.
         Assert.Equal((1L, 1L), (await Grants(f, "job-type"), await Grants(f, "resource")));
-        Assert.Equal("admission_deferred", (await TextAsync(f, "SELECT outcome FROM runwick.job_attempts WHERE attempt_id = @a", ("a", lease.AttemptId))).Single());
+        Assert.Equal("admission_deferred", (await TextAsync(f, "SELECT outcome FROM runwick.job_attempts_all WHERE attempt_id = @a", ("a", lease.AttemptId))).Single());
         Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.concurrency_permits WHERE job_id = @j", ("j", second)));
         Assert.Equal("0/0/0/pending", (await TextAsync(f, """
             SELECT g.started_count || '/' || g.consecutive_unstarted_count || '/' || j.execution_count || '/' || j.state
@@ -207,7 +207,7 @@ public sealed class RateAdmissionTests
         Assert.Equal((first.Deferred!.Position, first.Deferred.EligibleAt), (replay.Deferred!.Position, replay.Deferred.EligibleAt));
         Assert.Equal(first.Deferred.BlockingScopes, replay.Deferred.BlockingScopes);
         Assert.Equal(first.Reply.DecidedAt, replay.Reply.DecidedAt);
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'admission_deferred'"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE outcome = 'admission_deferred'"));
         Assert.Equal(2, await Grants(f));
 
         Assert.Empty(await f.HistoryViolations());

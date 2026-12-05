@@ -29,7 +29,7 @@ public sealed class WorkerTests
         (await TextAsync(f, "SELECT state FROM runwick.jobs WHERE job_id = @j", job)).Single();
 
     static async Task<List<string>> Outcomes(DriverFixture f, Guid job) =>
-        await TextAsync(f, "SELECT coalesce(outcome, '<open>') FROM runwick.job_attempts WHERE job_id = @j ORDER BY reserved_at", job);
+        await TextAsync(f, "SELECT coalesce(outcome, '<open>') FROM runwick.job_attempts_all WHERE job_id = @j ORDER BY reserved_at", job);
 
     static async Task<List<string>> TextAsync(DriverFixture f, string sql, Guid job)
     {
@@ -368,7 +368,7 @@ public sealed class WorkerTests
         await WorkerHost.WaitUntil(() => attempts[0].Renewals > renewedBefore[0] + 1 && attempts[2].Renewals > renewedBefore[2] + 1, Wait, "healthy renewals");
         Assert.False(attempts[0].IsLost);
         Assert.False(attempts[2].IsLost);
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE attempt_id = @a AND outcome IS NOT NULL AND outcome <> 'abandoned_running'",
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE attempt_id = @a AND outcome IS NOT NULL AND outcome <> 'abandoned_running'",
             ("a", attempts[1].AttemptId)));
         Assert.Equal(0, Interlocked.Read(ref w.Engine.FinishesSent));
     }
@@ -425,7 +425,7 @@ public sealed class WorkerTests
             await w.StartAsync();
             await WaitState(f, job, JobStates.Succeeded);
             Assert.Equal(["succeeded"], await Outcomes(f, job));
-            var elapsed = await f.CountAsync("SELECT execution_elapsed_ms FROM runwick.job_attempts WHERE job_id = @j", ("j", job));
+            var elapsed = await f.CountAsync("SELECT execution_elapsed_ms FROM runwick.job_attempts_all WHERE job_id = @j", ("j", job));
             Assert.InRange(elapsed, 450, 1999);
         }
     }

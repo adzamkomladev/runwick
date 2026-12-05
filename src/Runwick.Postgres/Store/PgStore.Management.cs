@@ -93,7 +93,7 @@ internal sealed partial class PgStore : IManagementQueryStore
             using var a = tx.Sql("""
                 SELECT attempt_id, generation, reservation_number, execution_number, worker_instance_id, reserved_at, authorized_at, finished_at,
                        outcome, disposition, applied_reason, error ->> 'code', usage::text
-                FROM runwick.job_attempts WHERE application = @application AND job_id = @job_id ORDER BY reservation_number
+                FROM runwick.job_attempts_all WHERE application = @application AND job_id = @job_id ORDER BY reservation_number
                 """).P("job_id", jobId);
             var attempts = await tx.QueryAsync(a, r => new JobAttemptInfo(r.GetGuid(0), r.GetInt32(1), r.GetInt64(2), r.IsDBNull(3) ? null : r.GetInt32(3),
                 r.GetGuid(4), PgTime.Read(r, 5), PgTime.ReadNullable(r, 6), PgTime.ReadNullable(r, 7), Str(r, 8), Str(r, 9), Str(r, 10), Str(r, 11),
@@ -182,8 +182,8 @@ internal sealed partial class PgStore : IManagementQueryStore
                 .Append(f.Queue is null ? "" : " AND j.queue = @queue")
                 .Append(f.JobName is null ? "" : " AND j.job_name = @job_name").ToString();
             var worker = f.Worker is null ? "" : """
-                 AND EXISTS (SELECT 1 FROM runwick.job_attempts AS a
-                             WHERE a.application = j.application AND a.job_id = j.job_id AND a.worker_instance_id = @worker)
+                 AND (j.worker_instance_id = @worker OR EXISTS (SELECT 1 FROM runwick.job_attempts AS a
+                             WHERE a.application = j.application AND a.job_id = j.job_id AND a.worker_instance_id = @worker))
                 """;
             NpgsqlCommand Cmd(string sql)
             {

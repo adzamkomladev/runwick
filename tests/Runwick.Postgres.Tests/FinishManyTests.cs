@@ -72,7 +72,7 @@ public sealed class FinishManyTests
             Assert.Equal(JobStates.Succeeded, o[i].Value!.Position.State);
             Assert.Equal(reply.DecidedAt, o[i].DecidedAt);
             Assert.Equal(["Finish"], await TextAsync(f, "SELECT operation FROM runwick.storage_commands WHERE command_id = @c", ("c", items[i].CommandId)));
-            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE closed_by_command_id = @c", ("c", items[i].CommandId)));
+            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE closed_by_command_id = @c", ("c", items[i].CommandId)));
             Assert.Equal(JobStates.Succeeded, await StateAsync(f, items[i].Body.Lease.JobId));
         }
 
@@ -117,7 +117,7 @@ public sealed class FinishManyTests
         };
         var first = await c.FinishManyAsync(items);
         Assert.All(first.Value!.Outcomes, x => Assert.Equal((StoreStatus.Applied, false), (x.Status, x.Replayed)));
-        var attempts = await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE finished_at IS NOT NULL");
+        var attempts = await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE finished_at IS NOT NULL");
         var events = await f.CountAsync("SELECT count(*) FROM runwick.queue_events");
 
         // The same items again, in a new batch with a fourth new item: the three replay their recorded replies exactly;
@@ -133,7 +133,7 @@ public sealed class FinishManyTests
         }
 
         Assert.Equal((JobStates.Retrying, TimeSpan.FromMilliseconds(700)), (o[1].Value!.Disposition, o[1].Value!.EligibleAt!.Value - o[1].DecidedAt));
-        Assert.Equal(attempts + 1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE finished_at IS NOT NULL"));
+        Assert.Equal(attempts + 1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE finished_at IS NOT NULL"));
         Assert.Equal(events + 1, await f.CountAsync("SELECT count(*) FROM runwick.queue_events"));
         Assert.Equal(4, await FinishReceipts(f));
 
@@ -437,7 +437,7 @@ public sealed class FinishManyTests
         Assert.Equal(1, drop.Fired);
 
         // The dropped call committed: its items were resolved by Finish/1 replays of their own receipts, not reapplied.
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts GROUP BY job_id HAVING count(*) > 1) x"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT job_id FROM runwick.job_attempts_all GROUP BY job_id HAVING count(*) > 1) x"));
         Assert.True(Interlocked.Read(ref w.Engine.Completion.BatchesSent) > Interlocked.Read(ref w.Engine.Completion.BatchesApplied));
         Assert.Empty(await f.HistoryViolations());
     }
@@ -550,7 +550,7 @@ public sealed class FinishManyTests
             SELECT jsonb_pretty(jsonb_build_object(
                 'jobs', (SELECT jsonb_agg(to_jsonb(j) ORDER BY j.job_id) FROM runwick.jobs AS j WHERE j.job_id = ANY (@ids)),
                 'generations', (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.job_id) FROM runwick.job_generations AS g WHERE g.job_id = ANY (@ids)),
-                'attempts', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.job_id) FROM runwick.job_attempts AS a WHERE a.job_id = ANY (@ids)),
+                'attempts', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.job_id) FROM runwick.job_attempts_all AS a WHERE a.job_id = ANY (@ids)),
                 'events', (SELECT jsonb_agg(to_jsonb(e) - 'event_id' || jsonb_build_object('seq', e.event_id - m.first) ORDER BY e.event_id)
                            FROM runwick.queue_events AS e,
                                 (SELECT min(x.event_id) AS first FROM runwick.queue_events AS x WHERE x.command_id = ANY (@cmds)) AS m

@@ -15,7 +15,7 @@ public sealed class AdmissionTests
     static string Ns(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
 
     static Task<long> Attempts(DriverFixture f, Guid jobId) =>
-        f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", jobId));
+        f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", jobId));
 
     static Task<long> Permits(DriverFixture f) => f.CountAsync("SELECT count(*) FROM runwick.concurrency_permits");
 
@@ -113,14 +113,14 @@ public sealed class AdmissionTests
 
         for (var i = 0; i < 100; i++)
         {
-            var attemptsBefore = await f.CountAsync("SELECT count(*) FROM runwick.job_attempts");
+            var attemptsBefore = await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all");
             var localHolds = i % 2 == 0;
             var (holder, holderLease, contender, contenderLease) = await RaceAsync(f, c, peer, localHolds, FaultPoint.AfterLocksBeforeFreshTime, contenderDelayMs: 20);
             Assert.Equal("Applied", holder);
             Assert.Contains(contender, new[] { "CapacityBlocked", "NoWork" });
             Assert.Null(contenderLease);
             Assert.Equal(1, await Permits(f));
-            Assert.Equal(attemptsBefore + 1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
+            Assert.Equal(attemptsBefore + 1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all"));
 
             // Return the permit for the next iteration.
             if (localHolds)
@@ -211,7 +211,7 @@ public sealed class AdmissionTests
         await WithTimeout(pause2);
         var blocked = await WithTimeout(r3);
         Assert.Equal((StoreStatus.QueuePaused, StoreEffect.ObservedNoEffect), (blocked.Status, blocked.Effect));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all"));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND state = 'reserved'", ("j", j1.JobId.Value)));
 
         // (c) Pause never blocks dispatch.
@@ -283,7 +283,7 @@ public sealed class AdmissionTests
         Assert.Equal(early.JobId.Value, wrapped.Value!.Position.JobId);
 
         // No A job was reserved while its scope was full.
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts a JOIN runwick.jobs j USING (application, job_id) WHERE j.job_name = 'test.capped'"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all a JOIN runwick.jobs j USING (application, job_id) WHERE j.job_name = 'test.capped'"));
         Assert.Equal(held.Position.JobId, Guid.Parse(Assert.Single(await TextAsync(f,
             "SELECT job_id::text FROM runwick.concurrency_permits p JOIN runwick.concurrency_scopes s USING (application, scope_id) WHERE s.scope_kind = 'job-type'"))));
     }

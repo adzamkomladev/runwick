@@ -76,7 +76,7 @@ internal static class G2Workloads
                 c.Mark("measureStart");
                 var start = Mark(c, "measureStart");
                 var reached = await c.UntilAsync(async () =>
-                    await ScalarAsync(store, "SELECT count(*) FROM runwick.job_attempts WHERE application = 'wl' AND reserved_at >= @s",
+                    await ScalarAsync(store, "SELECT count(*) FROM runwick.job_attempts_all WHERE application = 'wl' AND reserved_at >= @s",
                         ("s", start.UtcDateTime)).ConfigureAwait(false) >= n,
                     Min(a, "max-measure-min", 300), async () =>
                     {
@@ -95,7 +95,7 @@ internal static class G2Workloads
                 var store = c.StoreConnection("wl:analysis");
                 var rows = await RowsAsync(store, """
                     SELECT j.queue, j.priority, count(*)
-                    FROM (SELECT job_id FROM runwick.job_attempts WHERE application = 'wl' AND reserved_at >= @s
+                    FROM (SELECT job_id FROM runwick.job_attempts_all WHERE application = 'wl' AND reserved_at >= @s
                           ORDER BY reserved_at, attempt_id LIMIT @n) x
                     JOIN runwick.jobs j ON j.application = 'wl' AND j.job_id = x.job_id
                     GROUP BY 1, 2
@@ -424,8 +424,8 @@ internal static class G2Workloads
                 var (s, e) = (Mark(c, "measureStart").UtcDateTime, Mark(c, "measureEnd").UtcDateTime);
                 var seconds = (e - s).TotalSeconds;
                 var grants = await ScalarAsync(store, "SELECT count(*) FROM runwick.rate_grants WHERE authorized_at BETWEEN @s AND @e", ("s", s), ("e", e)).ConfigureAwait(false);
-                var authorized = await ScalarAsync(store, "SELECT count(*) FROM runwick.job_attempts WHERE authorized_at BETWEEN @s AND @e", ("s", s), ("e", e)).ConfigureAwait(false);
-                var deferred = await ScalarAsync(store, "SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'admission_deferred' AND finished_at BETWEEN @s AND @e",
+                var authorized = await ScalarAsync(store, "SELECT count(*) FROM runwick.job_attempts_all WHERE authorized_at BETWEEN @s AND @e", ("s", s), ("e", e)).ConfigureAwait(false);
+                var deferred = await ScalarAsync(store, "SELECT count(*) FROM runwick.job_attempts_all WHERE outcome = 'admission_deferred' AND finished_at BETWEEN @s AND @e",
                     ("s", s), ("e", e)).ConfigureAwait(false);
                 var window = c.Inner.Sampler.Samples.Where(x => x.At >= Mark(c, "measureStart") && x.At <= Mark(c, "measureEnd")).ToList();
                 var wal = window.Count >= 2 ? window[^1].WalBytes - window[0].WalBytes : 0;

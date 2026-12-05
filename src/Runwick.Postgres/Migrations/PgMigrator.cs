@@ -527,7 +527,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
 
     // ------------------------------------------------------------------ validation (04 §8.3)
 
-    [GeneratedRegex(@"CREATE TABLE runwick\.([a-z_]+)")]
+    [GeneratedRegex(@"CREATE (?:TABLE|VIEW) runwick\.([a-z_]+)")]
     private static partial Regex TablePattern();
 
     [GeneratedRegex(@"CREATE (?:UNIQUE )?INDEX ([a-z_]+)")]
@@ -584,7 +584,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
         var expectedConstraints = ConstraintsOf(applied);
         var relations = await ListAsync(conn, tx, """
             SELECT c.relname FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'runwick' AND c.relkind IN ('r', 'p', 'i', 'I')
+            WHERE n.nspname = 'runwick' AND c.relkind IN ('r', 'p', 'v', 'i', 'I')
             """, ct).ConfigureAwait(false);
         problems.AddRange(expectedRelations.Where(x => !relations.Contains(x)).Select(x => "missing relation " + x));
 

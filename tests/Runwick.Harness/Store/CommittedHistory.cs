@@ -10,7 +10,7 @@ namespace Runwick.Harness.Store;
 /// (workers, staged completion, peers) as well as direct store calls.
 /// </summary>
 /// <remarks>
-/// <para>Sources, per job and generation: <c>job_attempts</c> (Reserve at <c>reserved_at</c>, Begin at
+/// <para>Sources, per job and generation: <c>job_attempts_all</c> (the closed attempts plus the open one on the job row; Reserve at <c>reserved_at</c>, Begin at
 /// <c>authorized_at</c>, the closing command at <c>finished_at</c>, identified by the receipt operation of
 /// <c>closed_by_command_id</c> or, when that receipt is pruned, by the outcome), and the <c>job_cancelled</c> /
 /// <c>job_cancel_requested</c> events (08 §7), which name their generation. A generation created by ManualRetry or
@@ -60,7 +60,7 @@ internal static class CommittedHistory
                 var attempts = (await QueryAsync(conn, tx, """
                     SELECT a.application, a.attempt_id, a.job_id, a.generation, a.reservation_number, a.ownership_token,
                            a.reserved_at, a.authorized_at, a.finished_at, a.outcome, c.operation
-                    FROM runwick.job_attempts AS a
+                    FROM runwick.job_attempts_all AS a
                     LEFT JOIN runwick.storage_commands AS c
                       ON c.application = a.application AND c.command_id = a.closed_by_command_id
                     ORDER BY a.application, a.job_id, a.reservation_number
@@ -87,15 +87,15 @@ internal static class CommittedHistory
                     UNION ALL SELECT 'job_rate_requirements ' || x.job_id FROM runwick.job_rate_requirements AS x
                     WHERE NOT EXISTS (SELECT 1 FROM runwick.jobs AS j WHERE j.application = x.application AND j.job_id = x.job_id)
                     UNION ALL SELECT 'concurrency_permits ' || x.job_id FROM runwick.concurrency_permits AS x
-                    WHERE NOT EXISTS (SELECT 1 FROM runwick.job_attempts AS a
+                    WHERE NOT EXISTS (SELECT 1 FROM runwick.job_attempts_all AS a
                                       WHERE a.application = x.application AND a.job_id = x.job_id AND a.attempt_id = x.attempt_id)
                        OR NOT EXISTS (SELECT 1 FROM runwick.job_concurrency_requirements AS r
                                       WHERE r.application = x.application AND r.job_id = x.job_id AND r.scope_id = x.scope_id)
                     UNION ALL SELECT 'jobs without current generation ' || j.job_id FROM runwick.jobs AS j
                     WHERE NOT EXISTS (SELECT 1 FROM runwick.job_generations AS g
                                       WHERE g.application = j.application AND g.job_id = j.job_id AND g.generation = j.generation)
-                    UNION ALL SELECT 'jobs without current attempt ' || j.job_id FROM runwick.jobs AS j
-                    WHERE j.current_attempt_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM runwick.job_attempts AS a
+                    UNION ALL SELECT 'jobs whose open attempt is already closed ' || j.job_id FROM runwick.jobs AS j
+                    WHERE j.current_attempt_id IS NOT NULL AND EXISTS (SELECT 1 FROM runwick.job_attempts AS a
                                       WHERE a.application = j.application AND a.job_id = j.job_id AND a.attempt_id = j.current_attempt_id)
                     """, r => "orphan row: " + r.GetString(0)).ConfigureAwait(false);
 

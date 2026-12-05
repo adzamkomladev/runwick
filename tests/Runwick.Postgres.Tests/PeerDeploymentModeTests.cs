@@ -211,9 +211,9 @@ public sealed class PeerDeploymentModeTests
         var irregular = await TextAsync(f, """
             SELECT a.job_id || ' ' || string_agg(coalesce(a.outcome, 'open') || '#' || coalesce(a.execution_number::text, '-')
                                                  || '@' || a.worker_instance_id, ', ' ORDER BY a.reserved_at)
-            FROM runwick.job_attempts AS a
+            FROM runwick.job_attempts_all AS a
             WHERE a.job_id IN (
-                SELECT job_id FROM runwick.job_attempts GROUP BY job_id
+                SELECT job_id FROM runwick.job_attempts_all GROUP BY job_id
                 HAVING count(*) FILTER (WHERE execution_number IS NOT NULL) <> 1
                     OR count(*) FILTER (WHERE outcome = 'succeeded') <> 1)
             GROUP BY a.job_id

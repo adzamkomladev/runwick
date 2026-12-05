@@ -177,7 +177,7 @@ public sealed class RetentionTests(ITestOutputHelper output)
         Assert.Equal("failed", (await PositionAsync(f, after)).State);
 
         // Error codes stay; error text goes.
-        Assert.Equal(["boom|true"], await TextAsync(f, "SELECT (error ->> 'code') || '|' || (error ->> 'expired') FROM runwick.job_attempts WHERE job_id = @j",
+        Assert.Equal(["boom|true"], await TextAsync(f, "SELECT (error ->> 'code') || '|' || (error ->> 'expired') FROM runwick.job_attempts_all WHERE job_id = @j",
             ("j", after)));
         Assert.Empty(await f.HistoryViolations());
     }
@@ -318,7 +318,7 @@ public sealed class RetentionTests(ITestOutputHelper output)
         await f.ExecAsync("""
             INSERT INTO runwick.concurrency_permits (application, scope_id, attempt_id, job_id, ownership_token, lease_expires_at)
             SELECT q.application, q.scope_id, a.attempt_id, q.job_id, gen_random_uuid(), runwick.ms_floor(clock_timestamp())
-            FROM runwick.job_concurrency_requirements AS q JOIN runwick.job_attempts AS a USING (application, job_id)
+            FROM runwick.job_concurrency_requirements AS q JOIN runwick.job_attempts_all AS a USING (application, job_id)
             WHERE q.job_id = @j
             """, ("j", permitted));
         await AgeAsync(f, TimeSpan.FromDays(200));

@@ -69,7 +69,7 @@ public sealed class OwnershipTests
         var snapshot = await f.ReadCommittedSnapshot();
         Assert.Empty(SnapshotInvariants.Violations(snapshot.Model));
         Assert.Equal(1, await Receipts(f, commandId));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all"));
         Assert.True(await f.CountAsync("SELECT max(execution_count) FROM runwick.jobs") <= 1);
         Assert.True(await f.CountAsync("SELECT count(*) FROM runwick.concurrency_permits") <= 1);
     }
@@ -188,7 +188,7 @@ public sealed class OwnershipTests
             WHERE j.job_id = @j AND j.state = 'pending' AND j.execution_count = 0 AND g.started_count = 0 AND g.consecutive_unstarted_count = 1
             """, ("j", j1)));
         Assert.Equal(1, await f.CountAsync(
-            "SELECT count(*) FROM runwick.job_attempts WHERE attempt_id = @a AND outcome = 'abandoned_before_start' AND execution_number IS NULL",
+            "SELECT count(*) FROM runwick.job_attempts_all WHERE attempt_id = @a AND outcome = 'abandoned_before_start' AND execution_number IS NULL",
             ("a", l1.AttemptId)));
 
         // (b) Killed after Begin committed: the execution counts once; recovery schedules a retry.
@@ -202,7 +202,7 @@ public sealed class OwnershipTests
             WHERE j.job_id = @j AND j.state = 'retrying' AND j.execution_count = 1 AND g.started_count = 1 AND g.consecutive_unstarted_count = 0
             """, ("j", j2)));
         Assert.Equal(1, await f.CountAsync("""
-            SELECT count(*) FROM runwick.job_attempts a JOIN runwick.jobs j USING (application, job_id)
+            SELECT count(*) FROM runwick.job_attempts_all a JOIN runwick.jobs j USING (application, job_id)
             WHERE a.attempt_id = @a AND a.outcome = 'abandoned_running' AND a.execution_number = 1
               AND j.eligible_at = a.finished_at + a.retry_delay_ms * interval '1 millisecond'
             """, ("a", l2.AttemptId)));
@@ -253,7 +253,7 @@ public sealed class OwnershipTests
         foreach (var (j, l) in new[] { (job, lease), (job2, lease2) })
         {
             Assert.Equal(1, await f.CountAsync("SELECT execution_count FROM runwick.jobs WHERE job_id = @j", ("j", j)));
-            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j AND authorized_at IS NOT NULL", ("j", j)));
+            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j AND authorized_at IS NOT NULL", ("j", j)));
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.concurrency_permits WHERE attempt_id = @a", ("a", l.AttemptId)));
         }
 
@@ -344,7 +344,7 @@ public sealed class OwnershipTests
         }
 
         Assert.Empty(pre.DiffTables(await f.ReadCommittedSnapshot()));
-        Assert.Equal(["abandoned_running"], await TextAsync(f, "SELECT coalesce(outcome, '<null>') FROM runwick.job_attempts WHERE attempt_id = @a", ("a", aLease.AttemptId)));
+        Assert.Equal(["abandoned_running"], await TextAsync(f, "SELECT coalesce(outcome, '<null>') FROM runwick.job_attempts_all WHERE attempt_id = @a", ("a", aLease.AttemptId)));
 
         static (StoreStatus, StoreEffect) Pair<T>(StoreReply<T> r) where T : class => (r.Status, r.Effect);
     }
@@ -524,7 +524,7 @@ public sealed class OwnershipTests
         {
             Assert.Equal(1, await Receipts(f, cmd.CommandId));
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j AND state = 'succeeded'", ("j", cmd.Body.Lease.JobId)));
-            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE job_id = @j", ("j", cmd.Body.Lease.JobId)));
+            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts_all WHERE job_id = @j", ("j", cmd.Body.Lease.JobId)));
         }
 
         // (a) COMMIT reply dropped: outcome unknown; the receipt resolves it to the one recorded effect.

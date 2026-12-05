@@ -6,6 +6,13 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-05, attempt row written when the attempt closes)
+
+- While a job is reserved or running, its open attempt lives on the `jobs` row: the existing `current_attempt_id`, `worker_instance_id`, `ownership_token` and `lease_expires_at`, plus three new columns `attempt_reserved_at`, `attempt_authorized_at` and `attempt_execution_number`. The reservation number is `jobs.reservation_count` and the generation is `jobs.generation`. `jobs_ownership_ck` requires `attempt_reserved_at` in `reserved` and `running`, the other two exactly in `running`, and all three empty otherwise. Layout 2 (`0001_layout2.sql`) is edited in place, still revision 33.
+- The `job_attempts` row is inserted once, complete, when the attempt closes (finish, fail, cancel, recovery of an expired lease, release, abandonment, rate deferral): `rw_close_v1` and the set-based `rw_finish_plain_v1` copy the open attempt from the job row before clearing it. Reserve (`rw_reserve_job_v1`), Begin (`rw_begin_job_v1`) and the set-based claim (`rw_claim_plain_v2`) write only the job row; Renew already did. So a claim no longer inserts an attempt row with its four index entries, and a finish inserts one row instead of updating one.
+- The attempt ID is still generated at Reserve and stored in `current_attempt_id`, so permits, rate grants, events and receipts keep naming the same attempt, and the closed row carries the same ID. A finish, renew or close for a stale lease is refused exactly as before: the ownership check reads the job row, and the close inserts only when `current_attempt_id` and `ownership_token` still match. A crash between claim and finish leaves a reserved or running job with a lease, which recovery closes as before.
+- `job_attempts_one_open` is gone (every row is closed). New view `job_attempts_all`: the closed rows plus the open attempt from each job row, with the `job_attempts` columns. Management job detail reads it; schema validation checks it exists. The worker filter of job stats also matches the job row's current worker. Looking up an attempt ID that is still open (`QueueOfAsync`, error disclosure) reads closed rows only: an open attempt has no error to disclose and answers `not_found`.
+
 ## Changes (2026-12-05, lean single add)
 
 - Driver-owned `Dispatch/1` of one plain job (no uniqueness key, concurrency or rate scope, or schedule; the same test as grouped admission's `CanGroup`) now calls `dispatch_one_v1` with scalar arguments instead of `dispatch_v4` with one-element arrays. Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) adds `dispatch_one_v1` and `rw_receipt_replay_v1` (R2 of §6.3 for an ID that already has a receipt). Every other dispatch (keys, scopes, rates, schedules, batches, staging, outbox, management) keeps its path.
@@ -354,7 +361,7 @@ The §6.1 batching rule ("statements whose inputs do not depend on prior results
 | P-4 | `jobs` columns added beyond the sources: `updated_at`, `cancel_requested_by`, `payload_retained` (default true), `detail_expired_at`. `job_attempts` adds `disposition`, `applied_reason`, `retry_delay_ms`, `next_eligible_at`, `closed_by_command_id`; outcome vocabulary adds `cancelled_before_start`. `job_generations` adds `policy_snapshot_version`. Policy JSON uses the 02 §7.2 retry-object member names. |
 | P-5 | Queue registration is required (`queue_controls` row) before Dispatch can route to a queue; checked by a plain read, no FK from `jobs` (so pause never blocks dispatch). |
 | P-6 | `concurrency_permits` has an additional FK to `job_concurrency_requirements (application, job_id, scope_id)`, so a permit can exist only for a declared requirement. `fencing_enabled` is set at scope creation to `kind = 'resource' AND capacity = 1` and is immutable in M2. |
-| P-7 | Partial unique index `job_attempts_one_open` enforces at most one open attempt per job. |
+| P-7 | At most one open attempt per job: it lives on the `jobs` row (layout 2, Changes 2026-12-05); `job_attempts` holds closed attempts only. |
 | P-8 | Receipt-placeholder guard: deferred constraint trigger `AFTER INSERT … DEFERRABLE INITIALLY DEFERRED` created **on each partition** (portable across 16–18), raising SQLSTATE `RWR01`. |
 | P-9 | `queue_events` is not partitioned in `0001`; event kinds are fixed by CHECK (§4.8). Worker queue subscriptions and pool targets are `jsonb` columns on `worker_instances` (no `worker_subscriptions` table in M2). Presence status vocabulary is 05's (`starting`, `ready`, `draining`, `degraded`, `stopping`). |
 | P-10 | Installation publishes `store_metadata` with `schema_revision = 0`, `migration_mode = 'maintenance'`; the validate phase sets revision 1 / `normal` with the manifest. `schema_migrations` PK is `(migration_id, phase)`: one ledger row per phase. |
@@ -730,9 +737,7 @@ ALTER TABLE runwick.jobs
         REFERENCES runwick.job_attempts (application, job_id, attempt_id)
         DEFERRABLE INITIALLY DEFERRED;
 
--- At most one open attempt per job.
-CREATE UNIQUE INDEX job_attempts_one_open
-    ON runwick.job_attempts (application, job_id) WHERE finished_at IS NULL;
+-- At most one open attempt per job: since layout 2 it lives on the jobs row (Changes 2026-12-05); no index.
 
 -- §4.5 Concurrency scopes, requirements, permits -----------------------------------------
 
@@ -1074,7 +1079,7 @@ Kinds written in M2: `dispatched` (per created job), `policy_drift` (per reused-
 | `jobs_terminal_retention` | `(application, terminal_at, job_id) WHERE detail_expired_at IS NOT NULL AND state IN ('succeeded','failed','cancelled')` (0028; before: every terminal job) | History purge; ended jobs with expired detail in job stats |
 | `jobs_queue_list` | `(application, queue, created_at, job_id)` | Bounded job lists |
 | `jobs_profile_uq` | Dropped by 0028; payload profile agreement is enforced by the triggers `job_payloads_profile_insert`, `job_payloads_profile_update`, `jobs_profile_fixed` | — |
-| `job_attempts_*_uq`, `job_attempts_one_open` | see DDL | Attempt history; one open attempt |
+| `job_attempts_*_uq` | see DDL | Attempt history (closed attempts) |
 | `job_concurrency_requirements_scope` | `(application, scope_id, job_id)` | Scope → jobs diagnostics, FK checks |
 | `permits_live_count` | `(application, scope_id, lease_expires_at)` | Live permit count |
 | `permits_attempt`, `permits_job_attempt`, `permits_job_scope` | see DDL | Exact-attempt renewal/release; FK checks |
@@ -2082,7 +2087,6 @@ Grants are applied by a separate runner step (`0001_grants`) parameterized with 
 | `57014` query_canceled | `statement_timeout` or provider cancel before COMMIT | not applied | Roll back; no automatic retry; `statement_timeout` |
 | `RWR01` | COMMIT (receipt trigger) | not applied | `InvariantFault receipt_incomplete` |
 | `23505` unique_violation on `jobs_pk`, `job_attempts_pk`, `concurrency_scopes_pk` | insert | not applied | `InvariantFault id_collision` |
-| `23505` on `job_attempts_one_open` | Reserve | not applied | `InvariantFault invalid_transition` |
 | `23502`, `23503`, `23514`, `23P01`, other `23xxx` | any | not applied | `InvariantFault constraint_violation` (library validation should have rejected first) |
 | `42P01`, `42703`, `42883`, `42704` undefined object | any | not applied | `UnsupportedVersion schema_incompatible` |
 | `42501` insufficient_privilege | any | not applied | configuration fault `store_unavailable` (logged with role) |
@@ -2110,7 +2114,7 @@ Harness (07): xunit v3, `Testcontainers.PostgreSql`; `RUNWICK_TEST_PG` (connecti
 | PGX-02 | Full serializer tuple and immutable payload/profile consistency: `job_payloads` profile must equal `jobs` profile (composite FK rejects a mismatch); Reserve never claims a job whose `(name, version, profile id, profile version)` is not supported (ADM-01, SER cases); payload bytes returned by Reserve equal dispatched bytes exactly. Schedule/manual-retry parts: not in M2. |
 | PGX-03 | An unimplemented capability cannot be silently ignored: with `required_capabilities = {"rate_admission":1}` every M2 creation path returns `UnsupportedVersion capability_unsupported` and writes nothing; settlement paths remain available; the M2 worker refuses to enable admission. Rate grant/deferral parts: not in M2. |
 | PGX-04 | Finish versus duplicate dispatch of the same active key (Finish clears the binding; dispatch either reuses the active job or creates a new one, never both, never a deadlock); overlapping DispatchMany batches with the same keys and scopes in opposite input orders; dispatch scope provisioning racing Reserve on the same scope. Manual-retry/materialization parts: not in M2. |
-| PGX-05 | All FK/unique/check/deferred constraints hold after injected rollback and lost COMMIT at every fault point; a transaction that would commit a receipt placeholder fails with `RWR01` and leaves nothing; deferred current-generation/current-attempt FKs reject a dangling pointer at commit; `job_attempts_one_open` rejects a second open attempt. |
+| PGX-05 | All FK/unique/check/deferred constraints hold after injected rollback and lost COMMIT at every fault point; a transaction that would commit a receipt placeholder fails with `RWR01` and leaves nothing; deferred current-generation/current-attempt FKs reject a dangling pointer at commit; a job row holds at most one open attempt. |
 | PGX-06 | Detail retention (M2 form): a terminal job keeps job/attempt/generation identity; receipts, dispatch-window bindings and presence have independent lifetimes; Reserve-receipt replay whose payload row was removed by the harness returns `HistoryUnavailable payload_unavailable`. Manual-retry/rate/audit parts: not in M2. |
 | PGX-07 | `EXPLAIN (ANALYZE, BUFFERS)` at 10⁵ and 10⁶ history rows: Reserve candidate uses `jobs_ready` with `(eligible_at, job_id)` index condition; probe uses one `jobs_ready` lookup per lane; ListExpiredLeases uses `jobs_expired_lease`; permit count uses `permits_live_count`. Gate `FOR SHARE` overhead (MultiXact/WAL) and renewal latency stay within the G-1 budgets recorded by SP-010. |
 | PGX-08 | A caller business transaction holding the store/application gate (`StageAsync` left open) blocks the application-gate change and the migration validate phase; both fail with bounded `lock_timeout` diagnostics and no partial commit; the store stays in its last recorded mode. |
