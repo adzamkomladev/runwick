@@ -266,6 +266,17 @@ With the default worker, each pool claims one batch at a time, so the drain rate
 neither server work nor round trips are the main part of that cycle. The drain profile already measured +180% from overlapping
 claims (the fast worker's settings). That is Phase 4's worker-defaults work, not a layout change.
 
+**Addition (b), plan guard on a shared age: reverted.** The plan guard checked table sizes once per 50 ms across the whole store
+(one shared row) instead of on each connection's own 50 ms timer, which on idle pooled connections meant almost every call. Suites
+were green apart from one PLAN-03 failure in the full run, which passed on its own 3 times (PLAN-01 to PLAN-07 and the migration tests passed unchanged).
+Paired run 47575260322 against ad6bd9c on an Intel runner (`evidence/stage7/p1b-b-ci/`):
+
+| Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.002 | 1.002 | 0.986 | 1.001 | 1.056 | 1.015 | 1.009 |
+
+No test gained 10%. Reverted in e046fe65.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
