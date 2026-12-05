@@ -295,6 +295,18 @@ read one page per queue and merged them. The first paired run landed on an AMD E
 
 No test gained 10%. Reverted in 3afaa9f1; the listing indexes stay as they are.
 
+**Row 10, bulk add by binary COPY: reverted.** A bulk add streamed its items by binary `COPY` into a per-connection temporary
+table, and a new function read them from there instead of from 22 array arguments. That takes 4 round trips per call instead of
+2, because Npgsql cannot batch a COPY with other statements. Paired run 47582533746 against 7213aed (AMD EPYC 9V45, but every round
+agreed; `evidence/stage7/p1b-r10-ci/`):
+
+| Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 |
+|---:|---:|---:|---:|---:|---:|---:|
+| **0.944** | **0.888** | 1.003 | 1.019 | 1.025 | 1.037 | 1.016 |
+
+Bulk got slower in every round (1,000 per call: 0.92 to 0.97; 100 per call: 0.84 to 0.97). The extra round trips and the temporary
+table cost more than array parsing saved. Reverted in a266d7d.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
