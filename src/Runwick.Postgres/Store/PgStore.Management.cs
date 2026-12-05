@@ -55,55 +55,23 @@ internal sealed partial class PgStore : IManagementQueryStore
         PgTime.Read(r, 8), PgTime.Read(r, 9), PgTime.Read(r, 10), PgTime.ReadNullable(r, 11), r.IsDBNull(12) ? null : r.GetString(12),
         r.GetBoolean(13), r.GetInt64(14), PgTime.ReadNullable(r, 15));
 
-    /// <summary>
-    /// A queue filter, or a state that <c>jobs_state_list</c> holds (retrying and terminal), plans onto that index read
-    /// backwards. Any other list (no filter, a job name, a live state) takes each queue's newest page from
-    /// <c>jobs_queue_list</c> read backwards and merges them; the queues are the caller's allowed list or a skip scan.
-    /// </summary>
     public Task<StoreRead<IReadOnlyList<JobSummary>>> ListJobsAsync(string application, IReadOnlyList<string>? queues, JobListFilter filter,
         (DateTimeOffset CreatedAt, Guid JobId)? after, int limit, CancellationToken ct) =>
         ReadAsync<IReadOnlyList<JobSummary>>(application, async tx =>
         {
             // Predicates are appended, not "@x IS NULL OR ...", so each filter shape plans onto its index (16 §6).
-            var rest = new StringBuilder()
-                .Append(filter.State is null ? "" : " AND state = @state" + StateIndexPredicate(filter.State))
+            var sql = new StringBuilder($"SELECT {JobColumns} FROM runwick.jobs WHERE application = @application")
+                .Append(QueuePredicate(queues))
+                .Append(filter.Queue is null ? "" : " AND queue = @queue")
+                .Append(filter.State is null ? "" : " AND state = @state")
                 .Append(filter.JobName is null ? "" : " AND job_name = @job_name")
                 .Append(" AND created_at >= @from AND created_at <= @to")
                 .Append(after is null ? "" : " AND (created_at, job_id) < (@after_at, @after_id)")
-                .Append(" ORDER BY created_at DESC, job_id DESC LIMIT @limit").ToString();
-            var sql = filter.Queue is not null || filter.State is JobStates.Retrying or JobStates.Succeeded or JobStates.Failed or JobStates.Cancelled
-                ? $"SELECT {JobColumns} FROM runwick.jobs WHERE application = @application{QueuePredicate(queues)}"
-                  + (filter.Queue is null ? "" : " AND queue = @queue") + rest
-                : $"""
-                  WITH RECURSIVE q(v) AS (
-                      {(queues is null ? QueueSkipScan : "SELECT DISTINCT u.v FROM unnest(@queues) AS u(v)")})
-                  SELECT j.* FROM q CROSS JOIN LATERAL (
-                      SELECT {JobColumns} FROM runwick.jobs WHERE application = @application AND queue = q.v{rest}) AS j
-                  WHERE q.v IS NOT NULL
-                  ORDER BY j.created_at DESC, j.job_id DESC LIMIT @limit
-                  """;
-            using var q = Queues(tx.Sql(sql), queues).P("queue", filter.Queue).P("state", filter.State).P("job_name", filter.JobName)
+                .Append(" ORDER BY created_at DESC, job_id DESC LIMIT @limit");
+            using var q = Queues(tx.Sql(sql.ToString()), queues).P("queue", filter.Queue).P("state", filter.State).P("job_name", filter.JobName)
                 .P("from", filter.From).P("to", filter.To).P("after_at", after?.CreatedAt).P("after_id", after?.JobId, NpgsqlDbType.Uuid).P("limit", limit);
             return await tx.QueryAsync(q, ReadJob).ConfigureAwait(false);
         }, ct);
-
-    /// <summary>The application's distinct queues, one <c>jobs_queue_list</c> probe each (the recursive part of <c>q(v)</c>).</summary>
-    const string QueueSkipScan = """
-        SELECT (SELECT min(queue) FROM runwick.jobs WHERE application = @application)
-        UNION ALL
-        SELECT (SELECT min(queue) FROM runwick.jobs WHERE application = @application AND queue > q.v) FROM q WHERE q.v IS NOT NULL
-        """;
-
-    /// <summary>
-    /// The literal predicate of the partial index that holds <paramref name="state"/>, beside the state parameter: a cached
-    /// (generic) plan can use a partial index only when the query text implies its predicate.
-    /// </summary>
-    static string StateIndexPredicate(string state) => state switch
-    {
-        JobStates.Pending => " AND state IN ('pending', 'retrying')",
-        JobStates.Reserved or JobStates.Running => " AND state IN ('reserved', 'running')",
-        _ => " AND state IN ('retrying', 'succeeded', 'failed', 'cancelled')",
-    };
 
     public async Task<StoreRead<JobDetail?>> GetJobAsync(string application, Guid jobId, CancellationToken ct)
     {
@@ -196,7 +164,7 @@ internal sealed partial class PgStore : IManagementQueryStore
         }, ct);
 
     /// <summary>
-    /// Grouped in SQL: jobs created in range from <c>jobs_queue_list</c>, jobs ended in range from
+    /// Grouped in SQL: jobs created in range from <c>jobs_created_list</c> (or <c>jobs_queue_list</c>), jobs ended in range from
     /// <c>jobs_detail_retention</c> (detail kept) and <c>jobs_terminal_retention</c> (detail expired, 0028) with exact <c>percentile_cont</c> durations per grouping set, live jobs from <c>jobs_ready</c> and
     /// <c>jobs_expired_lease</c>, and the error codes of attempts that finished in range from <c>job_attempts_errors</c>. One
     /// snapshot, under <see cref="StatsBudget"/>.

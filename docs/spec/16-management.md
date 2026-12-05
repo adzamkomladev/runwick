@@ -250,7 +250,7 @@ Route table (all under `{prefix}/v1`):
 ## 6. Store additions (PostgreSQL, schema revision 15)
 
 - Internal `IManagementQueryStore`: the reads of §2 and `RecordDisclosure/1` (§3). Reads take allowed queues as an array parameter (`queue = ANY($n)`, or no predicate when every queue is allowed).
-- Index `jobs_created_list (application, created_at DESC, job_id DESC)` for unfiltered lists; `jobs_state_list (application, state, created_at DESC, job_id DESC)` for state filters. The existing `jobs_queue_list` serves the queue filter. (Changed 2026-12-05, 04 Changes listing-index diet: `jobs_created_list` is dropped and lists without a queue filter merge one `jobs_queue_list` page per queue; `jobs_state_list` holds only retrying and terminal jobs.)
+- Index `jobs_created_list (application, created_at DESC, job_id DESC)` for unfiltered lists; `jobs_state_list (application, state, created_at DESC, job_id DESC)` for state filters. The existing `jobs_queue_list` serves the queue filter.
 - `management_audit`: operation check adds `RevealPayload`, `RevealError`; target kind check adds `attempt`.
 - Migration `0015_management.sql`; the manifest adds `RecordDisclosure/1` at revision 15.
 
