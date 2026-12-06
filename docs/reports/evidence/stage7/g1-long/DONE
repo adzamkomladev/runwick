@@ -1,0 +1,113 @@
+# Stage 7 gate G1 long runs (PostgreSQL layout 2) — report
+
+Worktree /root/work/Spindle/.claude/worktrees/stage7-main-b242e9, HEAD 0eac9039 at start. Nothing was edited, rebuilt after an edit or git-added by me. (A docs-only commit f01a3ce5 from the reporting agent landed on the branch during the work; no code changed, and the Release binaries used throughout are the ones G-2 built from 0eac9039.)
+
+Host: 8 cores, 23 GB, shared with other projects.
+
+## Uptime before/after each run (from uptime.log)
+
+| Run | Before | After |
+|---|---|---|
+| G-2 | 12:52:45Z `up 5 min, load average: 13.46, 7.43, 3.11` (post-boot; recorded, not waited on) | 17:16:50Z `up 5:29, load average: 9.36, 4.86, 2.73` |
+| steady 100 | 17:17:26Z `up 5:29, load average: 7.59, 4.92, 2.83` | 17:49:50Z `up 6:02, load average: 4.23, 3.54, 5.01` |
+| steady 500, attempt 1 | 17:49:50Z `load average: 4.23, 3.54, 5.01` | 19:00:25Z `up 1 min, load average: 11.95, 3.09, 1.05` (host had just rebooted) |
+| steady 500, attempt 2 | 19:01:48Z `load average: 50.90, 20.32` (first gate line) | 19:16:13Z `up 16 min, load average: 33.44, 72.59, 62.48` |
+
+The host rebooted twice in total (at about 12:47Z before the start, and at about 19:00Z); the harness also restarted twice. All artifacts below are inside the worktree and survived.
+
+## 1. G-2 — case table satisfied
+
+- Command exactly as in context.md; log `g2.log`, output folder `g2/`, `g2.exit` = `0`.
+  Note how the exit code was obtained: the script was detached with nohup, and the shell that owned it was lost to the harness/host restarts, so its wait status was not observable. The log ends with the script's own final line (`case table: .../g2/case-table.md`), and the script has no `set -e`, so its exit status is that final `echo`'s status, 0. All phases ran to completion.
+- Release build 61.6 s, then:
+  - Runwick.Core.Tests: exit 0, Total 488, Failed 0 (270.6 s)
+  - Runwick.Outbox.Tests: exit 1, Total 81, Failed 2, Skipped 2 (134.1 s)
+  - Runwick.Postgres.Tests: exit 0, Total 353, Failed 0 (653.4 s)
+- Workloads (15 §11), all exit 0: G1-M1 674 s, G1-M3 1037 s, P-04 1180 s, P-05 7513 s, P-06r 4443 s, P-06s 2215 s, P-09 1215 s. Each is `passed` in the case table with `0 correctness violation(s), 0 run failure(s)`.
+- Verdict file: `g2/case-table.md`. Its tail:
+  ```
+  not-applicable: 7
+  passed: 137
+  ```
+  Every case row is either `passed` or `not-applicable`; there is no failed row. The acceptance checklist has all seven boxes satisfied:
+  ```
+  | Five deployments | 10 | 10 | 0 | 0 | yes |
+  | Controls and audit races | 9 | 8 | 1 | 0 | yes |
+  | Bounded readiness and diagnostics | 6 | 6 | 0 | 0 | yes |
+  | Rates across replicas with old-writer rejection | 13 | 12 | 1 | 0 | yes |
+  | Scaler traces | 5 | 4 | 1 | 0 | yes |
+  | Cron/DST, materialization, misfire, edit, retention | 22 | 21 | 1 | 0 | yes |
+  | Outbox contract | 9 | 9 | 0 | 0 | yes |
+  ```
+- Failed cases / tests (2), both in Runwick.Outbox.Tests, both Redis-store variants of the same test; first error lines from `g2/results/Runwick.Outbox.Tests.log`:
+  ```
+  Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Redis) [FAIL]
+    Runwick.RedisMigrationException : Could not connect to Redis.
+    Stack Trace:
+      src/Runwick.Redis/RunwickRedisMigrations.cs(122,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(...)
+      ...
+      tests/Runwick.Harness/Store/DriverFixture.cs(73,0): at Runwick.Harness.Store.DriverFixture.StartAsync(...)
+  Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Redis) [FAIL]
+    Runwick.RedisMigrationException : Could not connect to Redis.
+  ```
+  Both fail while the fixture starts its Redis, before any cleanup logic. This test is not represented by a row in the G-2 case table, so the 137/7 verdict above is unaffected; the Outbox suite itself did exit 1.
+- Deadlock / orphan: `grep -rniE 'deadlock detected|40P01|orphan'` over `g2/results`, `g2/perf` and `g2/case-table.md` returns 0 matches. No output mentions either.
+- Notable non-gating reading: P-09 phase 1 records `thresholds.deliveriesPerSec: "miss"` (3.94 confirmed deliveries/s, ready-to-confirm p99 1028 ms, `p99: "pass"`); the row is `passed` because the gate run intentionally offers only 4/s (run-g2.sh `G2_P09_RATE`).
+
+## 2. Steady load with worker kills, PostgreSQL only
+
+bench-pg on 127.0.0.1:55499 (PostgreSQL 18.7), unmodified. Binaries: the Release build G-2 made.
+
+### 2.1 `--store postgres --rate 100` — PASSED
+
+`steady/postgres-100.summary.json`:
+- `passed: true`, `exitCode: 0`, `wallSeconds: 1821.2`, `loadAtStart: [3.84, 4.44]`
+- checks: `everySegmentEndedAsPlanned: true`, `everyAcceptedJobSucceeded: true`, `noStoreJobWithoutReceiptLeftUnfinished: true`, `everyRerunExplainedByACrash: true`, `storeRepeatsBoundedByKills: true`, `storeDrainedAfterLastSegment: true`, `refusalsFewAndExplicit: true`
+- offered **180002**, accepted **180005**, refused **0** (`refusedByCode: {}`)
+- jobsRunMoreThanOnce **19**, rerunsAfterCrash **19**; storeExecutionCountAboveOne 21, acceptedJobsThatCrossedACrash 23, storeJobsWithoutReceipt 1, finishNotConfirmedToWorker 0
+- offerToPickupMs **p99 247** (p50 23, p95 88, max 67222)
+- offerToFinishMs **p99 403** (p50 110, p95 206, max 68620)
+- durableCompletionsPerSec **99.8**
+- segments: 0 killed 137 after 601.8 s at 100 completions/s; 1 killed 137 after 601.3 s at 100/s; 2 exit 0 after 615.3 s at 99.9/s
+- no deadlock or orphan mention.
+
+### 2.2 `--store postgres --rate 500`, attempt 1 — FAILED
+
+`steady/postgres-500.attempt1.summary.json` (identical copy left at `steady/postgres-500.summary.json`):
+- `passed: false`, `exitCode: -6` (SIGABRT from an unhandled exception), `wallSeconds: 3697.1`, `loadAtStart: [2.77, 3.60]`
+- checks: `storeRepeatsBoundedByKills: true`, `refusalsFewAndExplicit: true`; `everySegmentEndedAsPlanned`, `everyAcceptedJobSucceeded`, `noStoreJobWithoutReceiptLeftUnfinished`, `everyRerunExplainedByACrash`, `storeDrainedAfterLastSegment` all `false`
+- offered / accepted / jobsRunMoreThanOnce / rerunsAfterCrash / offerToPickupMs p99 / offerToFinishMs p99 / durableCompletionsPerSec: **null** — the bench aborted before writing its result JSON (`postgres-500.json` does not exist), so there are no numbers to quote.
+- Segments, from `steady/postgres-500.attempt1.log`: 0 killed 137 after 602.0 s; 1 killed 137 after 601.6 s; 2 exited 0 after 2485.2 s (its 600 s measure window ended on time, but the drain took the rest).
+- First errors (bench-side timestamps, UTC):
+  ```
+  18:28:38.978 store count unavailable: StoreUnavailableException: The management read failed (store_unavailable).
+  18:31:33.306 store count unavailable: Exception: Received unexpected backend message DataRow. Please file a bug.
+  listing load jobs failed: The management read failed (store_unavailable).
+  segment 2 exited 0 after 2485.2 s
+  Unhandled exception. System.IO.FileNotFoundException: Could not find file '/tmp/bench-crash-75379cd7b5fa4b8aa33acf13d6923008/jobs.jsonl'.
+     at Runwick.Workloads.SteadyCrashRun.ReconcileAsync(...) in .../SteadyCrashRun.cs:line 224
+     at Runwick.Workloads.SteadyCrashRun.RunAsync(...) line 86
+  ```
+- Why: the host was being hammered by unrelated work at the time. Measured 60 s after the run ended: `load average: 425.18, 587.97, 438.37`; `ps` showed other projects' builds (`dotnet publish src/apps/orca`, `dotnet build QuizDesk.slnx`, tix4u containers). bench-pg's own log over the same window shows `canceling statement due to statement timeout` and autovacuum starvation (`autovacuum worker took too long to start`). bench-pg itself was up during this run (it only stopped at 18:59:30Z because of the host reboot).
+- no deadlock or orphan mention.
+
+### 2.3 `--store postgres --rate 500`, attempt 2 (retry after the reboot) — did not start
+
+- The host rebooted at about 19:00Z, which stopped bench-pg (exit 255, not OOM). I started it again exactly once as allowed (`docker start bench-pg`, config untouched; `select 1` ok) and retried the 500 run once.
+- Launched 19:01:48Z. It never passed the script's quiet-host gate: load 50.9/20.3, rising to 311.4/155.9, then 43.6/77.7 at 19:15:48Z (`steady/steady-500-attempt2.log`).
+- The driver process disappeared at 19:16:06Z while still waiting for the gate. No `done` line and no result files. There is no OOM record for it in dmesg/journal (the only OOM record is Roslyn's `VBCSCompiler` at 19:05:25Z), so why it was killed is not visible in the logs.
+- Attempt 2 produced no metrics. `steady/postgres-500.summary.json` therefore still contains attempt 1's contents; `steady/postgres-500.*` are attempt-1 artifacts and `steady/steady-500-attempt2.log` is the retry's driver log.
+
+## What broke, in one place
+
+1. G-2 itself is complete and its case table and checklist are fully satisfied; only the Outbox suite reported 2 failures, both Redis connections during fixture startup, outside the case table.
+2. The 500/s steady run has no usable result. Attempt 1 was starved by unrelated load (load average 346–588 on 8 cores) and died in reconciliation on a missing `jobs.jsonl`; attempt 2 was killed while waiting for the quiet-host gate. bench-pg was healthy, and its configuration was not changed.
+3. Two host reboots and two harness restarts interrupted monitoring, not the artifacts (all under the worktree).
+
+## Artifacts
+
+- `g2.log`, `g2.exit`, `g2/case-table.md`, `g2/results/*.log|xml`, `g2/perf/<ts>-<workload>/result.json`
+- `steady/postgres-100.json`, `steady/postgres-100.summary.json`, `steady/steady-100.log`
+- `steady/postgres-500.attempt1.log`, `steady/postgres-500.attempt1.summary.json`, `steady/steady-500.attempt1.log`
+- `steady/steady-500-attempt2.log`
+- `uptime.log`

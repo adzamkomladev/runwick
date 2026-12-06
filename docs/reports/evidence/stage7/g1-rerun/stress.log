@@ -1,0 +1,14 @@
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+/root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.1+0f7d528729 (64-bit .NET 10.0.14)
+[xUnit.net 00:00:00.32]   Discovering: Runwick.Postgres.Tests
+[xUnit.net 00:00:00.97]   Discovered:  Runwick.Postgres.Tests
+[xUnit.net 00:00:01.22]   Starting:    Runwick.Postgres.Tests
+[xUnit.net 00:05:09.65]   Finished:    Runwick.Postgres.Tests (ID = 'c978aed6632382388a4eb36b36fdeedc2e14993bbd96b664e94cfeb1fb174e20')
+  Passed Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations [5 m 8 s]
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 5.1715 Minutes

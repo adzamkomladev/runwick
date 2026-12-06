@@ -1,0 +1,39 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Runwick.Contracts -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Contracts/bin/Release/net10.0/Runwick.Contracts.dll
+  Runwick.ReferenceModel -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.ReferenceModel/bin/Release/net10.0/Runwick.ReferenceModel.dll
+  Runwick.Samples.Contracts -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Samples.Contracts/bin/Release/net10.0/Runwick.Samples.Contracts.dll
+  Runwick.Redis.Prototype.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Prototype.Tests/bin/Release/net10.0/Runwick.Redis.Prototype.Tests.dll
+  Runwick -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick/bin/Release/net10.0/Runwick.dll
+  Runwick.OpenTelemetry -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.OpenTelemetry/bin/Release/net10.0/Runwick.OpenTelemetry.dll
+  Runwick.Testing -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Testing/bin/Release/net10.0/Runwick.Testing.dll
+  Runwick.Outbox -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Outbox/bin/Release/net10.0/Runwick.Outbox.dll
+  Runwick.Outbox.Postgres -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Outbox.Postgres/bin/Release/net10.0/Runwick.Outbox.Postgres.dll
+  Runwick.Redis -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/bin/Release/net10.0/Runwick.Redis.dll
+  Runwick.AspNetCore -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.AspNetCore/bin/Release/net10.0/Runwick.AspNetCore.dll
+  Runwick.Sqlite -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Sqlite/bin/Release/net10.0/Runwick.Sqlite.dll
+  Runwick.Postgres -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Postgres/bin/Release/net10.0/Runwick.Postgres.dll
+  Runwick.Outbox.Sqlite -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Outbox.Sqlite/bin/Release/net10.0/Runwick.Outbox.Sqlite.dll
+  Runwick.Dashboard -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Dashboard/bin/Release/net10.0/Runwick.Dashboard.dll
+  Runwick.Samples.Host -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Samples.Host/bin/Release/net10.0/Runwick.Samples.Host.dll
+  Runwick.Harness -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/bin/Release/net10.0/Runwick.Harness.dll
+  Runwick.Dashboard.Host -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Dashboard.Host/bin/Release/net10.0/Runwick.Dashboard.Host.dll
+  Runwick.Cli -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Cli/bin/Release/net10.0/Runwick.Cli.dll
+  Runwick.Harness.Peer -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness.Peer/bin/Release/net10.0/Runwick.Harness.Peer.dll
+  Runwick.Outbox.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/bin/Release/net10.0/Runwick.Outbox.Tests.dll
+  Runwick.Workloads -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+  Runwick.Cli.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Cli.Tests/bin/Release/net10.0/Runwick.Cli.Tests.dll
+  Runwick.AspNetCore.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.AspNetCore.Tests/bin/Release/net10.0/Runwick.AspNetCore.Tests.dll
+  Runwick.Redis.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/bin/Release/net10.0/Runwick.Redis.Tests.dll
+  Runwick.Contract.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Contract.Tests/bin/Release/net10.0/Runwick.Contract.Tests.dll
+  Runwick.Sqlite.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Sqlite.Tests/bin/Release/net10.0/Runwick.Sqlite.Tests.dll
+  Runwick.Core.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Core.Tests/bin/Release/net10.0/Runwick.Core.Tests.dll
+  Runwick.Dashboard.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Dashboard.Tests/bin/Release/net10.0/Runwick.Dashboard.Tests.dll
+  Runwick.Postgres.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll
+  Runwick.Scenarios -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Scenarios/bin/Release/net10.0/Runwick.Scenarios.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:23.23

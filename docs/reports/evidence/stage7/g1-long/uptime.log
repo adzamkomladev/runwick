@@ -24,3 +24,11 @@ nproc: 8
  18:49:50 up  6:02,  4 users,  load average: 4.23, 3.54, 5.01
 === before steady 500 attempt2 2026-12-06T19:01:24Z
  20:01:24 up 2 min,  5 users,  load average: 65.46, 20.12, 7.03
+=== after steady-100 (recorded as "before steady 500") 2026-12-06T17:49:50Z
+ 18:49:50 up 6:02, 4 users,  load average: 4.23, 3.54, 5.01
+=== after steady-500 attempt1 2026-12-06T19:00:25Z (host rebooted at ~19:00Z)
+ 20:00:25 up 1 min, 5 users,  load average: 11.95, 3.09, 1.05
+=== before steady-500 attempt2 2026-12-06T19:01:48Z (first quiet-host-gate line of the retry)
+load average: 50.90, 20.32 (1/5 min)
+=== after steady-500 attempt2 2026-12-06T19:16:13Z
+ 20:16:13 up 16 min, 6 users,  load average: 33.44, 72.59, 62.48
