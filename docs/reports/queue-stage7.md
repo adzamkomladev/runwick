@@ -443,6 +443,11 @@ already measured.
 No trade-off stage is planned. The PostgreSQL track closes once G-2 and the worker-kill runs are clean; Phase 4's claim overlap
 still applies to PostgreSQL as planned.
 
+**G1 long runs.** The first G-2 run (started 06:20 UTC at 77e88a6) was lost to a host reboot at about 12:48 UTC, about
+2 h 40 min in: host reboot, rerun, not a failure. The rerun started at about 12:56 UTC at 0eac903 (no code change since
+77e88a6, only docs), with its output in `docs/reports/evidence/stage7/g1-long/`. The host load right after the boot was 7 to 11;
+that was outside load, so the run did not wait for it.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
