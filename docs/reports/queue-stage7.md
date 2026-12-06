@@ -319,6 +319,23 @@ Even skipping the disk wait gained only 7% on a single add from one caller (roun
 where commits already share flushes. The disk wait is not what holds adds back, so an option that can lose acknowledged adds is not
 worth carrying. Reverted in 183174f0.
 
+**Row 11, queue table settings: reverted.** Layout 2 gave the busy tables their own vacuum settings: vacuum after about 2% dead rows
+instead of 20%, and 20% free room in `job_generations` pages so the claim's counter update could stay on its page. The aim was that a
+store which has run for hours stays as fast as a fresh one, so this was measured with a new long test (`long_minutes` input): 30
+minutes of steady adds and work on one store per round, four rounds per build, alternating on one Intel runner (run 47586211318,
+about 4.3 hours; `evidence/stage7/p1b-r11-ci/long-summary.md`).
+
+| Whole run | First 10% | Last 10% | p99, last 10% | Most dead rows, jobs | Most dead rows, job_attempts | Vacuums, jobs |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.017 | 1.001 | **1.085** | 1.012 | 0.42× | 0.66× | 1.55× |
+
+The settings did what they were meant to: half as many dead rows, vacuum running about 1.6 times as often, and the end of the run
+was 8.5% faster (rounds 1.04 to 1.09). But that is under the 10% bar, the whole run gained under 2%, and the base build itself lost
+only about 12% from the first tenth to the last over 2.25 million jobs. Reverted in 8f8de39; operators who run long, large stores
+can still set these with `ALTER TABLE`. The long test stays in the benchmark. (The CI report first marked every round incomplete,
+because counting 2.25 million rows went over the management query budget; the benchmark now falls back to the live counts and the
+harness's own finished count in that case.)
+
 ### 1C. Finish-and-claim on PostgreSQL: removed
 
 Re-measured on layout 2 with a paired same-runner A/B of one build against itself (new bench input `head_args`, extra flags for the
