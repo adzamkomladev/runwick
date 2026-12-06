@@ -394,6 +394,55 @@ offered before, out of one pooled array, and both tests pass.
 Left as proposals, because each changes a database function signature: send the capabilities JSON once per connection, make the
 constant per-add parameters server-side defaults (about 400 B per add), and send each distinct retry policy once per bulk call.
 
+### PostgreSQL targets still unmet at G1, and what reaching them would cost
+
+The target is 90% of the fastest other library on the same runner. Figures from the G1 same-host run 47608340356 (AMD EPYC 9V45,
+`evidence/stage7/g1-ci/`); "CPU" is app plus database CPU time per job, "WAL" is database log bytes written per job.
+
+| Test | Runwick now | Target | Gap | Runwick CPU / WAL per job | Leader CPU / WAL per job |
+|---|---:|---:|---:|---|---|
+| Single add, 1 caller | 979/s | 1,998/s (River) | 2.0× | 1.3 ms / 4.1 KB | River 0.17 ms / 1.8 KB |
+| Single add, 16 callers | 2,603/s | 7,645/s (River) | 2.9× | 1.3 ms / 4.2 KB | River 0.29 ms / 1.8 KB |
+| Single add, 64 callers | 2,128/s | 8,005/s (River) | 3.8× | | |
+| Bulk add | 8,628/s | 42,990/s (River) | 5.0× | 0.15 ms / 3.4 KB | River 0.02 ms / 1.8 KB |
+| Drain, 16 slots | 1,986/s | 7,175/s (River) | 3.6× | 1.0 ms / 7.6 KB | River 0.10 ms / 4.0 KB |
+| Drain, 64 slots | 3,418/s | 9,392/s (pg-boss) | 2.7× | 0.76 ms / 8.0 KB | pg-boss 0.11 ms / 3.1 KB |
+
+Every change Stage 7 could make without weakening a guarantee or changing what users see has been made or measured and dropped:
+single adds are 1.85× faster than at the start of the stage and bulk adds 1.13×, while drain is unchanged. What is left is not
+overhead we can trim; it is the work Runwick does per job that River and pg-boss do not do. Reaching the targets would take one of
+these trade-offs. None has been built or measured; the effects below are estimates from the cost figures above and from the rows
+already measured.
+
+- **Single add.** Each add writes the job, its generation, its payload, a receipt for its command ID, and an "added" event, and
+  the client builds a canonical envelope and a SHA-256 digest of it. That is why each add writes about twice the log bytes and
+  uses four to eight times the CPU. Reaching the target would need Runwick to write about one row per add, as River does:
+  - **Drop the per-add receipt** (or make it opt-in). Cost to users: if a reply is lost and the caller retries, the store can no
+    longer tell it is the same add, so the retry creates a second job, unless the caller uses a uniqueness key. Today a retried
+    add is guaranteed to return the same job.
+  - **Drop the stored "added" event.** Cost: the event feed, the dashboard timeline and job history lose that entry, or must
+    rebuild it, which is the row 7 content change the user already declined.
+  - **Drop the client digest and envelope.** Cost: the wire format changes, and a replay is no longer checked against what was
+    first sent.
+  - Smaller pieces measured as not enough on their own: asynchronous commit (+7%, and it can lose acknowledged adds), payload in the
+    job row (no gain), no foreign keys or CHECKs (no gain), reading events from job rows (≤6%).
+- **Bulk add.** The gap is the widest (5×) for the same reason: every job of a bulk add still gets its own generation, payload,
+  receipt and event rows and its own envelope. COPY was tried and was slower (row 10), because the extra tables, not the parsing,
+  cost the time. Reaching the target would need a new layout (a "layout 3") that stores a bulk-added job as one row, with **one
+  receipt per bulk call instead of one per job** and **no per-job "added" event**. Cost: after a lost reply a bulk call can only be
+  replayed whole, the feed and dashboard show one entry per bulk call instead of one per job, and every store made before it must
+  be drained and recreated again, as for layout 2.
+- **Drain.** Finishing a job writes an attempt row (the job's run history), a "finished" event and a receipt, after checking the
+  worker still holds the lease. River and pg-boss mark a job done in place, in batches, with no per-attempt history. The planned
+  Phase 4 change (a worker claims its next job while the current one is still running) is the next lever and keeps every
+  guarantee; it is expected to narrow the gap, not close it. Beyond that it would take either **no per-attempt history and no
+  finished events** (cost: the dashboard and the management API can no longer show each run of a retried job, nor why each failed),
+  or **acknowledging a finish before it is on disk** (cost: after a crash, jobs that had already finished run again).
+
+The plan asks to stop the PostgreSQL track here and put this to the user. Decision needed: accept that PostgreSQL misses its
+targets in v0.3.0 and keep every guarantee, or approve one of the trade-offs above as a later stage of its own (each would be
+built opt-in or as a new layout, measured with paired runs, and kept only if it gains). Work on Redis continues meanwhile.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
