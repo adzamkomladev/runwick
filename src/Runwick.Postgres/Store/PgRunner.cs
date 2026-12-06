@@ -600,11 +600,9 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
                     throw new InvalidOperationException($"runwick.{call.Function} returned no row.");
                 }
 
-                // FinishAndClaim: the first row is the finish half's FinishMany reply.
-                var row = PgRow.Read(reader, finishMany: op.Operation == Operations.FinishMany || call.Function == "finish_and_claim_v1");
+                var row = PgRow.Read(reader, finishMany: op.Operation == Operations.FinishMany);
 
-                // A set-returning function (ReserveAndBegin/1) follows its reply row with one payload row per begun job
-                // (FinishAndClaim: with the claim's reply row and then its payload rows).
+                // A set-returning function (ReserveAndBegin/1) follows its reply row with one payload row per begun job.
                 while (await reader.ReadAsync(ct).ConfigureAwait(false))
                 {
                     row.More.Add(PgRow.Read(reader));

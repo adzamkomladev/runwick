@@ -33,7 +33,7 @@ internal sealed partial class PgStore : IReserveAndBeginStore
             CommandEnvelopes.Fingerprint(StoreId, command.Application, Operations.ReserveAndBegin, command.CommandId, command.NotAfter,
                 CommandEnvelopes.ReserveAndBegin(command.Body)), lane);
 
-    /// <summary>The claim arguments of reserve_and_begin_v3 (and of finish_and_claim_v1).</summary>
+    /// <summary>The claim arguments of reserve_and_begin_v3.</summary>
     static PgCall ClaimArgs(PgCall call, ReserveAndBeginRequest request)
     {
         // One ownership token and one defer jitter per possible job are drawn here and sent with the call.

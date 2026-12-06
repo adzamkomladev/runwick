@@ -9,8 +9,8 @@ namespace Runwick.Contract.Tests;
 
 /// <summary>
 /// Combined finish and claim (05 §12.7) in the worker: with the option on, every job still settles exactly once with one Finish receipt on every
-/// store (stores without the call keep finishing and claiming separately); on Redis and PostgreSQL the call is used, and a refused or lost
-/// call falls back to resolving each command by its own ID.
+/// store (stores without the call, PostgreSQL and SQLite, keep finishing and claiming separately); on Redis the call is used, and a refused
+/// or lost call falls back to resolving each command by its own ID.
 /// </summary>
 [Trait("Category", "Contract")]
 [Trait("Item", "PF2-F")]
@@ -19,8 +19,8 @@ public sealed class FinishAndClaimContractTests
 {
     public static TheoryData<StoreKind> Kinds => CoreContractTests.Kinds;
 
-    /// <summary>The stores that offer the combined call.</summary>
-    public static TheoryData<StoreKind> CombinedKinds => [.. CoreContractTests.Kinds.Where(k => k != StoreKind.Sqlite)];
+    /// <summary>The stores that offer the combined call (Redis only; removed from PostgreSQL, 04 Changes 2026-12-06).</summary>
+    public static TheoryData<StoreKind> CombinedKinds => [.. CoreContractTests.Kinds.Where(k => k == StoreKind.Redis)];
 
     static WorkerHost Host(DriverFixture f, int concurrency, Action<BatchStoreDouble>? made = null) =>
         WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, concurrency, options: o =>
@@ -31,8 +31,7 @@ public sealed class FinishAndClaimContractTests
         },
             overrides: made is null ? null : s => s.AddSingleton<IRunwickStore>(sp =>
             {
-                var store = new BatchStoreDouble(f.Kind == StoreKind.Redis ? sp.GetRequiredService<RedisStore>()
-                    : sp.GetRequiredService<Runwick.Postgres.Store.PgStore>());
+                var store = new BatchStoreDouble(sp.GetRequiredService<RedisStore>());
                 made(store);
                 return store;
             }));
@@ -58,7 +57,7 @@ public sealed class FinishAndClaimContractTests
         Assert.Equal(80, await FinishReceipts(f));
         Assert.Empty(await History(f));
         Assert.DoesNotContain(w.Engine.Health().Diagnostics, d => d.Contains("unconfirmed outcome", StringComparison.Ordinal));
-        if (kind != StoreKind.Sqlite)
+        if (kind == StoreKind.Redis)
         {
             Assert.True(w.Engine.Completion.CombinedCalls > 0, "the combined call was never used");
         }

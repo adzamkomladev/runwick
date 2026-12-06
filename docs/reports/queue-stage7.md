@@ -319,6 +319,21 @@ Even skipping the disk wait gained only 7% on a single add from one caller (roun
 where commits already share flushes. The disk wait is not what holds adds back, so an option that can lose acknowledged adds is not
 worth carrying. Reverted in 183174f0.
 
+### 1C. Finish-and-claim on PostgreSQL: removed
+
+Re-measured on layout 2 with a paired same-runner A/B of one build against itself (new bench input `head_args`, extra flags for the
+head side only), for the default and the fast worker, Intel runners:
+
+| Head setting, against the default | Drain 16 (default / fast worker) | Drain 64 (default / fast worker) | Other tests |
+|---|---|---|---|
+| Combined finish-and-claim on (buffered finish on, as PostgreSQL defaults; run 47588776821) | 0.977 / 1.002 | 1.014 / 1.000 | 0.97 to 1.03 |
+| Buffered finish off plus combined finish-and-claim (run 47593124033) | **0.735 / 0.738** | **0.827 / 0.831** | 0.96 to 1.09 |
+
+With buffered finish on, the combined call claims only into slots still held, so it ran about once per test. With buffered finish
+off it ran, and drain lost 17 to 26% in every round. No setting a user would run gains 10%, so finish-and-claim is removed from
+PostgreSQL (function, store code, tests, spec and docs). A PostgreSQL worker with `UseCombinedFinishClaim()` now finishes and claims
+with separate calls, as with the option off; Redis keeps the call. Evidence: `evidence/stage7/p1c-ci/`, `evidence/stage7/p1c-ci-nobuffer/`.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |

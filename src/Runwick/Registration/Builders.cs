@@ -497,7 +497,7 @@ public sealed class WorkerOptions
     }
 
     /// <summary>
-    /// Combined finish and claim (05 §12.7). Off by default. When on and the store supports it (Redis today), a finished attempt's
+    /// Combined finish and claim (05 §12.7). Off by default. When on and the store supports it (Redis only; PostgreSQL and SQLite finish and claim with separate calls), a finished attempt's
     /// Finish and the claim of the next jobs for its freed slot go to the store in one call, so a job's finish and its replacement's
     /// start share one round trip instead of two. Every command keeps its own ID, receipt and rules; a call that is refused, fails or
     /// has no work to claim falls back to the ordinary separate calls, and the claim is used only when the pool's cached readiness hint

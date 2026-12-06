@@ -6,6 +6,13 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-06, finish-and-claim removed from PostgreSQL)
+
+- PostgreSQL no longer offers `FinishAndClaim` (the combined finish and claim of 05 §12.7). Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) no longer creates `finish_and_claim_v1`, and `PgStore` no longer implements the call. No table, index, event kind, receipt codec or protocol operation changes.
+- **Why.** Stage 7 Phase 1C re-measured it on layout 2 with paired same-runner runs on one Intel runner. With buffered finish on, as PostgreSQL defaults, the combined call almost never fires (a buffered finish has already given its slot back, so there is nothing to claim into) and every test came out between 0.97x and 1.03x of a worker without it. With buffered finish turned off so the combined call does fire, draining the queue was slower, not faster: 0.74x at 16 slots and 0.83x at 64, for both the default and the fast worker profile. No setting a user would run gained anything, so the code path is removed instead of carried unused.
+- **What a worker does now.** `UseCombinedFinishClaim()` stays (Redis uses it). On PostgreSQL the worker sees that the store does not offer the call (05 §12.7) and finishes and claims with separate calls, exactly as with the option off. Nothing to change in user code.
+- The 2026-12-04 entry below and §5.4 are kept only as history; §5.4 now says the function is gone.
+
 ## Changes (2026-12-06, queue table settings)
 
 - Stage 7 row 11. Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) gives the busiest tables their own storage
@@ -1205,7 +1212,9 @@ Rules:
 
 Forced-interleaving tests (PGX-04, ADM-03) remain required; written ordering is not a proof of deadlock freedom.
 
-### 5.4 Combined finish and claim (`finish_and_claim_v1`)
+### 5.4 Combined finish and claim (`finish_and_claim_v1`) — removed
+
+Removed on 2026-12-06 (Changes, finish-and-claim removed from PostgreSQL): layout 2 no longer creates `finish_and_claim_v1`. The text below describes the removed function and is kept as history only.
 
 The call runs two operations of §5.2 one after the other in one transaction, so it does not follow §5.1 from start to end:
 
