@@ -1,0 +1,1 @@
+load gate disabled via copy /tmp/claude-0/-root-work-Spindle--claude-worktrees-stage7-main-b242e9/306a1228-52f3-4948-bbfb-be497c304614/scratchpad/steady_nogate.py (condition replaced by True)

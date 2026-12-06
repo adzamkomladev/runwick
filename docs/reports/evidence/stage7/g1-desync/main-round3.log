@@ -1,0 +1,16 @@
+Test run for /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:05:10.40]     Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations [FAIL]
+  Failed Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations [5 m 8 s]
+  Error Message:
+   1 desync(s) [add:DispatchCanceledAfterSendException=39090, add:OperationCanceledException=21383, add:TaskCanceledException=682, add:ok=65925, churn:OperationCanceledException=1479, churn:TaskCanceledException=2, churn:ok=1502, read:OperationCanceledException=7191, read:StoreNotAppliedException=973, read:TaskCanceledException=2668, read:ok=10723, work:ok=7597]:
+add: Runwick.DispatchCanceledAfterSendException: Cancelled after operation 01a24ceb-f75e-7e7a-bf70-962600050219 was sent; its outcome is unknown.
+   at Runwick.Dispatching.JobDispatcher.SendAsync(PreparedDispatch prepared, CancellationToken ct, DispatchGrouper grouper) in /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick/Dispatch/JobDispatcher.cs:line 205
+   at Runwick.Dispatching.JobDispatcher.DispatchAsync[TJob](TJob job, DispatchOptions options, CancellationToken cancellationToken) in /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick/Dispatch/JobDispatcher.cs:line 36
+   at Runwick.Postgres.Tests.ProtocolDesyncStressTests.<>c__DisplayClass1_0.<<Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations>g__Loop|1>d.MoveNext() in /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Postgres.Tests/ProtocolDesyncStressTests.cs:line 58
+  Stack Trace:
+     at Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations() in /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Postgres.Tests/ProtocolDesyncStressTests.cs:line 138
+   at Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations() in /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Postgres.Tests/ProtocolDesyncStressTests.cs:line 139
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 5 m 8 s - Runwick.Postgres.Tests.dll (net10.0)

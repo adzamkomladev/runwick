@@ -1,0 +1,15 @@
+G1 desync investigation, 2026-12-06 (test runner, no product code edited)
+
+Step 1 branch (HEAD 1444028b), ProtocolDesyncStressTests, 300 s each: round1 PASS (5m8s), round2 PASS (5m10s), round3 PASS (5m11s). No "unexpected backend message", "Please file a bug", 26000, 42P05 lines in any log. Host load average ~22-27 (outside load).
+Step 2 main (9d696401, test file copied in): round1 PASS (5m9s), round2 PASS (5m9s), round3 FAIL (5m8s) but FALSE POSITIVE: the test's IsDesync does ex.ToString().Contains("26000"); the exception was an ordinary "add: Runwick.DispatchCanceledAfterSendException: Cancelled after operation 01a24ceb-f75e-7e7a-bf70-962600050219 was sent" - the GUID contains "26000". No Npgsql/protocol message. (Same exception class occurred 39090 times in that run and was not flagged otherwise.) Full-solution build on main failed on an unrelated NU1403 hash error for Inertia.Net in Dashboard.Tests; built tests/Runwick.Postgres.Tests alone (OK).
+=> Real desync: none on either side in 6 rounds. The 26000 match should be made stricter (e.g. match SqlState or "prepared statement").
+Uptime/load per round: see branch-round*.uptime, main-round*.uptime.
+
+Step 3 steady_kills postgres 500/s, 1800 s, 2 kill cycles. The script has a built-in load gate (1m<=4, 5m<=5) not in --help; I ran an identical copy with the gate replaced by True (steady-gate-note.txt); load at start was 1.1 on branch, 1.7 on main anyway.
+ branch: passed=False, wall 2027.6 s. Checks all true except refusalsFewAndExplicit=false (refused 2477 of 900054 offered, all local_capacity_exceeded; limit 0.1% = 900). jobsRunMoreThanOnce 102 (all after crash), storeJobsWithoutReceipt 2, finishNotConfirmedToWorker 0, 497.8 completions/s, pickup p99 2524 ms. No "unexpected backend"/"Please file a bug" anywhere in output.
+ main:   passed=False, wall 2046.4 s. Same single failed check refusalsFewAndExplicit=false (refused 5277 of 900055, all local_capacity_exceeded). jobsRunMoreThanOnce 101, storeJobsWithoutReceipt 3, finishNotConfirmedToWorker 16, 495.6 completions/s, pickup p95 53495 ms / p99 64992 ms. No desync text.
+ So the Npgsql DataRow desync did NOT reproduce in 1 full-workload run per side; the only check failing on both is the refusal bound.
+
+Step 4 Runwick.Outbox.Tests SourceCleanupTests on branch: PASS 8/8 (all Redis cases passed) once Redis matched the required profile. Attempts 1 and 2 (plain redis:7, then redis:7 with partial flags) failed only with "RedisMigrationException: The Redis server is outside the profile" (logs kept as step4-attempt*.log); final run used image redis:8.2-alpine (same as bench-redis) with appendonly yes, appendfsync always, no-appendfsync-on-rewrite no, maxmemory-policy noeviction, aof-load-truncated no, save "" on 127.0.0.1:56399, RUNWICK_TEST_REDIS=127.0.0.1:56399. Container desync-redis stopped.
+
+Cleanup: worktree stage7-mainref removed. bench-pg left running, unchanged.

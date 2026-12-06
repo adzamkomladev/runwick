@@ -1,0 +1,20 @@
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/bin/Release/net10.0/Runwick.Outbox.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.1+0f7d528729 (64-bit .NET 10.0.14)
+[xUnit.net 00:00:00.27]   Discovering: Runwick.Outbox.Tests
+[xUnit.net 00:00:00.71]   Discovered:  Runwick.Outbox.Tests
+[xUnit.net 00:00:00.99]   Starting:    Runwick.Outbox.Tests
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Redis) [8 s]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Postgres) [1 s]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Redis) [297 ms]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Postgres) [485 ms]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Sqlite) [727 ms]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Sqlite) [657 ms]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.Delivered_rows_past_both_bounds_go_in_bounded_batches_and_nothing_else_does(kind: Postgres) [3 s]
+[xUnit.net 00:00:18.70]   Finished:    Runwick.Outbox.Tests (ID = 'f6ce8ee36d748406a883655d5b5e513d660f8dbda3811eccfff2d60d963c7d87')
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.Delivered_rows_past_both_bounds_go_in_bounded_batches_and_nothing_else_does(kind: Sqlite) [2 s]
+
+Test Run Successful.
+Total tests: 8
+     Passed: 8
+ Total time: 19.3143 Seconds

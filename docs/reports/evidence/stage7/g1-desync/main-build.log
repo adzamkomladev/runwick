@@ -1,0 +1,51 @@
+  Determining projects to restore...
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Contracts/Runwick.Contracts.csproj (in 582 ms).
+/root/work/Spindle/.claude/worktrees/stage7-mainref/samples/Runwick.Dashboard.Host/Runwick.Dashboard.Host.csproj : error NU1403: Package content hash validation failed for Inertia.Net.1.10.4. The package is different than the last restore. [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+/root/work/Spindle/.claude/worktrees/stage7-mainref/samples/Runwick.Dashboard.Host/Runwick.Dashboard.Host.csproj : error NU1403:  [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Sqlite/Runwick.Sqlite.csproj (in 1.49 sec).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/samples/Runwick.Scenarios/Runwick.Scenarios.csproj (in 1.5 sec).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Redis/Runwick.Redis.csproj (in 1.48 sec).
+/root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Dashboard/Runwick.Dashboard.csproj : error NU1403: Package content hash validation failed for Inertia.Net.1.10.4. The package is different than the last restore. [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+/root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Dashboard/Runwick.Dashboard.csproj : error NU1403:  [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Postgres/Runwick.Postgres.csproj (in 1.49 sec).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Outbox.Postgres/Runwick.Outbox.Postgres.csproj (in 1.48 sec).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Outbox/Runwick.Outbox.csproj (in 836 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Outbox.Sqlite/Runwick.Outbox.Sqlite.csproj (in 25 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.AspNetCore/Runwick.AspNetCore.csproj (in 65 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/samples/Runwick.Samples.Contracts/Runwick.Samples.Contracts.csproj (in 3 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Cli/Runwick.Cli.csproj (in 68 ms).
+  Failed to restore /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Dashboard/Runwick.Dashboard.csproj (in 16 ms).
+  Failed to restore /root/work/Spindle/.claude/worktrees/stage7-mainref/samples/Runwick.Dashboard.Host/Runwick.Dashboard.Host.csproj (in 1.48 sec).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.ReferenceModel/Runwick.ReferenceModel.csproj (in 50 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.OpenTelemetry/Runwick.OpenTelemetry.csproj (in 336 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Redis.Prototype.Tests/Runwick.Redis.Prototype.Tests.csproj (in 159 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Cli.Tests/Runwick.Cli.Tests.csproj (in 2.07 sec).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/samples/Runwick.Samples.Host/Runwick.Samples.Host.csproj (in 521 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Harness/Runwick.Harness.csproj (in 143 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Workloads/Runwick.Workloads.csproj (in 438 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Redis.Tests/Runwick.Redis.Tests.csproj (in 345 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Outbox.Tests/Runwick.Outbox.Tests.csproj (in 206 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Harness.Peer/Runwick.Harness.Peer.csproj (in 139 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Sqlite.Tests/Runwick.Sqlite.Tests.csproj (in 445 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Postgres.Tests/Runwick.Postgres.Tests.csproj (in 346 ms).
+/root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Dashboard.Tests/Runwick.Dashboard.Tests.csproj : error NU1403: Package content hash validation failed for Inertia.Net.1.10.4. The package is different than the last restore. [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+/root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Dashboard.Tests/Runwick.Dashboard.Tests.csproj : error NU1403:  [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick/Runwick.csproj (in 52 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Testing/Runwick.Testing.csproj (in 14 ms).
+  Failed to restore /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Dashboard.Tests/Runwick.Dashboard.Tests.csproj (in 182 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.AspNetCore.Tests/Runwick.AspNetCore.Tests.csproj (in 60 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Contract.Tests/Runwick.Contract.Tests.csproj (in 60 ms).
+  Restored /root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Core.Tests/Runwick.Core.Tests.csproj (in 204 ms).
+
+Build FAILED.
+
+/root/work/Spindle/.claude/worktrees/stage7-mainref/samples/Runwick.Dashboard.Host/Runwick.Dashboard.Host.csproj : error NU1403: Package content hash validation failed for Inertia.Net.1.10.4. The package is different than the last restore. [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+/root/work/Spindle/.claude/worktrees/stage7-mainref/samples/Runwick.Dashboard.Host/Runwick.Dashboard.Host.csproj : error NU1403:  [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+/root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Dashboard/Runwick.Dashboard.csproj : error NU1403: Package content hash validation failed for Inertia.Net.1.10.4. The package is different than the last restore. [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+/root/work/Spindle/.claude/worktrees/stage7-mainref/src/Runwick.Dashboard/Runwick.Dashboard.csproj : error NU1403:  [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+/root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Dashboard.Tests/Runwick.Dashboard.Tests.csproj : error NU1403: Package content hash validation failed for Inertia.Net.1.10.4. The package is different than the last restore. [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+/root/work/Spindle/.claude/worktrees/stage7-mainref/tests/Runwick.Dashboard.Tests/Runwick.Dashboard.Tests.csproj : error NU1403:  [/root/work/Spindle/.claude/worktrees/stage7-mainref/Runwick.slnx]
+    0 Warning(s)
+    3 Error(s)
+
+Time Elapsed 00:00:10.57

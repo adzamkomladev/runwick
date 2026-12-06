@@ -1,0 +1,61 @@
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/bin/Release/net10.0/Runwick.Outbox.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.1+0f7d528729 (64-bit .NET 10.0.14)
+[xUnit.net 00:00:00.29]   Discovering: Runwick.Outbox.Tests
+[xUnit.net 00:00:00.75]   Discovered:  Runwick.Outbox.Tests
+[xUnit.net 00:00:01.01]   Starting:    Runwick.Outbox.Tests
+[xUnit.net 00:00:01.48]     Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Redis) [FAIL]
+[xUnit.net 00:00:01.48]       Runwick.RedisMigrationException : The Redis server is outside the profile: aof-load-truncated=yes
+[xUnit.net 00:00:01.48]       Stack Trace:
+[xUnit.net 00:00:01.48]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs(141,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified)
+[xUnit.net 00:00:01.48]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs(150,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified)
+[xUnit.net 00:00:01.48]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs(184,0): at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target)
+[xUnit.net 00:00:01.48]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/Store/DriverFixture.cs(73,0): at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile)
+[xUnit.net 00:00:01.48]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/OutboxSupport.cs(94,0): at Runwick.Outbox.Tests.OutboxFixture.StartAsync(String name, SourceKind kind, StoreProfile profile, StoreKind store)
+[xUnit.net 00:00:01.48]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/SourceCleanupTests.cs(107,0): at Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(SourceKind kind, StoreKind store)
+[xUnit.net 00:00:01.48]         --- End of stack trace from previous location ---
+  Failed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Redis) [268 ms]
+  Error Message:
+   Runwick.RedisMigrationException : The Redis server is outside the profile: aof-load-truncated=yes
+  Stack Trace:
+     at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 141
+   at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 150
+   at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 184
+   at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/Store/DriverFixture.cs:line 73
+   at Runwick.Outbox.Tests.OutboxFixture.StartAsync(String name, SourceKind kind, StoreProfile profile, StoreKind store) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/OutboxSupport.cs:line 94
+   at Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(SourceKind kind, StoreKind store) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/SourceCleanupTests.cs:line 107
+--- End of stack trace from previous location ---
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Postgres) [6 s]
+[xUnit.net 00:00:08.33]     Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Redis) [FAIL]
+[xUnit.net 00:00:08.33]       Runwick.RedisMigrationException : The Redis server is outside the profile: aof-load-truncated=yes
+[xUnit.net 00:00:08.33]       Stack Trace:
+[xUnit.net 00:00:08.33]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs(141,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified)
+[xUnit.net 00:00:08.33]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs(150,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified)
+[xUnit.net 00:00:08.33]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs(184,0): at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target)
+[xUnit.net 00:00:08.33]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/Store/DriverFixture.cs(73,0): at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile)
+[xUnit.net 00:00:08.33]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/OutboxSupport.cs(94,0): at Runwick.Outbox.Tests.OutboxFixture.StartAsync(String name, SourceKind kind, StoreProfile profile, StoreKind store)
+[xUnit.net 00:00:08.33]         /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/SourceCleanupTests.cs(107,0): at Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(SourceKind kind, StoreKind store)
+[xUnit.net 00:00:08.33]         --- End of stack trace from previous location ---
+  Failed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Redis) [1 ms]
+  Error Message:
+   Runwick.RedisMigrationException : The Redis server is outside the profile: aof-load-truncated=yes
+  Stack Trace:
+     at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 141
+   at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 150
+   at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 184
+   at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/Store/DriverFixture.cs:line 73
+   at Runwick.Outbox.Tests.OutboxFixture.StartAsync(String name, SourceKind kind, StoreProfile profile, StoreKind store) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/OutboxSupport.cs:line 94
+   at Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(SourceKind kind, StoreKind store) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/SourceCleanupTests.cs:line 107
+--- End of stack trace from previous location ---
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Postgres) [584 ms]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Sqlite) [477 ms]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Sqlite) [217 ms]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.Delivered_rows_past_both_bounds_go_in_bounded_batches_and_nothing_else_does(kind: Postgres) [1 s]
+  Passed Runwick.Outbox.Tests.SourceCleanupTests.Delivered_rows_past_both_bounds_go_in_bounded_batches_and_nothing_else_does(kind: Sqlite) [1 s]
+[xUnit.net 00:00:13.11]   Finished:    Runwick.Outbox.Tests (ID = 'f6ce8ee36d748406a883655d5b5e513d660f8dbda3811eccfff2d60d963c7d87')
+
+Test Run Failed.
+Total tests: 8
+     Passed: 6
+     Failed: 2
+ Total time: 13.6901 Seconds
