@@ -1,0 +1,33 @@
+c1: tick total 219 MB; scaled to counters 73755 B/add
+-- by type (B/add)
+  18402  System.Byte[]
+  16933  System.String
+   6889  Npgsql.NpgsqlParameter
+   2976  System.Char[]
+   2115  System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalValue][]
+   1901  System.ValueTuple`2[System.Byte[],Runwick.Serialization.CanonicalValue][]
+   1436  Npgsql.NpgsqlParameter[]
+   1362  Entry[System.String,System.Text.Json.Nodes.JsonNode][]
+   1256  OrderedIterator`2[System.ValueTuple`2[System.Byte[],Runwick.Serialization.CanonicalValue],System.Byte[]]
+   1041  OrderedIterator`2[Runwick.Serialization.ScopeRef,System.String]
+    968  Runwick.Serialization.CanonicalString
+    933  System.Int32[]
+    897  IListSelectIterator`2[System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalV
+    789  System.ValueTuple`3[System.String,System.Object,NpgsqlTypes.NpgsqlDbType][]
+    717  System.Text.Json.Nodes.JsonObject
+-- by type+stack (B/add)
+   4017  System.Byte[]                                    <= Serialization.RunwickJsonProfile.Serialize <- Dispatching.DispatchPreparer.PrepareItem <- Dispatching.DispatchPreparer.Prepare
+   3409  Npgsql.NpgsqlParameter                           <= PgRunner+<InvokeAsync>d__41.MoveNext <- PgRunner+<CallOnceAsync>d__37`1[System.__Canon].MoveNext <- PgRunner+<WithRetriesCoreAsync>d__23`1[System.__Canon].MoveN
+   2655  Npgsql.NpgsqlParameter                           <= PgCall.Bind <- PgRunner+<InvokeAsync>d__41.MoveNext <- PgRunner+<CallOnceAsync>d__37`1[System.__Canon].MoveNext
+   2152  System.Byte[]                                    <= IO.BufferedStream.EnsureShadowBufferAllocated <- IO.BufferedStream.Write <- Serialization.CanonicalEncoder.Write
+   2079  System.Char[]                                    <= Text.StringBuilder.AppendWithExpansion <- Serialization.JsonPayloadScanner.ReadString <- Serialization.JsonPayloadScanner.ReadValue
+   1973  System.String                                    <= String.Concat <- PgRunner+<InvokeAsync>d__41.MoveNext <- PgRunner+<CallOnceAsync>d__37`1[System.__Canon].MoveNext
+   1830  System.String                                    <= SqlQueryParser.ParseRawQuery <- NpgsqlCommand.ProcessRawQuery <- NpgsqlCommand+<ExecuteReader>d__122.MoveNext
+   1651  System.Byte[]                                    <= IO.MemoryStream.set_Capacity <- IO.MemoryStream.EnsureCapacity <- Serialization.CanonicalEncoder.Write
+   1580  System.String                                    <= String.Ctor <- Workloads.BenchMode+<>c__DisplayClass3_7+<<RunAsync>b__48>d. <- Threading.ExecutionContext.RunInternal
+   1509  System.String                                    <= String.Join <- PgRunner+<InvokeAsync>d__41.MoveNext <- PgRunner+<CallOnceAsync>d__37`1[System.__Canon].MoveNext
+   1507  System.String                                    <= Text.StringBuilder.ToString <- SqlQueryParser.ParseRawQuery <- NpgsqlCommand.ProcessRawQuery
+   1506  System.Byte[]                                    <= Serialization.CanonicalEncoder.Utf8 <- Serialization.CanonicalEncoder.WriteString <- Serialization.CanonicalEncoder.Write
+   1472  System.String                                    <= String.Ctor <- String.Join <- PgRunner+<InvokeAsync>d__41.MoveNext
+   1399  System.String                                    <= Text.StringBuilder.ToString <- Serialization.JsonPayloadScanner.ReadString <- Serialization.JsonPayloadScanner.ReadValue
+   1255  System.Byte[]                                    <= Serialization.BoundedBufferWriter..ctor <- Serialization.RunwickJsonProfile.Serialize <- Dispatching.DispatchPreparer.PrepareItem

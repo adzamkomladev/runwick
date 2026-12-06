@@ -1,0 +1,33 @@
+bulk: tick total 2216 MB; scaled to counters 46747 B/add
+-- by type (B/add)
+  17206  System.Byte[]
+   7662  System.Char[]
+   5977  System.String
+   1645  System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalValue][]
+   1342  System.Text.StringBuilder
+   1167  System.ValueTuple`2[System.Byte[],Runwick.Serialization.CanonicalValue][]
+   1113  Entry[System.String,System.Text.Json.Nodes.JsonNode][]
+    771  OrderedIterator`2[System.ValueTuple`2[System.Byte[],Runwick.Serialization.CanonicalValue],System.Byte[]]
+    744  OrderedIterator`2[Runwick.Serialization.ScopeRef,System.String]
+    582  System.Int32[]
+    563  System.Collections.Generic.OrderedDictionary`2[System.String,System.Text.Json.Nodes.JsonNode]
+    414  System.Text.Json.Nodes.JsonObject
+    399  System.Byte[][]
+    337  IListSelectIterator`2[System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalV
+    331  System.Collections.Generic.Dictionary`2[System.String,System.String]
+-- by type+stack (B/add)
+   5365  System.Byte[]                                    <= Serialization.RunwickJsonProfile.Serialize <- Dispatching.DispatchPreparer.PrepareItem <- Dispatching.DispatchPreparer.PrepareMany
+   2938  System.Byte[]                                    <= IO.MemoryStream.set_Capacity <- IO.MemoryStream.EnsureCapacity <- IO.MemoryStream.WriteByte
+   2501  System.Byte[]                                    <= Serialization.PreparedEnvelopeCodec+EnvelopeWriter.ToArray <- Serialization.PreparedEnvelopeCodec.Write <- PreparedBatch.Export
+   2315  System.Char[]                                    <= Text.StringBuilder.AppendWithExpansion <- Serialization.JsonPayloadScanner.ReadString <- Serialization.JsonPayloadScanner.ReadValue
+   2164  System.String                                    <= String.Ctor <- Workloads.BenchMode+<>c__DisplayClass3_1.<RunAsync>b__55 <- Linq.Enumerable+RangeSelectIterator`2[System.Int32,System.__
+   2011  System.String                                    <= Text.StringBuilder.ToString <- Serialization.JsonPayloadScanner.ReadString <- Serialization.JsonPayloadScanner.ReadValue
+   1590  System.Char[]                                    <= GC.<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_ <- Text.StringBuilder.AppendWithExpansion <- Serialization.PreparedEnvelopeCodec+EnvelopeWriter.Base64
+   1502  System.Byte[]                                    <= IO.MemoryStream.ToArray <- Serialization.Fingerprints.ForBatch <- Dispatching.DispatchPreparer.PrepareMany
+   1326  System.Char[]                                    <= GC.<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_ <- Text.StringBuilder.AppendWithExpansion <- Serialization.PreparedEnvelopeCodec+EnvelopeWriter.Quote
+   1252  System.Byte[]                                    <= IO.MemoryStream.set_Capacity <- IO.MemoryStream.EnsureCapacity <- IO.MemoryStream.Write
+   1178  System.Byte[]                                    <= Serialization.CanonicalEncoder.Utf8 <- Serialization.CanonicalEncoder.WriteString <- Serialization.CanonicalEncoder.Write
+    755  System.Text.StringBuilder                        <= Text.StringBuilder.AppendWithExpansion <- Serialization.PreparedEnvelopeCodec+EnvelopeWriter.Base64 <- Serialization.PreparedEnvelopeCodec.WriteItem
+    745  System.Char[]                                    <= GC.<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_ <- Text.StringBuilder.AppendWithExpansion <- Serialization.PreparedEnvelopeCodec+EnvelopeWriter.Quote
+    678  System.Collections.Generic.KeyValuePair`2[System <= Collections.Generic.List`1[System.Collections.Generic.KeyVal <- Serialization.Fingerprints.Business <- Serialization.Fingerprints.ForBatch
+    664  System.Char[]                                    <= GC.<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_ <- Text.StringBuilder.AppendWithExpansion <- Serialization.PreparedEnvelopeCodec+EnvelopeWriter.Quote

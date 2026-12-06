@@ -1,0 +1,78 @@
+run c1: samples 4241 (~4241 ms CPU in 8.0s), rate 272/s, adds/jobs in window ~2175
+thread comm: .NET TP Worker 80%, .NET Sockets 14%, .NET Timer 4%, .NET Tiered Com 2%, .NET TP Gate 1%, .NET Finalizer 0%
+total us/add 1950; steady (ex JIT) 1918
+| Thread pool dispatch, spin, locks | 772 | 39.6% | kernel sched/futex 30%, kernel other 26%, libcoreclr (GC, alloc slow path, stubs) 22%, managed code 14% |
+| Npgsql read, socket | 420 | 21.5% | kernel other 45%, managed code 26%, kernel sched/futex 19%, libcoreclr (GC, alloc slow path, stubs) 4% |
+| SHA-256 / canonical encode / fingerprints | 148 | 7.6% | managed code 42%, libcoreclr (GC, alloc slow path, stubs) 23%, kernel other 14%, libcrypto 13% |
+| Guid / misc BCL | 121 | 6.2% | managed code 86%, libcoreclr (GC, alloc slow path, stubs) 10%, kernel other 2%, libc/ld.so 2% |
+| Npgsql parameter binding and write | 83 | 4.3% | managed code 94%, libcoreclr (GC, alloc slow path, stubs) 3%, kernel other 2%, kernel sched/futex 1% |
+| Runwick PgStore / PgRunner / PgRow | 79 | 4.1% | managed code 67%, libcoreclr (GC, alloc slow path, stubs) 26%, libc/ld.so 5%, kernel other 1% |
+| Other managed | 76 | 3.9% | kernel other 42%, kernel sched/futex 18%, libcoreclr (GC, alloc slow path, stubs) 16%, managed code 12% |
+| Runwick dispatcher / grouper / pipeline | 55 | 2.8% | managed code 59%, libcoreclr (GC, alloc slow path, stubs) 22%, kernel other 9%, libcrypto 5% |
+| Npgsql other (command, pool, connection) | 40 | 2.1% | managed code 89%, libcoreclr (GC, alloc slow path, stubs) 8%, libc/ld.so 2%, kernel sched/futex 1% |
+| System.Text.Json (JsonNode etc., PgStore policy/headers JSON) | 37 | 1.9% | managed code 82%, libcoreclr (GC, alloc slow path, stubs) 10%, kernel other 4%, libc/ld.so 4% |
+| JIT / tiered compilation (warm-up) | 32 | 1.6% | jit 36%, kernel other 29%, libcoreclr (GC, alloc slow path, stubs) 16%, kernel sched/futex 12% |
+| Envelope building (PreparedEnvelopeCodec, DispatchPreparer) | 24 | 1.2% | managed code 53%, libcrypto 17%, libcoreclr (GC, alloc slow path, stubs) 15%, libc/ld.so 8% |
+| Npgsql SQL parse (SqlQueryParser) | 24 | 1.2% | managed code 85%, libcoreclr (GC, alloc slow path, stubs) 6%, kernel other 4%, kernel sched/futex 4% |
+| Payload serializer + scanner (RunwickJsonProfile, JsonPayloadScanner) | 23 | 1.2% | managed code 84%, libcoreclr (GC, alloc slow path, stubs) 12%, kernel other 2%, libc/ld.so 2% |
+| Native only (no managed frame above) | 16 | 0.8% | kernel sched/futex 71%, kernel other 21%, libcoreclr (GC, alloc slow path, stubs) 9% |
+| GC/alloc helpers (managed) | 0 | 0.0% | managed code 100% |
+--- top 25 exclusive frames (us per add)
+  297.0  15.2%  [libcoreclr.so] [unknown]
+   57.0   2.9%  x86_pmu_enable_event
+   39.1   2.0%  update_curr
+   29.9   1.5%  pick_next_task_fair
+   27.6   1.4%  __pv_queued_spin_lock_slowpath
+   25.7   1.3%  [libc.so.6] [unknown]
+   23.4   1.2%  [ld-linux-x86-64.so.2] __tls_get_addr
+   22.1   1.1%  __raw_callee_save___pv_queued_spin_unlock
+   21.1   1.1%  asm_sysvec_apic_timer_interrupt
+   20.7   1.1%  instance void [Npgsql] Npgsql.NpgsqlParameterCollection::ProcessParameters(class Npgsql.NpgsqlDataSource/ReloadableState,bool,valuetype [System.Data.Common]System.Data.Co
+   19.8   1.0%  [libc.so.6] pthread_mutex_lock
+   19.3   1.0%  _raw_spin_lock
+   17.9   0.9%  __schedule
+   16.6   0.8%  instance void [Npgsql] Npgsql.SqlQueryParser::ParseRawQuery(class Npgsql.NpgsqlCommand,class Npgsql.NpgsqlBatchCommand,bool,bool)[OptimizedTier1]
+   16.1   0.8%  [libc.so.6] pthread_mutex_unlock
+   16.1   0.8%  pick_next_entity
+   15.6   0.8%  [libcrypto.so.3] [unknown]
+   14.3   0.7%  [[vdso]] [unknown]
+   13.8   0.7%  switch_fpu_return
+   13.3   0.7%  [perf-3764361.map] stub InitThreadManagerPerfMapData<JIT_CopiedWriteBarriers>
+   12.9   0.7%  syscall_exit_to_user_mode
+   12.4   0.6%  __amd_pmu_enable_all
+   12.0   0.6%  instance bool [System.Private.CoreLib] System.Threading.LowLevelLifoSemaphore::WaitForSignal(int32)[OptimizedTier1]
+   11.5   0.6%  bool [System.Private.CoreLib] System.Threading.ThreadPoolWorkQueue::Dispatch()[OptimizedTier1]
+   11.5   0.6%  [libclrjit.so] [unknown]
+--- cross-cut: libcoreclr native leaf (GC, allocation slow path, runtime stubs; excl. JIT thread) = 297 us/add; kernel scheduler/futex leaf = 343 us/add
+--- by leaf kind us/add: {'managed code': 674, 'kernel other': 469, 'kernel sched/futex': 343, 'libcoreclr (GC, alloc slow path, stubs)': 297, 'libc/ld.so': 122, 'libcrypto': 33, 'jit': 11}
+--- top inclusive Runwick/Npgsql/STJ/crypto frames (us per add, nested double-counted)
+  864.8  Npgsql Npgsql.Internal.NpgsqlReadBuffer+<<Ensure>g__EnsureLong|54_0>d::MoveNext
+  858.4  Npgsql Npgsql.Internal.NpgsqlConnector+<ReadMessageLong>d__234::MoveNext
+  849.7  Npgsql Npgsql.NpgsqlDataReader+<NextResult>d__52::MoveNext
+  834.5  Npgsql Npgsql.NpgsqlCommand+<ExecuteReader>d__122::MoveNext
+  814.7  Runwick.Postgres Runwick.Postgres.Store.PgRunner+<InvokeAsync>d__41::MoveNext
+  747.6  Runwick.Postgres Runwick.Postgres.Store.PgRunner+<CallOnceAsync>d__37`1[System.__Canon]::MoveNext
+  700.7  Runwick.Postgres Runwick.Postgres.Store.PgRunner+<WithRetriesCoreAsync>d__23`1[System.__Canon]::MoveNext
+  693.4  Runwick.Postgres Runwick.Postgres.Store.PgStore+<DispatchAsync>d__42::MoveNext
+  686.5  Runwick Runwick.Dispatching.DispatchGrouper+<LeadAsync>d__7::MoveNext
+  678.6  Runwick Runwick.Dispatching.DispatchGrouper+<DispatchAsync>d__6::MoveNext
+  676.8  Runwick Runwick.Dispatching.JobDispatcher+<SendAsync>d__15::MoveNext
+  667.6  Runwick Runwick.Dispatching.JobDispatcher+<DispatchAsync>d__6`1[System.__Canon]::MoveNext
+  658.4  Runwick.Workloads Runwick.Workloads.BenchMode+<>c__DisplayClass3_7+<<RunAsync>b__48>d::MoveNext
+  650.1  Runwick.Contracts Runwick.DispatchReceipt> [Runwick] Runwick.Dispatching.JobDispatcher::DispatchAsync
+  265.3  Runwick Runwick.Dispatching.DispatchPreparer::Prepare
+  255.6  Npgsql Npgsql.NpgsqlCommand::ExecuteReader
+  137.5  Npgsql Npgsql.NpgsqlCommand+<<Write>g__WriteExecute|103_0>d::MoveNext
+  108.5  Npgsql Npgsql.Internal.NpgsqlWriteBuffer+<Flush>d__40::MoveNext
+   86.4  Runwick Runwick.Dispatching.DispatchPreparer::PrepareItem
+   74.0  Runwick Runwick.Serialization.CanonicalEncoder::Write
+   52.9  Runwick Runwick.Serialization.CanonicalEncoder::EncodeForDigest
+   42.3  Runwick Runwick.Serialization.CanonicalEncoder::DigestStreaming
+   40.0  Runwick Runwick.Serialization.RunwickJsonProfile::Serialize
+   39.1  Npgsql Npgsql.NpgsqlParameterCollection::ProcessParameters
+   38.6  Npgsql Npgsql.NpgsqlCommand::ProcessRawQuery
+   35.9  Runwick.Postgres Runwick.Postgres.Store.PgRow::Read
+   32.2  Npgsql Npgsql.SqlQueryParser::ParseRawQuery
+   27.1  Runwick Runwick.Protocol.StoreReply`1<class [Runwick]Runwick.Protocol.DispatchResult> [Runwick.Postgres] Runwick.Postgres.Store.PgStore::MapDispatch
+   24.4  System.Security.Cryptography Interop+Crypto::EvpMdCtxCreate
+   24.4  Npgsql Npgsql.Internal.NpgsqlConnector+<WriteBind>d__312::MoveNext
