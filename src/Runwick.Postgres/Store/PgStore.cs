@@ -13,7 +13,8 @@ internal sealed partial class PgStore(PgDataSources sources, PgRunner runner, Ti
 {
     public Guid StoreId => runner.StoreId ?? throw new InvalidOperationException("Describe has not run yet.");
 
-    public string AcknowledgementProfile => AcknowledgementProfiles.PostgresSynchronousCommit;
+    public string AcknowledgementProfile => options?.AsynchronousCommitForAdds == true
+        ? AcknowledgementProfiles.PostgresAsynchronousCommitAdds : AcknowledgementProfiles.PostgresSynchronousCommit;
 
     /// <summary>Buffered finish is on by default here: measured faster under sustained load (06 Changes 2026-11-23).</summary>
     public bool BuffersFinishByDefault => true;

@@ -609,6 +609,7 @@ internal sealed class ManagementSession(
         var profile = runtime.Store.AcknowledgementProfile switch
         {
             AcknowledgementProfiles.PostgresSynchronousCommit => AcknowledgementProfiles.PostgresSynchronousCommit,
+            AcknowledgementProfiles.PostgresAsynchronousCommitAdds => AcknowledgementProfiles.PostgresAsynchronousCommitAdds,
             AcknowledgementProfiles.SqliteWalFull => AcknowledgementProfiles.SqliteWalFull,
             AcknowledgementProfiles.RedisAofAlways => AcknowledgementProfiles.RedisAofAlways,
             AcknowledgementProfiles.RedisAofEverySecond => AcknowledgementProfiles.RedisAofEverySecond,

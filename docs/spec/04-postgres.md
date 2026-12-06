@@ -6,6 +6,30 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls are **not in M2** and are not created by `0001_initial` (§3).
 
+## Changes (2026-12-06, opt-in asynchronous commit for adds)
+
+- Stage 7 row 12. New option `PostgresOptions.AsynchronousCommitForAdds`, **off by default**. When it is on, the transactions
+  that add jobs on Runwick's own connections commit with PostgreSQL's `synchronous_commit = off`: single adds
+  (`dispatch_one_v1`, whose COMMIT travels in the same round trip, and `dispatch_v4`), batches and bulk adds (`dispatch_v4`) and
+  grouped adds (`dispatch_group_v1`). The setting is applied by `set_config('synchronous_commit', 'off', true)` in the statement
+  that already sets the call's timeouts, so it costs no extra round trip and ends with that transaction. A local setting also
+  holds for the in-trip COMMIT: the batch without BEGIN runs as one implicit transaction, and PostgreSQL reads the setting at its
+  commit, before transaction-local settings are undone. With the option off nothing is sent and every call keeps the server's
+  setting.
+- Never changed: claims, finishes, renewals, management, schedules, the outbox, cleanup, and adds on the caller's own transaction
+  (staging, `dispatch_v5`), which commit however the caller's transaction does.
+- What it trades. An add now returns once PostgreSQL has applied it in memory, before its write-ahead log record is on disk; the
+  WAL writer flushes it shortly after (at most about 3 × `wal_writer_delay`, which is 200 ms by default, so roughly 200-600 ms).
+  If the **PostgreSQL server process or the machine crashes** in that window, adds already acknowledged to the caller can be
+  missing after restart: the job, its receipt and its event are gone together, so a resend under the same operation ID creates
+  it again. Nothing is lost when Runwick, the host or the client crashes, or when PostgreSQL is shut down cleanly. The database
+  is never corrupted or left half-written: a lost add is lost whole. Claims and finishes still commit synchronously, and that
+  flush also writes every earlier add to disk, so a job that has been claimed or finished is never lost.
+  A synchronous standby does not wait for these adds either.
+- The acknowledgement profile becomes `AcknowledgementProfiles.PostgresAsynchronousCommitAdds`
+  (`postgres.asynchronous-commit-adds`) in dispatch receipts and the Store page while the option is on, so a receipt does not
+  claim a durability it did not wait for.
+
 ## Changes (2026-12-06, queue table settings)
 
 - Stage 7 row 11. Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) gives the busiest tables their own storage

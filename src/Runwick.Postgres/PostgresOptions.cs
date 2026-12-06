@@ -14,4 +14,14 @@ public sealed class PostgresOptions
     /// uniqueness key, concurrency or rate scopes, batches and calls on your own transaction are never grouped.
     /// </summary>
     public bool GroupProducerAdmission { get; set; } = true;
+
+    /// <summary>
+    /// Asynchronous commit for adds (off by default). When <c>true</c>, the transactions that add jobs on Runwick's own
+    /// connections (<c>DispatchAsync</c>, <c>DispatchManyAsync</c> and grouped adds) commit with PostgreSQL's
+    /// <c>synchronous_commit = off</c>: the add returns before its WAL record is flushed to disk. If the PostgreSQL server or
+    /// its machine crashes, adds acknowledged in roughly the last 3 × <c>wal_writer_delay</c> (about 200-600 ms by default)
+    /// can be lost; a Runwick or client crash loses nothing, and data is never corrupted. Claims, finishes, management,
+    /// schedules, the outbox and adds on your own transaction always keep the server's setting.
+    /// </summary>
+    public bool AsynchronousCommitForAdds { get; set; }
 }

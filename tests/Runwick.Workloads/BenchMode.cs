@@ -34,7 +34,7 @@ namespace Runwick.Workloads;
 /// fewer than <c>--calls</c> dispatches are in flight and fewer than b jobs are unfinished); <c>--windows</c> adds finished/s and latency
 /// in the first and last 10% of the offers and, on PostgreSQL, dead rows and sizes of <c>jobs</c> and <c>job_attempts</c>.
 /// Usage: <c>bench --mode drain|enqueue|bulk|steady [--no-usage] [--n 20000] [--rate 100] [--seconds 120] [--workers 16]
-/// [--payload 1024] [--job-ms 0] [--calls 1] [--store postgres|sqlite|redis] [--redis-topology standalone|sentinel|cluster] [--out file.json] [--trace] [--sqlite-count-statements]</c>.
+/// [--payload 1024] [--job-ms 0] [--calls 1] [--store postgres|sqlite|redis] [--pg-async-commit] [--redis-topology standalone|sentinel|cluster] [--out file.json] [--trace] [--sqlite-count-statements]</c>.
 /// <c>--fixture f1|f2</c> (bulk) seeds the Stage 5 discovery backlogs (future-heavy, foreign contracts ahead).
 /// <c>--warmup-jobs</c> adds jobs on the same producer before timing an enqueue run.
 /// SQLite uses a fresh file. <c>--sqlite-keep</c> keeps it, and <c>--sqlite-seed path</c> copies a drained fixture before the run.
@@ -408,7 +408,12 @@ internal static class BenchMode
             tableStats = () => PostgresTableStatsAsync(counterCs);
             // Grouped producer admission (PF2-B1) is on by default; --no-pg-group turns it off (--pg-group is kept as a no-op).
             // It only groups callers beyond the producer slots (--producer-calls).
-            useStore = r => r.UsePostgres(storeCs, o => o.GroupProducerAdmission = !a.Has("no-pg-group"));
+            // --pg-async-commit: PostgresOptions.AsynchronousCommitForAdds (Stage 7 row 12); default off.
+            useStore = r => r.UsePostgres(storeCs, o =>
+            {
+                o.GroupProducerAdmission = !a.Has("no-pg-group");
+                o.AsynchronousCommitForAdds = a.Has("pg-async-commit");
+            });
         }
 
         WorkerOptions? leaseOptions = null;
@@ -2011,7 +2016,7 @@ internal static class BenchMode
         {
             ["store"] = store, ["mode"] = mode, ["payloadBytes"] = payload, ["callers"] = calls, ["workerSlots"] = workers,
             ["producerSlots"] = a.OptInt("producer-calls") ?? Math.Max(2, calls), ["bulkChunk"] = chunk,
-            ["pgGroup"] = store == "postgres" && !a.Has("no-pg-group"), ["bufferedFinish"] = a.Has("buffered-finish") && !a.Has("no-buffered-finish"),
+            ["pgGroup"] = store == "postgres" && !a.Has("no-pg-group"), ["pgAsyncCommit"] = store == "postgres" && a.Has("pg-async-commit"), ["bufferedFinish"] = a.Has("buffered-finish") && !a.Has("no-buffered-finish"),
             ["claimAhead"] = a.OptInt("claim-ahead"), ["claimsInFlight"] = a.OptInt("claims-in-flight"), ["usage"] = !a.Has("no-usage"),
             ["jobMs"] = a.Double("job-ms", 0), ["slowEvery"] = slowEvery, ["slowMs"] = a.Double("slow-ms", 0), ["serverGC"] = System.Runtime.GCSettings.IsServerGC, ["cores"] = Environment.ProcessorCount,
         };

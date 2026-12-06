@@ -25,6 +25,10 @@ on:
       payload_bytes:
         description: "Payload size in bytes for runwick-* systems only (competitors keep 1 KiB)"
         default: "1024"
+      pg_async_commit:
+        description: "runwick-pg systems only: adds commit with synchronous_commit = off (PostgresOptions.AsynchronousCommitForAdds); a base_ref build without the option ignores it"
+        type: boolean
+        default: false
       base_ref:
         description: "same-host layout only: a branch, tag or sha to run beside this ref; every runwick-* system gets a twin <system>@base on the same runner, interleaved, and the report adds Head vs base"
         default: ""
@@ -139,7 +143,7 @@ jobs:
         run: pip install -q -r $BC/celery/requirements.txt
 
       - name: Benchmark
-        run: python3 $BC/ci/run.py --system ${{ matrix.system }} --workload ${{ matrix.workload }} --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --payload-bytes ${{ inputs.payload_bytes }} --out results
+        run: python3 $BC/ci/run.py --system ${{ matrix.system }} --workload ${{ matrix.workload }} --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --payload-bytes ${{ inputs.payload_bytes }} ${{ inputs.pg_async_commit && '--pg-async-commit' || '' }} --out results
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -203,7 +207,7 @@ jobs:
         run: |
           systems="${{ matrix.systems }}"
           if [ -n "$PICK" ]; then systems=$(python3 -c "import os; p=[x.strip() for x in os.environ['PICK'].split(',')]; print(','.join(s for s in '$systems'.split(',') if s in p or s.startswith('writefloor-')))"); fi
-          python3 $BC/ci/run.py --systems "$systems" --workload normal --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --payload-bytes ${{ inputs.payload_bytes }} --fresh-stores --trace-round $BASE $LONG --out results
+          python3 $BC/ci/run.py --systems "$systems" --workload normal --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --payload-bytes ${{ inputs.payload_bytes }} ${{ inputs.pg_async_commit && '--pg-async-commit' || '' }} --fresh-stores --trace-round $BASE $LONG --out results
       - if: always()
         uses: actions/upload-artifact@v4
         with:

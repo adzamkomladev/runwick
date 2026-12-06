@@ -2,6 +2,13 @@
 
 **Sources:** docs/architecture/public-api-contract.md §2–§10 (primary), docs/architecture/identity-and-serialization.md, docs/uniqueness-and-execution.md, docs/review-2026-10-30.md, docs/runwick-explained.md (examples; superseded where it conflicts), docs/architecture/dispatch-wire-contract.md, docs/architecture/execution-defaults-and-timing.md, docs/architecture/worker-engine-internals.md, docs/architecture/capacity-defaults-and-budgets.md, docs/architecture/management-retention-defaults.md, docs/architecture/platform-and-packages.md.
 
+## Changes (2026-12-06, opt-in asynchronous commit for adds)
+
+- `PostgresOptions.AsynchronousCommitForAdds` (bool, default **false**; 04 Changes 2026-12-06). When true, adds on Runwick's own
+  connections commit with `synchronous_commit = off`; a PostgreSQL server or machine crash can then lose adds acknowledged in
+  roughly the last 200-600 ms. New constant `AcknowledgementProfiles.PostgresAsynchronousCommitAdds`
+  (`"postgres.asynchronous-commit-adds"`), reported as `ConfirmedAcknowledgementProfile` while the option is on (§10.2, I-16).
+
 ## Changes (2026-11-08, SP-025 spec)
 
 - (2026-11-08, SP-019) Error table gains `transaction_profile_mismatch` (`RunwickErrorCodes.TransactionProfileMismatch`), raised by SQLite caller staging (20 §8 rule 1).
@@ -317,6 +324,7 @@ namespace Runwick.Postgres;
 public sealed class PostgresOptions
 {
     public string Schema { get; set; } = "runwick";
+    public bool AsynchronousCommitForAdds { get; set; }   // default false (04 Changes 2026-12-06)
 }
 ```
 
@@ -788,6 +796,7 @@ public interface IJobDispatcher
 public static class AcknowledgementProfiles
 {
     public const string PostgresSynchronousCommit = "postgres.synchronous-commit";
+    public const string PostgresAsynchronousCommitAdds = "postgres.asynchronous-commit-adds";
 }
 ```
 
@@ -797,7 +806,7 @@ public static class AcknowledgementProfiles
 - `DispatchAsync` = local admission (§10.5) → Prepare (§13) → send → await confirmation. The convenience dispatcher prepares internally; on uncertainty its exceptions carry the prepared request (§14).
 - **Created**: a new logical job was committed and the configured acknowledgement profile confirmed. A `dispatched` queue event is written in the same transaction.
 - **Reused**: active/window policy resolved an existing logical job (§11). The payload is not replaced and the handler is not newly invoked. The reused job may already be terminal or have expired detail history. A receipt is identity, not a status snapshot.
-- `ConfirmedAcknowledgementProfile` names the durability boundary that was confirmed before returning; for PostgreSQL it is `"postgres.synchronous-commit"` (driver-owned transaction committed with synchronous local commit). No receipt is returned before that confirmation.
+- `ConfirmedAcknowledgementProfile` names the durability boundary that was confirmed before returning; for PostgreSQL it is `"postgres.synchronous-commit"` (driver-owned transaction committed with synchronous local commit). No receipt is returned before that confirmation. With `PostgresOptions.AsynchronousCommitForAdds` it is `"postgres.asynchronous-commit-adds"`: the add's transaction committed with `synchronous_commit = off`, so the receipt confirms the commit but not that its WAL is on disk (04 Changes 2026-12-06).
 - `NotBefore` is an eligibility bound, not an exact start time. Omitted = immediate intent (not "now"). A value is normalized to UTC and rounded up to the millisecond; past instants are eligible immediately (`eligible_at = max(requested, storage decision time)`).
 - `Queue` must name a registered queue (`unknown_queue`; grammar `invalid_queue_name`). `Priority` must be `low`/`medium`/`high` (`invalid_priority`) and may raise or lower the declared priority.
 - Cancelling `cancellationToken` stops waiting for this request. It never cancels an accepted job. Cancellation before submission throws a plain `OperationCanceledException` (known not applied); after submission it throws `DispatchCanceledAfterSendException` (outcome unknown).

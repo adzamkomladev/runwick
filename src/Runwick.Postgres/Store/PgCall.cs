@@ -16,6 +16,9 @@ internal sealed class PgCall(string function)
 
     public string Function => function;
 
+    /// <summary>An add with <c>PostgresOptions.AsynchronousCommitForAdds</c>: the driver-owned transaction commits with <c>synchronous_commit = off</c>.</summary>
+    public bool AsynchronousCommit { get; init; }
+
     public IReadOnlyList<(string Name, object Value, NpgsqlDbType Type)> Parameters => _parameters;
 
     public PgCall P(string name, object? value, NpgsqlDbType type)
