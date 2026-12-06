@@ -307,6 +307,18 @@ agreed; `evidence/stage7/p1b-r10-ci/`):
 Bulk got slower in every round (1,000 per call: 0.92 to 0.97; 100 per call: 0.84 to 0.97). The extra round trips and the temporary
 table cost more than array parsing saved. Reverted in a266d7d.
 
+**Row 12, opt-in asynchronous commit for adds: reverted.** An option, off by default (`PostgresOptions.AsynchronousCommitForAdds`),
+let add transactions commit without waiting for the disk. Measured with the option on against 58ab996 without it (paired run
+47585842360, AMD EPYC 7763, rounds consistent; `evidence/stage7/p1b-r12-ci/`):
+
+| Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.983 | 1.031 | 1.074 | 0.998 | 0.995 | 0.995 | 0.988 |
+
+Even skipping the disk wait gained only 7% on a single add from one caller (rounds 1.06 to 1.09) and nothing with 16 or 64 callers,
+where commits already share flushes. The disk wait is not what holds adds back, so an option that can lose acknowledged adds is not
+worth carrying. Reverted in 183174f0.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
