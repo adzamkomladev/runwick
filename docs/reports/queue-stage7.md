@@ -443,10 +443,59 @@ already measured.
 No trade-off stage is planned. The PostgreSQL track closes once G-2 and the worker-kill runs are clean; Phase 4's claim overlap
 still applies to PostgreSQL as planned.
 
-**G1 long runs.** The first G-2 run (started 06:20 UTC at 77e88a6) was lost to a host reboot at about 12:48 UTC, about
-2 h 40 min in: host reboot, rerun, not a failure. The rerun started at about 12:56 UTC at 0eac903 (no code change since
-77e88a6, only docs), with its output in `docs/reports/evidence/stage7/g1-long/`. The host load right after the boot was 7 to 11;
-that was outside load, so the run did not wait for it.
+### Gate G1: closed 2026-12-07
+
+Everything kept in Phase 1 (layout 2, row 9 lean add, explicit READ COMMITTED, the FC-11 and OUTBOX-09 fixes, 1C removal, 1D cut
+B, the bench tooling) passed the gate. Each item, with its evidence under `docs/reports/evidence/stage7/`:
+
+- **Suites:** green. PostgreSQL 353/353 on Docker-managed PostgreSQL 18 and 16 (`g1-suites/`).
+- **Conformance (PostgreSQL):** 287 passed, 0 failed, 1 partial. The partial is DASH-07, which needs WebKit on a Mac, as before.
+  RAB-04 failed once under conformance load with a lock timeout; under the same load it passed 15/15 on this branch and 15/15 on
+  main, and the single rerun passed, so it is recorded as a flake that did not reproduce (`g1-suites/rab04-under-load.md`).
+- **Benchmark against River and pg-boss:** same-host GitHub run 47608340356 (`g1-ci/`). Against the Phase 0 baseline, single adds
+  are about 1.85× faster, bulk adds 1.13×, drain unchanged. The targets are not met; the user accepted the gap (above).
+- **Review:** a fresh read-only review of the diff found no defects. Two minor notes stay open: `dispatch_one_v1` sends no wake
+  inside its transaction (a newly added job can wait for the next poll, latency only), and `PreparedEnvelopeCodec`'s pooled buffer
+  is not returned to the pool when encoding throws (a lost buffer, not a leak of data).
+- **G-2:** passed, 137 cases passed and 7 not applicable (`g1-long/g2/case-table.md`). The first G-2 run was lost to a host
+  reboot about 2 h 40 min in (host reboot, rerun, not a failure); the rerun ran at 0eac903 with no code change. Load after the
+  boot was 7 to 11, from other processes, so the run did not wait for it. The Outbox suite inside G-2 had 2 failures outside the
+  case table: the Redis-store cases of `SourceCleanupTests`, because no Redis was running. With a Redis of the supported profile,
+  all 8 cases pass (`g1-desync/step4-sourcecleanup.log`).
+- **Steady load with worker kills, PostgreSQL:** at 100 jobs/s, passed. At 500 jobs/s, every correctness check passed in two
+  busy-host runs (`g1-rerun/steady-a`, `steady-b`): every accepted job succeeded, every rerun is explained by a kill (101 and 116),
+  nothing was left unfinished, the store drained. One check fails in both: more than 0.1% of offered jobs were refused with
+  `local_capacity_exceeded` (3,328 and 1,866 of 900,040). The same check failed at Stage 6 (5,469 refusals) and on main (5,277),
+  so it is a known limit of the test's client at 500/s, not a change on this branch. One more run was lost to a third host reboot
+  (host reboot, rerun). Pickup p99 was 29 to 38 s in these busy-host runs, against 2.5 s on a quieter host earlier.
+- **Spec and docs:** spec 04 §4 and §8.2 describe layout 2; the Upgrades page explains how to move from layout 1. The refusal
+  message for a layout-1 store now says to create a new database or rename the old `runwick` schema, matching that page.
+
+**Seen once, not reproduced: an Npgsql protocol error at 500 jobs/s.** In the first 500/s run (2026-12-06, 18:51 to 19:53 local,
+load 2.8 at start, much higher later from other processes), one stretch of the run took 2,485 s instead of about 600 s and logged:
+
+```
+18:28:38.978 store count unavailable: StoreUnavailableException: The management read failed (store_unavailable).
+18:31:33.306 store count unavailable: Exception: Received unexpected backend message DataRow. Please file a bug.
+```
+
+That message means a connection's record of its prepared statements no longer matched the server. A code read found no shared
+connection, command or reader and no reader left with unread results, on this branch or on main. A stress test built to provoke
+it (adds, management reads, more distinct statements than the 64 prepared-statement slots, cancellations after 0 to 3 ms) passed 3
+rounds of 5 minutes on the branch and on main, plus one more on the branch. One full 500/s run on each side and the two runs
+above did not show it. The most likely suspect is the `SET` statement that the one-trip add sends before its insert; if it comes
+back, the fix to try first is to put the isolation level in a `BEGIN` instead. The stress test stays in the repository as
+`ProtocolDesyncStressTests` (runs only when `RUNWICK_DESYNC_SECONDS` is set). Evidence: `g1-long/steady/`, `g1-desync/`,
+`g1-rerun/`.
+
+**v0.3.0 known issues (from G1)**
+
+- PostgreSQL: Npgsql "Received unexpected backend message DataRow" seen once in a 500 jobs/s run with worker kills on a heavily
+  loaded host; not reproduced in 3 later runs or in the stress test. A management read failed; no job was lost in the runs that
+  completed.
+- The steady 500 jobs/s workload refuses about 0.2 to 0.6% of offered jobs with `local_capacity_exceeded` (the client's local
+  capacity, explicit to the caller), above the test's 0.1% bound. Same on v0.2.0.
+- PostgreSQL throughput targets are not met (accepted, see above).
 
 **Known flaky tests, and two that were product bugs**
 
