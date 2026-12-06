@@ -472,7 +472,7 @@ B, the bench tooling) passed the gate. Each item, with its evidence under `docs/
   message for a layout-1 store now says to create a new database or rename the old `runwick` schema, matching that page.
 
 **Seen once, not reproduced: an Npgsql protocol error at 500 jobs/s.** In the first 500/s run (2026-12-06, 18:51 to 19:53 local,
-load 2.8 at start, much higher later from other processes), one stretch of the run took 2,485 s instead of about 600 s and logged:
+load 2.8 at start, much higher later from other processes; the log times below are UTC), one stretch of the run took 2,485 s instead of about 600 s and logged:
 
 ```
 18:28:38.978 store count unavailable: StoreUnavailableException: The management read failed (store_unavailable).
