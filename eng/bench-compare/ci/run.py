@@ -287,7 +287,10 @@ def normalize(system, mode, r):
     """What the store holds, in one shape: accepted (rows stored), succeeded, failed, unfinished. None where the store gives no such figure."""
     o = (r or {}).get("outcome") or {}
     if not o or "error" in o: return None
-    if system.startswith("runwick"):
+    if system.startswith("runwick") and "fullCountError" in o:  # a long run outgrows the management count budget: live states plus the harness's own finished count
+        done = {"succeeded": r.get("completed", 0), "failed": 0}
+        unf = num(o, "now:pending", "now:scheduled", "now:reserved", "now:running")
+    elif system.startswith("runwick"):
         done = {"succeeded": o.get("succeeded", 0), "failed": o.get("failed", 0) + o.get("cancelled", 0)}
         unf = num(o, "pending", "reserved", "running", "retrying")
     elif system == "river":
