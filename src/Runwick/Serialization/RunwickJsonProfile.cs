@@ -290,6 +290,10 @@ internal sealed class BoundedBufferWriter(int limit) : System.Buffers.IBufferWri
     const int RequestOverhead = 64;
 
     byte[] _buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(Math.Min(limit, 4096));
+
+    // The capacity the writer is offered, sized exactly as an unpooled buffer would be; the rented array may be larger.
+    // Offering the whole array would let the writer buffer past limit + slack before asking for more (I-13).
+    int _capacity = Math.Min(limit, 4096);
     int _written;
 
     public int Written => _written;
@@ -297,7 +301,7 @@ internal sealed class BoundedBufferWriter(int limit) : System.Buffers.IBufferWri
     public void Advance(int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        if (count > _buffer.Length - _written)
+        if (count > _capacity - _written)
         {
             throw new InvalidOperationException("Advanced past the end of the buffer.");
         }
@@ -312,20 +316,20 @@ internal sealed class BoundedBufferWriter(int limit) : System.Buffers.IBufferWri
     public Memory<byte> GetMemory(int sizeHint = 0)
     {
         Ensure(sizeHint);
-        return _buffer.AsMemory(_written);
+        return _buffer.AsMemory(_written, _capacity - _written);
     }
 
     public Span<byte> GetSpan(int sizeHint = 0)
     {
         Ensure(sizeHint);
-        return _buffer.AsSpan(_written);
+        return _buffer.AsSpan(_written, _capacity - _written);
     }
 
     void Ensure(int sizeHint)
     {
         var hint = (long)Math.Max(sizeHint, 1);
         var needed = _written + hint;
-        if (needed <= _buffer.Length)
+        if (needed <= _capacity)
         {
             return;
         }
@@ -336,9 +340,16 @@ internal sealed class BoundedBufferWriter(int limit) : System.Buffers.IBufferWri
             throw new LimitExceededException();
         }
 
-        var size = checked((int)Math.Max(needed, Math.Min((long)_buffer.Length * 2, (long)limit + Slack)));
-        // The pool rounds up to a power of two; past limit + slack that would break the bound above, so allocate exactly.
-        var next = System.Numerics.BitOperations.RoundUpToPowerOf2((uint)size) <= (long)limit + Slack
+        var size = checked((int)Math.Max(needed, Math.Min((long)_capacity * 2, (long)limit + Slack)));
+        _capacity = size;
+        if (size <= _buffer.Length)
+        {
+            return;
+        }
+
+        // The pool rounds up to a power of two, so near the limit one rented array absorbs the writer's growing worst-case
+        // requests that would otherwise each allocate a slightly larger exact array (SER-12). Only an outsized one is exact.
+        var next = System.Numerics.BitOperations.RoundUpToPowerOf2((uint)size) <= 2L * ((long)limit + Slack)
             ? System.Buffers.ArrayPool<byte>.Shared.Rent(size)
             : new byte[size];
         _buffer.AsSpan(0, _written).CopyTo(next);
