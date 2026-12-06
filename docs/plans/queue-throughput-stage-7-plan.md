@@ -70,7 +70,7 @@ Fable is not used during execution.
 
 ### 1A. New baseline, no behaviour change
 - Replace migrations `0001`–`0032` with one baseline file generated from a migrated revision-32 schema (`pg_dump --schema-only`, then cleaned), so only live functions remain. Update the migration list and revision in `src/Runwick.Postgres/Migrations/PgMigrator.cs:170-207`.
-- A store at the old layout is refused at start-up and by `runwick migrate` with a clear error that says: drain, create a new schema or database, point Runwick at it. Follow how Redis layout 3 is refused (spec `23-upgrades.md`, entry "2026-12-03, Redis layout 3").
+- A store at the old layout is refused at start-up and by `runwick migrate` with a clear error that says: drain, then create a new database or rename the old `runwick` schema, and run migrate (wording corrected 2026-12-06 to match the Upgrades page). Follow how Redis layout 3 is refused (spec `23-upgrades.md`, entry "2026-12-03, Redis layout 3").
 - Tests that pin the old list change with it: `tests/Runwick.Postgres.Tests/MigrationTests.cs` (manifest revision, kill-after-phase rows), `ReceiptByKeyTests.cs`, `PlanGuardTests.cs` (PLAN-04 table list).
 - All suites green before anything else changes.
 

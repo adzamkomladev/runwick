@@ -163,7 +163,7 @@ Phase 1A test fix (EventCursorTests run alone) does not change this behaviour.
 ### 1A. One baseline migration (revision 33)
 
 Migrations 0001 to 0032 are replaced by one file, `0001_layout2.sql`. A store at layout 1 is refused with
-`schema_validation_failed`: drain it, create a new schema or database, and point Runwick at it. Suites: PostgreSQL 366/366 on
+`schema_validation_failed`: drain it, then create a new database or rename the old `runwick` schema (wording corrected 2026-12-06 to match the Upgrades page). Suites: PostgreSQL 366/366 on
 postgres:18 and postgres:16. EventCursor tests passed 3 of 3 on their own. The test count fell from 459 because the 96 kill-after-phase cases (one per old migration) became 3, and
 RCPT-01 (an old-layout receipt) was removed.
 
