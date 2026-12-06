@@ -207,7 +207,7 @@ jobs:
         run: |
           systems="${{ matrix.systems }}"
           if [ -n "$PICK" ]; then systems=$(python3 -c "import os; p=[x.strip() for x in os.environ['PICK'].split(',')]; print(','.join(s for s in '$systems'.split(',') if s in p or s.startswith('writefloor-')))"); fi
-          python3 $BC/ci/run.py --systems "$systems" --workload normal --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --payload-bytes ${{ inputs.payload_bytes }} --fresh-stores --trace-round $BASE $LONG --head-args "$HEAD_ARGS" --out results
+          python3 $BC/ci/run.py --systems "$systems" --workload normal --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --payload-bytes ${{ inputs.payload_bytes }} --fresh-stores --trace-round $BASE $LONG --head-args="$HEAD_ARGS" --out results
       - if: always()
         uses: actions/upload-artifact@v4
         with:
