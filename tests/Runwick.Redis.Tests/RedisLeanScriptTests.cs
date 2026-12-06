@@ -100,7 +100,7 @@ public sealed class RedisLeanScriptTests
             for _, s in ipairs({ '0', '9', '19', '99', '9223372036854775806', '9223372036854775807' }) do same('inc ' .. s, L.inc(s), U.inc(s)) end
             return fails
             """;
-        var script = "local function GENERIC() return nil end\n" + Resource("Runwick.Redis.Lua.lean.frame.lua") + "\n"
+        var script = "local function GENERIC() return nil end\n" + Resource("Runwick.Redis.Lua.lean.frame.lua") + "\n" + Resource("Runwick.Redis.Lua.lean.frame_worker.lua") + "\n"
             + Resource("Runwick.Redis.Lua.prelude.lua") + "\n" + Resource("Runwick.Redis.Lua.jobs.lua") + "\n" + Body;
         var db = (await RedisServer.AdminAsync()).GetDatabase();
         var fails = (RedisResult[])(await db.ScriptEvaluateAsync(script, [RxClient.Meta("ls01")], [.. Enumerable.Repeat((RedisValue)"", 11)]))!;
