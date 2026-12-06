@@ -91,7 +91,6 @@ builder.Services.AddRunwick(runwick =>
 |---|---|---|
 | `PostgresOptions.Schema` | `runwick` | Only `runwick` is supported in this release. Any other value is refused at startup. |
 | `PostgresOptions.GroupProducerAdmission` | `true` | Sends single `DispatchAsync` calls that are waiting for a free producer slot together, up to 8 per transaction. See below. |
-| `PostgresOptions.AsynchronousCommitForAdds` | `false` | Adds return before PostgreSQL has written them to disk. Faster, but a database server crash can lose the last fraction of a second of adds. See below. |
 
 An empty connection string fails at startup with `missing_store`.
 
@@ -109,23 +108,6 @@ It helps when many callers dispatch at once from one process, more than its prod
 ```csharp
 runwick.UsePostgres(connectionString, o => o.GroupProducerAdmission = false);
 ```
-
-### Asynchronous commit for adds
-
-Off by default. With `AsynchronousCommitForAdds` on, the transactions that add jobs (`DispatchAsync`, `DispatchManyAsync` and grouped adds) commit with PostgreSQL's `synchronous_commit = off`. The add returns as soon as PostgreSQL has applied it, without waiting for its write-ahead log to reach disk; PostgreSQL writes it a moment later.
-
-```csharp
-runwick.UsePostgres(connectionString, o => o.AsynchronousCommitForAdds = true);
-```
-
-What you give up:
-
-- If the **PostgreSQL server or its machine crashes**, adds confirmed in roughly the last 3 × `wal_writer_delay` can be missing after the restart. With PostgreSQL's default `wal_writer_delay` of 200 ms that is about 200-600 ms of adds. A lost add is lost whole (job, receipt and event), so re-sending the same prepared dispatch creates it again.
-- Nothing is lost when your application, a Runwick worker or the client machine crashes, or when PostgreSQL shuts down cleanly. The database is never corrupted.
-- Claims, finishes, management, schedules, the outbox and adds in your own transaction keep the server's setting. A claim or finish also writes every earlier add to disk, so a job that has started or finished is never lost.
-- Receipts report `postgres.asynchronous-commit-adds` instead of `postgres.synchronous-commit` while the option is on.
-
-Use it only where losing a few hundred milliseconds of new jobs after a database crash is acceptable, for example jobs your system can recreate.
 
 ### Connections
 

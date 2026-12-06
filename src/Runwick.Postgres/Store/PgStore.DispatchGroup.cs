@@ -49,7 +49,7 @@ internal sealed partial class PgStore : IGroupedDispatchStore
                 first.Body.StoreId);
             try
             {
-                var reply = await runner.CallAsync(op, DispatchGroupCall(commands, AsyncAdds),
+                var reply = await runner.CallAsync(op, DispatchGroupCall(commands),
                     row => row.HasValue ? row.Applied(row.More) : row.Reject<List<PgRow>>(), ct).ConfigureAwait(false);
                 if (reply is { Status: StoreStatus.Applied, Value: { } rows } && rows.Count == commands.Count)
                 {
@@ -115,10 +115,10 @@ internal sealed partial class PgStore : IGroupedDispatchStore
     };
 
     /// <summary>The parallel arrays of a single dispatch, plus one command ID, deadline, fingerprint and bounds verdict per command.</summary>
-    static PgCall DispatchGroupCall(IReadOnlyList<StoreCommand<DispatchRequest>> commands, bool asyncCommit)
+    static PgCall DispatchGroupCall(IReadOnlyList<StoreCommand<DispatchRequest>> commands)
     {
         var items = commands.Select(c => c.Body.Item).ToArray();
-        var call = new PgCall("dispatch_group_v1") { AsynchronousCommit = asyncCommit }
+        var call = new PgCall("dispatch_group_v1")
             .Arr("p_command_ids", commands.Select(c => c.CommandId).ToArray(), NpgsqlDbType.Uuid)
             .Arr("p_not_afters", commands.Select(c => PgTime.Floor(c.NotAfter).UtcDateTime).ToArray(), NpgsqlDbType.TimestampTz)
             .Arr("p_fingerprints", commands.Select(c => c.Body.CommandFingerprint).ToArray(), NpgsqlDbType.Bytea)

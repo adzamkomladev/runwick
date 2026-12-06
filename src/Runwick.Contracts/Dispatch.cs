@@ -95,13 +95,6 @@ public static class AcknowledgementProfiles
 {
     public const string PostgresSynchronousCommit = "postgres.synchronous-commit";
 
-    /// <summary>
-    /// <c>PostgresOptions.AsynchronousCommitForAdds</c>: adds on Runwick's own connections commit with <c>synchronous_commit = off</c>.
-    /// A PostgreSQL server or machine crash can lose adds acknowledged in roughly the last 3 × <c>wal_writer_delay</c>; every other
-    /// command keeps <see cref="PostgresSynchronousCommit"/>. Opt-in.
-    /// </summary>
-    public const string PostgresAsynchronousCommitAdds = "postgres.asynchronous-commit-adds";
-
     /// <summary>A reply follows a commit with WAL and <c>synchronous=FULL</c> on the committing connection (20 §1).</summary>
     public const string SqliteWalFull = "sqlite.wal-synchronous-full";
 

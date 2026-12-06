@@ -25,7 +25,7 @@ With [buffered finish](/docs/configuration), which is on by default with Postgre
 
 | Store | Confirmed means |
 |---|---|
-| PostgreSQL | the transaction committed, with its write-ahead log on disk. With the opt-in `AsynchronousCommitForAdds` (profile `postgres.asynchronous-commit-adds`) an add's commit is not on disk yet, so a PostgreSQL server or machine crash can lose about the last 200-600 ms of adds; see [PostgreSQL](/docs/postgresql) |
+| PostgreSQL | the transaction committed |
 | SQLite | the commit is on disk, with WAL and `synchronous=FULL` |
 | Redis | the write is in the append-only file and synced, under `appendfsync always`. With the opt-in `appendfsync everysec` profile it is in the file but may not be synced yet, so a machine crash can lose about the last second |
 

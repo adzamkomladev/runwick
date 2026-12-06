@@ -17,7 +17,6 @@ ap.add_argument("--out", required=True); ap.add_argument("--rounds", type=int, d
 ap.add_argument("--first-round", type=int, default=1, help="number the rounds from here (re-run one round of some cells without touching the others)"); ap.add_argument("--tests", default="", help="comma list; default all for the workload")
 ap.add_argument("--payload-bytes", type=int, default=1024, help="Runwick systems only (bench --payload); competitors keep their 1 KiB job")
 ap.add_argument("--long-minutes", type=float, default=0, help="run only the long test (Runwick systems): one store, closed-loop add and drain for this many minutes (divided by --scale)")
-ap.add_argument("--pg-async-commit", action="store_true", help="Runwick PostgreSQL systems only (bench --pg-async-commit, PostgresOptions.AsynchronousCommitForAdds); a base build without the flag ignores it")
 ap.add_argument("--base-root", default="", help="a second checkout (Runwick.Workloads built in Release): every runwick-* system gets a twin <system>@base run from it, same args and store, right next to it")
 a = ap.parse_args()
 SYSTEMS = [x for x in (a.systems or a.system).split(",") if x]
@@ -70,7 +69,6 @@ def cmd(system, test, trace=False):
         # Stage 5 fast profile: claim ahead 32, two claims in flight (Redis also buffers finishes).
         if system in ("runwick-redis-fast", "runwick-pg-fast") and mode in ("drain", "steady", "long"): c += ["--claim-ahead", "32", "--claims-in-flight", "2"] + (["--buffered-finish"] if store == "redis" else [])
         c += ["--payload", str(a.payload_bytes)]
-        if a.pg_async_commit and store == "postgres": c += ["--pg-async-commit"]
         if chunk: c += ["--batch-items", "100"]
         elif mode == "bulk" and store == "postgres": c += ["--batch-items", "1000"]  # native chunk, like River, pg-boss and BullMQ; Redis and SQLite cap at 100
         if trace: c += ["--trace"]

@@ -19,7 +19,7 @@ internal sealed partial class PgStore
     {
         var plain = CanGroup(command);
         var reply = await runner.CallAsync(DispatchOp(command),
-            plain ? DispatchOneCall(command.Body.Item, AsyncAdds) : DispatchCall([command.Body.Item], many: false, continueOnConflict: false, asyncCommit: AsyncAdds),
+            plain ? DispatchOneCall(command.Body.Item) : DispatchCall([command.Body.Item], many: false, continueOnConflict: false),
             MapDispatch, ct, commitInTrip: plain).ConfigureAwait(false);
         if (reply.Status == StoreStatus.Applied && !reply.Replayed)
         {
@@ -32,7 +32,7 @@ internal sealed partial class PgStore
     public async Task<StoreReply<DispatchBatchResult>> DispatchManyAsync(StoreCommand<DispatchBatchRequest> command, CancellationToken ct)
     {
         var items = command.Body.Items;
-        var reply = await runner.CallAsync(DispatchManyOp(command), DispatchCall(items, many: true, command.Body.ContinueOnConflict, asyncCommit: AsyncAdds),
+        var reply = await runner.CallAsync(DispatchManyOp(command), DispatchCall(items, many: true, command.Body.ContinueOnConflict),
             MapDispatchMany, ct).ConfigureAwait(false);
         if (reply.Status == StoreStatus.Applied && !reply.Replayed && reply.Value is { } value)
         {
@@ -100,12 +100,9 @@ internal sealed partial class PgStore
     PgOp DispatchManyOp(StoreCommand<DispatchBatchRequest> command) =>
         Op(command.Application, command.CommandId, Operations.DispatchMany, command.NotAfter, command.Body.CommandFingerprint, PgLane.Producer, command.Body.StoreId);
 
-    /// <summary>PostgresOptions.AsynchronousCommitForAdds: set on driver-owned add calls only, never on staged ones.</summary>
-    bool AsyncAdds => options?.AsynchronousCommitForAdds == true;
-
-    static PgCall DispatchCall(IReadOnlyList<DispatchItem> items, bool many, bool continueOnConflict, bool staged = false, bool asyncCommit = false)
+    static PgCall DispatchCall(IReadOnlyList<DispatchItem> items, bool many, bool continueOnConflict, bool staged = false)
     {
-        var call = new PgCall(staged ? "dispatch_v5" : "dispatch_v4") { AsynchronousCommit = asyncCommit && !staged }.P("p_many", many).P("p_continue", continueOnConflict);
+        var call = new PgCall(staged ? "dispatch_v5" : "dispatch_v4").P("p_many", many).P("p_continue", continueOnConflict);
         foreach (var (name, value, type) in DispatchArgs(items))
         {
             call.P(name, value, type);
@@ -115,11 +112,11 @@ internal sealed partial class PgStore
     }
 
     /// <summary>dispatch_one_v1: one plain job as scalar arguments.</summary>
-    static PgCall DispatchOneCall(DispatchItem item, bool asyncCommit)
+    static PgCall DispatchOneCall(DispatchItem item)
     {
         var intent = item.Intent;
         var policy = intent.Policy;
-        return new PgCall("dispatch_one_v1") { AsynchronousCommit = asyncCommit }.P("p_invalid", InvalidDispatch([item]))
+        return new PgCall("dispatch_one_v1").P("p_invalid", InvalidDispatch([item]))
             .P("p_job_id", intent.ProposedJobId).P("p_job_name", intent.JobName).P("p_payload_version", intent.PayloadVersion)
             .P("p_profile_id", intent.SerializerProfileId).P("p_profile_version", intent.SerializerProfileVersion)
             .P("p_queue", intent.Queue).P("p_priority", intent.Priority).P("p_not_before_ms", intent.NotBeforeMs)

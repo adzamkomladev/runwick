@@ -739,11 +739,6 @@
           "depth": 3
         },
         {
-          "id": "asynchronous-commit-for-adds",
-          "text": "Asynchronous commit for adds",
-          "depth": 3
-        },
-        {
           "id": "connections",
           "text": "Connections",
           "depth": 3

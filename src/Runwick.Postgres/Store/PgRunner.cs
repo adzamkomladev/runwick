@@ -559,7 +559,6 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
             var set = new NpgsqlBatchCommand(CallTimeoutsSql);
             set.Parameters.AddWithValue("lock", NpgsqlDbType.Text, t.LockMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
             set.Parameters.AddWithValue("stmt", NpgsqlDbType.Text, t.StatementMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            set.Parameters.AddWithValue("async", NpgsqlDbType.Boolean, call.AsynchronousCommit);
             batch.BatchCommands.Add(set);
         }
 
@@ -680,8 +679,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
         SELECT set_config('lock_timeout', @lock || 'ms', true),
                set_config('statement_timeout', @stmt || 'ms', true),
                set_config('idle_in_transaction_session_timeout', '10000ms', true),
-               runwick.rw_plan_guard(),
-               CASE WHEN @async THEN set_config('synchronous_commit', 'off', true) END;
+               runwick.rw_plan_guard();
 
         """;
 
