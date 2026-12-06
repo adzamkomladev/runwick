@@ -439,9 +439,9 @@ already measured.
   finished events** (cost: the dashboard and the management API can no longer show each run of a retried job, nor why each failed),
   or **acknowledging a finish before it is on disk** (cost: after a crash, jobs that had already finished run again).
 
-The plan asks to stop the PostgreSQL track here and put this to the user. Decision needed: accept that PostgreSQL misses its
-targets in v0.3.0 and keep every guarantee, or approve one of the trade-offs above as a later stage of its own (each would be
-built opt-in or as a new layout, measured with paired runs, and kept only if it gains). Work on Redis continues meanwhile.
+**Decided (user, 2026-12-06): accept the gap.** v0.3.0 keeps every PostgreSQL guarantee and ships with these targets unmet.
+No trade-off stage is planned. The PostgreSQL track closes once G-2 and the worker-kill runs are clean; Phase 4's claim overlap
+still applies to PostgreSQL as planned.
 
 **Known flaky tests, and two that were product bugs**
 
