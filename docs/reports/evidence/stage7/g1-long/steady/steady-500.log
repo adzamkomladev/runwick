@@ -1,0 +1,6 @@
+2026-12-06T18:49:50 load gate 4.23/3.54, waiting
+2026-12-06T18:50:20 load gate 5.78/3.98, waiting
+2026-12-06T18:50:50 load gate 5.41/4.09, waiting
+2026-12-06T18:51:20 load gate 4.2/3.93, waiting
+2026-12-06T18:51:50 start postgres-500 (load 2.77/3.6): dotnet /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store postgres --conn Host=127.0.0.1;Port=55499;Username=postgres;Password=pg;Database=postgres --mode steady --seconds 1800 --rate 500 --calls 16 --slots 64 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/g1-long/steady/postgres-500.json
+2026-12-06T19:53:27 done postgres-500: passed=False {"everySegmentEndedAsPlanned": false, "everyAcceptedJobSucceeded": false, "noStoreJobWithoutReceiptLeftUnfinished": false, "everyRerunExplainedByACrash": false, "storeRepeatsBoundedByKills": true, "storeDrainedAfterLastSegment": false, "refusalsFewAndExplicit": true}

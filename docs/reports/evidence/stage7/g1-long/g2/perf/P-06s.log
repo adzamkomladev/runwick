@@ -1,0 +1,32 @@
+[testcontainers.org 00:00:00.25] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:00.79] Docker container 01cd523c6e87 created
+[testcontainers.org 00:00:00.85] Start Docker container 01cd523c6e87
+[testcontainers.org 00:00:01.26] Wait for Docker container 01cd523c6e87 to complete readiness checks
+[testcontainers.org 00:00:02.33] Docker container 01cd523c6e87 ready
+[testcontainers.org 00:00:02.61] Docker container 9674f290e937 created
+[testcontainers.org 00:00:02.62] Start Docker container 9674f290e937
+[testcontainers.org 00:00:02.86] Wait for Docker container 9674f290e937 to complete readiness checks
+[testcontainers.org 00:00:02.87] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 9674f290e937
+[testcontainers.org 00:00:04.04] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 9674f290e937
+[testcontainers.org 00:00:05.13] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 9674f290e937
+[testcontainers.org 00:00:05.23] Docker container 9674f290e937 ready
+16:19:07 P-06s steady-catchup: database wl_p_06s_steady_catchup
+  16:19:23 schedulerReady
+  16:22:23 measureStart
+  16:37:23 measureEnd
+  16:38:23 schedulerStopped
+  16:38:29 catchupStopped
+  16:55:10 catchupRestart
+  16:55:24 catchupRestartReady
+  16:55:47 catchupDone
+  16:55:47 workerStop
+  16:55:47 workersStopped
+  steady-catchup: finishes/s 16.76, backlog slope -0.001/s, violations 0, failure none
+P-06s: 1 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/g1-long/g2/perf/20261206-161900-P-06s
+[testcontainers.org 00:36:53.92] Delete Docker container 9674f290e937

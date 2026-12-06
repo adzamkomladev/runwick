@@ -1,0 +1,26 @@
+=== 2026-12-06T11:52:45Z before G-2
+ 12:52:45 up 5 min,  2 users,  load average: 13.46, 7.43, 3.11
+nervous_hamilton Up 3 minutes
+dreamy_leakey Up 3 minutes
+sad_germain Up 3 minutes
+sweet_goldstine Up 3 minutes
+brave_wing Up 3 minutes
+exciting_euclid Up 3 minutes
+coolify-sentinel Up 4 minutes (healthy)
+bench-pg Up 39 seconds
+coolify-proxy Up 4 minutes (healthy)
+shopper-drill-engine-128837 Up 4 minutes
+beszel-agent Up 4 minutes
+coolify-proxy-error-pages Up 4 minutes
+dotnet: 10.0.403
+df:
+/dev/sda1       290G  205G   85G  71% /
+nproc: 8
+=== after G-2 2026-12-06T17:16:50Z
+ 18:16:50 up  5:29,  4 users,  load average: 9.36, 4.86, 2.73
+=== before steady 100 2026-12-06T17:17:26Z
+ 18:17:26 up  5:29,  4 users,  load average: 7.59, 4.92, 2.83
+=== before steady 500 2026-12-06T17:49:50Z
+ 18:49:50 up  6:02,  4 users,  load average: 4.23, 3.54, 5.01
+=== before steady 500 attempt2 2026-12-06T19:01:24Z
+ 20:01:24 up 2 min,  5 users,  load average: 65.46, 20.12, 7.03

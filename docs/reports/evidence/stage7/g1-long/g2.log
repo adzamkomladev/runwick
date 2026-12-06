@@ -1,0 +1,17 @@
+G-2 run into /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/g1-long/g2; commit 0eac9039005949034176486c4576f777ed2f7e97 (1 uncommitted paths)
+    0 Error(s)
+
+Time Elapsed 00:01:01.64
+Runwick.Core.Tests: exit 0 in 271 s;    Runwick.Core.Tests  Total: 488, Errors: 0, Failed: 0, Skipped: 0, Not Run: 0, Time: 270.571s
+Runwick.Outbox.Tests: exit 1 in 135 s;    Runwick.Outbox.Tests  Total: 81, Errors: 0, Failed: 2, Skipped: 2, Not Run: 0, Time: 134.149s
+Runwick.Postgres.Tests: exit 0 in 654 s;    Runwick.Postgres.Tests  Total: 353, Errors: 0, Failed: 0, Skipped: 0, Not Run: 0, Time: 653.409s
+G1-M1: exit 0 in 674 s; [testcontainers.org 00:11:13.73] Delete Docker container cf29e4889a84
+G1-M3: exit 0 in 1037 s; [testcontainers.org 00:17:15.93] Delete Docker container 11061687bd01
+P-04: exit 0 in 1180 s; [testcontainers.org 00:19:38.40] Delete Docker container fa24ff8666b4
+P-05: exit 0 in 7513 s; [testcontainers.org 02:05:12.43] Delete Docker container a8f85a8ba9a5
+P-06r: exit 0 in 4443 s; [testcontainers.org 01:14:01.48] Delete Docker container 957d3389795c
+P-06s: exit 0 in 2215 s; [testcontainers.org 00:36:53.92] Delete Docker container 9674f290e937
+P-09: exit 0 in 1215 s; [testcontainers.org 00:20:14.34] Delete Docker container 239154ed6167
+not-applicable: 7  
+passed: 137  
+case table: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/g1-long/g2/case-table.md

@@ -1,0 +1,26 @@
+@@PHASE timed-start 1796579512304
+@@PHASE timed-end 1796580112308
+segment 0 exited 137 after 602.0 s
+@@PHASE timed-start 1796580113611
+@@PHASE timed-end 1796580713705
+segment 1 exited 137 after 601.6 s
+@@PHASE timed-start 1796580716382
+@@PHASE timed-end 1796581412191
+18:28:38.978 store count unavailable: StoreUnavailableException: The management read failed (store_unavailable).
+18:31:33.306 store count unavailable: Exception: Received unexpected backend message DataRow. Please file a bug.
+listing load jobs failed: The management read failed (store_unavailable).
+segment 2 exited 0 after 2485.2 s
+Unhandled exception. System.IO.FileNotFoundException: Could not find file '/tmp/bench-crash-75379cd7b5fa4b8aa33acf13d6923008/jobs.jsonl'.
+File name: '/tmp/bench-crash-75379cd7b5fa4b8aa33acf13d6923008/jobs.jsonl'
+   at Interop.ThrowExceptionForIoErrno(ErrorInfo errorInfo, String path, Boolean isDirError)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String path, OpenFlags flags, Int32 mode, Boolean failForSymlink, Boolean& wasSymlink, Func`4 createOpenException)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, UnixFileMode openPermissions, Int64& fileLength, UnixFileMode& filePermissions, Boolean failForSymlink, Boolean& wasSymlink, Func`4 createOpenException)
+   at System.IO.Strategies.OSFileStreamStrategy..ctor(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)
+   at System.IO.FileStream..ctor(String path, FileMode mode, FileAccess access, FileShare share, Int32 bufferSize, FileOptions options, Int64 preallocationSize)
+   at System.IO.File.AsyncStreamReader(String path, Encoding encoding)
+   at System.IO.File.InternalReadAllLinesAsync(String path, Encoding encoding, CancellationToken cancellationToken)
+   at Runwick.Workloads.SteadyCrashRun.ReconcileAsync(String storeKind, String db, String dir, Int32 cycles, Int64 runStartMs, JsonArray segments) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/SteadyCrashRun.cs:line 224
+   at Runwick.Workloads.SteadyCrashRun.RunAsync(Args a) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/SteadyCrashRun.cs:line 86
+   at Runwick.Workloads.BenchMode.RunAsync(Args a) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/BenchMode.cs:line 128
+   at Program.<Main>$(String[] args) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/Program.cs:line 40
+   at Program.<Main>(String[] args)

@@ -1,0 +1,37 @@
+{
+ "store": "postgres",
+ "rate": 500,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": -6,
+ "wallSeconds": 3697.1,
+ "policyVersion": 2,
+ "loadAtStart": [
+  2.77,
+  3.6
+ ],
+ "checks": {
+  "everySegmentEndedAsPlanned": false,
+  "everyAcceptedJobSucceeded": false,
+  "noStoreJobWithoutReceiptLeftUnfinished": false,
+  "everyRerunExplainedByACrash": false,
+  "storeRepeatsBoundedByKills": true,
+  "storeDrainedAfterLastSegment": false,
+  "refusalsFewAndExplicit": true
+ },
+ "passed": false,
+ "offered": null,
+ "accepted": null,
+ "refused": 0,
+ "refusedByCode": {},
+ "finishNotConfirmedToWorker": null,
+ "jobsRunMoreThanOnce": null,
+ "rerunsAfterCrash": null,
+ "storeExecutionCountAboveOne": null,
+ "acceptedJobsThatCrossedACrash": null,
+ "storeJobsWithoutReceipt": null,
+ "offerToPickupMs": null,
+ "offerToFinishMs": null,
+ "durableCompletionsPerSec": null,
+ "segments": []
+}

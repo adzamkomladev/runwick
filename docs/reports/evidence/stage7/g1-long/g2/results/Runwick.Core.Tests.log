@@ -1,0 +1,6 @@
+  Discovering: Runwick.Core.Tests
+  Discovered:  Runwick.Core.Tests
+  Starting:    Runwick.Core.Tests
+  Finished:    Runwick.Core.Tests (ID = 'b7e2462aba8767b94aa65c7afb06cb5076e34bf75d86b94f9c6ece175493b37a')
+=== TEST EXECUTION SUMMARY ===
+   Runwick.Core.Tests  Total: 488, Errors: 0, Failed: 0, Skipped: 0, Not Run: 0, Time: 270.571s

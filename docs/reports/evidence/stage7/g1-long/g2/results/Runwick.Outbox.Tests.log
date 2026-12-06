@@ -1,0 +1,48 @@
+  Discovering: Runwick.Outbox.Tests
+  Discovered:  Runwick.Outbox.Tests
+  Starting:    Runwick.Outbox.Tests
+[testcontainers.org 00:00:00.20] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:00.54] Docker container 0cd9d68b7919 created
+[testcontainers.org 00:00:00.59] Start Docker container 0cd9d68b7919
+[testcontainers.org 00:00:00.86] Wait for Docker container 0cd9d68b7919 to complete readiness checks
+[testcontainers.org 00:00:01.90] Docker container 0cd9d68b7919 ready
+[testcontainers.org 00:00:02.21] Docker container 5d778e01ca46 created
+[testcontainers.org 00:00:02.22] Start Docker container 5d778e01ca46
+[testcontainers.org 00:00:02.45] Wait for Docker container 5d778e01ca46 to complete readiness checks
+[testcontainers.org 00:00:02.47] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 5d778e01ca46
+[testcontainers.org 00:00:03.61] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 5d778e01ca46
+[testcontainers.org 00:00:04.71] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 5d778e01ca46
+[testcontainers.org 00:00:04.84] Docker container 5d778e01ca46 ready
+    Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Postgres, store: Redis) [FAIL]
+      Runwick.RedisMigrationException : Could not connect to Redis.
+      Stack Trace:
+        src/Runwick.Redis/RunwickRedisMigrations.cs(122,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified)
+        src/Runwick.Redis/RunwickRedisMigrations.cs(150,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified)
+        src/Runwick.Redis/RunwickRedisMigrations.cs(184,0): at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target)
+        tests/Runwick.Harness/Store/DriverFixture.cs(73,0): at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile)
+        tests/Runwick.Outbox.Tests/OutboxSupport.cs(94,0): at Runwick.Outbox.Tests.OutboxFixture.StartAsync(String name, SourceKind kind, StoreProfile profile, StoreKind store)
+        tests/Runwick.Outbox.Tests/SourceCleanupTests.cs(107,0): at Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(SourceKind kind, StoreKind store)
+        --- End of stack trace from previous location ---
+    Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(kind: Sqlite, store: Redis) [FAIL]
+      Runwick.RedisMigrationException : Could not connect to Redis.
+      Stack Trace:
+        src/Runwick.Redis/RunwickRedisMigrations.cs(122,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified)
+        src/Runwick.Redis/RunwickRedisMigrations.cs(150,0): at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified)
+        src/Runwick.Redis/RunwickRedisMigrations.cs(184,0): at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target)
+        tests/Runwick.Harness/Store/DriverFixture.cs(73,0): at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile)
+        tests/Runwick.Outbox.Tests/OutboxSupport.cs(94,0): at Runwick.Outbox.Tests.OutboxFixture.StartAsync(String name, SourceKind kind, StoreProfile profile, StoreKind store)
+        tests/Runwick.Outbox.Tests/SourceCleanupTests.cs(107,0): at Runwick.Outbox.Tests.SourceCleanupTests.The_relay_runs_cleanup_on_its_own_and_version_1_sources_upgrade_in_place(SourceKind kind, StoreKind store)
+        --- End of stack trace from previous location ---
+    Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False) [SKIP]
+      Set RUNWICK_OUTBOX_SQLITE_BENCH to a message count to run this timing.
+    Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True) [SKIP]
+      Set RUNWICK_OUTBOX_SQLITE_BENCH to a message count to run this timing.
+  Finished:    Runwick.Outbox.Tests (ID = 'f6ce8ee36d748406a883655d5b5e513d660f8dbda3811eccfff2d60d963c7d87')
+=== TEST EXECUTION SUMMARY ===
+   Runwick.Outbox.Tests  Total: 81, Errors: 0, Failed: 2, Skipped: 2, Not Run: 0, Time: 134.149s
