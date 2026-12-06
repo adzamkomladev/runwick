@@ -334,6 +334,49 @@ off it ran, and drain lost 17 to 26% in every round. No setting a user would run
 PostgreSQL (function, store code, tests, spec and docs). A PostgreSQL worker with `UseCombinedFinishClaim()` now finishes and claims
 with separate calls, as with the option off; Redis keeps the call. Evidence: `evidence/stage7/p1c-ci/`, `evidence/stage7/p1c-ci-nobuffer/`.
 
+### 1D. Client CPU on the PostgreSQL add path (added by the user, 2026-12-06)
+
+**Profile** (`evidence/stage7/p1d-profile/`, local busy host, read the shares). Client CPU per single add was 1,374 µs at 1 caller
+(2,725 before row 9) and 585 at 16; bulk 112 µs per job. About 74 KB was allocated per add. The parts:
+
+- Thread-pool wake-ups and spinning around the single socket wait per add: about 770 µs at 1 caller.
+- Npgsql socket reads: 420 µs.
+- Canonical encoding and SHA-256: 148 µs.
+- Npgsql parameter binding: 83 µs.
+- Runwick store and runner code: 79 µs.
+- Dispatcher: 55 µs.
+- JSON builds: 37 µs.
+
+Measured GC pause was only 17 to 30 µs per add. The earlier "654 µs GC" was a sampler artefact.
+
+**Cut A, thread hops: nothing to cut.** A single add switches threads once, at the socket read. The rest runs inline on the
+caller's flow, including the grouper. Removing that one switch needs a process-wide .NET socket setting or blocking Npgsql calls
+that ignore cancellation. Both would change behaviour users can see, so it was not done.
+
+**Cut B, per-call work and garbage: kept.**
+
+- The PostgreSQL call text is cached per call shape and sent with positional parameters, so Npgsql skips its SQL parser.
+- Retry-policy digests and JSON are cached per policy object.
+- The empty header JSON is a constant.
+- The canonical encoder, payload scanner, JSON buffer writer and bulk envelope writer use pooled buffers.
+- Output is byte-identical: new tests compare against a copy of the old encoder, and every golden wire vector passes.
+- Most of this is shared code, so Redis and SQLite benefit too. Phases 2 and 3 measure from the new base.
+
+Paired run 47604376035 against ba59b4d on an Intel runner (`evidence/stage7/p1d-b-ci/`; a first run on AMD EPYC 9V74 agreed but was
+noisy, `p1d-b-ci-amd/`):
+
+| Bulk 1,000 | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.063 | **1.199** | **1.115** | **1.106** | 1.065 | 0.992 | 1.011 |
+
+Suites: Core 488/488 after one fix, PostgreSQL 353/353, Contract 533/533, SQLite 86/86, Redis 158/158, Outbox, Dashboard, Cli and
+AspNetCore green. The suites caught a regression, now fixed: the pooled JSON buffer made allocation non-linear at 1 MiB (SER-12),
+and the first fix for that changed the rejection code of an over-limit payload. The writer now offers exactly the capacity it
+offered before, out of one pooled array, and both tests pass.
+
+Left as proposals, because each changes a database function signature: send the capabilities JSON once per connection, make the
+constant per-add parameters server-side defaults (about 400 B per add), and send each distinct retry policy once per bulk call.
+
 **Known flaky tests, and two that were product bugs**
 
 | Test | Seen | Cause | Status |
