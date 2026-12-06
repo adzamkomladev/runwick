@@ -30,7 +30,9 @@ internal static class SteadyCrashRun
         }
 
         var segmentSeconds = a.Double("seconds", 120) / (cycles + 1);
-        var dir = Directory.CreateDirectory(Path.Combine(a.OptStr("sqlite-dir") ?? Path.GetTempPath(), "bench-crash-" + Guid.NewGuid().ToString("N"))).FullName;
+        // Next to --out, not under /tmp: a long run can outlive a host's /tmp cleanup (removed at the end unless --sqlite-keep).
+        var parent = a.OptStr("sqlite-dir") ?? (a.OptStr("out") is { } o ? Path.GetDirectoryName(Path.GetFullPath(o)) : null) ?? Path.GetTempPath();
+        var dir = Directory.CreateDirectory(Path.Combine(parent, "bench-crash-" + Guid.NewGuid().ToString("N"))).FullName;
         var db = Path.Combine(dir, "runwick.db");
         var forwarded = new List<string>();
         for (var i = 0; i < a.Raw.Count; i++)
