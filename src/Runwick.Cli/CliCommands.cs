@@ -860,7 +860,7 @@ internal static class CliCommands
                 }
 
                 checks.Add(revision > 0 && revision < PgMigrator.CurrentRevision
-                    ? new DoctorCheck("store.migration", "fail", $"store revision {revision.ToString(CultureInfo.InvariantCulture)} is PostgreSQL layout 1: not upgraded in place; drain it, create a new schema or database, point Runwick at it and run migrate")
+                    ? new DoctorCheck("store.migration", "fail", $"store revision {revision.ToString(CultureInfo.InvariantCulture)} is PostgreSQL layout 1: not upgraded in place; drain it, then create a new database or rename the old runwick schema, and run migrate")
                     : MigrationCheck(revision, mode, PgMigrator.CurrentRevision));
             }
         }

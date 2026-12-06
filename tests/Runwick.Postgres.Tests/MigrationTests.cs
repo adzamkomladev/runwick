@@ -187,7 +187,7 @@ public sealed class MigrationTests
                 """);
             var ex = await Assert.ThrowsAsync<PostgresMigrationException>(() => RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken));
             Assert.Equal("schema_validation_failed", ex.Code);
-            Assert.Contains("create a new schema or database", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("create a new database, or rename the old runwick schema", ex.Message, StringComparison.Ordinal);
 
             await using var client = new TemplateFreeClient(server, db, ns);
             var refused = await Assert.ThrowsAsync<StoreIncompatibleException>(client.EnsureReadyAsync);

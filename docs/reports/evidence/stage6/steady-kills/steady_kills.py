@@ -19,6 +19,7 @@ p.add_argument("--calls", type=int, default=16)
 p.add_argument("--job-ms", type=int, default=50)
 p.add_argument("--redis", default="127.0.0.1:56392")
 p.add_argument("--conn", default=None)
+p.add_argument("--no-load-gate", action="store_true", help="skip the quiet-host load wait (recorded as loadGate: false)")
 p.add_argument("--reeval", action="store_true", help="rebuild the summary from the saved JSON, run nothing")
 p.add_argument("--workloads-dll", default=os.path.join(os.path.dirname(__file__), "../../../../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll"))
 a = p.parse_args()
@@ -30,6 +31,7 @@ def gate():
     """Quiet host: 1-min load <= 4 and 5-min <= 5, polled every 30 s."""
     while True:
         one, five, _ = map(float, open("/proc/loadavg").read().split()[:3])
+        if a.no_load_gate: log(f"load gate skipped (--no-load-gate), load {one}/{five}"); return one, five
         if one <= 4.0 and five <= 5.0: return one, five
         log(f"load gate {one}/{five}, waiting"); time.sleep(30)
 
@@ -59,7 +61,7 @@ def evaluate(j, rc, wall, load):
         "refusalsFewAndExplicit": refused <= 0.001 * (comb.get("offered") or 1) and set(by_code) <= {"local_capacity_exceeded"},
     }
     return {"store": a.store, "rate": a.rate, "seconds": a.seconds, "cycles": a.cycles, "exitCode": rc, "wallSeconds": wall, "policyVersion": 2,
-            "loadAtStart": load, "checks": checks, "passed": rc == 0 and all(checks.values()),
+            "loadAtStart": load, "loadGate": not a.no_load_gate, "checks": checks, "passed": rc == 0 and all(checks.values()),
             "offered": comb.get("offered"), "accepted": rec.get("acceptedJobs"), "refused": refused, "refusedByCode": by_code,
             "finishNotConfirmedToWorker": rec.get("acceptedFinishNotConfirmedToWorker"),  # reported, not gated: a kill can swallow the reply to a committed finish
             "jobsRunMoreThanOnce": rec.get("jobsRunMoreThanOnce"), "rerunsAfterCrash": rec.get("rerunsAfterCrash"),
@@ -73,6 +75,7 @@ def evaluate(j, rc, wall, load):
 if a.reeval:  # rebuild the summary from the saved bench JSON under the current policy; runs nothing
     old = json.load(open(summ))
     out = evaluate(json.load(open(full)), old["exitCode"], old["wallSeconds"], old["loadAtStart"])
+    out["loadGate"] = old.get("loadGate", True)  # the gate is a property of the run, not of the reeval
     json.dump(out, open(summ, "w"), indent=1)
     print(name, out["passed"], [k for k, v in out["checks"].items() if not v]); sys.exit(0)
 

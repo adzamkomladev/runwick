@@ -22,8 +22,23 @@ public sealed class ProtocolDesyncStressTests
         var text = ex.ToString();
         return text.Contains("unexpected backend message", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Please file a bug", StringComparison.Ordinal)
-            || text.Contains("26000", StringComparison.Ordinal) // prepared statement does not exist
-            || text.Contains("42P05", StringComparison.Ordinal); // prepared statement already exists
+            || text.Contains("prepared statement", StringComparison.OrdinalIgnoreCase)
+            || HasSqlState(ex, "26000") // prepared statement does not exist
+            || HasSqlState(ex, "42P05"); // prepared statement already exists
+    }
+
+    // A bare "26000" text match hit a GUID in an ordinary message; match the server's SQLSTATE instead.
+    static bool HasSqlState(Exception? ex, string state)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is PostgresException pg && pg.SqlState == state || ex is AggregateException agg && agg.InnerExceptions.Any(e => HasSqlState(e, state)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     [Fact]

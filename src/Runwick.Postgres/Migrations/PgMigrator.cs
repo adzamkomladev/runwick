@@ -394,7 +394,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
     /// <summary>The refusal of a layout-1 store (revision 32 or below), at migrate and at start-up (23 Changes 2026-12-05).</summary>
     internal const string OldLayoutMessage =
         "The store uses PostgreSQL layout 1 (revision 32 or below); this release needs layout 2 and does not upgrade it in place. "
-        + "Drain the old store, create a new schema or database, point Runwick at it and run migrate.";
+        + "Drain the old store, then create a new database, or rename the old runwick schema (ALTER SCHEMA runwick RENAME TO runwick_layout1), and run migrate.";
 
     static async Task<long> StoreRevisionAsync(NpgsqlConnection conn, CancellationToken ct)
     {
