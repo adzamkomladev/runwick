@@ -240,11 +240,176 @@ public sealed class WireVectorTests
         var prefix = new string('é', 1025);
         var value = CanonicalValue.Str(prefix + "😀");
         var bytes = CanonicalEncoder.Encode(value);
-        Assert.Equal(bytes, CanonicalEncoder.EncodeForDigest(value).Bytes.ToArray());
-        Assert.Equal(CanonicalEncoder.Digest(Fingerprints.CommandDomain, value), CanonicalEncoder.DigestStreaming(Fingerprints.CommandDomain, value));
+        Assert.Equal(CanonicalEncoder.Digest(Fingerprints.CommandDomain, value), CanonicalEncoder.Digest(Fingerprints.CommandDomain, new CanonicalEncoded(bytes)));
 
         var ex = Assert.Throws<CanonicalEncodingException>(() => CanonicalEncoder.Encode(CanonicalValue.Str(prefix + "\uD800")));
         Assert.Equal(RunwickErrorCodes.PayloadInvalidUtf8, ex.Code);
+    }
+
+    // Stage 7 1D replaced the MemoryStream / per-name byte[] / LINQ sort encoder with a pooled one. These cases pin it to the
+    // previous algorithm (kept below as the reference) byte for byte, digests included.
+    public static TheoryData<string> CanonicalCases => ["mixed", "surrogate-order", "large", "huge"];
+
+    [Theory]
+    [MemberData(nameof(CanonicalCases))]
+    public void Canonical_encoder_matches_the_previous_algorithm(string name)
+    {
+        var value = name switch
+        {
+            "mixed" => CanonicalValue.Object()
+                .Add("zeta", CanonicalValue.Array(CanonicalValue.Null, CanonicalValue.True, CanonicalValue.False, CanonicalValue.Number("-1.5e+3")))
+                .Add("", "empty name")
+                .Add("alpha", CanonicalValue.Object().Add("b", 2).Add("a", "é😀").Add("Z", (string?)null).Build())
+                .Add("enc", new CanonicalEncoded(CanonicalEncoder.Encode(CanonicalValue.Str("pre-encoded"))))
+                .Add("alph", CanonicalValue.Array())
+                .Build(),
+            // UTF-16 ordinal order and UTF-8 byte order differ for surrogate pairs vs U+E000–U+FFFF.
+            "surrogate-order" => CanonicalValue.Object()
+                .Add("\uFFFF", 1).Add("😀", 2).Add("\uE000", 3).Add("\uD7FF", 4).Add("𐀀x", 5).Add("𐀀", 6).Add("a\uFFFDb", 7).Add("é", 8)
+                .Build(),
+            "large" => CanonicalValue.Object().Add("s", new string('é', 1025) + "😀").Add("t", new string('x', 5000)).Build(),
+            _ => CanonicalValue.Array(Enumerable.Range(0, 40).Select(i =>
+                CanonicalValue.Object().Add("i", i).Add("blob", new string((char)('a' + i % 26), 3000 + i)).Build())),
+        };
+
+        var expected = ReferenceCanonical.Encode(value);
+        Assert.Equal(expected, CanonicalEncoder.Encode(value));
+        foreach (var domain in new[] { Fingerprints.CommandDomain, Fingerprints.PolicyDomain })
+        {
+            var reference = ReferenceCanonical.Digest(domain, expected);
+            Assert.Equal(reference, CanonicalEncoder.Digest(domain, value));
+            Assert.Equal(reference, CanonicalEncoder.Digest(domain, new CanonicalEncoded(expected)));
+        }
+    }
+
+    [Fact]
+    public void Canonical_encoder_keeps_its_error_order()
+    {
+        // An invalid name is reported before a duplicate one, as before.
+        var both = new CanonicalObject([new("a", CanonicalValue.Null), new("a", CanonicalValue.Null), new("\uD800", CanonicalValue.Null)]);
+        Assert.Equal(RunwickErrorCodes.PayloadInvalidUtf8, Assert.Throws<CanonicalEncodingException>(() => CanonicalEncoder.Encode(both)).Code);
+        var duplicate = new CanonicalObject([new("😀", CanonicalValue.Null), new("b", CanonicalValue.Null), new("😀", CanonicalValue.Null)]);
+        Assert.Equal(RunwickErrorCodes.PayloadDuplicateProperty, Assert.Throws<CanonicalEncodingException>(() => CanonicalEncoder.Encode(duplicate)).Code);
+    }
+
+    [Fact]
+    public void Policy_digest_is_cached_per_instance_but_handed_out_as_a_copy()
+    {
+        var (intent, store, app, op, notAfter) = Base();
+        var first = Fingerprints.ForDispatch(store, app, op, notAfter, intent);
+        first.Policy[0] ^= 0xFF;
+        var second = Fingerprints.ForDispatch(store, app, op, notAfter, intent);
+        Assert.Equal(GvP0Policy, TestHost.Hex(second.Policy));
+        Assert.Equal(GvC0Command, TestHost.Hex(second.Command));
+    }
+
+    static readonly string[] EscapeCases =
+    [
+        "plain", "q\"b\\s/\b\f\n\r\t\u0000\u001f\u007f end", "é😀\uE000\uFFFF", "lone \uD800 and \uDC00 and \uD83D\n\uDE00 end\uD83D",
+    ];
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Export_escaping_matches_the_previous_writer(int index)
+    {
+        var metadata = EscapeCases[index];
+        var (intent, store, app, op, notAfter) = Base();
+        // Digests of the base intent: an unpaired surrogate cannot be hashed, but the writer still renders it (as U+FFFD).
+        var digests = Fingerprints.ForDispatch(store, app, op, notAfter, intent);
+        intent = intent with { BusinessMetadata = new Dictionary<string, string> { [metadata] = metadata } };
+        var export = new PreparedDispatch(store, app, op, notAfter, intent, digests).Export().ToArray();
+
+        var quoted = ReferenceCanonical.Quote(metadata);
+        var member = System.Text.Encoding.UTF8.GetBytes("\"businessMetadata\":{" + quoted + ":" + quoted + "}");
+        Assert.True(export.AsSpan().IndexOf(member) >= 0);
+    }
+
+    /// <summary>The canonical encoder and export string escaping as they were before Stage 7 1D.</summary>
+    static class ReferenceCanonical
+    {
+        static readonly System.Text.UTF8Encoding Strict = new(false, true);
+
+        public static byte[] Encode(CanonicalValue value)
+        {
+            var output = new MemoryStream();
+            Write(output, value);
+            return output.ToArray();
+        }
+
+        public static byte[] Digest(string domain, byte[] encoded) =>
+            System.Security.Cryptography.SHA256.HashData([.. System.Text.Encoding.ASCII.GetBytes(domain), 0, .. encoded]);
+
+        static void Write(MemoryStream output, CanonicalValue value)
+        {
+            switch (value)
+            {
+                case CanonicalEncoded e: output.Write(e.Bytes.Span); break;
+                case CanonicalNull: output.WriteByte(0); break;
+                case CanonicalBool b: output.WriteByte(b.Value ? (byte)2 : (byte)1); break;
+                case CanonicalString s: output.WriteByte(3); Bytes(output, Strict.GetBytes(s.Value)); break;
+                case CanonicalNumber n: output.WriteByte(4); Bytes(output, System.Text.Encoding.ASCII.GetBytes(n.Lexeme)); break;
+                case CanonicalArray a:
+                    output.WriteByte(5);
+                    UInt32(output, (uint)a.Items.Count);
+                    foreach (var item in a.Items)
+                    {
+                        Write(output, item);
+                    }
+
+                    break;
+                case CanonicalObject o:
+                    output.WriteByte(6);
+                    var sorted = o.Properties.Select(p => (Name: Strict.GetBytes(p.Key), p.Value))
+                        .OrderBy(p => p.Name, Comparer<byte[]>.Create((x, y) => x.AsSpan().SequenceCompareTo(y))).ToList();
+                    UInt32(output, (uint)sorted.Count);
+                    foreach (var (n, item) in sorted)
+                    {
+                        output.WriteByte(3);
+                        Bytes(output, n);
+                        Write(output, item);
+                    }
+
+                    break;
+            }
+        }
+
+        static void Bytes(MemoryStream output, byte[] bytes)
+        {
+            UInt32(output, (uint)bytes.Length);
+            output.Write(bytes);
+        }
+
+        static void UInt32(MemoryStream output, uint value)
+        {
+            Span<byte> span = stackalloc byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(span, value);
+            output.Write(span);
+        }
+
+        public static string Quote(string value)
+        {
+            var sb = new System.Text.StringBuilder("\"");
+            foreach (var c in value)
+            {
+                switch (c)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    case < ' ': sb.Append("\\u00").Append(((int)c).ToString("x2", CultureInfo.InvariantCulture)); break;
+                    default: sb.Append(c); break;
+                }
+            }
+
+            return sb.Append('"').ToString();
+        }
     }
 
     [Fact]

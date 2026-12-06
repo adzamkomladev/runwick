@@ -87,47 +87,24 @@ internal static class CanonicalEncoder
 
     public static byte[] Encode(CanonicalValue value)
     {
-        var buffer = new MemoryStream();
-        Write(buffer, value);
-        return buffer.ToArray();
+        using var sink = new Sink(hashing: false);
+        Write(sink, value);
+        return sink.ToArray();
     }
 
-    // The buffer stays private to one fingerprint calculation. The view excludes unused capacity.
-    public static CanonicalEncoded EncodeForDigest(CanonicalValue value)
+    /// <summary>SHA-256 over the domain, a zero byte and the encoding; a large value (a dispatch body may hold megabytes of
+    /// encoded payload) is hashed in chunks instead of being buffered whole.</summary>
+    public static byte[] Digest(string domain, CanonicalValue value)
     {
-        using var buffer = new MemoryStream();
-        Write(buffer, value);
-        return new CanonicalEncoded(buffer.GetBuffer().AsMemory(0, checked((int)buffer.Length)));
+        using var sink = new Sink(hashing: true);
+        var span = sink.GetSpan(domain.Length);
+        sink.Advance(Encoding.ASCII.GetBytes(domain, span));
+        sink.WriteByte(0);
+        Write(sink, value);
+        return sink.Hash();
     }
 
-    public static byte[] Digest(string domain, CanonicalValue value) =>
-        DigestEncoded(domain, value is CanonicalEncoded encoded ? encoded.Bytes.Span : Encode(value));
-
-    // Dispatch command bodies may contain megabytes of already encoded values.
-    public static byte[] DigestStreaming(string domain, CanonicalValue value)
-    {
-        using var hash = SHA256.Create();
-        using (var stream = new BufferedStream(new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write), 1024))
-        {
-            stream.Write(Encoding.ASCII.GetBytes(domain));
-            stream.WriteByte(0);
-            Write(stream, value);
-        }
-
-        return hash.Hash!;
-    }
-
-    /// <summary>The digest of a value already encoded by <see cref="Encode"/>.</summary>
-    static byte[] DigestEncoded(string domain, ReadOnlySpan<byte> encoded)
-    {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(Encoding.ASCII.GetBytes(domain));
-        hash.AppendData([0]);
-        hash.AppendData(encoded);
-        return hash.GetHashAndReset();
-    }
-
-    static void Write(Stream output, CanonicalValue value)
+    static void Write(Sink output, CanonicalValue value)
     {
         switch (value)
         {
@@ -147,7 +124,8 @@ internal static class CanonicalEncoder
             case CanonicalNumber n:
                 ValidateNumber(n.Lexeme);
                 output.WriteByte(TagNumber);
-                WriteBytes(output, Encoding.ASCII.GetBytes(n.Lexeme));
+                WriteUInt32(output, (uint)n.Lexeme.Length);
+                output.Advance(Encoding.ASCII.GetBytes(n.Lexeme, output.GetSpan(n.Lexeme.Length)));
                 break;
             case CanonicalArray a:
                 output.WriteByte(TagArray);
@@ -160,37 +138,54 @@ internal static class CanonicalEncoder
                 break;
             case CanonicalObject o:
                 output.WriteByte(TagObject);
-                var sorted = o.Properties
-                    .Select(p => (Name: Utf8(p.Key), p.Value))
-                    .OrderBy(p => p.Name, ByteOrder.Instance)
-                    .ToList();
-                for (var i = 1; i < sorted.Count; i++)
-                {
-                    if (sorted[i - 1].Name.AsSpan().SequenceEqual(sorted[i].Name))
-                    {
-                        throw new CanonicalEncodingException(RunwickErrorCodes.PayloadDuplicateProperty, "Duplicate decoded property name.");
-                    }
-                }
-
-                WriteUInt32(output, (uint)sorted.Count);
-                foreach (var (name, item) in sorted)
-                {
-                    output.WriteByte(TagString);
-                    WriteBytes(output, name);
-                    Write(output, item);
-                }
-
+                WriteObject(output, o.Properties);
                 break;
             default:
                 throw new InvalidOperationException($"Unknown canonical value {value.GetType().Name}.");
         }
     }
 
-    static byte[] Utf8(string value)
+    static void WriteObject(Sink output, IReadOnlyList<KeyValuePair<string, CanonicalValue>> properties)
+    {
+        var count = properties.Count;
+        var sorted = ArrayPool<KeyValuePair<string, CanonicalValue>>.Shared.Rent(count);
+        try
+        {
+            // Every name is checked before the duplicate check, so an invalid name reports invalid UTF-8 first.
+            for (var i = 0; i < count; i++)
+            {
+                Utf8Length(properties[i].Key);
+                sorted[i] = properties[i];
+            }
+
+            Array.Sort(sorted, 0, count, NameOrder.Instance);
+            for (var i = 1; i < count; i++)
+            {
+                if (string.Equals(sorted[i - 1].Key, sorted[i].Key, StringComparison.Ordinal))
+                {
+                    throw new CanonicalEncodingException(RunwickErrorCodes.PayloadDuplicateProperty, "Duplicate decoded property name.");
+                }
+            }
+
+            WriteUInt32(output, (uint)count);
+            for (var i = 0; i < count; i++)
+            {
+                output.WriteByte(TagString);
+                WriteString(output, sorted[i].Key);
+                Write(output, sorted[i].Value);
+            }
+        }
+        finally
+        {
+            ArrayPool<KeyValuePair<string, CanonicalValue>>.Shared.Return(sorted, clearArray: true);
+        }
+    }
+
+    static int Utf8Length(string value)
     {
         try
         {
-            return StrictUtf8.GetBytes(value);
+            return StrictUtf8.GetByteCount(value);
         }
         catch (EncoderFallbackException)
         {
@@ -198,45 +193,17 @@ internal static class CanonicalEncoder
         }
     }
 
-    static void WriteString(Stream output, string value)
+    static void WriteString(Sink output, string value)
     {
-        if (value.Length < 1024)
-        {
-            WriteBytes(output, Utf8(value));
-            return;
-        }
-
-        try
-        {
-            var count = StrictUtf8.GetByteCount(value);
-            var buffer = ArrayPool<byte>.Shared.Rent(count);
-            try
-            {
-                var written = StrictUtf8.GetBytes(value, buffer);
-                WriteBytes(output, buffer.AsSpan(0, written));
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
-            }
-        }
-        catch (EncoderFallbackException)
-        {
-            throw new CanonicalEncodingException(RunwickErrorCodes.PayloadInvalidUtf8, "String contains an unpaired surrogate.");
-        }
+        var count = Utf8Length(value);
+        WriteUInt32(output, (uint)count);
+        output.Advance(StrictUtf8.GetBytes(value, output.GetSpan(count)));
     }
 
-    static void WriteBytes(Stream output, ReadOnlySpan<byte> bytes)
+    static void WriteUInt32(Sink output, uint value)
     {
-        WriteUInt32(output, (uint)bytes.Length);
-        output.Write(bytes);
-    }
-
-    static void WriteUInt32(Stream output, uint value)
-    {
-        Span<byte> span = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(span, value);
-        output.Write(span);
+        BinaryPrimitives.WriteUInt32BigEndian(output.GetSpan(4), value);
+        output.Advance(4);
     }
 
     /// <summary>Validates an RFC 8259 number lexeme (no NaN/Infinity, no leading plus or zeroes).</summary>
@@ -323,10 +290,96 @@ internal static class CanonicalEncoder
         static void Invalid() => throw new CanonicalEncodingException(RunwickErrorCodes.PayloadInvalidNumber, "Not a JSON number lexeme.");
     }
 
-    sealed class ByteOrder : IComparer<byte[]>
+    /// <summary>Bytewise order of the strict UTF-8 encodings of two valid UTF-16 strings, without encoding them: at the first
+    /// differing unit, surrogates (code points above U+FFFF) sort after U+E000–U+FFFF.</summary>
+    sealed class NameOrder : IComparer<KeyValuePair<string, CanonicalValue>>
     {
-        public static readonly ByteOrder Instance = new();
+        public static readonly NameOrder Instance = new();
 
-        public int Compare(byte[]? x, byte[]? y) => x.AsSpan().SequenceCompareTo(y);
+        public int Compare(KeyValuePair<string, CanonicalValue> x, KeyValuePair<string, CanonicalValue> y)
+        {
+            var a = x.Key;
+            var b = y.Key;
+            var i = a.AsSpan().CommonPrefixLength(b);
+            return i == a.Length || i == b.Length ? a.Length - b.Length : Rank(a[i]) - Rank(b[i]);
+
+            static int Rank(char c) => c < 0xD800 ? c : c >= 0xE000 ? c - 0x800 : c + 0x2000;
+        }
+    }
+
+    /// <summary>The output of one encoding: a pooled buffer that grows (<see cref="Encode"/>) or, once full, is fed to
+    /// SHA-256 and reused (<see cref="Digest"/>). A value that fits the buffer is hashed in one call.</summary>
+    sealed class Sink(bool hashing) : IDisposable
+    {
+        byte[] _buffer = ArrayPool<byte>.Shared.Rent(4096);
+        int _length;
+        IncrementalHash? _hash;
+
+        public Span<byte> GetSpan(int size)
+        {
+            if (_buffer.Length - _length < size)
+            {
+                if (hashing)
+                {
+                    Flush();
+                }
+
+                if (_buffer.Length - _length < size)
+                {
+                    var next = ArrayPool<byte>.Shared.Rent(Math.Max(_buffer.Length * 2, _length + size));
+                    _buffer.AsSpan(0, _length).CopyTo(next);
+                    ArrayPool<byte>.Shared.Return(_buffer, clearArray: true);
+                    _buffer = next;
+                }
+            }
+
+            return _buffer.AsSpan(_length, size);
+        }
+
+        public void Advance(int count) => _length += count;
+
+        public void WriteByte(byte value)
+        {
+            GetSpan(1)[0] = value;
+            _length++;
+        }
+
+        public void Write(ReadOnlySpan<byte> bytes)
+        {
+            if (hashing && bytes.Length > _buffer.Length)
+            {
+                Flush();
+                _hash!.AppendData(bytes);
+                return;
+            }
+
+            bytes.CopyTo(GetSpan(bytes.Length));
+            _length += bytes.Length;
+        }
+
+        void Flush()
+        {
+            (_hash ??= IncrementalHash.CreateHash(HashAlgorithmName.SHA256)).AppendData(_buffer, 0, _length);
+            _length = 0;
+        }
+
+        public byte[] ToArray() => _buffer.AsSpan(0, _length).ToArray();
+
+        public byte[] Hash()
+        {
+            if (_hash is null)
+            {
+                return SHA256.HashData(_buffer.AsSpan(0, _length));
+            }
+
+            Flush();
+            return _hash.GetHashAndReset();
+        }
+
+        public void Dispose()
+        {
+            ArrayPool<byte>.Shared.Return(_buffer, clearArray: true);
+            _hash?.Dispose();
+        }
     }
 }

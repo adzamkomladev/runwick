@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -538,6 +539,50 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
         await end.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>The frame arguments every function call takes first, in the order <see cref="InvokeAsync"/> binds them.</summary>
+    static readonly string[] FrameNames =
+    [
+        "p_application", "p_command_id", "p_operation", "p_not_after", "p_fingerprint", "p_class", "p_deadline_cap", "p_store_id",
+        "p_revisions", "p_epoch", "p_capabilities", "p_is_creation", "p_allow_drain", "p_staged",
+    ];
+
+    // The call text per shape (function and parameter names; names are literals at each call site, so shapes are few). The
+    // text is the one Npgsql used to produce from "name => @name": with positional parameters it is sent without parsing.
+    static readonly ConcurrentDictionary<string, (string[] Names, string Sql)[]> CallTexts = new(StringComparer.Ordinal);
+
+    static string CallSql(PgCall call)
+    {
+        var parameters = call.Parameters;
+        foreach (var (names, sql) in CallTexts.TryGetValue(call.Function, out var shapes) ? shapes : [])
+        {
+            if (names.Length == parameters.Count && SameNames(names, parameters))
+            {
+                return sql;
+            }
+        }
+
+        string[] own = [.. parameters.Select(x => x.Name)];
+        var text = "SELECT * FROM runwick." + call.Function + "("
+            + string.Join(", ", FrameNames.Concat(own).Append("p_faults").Select((name, i) => $"{name} => ${i + 1}")) + ")";
+        CallTexts.AddOrUpdate(call.Function, _ => [(own, text)], (_, old) => [.. old, (own, text)]);
+        return text;
+
+        static bool SameNames(string[] names, IReadOnlyList<(string Name, object Value, NpgsqlDbType Type)> parameters)
+        {
+            for (var i = 0; i < names.Length; i++)
+            {
+                if (!string.Equals(names[i], parameters[i].Name, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    static NpgsqlParameter<T> Typed<T>(NpgsqlDbType type, T value) => new() { NpgsqlDbType = type, TypedValue = value };
+
     /// <summary>Sends the call batch and reads the function's reply row; an injected server fault is rethrown as injected.</summary>
     async Task<PgRow> InvokeAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, PgOp op, PgCall call, bool staged,
         (long LockMs, long StatementMs)? timeouts, PgFaultSession? session, CancellationToken ct)
@@ -562,27 +607,26 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
             batch.BatchCommands.Add(set);
         }
 
-        var cmd = new NpgsqlBatchCommand();
+        var cmd = new NpgsqlBatchCommand(CallSql(call));
         var p = cmd.Parameters;
-        p.AddWithValue("p_application", NpgsqlDbType.Text, op.Application);
-        p.AddWithValue("p_command_id", NpgsqlDbType.Uuid, op.CommandId);
-        p.AddWithValue("p_operation", NpgsqlDbType.Text, op.Operation);
-        p.AddWithValue("p_not_after", NpgsqlDbType.TimestampTz, op.NotAfter.UtcDateTime);
-        p.AddWithValue("p_fingerprint", NpgsqlDbType.Bytea, (object?)op.Fingerprint ?? DBNull.Value);
-        p.AddWithValue("p_class", NpgsqlDbType.Text, Operations.RetentionClass(op.Operation));
-        p.AddWithValue("p_deadline_cap", NpgsqlDbType.Interval, Operations.DeadlineCap(op.Operation));
-        p.AddWithValue("p_store_id", NpgsqlDbType.Uuid, (object?)(op.ExpectedStoreId ?? StoreId) ?? DBNull.Value);
-        p.AddWithValue("p_revisions", NpgsqlDbType.Array | NpgsqlDbType.Bigint, AcceptedRevisions);
-        p.AddWithValue("p_epoch", NpgsqlDbType.Integer, 1);
-        p.AddWithValue("p_capabilities", NpgsqlDbType.Jsonb, CapabilitiesJson());
-        p.AddWithValue("p_is_creation", NpgsqlDbType.Boolean, op.IsCreation);
-        p.AddWithValue("p_allow_drain", NpgsqlDbType.Boolean, op.AllowedWhileDraining);
-        p.AddWithValue("p_staged", NpgsqlDbType.Boolean, staged);
+        // Positional, in the order CallSql names them: FrameNames, the call's own, p_faults.
+        p.AddWithValue(NpgsqlDbType.Text, op.Application);
+        p.Add(Typed(NpgsqlDbType.Uuid, op.CommandId));
+        p.AddWithValue(NpgsqlDbType.Text, op.Operation);
+        p.Add(Typed(NpgsqlDbType.TimestampTz, op.NotAfter.UtcDateTime));
+        p.AddWithValue(NpgsqlDbType.Bytea, (object?)op.Fingerprint ?? DBNull.Value);
+        p.AddWithValue(NpgsqlDbType.Text, Operations.RetentionClass(op.Operation));
+        p.Add(Typed(NpgsqlDbType.Interval, Operations.DeadlineCap(op.Operation)));
+        p.AddWithValue(NpgsqlDbType.Uuid, (object?)(op.ExpectedStoreId ?? StoreId) ?? DBNull.Value);
+        p.AddWithValue(NpgsqlDbType.Array | NpgsqlDbType.Bigint, AcceptedRevisions);
+        p.Add(Typed(NpgsqlDbType.Integer, 1));
+        p.AddWithValue(NpgsqlDbType.Jsonb, CapabilitiesJson());
+        p.Add(Typed(NpgsqlDbType.Boolean, op.IsCreation));
+        p.Add(Typed(NpgsqlDbType.Boolean, op.AllowedWhileDraining));
+        p.Add(Typed(NpgsqlDbType.Boolean, staged));
         call.Bind(p);
 
-        p.AddWithValue("p_faults", NpgsqlDbType.Jsonb, (object?)session?.Json.ToJsonString() ?? DBNull.Value);
-        cmd.CommandText = "SELECT * FROM runwick." + call.Function + "("
-            + string.Join(", ", p.Select(x => x.ParameterName + " => @" + x.ParameterName)) + ")";
+        p.AddWithValue(NpgsqlDbType.Jsonb, (object?)session?.Json.ToJsonString() ?? DBNull.Value);
         batch.BatchCommands.Add(cmd);
         session?.Watch(connection.ProcessID);
         try

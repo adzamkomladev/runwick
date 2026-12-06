@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Npgsql;
@@ -244,14 +245,17 @@ internal sealed partial class PgStore(PgDataSources sources, PgRunner runner, Ti
 
     // ------------------------------------------------------------------ shared readers
 
-    static JsonObject PolicyJson(RetryPolicy r) => new()
+    // Retry policies are immutable records frozen per job type: each instance's JSON is built once.
+    static readonly ConditionalWeakTable<RetryPolicy, string> PolicyJsons = new();
+
+    static string PolicyJson(RetryPolicy r) => PolicyJsons.GetValue(r, static r => new JsonObject
     {
         ["backoff"] = r.Backoff,
         ["evaluatorVersion"] = r.EvaluatorVersion,
         ["initialDelay"] = r.InitialDelayMs,
         ["jitterKind"] = r.JitterKind,
         ["maximumDelay"] = r.MaximumDelayMs,
-    };
+    }.ToJsonString());
 
     static RetryPolicy ReadRetry(string json)
     {

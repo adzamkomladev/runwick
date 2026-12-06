@@ -123,8 +123,8 @@ internal sealed partial class PgStore
             .Bytes("p_payload", intent.PayloadUtf8).P("p_headers", Headers(item), NpgsqlDbType.Jsonb)
             .P("p_max_executions", policy.MaxExecutions).P("p_max_unstarted", policy.MaxConsecutiveUnstartedAbandonments)
             .P("p_timeout", policy.ExecutionTimeoutMs)
-            .P("p_retry", PolicyJson(policy.Retry).ToJsonString(), NpgsqlDbType.Jsonb)
-            .P("p_unstarted", PolicyJson(policy.UnstartedRetry).ToJsonString(), NpgsqlDbType.Jsonb);
+            .P("p_retry", PolicyJson(policy.Retry), NpgsqlDbType.Jsonb)
+            .P("p_unstarted", PolicyJson(policy.UnstartedRetry), NpgsqlDbType.Jsonb);
     }
 
     static StoreReply<DispatchResult> MapDispatch(PgRow row) =>
@@ -140,6 +140,8 @@ internal sealed partial class PgStore
     /// The validation bounds of 03 I-6. They depend on the request alone, so the client computes them; the function
     /// reports them after the gates and the receipt, before any write, as the statement path did.
     /// </summary>
+    const string EmptyHeaders = """{"business":{},"diagnostic":{}}""";
+
     static string? InvalidDispatch(IReadOnlyList<DispatchItem> items)
     {
         foreach (var item in items)
@@ -181,8 +183,8 @@ internal sealed partial class PgStore
         yield return ("p_max_executions", MapItems(items, static i => i.Intent.Policy.MaxExecutions), A | NpgsqlDbType.Integer);
         yield return ("p_max_unstarted", MapItems(items, static i => i.Intent.Policy.MaxConsecutiveUnstartedAbandonments), A | NpgsqlDbType.Integer);
         yield return ("p_timeouts", MapItems(items, static i => i.Intent.Policy.ExecutionTimeoutMs), A | NpgsqlDbType.Bigint);
-        yield return ("p_retry", MapItems(items, static i => PolicyJson(i.Intent.Policy.Retry).ToJsonString()), A | NpgsqlDbType.Jsonb);
-        yield return ("p_unstarted", MapItems(items, static i => PolicyJson(i.Intent.Policy.UnstartedRetry).ToJsonString()), A | NpgsqlDbType.Jsonb);
+        yield return ("p_retry", MapItems(items, static i => PolicyJson(i.Intent.Policy.Retry)), A | NpgsqlDbType.Jsonb);
+        yield return ("p_unstarted", MapItems(items, static i => PolicyJson(i.Intent.Policy.UnstartedRetry)), A | NpgsqlDbType.Jsonb);
         yield return ("p_scopes", MapItems(items, static i => new JsonArray([.. i.Scopes.Select(s => (JsonNode)new JsonObject
             {
                 ["kind"] = s.Kind, ["key"] = s.Key, ["capacity"] = s.Capacity,
@@ -260,6 +262,11 @@ internal sealed partial class PgStore
     static string Headers(DispatchItem item)
     {
         var intent = item.Intent;
+        if (item.Schedule is null && intent.BusinessMetadata.Count == 0 && intent.DiagnosticMetadata.Count == 0)
+        {
+            return EmptyHeaders; // what the builder below writes for this case
+        }
+
         static JsonObject Map(IReadOnlyDictionary<string, string> m)
         {
             var o = new JsonObject();

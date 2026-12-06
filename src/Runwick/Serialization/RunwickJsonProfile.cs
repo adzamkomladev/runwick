@@ -289,7 +289,7 @@ internal sealed class BoundedBufferWriter(int limit) : System.Buffers.IBufferWri
     const int MaxExpansion = 3;
     const int RequestOverhead = 64;
 
-    byte[] _buffer = new byte[Math.Min(limit, 4096)];
+    byte[] _buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(Math.Min(limit, 4096));
     int _written;
 
     public int Written => _written;
@@ -336,14 +336,31 @@ internal sealed class BoundedBufferWriter(int limit) : System.Buffers.IBufferWri
             throw new LimitExceededException();
         }
 
-        var size = Math.Max(needed, Math.Min((long)_buffer.Length * 2, (long)limit + Slack));
-        Array.Resize(ref _buffer, checked((int)size));
+        var size = checked((int)Math.Max(needed, Math.Min((long)_buffer.Length * 2, (long)limit + Slack)));
+        // The pool rounds up to a power of two; past limit + slack that would break the bound above, so allocate exactly.
+        var next = System.Numerics.BitOperations.RoundUpToPowerOf2((uint)size) <= (long)limit + Slack
+            ? System.Buffers.ArrayPool<byte>.Shared.Rent(size)
+            : new byte[size];
+        _buffer.AsSpan(0, _written).CopyTo(next);
+        Return(_buffer);
+        _buffer = next;
+    }
+
+    // Only pool-sized arrays go back (an exact allocation above is not one); cleared, as they held payload bytes.
+    static void Return(byte[] buffer)
+    {
+        if (buffer.Length >= 16 && System.Numerics.BitOperations.IsPow2(buffer.Length))
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+        }
     }
 
     public byte[] ToArray() => _written > limit ? throw new LimitExceededException() : _buffer.AsSpan(0, _written).ToArray();
 
     public void Dispose()
     {
+        Return(_buffer);
+        _buffer = [];
     }
 
     public sealed class LimitExceededException : Exception;

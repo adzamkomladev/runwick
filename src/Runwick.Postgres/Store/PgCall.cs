@@ -7,7 +7,7 @@ namespace Runwick.Postgres.Store;
 
 /// <summary>
 /// One server-function call (04 §7.17, PF-05): the function name and its operation-specific arguments, sent in named
-/// notation (<c>p_x => @p_x</c>) so a later defaulted parameter cannot shift positions. The frame arguments are added by
+/// notation (<c>p_x => $n</c>) so a later defaulted parameter cannot shift positions. The frame arguments are added by
 /// <see cref="PgRunner"/>.
 /// </summary>
 internal sealed class PgCall(string function)
@@ -24,12 +24,12 @@ internal sealed class PgCall(string function)
         return this;
     }
 
-    // A parameter is owned by one batch, so each attempt binds fresh instances.
+    // A parameter is owned by one batch, so each attempt binds fresh instances. Positional: the call text names them.
     public void Bind(NpgsqlParameterCollection target)
     {
-        foreach (var (name, value, type) in _parameters)
+        foreach (var (_, value, type) in _parameters)
         {
-            target.Add(new NpgsqlParameter(name, type) { Value = value });
+            target.AddWithValue(type, value);
         }
     }
 

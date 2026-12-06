@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Runwick.Serialization;
 
@@ -99,8 +100,8 @@ internal static class Fingerprints
     public static DispatchDigests ForDispatch(Guid storeId, string application, Guid commandId, long notAfterMs, DispatchIntent intent,
         CanonicalValue? payload = null)
     {
-        var business = CanonicalEncoder.EncodeForDigest(payload is null ? Business(application, intent) : Business(application, intent, payload));
-        var policy = CanonicalEncoder.EncodeForDigest(Policy(intent.Policy));
+        var business = new CanonicalEncoded(CanonicalEncoder.Encode(payload is null ? Business(application, intent) : Business(application, intent, payload)));
+        var (policy, policyDigest) = EncodedPolicy(intent.Policy);
         var body = CanonicalValue.Object()
             .Add("business", business)
             .Add("diagnosticMetadata", StringMap(intent.DiagnosticMetadata))
@@ -109,13 +110,13 @@ internal static class Fingerprints
             .Build();
         return new DispatchDigests(
             Digest(BusinessDomain, business),
-            Digest(PolicyDomain, policy),
-            CanonicalEncoder.DigestStreaming(CommandDomain, Command(storeId, application, "Dispatch", 1, commandId, notAfterMs, body)));
+            policyDigest,
+            CanonicalEncoder.Digest(CommandDomain, Command(storeId, application, "Dispatch", 1, commandId, notAfterMs, body)));
     }
 
     /// <summary>
     /// Digests for each item plus the <c>DispatchMany</c>/1 command digest. Each item's business value is encoded once
-    /// (for its own digest and inside the command), and each distinct policy instance once for the whole batch.
+    /// (for its own digest and inside the command); each policy instance is encoded once per process (<see cref="EncodedPolicy"/>).
     /// </summary>
     public static (IReadOnlyList<DispatchDigests> Items, byte[] Command) ForBatch(
         Guid storeId, string application, Guid commandId, long notAfterMs, bool continueOnConflict, IReadOnlyList<DispatchIntent> items,
@@ -123,19 +124,13 @@ internal static class Fingerprints
     {
         var digests = new List<DispatchDigests>(items.Count);
         var bodies = new List<CanonicalValue>(items.Count);
-        var policies = new Dictionary<ExecutionPolicy, (CanonicalEncoded Value, byte[] Digest)>(ReferenceEqualityComparer.Instance);
         for (var ordinal = 0; ordinal < items.Count; ordinal++)
         {
             var intent = items[ordinal];
             // The whole batch retains these values until hashing. Keep exact-sized item buffers.
             var business = new CanonicalEncoded(CanonicalEncoder.Encode(
                 payloads is null ? Business(application, intent) : Business(application, intent, payloads[ordinal])));
-            if (!policies.TryGetValue(intent.Policy, out var policy))
-            {
-                var encoded = CanonicalEncoder.EncodeForDigest(Policy(intent.Policy));
-                policies[intent.Policy] = policy = (encoded, Digest(PolicyDomain, encoded));
-            }
-
+            var policy = EncodedPolicy(intent.Policy);
             bodies.Add(CanonicalValue.Object()
                 .Add("business", business)
                 .Add("diagnosticMetadata", StringMap(intent.DiagnosticMetadata))
@@ -150,7 +145,21 @@ internal static class Fingerprints
             .Add("continueOnConflict", continueOnConflict)
             .Add("items", CanonicalValue.Array(bodies))
             .Build();
-        return (digests, CanonicalEncoder.DigestStreaming(CommandDomain, Command(storeId, application, "DispatchMany", 1, commandId, notAfterMs, body)));
+        return (digests, CanonicalEncoder.Digest(CommandDomain, Command(storeId, application, "DispatchMany", 1, commandId, notAfterMs, body)));
+    }
+
+    // Policies are immutable records frozen per job type, so each instance is encoded and hashed once.
+    static readonly ConditionalWeakTable<ExecutionPolicy, Tuple<CanonicalEncoded, byte[]>> Policies = new();
+
+    /// <summary>The policy's encoding and digest; the digest is a fresh copy, so a caller cannot alter the cached one.</summary>
+    static (CanonicalEncoded Value, byte[] Digest) EncodedPolicy(ExecutionPolicy policy)
+    {
+        var cached = Policies.GetValue(policy, static p =>
+        {
+            var encoded = new CanonicalEncoded(CanonicalEncoder.Encode(Policy(p)));
+            return Tuple.Create(encoded, Digest(PolicyDomain, encoded));
+        });
+        return (cached.Item1, [.. cached.Item2]);
     }
 
     /// <summary>Instant → epoch ms, rounding toward +∞ (NotBefore) or −∞ (NotAfter/expiry). Spec 02 §6.</summary>

@@ -206,36 +206,37 @@ internal static partial class PreparedEnvelopeCodec
 
     static string Uuid(Guid g) => g.ToString("D", CultureInfo.InvariantCulture);
 
-    /// <summary>Compact JSON writer with ECMAScript <c>JSON.stringify</c> string escaping (spec 02 §9.1).</summary>
+    /// <summary>Compact JSON writer with ECMAScript <c>JSON.stringify</c> string escaping (spec 02 §9.1), writing UTF-8 into a
+    /// pooled buffer.</summary>
     sealed class EnvelopeWriter
     {
-        readonly StringBuilder _sb = new();
+        byte[] _buffer = ArrayPool<byte>.Shared.Rent(4096);
+        int _length;
         readonly Stack<bool> _first = new();
-        bool _ascii = true;
 
         public void Begin()
         {
             ValueSeparator();
-            _sb.Append('{');
+            Append((byte)'{');
             _first.Push(true);
         }
 
         public void End()
         {
-            _sb.Append('}');
+            Append((byte)'}');
             _first.Pop();
         }
 
         public void BeginArray()
         {
             ValueSeparator();
-            _sb.Append('[');
+            Append((byte)'[');
             _first.Push(true);
         }
 
         public void EndArray()
         {
-            _sb.Append(']');
+            Append((byte)']');
             _first.Pop();
         }
 
@@ -243,7 +244,7 @@ internal static partial class PreparedEnvelopeCodec
         {
             Separator();
             Quote(name);
-            _sb.Append(':');
+            Append((byte)':');
             return this;
         }
 
@@ -256,14 +257,14 @@ internal static partial class PreparedEnvelopeCodec
 
             if (!_first.Pop())
             {
-                _sb.Append(',');
+                Append((byte)',');
             }
 
             _first.Push(false);
         }
 
         // A value not preceded by a member name is an array element and needs its own separator.
-        bool InArrayValue => _sb.Length > 0 && _sb[^1] != ':';
+        bool InArrayValue => _length > 0 && _buffer[_length - 1] != (byte)':';
 
         void ValueSeparator()
         {
@@ -282,19 +283,10 @@ internal static partial class PreparedEnvelopeCodec
         public void Base64(ReadOnlySpan<byte> bytes)
         {
             ValueSeparator();
-            _sb.Append('"');
-            // Keep intermediate blocks on a three-byte boundary. Only the last block needs padding.
-            Span<char> chars = stackalloc char[1024];
-            const int blockSize = 768;
-            while (!bytes.IsEmpty)
-            {
-                var count = Math.Min(blockSize, bytes.Length);
-                Convert.TryToBase64Chars(bytes[..count], chars, out var written);
-                _sb.Append(chars[..written]);
-                bytes = bytes[count..];
-            }
-
-            _sb.Append('"');
+            Append((byte)'"');
+            System.Buffers.Text.Base64.EncodeToUtf8(bytes, Room(System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(bytes.Length)), out _, out var written);
+            _length += written;
+            Append((byte)'"');
         }
 
         public void StringOrNull(string? value)
@@ -302,7 +294,7 @@ internal static partial class PreparedEnvelopeCodec
             if (value is null)
             {
                 ValueSeparator();
-                _sb.Append("null");
+                Append("null"u8);
             }
             else
             {
@@ -313,61 +305,99 @@ internal static partial class PreparedEnvelopeCodec
         public void Int(long value)
         {
             ValueSeparator();
-            _sb.Append(value.ToString(CultureInfo.InvariantCulture));
+            value.TryFormat(Room(20), out var written, default, CultureInfo.InvariantCulture);
+            _length += written;
         }
 
         public void IntOrNull(long? value)
         {
-            ValueSeparator();
-            _sb.Append(value is { } v ? v.ToString(CultureInfo.InvariantCulture) : "null");
+            if (value is { } v)
+            {
+                Int(v);
+            }
+            else
+            {
+                ValueSeparator();
+                Append("null"u8);
+            }
         }
 
         public void Bool(bool value)
         {
             ValueSeparator();
-            _sb.Append(value ? "true" : "false");
+            Append(value ? "true"u8 : "false"u8);
         }
 
         void Quote(string value)
         {
-            _sb.Append('"');
-            foreach (var c in value)
+            Append((byte)'"');
+            var run = 0;
+            for (var i = 0; i < value.Length; i++)
             {
+                var c = value[i];
+                if (c >= ' ' && c != '"' && c != '\\')
+                {
+                    continue;
+                }
+
+                Utf8(value.AsSpan(run, i - run));
+                run = i + 1;
                 switch (c)
                 {
-                    case '"': _sb.Append("\\\""); break;
-                    case '\\': _sb.Append("\\\\"); break;
-                    case '\b': _sb.Append("\\b"); break;
-                    case '\f': _sb.Append("\\f"); break;
-                    case '\n': _sb.Append("\\n"); break;
-                    case '\r': _sb.Append("\\r"); break;
-                    case '\t': _sb.Append("\\t"); break;
-                    case < ' ': _sb.Append("\\u00").Append(((int)c).ToString("x2", CultureInfo.InvariantCulture)); break;
+                    case '"': Append("\\\""u8); break;
+                    case '\\': Append("\\\\"u8); break;
+                    case '\b': Append("\\b"u8); break;
+                    case '\f': Append("\\f"u8); break;
+                    case '\n': Append("\\n"u8); break;
+                    case '\r': Append("\\r"u8); break;
+                    case '\t': Append("\\t"u8); break;
                     default:
-                        _ascii &= c <= '\x7f';
-                        _sb.Append(c);
+                        Append("\\u00"u8);
+                        Append((byte)"0123456789abcdef"[c >> 4]);
+                        Append((byte)"0123456789abcdef"[c & 0xF]);
                         break;
                 }
             }
 
-            _sb.Append('"');
+            Utf8(value.AsSpan(run));
+            Append((byte)'"');
+        }
+
+        // Runs end at an escape or the closing quote (ASCII), so encoding run by run gives the bytes the whole text would,
+        // an unpaired surrogate included (U+FFFD).
+        void Utf8(ReadOnlySpan<char> chars) => _length += Encoding.UTF8.GetBytes(chars, Room(Encoding.UTF8.GetMaxByteCount(chars.Length)));
+
+        void Append(byte value)
+        {
+            Room(1)[0] = value;
+            _length++;
+        }
+
+        void Append(ReadOnlySpan<byte> bytes)
+        {
+            bytes.CopyTo(Room(bytes.Length));
+            _length += bytes.Length;
+        }
+
+        Span<byte> Room(int size)
+        {
+            if (_buffer.Length - _length < size)
+            {
+                var next = ArrayPool<byte>.Shared.Rent(Math.Max(_buffer.Length * 2, _length + size));
+                _buffer.AsSpan(0, _length).CopyTo(next);
+                ArrayPool<byte>.Shared.Return(_buffer, clearArray: true);
+                _buffer = next;
+            }
+
+            return _buffer.AsSpan(_length);
         }
 
         public byte[] ToArray()
         {
-            if (!_ascii)
-            {
-                return Encoding.UTF8.GetBytes(_sb.ToString());
-            }
-
-            // ASCII characters occupy exactly one UTF-8 byte. Fill the owned output from the builder chunks.
-            var result = new byte[_sb.Length];
-            var written = 0;
-            foreach (var chunk in _sb.GetChunks())
-            {
-                written += Encoding.ASCII.GetBytes(chunk.Span, result.AsSpan(written));
-            }
-
+            var result = _buffer.AsSpan(0, _length).ToArray();
+            ArrayPool<byte>.Shared.Return(_buffer, clearArray: true);
+            _buffer = [];
+            _length = 0;
             return result;
         }
     }

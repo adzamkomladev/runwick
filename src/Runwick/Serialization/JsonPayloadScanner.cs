@@ -331,6 +331,33 @@ internal ref struct JsonPayloadScanner
     string? ReadString(bool capture, out int utf8Length)
     {
         _pos++;
+        // Fast path: a string without escapes is its bytes, decoded once. Anything else (an escape, a control character,
+        // malformed UTF-8, no closing quote) goes the byte-by-byte way below from the same start, with its errors.
+        for (var i = _pos; i < _bytes.Length;)
+        {
+            var c = _bytes[i];
+            if (c == (byte)'"')
+            {
+                utf8Length = i - _pos;
+                var text = capture ? Encoding.UTF8.GetString(_bytes[_pos..i]) : null;
+                _pos = i + 1;
+                return text;
+            }
+
+            if (c < 0x20 || c == (byte)'\\')
+            {
+                break;
+            }
+
+            var length = c < 0x80 ? 1 : Utf8SequenceLength(_bytes[i..]);
+            if (length == 0)
+            {
+                break;
+            }
+
+            i += length;
+        }
+
         var builder = capture ? new StringBuilder() : null;
         utf8Length = 0;
         while (true)
