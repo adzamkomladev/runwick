@@ -4603,6 +4603,16 @@ Start workers, then producers, then dashboards. Check with `runwick doctor --con
 - **After migrate:** the old release cannot run. Restore the backup from step 1 and run the old release with the old CLI. Work done after the backup is lost.
 - **An old process is still running:** its next call is refused and nothing is written. Stop it anyway.
 
+## PostgreSQL stores made before layout 2
+
+The next release after v0.2.0 replaces the PostgreSQL schema with a new layout (layout 2, store revision 33). It does **not** upgrade an older PostgreSQL store in place: `migrate` on a store at revision 32 or below stops with `schema_validation_failed` and says the store uses layout 1. To move:
+
+1. Drain the old store with the release you run today, and let its workers finish.
+2. Create a new database (Runwick always uses the schema `runwick`, so it cannot share the old database) and run `migrate` there with the new release.
+3. Point every process at the new store and start them.
+
+Finished jobs and their history stay in the old store. Keep it, read-only, for as long as you need that history, then drop it. SQLite and Redis stores are not affected.
+
 ## Capabilities cannot be undone
 
 `scheduler` and `rate_admission` are turned on with `runwick store activate-capability`. That is a second one-way door, separate from migrations:

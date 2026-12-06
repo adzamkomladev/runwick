@@ -1419,6 +1419,11 @@
           "depth": 3
         },
         {
+          "id": "postgresql-stores-made-before-layout-2",
+          "text": "PostgreSQL stores made before layout 2",
+          "depth": 2
+        },
+        {
           "id": "capabilities-cannot-be-undone",
           "text": "Capabilities cannot be undone",
           "depth": 2
