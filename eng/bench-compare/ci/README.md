@@ -53,6 +53,10 @@ Extra systems and tests in this mode:
   (and their `@base` twins) only. Competitors and write floors keep their 1 KiB job, so with another size compare Runwick head with base, not with them.
 - `base_ref` (input; `run.py --base-root DIR`): builds that ref too and gives every `runwick-*` system a twin `<system>@base` with the same args and a fresh store, run right
   next to it (who goes first alternates by round). The report adds **Head vs base (same runner)**: both medians, head/base, per-round ratios and min-max.
+- `head_args` (input; `run.py --head-args "FLAGS"`): extra Runwick bench flags added to the head `runwick-*` systems only, in every test; `@base`
+  twins and competitors never get them. The flags are recorded in the manifest (`headArgs`) and shown at the top of Head vs base. With `base_ref`
+  set to the same commit this is an interleaved A/B of one flag on one runner (also for `runwick-pg-fast`, which gets its own `@base` twin):
+  `gh workflow run bench.yml --ref stage7/pg-1b -f layout=same-host -f stores=postgres -f systems=runwick-pg,runwick-pg-fast -f rounds=5 -f base_ref=<same sha> -f head_args="--combined-finish-claim"`
   Runners differ in CPU and disk, so keep decisions use this ratio, never a comparison with an older run.
 - `long_minutes` (input, same-host; `run.py --long-minutes M`): runs only the `long` test, for `runwick-*` systems (and twins). On one store,
   producers (16 calls in flight) and the default worker run together for M minutes (divided by `scale`), closed loop: no more than

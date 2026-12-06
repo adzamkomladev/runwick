@@ -8,7 +8,7 @@ Harnesses print "@@PHASE <name> <unix ms>" lines on stderr; at each one this dri
 counters, so CPU, wire and disk figures per job cover the timed phase only (seeding, startup and shutdown are left out).
 Expects PostgreSQL on 127.0.0.1:55499 (user postgres, password pg) in container bench-pg and
 Redis on 127.0.0.1:56392 (appendfsync always) in container bench-redis; --fresh-stores (re)creates both, pinned, before every library."""
-import argparse, atexit, glob, json, os, platform, re, resource, signal, subprocess, sys, threading, time
+import argparse, atexit, glob, json, os, platform, re, resource, shlex, signal, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); BC = os.path.dirname(HERE); ROOT = os.path.abspath(os.path.join(BC, "..", ".."))
 ap = argparse.ArgumentParser()
@@ -18,6 +18,7 @@ ap.add_argument("--first-round", type=int, default=1, help="number the rounds fr
 ap.add_argument("--payload-bytes", type=int, default=1024, help="Runwick systems only (bench --payload); competitors keep their 1 KiB job")
 ap.add_argument("--long-minutes", type=float, default=0, help="run only the long test (Runwick systems): one store, closed-loop add and drain for this many minutes (divided by --scale)")
 ap.add_argument("--base-root", default="", help="a second checkout (Runwick.Workloads built in Release): every runwick-* system gets a twin <system>@base run from it, same args and store, right next to it")
+ap.add_argument("--head-args", default="", help="extra Runwick bench flags (shell-split) for the head runwick-* systems only, never @base twins or competitors: with --base-root at the same commit this is an interleaved A/B of a flag")
 a = ap.parse_args()
 SYSTEMS = [x for x in (a.systems or a.system).split(",") if x]
 # Head and base side by side: the order flips on even rounds, so each pair alternates who goes first and drift hits both arms equally.
@@ -50,7 +51,7 @@ TUNED = ["--buffered-finish", "--claim-ahead", "16", "--claims-in-flight", "2"] 
 
 
 def cmd(system, test, trace=False):
-    root = root_of(system); system = system.removesuffix("@base")
+    root = root_of(system); head = not system.endswith("@base"); system = system.removesuffix("@base")
     mode, n, w, rate, secs = TESTS[a.workload][test]
     n //= a.scale; secs = max(5, (int(a.long_minutes * 60) if mode == "long" else secs) // a.scale)
     k = int(test.split("-c")[1]) if mode in ("enqueue", "writefloor") else 1
@@ -72,6 +73,7 @@ def cmd(system, test, trace=False):
         if chunk: c += ["--batch-items", "100"]
         elif mode == "bulk" and store == "postgres": c += ["--batch-items", "1000"]  # native chunk, like River, pg-boss and BullMQ; Redis and SQLite cap at 100
         if trace: c += ["--trace"]
+        if head: c += shlex.split(a.head_args)
         return c, None
     if system == "river":
         c = [f"{BC}/river/bench-river", "-mode", mode, "-n", str(n), "-workers", str(w)]
@@ -387,7 +389,7 @@ def manifest(libs):
                         "srcDirty": bool(gitq("status", "--porcelain", "--", "src").stdout.strip()),
                         "srcIdenticalToV0_1_5": gitq("diff", "--quiet", "v0.1.5", "HEAD", "--", "src").returncode == 0},
             "libraries": libs, "stores": {k: store_manifest(k) for k in sorted({STORE[s.removesuffix("@base")] for s in SYSTEMS if STORE.get(s.removesuffix("@base"))})},
-            "base": {"describe": sh(["git", "-C", a.base_root, "describe", "--tags", "--always"]), "commit": sh(["git", "-C", a.base_root, "rev-parse", "HEAD"])} if a.base_root else None,
+            "base": {"describe": sh(["git", "-C", a.base_root, "describe", "--tags", "--always"]), "commit": sh(["git", "-C", a.base_root, "rev-parse", "HEAD"])} if a.base_root else None, "headArgs": a.head_args,
             "cpuQuota": quota, "outDirMount": mount, "gc": {"DOTNET_gcServer": "1"}, "orderPolicy": "reversed on even rounds"}
 
 

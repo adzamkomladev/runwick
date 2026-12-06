@@ -28,6 +28,9 @@ on:
       base_ref:
         description: "same-host layout only: a branch, tag or sha to run beside this ref; every runwick-* system gets a twin <system>@base on the same runner, interleaved, and the report adds Head vs base"
         default: ""
+      head_args:
+        description: "same-host layout only: extra Runwick bench flags for the head runwick-* systems only (never @base or competitors); with base_ref = the same commit this A/Bs a flag"
+        default: ""
       long_minutes:
         description: "same-host layout only: minutes of the long test (Runwick systems, one store, add and drain together; divided by scale); set = run only that test, empty = the usual tests"
         default: ""
@@ -200,10 +203,11 @@ jobs:
           PICK: ${{ inputs.systems }}
           BASE: ${{ inputs.base_ref != '' && format('--base-root {0}/base', runner.temp) || '' }}
           LONG: ${{ inputs.long_minutes != '' && format('--long-minutes {0}', inputs.long_minutes) || '' }}
+          HEAD_ARGS: ${{ inputs.head_args }}
         run: |
           systems="${{ matrix.systems }}"
           if [ -n "$PICK" ]; then systems=$(python3 -c "import os; p=[x.strip() for x in os.environ['PICK'].split(',')]; print(','.join(s for s in '$systems'.split(',') if s in p or s.startswith('writefloor-')))"); fi
-          python3 $BC/ci/run.py --systems "$systems" --workload normal --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --payload-bytes ${{ inputs.payload_bytes }} --fresh-stores --trace-round $BASE $LONG --out results
+          python3 $BC/ci/run.py --systems "$systems" --workload normal --rounds ${{ inputs.rounds }} --scale ${{ inputs.scale }} --payload-bytes ${{ inputs.payload_bytes }} --fresh-stores --trace-round $BASE $LONG --head-args "$HEAD_ARGS" --out results
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -214,9 +214,11 @@ for (wl, t, s), m in sorted(agg.items()):
         per = {r["round"]: get(r) for r in cells[(wl, t, s)]}
         ratios = [h / x for k, x in sorted((r["round"], get(r)) for r in cells[(wl, t, s + "@base")]) if (h := per.get(k)) and x]
         ab.append((LABEL[s], wl, t + suffix, m[key], b[key], m[key] / b[key] if m[key] and b[key] else None, ratios))
+manifests = [json.load(open(f)) for f in sorted(glob.glob(f"{src}/**/manifest-*.json", recursive=True))]
+head_args = sorted({m["headArgs"] for m in manifests if m.get("headArgs")})  # run.py --head-args: flags only the head side ran with
 if ab:
     md += ["## Head vs base (same runner)", "", "Jobs/s medians over complete rounds of the head build and the base build, interleaved on one runner (who goes first alternates by round). "
-           "Ratio > 1 means head is faster.", "", "| Library | Test | Head | Base | Head/base | Per-round head/base | Min–max |", "|---|---|---:|---:|---:|---|---:|"]
+           "Ratio > 1 means head is faster.", ""] + [y for x in head_args for y in (f"Head runs with extra flags: `{x}`", "")] + ["| Library | Test | Head | Base | Head/base | Per-round head/base | Min–max |", "|---|---|---:|---:|---:|---|---:|"]
     md += [f"| {l} | {wl} {t} | {fmt(h)} | {fmt(b)} | {f'{q:.3f}' if q else '–'} | {', '.join(f'{x:.3f}' for x in rs) or '–'} | "
            + (f"{min(rs):.3f}–{max(rs):.3f}" if rs else "–") + " |" for l, wl, t, h, b, q, rs in ab] + [""]
 if incomplete:
@@ -227,7 +229,6 @@ if incomplete:
     md.append("")
 if skipped: md += ["**Not applicable:** " + ", ".join(f"{s} {t}" for s, t in skipped) + " (no bulk-enqueue API).", ""]
 if failed: md += ["**Failed runs** (see that job's artifact logs): " + ", ".join(f"{s}/{w}/{t}" for s, w, t in failed), ""]
-manifests = [json.load(open(f)) for f in sorted(glob.glob(f"{src}/**/manifest-*.json", recursive=True))]
 if manifests:
     md += ["## Run manifests", "", "| Systems | Runwick | src identical to v0.1.5 | Store | Image digest | Durability settings |", "|---|---|---|---|---|---|"]
     for m in manifests:
@@ -279,7 +280,7 @@ if bg:
     extra_html += "<section><h2>Cost budgets</h2><table><tr><th>Store</th><th>Budget µs/job</th><th>Bare write µs</th><th>Left µs</th></tr>" + "".join(
         f"<tr><td>{st_}</td><td>{fmt(b_)}</td><td>{fmt(f_)}</td><td>{fmt(b_ - f_)}</td></tr>" for st_, b_, f_ in bg) + "</table></section>"
 if ab:
-    extra_html += "<section><h2>Head vs base (same runner)</h2><table><tr><th>Library</th><th>Test</th><th>Head</th><th>Base</th><th>Head/base</th><th>Per round</th></tr>" + "".join(
+    extra_html += "<section><h2>Head vs base (same runner)</h2>" + "".join(f"<p>Head runs with extra flags: <code>{html.escape(x)}</code></p>" for x in head_args) + "<table><tr><th>Library</th><th>Test</th><th>Head</th><th>Base</th><th>Head/base</th><th>Per round</th></tr>" + "".join(
         f"<tr><td>{html.escape(l)}</td><td>{wl} {t}</td><td>{fmt(h)}</td><td>{fmt(b)}</td><td>{f'{q:.3f}' if q else '–'}</td><td>{', '.join(f'{x:.3f}' for x in rs) or '–'}</td></tr>" for l, wl, t, h, b, q, rs in ab) + "</table></section>"
 if incomplete:
     extra_html += "<section><h2>Incomplete rounds</h2><table><tr><th>Library</th><th>Test</th><th>Round</th><th>Store holds</th></tr>" + "".join(
