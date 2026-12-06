@@ -4535,8 +4535,7 @@ CREATE TABLE runwick.job_attempts (
     CONSTRAINT job_attempts_reason_ck CHECK (((applied_reason IS NOT NULL) = (disposition = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])))),
     CONSTRAINT job_attempts_reservation_number_ck CHECK ((reservation_number >= 1)),
     CONSTRAINT job_attempts_retry_ck CHECK ((((retry_delay_ms IS NULL) = (next_eligible_at IS NULL)) AND ((retry_delay_ms IS NULL) OR ((retry_delay_ms >= 1) AND (disposition = ANY (ARRAY['pending'::text, 'retrying'::text]))))))
-)
-WITH (autovacuum_vacuum_scale_factor='0.02', autovacuum_vacuum_threshold='1000', autovacuum_analyze_scale_factor='0.02');
+);
 
 CREATE TABLE runwick.job_concurrency_requirements (
     application runwick.rw_identifier NOT NULL,
@@ -4573,8 +4572,7 @@ CREATE TABLE runwick.job_generations (
     CONSTRAINT job_generations_timeout_ck CHECK (((execution_timeout_ms IS NULL) OR ((execution_timeout_ms >= 1) AND (execution_timeout_ms <= '2592000000'::bigint)))),
     CONSTRAINT job_generations_unstarted_ck CHECK (((consecutive_unstarted_count >= 0) AND (consecutive_unstarted_count <= max_unstarted_abandonments))),
     CONSTRAINT job_generations_unstarted_retry_ck CHECK (((jsonb_typeof(unstarted_retry_policy) = 'object'::text) AND (unstarted_retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text])))
-)
-WITH (fillfactor='80', autovacuum_vacuum_scale_factor='0.02', autovacuum_vacuum_threshold='1000', autovacuum_vacuum_insert_scale_factor='0.02');
+);
 
 CREATE TABLE runwick.job_payloads (
     application runwick.rw_identifier NOT NULL,
@@ -4587,8 +4585,7 @@ CREATE TABLE runwick.job_payloads (
     CONSTRAINT job_payloads_encoding_ck CHECK ((payload_encoding_version = 1)),
     CONSTRAINT job_payloads_headers_ck CHECK (((jsonb_typeof(headers) = 'object'::text) AND (jsonb_typeof((headers -> 'business'::text)) = 'object'::text) AND (jsonb_typeof((headers -> 'diagnostic'::text)) = 'object'::text))),
     CONSTRAINT job_payloads_size_ck CHECK (((octet_length(payload_utf8) >= 2) AND (octet_length(payload_utf8) <= 1048576)))
-)
-WITH (autovacuum_vacuum_scale_factor='0.02', autovacuum_vacuum_threshold='1000', autovacuum_vacuum_insert_scale_factor='0.02');
+);
 
 CREATE TABLE runwick.job_rate_requirements (
     application runwick.rw_identifier NOT NULL,
@@ -4651,8 +4648,7 @@ CASE
     ELSE ((terminal_at IS NULL) AND (terminal_reason IS NULL))
 END),
     CONSTRAINT jobs_terminal_reason_ck CHECK (((terminal_reason IS NULL) OR ((state = 'succeeded'::text) AND (terminal_reason = 'succeeded'::text)) OR ((state = 'failed'::text) AND (terminal_reason = ANY (ARRAY['permanent_failure'::text, 'execution_budget_exhausted'::text, 'reservation_abandonment_exhausted'::text]))) OR ((state = 'cancelled'::text) AND (terminal_reason = ANY (ARRAY['user_cancelled'::text, 'cancellation_requested'::text, 'cancelled_before_start'::text, 'cancelled_while_waiting'::text])))))
-)
-WITH (autovacuum_vacuum_scale_factor='0.02', autovacuum_vacuum_threshold='1000', autovacuum_analyze_scale_factor='0.02');
+);
 
 CREATE TABLE runwick.management_audit (
     application runwick.rw_identifier NOT NULL,
@@ -4756,8 +4752,7 @@ CREATE TABLE runwick.queue_events (
     CONSTRAINT queue_events_details_ck CHECK (((jsonb_typeof(details) = 'object'::text) AND (octet_length((details)::text) <= 4096))),
     CONSTRAINT queue_events_kind_v5_ck CHECK ((event_kind = ANY (ARRAY['dispatched'::text, 'policy_drift'::text, 'attempt_reserved'::text, 'attempt_started'::text, 'attempt_cancelled_before_start'::text, 'attempt_finished'::text, 'attempt_recovered'::text, 'attempt_released'::text, 'job_cancelled'::text, 'job_cancel_requested'::text, 'job_retried'::text, 'job_rerun'::text, 'queue_paused'::text, 'queue_resumed'::text, 'scope_policy_edited'::text, 'attempt_admission_deferred'::text, 'rate_policy_edited'::text, 'capabilities_activated'::text, 'schedule_registered'::text, 'schedule_updated'::text, 'schedule_materialized'::text, 'schedule_paused'::text, 'schedule_resumed'::text, 'schedule_triggered'::text, 'schedule_needs_review'::text, 'schedule_revalidated'::text, 'catch_up_resolved'::text, 'pool_override_set'::text]))),
     CONSTRAINT queue_events_schema_version_ck CHECK ((schema_version = 1))
-)
-WITH (autovacuum_vacuum_scale_factor='0.02', autovacuum_vacuum_threshold='1000', autovacuum_vacuum_insert_scale_factor='0.02');
+);
 
 ALTER TABLE runwick.queue_events ALTER COLUMN event_id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME runwick.queue_events_event_id_seq
@@ -5035,7 +5030,7 @@ CASE retention_class
 END))),
     CONSTRAINT storage_commands_versions_ck CHECK (((operation_version >= 1) AND (protocol_epoch >= 1) AND (fingerprint_version >= 1) AND (receipt_codec_version >= 1)))
 )
-WITH (fillfactor='70', autovacuum_vacuum_scale_factor='0.02', autovacuum_vacuum_threshold='1000');
+WITH (fillfactor='70');
 
 CREATE TABLE runwick.storage_commands_ownership (
     application runwick.rw_identifier NOT NULL,
@@ -5066,7 +5061,7 @@ CASE retention_class
 END))),
     CONSTRAINT storage_commands_versions_ck CHECK (((operation_version >= 1) AND (protocol_epoch >= 1) AND (fingerprint_version >= 1) AND (receipt_codec_version >= 1)))
 )
-WITH (fillfactor='70', autovacuum_vacuum_scale_factor='0.02', autovacuum_vacuum_threshold='1000');
+WITH (fillfactor='70');
 
 CREATE TABLE runwick.store_metadata (
     singleton_id smallint NOT NULL,
