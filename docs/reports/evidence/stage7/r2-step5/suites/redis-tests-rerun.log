@@ -1,0 +1,14 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Runwick.ReferenceModel -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.ReferenceModel/bin/Release/net10.0/Runwick.ReferenceModel.dll
+  Runwick.Contracts -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Contracts/bin/Release/net10.0/Runwick.Contracts.dll
+  Runwick -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick/bin/Release/net10.0/Runwick.dll
+  Runwick.Redis -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/bin/Release/net10.0/Runwick.Redis.dll
+  Runwick.Sqlite -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Sqlite/bin/Release/net10.0/Runwick.Sqlite.dll
+  Runwick.Postgres -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Postgres/bin/Release/net10.0/Runwick.Postgres.dll
+  Runwick.Harness -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/bin/Release/net10.0/Runwick.Harness.dll
+  Runwick.Redis.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/bin/Release/net10.0/Runwick.Redis.Tests.dll
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/bin/Release/net10.0/Runwick.Redis.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   158, Skipped:     0, Total:   158, Duration: 16 m 13 s - Runwick.Redis.Tests.dll (net10.0)

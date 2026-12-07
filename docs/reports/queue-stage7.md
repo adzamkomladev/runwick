@@ -616,6 +616,7 @@ The target clears 10% and nothing loses more than 5%, so the change stays. The s
 profile: of the about 20 µs saved per job (17 µs in the script, 3 µs on the client), the sort is about 5.5 µs, roughly 27%, so
 about 3 to 4% of the 12.5% bulk gain; the separate values and reused keys carry the other 8 to 9%. That is above the 2% a part
 needs to earn its code, and without it the bundle would sit near the 10% line. Redis suite: 157 of 158, the one failure being the guard
-test that checks every sort comparator, which did not yet know the new numeric one (fixed in the next commit). Contract on
+test that checks every sort comparator, which did not yet know the new numeric one; after that fix (7238a76) the suite passed
+158 of 158. Contract on
 Redis: 182 passed; the 4 "No data found" are tests whose cases are SQLite or PostgreSQL only, and they read the same on the
 base. Evidence: `evidence/stage7/r2-step5/flat/`, `r2-step5/suites/`, `r2-step5-ci/`.
