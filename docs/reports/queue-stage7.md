@@ -660,3 +660,9 @@ share divided by jobs/s):
 So no layout-4 proposal is written. The gap is in per-call work: the .NET client's work per add and per claim and finish, and
 the Lua work in each script that is not a write. Phase 4's claim overlap is aimed at the drain.
 Evidence: `evidence/stage7/r1/bench/`.
+
+**User decision (2026-12-07): add a client-CPU step on Redis.** R1 stays open. A new Phase 2 step profiles the .NET client's
+CPU per call on Redis and cuts it, the way PostgreSQL step 1D did. It starts with the add path (636 µs of app CPU per single add
+at 1 caller, against 158 µs for BullMQ), then bulk add, then claim and finish. Each cut follows the keep rule: at least 10% on
+its own target test, no loss above 5% elsewhere, and parts under about 2% are dropped. When the step is done, R1 is measured
+again on bench.yml same-host against BullMQ.
