@@ -4,11 +4,11 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 
 ## Current
 
-- **Phase / step:** Phase 4, worker defaults. Redis's 500/s steady worker-kill test is running through DeepSeek V4.1 Flash in OpenCode.
-- **Last result:** Redis's 100/s run accounted for all 164,910 accepted jobs and all 51 reruns. It exceeded the admission failure ceiling during a host-load spike. The Redis recoverable gate passed. PostgreSQL's first recoverable run accounted for every accepted job and replay but had three explicit refusals.
-- **Next step:** Reconcile Redis at 500/s and repeat PostgreSQL under the same settings before deciding the default qualification results.
+- **Phase / step:** Phase 4, worker defaults. DeepSeek V4.1 Flash is repeating PostgreSQL's extended recovery test through OpenCode.
+- **Last result:** Redis passed the recoverable test and missed both steady admission bounds. At 500/s all accepted jobs remained present, with 73,429 pending when the drain budget expired. Redis's fast profile did not qualify as a default.
+- **Next step:** Reconcile the PostgreSQL repeat and any subsequent steady tests. Record the Phase 4 disposition.
 - **Waiting for the user:** Nothing.
-- **Updated:** 2026-12-07 17:54 UTC.
+- **Updated:** 2026-12-07 18:37 UTC.
 
 ## Log
 

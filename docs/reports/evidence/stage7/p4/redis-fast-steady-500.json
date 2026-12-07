@@ -1,0 +1,112 @@
+{
+  "store": "redis",
+  "rate": 500,
+  "seconds": 1800,
+  "cycles": 2,
+  "exitCode": 0,
+  "wallSeconds": 2604.6,
+  "policyVersion": 2,
+  "loadAtStart": [
+    3.81,
+    17.41
+  ],
+  "loadGate": false,
+  "checks": {
+    "everySegmentEndedAsPlanned": true,
+    "everyAcceptedJobSucceeded": false,
+    "noStoreJobWithoutReceiptLeftUnfinished": true,
+    "everyRerunExplainedByACrash": true,
+    "storeRepeatsBoundedByKills": true,
+    "storeDrainedAfterLastSegment": false,
+    "refusalsFewAndExplicit": false
+  },
+  "passed": false,
+  "offered": 900041,
+  "accepted": 877294,
+  "refused": 22766,
+  "refusedByCode": {
+    "local_capacity_exceeded": 22766
+  },
+  "finishNotConfirmedToWorker": 73429,
+  "jobsRunMoreThanOnce": 51,
+  "rerunsAfterCrash": 51,
+  "storeExecutionCountAboveOne": 197,
+  "acceptedJobsThatCrossedACrash": 193326,
+  "storeJobsWithoutReceipt": 24,
+  "offerToPickupMs": {
+    "count": 803865,
+    "p50": 198180,
+    "p95": 758429,
+    "p99": 796963,
+    "max": 896022
+  },
+  "offerToFinishMs": {
+    "count": 803865,
+    "p50": 198297,
+    "p95": 758580,
+    "p99": 797085,
+    "max": 896103
+  },
+  "durableCompletionsPerSec": 326.1,
+  "segments": [
+    {
+      "index": 0,
+      "killed": true,
+      "exitCode": 137,
+      "wallSeconds": 604.9,
+      "completionsPerSec": 394.4
+    },
+    {
+      "index": 1,
+      "killed": true,
+      "exitCode": 137,
+      "wallSeconds": 601,
+      "completionsPerSec": 371.1
+    },
+    {
+      "index": 2,
+      "killed": false,
+      "exitCode": 0,
+      "wallSeconds": 1389.2,
+      "completionsPerSec": 272.9
+    }
+  ],
+  "recoveryByKill": [
+    {
+      "killedAtMs": 1796666601418,
+      "restartedAtMs": 1796666601438,
+      "jobsHeldByTheKill": 60208,
+      "jobsNeverFinished": 0,
+      "secondsFromKillToLastHeldJobFinished": 258.7,
+      "secondsDown": 0,
+      "offerToPickupMsFirst10sAfterRestart": {
+        "count": 4582,
+        "p50": 157345,
+        "p95": 159659,
+        "p99": 159882,
+        "max": 159924
+      }
+    },
+    {
+      "killedAtMs": 1796667202485,
+      "restartedAtMs": 1796667202489,
+      "jobsHeldByTheKill": 133118,
+      "jobsNeverFinished": 0,
+      "secondsFromKillToLastHeldJobFinished": 623.1,
+      "secondsDown": 0,
+      "offerToPickupMsFirst10sAfterRestart": {
+        "count": 4008,
+        "p50": 507056,
+        "p95": 507776,
+        "p99": 507886,
+        "max": 508049
+      }
+    }
+  ],
+  "acceptedMissingFromStore": 0,
+  "acceptedNotSucceededByState": {
+    "pending": 73429
+  },
+  "acceptedFinishNotConfirmedToWorker": 73429,
+  "lastSegmentUnfinished": 73878
+}

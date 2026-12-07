@@ -927,3 +927,11 @@ All 45 valid cells drained. Every one of the 300,206 accepted jobs succeeded and
 | SQLite overlap candidate | 2 / 13 / 94 | 83.5 s |
 
 The PostgreSQL overlap profile's one-slot pickup p99 in the crash cell was 69.4 seconds, up from 20.7 seconds in the baseline cell. Its 64-slot pickup p99 was 26.1 seconds, up from 11.2 seconds. These are individual shared-host observations. Claim ahead can hold jobs until their leases expire if the worker dies while the jobs wait for a handler slot.
+
+### Extended Redis qualification
+
+The fast profile passed both parts of the recoverable test. In the fault run, every one of the 24,004 accepted jobs succeeded and all 1,186 dropped dispatch replies replayed to the same job. The last job held by each kill finished within 70.3 and 65.1 seconds. [Recoverable result](evidence/stage7/p4/redis-fast-recoverable.json)
+
+Both steady worker-kill checks failed the admission ceiling. At 100 jobs/s, every one of the 164,910 accepted jobs succeeded and all 51 reruns crossed a kill. The driver recorded 15,103 failed offers, including 12,796 capacity refusals, 2,179 store-unavailable errors and 128 unknown outcomes. The second segment coincided with a severe shared-host load spike. [100 jobs/s result](evidence/stage7/p4/redis-fast-steady-100.json)
+
+At 500 jobs/s, 22,766 of 900,041 offers received explicit capacity refusals. Every one of the 877,294 accepted jobs remained present and all 51 reruns crossed a kill. The drain budget expired with 73,429 jobs still pending. The Redis fast profile did not qualify as a default. [500 jobs/s result](evidence/stage7/p4/redis-fast-steady-500.json)
