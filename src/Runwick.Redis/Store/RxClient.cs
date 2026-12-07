@@ -105,7 +105,7 @@ internal sealed class RxScript
     /// the generic frame as <c>GENERIC()</c> without running it, then runs the hand-written path, which calls <c>GENERIC()</c> before any
     /// write when it cannot decide the command itself.
     /// </summary>
-    internal static readonly HashSet<string> Lean = new(StringComparer.Ordinal) { "reserve_and_begin", "finish", "finish_many", "finish_and_claim", "renew", "dispatch" };
+    internal static readonly HashSet<string> Lean = new(StringComparer.Ordinal) { "reserve_and_begin", "finish", "finish_many", "renew", "dispatch" };
 
     /// <summary>The generic frame of a write operation: prelude, shared job steps and the operation body.</summary>
     static string Generic(string op) => Resource("ended.lua") + "\n" + Resource("prelude.lua") + "\n" + Resource("jobs.lua") + Lib(op) + "\n" + Resource("ops." + op + ".lua");

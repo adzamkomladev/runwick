@@ -12,7 +12,7 @@ using StackExchange.Redis;
 namespace Runwick.Redis.Tests;
 
 /// <summary>
-/// Lean worker paths (22 §4.1, REDIS-22): claim, finish, FinishMany, FinishAndClaim and renew are decided by hand-written Lua for their usual case and
+/// Lean worker paths (22 §4.1, REDIS-22): claim, finish, FinishMany and renew are decided by hand-written Lua for their usual case and
 /// hand over to the generic frame (<c>GENERIC()</c>, defined in the same script) for every other case before any write. The lean texts
 /// are the generic writer's texts; the lean path runs for the usual commands and the generic one for replays and scoped jobs; a
 /// lean command interrupted after any of its writes stores its intent, and the resend applies it exactly once. Byte-for-byte equality
@@ -155,13 +155,6 @@ public sealed class RedisLeanScriptTests
                 c.FinishCommand(leases[2], AttemptOutcome.RetryableFailure, error: new AttemptError("e", "T", "m \" é", "at x"))]);
             Assert.All(many.Value!.Outcomes, o => Assert.Equal((StoreStatus.Applied, false), (o.Status, o.Replayed)));
             Assert.Equal(StoreStatus.NoWork, (await c.ReserveAndBeginAsync(4, priority: "high")).Status);
-            // FinishAndClaim: a finish and the last pending job claimed, then a finish whose claim finds no work.
-            var both = await c.FinishAndClaimAsync([c.FinishCommand(leases[3], AttemptOutcome.Succeeded)], c.ClaimCommand(4));
-            Assert.Equal((StoreStatus.Applied, StoreStatus.Applied), (both.Status, both.Value!.Claim.Status));
-            var last = Assert.Single(both.Value.Claim.Value!.Outcomes).Begun!.Lease.Handle;
-            var none = await c.FinishAndClaimAsync([c.FinishCommand(last, AttemptOutcome.Succeeded)], c.ClaimCommand(4));
-            Assert.Equal((StoreStatus.Applied, StoreStatus.NoWork), (none.Status, none.Value!.Claim.Status));
-            Assert.All(none.Value.Finished!.Outcomes, o => Assert.Equal((StoreStatus.Applied, false), (o.Status, o.Replayed)));
             // A stale renewal (the finished lease) is answered by the lean path too.
             Assert.NotEqual(StoreStatus.Applied, (await c.RenewAsync(leases[0])).Status);
             Assert.Empty(await db.HashGetAllAsync(counts));
@@ -173,7 +166,7 @@ public sealed class RedisLeanScriptTests
         });
 
         var model = await ModelAsync(f);
-        Assert.Equal(["retrying", "succeeded", "succeeded", "succeeded", "succeeded"], model.Jobs.Select(j => j.State).Order());
+        Assert.Equal(["pending", "retrying", "running", "succeeded", "succeeded"], model.Jobs.Select(j => j.State).Order());
     }
 
     [Fact]
@@ -288,27 +281,6 @@ public sealed class RedisLeanScriptTests
             () => c.FinishManyAsync(items),
             async () => Assert.All((await c.FinishManyAsync(items)).Value!.Outcomes, o => Assert.Equal((StoreStatus.Applied, true), (o.Status, o.Replayed))));
         Assert.True(batches > 5, $"only {batches} interrupted batches");
-
-        // FinishAndClaim: the resend replays the claim alone (the finish from its own receipt), and the claimed job is then finished.
-        StoreCommand<ReserveAndBeginRequest>? claim = null;
-        var combined = await SweepAsync(
-            async () =>
-            {
-                await RunningAsync(1);
-                await PendingAsync(c, 1);
-                items = [c.FinishCommand(running[0], AttemptOutcome.Succeeded)];
-                claim = c.ClaimCommand(1);
-            },
-            () => c.FinishAndClaimAsync(items, claim!),
-            async () =>
-            {
-                var r = await c.FinishAndClaimAsync(items, claim!);
-                Assert.Equal((StoreStatus.Applied, true), (r.Status, r.Replayed));
-                Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(items[0])).Status);
-                var job = Assert.Single(r.Value!.Claim.Value!.Outcomes);
-                Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(job.Begun!.Lease.Handle, AttemptOutcome.Succeeded)).Status);
-            });
-        Assert.True(combined > 5, $"only {combined} interrupted combined calls");
 
         var model = await ModelAsync(f);
         Assert.DoesNotContain(model.Jobs, j => j.State is "running" or "reserved");
