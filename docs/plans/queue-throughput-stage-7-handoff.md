@@ -1,7 +1,7 @@
 # Stage 7 handoff: Phases 3, 4 and 5 (for a Codex agent)
 
 You are a Codex agent working in the Codex app on the Runwick repository. The user talks to you directly. Earlier agents ran
-Phases 0 to 2 of Stage 7. This document gives you what you need to finish the stage: Phase 3 (SQLite), Phase 4 (worker
+Phases 0 to 2 of Stage 7. This document gives you what you need to finish the stage: Phase 2b (Redis thread hops), Phase 3 (SQLite), Phase 4 (worker
 defaults) and Phase 5 (final qualification and the v0.3.0 release).
 
 Read these first, in this order:
@@ -28,7 +28,8 @@ Read these first, in this order:
 | 0: baseline and measuring tools | Done (gate G0) |
 | 1: PostgreSQL layout 2 | Done, gate G1 closed 2026-12-07. Targets not met; the user accepted the gap. |
 | 2: Redis | Done, gate R1 closed 2026-12-07. Targets not met after every approved step. A decision from the user is open (see section 4). |
-| 3: SQLite | **Not started. Yours.** |
+| 2b: Redis thread hops | **Not started. Yours, first.** The user chose this on 2026-12-07. |
+| 3: SQLite | **Not started. Yours, after 2b.** |
 | 4: worker defaults, all stores | **Not started. Yours.** |
 | 5: final qualification and release v0.3.0 | **Not started. Yours.** |
 
@@ -231,6 +232,71 @@ python3 docs/reports/evidence/stage6/steady-kills/steady_kills.py --store sqlite
 **Recoverable runs (Phase 4)**
 - `docs/reports/evidence/stage6/recoverable/all.sh`: default and tuned settings on each store, one timing run at a time.
 
+### Phase 2b: Redis thread hops (do this first, before Phase 3)
+
+The user chose this on 2026-12-07 (report, "User decision on the Redis trade-offs"). Redis single adds are 1.6–4.3× behind.
+About half of the .NET client's CPU per add is the thread pool waking and spinning: 3.0 work items per add at 1 caller, and 1.6 at
+16 callers.
+
+All three hops per add are inside StackExchange.Redis 3.4.20 (`Directory.Packages.props:35`), found by decompiling it:
+1. **Writing.** Its writer (RESPite `SwitchableBufferedStreamWriter`) wakes a copy-out loop with asynchronous continuations,
+   costing one work item per write when the writer is idle. The synchronous writer can only be chosen through an internal
+   setting or the process-wide `DedicatedThreads` feature flag.
+2. **Reading.** The read loop (`PhysicalConnection.ReadAllAsync`) completes through the Linux socket engine, which posts to the
+   pool. Running it inline needs a process-wide environment variable.
+3. **Completing the reply.** The reply task (`TaskResultBox`) runs its continuations asynchronously. The only switch is the
+   process-wide `PreventThreadTheft` flag, and that flag also queues a work item.
+
+`ConfigurationOptions.SocketManager` is obsolete and unused in 3.x. Runwick's own layers on the add path add no hops. See the
+report sections "Client CPU on Redis" and "Gate R1: closed", and `docs/reports/evidence/stage7/r2-client-profile/profile.md`.
+
+The drain's 7.9 work items per job come mostly from Runwick's own worker code. Cut C trimmed that and gained nothing, because the
+drain is bound by one claim at a time (Phase 4).
+
+**(a) Measure first, before changing any product code.**
+- For each candidate, measure:
+  - thread-pool work items per add and per drained job (dotnet-counters `threadpool-completed-items-count`);
+  - client CPU per add (user + system);
+  - jobs/s at 1 and 16 callers and in the 16-slot drain.
+
+  Use the method in `r2-client-profile/profile.md`: same bench runs, Redis on `bench-redis`, `FLUSHALL` from the server side
+  before each run.
+- **Candidates:**
+  1. StackExchange.Redis's dedicated-threads and inline-continuation settings, scoped as narrowly as the library allows. Prefer a
+     setting per `ConnectionMultiplexer` or per connection; check the 3.4.x source and any newer 3.x release for one. Measure a
+     process-wide setting too, but only as a candidate to ask about.
+  2. The socket engine's inline completions (a process-wide environment variable), measured only, for the same reason.
+  3. A different Redis client for .NET. Its licence must be MIT or Apache-2.0: check the package's licence and its whole
+     dependency tree (`eng/check-licenses.sh`, `eng/license-allowlist.txt`), and write the licences into the report. It must
+     support everything the store uses: EVALSHA/EVAL, FCALL if `UseFunctions` stays, pipelining, one primary with AOF, and the
+     reconnect and fault behaviour that the Redis suite tests. Measure it with a prototype outside the product first, for example
+     a small bench calling the same Lua scripts.
+- Write the measurements into the report before building anything.
+
+**(b) The keep rule applies as usual.**
+- Each candidate that changes product code goes through paired CI with `stores=redis,postgres,sqlite` and
+  `systems=runwick-redis,runwick-pg,runwick-sqlite`. PostgreSQL and SQLite are the guard: a change in shared code must not lose
+  more than 5% there.
+- At least 10% on its own target test (single add at 1 and 16 callers, or the drain), and no loss above 5% anywhere else.
+- Otherwise revert it and record it.
+
+**(c) Stop and ask the user before adopting:**
+- anything that changes threading for the whole host application (a process-wide flag, an environment variable, a global
+  runtime setting);
+- any switch to a different Redis client.
+
+Give the user the paired numbers, what changes for users (for example "every StackExchange.Redis connection in your app,
+including your own, starts using dedicated threads", or "the package now depends on X instead of StackExchange.Redis"), and the
+licence. A setting scoped to Runwick's own multiplexer, with nothing visible outside Runwick, needs no question: it follows the
+keep rule.
+
+**(d) If a change is kept, before Phase 3 starts:**
+- Redis suite, Contract on Redis, Core;
+- `eng/conformance.sh redis`;
+- one steady-kills run at 500/s on Redis, judged against a base run as described above;
+- the Redis docs page (`redis.mdx`) and spec 22 updated for anything users can see;
+- a fresh review of the diff.
+
 ### Phase 3: SQLite (plan section "Phase 3")
 
 1. **Audit Wolverine's SQLite durability.** Find its journal mode, its `synchronous` setting, and whether a reply means the data
@@ -320,14 +386,9 @@ How to ask:
 - Record the question in `docs/plans/stage7-codex-status.md` and set the phase to "waiting for the user".
 - Do not start the work in question while you wait. Other independent steps may continue.
 
-**Already open from Phase 2: Redis targets.** Every approved Redis step is done, and Redis is still 1.4–4.3× behind (the gate R1
-section of the report). The report lists three next trade-offs:
-1. a script-interface change that sends fewer bytes per call (under 10%, estimated);
-2. process-wide StackExchange.Redis threading settings, or another Redis client (largest lever on single adds, not measured);
-3. Phase 4's claim overlap for the drain.
-
-The parent session took this to the user. If the user has not answered, ask once early in Phase 3. Without a decision, Redis
-goes into v0.3.0 as it is, and Phase 4 still applies to Redis.
+**Decided after Phase 2: Redis targets.** Every approved Redis step was done and Redis was still 1.4–4.3× behind. On 2026-12-07
+the user chose the thread-hop change (Phase 2b). The script-interface change that sends fewer bytes per call was not chosen; do
+not build it.
 
 ## 5. Reporting
 

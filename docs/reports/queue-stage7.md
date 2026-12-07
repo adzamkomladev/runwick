@@ -809,3 +809,13 @@ and what each would cost:
    is the approved step aimed at it and still applies.
 
 Without a decision, Redis goes into v0.3.0 at these numbers, and Phase 4 still applies to it.
+
+**User decision on the Redis trade-offs (2026-12-07): try the thread-hop change (option 2).** The change that sends fewer bytes
+per call (option 1) is not chosen. A new step, Phase 2b, comes before Phase 3. It first measures the hops and CPU per add and per
+job for each candidate:
+- StackExchange.Redis's dedicated-thread and inline-continuation settings, scoped as narrowly as the library allows;
+- a different Redis client, MIT or Apache-2.0 only, with its licence checked.
+
+Changes follow the keep rule, with paired runs on Redis and PostgreSQL and SQLite as a guard. Anything that changes threading for
+the whole host application, or swaps the Redis client, goes back to the user with the numbers, what changes for users and the
+licence before it is adopted. Phases 2b to 5 are handed to Codex (`docs/plans/queue-throughput-stage-7-handoff.md`).
