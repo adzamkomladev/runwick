@@ -148,8 +148,9 @@ def load_results(methods):
             m = methods.get(r['key'])
             if m is None or project in EXCLUDED_PROJECTS:
                 continue
-            if r['outcome'] == 'Failed' and r['message'].startswith('No data found for'):
-                # An xunit theory whose data excludes this store kind: the filtered run has no rows for it, which is not a result.
+            if r['outcome'] in ('Failed', 'NotExecuted') and r['message'].startswith('No data found for'):
+                # An xunit theory whose data excludes this store kind: the filtered run has no rows for it, which is not a result
+                # (Failed by default, NotExecuted under SkipTestWithoutData = true).
                 if run_dir in DRIVERS:
                     NOROWS[run_dir].add(r['key'].split('Tests.', 1)[-1])
                 continue

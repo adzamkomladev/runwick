@@ -1,0 +1,1 @@
+redis     G-4 PASS       pass=162 fail=0 partial=0 not-run=0 N/A=160 missing-mandatory=0 problems=0

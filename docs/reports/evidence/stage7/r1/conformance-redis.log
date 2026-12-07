@@ -1,0 +1,125 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Runwick.Contracts -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Contracts/bin/Debug/net10.0/Runwick.Contracts.dll
+  Runwick.ReferenceModel -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.ReferenceModel/bin/Debug/net10.0/Runwick.ReferenceModel.dll
+  Runwick.Redis.Prototype.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Prototype.Tests/bin/Debug/net10.0/Runwick.Redis.Prototype.Tests.dll
+  Runwick -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick/bin/Debug/net10.0/Runwick.dll
+  Runwick.Samples.Contracts -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Samples.Contracts/bin/Debug/net10.0/Runwick.Samples.Contracts.dll
+  Runwick.Testing -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Testing/bin/Debug/net10.0/Runwick.Testing.dll
+  Runwick.AspNetCore -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.AspNetCore/bin/Debug/net10.0/Runwick.AspNetCore.dll
+  Runwick.Sqlite -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Sqlite/bin/Debug/net10.0/Runwick.Sqlite.dll
+  Runwick.Redis -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/bin/Debug/net10.0/Runwick.Redis.dll
+  Runwick.Outbox -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Outbox/bin/Debug/net10.0/Runwick.Outbox.dll
+  Runwick.Postgres -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Postgres/bin/Debug/net10.0/Runwick.Postgres.dll
+  Runwick.OpenTelemetry -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.OpenTelemetry/bin/Debug/net10.0/Runwick.OpenTelemetry.dll
+  Runwick.Dashboard -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Dashboard/bin/Debug/net10.0/Runwick.Dashboard.dll
+  Runwick.Outbox.Postgres -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Outbox.Postgres/bin/Debug/net10.0/Runwick.Outbox.Postgres.dll
+  Runwick.Outbox.Sqlite -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Outbox.Sqlite/bin/Debug/net10.0/Runwick.Outbox.Sqlite.dll
+  Runwick.Harness -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/bin/Debug/net10.0/Runwick.Harness.dll
+  Runwick.Samples.Host -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Samples.Host/bin/Debug/net10.0/Runwick.Samples.Host.dll
+  Runwick.Cli -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Cli/bin/Debug/net10.0/Runwick.Cli.dll
+  Runwick.Cli.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Cli.Tests/bin/Debug/net10.0/Runwick.Cli.Tests.dll
+  Runwick.Dashboard.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Dashboard.Tests/bin/Debug/net10.0/Runwick.Dashboard.Tests.dll
+  Runwick.Harness.Peer -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness.Peer/bin/Debug/net10.0/Runwick.Harness.Peer.dll
+  Runwick.AspNetCore.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.AspNetCore.Tests/bin/Debug/net10.0/Runwick.AspNetCore.Tests.dll
+  Runwick.Dashboard.Host -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Dashboard.Host/bin/Debug/net10.0/Runwick.Dashboard.Host.dll
+  Runwick.Redis.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/bin/Debug/net10.0/Runwick.Redis.Tests.dll
+  Runwick.Postgres.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Postgres.Tests/bin/Debug/net10.0/Runwick.Postgres.Tests.dll
+  Runwick.Core.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Core.Tests/bin/Debug/net10.0/Runwick.Core.Tests.dll
+  Runwick.Contract.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Contract.Tests/bin/Debug/net10.0/Runwick.Contract.Tests.dll
+  Runwick.Sqlite.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Sqlite.Tests/bin/Debug/net10.0/Runwick.Sqlite.Tests.dll
+  Runwick.Workloads -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Debug/net10.0/Runwick.Workloads.dll
+  Runwick.Outbox.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/bin/Debug/net10.0/Runwick.Outbox.Tests.dll
+  Runwick.Scenarios -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Scenarios/bin/Debug/net10.0/Runwick.Scenarios.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:09.21
+== common: Runwick.Core.Tests 
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Core.Tests/bin/Debug/net10.0/Runwick.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/artifacts/conformance/common/Runwick.Core.Tests/_vmi3696848_2026-12-07_06_19_21_net10.0.trx
+
+Passed!  - Failed:     0, Passed:   488, Skipped:     0, Total:   488, Duration: 4 m 34 s - Runwick.Core.Tests.dll (net10.0)
+== common: Runwick.Cli.Tests 
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Cli.Tests/bin/Debug/net10.0/Runwick.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/artifacts/conformance/common/Runwick.Cli.Tests/_vmi3696848_2026-12-07_06_24_01_net10.0.trx
+
+Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 20 s - Runwick.Cli.Tests.dll (net10.0)
+== common: Runwick.Outbox.Tests 
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/bin/Debug/net10.0/Runwick.Outbox.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:13.56]     Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True) [SKIP]
+[xUnit.net 00:00:13.57]     Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False) [SKIP]
+  Skipped Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True) [1 ms]
+  Skipped Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False) [1 ms]
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/artifacts/conformance/common/Runwick.Outbox.Tests/_vmi3696848_2026-12-07_06_24_25_net10.0.trx
+
+Passed!  - Failed:     0, Passed:    79, Skipped:     2, Total:    81, Duration: 2 m 18 s - Runwick.Outbox.Tests.dll (net10.0)
+== common: Runwick.Dashboard.Tests 
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Dashboard.Tests/bin/Debug/net10.0/Runwick.Dashboard.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/artifacts/conformance/common/Runwick.Dashboard.Tests/_vmi3696848_2026-12-07_06_26_48_net10.0.trx
+
+Passed!  - Failed:     0, Passed:    57, Skipped:     0, Total:    57, Duration: 30 s - Runwick.Dashboard.Tests.dll (net10.0)
+== common: Runwick.AspNetCore.Tests 
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.AspNetCore.Tests/bin/Debug/net10.0/Runwick.AspNetCore.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/artifacts/conformance/common/Runwick.AspNetCore.Tests/_vmi3696848_2026-12-07_06_27_23_net10.0.trx
+
+Passed!  - Failed:     0, Passed:    20, Skipped:     0, Total:    20, Duration: 10 s - Runwick.AspNetCore.Tests.dll (net10.0)
+== redis: Runwick.Contract.Tests (stores=Redis)
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Contract.Tests/bin/Debug/net10.0/Runwick.Contract.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:01.71]     Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span [FAIL]
+  Failed Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span
+
+[xUnit.net 00:00:05.91]     Runwick.Contract.Tests.ScheduleContractTests.A_set_path_failure_after_its_writes_leaves_nothing_and_version_two_decides_each_plan [SKIP]
+[xUnit.net 00:00:06.06]     Runwick.Contract.Tests.ScheduleContractTests.The_set_path_refuses_a_stale_or_paused_plan_and_applies_the_rest_of_the_group [SKIP]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_set_path_failure_after_its_writes_leaves_nothing_and_version_two_decides_each_plan [1 ms]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.The_set_path_refuses_a_stale_or_paused_plan_and_applies_the_rest_of_the_group [1 ms]
+[xUnit.net 00:00:07.93]     Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command [FAIL]
+  Failed Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command
+
+[xUnit.net 00:00:10.15]     Runwick.Contract.Tests.ScheduleContractTests.A_clean_schedule_group_is_written_in_one_pass_and_replays_exactly_after_a_lost_reply [SKIP]
+[xUnit.net 00:00:10.23]     Runwick.Contract.Tests.ScheduleContractTests.Overlapping_schedule_groups_preserve_each_commands_identity_and_deadline [SKIP]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_clean_schedule_group_is_written_in_one_pass_and_replays_exactly_after_a_lost_reply [1 ms]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.Overlapping_schedule_groups_preserve_each_commands_identity_and_deadline [1 ms]
+[xUnit.net 00:00:10.38]     Runwick.Contract.Tests.ScheduleContractTests.A_schedule_group_rolls_back_one_item_after_mutation_and_replays_another_after_lost_commit_reply [SKIP]
+[xUnit.net 00:00:10.41]     Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store [FAIL]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_schedule_group_rolls_back_one_item_after_mutation_and_replays_another_after_lost_commit_reply [1 ms]
+  Failed Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store
+
+[xUnit.net 00:06:18.42]     Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one [FAIL]
+  Failed Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one
+
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/artifacts/conformance/redis/Runwick.Contract.Tests/_vmi3696848_2026-12-07_06_27_36_net10.0.trx
+
+Failed!  - Failed:     4, Passed:   182, Skipped:     5, Total:   191, Duration: 7 m 1 s - Runwick.Contract.Tests.dll (net10.0)
+== redis: Runwick.Redis.Tests (stores=Redis)
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/bin/Debug/net10.0/Runwick.Redis.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/artifacts/conformance/redis/Runwick.Redis.Tests/_vmi3696848_2026-12-07_06_34_42_net10.0.trx
+
+Passed!  - Failed:     0, Passed:   158, Skipped:     0, Total:   158, Duration: 16 m 15 s - Runwick.Redis.Tests.dll (net10.0)
+postgres  G-4 NOT PASSED pass=54 fail=54 partial=1 not-run=179 N/A=34 missing-mandatory=234 problems=0
+sqlite    G-4 NOT PASSED pass=34 fail=1 partial=1 not-run=127 N/A=159 missing-mandatory=129 problems=0
+redis     G-4 NOT PASSED pass=161 fail=1 partial=0 not-run=0 N/A=160 missing-mandatory=1 problems=5
