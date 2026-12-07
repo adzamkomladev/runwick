@@ -58,6 +58,9 @@ Extra systems and tests in this mode:
   set to the same commit this is an interleaved A/B of one flag on one runner (also for `runwick-pg-fast`, which gets its own `@base` twin):
   `gh workflow run bench.yml --ref stage7/pg-1b -f layout=same-host -f stores=postgres -f systems=runwick-pg,runwick-pg-fast -f rounds=5 -f base_ref=<same sha> -f head_args="--combined-finish-claim"`
   Runners differ in CPU and disk, so keep decisions use this ratio, never a comparison with an older run.
+- `tests` (input, same-host; `run.py --tests`): select a comma-separated case list. Use `drain-w1,drain-w16,drain-w64`
+  for worker settings. The one-slot drain is opt-in. Targeted paired runs trace pickup latency on both arms.
+
 - `long_minutes` (input, same-host; `run.py --long-minutes M`): runs only the `long` test, for `runwick-*` systems (and twins). On one store,
   producers (16 calls in flight) and the default worker run together for M minutes (divided by `scale`), closed loop: no more than
   1,000 accepted jobs unfinished (bench `--mode steady --max-backlog 1000 --windows`). It reports finished/s overall and in the first and

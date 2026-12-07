@@ -888,3 +888,25 @@ The user accepted the measured SQLite capacity and throughput limits on 2026-12-
 ## Phase 4. Worker defaults
 
 The screen compares the released defaults with claim ahead at 32, two claims in flight, and the two settings together on PostgreSQL, Redis and SQLite. Redis also gets separate arms for its existing combined finish-and-claim call and for the published fast profile, which adds buffered finish to claim ahead and pipelining. The same-host workflow alternates five paired rounds at 1, 16 and 64 worker slots. Timing uses durable completions from worker start. Pickup p99 comes from the separate trace round. The default-change gate requires at least a 10% gain at both 1 and 16 slots before extended crash qualification.
+
+
+### Paired throughput screen
+
+Each cell is the median of candidate/control ratios within rounds. All 195 pairs reconciled 5,720,000 completed jobs across the two arms. Pickup p99 for each arm is in the separate trace results. [Throughput and pickup data](evidence/stage7/p4/throughput.json)
+
+| Store | Candidate | 1 slot | 16 slots | 64 slots |
+|---|---|---:|---:|---:|
+| PostgreSQL | Claim ahead 32 | 1.431× | 1.377× | 0.991× |
+| PostgreSQL | Two claims in flight | 0.999× | 1.238× | 1.186× |
+| PostgreSQL | Claim ahead 32 and two claims in flight | **1.238×** | **1.597×** | **1.209×** |
+| Redis | Claim ahead 32 | 1.417× | 1.433× | 1.074× |
+| Redis | Two claims in flight | 0.982× | 1.012× | 1.025× |
+| Redis | Claim ahead 32 and two claims in flight | 1.335× | 1.420× | 1.094× |
+| Redis | Combined finish-and-claim | 1.237× | 0.990× | 0.964× |
+| Redis | Claim ahead 32, two claims in flight and buffered finish | **1.566×** | **1.718×** | **1.269×** |
+| SQLite | Claim ahead 32 | 0.706× | 1.110× | 0.881× |
+| SQLite | Two claims in flight | 1.007× | 0.914× | 1.035× |
+| SQLite | Claim ahead 32 and two claims in flight, 10 pairs | 1.092× | 1.122× | 0.973× |
+| SQLite | Claim ahead 16 and two claims in flight | 1.117× | 0.849× | 1.075× |
+
+The PostgreSQL finalist combines ahead 32 with two claims in flight. Compared with ahead 32 alone, it gains more at 16 slots and has a positive median at 64 slots. The Redis finalist is the published fast profile with buffered finish. Combined finish-and-claim sent a median of 3,996 combined calls in the one-slot test, 670 at 16 slots and 78 at 64 slots. Its gain cleared the threshold only at one slot. SQLite's combined settings were borderline after the first run. Pooling both runs left its one-slot result below the 10% gate.

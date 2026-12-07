@@ -4,11 +4,11 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 
 ## Current
 
-- **Phase / step:** Phase 4, worker defaults. Preparing paired worker benchmarks for PostgreSQL, Redis and SQLite.
-- **Last result:** User accepted the measured SQLite limits and directed Phase 4. Windows SQL-08 is still open.
-- **Next step:** Measure claim ahead, multiple claims in flight and Redis combined finish-and-claim at 1, 16 and 64 slots. Qualify changes that meet the throughput gate.
+- **Phase / step:** Phase 4, worker defaults. Throughput screening finished and the worker-kill matrix is running through DeepSeek V4.1 Flash in OpenCode.
+- **Last result:** PostgreSQL's overlap profile and Redis's published fast profile cleared the throughput screen. SQLite's best candidate missed the one-slot threshold at 1.092× across ten pairs. Terra passed 13 focused Core and 21 contract cases.
+- **Next step:** Reconcile the worker-kill matrix, then run recoverable and steady worker-kill qualification for the two finalists.
 - **Waiting for the user:** Nothing.
-- **Updated:** 2026-12-07 16:01 UTC.
+- **Updated:** 2026-12-07 16:27 UTC.
 
 ## Log
 
