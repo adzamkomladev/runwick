@@ -1,0 +1,14 @@
+r2-step3 test run, HEAD 94b00b92
+Build: Release solution succeeded, 0 warnings, 0 errors.
+diffcheck (lua / --functions / --base-generic): each "87 keys compared; 0 differences".
+RedisLeanScriptTests: Passed 3, Failed 0, Skipped 0.
+Runwick.Redis.Tests full: Passed 158, Failed 0, Skipped 0 (19 min).
+Contract.Tests with RUNWICK_TEST_STORES=Redis (same as conformance.sh, no filter): Passed 182, Failed 4, Skipped 5 (total 191).
+ Failures, all "No data found for <test>" after 1 ms (xUnit theory with an empty data set for the Redis store, not a Redis assertion):
+  ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store
+  TelemetryContractTests.Staging_is_a_stage_span
+  ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command
+  UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one
+ Not checked against base a3f56f68 whether these 4 also fail there.
+Uptime before: load 33.97 33.07 31.98 (01:36). After: load 1.99 5.93 14.62 (02:07).
+conformance.sh not run, so docs/conformance untouched. lc-redis and r3-redis stopped; build-server shut down.

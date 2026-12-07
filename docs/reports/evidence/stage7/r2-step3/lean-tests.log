@@ -1,0 +1,4 @@
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/bin/Release/net10.0/Runwick.Redis.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 1 m 5 s - Runwick.Redis.Tests.dll (net10.0)

@@ -1,0 +1,34 @@
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Contract.Tests/bin/Release/net10.0/Runwick.Contract.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:05.44]     Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store [FAIL]
+  Failed Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store
+
+[xUnit.net 00:00:26.12]     Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span [FAIL]
+  Failed Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span
+
+[xUnit.net 00:00:26.90]     Runwick.Contract.Tests.ScheduleContractTests.The_set_path_refuses_a_stale_or_paused_plan_and_applies_the_rest_of_the_group [SKIP]
+[xUnit.net 00:00:27.09]     Runwick.Contract.Tests.ScheduleContractTests.A_clean_schedule_group_is_written_in_one_pass_and_replays_exactly_after_a_lost_reply [SKIP]
+[xUnit.net 00:00:27.10]     Runwick.Contract.Tests.ScheduleContractTests.Overlapping_schedule_groups_preserve_each_commands_identity_and_deadline [SKIP]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.The_set_path_refuses_a_stale_or_paused_plan_and_applies_the_rest_of_the_group [1 ms]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_clean_schedule_group_is_written_in_one_pass_and_replays_exactly_after_a_lost_reply [1 ms]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.Overlapping_schedule_groups_preserve_each_commands_identity_and_deadline [1 ms]
+[xUnit.net 00:00:31.30]     Runwick.Contract.Tests.ScheduleContractTests.A_schedule_group_rolls_back_one_item_after_mutation_and_replays_another_after_lost_commit_reply [SKIP]
+[xUnit.net 00:00:31.31]     Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command [FAIL]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_schedule_group_rolls_back_one_item_after_mutation_and_replays_another_after_lost_commit_reply [1 ms]
+  Failed Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command
+
+[xUnit.net 00:00:36.39]     Runwick.Contract.Tests.ScheduleContractTests.A_set_path_failure_after_its_writes_leaves_nothing_and_version_two_decides_each_plan [SKIP]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_set_path_failure_after_its_writes_leaves_nothing_and_version_two_decides_each_plan [1 ms]
+[xUnit.net 00:04:28.88]     Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one [FAIL]
+  Failed Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one
+
+
+Failed!  - Failed:     4, Passed:   182, Skipped:     5, Total:   191, Duration: 7 m 7 s - Runwick.Contract.Tests.dll (net10.0)
