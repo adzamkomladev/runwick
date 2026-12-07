@@ -271,9 +271,11 @@ public sealed partial class RedisClockEncodingTests
                 var comparator = call[(call.IndexOf(',', StringComparison.Ordinal) + 1)..];
                 Assert.True(call.Contains(',', StringComparison.Ordinal), "table.sort without a comparator orders strings with Lua '<': " + call);
                 // A comparator is either the bytewise helper (U.blt, L.blt, or ended.lua's blt argument) or a function over numeric fields
-                // only (n, oldest, hb are integers).
+                // only (n, oldest, hb are integers; k1..k4 are integers from the id's hex digits, lean/dispatch.lua).
                 Assert.True(comparator.Contains("blt", StringComparison.Ordinal)
-                    || Regex.IsMatch(comparator, @"function\(x, y\) return x\.n < y\.n end|function\(a, b\) return a\.oldest < b\.oldest end|if x\.hb ~= y\.hb then return x\.hb > y\.hb end"),
+                    || Regex.IsMatch(comparator, @"function\(x, y\) return x\.n < y\.n end|function\(a, b\) return a\.oldest < b\.oldest end|if x\.hb ~= y\.hb then return x\.hb > y\.hb end")
+                    || Regex.IsMatch(comparator, @"^\s*function\(a, b\)\s+if a\.k1 ~= b\.k1 then return a\.k1 < b\.k1 end\s+if a\.k2 ~= b\.k2 then return a\.k2 < b\.k2 end"
+                        + @"\s+if a\.k3 ~= b\.k3 then return a\.k3 < b\.k3 end\s+return a\.k4 < b\.k4\s+end\)$"),
                     "unexpected sort comparator: " + call);
             }
         }
