@@ -881,3 +881,10 @@ The previous Stage 6 SQLite runs also exceeded the refusal ceiling, at 0.126% fo
 ### Phase 3 disposition
 
 The opt-in WAL/NORMAL profile is implemented and preserves the original acknowledgement boundary on replay and resolution. S1 remains open on the refusal ceiling and SQL-08 Windows coverage. The remaining throughput gap is single-caller admission. At matched WAL/NORMAL durability, reaching Wolverine's 4,259 adds/s from Runwick's 1,917 adds/s would require about 55% lower per-add wall time. A fresh-store experiment that folds job records would change the storage layout. Its savings have yet to be measured, so the layout is a separate decision.
+
+
+The user accepted the measured SQLite capacity and throughput limits on 2026-12-07 and directed work to Phase 4. The Windows SQL-08 check remains open.
+
+## Phase 4. Worker defaults
+
+The screen compares the released defaults with claim ahead at 32, two claims in flight, and the two settings together on PostgreSQL, Redis and SQLite. Redis also gets a separate arm for its existing combined finish-and-claim call. The same-host workflow alternates five paired rounds at 1, 16 and 64 worker slots. Timing uses durable completions from worker start. Pickup p99 comes from the separate trace round. The default-change gate requires at least a 10% gain at both 1 and 16 slots before extended crash qualification.

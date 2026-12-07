@@ -4,11 +4,11 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 
 ## Current
 
-- **Phase / step:** Phase 3 (SQLite) implementation and planned measurements are recorded. S1 remains open on capacity refusals and SQL-08 Windows coverage.
-- **Last result:** Both steady worker-kill runs drained and every accepted job succeeded. The refusal ceiling was exceeded at 100/s (0.146%) and 500/s (13.410%). See `docs/reports/evidence/stage7/s1/`.
-- **Next step:** Decide whether to carry the measured SQLite limits forward or scope a fresh-store layout experiment for the single-caller gap.
-- **Waiting for the user:** SQLite Phase 3 disposition.
-- **Updated:** 2026-12-07 15:18 UTC.
+- **Phase / step:** Phase 4, worker defaults. Preparing paired worker benchmarks for PostgreSQL, Redis and SQLite.
+- **Last result:** User accepted the measured SQLite limits and directed Phase 4. Windows SQL-08 is still open.
+- **Next step:** Measure claim ahead, multiple claims in flight and Redis combined finish-and-claim at 1, 16 and 64 slots. Qualify changes that meet the throughput gate.
+- **Waiting for the user:** Nothing.
+- **Updated:** 2026-12-07 16:01 UTC.
 
 ## Log
 

@@ -33,6 +33,7 @@ TESTS = {
     "normal": {"enqueue-c1": ("enqueue", 2000, 16, 0, 0), "enqueue-c16": ("enqueue", 10000, 16, 0, 0), "enqueue-c64": ("enqueue", 10000, 16, 0, 0),
                "bulk": ("bulk", 20000, 16, 0, 0), "bulk-100": ("bulk", 20000, 16, 0, 0),  # bulk = each library's native chunk; bulk-100 = 100 items per call for every library
                "floor-c1": ("writefloor", 2000, 1, 0, 0), "floor-c16": ("writefloor", 4000, 16, 0, 0),  # writefloor-* systems only: the cheapest durable write, no queue code
+               "drain-w1": ("drain", 4000, 1, 0, 0),  # opt-in: the one-slot worker-default qualification
                "drain-w16": ("drain", 20000, 16, 0, 0), "drain-w64": ("drain", 20000, 64, 0, 0),
                "steady-100": ("steady", 0, 16, 100, 30), "steady-500": ("steady", 0, 16, 500, 30),
                "long": ("long", 0, 16, 0, 0)},  # --long-minutes only: producers and the default worker together on one store, as fast as it drains
@@ -400,7 +401,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     libs = {}; failures = incomplete = 0
     env = dict(os.environ, BENCH_CPU_ITERS=str(CPU_ITERS if a.workload == "cpu" else 0), DOTNET_NOLOGO="1", DOTNET_gcServer="1")
-    tests = a.tests.split(",") if a.tests else ["long"] if a.long_minutes else [t for t in TESTS[a.workload] if t != "long"]
+    tests = a.tests.split(",") if a.tests else ["long"] if a.long_minutes else [t for t in TESTS[a.workload] if t not in ("long", "drain-w1")]
     for rnd in range(a.first_round, a.first_round + a.rounds):
         order = SYSTEMS if rnd % 2 else SYSTEMS[::-1]
         for system in order:
