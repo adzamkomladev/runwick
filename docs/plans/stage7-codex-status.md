@@ -4,11 +4,11 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 
 ## Current
 
-- **Phase / step:** Phase 3 (SQLite). The opt-in WAL/NORMAL profile and original-profile receipt regression passed the focused Terra check. S1 conformance and the paired queue-signals benchmark are running.
-- **Last result:** COMMIT used 42–67% of FULL single-add wall time in the shared-host profile. Receipt finalization and the gate reads each used up to about 2%. Immediate finish grouping had zero opportunities at 16 slots and three at 64 slots. See `docs/reports/evidence/stage7/p3-profile/`.
-- **Next step:** Read both paired CI benchmarks and apply the keep rule to queue signaling. Finish S1 conformance, the retained-history soak, and steady kills.
+- **Phase / step:** Phase 3 (SQLite). Linux conformance has 162 passing cases, zero failures, and zero registry problems. SQL-08 still needs its separate Windows run.
+- **Last result:** Paired CI showed a 1.264× single-caller gain for WAL/NORMAL over WAL/FULL. With the same WAL/NORMAL settings, Wolverine was 2.22× faster for one caller. Runwick led at 16 callers and in the two measured drains.
+- **Next step:** Apply the keep rule to the paired queue-signals benchmark, then qualify the selected build with the retained-history soak and steady kills.
 - **Waiting for the user:** Nothing.
-- **Updated:** 2026-12-07 13:08 UTC.
+- **Updated:** 2026-12-07 13:28 UTC.
 
 ## Log
 
