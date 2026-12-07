@@ -407,41 +407,45 @@ public sealed class SqliteProcessTests
 
         var hold = holder.SendAsync("holdWriter", new JsonObject { ["cs"] = f.AdminConnectionString, ["ms"] = 1500 });
         await holder.WaitForEventAsync("writerHeld");
-        var order = new List<string>();
-        var dispatches = Enumerable.Range(0, 6).Select(async i =>
+        var first = c.Prepared.Prepare(new PingJob("waiting-on-peer"));
+        var firstCommit = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Barrier, FaultTarget.Command(first.OperationId.Value));
+        var firstDispatch = c.Prepared.DispatchAsync(first, Ct);
+        var renewCommand = c.Command(new RenewRequest(mine, TimeSpan.FromMinutes(1)));
+        Task<DispatchReceipt>[] dispatches;
+        Task<StoreReply<RenewedLease>> renew;
+        try
         {
-            await c.Dispatcher.DispatchAsync(new PingJob("queued-" + i), cancellationToken: Ct);
-            lock (order)
-            {
-                order.Add("dispatch");
-            }
-        }).ToList();
-        await Task.Delay(150, Ct);
-        var renew = Task.Run(async () =>
+            // Let the first dispatch wait on the peer by itself. Queue the competing calls
+            // while that dispatch still owns the writer, after the peer releases its lock.
+            await DriverFixture.WaitAtBarrier(firstCommit);
+            f.ArmFault(FaultPoint.AfterLocksBeforeFreshTime, FaultSpec.Sleep(TimeSpan.Zero), FaultTarget.Op(Operations.Dispatch), times: 5);
+            f.ArmFault(FaultPoint.AfterLocksBeforeFreshTime, FaultSpec.Sleep(TimeSpan.Zero), FaultTarget.Command(renewCommand.CommandId));
+            dispatches = Enumerable.Range(0, 5)
+                .Select(i => c.Dispatcher.DispatchAsync(new PingJob("queued-" + i), cancellationToken: Ct)).ToArray();
+            renew = c.Driver.RenewAsync(renewCommand, Ct);
+        }
+        finally
         {
-            var reply = await c.RenewAsync(mine, TimeSpan.FromMinutes(1));
-            lock (order)
-            {
-                order.Add("renew");
-            }
+            DriverFixture.ReleaseBarrier(firstCommit);
+        }
 
-            return reply;
-        }, Ct);
         await hold;
+        await firstDispatch;
         Assert.Equal(StoreStatus.Applied, (await renew).Status);
         await Task.WhenAll(dispatches);
         await Task.Delay(2000, Ct);   // past one more renewal interval
         await sampling.CancelAsync();
         await sampler;
 
-        var dispatchesBeforeRenew = order.IndexOf("renew");
-        Assert.InRange(dispatchesBeforeRenew, 0, 1);   // at most the one already waiting on the lock when the renewal queued
+        var writerOrder = f.Faults.Log.Where(line => line.StartsWith(nameof(FaultPoint.AfterLocksBeforeFreshTime), StringComparison.Ordinal)).ToArray();
+        Assert.Equal(6, writerOrder.Length);
+        Assert.StartsWith($"{FaultPoint.AfterLocksBeforeFreshTime} {Operations.Renew} {renewCommand.CommandId:N} ", writerOrder[0]);
         Assert.True(lateMs < 500, $"thread pool tick late by {lateMs:F0} ms");
         Assert.True(host.EventCount("renewed") > renewedBefore);
         Assert.DoesNotContain(host.Events, e => e.Name.StartsWith("lost:", StringComparison.Ordinal));
         release.TrySetResult();
         Report($"SQL-07: writer held 1.5 s by another process; worst thread-pool tick lateness {lateMs:F0} ms, pool threads {threadsBefore}→{ThreadPool.ThreadCount}, " +
-            $"engine renewals {renewedBefore}→{host.EventCount("renewed")}, no lost lease; renewal served after {dispatchesBeforeRenew} of 6 earlier-queued dispatches");
+            $"engine renewals {renewedBefore}→{host.EventCount("renewed")}, no lost lease; renewal entered the writer before all five queued dispatches");
     }
 
     [Fact]
