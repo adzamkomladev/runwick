@@ -104,5 +104,5 @@ EOF
 
 export NUGET_PACKAGES="$work_native/.nuget"
 (cd "$work" && dotnet run --nologo -v quiet) | tee "$work/out.txt"
-grep -q '^5 handled$' "$work/out.txt"
+grep -q '^5 handled[[:space:]]*$' "$work/out.txt"
 echo "$rid package install smoke OK (Runwick $version from $feed)"
