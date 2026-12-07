@@ -4,11 +4,11 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 
 ## Current
 
-- **Phase / step:** Phase 3 (SQLite), S1. Terra is verifying the selected code after the queue-signals revert. Linux conformance of the candidate had 162 passing cases and zero failures or registry problems.
-- **Last result:** Paired CI showed 0.976× and 0.993× for queue signaling at one and 16 callers, so it was reverted. WAL/NORMAL remains the opt-in profile. The single-caller gap is 2.22× at matching WAL/NORMAL settings.
-- **Next step:** Run the retained-history soak and steady kills using DeepSeek V4.1 Flash in OpenCode once the Terra build and suites finish.
+- **Phase / step:** Phase 3 (SQLite), S1. DeepSeek V4.1 Flash is running the retained-history soak and the 100/s and 500/s steady worker-kill checks through OpenCode.
+- **Last result:** Final Linux conformance has 162 passing cases, zero failures, and zero registry problems. The revised SQL-07 renewal-priority test passed ten isolated runs. SQL-08 still needs its separate Windows run.
+- **Next step:** Reconcile the soak and worker-kill results, record S1's outcome and the remaining single-caller gap.
 - **Waiting for the user:** Nothing.
-- **Updated:** 2026-12-07 13:38 UTC.
+- **Updated:** 2026-12-07 13:58 UTC.
 
 ## Log
 
