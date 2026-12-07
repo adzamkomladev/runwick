@@ -966,3 +966,7 @@ The SQLite runner was a four-core Xeon 6973P-C. All 45 matched SQLite pairs comp
 | Drain, 64 slots | 2,230 | 2,887 | 1,435 |
 
 Rates are jobs/s. Runwick used WAL/FULL and Wolverine used its WAL/NORMAL default. Phase 3 measured the same-durability single-caller gap separately. [SQLite rounds](evidence/stage7/final/samehost-sqlite.json)
+
+### Windows SQLite
+
+SQL-08 passed on Windows Server 2025 x64 on three qualification builds. The test read the loaded native engine's version and source ID and checked rejection of an engine below 3.38. The Windows package and CLI smokes have separate results. [Windows evidence](evidence/stage7/final/sqlite-win-x64.md)

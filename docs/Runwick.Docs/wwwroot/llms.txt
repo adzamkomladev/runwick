@@ -26,7 +26,7 @@ Full documentation as one file: https://runwick.temtem.dev/llms-full.txt. Agent 
 ## Stores
 
 - [PostgreSQL](https://runwick.temtem.dev/docs/postgresql): Run Runwick on PostgreSQL 16, 17 or 18, create its schema with a migration role, and stage jobs in your own transactions.
-- [SQLite](https://runwick.temtem.dev/docs/sqlite): Run Runwick on one SQLite file for apps whose workers all live on one machine, with WAL and synchronous=FULL enforced.
+- [SQLite](https://runwick.temtem.dev/docs/sqlite): Run Runwick on one SQLite file for apps whose workers all live on one machine, with WAL and synchronous=FULL by default.
 - [Redis](https://runwick.temtem.dev/docs/redis): Run Runwick on one durable Redis primary with append-only fsync on every write, and know the limits that come with it.
 - [Transactions](https://runwick.temtem.dev/docs/transactions): Create a job, or mark one as succeeded, inside your own PostgreSQL or SQLite transaction so it commits with your data or not at all.
 - [Outbox](https://runwick.temtem.dev/docs/outbox): Commit a job with your business data in a database that is not the job store, then let a relay deliver it at least once.

@@ -76,7 +76,7 @@ Runwick's guarantees are deliberately narrow, and the docs say so plainly.
 - **One exactly-once case.** If your handler's effect is a change in the same PostgreSQL or SQLite database as Runwick's tables, the change and the job's completion can commit together. Nothing else is exactly-once: not emails, not HTTP calls, not Redis.
 - **Cooperative cancellation.** Cancelling a job signals its `CancellationToken`. Runwick cannot stop code that ignores the token.
 - **A lease running out does not prove the old handler stopped.** Two copies of a handler can briefly overlap.
-- **Durable settings are checked, not assumed.** Runwick refuses store settings that could lose jobs, such as SQLite without `synchronous=FULL` or Redis without `appendfsync always`.
+- **Runwick verifies each store’s durability settings.** SQLite defaults to WAL with `synchronous=FULL`. Redis defaults to `appendfsync always`. Both have explicit opt-in settings that can lose recent acknowledged work after power loss.
 
 <Callout type="warning" title="Pre-1.0">
 The API and storage formats can still change before 1.0. The work to certify the stores for 1.0 (Windows and macOS checks, a reference benchmark and a 24-hour soak test) is not finished, so no store is labelled "certified" yet.
@@ -597,7 +597,7 @@ At 100 jobs/s with two worker kills, every accepted job succeeded on all three s
 ### SQLite
 
 - One file on one machine. There is no multi-host support and no high availability.
-- Writes use WAL with `synchronous=FULL`. A weaker setting is refused.
+- Writes use WAL with `synchronous=FULL` by default. Opt-in `NORMAL` can lose recent acknowledged commits after power loss.
 - Only one write happens at a time across all processes. Nothing here claims SQLite matches PostgreSQL's throughput.
 - Durability is whatever your disk and its fsync give you. Restoring the file from a backup is a break in history: receipts and uniqueness windows from before the restore do not carry over as one continuous record.
 - A test that kills a process is not a power-loss test, and Runwick does not claim it is.
@@ -2364,6 +2364,8 @@ dotnet add package Runwick.Postgres
 
 ## Create the schema
 
+Upgrading from v0.2.0 requires a fresh PostgreSQL store. Follow the [layout 2 upgrade procedure](/docs/upgrades#postgresql-from-v020-to-v030) before running the new migrator.
+
 Runwick never changes the schema when your application starts. You run the migration as a separate deployment step, from code or from the command line:
 
 <Tabs>
@@ -2519,7 +2521,7 @@ The table was measured before the December 2026 change that lets PostgreSQL reus
 
 - No high availability. A failover or a restored backup is a break in history: receipts, uniqueness windows and fences from before it are not guaranteed to carry over.
 - Delivery is still at-least-once. A handler can run more than once. See [Delivery guarantees](/docs/delivery-guarantees).
-- Durability is what your server's settings give you. A confirmed dispatch means PostgreSQL committed it. Runwick does not check `synchronous_commit`; keep it `on` (the default), or a crash can lose writes that were already confirmed.
+- Durability follows the server's settings. A confirmed dispatch means PostgreSQL committed it. Keep `synchronous_commit` on for a local WAL flush before acknowledgement. Runwick leaves this setting to PostgreSQL.
 
 ## Next steps
 
@@ -2541,7 +2543,7 @@ The table was measured before the December 2026 change that lets PostgreSQL reus
 
 URL: https://runwick.temtem.dev/docs/sqlite
 
-> Run Runwick on one SQLite file for apps whose workers all live on one machine, with WAL and synchronous=FULL enforced.
+> Run Runwick on one SQLite file for apps whose workers all live on one machine, with WAL and synchronous=FULL by default.
 
 The SQLite store keeps all of Runwick's data in one database file. It behaves like the PostgreSQL store: the same job states, retries, receipts, uniqueness and rate rules. It suits an app that runs on a single machine, in one process or several, and that does not want a database server.
 
@@ -2551,7 +2553,7 @@ The SQLite store keeps all of Runwick's data in one database file. It behaves li
 |---|---|
 | Engine | SQLite 3.38 or newer. The bundled native library already is. |
 | Topology | One file on a local disk. Every process that uses it runs on the same machine. |
-| Durability | WAL journal mode and `synchronous=FULL`, on every connection |
+| Durability | WAL with `synchronous=FULL` by default, or opt-in `NORMAL` |
 | Package | `Runwick.Sqlite` (uses Microsoft.Data.Sqlite) |
 
 ## Install and create the file
@@ -2607,6 +2609,7 @@ The connection string must name a file with `Data Source=<path>`. Runwick opens 
 | Option | Default | Allowed | What it does |
 |---|---|---|---|
 | `WriterBusyTimeout` | 2 s | 100 ms to 30 s | How long a write waits for another process to release the file's write lock. |
+| `Persistence` | `Full` | `Full` or `Normal` | Controls when SQLite syncs WAL commits to disk. |
 | `ReaderThreads` | 2 | 1 to 8 | Threads for read-only calls, each with its own connection. |
 
 A value outside its range fails at startup with `invalid_policy`.
@@ -2615,11 +2618,17 @@ A value outside its range fails at startup with `invalid_policy`.
 
 The .NET SQLite library runs its "async" methods synchronously. So Runwick runs its database work on a few dedicated threads: one writer and `ReaderThreads` readers. The worker's lease and scheduling loops never wait inside a SQLite call.
 
-## Durability: WAL and synchronous=FULL
+## WAL durability
 
-Every connection Runwick opens sets `synchronous = FULL` and `foreign_keys = ON`, then reads the settings back. The file must be in WAL mode, which the migration sets once and SQLite remembers. A reply from the store means the commit is on disk, as far as your disk's fsync goes.
+Runwick sets and verifies the selected `synchronous` setting and `foreign_keys = ON` on every runtime connection. The migration puts the file in WAL mode. If the required settings fail verification, startup fails with `store_profile_mismatch`.
 
-If any of these settings does not stick, the store refuses to start with `store_profile_mismatch`. There is no "faster but less safe" mode.
+By default, `SqlitePersistence.Full` syncs each commit to disk before Runwick acknowledges it. Use `SqlitePersistence.Normal` to skip the per-commit sync.
+
+```csharp
+r.UseSqlite(connectionString, options => options.Persistence = SqlitePersistence.Normal);
+```
+
+With `Normal`, a power loss or operating-system crash can roll back recently acknowledged commits, including job adds and completions. WAL keeps the file consistent. Commits survive a crash of the application process. Upgrade all Runwick processes that use the file before enabling `Normal` so they can report the original commit profile on replay and resolution.
 
 ## Setups that are refused
 
@@ -2656,7 +2665,7 @@ For jobs that are delayed or waiting to retry, each readiness check tells the wo
 
 ## Your transaction, the same file
 
-If your business tables live in the same SQLite file, you can create a job, or complete one, in your own transaction with `ISqliteJobDispatcher` and `ISqliteJobCompletion`. Your connection must use the same file and have `foreign_keys = 1` and `synchronous = FULL`. Begin the transaction with `BeginTransaction(deferred: false)` so it takes the write lock at the start:
+If your business tables live in the same SQLite file, you can create a job, or complete one, in your own transaction with `ISqliteJobDispatcher` and `ISqliteJobCompletion`. Your connection must use the same WAL file, enable `foreign_keys`, and match the store's `synchronous` setting. The example uses the default `FULL`. Begin the transaction with `BeginTransaction(deferred: false)` so it takes the write lock at the start:
 
 ```csharp
 using Microsoft.Data.Sqlite;
@@ -2680,17 +2689,17 @@ A `SQLITE_BUSY` error from your transaction reaches you unchanged; retrying the 
 
 ## What to expect for speed
 
-Measured on one 8-core machine with a local disk, jobs of 1 KiB that do nothing, median of five runs, with the required `WAL` and `synchronous=FULL`. On that machine a single durable write took about 2 ms, which sets much of the pace. A faster disk changes these numbers a lot; measure on yours.
+Measured on 7 December 2026 on a four-core Intel Xeon GitHub runner with a local disk. These are medians of five runs with 1 KiB no-op jobs and Runwick's default WAL/FULL profile.
 
 | What | Jobs per second |
 |---|---:|
-| Dispatch one job at a time, one caller | about 160 |
-| Dispatch one job at a time, 16 or 64 callers | about 500 to 535 |
-| `DispatchMany`, 100 jobs per call | about 2,150 |
-| Work through a backlog, 16 slots | about 300 |
-| Work through a backlog, 64 slots | about 450 |
+| Dispatch one job at a time, one caller | 855 |
+| Dispatch one job at a time, 16 or 64 callers | 2,405 to 2,419 |
+| `DispatchMany`, 100 jobs per call | 4,730 |
+| Work through a backlog, 16 slots | 2,393 |
+| Work through a backlog, 64 slots | 2,887 |
 
-Because only one write happens at a time (see above), more callers help a little and more slots help most when the handlers themselves take time. At 100 jobs per second arriving steadily the worker kept up. At 500 per second it finished about 150 per second and refused many dispatches once its writes backed up, so plan for lower rates on this store.
+SQLite serializes writes. With longer handlers and two worker kills on the shared qualification host, a separate 30-minute test at 500 jobs/s explicitly refused 13.4% of offers. Every accepted job finished. Measure sustained rates with your handlers and disk. [Stage 7 results](https://github.com/adzamkomladev/runwick/blob/main/docs/reports/queue-stage7.md)
 
 ## What SQLite does not promise
 
@@ -2832,7 +2841,7 @@ The configuration string is a StackExchange.Redis string. Runwick uses only the 
 | `Sentinel` | none | none or settings | Follow a Sentinel-managed primary with strict write authority. See below. |
 | `Cluster` | none | none or settings | Run on a Redis Cluster, writing only to the node that owns the application's slot. See below. |
 | `GroupDispatches` | off | on or off | Sends plain dispatches that arrive while another send is in flight together, in one Redis call. See below. |
-| `UseFunctions` | off | on or off | Runs the worker commands from a Redis function library (`FCALL`) instead of scripts (`EVALSHA`). Off by default because it measured slower. See [What Runwick checks](#what-runwick-checks). |
+| `UseFunctions` | off | on or off | Runs eligible dispatch and worker commands from a Redis function library (`FCALL`). See [What Runwick checks](#what-runwick-checks). |
 | `MaxGroupItems` | 8 | 2 to 16 | Most dispatches in one grouped call. |
 | `MaxGroupBytes` | 128 KiB | 16 to 128 KiB | Most request bytes in one grouped call. A larger dispatch goes alone. |
 | `MaxGroupsInFlight` | 2 | 1 to 16 | Sends per application that may be in flight at once. |
@@ -2927,7 +2936,7 @@ At startup, on every reconnect and every `ProfileRecheckInterval`, Runwick check
 | At startup | The app does not start. The error names the setting and the value it saw, for example `appendfsync=everysec`. |
 | While running | Runwick stops sending new work: no new claims, dispatches or schedule runs. Health reports the store as unhealthy (`store_profile_mismatch`) until a later check passes. Calls already sent finish as usual. |
 
-Runwick sends its worker commands (claim, finish, renew) as ordinary Lua scripts (`EVALSHA`). The `UseFunctions` option (off by default) loads them instead as a Redis function library and calls them with `FCALL`. It is off by default because on drains it measured slower, not faster: 0.83 times as many jobs per second on disk and 0.89 times in memory. It gives the same results either way. It is for experiments, and for low-rate traffic where most calls carry a single job, since each call then skips redefining the script's helper functions. With it off, Runwick sends no `FUNCTION` or `FCALL` command, and the store description's `functions` value is `off`.
+Runwick uses Lua scripts (`EVALSHA`) by default. `UseFunctions` sends eligible dispatches, claims, finishes and renewals through `FCALL`. Commands outside the library continue to use scripts. The Stage 7 paired run measured 1.01× script throughput on drains, 0.99–1.05× on single adds and 0.95–0.97× on bulk adds. It remains opt-in.
 
 With `UseFunctions` on, the startup check loads the library with `FUNCTION LOAD`. The library's name, `rw_` and 16 hex digits, comes from its contents, so an older and a newer Runwick version can share one server, each with its own library. Redis keeps the library in the AOF and copies it to replicas. If it goes missing (for example after `FUNCTION FLUSH`), Runwick loads it again on the next call. This is not part of the check's verdict, and there is nothing to migrate: `runwick migrate --provider redis` does not touch it. If an ACL, a renamed command or a managed service blocks `FUNCTION` or `FCALL`, Runwick runs the same commands with `EVALSHA`, and the store description's `functions` value says so. To use the library, allow `FUNCTION LIST`, `FUNCTION LOAD` and `FCALL` for Runwick's user (for example `+function|list +function|load +fcall`). After an upgrade the older version's library stays on the server; once no running process uses that version, you can remove it with `FUNCTION DELETE <name>` (`FUNCTION LIST` shows the names).
 
@@ -3050,7 +3059,7 @@ Before writing anything, Runwick checks the transaction. A failure throws `Trans
 |---|---|
 | `transaction_invalid` | The transaction is completed, has no connection, or is read-only. |
 | `transaction_store_mismatch` | The connection points at a different database or file from the configured store. |
-| `transaction_profile_mismatch` | SQLite only: the connection does not have `foreign_keys = 1` and `synchronous = FULL`. |
+| `transaction_profile_mismatch` | SQLite only: the connection must use WAL, enable foreign keys, and match the store's `synchronous` setting. |
 
 ## Completing a job in your transaction
 
@@ -3454,6 +3463,8 @@ Every worker runs a recovery loop, by default every 5 seconds (give or take 1 se
 
 - **The handler had started.** The attempt is closed as abandoned. The job retries if it has executions left, and otherwise fails. If someone asked to cancel it meanwhile, it ends as cancelled.
 - **The handler had not started yet.** The worker claimed the job but died before running it. This does not use up one of the job's executions. It is counted separately (5 times in a row by default, with short delays from 1 s to 30 s), so a job that crashes every worker before it starts still stops eventually.
+
+In the Stage 7 worker-kill matrix with the default 60-second lease, the latest observed rerun started about 73 seconds after the kill on PostgreSQL, 72 on Redis and 70 on SQLite. The wait also depends on recovery scans, retry delays and available worker slots.
 
 A worker that crashes with finished jobs still in its finish buffer (buffered finish, on by default with PostgreSQL and SQLite) has not stored their results yet, so those jobs run again too. A normal shutdown sends the buffer first.
 
@@ -4603,15 +4614,16 @@ Start workers, then producers, then dashboards. Check with `runwick doctor --con
 - **After migrate:** the old release cannot run. Restore the backup from step 1 and run the old release with the old CLI. Work done after the backup is lost.
 - **An old process is still running:** its next call is refused and nothing is written. Stop it anyway.
 
-## PostgreSQL stores made before layout 2
+## PostgreSQL from v0.2.0 to v0.3.0
 
-The next release after v0.2.0 replaces the PostgreSQL schema with a new layout (layout 2, store revision 33). It does **not** upgrade an older PostgreSQL store in place: `migrate` on a store at revision 32 or below stops with `schema_validation_failed` and says the store uses layout 1. To move:
+Runwick v0.3.0 needs a fresh PostgreSQL store at revision 33 (layout 2). On a store at revision 32 or below, `migrate` returns `schema_validation_failed` and identifies the old layout.
 
-1. Drain the old store with the release you run today, and let its workers finish.
-2. Make room for the new store. Runwick always uses the schema `runwick`, so either create a new database, or keep the same database and rename the old schema (`ALTER SCHEMA runwick RENAME TO runwick_layout1;`, run as its owner). Then run `migrate` with the new release.
-3. Point every process at the new store and start them.
+1. Back up the old store. Stop producers, schedulers and outbox relays. Keep the old workers running until the queue is empty. Finish, cancel or arrange to resubmit delayed jobs before moving.
+2. With the old CLI, put the old store in drain mode and confirm there are no owned leases. Stop every old process.
+3. Create a new database, or rename the old schema as its owner with `ALTER SCHEMA runwick RENAME TO runwick_layout1;`. The new store uses the fixed schema name `runwick`.
+4. Run `runwick migrate` and `runwick doctor` with v0.3.0 against the new store. Point every process at it and start workers before producers.
 
-Finished jobs and their history stay in the old database or the renamed schema. Keep it, read-only, for as long as you need that history, then drop it. SQLite and Redis stores are not affected.
+Jobs, schedules and history stay in the old store. Recreate schedules on the new store and keep the old database or schema read-only for as long as you need the history. To roll back, stop the new processes and reopen the old store with v0.2.0. If you reused the database, make the old schema available as `runwick` again first. Reconcile any jobs accepted by v0.3.0 before resubmitting them.
 
 ## Capabilities cannot be undone
 
@@ -4715,7 +4727,7 @@ A handler can run again when:
 
 In each case Runwick runs the job again rather than risk losing it. So write handlers that are safe to repeat.
 
-With [buffered finish](/docs/configuration), which is on by default with PostgreSQL and SQLite (off with Redis), the first case gets wider. A worker starts its next job before the store has confirmed the previous one finished, so a crash can rerun jobs that already completed in the last few tens of milliseconds, up to the size of the buffer. A normal shutdown sends the buffer first. Set `BufferedFinish = false` in the worker's `Configure` to close this gap, at some cost in speed.
+With [buffered finish](/docs/configuration), which is on by default with PostgreSQL and SQLite (off with Redis), the first case gets wider. A worker starts its next job before the store has confirmed the previous one finished, so a crash can rerun jobs that already completed in the last few tens of milliseconds, up to the size of the buffer. A normal shutdown sends the buffer first. Set `BufferedFinish = false` in the worker's `Configure` to remove the buffer. A crash can still interrupt settlement of a handler that has returned.
 
 ### When a dispatch is confirmed
 
@@ -4723,8 +4735,8 @@ With [buffered finish](/docs/configuration), which is on by default with Postgre
 
 | Store | Confirmed means |
 |---|---|
-| PostgreSQL | the transaction committed |
-| SQLite | the commit is on disk, with WAL and `synchronous=FULL` |
+| PostgreSQL | The transaction committed. Runwick leaves PostgreSQL commit durability to the server. Keep `synchronous_commit` on for a local WAL flush before acknowledgement. |
+| SQLite | `sqlite.wal-synchronous-full` syncs the commit to disk. With the opt-in `sqlite.wal-synchronous-normal`, a power loss or operating-system crash can roll back recent acknowledged commits. WAL keeps the file consistent. |
 | Redis | the write is in the append-only file and synced, under `appendfsync always`. With the opt-in `appendfsync everysec` profile it is in the file but may not be synced yet, so a machine crash can lose about the last second |
 
 If `DispatchAsync` throws an error whose `Disposition` is `KnownNotApplied`, nothing was written. If it throws `DispatchOutcomeUnknownException` (codes `outcome_unknown`, `cancelled_after_send` or `expired_unknown`), the write may or may not have happened.
@@ -4881,9 +4893,9 @@ Set with `runwick.AddWorker(w => w.Configure(o => ...))`. Most apps never touch 
 
 **Fewer lease renewals.** `o.UseFewerLeaseRenewals()` inside `Configure` sets a 5-minute lease renewed about every 90 s, so each running job sends about a sixth of the renewal calls. Fencing is unchanged. The cost is slower recovery when a worker crashes: its jobs stay claimed until the lease expires. In our tests on all three stores, another worker took them over about 305 s after the crash, against about 65 s with the defaults. In return running jobs keep their leases through a longer store outage. That does not stop a job from running twice: a job that ends while the store is unreachable gives up on reporting its finish after 30 seconds, and runs again once its lease expires. In our tests 9 of 10 running jobs ran again after a 90-second outage with the defaults, and after a 2-minute outage with fewer renewals; with fewer renewals the rerun came about 5 minutes later instead of about 1. Make long jobs safe to run twice whichever setting you use. The fewer renewals matter for long jobs: with 2-minute jobs, total store traffic fell only 10 to 20%, because renewals are a small share of a job's store work.
 
-**Buffered finish (on by default for PostgreSQL and SQLite, off for Redis).** A worker starts the next job as soon as the previous handler returns, instead of waiting for the database to confirm that the previous job finished. If you leave `BufferedFinish` unset, the store picks: PostgreSQL and SQLite turn it on, Redis leaves it off. Set `o.BufferedFinish = false` inside `Configure` to turn it off, or `true` to turn it on with Redis; call `o.UseBufferedFinish(flushInterval, maxCount, maxBytes)` to turn it on and change its interval or buffer size. Finishes wait in a bounded buffer (256 jobs or 4 MiB, by default) and go to the store together about every 25 ms. A job keeps its lease, its concurrency and rate permits until the store has accepted its finish. If a worker is killed while finishes are still in memory, those jobs run again once their leases expire, so handlers must be safe to run twice. A normal shutdown sends the buffer first. When the buffer is full, slots are held until finishes settle. Why the split: at a steady 100 jobs per second it kept PostgreSQL and SQLite workers from building a backlog (PostgreSQL pickup p99 fell from about 24 s to under 4 s on a busy host; SQLite stayed under 2 s), while with Redis it was slightly worse. Redis did drain a large backlog about 1.4 times as fast with it, so turn it on there if your Redis workers mostly work through bursts. Turn it off on PostgreSQL or SQLite if a crash must never rerun a job that already finished.
+**Buffered finish (on by default for PostgreSQL and SQLite, off for Redis).** A worker starts the next job as soon as the previous handler returns, instead of waiting for the database to confirm that the previous job finished. If you leave `BufferedFinish` unset, the store picks: PostgreSQL and SQLite turn it on, Redis leaves it off. Set `o.BufferedFinish = false` inside `Configure` to turn it off, or `true` to turn it on with Redis; call `o.UseBufferedFinish(flushInterval, maxCount, maxBytes)` to turn it on and change its interval or buffer size. Finishes wait in a bounded buffer (256 jobs or 4 MiB, by default) and go to the store together about every 25 ms. A job keeps its lease, its concurrency and rate permits until the store has accepted its finish. If a worker is killed while finishes are still in memory, those jobs run again once their leases expire, so handlers must be safe to run twice. A normal shutdown sends the buffer first. When the buffer is full, slots are held until finishes settle. Why the split: at a steady 100 jobs per second it kept PostgreSQL and SQLite workers from building a backlog (PostgreSQL pickup p99 fell from about 24 s to under 4 s on a busy host; SQLite stayed under 2 s), while with Redis it was slightly worse. Redis did drain a large backlog about 1.4 times as fast with it, so turn it on there if your Redis workers mostly work through bursts. Turning it off on PostgreSQL or SQLite removes this buffer. A crash can still interrupt a finish before the store records it.
 
-**Combined finish and claim.** `o.UseCombinedFinishClaim()` inside `Configure` lets a worker send a finished job's result and the claim of its replacement in one call to the store, instead of two. It is available with Redis only. With PostgreSQL and SQLite the option does nothing and the worker finishes and claims with separate calls. (PostgreSQL had it until December 2026; measured on the current schema it was never faster: with the default buffered finish it almost never fired, and with buffered finish turned off so that it did, draining a queue was 17 to 26% slower, so it was removed.) Every job still has its own finish record and its own claim record, and nothing is held in memory, so a crash loses nothing it would not lose without the option. The combined call is used only when the worker already knows from a recent check that exactly one queue and priority has work; otherwise it finishes and claims separately. If the call fails or its reply is lost, each finish and the claim are confirmed one by one by their own IDs. Use it when each Redis call waits for the disk (appendfsync always) and a worker's throughput is limited by the number of calls.
+**Combined finish and claim.** `o.UseCombinedFinishClaim()` inside `Configure` lets a worker send a finished job's result and the claim of its replacement in one call to the store, instead of two. It is available with Redis only. With PostgreSQL and SQLite the option does nothing and the worker finishes and claims with separate calls. (PostgreSQL had it until December 2026; measured on the current schema it was never faster: with the default buffered finish it almost never fired, and with buffered finish turned off so that it did, draining a queue was 17 to 26% slower, so it was removed.) Every job still has its own finish record and its own claim record, and nothing is held in memory, so a crash loses nothing it would not lose without the option. The combined call is used only when the worker already knows from a recent check that exactly one queue and priority has work; otherwise it finishes and claims separately. If the call fails or its reply is lost, each finish and the claim are confirmed one by one by their own IDs. In the Stage 7 paired Redis drain, it increased throughput by about 24% at one slot and was roughly level at 16 slots. It remains opt-in.
 
 **Claims in flight.** `o.ClaimsInFlight = 2` inside `Configure` lets a pool ask the store for more jobs while its previous request for jobs is still waiting for an answer. Each request only asks for slots that are free, so a worker never holds more jobs than its concurrency. A request sent next to another one must fill at least a share of the pool's slots (half of them at 2, a quarter at 4), because many small requests cost the store more than they save. The overlap is used only when one queue and priority has work; with several, the worker still asks for each job in turn, so queue weights and priorities work as before. In our measurements at 16 slots, 2 in flight drained about 1.2 to 1.3 times as fast with Redis and buffered finish, and about 1.1 times as fast with PostgreSQL (4 in flight: about 1.13). SQLite did not gain at 2 and got slower at 4, because it has one writer and the requests wait for each other. Try 2 when a worker on Redis or PostgreSQL spends its time waiting for claims rather than running handlers, and measure the pickup delay of delayed jobs if that matters to you.
 
@@ -4895,7 +4907,7 @@ Set with `runwick.AddWorker(w => w.Configure(o => ...))`. Most apps never touch 
 o.ClaimAhead = 32; o.ClaimsInFlight = 2; o.BufferedFinish = true;
 ```
 
-On PostgreSQL leave out `o.BufferedFinish = true`, because it is already on there. We measured on one host on 28 November 2026 with 20,000 short jobs, median of 5 to 7 rounds, against the defaults in the same round. Redis with every write flushed to disk (`appendfsync always`) ran about 2.6 times as fast at 16 slots (about 730 to 1,990 jobs per second) and about 1.6 times as fast at 64 slots. Redis kept in memory ran about 1.7 times as fast at 16 slots. The slowest 1% of pickups waited longer, about 3 to 6 ms instead of about 2 ms. PostgreSQL ran about 3.2 times as fast at 16 slots (about 440 to 1,460 jobs per second) and about 1.7 times as fast at 64 slots. The safety checks passed with these settings on Redis and PostgreSQL, and on SQLite with `ClaimAhead = 16`: no accepted job was lost; after a worker was killed, only jobs whose finish was not stored yet ran again (up to 48 of 20,000); a job cancelled while it waited in the worker never started. Two workers on one queue split the jobs about evenly on Redis and PostgreSQL. At a steady 500 jobs per second with 16 slots, Redis kept up with both the defaults and these settings; PostgreSQL and SQLite fell behind with both, though these settings shortened PostgreSQL's backlog. At 100 jobs per second all three kept up. Do not use this profile when jobs must spread evenly across workers, since one worker can hold jobs another could run. Do not use it on SQLite: it has one writer, so two workers split unevenly with claim ahead (37/63, 56/44, and once 85/15). The defaults stay as they are.
+On PostgreSQL, buffered finish is already on. In the Stage 7 paired drain of 1 KiB no-op jobs, the Redis profile increased median throughput by 57% at one slot and 72% at 16 slots. On PostgreSQL, claim ahead 32 and two claims in flight increased it by 24% and 60%. The Redis profile exceeded the admission limit in both extended steady runs, and the PostgreSQL profile hit explicit capacity refusals in both lost-reply recovery runs. No SQLite profile met the 10% throughput threshold at both slot counts. These settings are opt-in. Measure admission and pickup delay on your workload before enabling them, especially if jobs must spread evenly across workers.
 
 Keep the host's shutdown timeout (`HostOptions.ShutdownTimeout`, 30 s by default in .NET) above `ShutdownBudget`. Runwick does not change it for you.
 
@@ -5351,7 +5363,7 @@ The file is on a UNC path or network drive (Windows) or on a network filesystem 
   </AccordionItem>
   <AccordionItem title="store_profile_mismatch on SQLite">
 
-A connection did not end up in WAL mode with `synchronous = FULL` and `foreign_keys = ON`. The usual cause is a file that was never migrated: the migration switches the file to WAL. Run `RunwickSqliteMigrations.MigrateAsync` (or `runwick migrate --provider sqlite`) on the same file.
+A connection did not end up in WAL mode with foreign keys enabled and the configured synchronous setting. The usual cause is a file that was never migrated: the migration switches the file to WAL. Run `RunwickSqliteMigrations.MigrateAsync` (or `runwick migrate --provider sqlite`) on the same file.
 
   </AccordionItem>
   <AccordionItem title="invalid_policy for a SQLite connection string">
@@ -5442,7 +5454,7 @@ A window key was reused with a different payload or options, or a window key and
   </AccordionItem>
   <AccordionItem title="transaction_invalid, transaction_store_mismatch, transaction_profile_mismatch">
 
-`StageAsync` or `CompleteInTransactionAsync` refused your transaction: it is completed, read-only or has no connection; it points at a different database or file from the store; or (SQLite) its connection lacks `foreign_keys = 1` and `synchronous = FULL`. See [Transactions](/docs/transactions).
+`StageAsync` or `CompleteInTransactionAsync` refused your transaction: it is completed, read-only or has no connection; it points at a different database or file from the store; or (SQLite) its connection needs WAL, foreign keys enabled, and the same synchronous setting as the store. See [Transactions](/docs/transactions).
 
   </AccordionItem>
 </Accordion>
