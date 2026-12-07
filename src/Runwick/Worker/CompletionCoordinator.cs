@@ -238,11 +238,7 @@ internal sealed class CompletionCoordinator(WorkerEngine engine)
             var arrival = _ready.Reader.WaitToReadAsync(cts.Token).AsTask();
             var tick = engine.Clock.Delay(flushAt - now, cts.Token);
             await Task.WhenAny(arrival, tick).ConfigureAwait(false);
-            // Inline, as in WakeSignal.WaitAsync: the only callbacks on this private token are the delay's and the channel wait's
-            // (both runtime internals that complete their own task), so CancelAsync's extra thread-pool work item is not needed.
-#pragma warning disable CA1849
-            cts.Cancel();
-#pragma warning restore CA1849
+            await cts.CancelAsync().ConfigureAwait(false);
             foreach (var t in new Task[] { arrival, tick })
             {
                 try

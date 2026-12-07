@@ -705,10 +705,7 @@ internal sealed partial class WorkerEngine
             using var budget = new CancellationTokenSource();
             var delay = Clock.Delay(cleanupEnd - Clock.Now, budget.Token);
             await Task.WhenAny(cleaned.Task, delay).ConfigureAwait(false);
-            // Inline, as in WakeSignal.WaitAsync: the delay's own callback is the only one on this token.
-#pragma warning disable CA1849
-            budget.Cancel();
-#pragma warning restore CA1849
+            await budget.CancelAsync().ConfigureAwait(false);
         }
 
         if (!cleaned.Task.IsCompleted)

@@ -19,8 +19,6 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
     readonly WakeSignal _wake = new();
     long _version;
     long _waitId;
-    // When the loop next looks at the heap without a signal (under _lock); an item due no earlier needs no wake.
-    TimeSpan _wakeAt;
     ITimer? _watchdog;
 
     public long RenewsSent;
@@ -80,7 +78,6 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
 
     void Enqueue(AttemptEntry entry, TimeSpan due)
     {
-        bool wake;
         lock (_lock)
         {
             var version = ++_version;
@@ -90,16 +87,9 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             {
                 Compact();
             }
-
-            // Every admitted job schedules its first renewal seconds ahead: waking the loop for that would cost a thread-pool
-            // work item per job and change nothing, since the loop looks again by _wakeAt anyway.
-            wake = due < _wakeAt;
         }
 
-        if (wake)
-        {
-            _wake.Set();
-        }
+        _wake.Set();
     }
 
     public void Unregister(AttemptEntry entry)
@@ -167,10 +157,6 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
 
                     break;
                 }
-
-                // Read by Enqueue: only an item due before this needs to wake the wait below. Stale while the loop is busy, which is
-                // safe: it scans the heap again under this lock before it next waits.
-                _wakeAt = engine.Clock.Now + wait;
             }
 
             if (wave is { Count: > 1 })

@@ -1181,24 +1181,6 @@ public sealed class WorkerEngineTests
 
     [Fact]
     [Trait("Category", "Pure")]
-    public async Task A_renewal_due_before_the_lease_loop_next_looks_wakes_it()
-    {
-        // The lease loop is only woken by a new item due before its current wait ends (Stage 7 cut C); fake time stands still here,
-        // so only that wake can send this Renew.
-        await using var e = EngineFixture.Create();
-        var id = e.Add("long");
-        e.Script.On("long", (_, _, ct) => Forever(e, ct));
-        await e.StartAsync();
-        await e.RunUntilAsync(() => e.Script.InvocationsOf("long") == 1, Long, "invocation");
-        await EngineFixture.SettleAsync(50);
-        var renews = CallsFor(e, Operations.Renew, id).Count;
-
-        e.Engine.Lease.ScheduleNow(EntryOf(e, id));
-        await RealUntil(() => CallsFor(e, Operations.Renew, id).Count > renews, "the renewal scheduled for now");
-    }
-
-    [Fact]
-    [Trait("Category", "Pure")]
     [Trait("Item", "SP-009")]
     [Trait("Case", "TIME-03")]
     public async Task Deadline_or_timeout_passes_while_the_runner_is_queued()

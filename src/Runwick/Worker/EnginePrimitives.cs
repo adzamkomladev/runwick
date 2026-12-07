@@ -361,11 +361,7 @@ internal sealed class WakeSignal
             var delay = clock.Delay(timeout, cts.Token);
             var wake = completion is null ? Task.WhenAny(signal, delay) : Task.WhenAny([signal, delay, completion]);
             await wake.ConfigureAwait(false);
-            // The only callback on this private token is the delay's own (timer dispose, no user code), so it runs inline: CancelAsync
-            // would queue it to the thread pool and resume this wait there, one more work item per wake.
-#pragma warning disable CA1849
-            cts.Cancel();
-#pragma warning restore CA1849
+            await cts.CancelAsync().ConfigureAwait(false);
         }
 
         bool signalled;
