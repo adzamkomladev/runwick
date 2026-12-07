@@ -1,5 +1,7 @@
 # Stage 7 handoff: Phases 3, 4 and 5 (for a Codex agent)
 
+> 2026-12-07 update. The user marked PostgreSQL and Redis complete and directed Codex to start Phase 3. See the [progress log](stage7-codex-status.md) for current status.
+
 You are a Codex agent working in the Codex app on the Runwick repository. The user talks to you directly. Earlier agents ran
 Phases 0 to 2 of Stage 7. This document gives you what you need to finish the stage: Phase 2b (Redis thread hops), Phase 3 (SQLite), Phase 4 (worker
 defaults) and Phase 5 (final qualification and the v0.3.0 release).

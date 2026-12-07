@@ -1,0 +1,1154 @@
+{
+  "c1": {
+    "settings": {
+      "store": "sqlite",
+      "mode": "enqueue",
+      "payloadBytes": 1024,
+      "callers": 1,
+      "workerSlots": 16,
+      "producerSlots": 2,
+      "bulkChunk": 100,
+      "pgGroup": false,
+      "bufferedFinish": false,
+      "claimAhead": null,
+      "claimsInFlight": null,
+      "usage": true,
+      "jobMs": 0,
+      "slowEvery": 0,
+      "slowMs": 0,
+      "serverGC": false,
+      "cores": 8,
+      "sqliteJournalMode": "WAL",
+      "sqliteSynchronous": "FULL"
+    },
+    "timedMs": 77370,
+    "jobs": 9000,
+    "succeeded": null,
+    "outcome": {
+      "pending": 9300,
+      "reserved": 0,
+      "running": 0,
+      "retrying": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "cancelled": 0
+    },
+    "jobsPerSec": 116.3,
+    "finishManyCalls": 0,
+    "finishesSent": 0,
+    "phases": {
+      "Dispatch:beginImmediate": {
+        "count": 9000,
+        "meanMs": 0.042,
+        "p99Ms": 0.306
+      },
+      "Dispatch:commit": {
+        "count": 9000,
+        "meanMs": 5.965,
+        "p99Ms": 52.692
+      },
+      "Dispatch:driverLane": {
+        "count": 9000,
+        "meanMs": 0.002,
+        "p99Ms": 0.004
+      },
+      "Dispatch:statements": {
+        "count": 9000,
+        "meanMs": 1.002,
+        "p99Ms": 7.027
+      },
+      "Dispatch:writerQueue": {
+        "count": 9000,
+        "meanMs": 0.48,
+        "p99Ms": 5.733
+      }
+    },
+    "commit": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 9302,
+        "elapsedMs": 51910
+      }
+    ],
+    "receiptWritesAndReads": [
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 9302,
+        "elapsedMs": 618
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 9302,
+        "elapsedMs": 307
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 9302,
+        "elapsedMs": 279
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 9302,
+        "elapsedMs": 90
+      }
+    ],
+    "gateReads": [
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 9302,
+        "elapsedMs": 431
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 9302,
+        "elapsedMs": 144
+      }
+    ],
+    "uptime": [
+      "before: 13:57:32 up 13:05,  8 users,  load average: 20.85, 15.99, 10.68",
+      "after: 13:58:54 up 13:07,  8 users,  load average: 15.04, 15.28, 10.90"
+    ],
+    "cpu": {
+      "totalCycles": 5979334952,
+      "inclusiveCycleSharePct": {
+        "receiptLookup": 0.88,
+        "receiptUpdate": 0.42,
+        "receiptCommitCheck": 0.32,
+        "storeAndApplicationGates": 1.94,
+        "executorEnqueue": 0.0,
+        "executorGetNext": 7.57,
+        "futexOrYield": 15.57
+      }
+    }
+  },
+  "c16": {
+    "settings": {
+      "store": "sqlite",
+      "mode": "enqueue",
+      "payloadBytes": 1024,
+      "callers": 16,
+      "workerSlots": 16,
+      "producerSlots": 16,
+      "bulkChunk": 100,
+      "pgGroup": false,
+      "bufferedFinish": false,
+      "claimAhead": null,
+      "claimsInFlight": null,
+      "usage": true,
+      "jobMs": 0,
+      "slowEvery": 0,
+      "slowMs": 0,
+      "serverGC": false,
+      "cores": 8,
+      "sqliteJournalMode": "WAL",
+      "sqliteSynchronous": "FULL"
+    },
+    "timedMs": 45923,
+    "jobs": 30000,
+    "succeeded": null,
+    "outcome": {
+      "pending": 30300,
+      "reserved": 0,
+      "running": 0,
+      "retrying": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "cancelled": 0
+    },
+    "jobsPerSec": 653.4,
+    "finishManyCalls": 0,
+    "finishesSent": 0,
+    "phases": {
+      "Dispatch:beginImmediate": {
+        "count": 3795,
+        "meanMs": 0.045,
+        "p99Ms": 0.514
+      },
+      "Dispatch:commit": {
+        "count": 3795,
+        "meanMs": 5.559,
+        "p99Ms": 38.564
+      },
+      "Dispatch:driverLane": {
+        "count": 30000,
+        "meanMs": 0.001,
+        "p99Ms": 0.002
+      },
+      "Dispatch:statements": {
+        "count": 3795,
+        "meanMs": 6.011,
+        "p99Ms": 28.534
+      },
+      "Dispatch:writerQueue": {
+        "count": 30000,
+        "meanMs": 10.342,
+        "p99Ms": 59.749
+      }
+    },
+    "commit": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 3837,
+        "elapsedMs": 19138
+      }
+    ],
+    "receiptWritesAndReads": [
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 30302,
+        "elapsedMs": 1873
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 30302,
+        "elapsedMs": 691
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 30302,
+        "elapsedMs": 425
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 30302,
+        "elapsedMs": 282
+      }
+    ],
+    "gateReads": [
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 30302,
+        "elapsedMs": 496
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 30302,
+        "elapsedMs": 254
+      }
+    ],
+    "uptime": [
+      "before: 13:58:54 up 13:07,  8 users,  load average: 15.04, 15.28, 10.90",
+      "after: 13:59:43 up 13:07,  8 users,  load average: 12.19, 14.59, 10.88"
+    ],
+    "cpu": {
+      "totalCycles": 6985487872,
+      "inclusiveCycleSharePct": {
+        "receiptLookup": 0.98,
+        "receiptUpdate": 0.58,
+        "receiptCommitCheck": 0.28,
+        "storeAndApplicationGates": 1.25,
+        "executorEnqueue": 0.0,
+        "executorGetNext": 4.51,
+        "futexOrYield": 10.69
+      }
+    }
+  },
+  "bulk100": {
+    "settings": {
+      "store": "sqlite",
+      "mode": "bulk",
+      "payloadBytes": 1024,
+      "callers": 1,
+      "workerSlots": 16,
+      "producerSlots": 2,
+      "bulkChunk": 100,
+      "pgGroup": false,
+      "bufferedFinish": false,
+      "claimAhead": null,
+      "claimsInFlight": null,
+      "usage": true,
+      "jobMs": 0,
+      "slowEvery": 0,
+      "slowMs": 0,
+      "serverGC": false,
+      "cores": 8,
+      "sqliteJournalMode": "WAL",
+      "sqliteSynchronous": "FULL"
+    },
+    "timedMs": 45193,
+    "jobs": 100000,
+    "succeeded": null,
+    "outcome": {
+      "pending": 100000,
+      "reserved": 0,
+      "running": 0,
+      "retrying": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "cancelled": 0
+    },
+    "jobsPerSec": 2212.8,
+    "finishManyCalls": 0,
+    "finishesSent": 0,
+    "phases": {
+      "DispatchMany:beginImmediate": {
+        "count": 1000,
+        "meanMs": 0.051,
+        "p99Ms": 0.428
+      },
+      "DispatchMany:commit": {
+        "count": 1000,
+        "meanMs": 19.428,
+        "p99Ms": 236.385
+      },
+      "DispatchMany:driverLane": {
+        "count": 1000,
+        "meanMs": 0.001,
+        "p99Ms": 0.005
+      },
+      "DispatchMany:statements": {
+        "count": 1000,
+        "meanMs": 19.959,
+        "p99Ms": 101.39
+      },
+      "DispatchMany:writerQueue": {
+        "count": 1000,
+        "meanMs": 0.617,
+        "p99Ms": 8.587
+      }
+    },
+    "commit": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 1002,
+        "elapsedMs": 14674
+      }
+    ],
+    "receiptWritesAndReads": [
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 1002,
+        "elapsedMs": 169
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 1002,
+        "elapsedMs": 97
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 1002,
+        "elapsedMs": 58
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 1002,
+        "elapsedMs": 43
+      }
+    ],
+    "gateReads": [
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 1002,
+        "elapsedMs": 45
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 1002,
+        "elapsedMs": 6
+      }
+    ],
+    "uptime": [
+      "before: 13:59:43 up 13:07,  8 users,  load average: 11.29, 14.37, 10.83",
+      "after: 14:00:29 up 13:08,  8 users,  load average: 10.67, 13.71, 10.77"
+    ],
+    "cpu": {
+      "totalCycles": 7866628118,
+      "inclusiveCycleSharePct": {
+        "receiptLookup": 0.09,
+        "receiptUpdate": 0.2,
+        "receiptCommitCheck": 0.04,
+        "storeAndApplicationGates": 0.32,
+        "executorEnqueue": 0.0,
+        "executorGetNext": 1.5,
+        "futexOrYield": 1.63
+      }
+    }
+  },
+  "drain16": {
+    "settings": {
+      "store": "sqlite",
+      "mode": "drain",
+      "payloadBytes": 1024,
+      "callers": 8,
+      "workerSlots": 16,
+      "producerSlots": 8,
+      "bulkChunk": 100,
+      "pgGroup": false,
+      "bufferedFinish": false,
+      "claimAhead": null,
+      "claimsInFlight": null,
+      "usage": true,
+      "jobMs": 0,
+      "slowEvery": 0,
+      "slowMs": 0,
+      "serverGC": false,
+      "cores": 8,
+      "sqliteJournalMode": "WAL",
+      "sqliteSynchronous": "FULL"
+    },
+    "timedMs": 54617,
+    "jobs": 24000,
+    "succeeded": 24000,
+    "outcome": {
+      "pending": 0,
+      "reserved": 0,
+      "running": 0,
+      "retrying": 0,
+      "succeeded": 24000,
+      "failed": 0,
+      "cancelled": 0
+    },
+    "jobsPerSec": 441.4,
+    "finishManyCalls": 1134,
+    "finishesSent": 24000,
+    "phases": {
+      "DispatchMany:beginImmediate": {
+        "count": 240,
+        "meanMs": 0.521,
+        "p99Ms": 6.282
+      },
+      "DispatchMany:commit": {
+        "count": 240,
+        "meanMs": 19.828,
+        "p99Ms": 129.669
+      },
+      "DispatchMany:driverLane": {
+        "count": 240,
+        "meanMs": 0.023,
+        "p99Ms": 0.017
+      },
+      "DispatchMany:statements": {
+        "count": 240,
+        "meanMs": 28.194,
+        "p99Ms": 157.395
+      },
+      "DispatchMany:writerQueue": {
+        "count": 240,
+        "meanMs": 329.388,
+        "p99Ms": 858.622
+      },
+      "Finish:beginImmediate": {
+        "count": 81,
+        "meanMs": 0.049,
+        "p99Ms": 1.121
+      },
+      "Finish:commit": {
+        "count": 81,
+        "meanMs": 21.631,
+        "p99Ms": 357.487
+      },
+      "Finish:driverLane": {
+        "count": 81,
+        "meanMs": 0.001,
+        "p99Ms": 0.001
+      },
+      "Finish:engineLane": {
+        "count": 1215,
+        "meanMs": 0.003,
+        "p99Ms": 0.008
+      },
+      "Finish:statements": {
+        "count": 81,
+        "meanMs": 1.845,
+        "p99Ms": 43.347
+      },
+      "Finish:writerQueue": {
+        "count": 81,
+        "meanMs": 34.992,
+        "p99Ms": 240.157
+      },
+      "FinishMany:beginImmediate": {
+        "count": 1134,
+        "meanMs": 0.037,
+        "p99Ms": 0.302
+      },
+      "FinishMany:commit": {
+        "count": 1134,
+        "meanMs": 7.828,
+        "p99Ms": 63.739
+      },
+      "FinishMany:driverLane": {
+        "count": 1134,
+        "meanMs": 0.002,
+        "p99Ms": 0.002
+      },
+      "FinishMany:statements": {
+        "count": 1134,
+        "meanMs": 5.842,
+        "p99Ms": 37.938
+      },
+      "FinishMany:writerQueue": {
+        "count": 1134,
+        "meanMs": 10.583,
+        "p99Ms": 123.707
+      },
+      "ReserveAndBegin:beginImmediate": {
+        "count": 2890,
+        "meanMs": 0.037,
+        "p99Ms": 0.309
+      },
+      "ReserveAndBegin:commit": {
+        "count": 2889,
+        "meanMs": 6.916,
+        "p99Ms": 79.883
+      },
+      "ReserveAndBegin:driverLane": {
+        "count": 2890,
+        "meanMs": 0.001,
+        "p99Ms": 0.003
+      },
+      "ReserveAndBegin:statements": {
+        "count": 2890,
+        "meanMs": 3.877,
+        "p99Ms": 22.79
+      },
+      "ReserveAndBegin:writerQueue": {
+        "count": 2890,
+        "meanMs": 5.905,
+        "p99Ms": 76.035
+      }
+    },
+    "commit": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 4130,
+        "elapsedMs": 28305
+      }
+    ],
+    "receiptWritesAndReads": [
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 4105,
+        "elapsedMs": 1586
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 2970,
+        "elapsedMs": 537
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 2971,
+        "elapsedMs": 114
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 2970,
+        "elapsedMs": 80
+      }
+    ],
+    "gateReads": [
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 4131,
+        "elapsedMs": 209
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 4131,
+        "elapsedMs": 49
+      }
+    ],
+    "uptime": [
+      "before: 14:00:29 up 13:08,  8 users,  load average: 10.67, 13.71, 10.77",
+      "after: 14:01:37 up 13:09,  8 users,  load average: 9.33, 12.70, 10.61"
+    ],
+    "cpu": {
+      "totalCycles": 14509144130,
+      "inclusiveCycleSharePct": {
+        "receiptLookup": 0.25,
+        "receiptUpdate": 0.33,
+        "receiptCommitCheck": 0.02,
+        "storeAndApplicationGates": 0.7,
+        "executorEnqueue": 0.0,
+        "executorGetNext": 1.98,
+        "futexOrYield": 11.75
+      }
+    }
+  },
+  "overlap16": {
+    "settings": {
+      "store": "sqlite",
+      "mode": "drain",
+      "payloadBytes": 1024,
+      "callers": 8,
+      "workerSlots": 16,
+      "producerSlots": 8,
+      "bulkChunk": 100,
+      "pgGroup": false,
+      "bufferedFinish": false,
+      "claimAhead": null,
+      "claimsInFlight": null,
+      "usage": true,
+      "jobMs": 0,
+      "slowEvery": 0,
+      "slowMs": 0,
+      "serverGC": false,
+      "cores": 8,
+      "sqliteJournalMode": "WAL",
+      "sqliteSynchronous": "FULL"
+    },
+    "timedMs": 15711,
+    "jobs": 12000,
+    "succeeded": 12000,
+    "outcome": {
+      "pending": 0,
+      "reserved": 0,
+      "running": 0,
+      "retrying": 0,
+      "succeeded": 12000,
+      "failed": 0,
+      "cancelled": 0
+    },
+    "jobsPerSec": 766.8,
+    "finishManyCalls": 489,
+    "finishesSent": 12000,
+    "phases": {
+      "DispatchMany:beginImmediate": {
+        "count": 120,
+        "meanMs": 0.038,
+        "p99Ms": 0.214
+      },
+      "DispatchMany:commit": {
+        "count": 120,
+        "meanMs": 8.033,
+        "p99Ms": 27.816
+      },
+      "DispatchMany:driverLane": {
+        "count": 120,
+        "meanMs": 0.009,
+        "p99Ms": 0.062
+      },
+      "DispatchMany:statements": {
+        "count": 120,
+        "meanMs": 20.371,
+        "p99Ms": 49.656
+      },
+      "DispatchMany:writerQueue": {
+        "count": 120,
+        "meanMs": 190.091,
+        "p99Ms": 289.619
+      },
+      "Finish:beginImmediate": {
+        "count": 3,
+        "meanMs": 0.026,
+        "p99Ms": 0.028
+      },
+      "Finish:commit": {
+        "count": 3,
+        "meanMs": 31.663,
+        "p99Ms": 90.116
+      },
+      "Finish:driverLane": {
+        "count": 3,
+        "meanMs": 0.001,
+        "p99Ms": 0.001
+      },
+      "Finish:engineLane": {
+        "count": 492,
+        "meanMs": 0.005,
+        "p99Ms": 0.011
+      },
+      "Finish:statements": {
+        "count": 3,
+        "meanMs": 2.481,
+        "p99Ms": 5.998
+      },
+      "Finish:writerQueue": {
+        "count": 3,
+        "meanMs": 29.622,
+        "p99Ms": 81.701
+      },
+      "FinishMany:beginImmediate": {
+        "count": 489,
+        "meanMs": 0.035,
+        "p99Ms": 0.37
+      },
+      "FinishMany:commit": {
+        "count": 489,
+        "meanMs": 3.796,
+        "p99Ms": 21.71
+      },
+      "FinishMany:driverLane": {
+        "count": 489,
+        "meanMs": 0.001,
+        "p99Ms": 0.002
+      },
+      "FinishMany:statements": {
+        "count": 489,
+        "meanMs": 4.905,
+        "p99Ms": 18.928
+      },
+      "FinishMany:writerQueue": {
+        "count": 489,
+        "meanMs": 5.287,
+        "p99Ms": 26.972
+      },
+      "ReserveAndBegin:beginImmediate": {
+        "count": 1422,
+        "meanMs": 0.037,
+        "p99Ms": 0.25
+      },
+      "ReserveAndBegin:commit": {
+        "count": 1421,
+        "meanMs": 3.406,
+        "p99Ms": 14.67
+      },
+      "ReserveAndBegin:driverLane": {
+        "count": 1422,
+        "meanMs": 0.001,
+        "p99Ms": 0.001
+      },
+      "ReserveAndBegin:statements": {
+        "count": 1422,
+        "meanMs": 3.029,
+        "p99Ms": 12.378
+      },
+      "ReserveAndBegin:writerQueue": {
+        "count": 1422,
+        "meanMs": 3.055,
+        "p99Ms": 19.005
+      }
+    },
+    "commit": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 1932,
+        "elapsedMs": 6266
+      }
+    ],
+    "receiptWritesAndReads": [
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 1914,
+        "elapsedMs": 573
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 1424,
+        "elapsedMs": 121
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 1425,
+        "elapsedMs": 43
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 1424,
+        "elapsedMs": 42
+      }
+    ],
+    "gateReads": [
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 1933,
+        "elapsedMs": 78
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 1933,
+        "elapsedMs": 23
+      }
+    ],
+    "uptime": [
+      "before: 14:05:44 up 13:14,  8 users,  load average: 3.67, 7.18, 8.78",
+      "after: 14:06:04 up 13:14,  8 users,  load average: 3.18, 6.84, 8.63"
+    ],
+    "cpu": null
+  },
+  "overlap64": {
+    "settings": {
+      "store": "sqlite",
+      "mode": "drain",
+      "payloadBytes": 1024,
+      "callers": 8,
+      "workerSlots": 64,
+      "producerSlots": 8,
+      "bulkChunk": 100,
+      "pgGroup": false,
+      "bufferedFinish": false,
+      "claimAhead": null,
+      "claimsInFlight": null,
+      "usage": true,
+      "jobMs": 0,
+      "slowEvery": 0,
+      "slowMs": 0,
+      "serverGC": false,
+      "cores": 8,
+      "sqliteJournalMode": "WAL",
+      "sqliteSynchronous": "FULL"
+    },
+    "timedMs": 10281,
+    "jobs": 12000,
+    "succeeded": 12000,
+    "outcome": {
+      "pending": 0,
+      "reserved": 0,
+      "running": 0,
+      "retrying": 0,
+      "succeeded": 12000,
+      "failed": 0,
+      "cancelled": 0
+    },
+    "jobsPerSec": 1178,
+    "finishManyCalls": 375,
+    "finishesSent": 12000,
+    "phases": {
+      "DispatchMany:beginImmediate": {
+        "count": 120,
+        "meanMs": 0.058,
+        "p99Ms": 0.943
+      },
+      "DispatchMany:commit": {
+        "count": 120,
+        "meanMs": 11.608,
+        "p99Ms": 57.01
+      },
+      "DispatchMany:driverLane": {
+        "count": 120,
+        "meanMs": 0.004,
+        "p99Ms": 0.014
+      },
+      "DispatchMany:statements": {
+        "count": 120,
+        "meanMs": 21.853,
+        "p99Ms": 62.847
+      },
+      "DispatchMany:writerQueue": {
+        "count": 120,
+        "meanMs": 222.602,
+        "p99Ms": 411.584
+      },
+      "Finish:engineLane": {
+        "count": 375,
+        "meanMs": 0.001,
+        "p99Ms": 0.005
+      },
+      "FinishMany:adjacentFinishMany": {
+        "count": 3,
+        "meanMs": 34.236,
+        "p99Ms": 52.451
+      },
+      "FinishMany:beginImmediate": {
+        "count": 375,
+        "meanMs": 0.035,
+        "p99Ms": 0.309
+      },
+      "FinishMany:commit": {
+        "count": 375,
+        "meanMs": 4.503,
+        "p99Ms": 31.96
+      },
+      "FinishMany:driverLane": {
+        "count": 375,
+        "meanMs": 0.001,
+        "p99Ms": 0.002
+      },
+      "FinishMany:statements": {
+        "count": 375,
+        "meanMs": 6.212,
+        "p99Ms": 21.246
+      },
+      "FinishMany:writerQueue": {
+        "count": 375,
+        "meanMs": 9.177,
+        "p99Ms": 45.252
+      },
+      "ReserveAndBegin:beginImmediate": {
+        "count": 376,
+        "meanMs": 0.033,
+        "p99Ms": 0.164
+      },
+      "ReserveAndBegin:commit": {
+        "count": 375,
+        "meanMs": 4.282,
+        "p99Ms": 24.302
+      },
+      "ReserveAndBegin:driverLane": {
+        "count": 376,
+        "meanMs": 0.004,
+        "p99Ms": 0.002
+      },
+      "ReserveAndBegin:statements": {
+        "count": 376,
+        "meanMs": 8.951,
+        "p99Ms": 20.474
+      },
+      "ReserveAndBegin:writerQueue": {
+        "count": 376,
+        "meanMs": 10.202,
+        "p99Ms": 62.615
+      }
+    },
+    "commit": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 767,
+        "elapsedMs": 2872
+      }
+    ],
+    "receiptWritesAndReads": [
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 751,
+        "elapsedMs": 468
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 375,
+        "elapsedMs": 65
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 375,
+        "elapsedMs": 21
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 376,
+        "elapsedMs": 11
+      }
+    ],
+    "gateReads": [
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 768,
+        "elapsedMs": 33
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 768,
+        "elapsedMs": 11
+      }
+    ],
+    "uptime": [
+      "before: 14:06:05 up 13:14,  8 users,  load average: 3.18, 6.84, 8.63",
+      "after: 14:06:20 up 13:14,  8 users,  load average: 2.70, 6.55, 8.51"
+    ],
+    "cpu": null
+  },
+  "normal1": {
+    "settings": {
+      "store": "sqlite",
+      "mode": "enqueue",
+      "payloadBytes": 1024,
+      "callers": 1,
+      "workerSlots": 16,
+      "producerSlots": 2,
+      "bulkChunk": 100,
+      "pgGroup": false,
+      "bufferedFinish": false,
+      "claimAhead": null,
+      "claimsInFlight": null,
+      "usage": true,
+      "jobMs": 0,
+      "slowEvery": 0,
+      "slowMs": 0,
+      "serverGC": false,
+      "cores": 8,
+      "sqliteJournalMode": "WAL",
+      "sqliteSynchronous": "NORMAL"
+    },
+    "timedMs": 5256,
+    "jobs": 3000,
+    "succeeded": null,
+    "outcome": {
+      "pending": 3300,
+      "reserved": 0,
+      "running": 0,
+      "retrying": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "cancelled": 0
+    },
+    "jobsPerSec": 571.4,
+    "finishManyCalls": 0,
+    "finishesSent": 0,
+    "phases": {
+      "Dispatch:beginImmediate": {
+        "count": 3000,
+        "meanMs": 0.023,
+        "p99Ms": 0.123
+      },
+      "Dispatch:commit": {
+        "count": 3000,
+        "meanMs": 0.502,
+        "p99Ms": 9.45
+      },
+      "Dispatch:driverLane": {
+        "count": 3000,
+        "meanMs": 0.001,
+        "p99Ms": 0.003
+      },
+      "Dispatch:statements": {
+        "count": 3000,
+        "meanMs": 0.554,
+        "p99Ms": 2.016
+      },
+      "Dispatch:writerQueue": {
+        "count": 3000,
+        "meanMs": 0.244,
+        "p99Ms": 1.342
+      }
+    },
+    "commit": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 3302,
+        "elapsedMs": 839
+      }
+    ],
+    "receiptWritesAndReads": [
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 3302,
+        "elapsedMs": 113
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 3302,
+        "elapsedMs": 60
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 3302,
+        "elapsedMs": 33
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 3302,
+        "elapsedMs": 31
+      }
+    ],
+    "gateReads": [
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 3302,
+        "elapsedMs": 83
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 3302,
+        "elapsedMs": 21
+      }
+    ],
+    "uptime": [
+      "before: 14:05:29 up 13:13,  8 users,  load average: 3.09, 7.25, 8.83",
+      "after: 14:05:37 up 13:13,  8 users,  load average: 3.01, 7.17, 8.79"
+    ],
+    "cpu": null
+  },
+  "normal16": {
+    "settings": {
+      "store": "sqlite",
+      "mode": "enqueue",
+      "payloadBytes": 1024,
+      "callers": 16,
+      "workerSlots": 16,
+      "producerSlots": 16,
+      "bulkChunk": 100,
+      "pgGroup": false,
+      "bufferedFinish": false,
+      "claimAhead": null,
+      "claimsInFlight": null,
+      "usage": true,
+      "jobMs": 0,
+      "slowEvery": 0,
+      "slowMs": 0,
+      "serverGC": false,
+      "cores": 8,
+      "sqliteJournalMode": "WAL",
+      "sqliteSynchronous": "NORMAL"
+    },
+    "timedMs": 5977,
+    "jobs": 8000,
+    "succeeded": null,
+    "outcome": {
+      "pending": 8300,
+      "reserved": 0,
+      "running": 0,
+      "retrying": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "cancelled": 0
+    },
+    "jobsPerSec": 1339.6,
+    "finishManyCalls": 0,
+    "finishesSent": 0,
+    "phases": {
+      "Dispatch:beginImmediate": {
+        "count": 1012,
+        "meanMs": 0.02,
+        "p99Ms": 0.082
+      },
+      "Dispatch:commit": {
+        "count": 1012,
+        "meanMs": 1.475,
+        "p99Ms": 15.461
+      },
+      "Dispatch:driverLane": {
+        "count": 8000,
+        "meanMs": 0.001,
+        "p99Ms": 0.003
+      },
+      "Dispatch:statements": {
+        "count": 1012,
+        "meanMs": 4.187,
+        "p99Ms": 10.354
+      },
+      "Dispatch:writerQueue": {
+        "count": 8000,
+        "meanMs": 5.079,
+        "p99Ms": 20.583
+      }
+    },
+    "commit": [
+      {
+        "statementPrefix": "COMMIT",
+        "calls": 1055,
+        "elapsedMs": 575
+      }
+    ],
+    "receiptWritesAndReads": [
+      {
+        "statementPrefix": "INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_e",
+        "calls": 8302,
+        "elapsedMs": 333
+      },
+      {
+        "statementPrefix": "UPDATE runwick_storage_commands SET status = @status, result = @result, decided_at = @decided",
+        "calls": 8302,
+        "elapsedMs": 76
+      },
+      {
+        "statementPrefix": "SELECT retention_class, operation, operation_version, fingerprint, status, result, decided_at",
+        "calls": 8302,
+        "elapsedMs": 69
+      },
+      {
+        "statementPrefix": "SELECT count(*) FROM runwick_storage_commands INDEXED BY runwick_command_by_id",
+        "calls": 8302,
+        "elapsedMs": 60
+      }
+    ],
+    "gateReads": [
+      {
+        "statementPrefix": "SELECT store_id, schema_revision, protocol_epoch, migration_mode FROM runwick_store_metadata WHERE singleton_id = 1",
+        "calls": 8302,
+        "elapsedMs": 79
+      },
+      {
+        "statementPrefix": "SELECT required_protocol_epoch, required_capabilities, admission_mode FROM runwick_application_controls WHERE applicatio",
+        "calls": 8302,
+        "elapsedMs": 39
+      }
+    ],
+    "uptime": [
+      "before: 14:05:37 up 13:13,  8 users,  load average: 3.01, 7.17, 8.79",
+      "after: 14:05:44 up 13:14,  8 users,  load average: 3.67, 7.18, 8.78"
+    ],
+    "cpu": null
+  }
+}

@@ -68,7 +68,7 @@ Registering a schedule is refused (`scheduler_not_active`) until the application
 
 - One database file on a local disk. Every process that uses it must be on the same machine. A file on a network share, or an in-memory database, is refused at startup.
 - `await RunwickSqliteMigrations.MigrateAsync("Data Source=/var/lib/my-app/runwick.db");` then `UseSqlite("Data Source=/var/lib/my-app/runwick.db")`.
-- Writes are durable (WAL with `synchronous=FULL`); a weaker setting is refused.
+- Writes use WAL with `synchronous=FULL` by default. Opt-in `SqlitePersistence.Normal` can lose recent acknowledged commits after power loss.
 - Workers find new jobs by polling; there is no cross-process wake-up.
 
 ## Redis (one primary)
