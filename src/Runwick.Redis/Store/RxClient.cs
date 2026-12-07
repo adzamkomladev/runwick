@@ -441,24 +441,14 @@ internal sealed class RxClient : IAsyncDisposable
         var limits = grouped ? Operations.Dispatch : op.Operation;
         var floor = op.HasReceipt || grouped ? (long)Operations.RetentionFloor(limits).TotalMilliseconds : 0;
         var cap = (long)Operations.DeadlineCap(limits).TotalMilliseconds;
-        // One array at its final size: the call's arguments go after the 11 frame values.
-        var all = new RedisValue[FrameLength + args.Length];
-        all[0] = FailAfter;
-        all[1] = Hex(op.ExpectedStoreId ?? storeId);
-        all[2] = op.Operation;
-        all[3] = Hex(op.CommandId);
-        all[4] = op.Fingerprint is null ? "" : Convert.ToHexStringLower(op.Fingerprint);
-        all[5] = op.NotAfter.ToUnixTimeMilliseconds();
-        all[6] = cap;
-        all[7] = floor;
-        all[8] = op.HasReceipt ? Operations.RetentionClass(op.Operation) : "";
-        all[9] = op.Gate.ToString();
-        all[10] = KnownCapabilities();
-        args.CopyTo(all, FrameLength);
-        return all;
+        RedisValue[] frame =
+        [
+            FailAfter, Hex(op.ExpectedStoreId ?? storeId), op.Operation, Hex(op.CommandId),
+            op.Fingerprint is null ? "" : Convert.ToHexStringLower(op.Fingerprint), op.NotAfter.ToUnixTimeMilliseconds(), cap, floor,
+            op.HasReceipt ? Operations.RetentionClass(op.Operation) : "", op.Gate.ToString(), KnownCapabilities(),
+        ];
+        return [.. frame, .. args];
     }
-
-    const int FrameLength = 11;
 
     /// <summary>The prelude's ARGV for a read (no command; store id only).</summary>
     public static RedisValue[] ReadFrame(Guid? storeId, params RedisValue[] args)
@@ -471,16 +461,10 @@ internal sealed class RxClient : IAsyncDisposable
 
     internal static bool HarnessMarker { get; set; }
 
-    // The known set is fixed for the process (as PgRunner caches its capabilities JSON); the marker picks one of two texts.
-    static readonly Lazy<string> Capabilities = new(() => BuildCapabilities(false));
-    static readonly Lazy<string> HarnessCapabilities = new(() => BuildCapabilities(true));
-
-    static string KnownCapabilities() => HarnessMarker ? HarnessCapabilities.Value : Capabilities.Value;
-
-    internal static string BuildCapabilities(bool harness)
+    static string KnownCapabilities()
     {
         var known = Hosting.RunwickRuntime.KnownCapabilities.Select(c => c.Key + "=" + c.Value.ToString(CultureInfo.InvariantCulture));
-        return string.Join(';', harness ? known.Append("rw:harness=1") : known);
+        return string.Join(';', HarnessMarker ? known.Append("rw:harness=1") : known);
     }
 
     public async Task<RedisResult[]> EvalAsync(RxLane lane, RxScript script, RedisKey meta, RedisValue[] args, RxOp? op, CancellationToken ct)

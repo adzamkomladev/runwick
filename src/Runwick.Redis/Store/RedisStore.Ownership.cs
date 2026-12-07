@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Runwick.Protocol;
@@ -72,7 +71,7 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
     {
         var r = await DispatchCallAsync(command.Application, command.CommandId, Operations.Dispatch, command.NotAfter, command.Body.CommandFingerprint,
             command.Body.StoreId, [command.Body.Item], many: false, continueOnConflict: false, "initial", null, ct).ConfigureAwait(false);
-        return r.HasValue ? r.Applied(ReceiptCodec.ReadDispatch(r.ResultText!)) : r.Reject<DispatchResult>();
+        return r.HasValue ? r.Applied(ReceiptCodec.ReadDispatch(r.Result!)) : r.Reject<DispatchResult>();
     }
 
     public async Task<StoreReply<DispatchBatchResult>> DispatchManyAsync(StoreCommand<DispatchBatchRequest> command, CancellationToken ct)
@@ -91,21 +90,17 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
             return new RxReply { Status = nameof(StoreStatus.InvalidRequest), HasValue = false, Code = "invalid_request", Detail = invalid, Decided = time.GetUtcNow() };
         }
 
-        var args = new RedisValue[DispatchHead + ItemArgCount * items.Count];
-        args[0] = continueOnConflict ? "1" : "0";
-        args[1] = many ? "1" : "0";
-        args[2] = createdReason;
-        args[3] = actor is null ? "" : Json(actor);
-        args[4] = items.Count;
-        var at = DispatchHead;
+        var args = new List<RedisValue>
+        {
+            continueOnConflict ? "1" : "0", many ? "1" : "0", createdReason, actor is null ? "" : Json(actor), items.Count,
+        };
         foreach (var item in items)
         {
-            AddItemArgs(args, at, item);
-            at += ItemArgCount;
+            AddItemArgs(args, item);
         }
 
         return await Write(Op(application, commandId, operation, notAfter, fingerprint, RxLane.Producer, GateOf(operation), storeId), "dispatch", ct,
-            args).ConfigureAwait(false);
+            [.. args]).ConfigureAwait(false);
     }
 
     static string? InvalidDispatch(IReadOnlyList<DispatchItem> items)
@@ -129,24 +124,18 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
     static bool ValidRetry(RetryPolicy r) =>
         r.InitialDelayMs is >= 1 and <= 86_400_000 && r.MaximumDelayMs >= r.InitialDelayMs && r.MaximumDelayMs <= 86_400_000;
 
-    // Retry policies are immutable records frozen per job type, so each instance's JSON is built once (as PgStore does).
-    static readonly ConditionalWeakTable<RetryPolicy, string> PolicyJsons = new();
-
-    internal static string PolicyJson(RetryPolicy r) => PolicyJsons.GetValue(r, static r => new JsonObject
+    static JsonObject PolicyJson(RetryPolicy r) => new()
     {
         ["backoff"] = r.Backoff, ["evaluatorVersion"] = r.EvaluatorVersion, ["initialDelay"] = r.InitialDelayMs, ["jitterKind"] = r.JitterKind,
         ["maximumDelay"] = r.MaximumDelayMs,
-    }.ToJsonString());
-
-    const int DispatchHead = 5;
-    internal const int ItemArgCount = 16;
+    };
 
     /// <summary>
     /// One Dispatch/DispatchMany item as the dispatch script reads it (ops/dispatch.lua, ITEM_ARGS): 16 values, integers as decimal text,
     /// '' for a missing not-before or timeout, and the rare parts (uniqueness keys, digests, scopes, rates) as one JSON object only when
     /// there is one of them, so a plain item needs no JSON decode in the script. The values are the ones <see cref="ItemJson"/> carries.
     /// </summary>
-    internal static void AddItemArgs(RedisValue[] args, int at, DispatchItem item)
+    internal static void AddItemArgs(List<RedisValue> args, DispatchItem item)
     {
         var i = item.Intent;
         var p = i.Policy;
@@ -156,22 +145,22 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
             ["biz"] = Convert.ToHexStringLower(item.Digests.Business), ["pol"] = Convert.ToHexStringLower(item.Digests.Policy),
             ["scopes"] = ScopesJson(item), ["rates"] = RatesJson(item),
         });
-        args[at + 0] = Hex(i.ProposedJobId);
-        args[at + 1] = i.JobName;
-        args[at + 2] = i.PayloadVersion;
-        args[at + 3] = i.SerializerProfileId;
-        args[at + 4] = i.SerializerProfileVersion;
-        args[at + 5] = i.Queue;
-        args[at + 6] = i.Priority;
-        args[at + 7] = i.NotBeforeMs is { } notBefore ? notBefore : RedisValue.EmptyString;
-        args[at + 8] = Headers(item);
-        args[at + 9] = p.MaxExecutions;
-        args[at + 10] = p.MaxConsecutiveUnstartedAbandonments;
-        args[at + 11] = p.ExecutionTimeoutMs is { } timeout ? timeout : RedisValue.EmptyString;
-        args[at + 12] = PolicyJson(p.Retry);
-        args[at + 13] = PolicyJson(p.UnstartedRetry);
-        args[at + 14] = extra;
-        args[at + 15] = i.PayloadUtf8;
+        args.Add(Hex(i.ProposedJobId));
+        args.Add(i.JobName);
+        args.Add(i.PayloadVersion);
+        args.Add(i.SerializerProfileId);
+        args.Add(i.SerializerProfileVersion);
+        args.Add(i.Queue);
+        args.Add(i.Priority);
+        args.Add(i.NotBeforeMs is { } notBefore ? notBefore : RedisValue.EmptyString);
+        args.Add(Headers(item));
+        args.Add(p.MaxExecutions);
+        args.Add(p.MaxConsecutiveUnstartedAbandonments);
+        args.Add(p.ExecutionTimeoutMs is { } timeout ? timeout : RedisValue.EmptyString);
+        args.Add(PolicyJson(p.Retry).ToJsonString());
+        args.Add(PolicyJson(p.UnstartedRetry).ToJsonString());
+        args.Add(extra);
+        args.Add(i.PayloadUtf8);
     }
 
     static JsonArray ScopesJson(DispatchItem item) => new([.. item.Scopes.Select(s => (JsonNode?)new JsonObject
@@ -197,23 +186,16 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
             ["policy"] = new JsonObject
             {
                 ["maxExec"] = i.Policy.MaxExecutions, ["maxUn"] = i.Policy.MaxConsecutiveUnstartedAbandonments, ["timeout"] = i.Policy.ExecutionTimeoutMs,
-                ["retry"] = PolicyJson(i.Policy.Retry), ["uretry"] = PolicyJson(i.Policy.UnstartedRetry),
+                ["retry"] = PolicyJson(i.Policy.Retry).ToJsonString(), ["uretry"] = PolicyJson(i.Policy.UnstartedRetry).ToJsonString(),
             },
             ["scopes"] = ScopesJson(item),
             ["rates"] = RatesJson(item),
         };
     }
 
-    const string EmptyHeaders = """{"business":{},"diagnostic":{}}""";
-
     /// <summary>The payload row's headers: both metadata maps and, for a store-built scheduled job, its occurrence (0 = decision time).</summary>
-    internal static string Headers(DispatchItem item)
+    static string Headers(DispatchItem item)
     {
-        if (item.Schedule is null && item.Intent.BusinessMetadata.Count == 0 && item.Intent.DiagnosticMetadata.Count == 0)
-        {
-            return EmptyHeaders; // what the builder below writes for this case
-        }
-
         static JsonObject Map(IReadOnlyDictionary<string, string> m)
         {
             var o = new JsonObject();
