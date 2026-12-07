@@ -620,3 +620,43 @@ test that checks every sort comparator, which did not yet know the new numeric o
 158 of 158. Contract on
 Redis: 182 passed; the 4 "No data found" are tests whose cases are SQLite or PostgreSQL only, and they read the same on the
 base. Evidence: `evidence/stage7/r2-step5/flat/`, `r2-step5/suites/`, `r2-step5-ci/`.
+
+### Gate R1: same-host bench against BullMQ (2026-12-07)
+
+Run 47751736382 on f38a61c (one Intel Xeon 6975P-C runner, Redis 8.2 with AOF always, 5 rounds). Jobs/s, Runwick against the
+fastest other library:
+
+| Test | Runwick | Fastest other | Behind |
+|---|---:|---:|---:|
+| Single add, 1 caller | 1,356 | 3,336 (BullMQ) | 2.5× |
+| Single add, 16 callers | 4,914 | 18,781 (Wolverine; BullMQ 15,596) | 3.8× |
+| Single add, 64 callers | 5,129 | 27,550 (Wolverine; BullMQ 20,522) | 5.4× |
+| Bulk add, native chunk | 8,985 | 17,991 (BullMQ) | 2.0× |
+| Bulk add, 100 per call | 9,018 | 17,449 (BullMQ) | 1.9× |
+| Drain, 16 slots | 2,718 | 9,324 (BullMQ) | 3.4× |
+| Drain, 64 slots | 4,022 | 11,093 (BullMQ) | 2.8× |
+
+Every test is still more than 1.3× behind. Under the plan, a layout-4 proposal (fewer stored records per job) is written only
+if the budget shows that the stored records are the cause. It does not. CPU per finished job, from the same run (process CPU
+share divided by jobs/s):
+
+| Test | Runwick app µs | Runwick Redis µs | BullMQ (Node) app / Redis µs | BullMQ .NET app / Redis µs |
+|---|---:|---:|---:|---:|
+| Single add, 1 caller | 636 | 218 | 158 / 92 | 373 / 95 |
+| Single add, 16 callers | 269 | 147 | 52 / 40 | 127 / 45 |
+| Single add, 64 callers | 250 | 158 | 46 / 34 | 85 / 35 |
+| Bulk add | 84 | 59 | 34 / 34 | 115 / 42 |
+| Drain, 16 slots | 368 | 266 | 64 / 84 | 190 / 96 |
+| Drain, 64 slots | 233 | 188 | 58 / 74 | 156 / 80 |
+
+- The .NET process uses more CPU per job than Redis does, in every test: the client side is the larger cost.
+- On the Redis side, writing the records is the smaller part. The Phase 0 budget put the Lua work itself at about 77% of a
+  single add's script time, and the step 5 profile put the writes at about half of a bulk job's script time. Cutting the 20 commands of a single add to the about 15 that
+  layout 4 would allow (payload in the job record, one event write instead of two, fewer list indexes) would save roughly a
+  quarter of the writes: about 10 µs of the 400 µs or more that a single add costs in CPU at 16 callers, under 3%.
+- The drain already sends fewer Redis commands per job than BullMQ (13.5 against 27.9), yet costs three times the Redis CPU
+  and five times the client CPU per job, so command count is not what holds it back either.
+
+So no layout-4 proposal is written. The gap is in per-call work: the .NET client's work per add and per claim and finish, and
+the Lua work in each script that is not a write. Phase 4's claim overlap is aimed at the drain.
+Evidence: `evidence/stage7/r1/bench/`.
