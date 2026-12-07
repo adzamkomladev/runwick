@@ -4,7 +4,7 @@ baseline Lua and the checkout's Lua on two disposable Redis databases, dumps eve
 replaced by T. Receipt results are compared as replied (a compact result, 22 §3.2, expanded with the checkout's decoder; a missing code or
 detail field reads as empty). Also covers a claim whose items are not plain Applied ones (fenced, capacity blocked, cancelled before start,
 budget exhausted), a single Reserve, Begin and Finish, and a resend (replay) of every command. Usage: diffcheck.py --port P [--base DIR] [--new DIR]"""
-import argparse, json, re, socket, sys
+import argparse, json, random, re, socket, sys
 from pathlib import Path
 from luascript import LEAN, compose, hint, layout, library, read
 
@@ -169,6 +169,27 @@ def run(lua, port, decoder, lean=True, functions=False):
         r = db.call(*c)
         assert r[1] == b"Applied", r
         replies.append(r)
+
+    # DispatchMany in no id order (the job writes go in byte order of the ids): 32-digit hex ids sharing 8, 16 and 24-digit prefixes,
+    # then ids that are not 32 lowercase hex digits; each call resent once.
+    rnd = random.Random(5)
+    hexids = [f"{rnd.getrandbits(128):032x}" for _ in range(8)]
+    hexids += [hexids[0][:w] + f"{rnd.getrandbits(128):032x}"[w:] for w in (8, 16, 24, 31) for _ in range(2)]
+    rnd.shuffle(hexids)
+    for c, ids in enumerate((hexids, ["B-1", "a-10", "a-9", "Zz", "ab", "A" * 32, "f" * 31, "0" * 33])):
+        args = [0, 1, "initial", "", len(ids)]
+        for i, jid in enumerate(ids):
+            policy = dict(maxExec=3, maxUn=3, retry='{"initialDelay":100,"maximumDelay":1000}', uretry='{"initialDelay":100,"maximumDelay":1000}',
+                          timeout=5000 if i % 2 else None)
+            args += [json.dumps(dict(jobId=jid, name="test" if i % 3 else "other", queue="q2", priority=("high", "medium")[i % 2], pver=1 + i % 2,
+                                     profile="json", profver=1, notBefore=None, akey=None, wkey=None, wms=None, biz="0" * 64, pol="0" * 64,
+                                     headers='{"business":{},"diagnostic":{}}', policy=policy, scopes=[], rates=[])), b"many-%d" % i]
+        call = ["EVALSHA", dispatch, 1, META, 0, STORE, "DispatchMany", hexid(c, 21), hexid(c, 22) * 2, dl(300_000), 600_000, 86_400_000,
+                "durable", "c", "", *args]
+        for _ in range(2):
+            r = db.call(*call)
+            assert r[1] == b"Applied", r
+            replies.append(r)
 
     expand = db.call("SCRIPT", "LOAD", decoder + "return U.cdec(ARGV[12])")
     dump = {}

@@ -1,0 +1,22 @@
+section            us/call   us/job   (median of 55 calls, k=100)
+commit                2309    23.09
+decode                 876     8.76
+results_events         470     4.70
+jobtable               459     4.59
+put_zadd               388     3.88
+exists                 369     3.69
+validate               335     3.35
+sort                   325     3.25
+ready_cand             277     2.77
+item_rest              225     2.25
+limits                 215     2.15
+seal                   186     1.86
+hget                   144     1.44
+hexists                 99     0.99
+frame                   78     0.78
+receipt_text            62     0.62
+chunk                   39     0.39
+wake                    32     0.32
+with_payloads           11     0.11
+head                     4     0.04
+sum (excl wake)       6871    68.71

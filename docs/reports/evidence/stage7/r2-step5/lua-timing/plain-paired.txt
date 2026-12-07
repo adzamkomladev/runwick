@@ -1,0 +1,6 @@
+orig body                  6257    62.57
+cut1 body                  5550    55.50
+orig body                  6249    62.49
+cut1 body                  5592    55.92
+orig body                  5880    58.80
+cut1 body                  5332    53.32

@@ -79,8 +79,9 @@ public sealed class RedisOptions
     public bool GroupDispatches { get; set; }
 
     /// <summary>
-    /// Opt-in Redis Functions for the worker commands (default off, 22 §4.1). Claim, finish and renew are then loaded once per server as a
-    /// Functions library and called with <c>FCALL</c>; a server that refuses <c>FUNCTION</c> or <c>FCALL</c> gets <c>EVALSHA</c> instead.
+    /// Opt-in Redis Functions for the lean commands (default off, 22 §4.1). The add (Dispatch and DispatchMany), claim, finish and renew are
+    /// then loaded once per server as a Functions library and called with <c>FCALL</c>; a server that refuses <c>FUNCTION</c> or <c>FCALL</c>
+    /// gets <c>EVALSHA</c> instead.
     /// Off by default because drains measured slower with it (0.83× on disk, 0.89× in memory); results are identical either way.
     /// </summary>
     public bool UseFunctions { get; set; }
