@@ -833,6 +833,22 @@ licence before it is adopted. Phases 2b to 5 are handed to Codex (`docs/plans/qu
 
 The Phase 0 artifact recorded `NORMAL` in all 35 measured Wolverine SQLite rows. Ten additional rows skipped bulk. Weasel's pinned defaults establish WAL mode, and the pinned Wolverine queue sender awaits its transaction commit. WAL keeps the file consistent under both settings. The benchmark now records both pragmas to make the sync boundary visible in future comparisons. [Phase 0 results](evidence/stage7/ci-baseline/bench-report/results.json) · [Weasel defaults](https://github.com/JasperFx/weasel/blob/a8e3aafca2a0a565e93a810cb61064acde8e0d18/src/Weasel.Sqlite/SqlitePragmaSettings.cs) · [Wolverine queue sender](https://github.com/JasperFx/wolverine/blob/1a8fde0675c9e334aea64fd8d83de3968b700ee7/src/Persistence/Wolverine.Sqlite/Transport/SqliteQueueSender.cs) · [SQLite sync behavior](https://www.sqlite.org/pragma.html#pragma_synchronous)
 
+### Paired durability benchmark
+
+Five paired rounds on one 4-core Intel Xeon 6975P-C runner used 1 KiB no-op jobs. The FULL and NORMAL Runwick arms used the same commit, `33e87793`. Both Wolverine and the opt-in Runwick arm recorded WAL/NORMAL in the timed settings.
+
+| Workload | Runwick FULL jobs/s | Runwick NORMAL jobs/s | NORMAL/FULL paired median | Wolverine NORMAL jobs/s |
+|---|---:|---:|---:|---:|
+| Single add, 1 caller | 1,516 | 1,917 | 1.264× | 4,259 |
+| Single add, 16 callers | 3,326 | 3,588 | 1.079× | 3,188 |
+| Bulk, 100 items | 6,595 | 6,707 | 1.017× | — |
+| Drain, 16 slots | 3,206 | 3,409 | 1.063× | 2,055 |
+| Drain, 64 slots | 3,743 | 3,175 | 0.848× | 2,072 |
+
+Both Runwick arms completed all 45 measured cases. The single-caller gain held across all five pairs. Drain ratios varied widely, including a lower median for NORMAL at 64 slots. FULL remains the default. The opt-in profile gives users control over the sync boundary and enables a same-durability comparison. [CI report](evidence/stage7/p3-normal-ci/report.md) · [Raw results](evidence/stage7/p3-normal-ci/results.json)
+
+At the same sync setting, Wolverine's single caller accepted 2.22× as many jobs per second. Runwick used 0.64 ms of measured-window CPU per add, compared with Wolverine's 0.39 ms. Whole-process disk writes per add were 86.6 kB and 4.7 kB, respectively, including work outside the timed interval. The write-volume gap motivates checking how much each stored record costs before considering a different layout. Runwick led at 16 callers and in the two measured drains.
+
 ### Per-call profile
 
 On the shared host, COMMIT took 67% of one-caller FULL dispatch time and 42% at 16 callers. The native receipt update and final check took up to 2.3% across the profiled add workloads, including NORMAL. The store and application gate reads took up to 2.0%. The writer saw no adjacent finish batches at 16 slots and three at 64 slots, out of 489 and 375 batches respectively. The receipt and gate paths already spend little of the measured budget, and grouping would reach few finish calls. [Method and numbers](evidence/stage7/p3-profile/profile.md)
