@@ -3,7 +3,8 @@
 baseline Lua and the checkout's Lua on two disposable Redis databases, dumps every key and compares them, with 13-digit millisecond times
 replaced by T. Receipt results are compared as replied (a compact result, 22 §3.2, expanded with the checkout's decoder; a missing code or
 detail field reads as empty). Also covers a claim whose items are not plain Applied ones (fenced, capacity blocked, cancelled before start,
-budget exhausted), a single Reserve, Begin and Finish, and a resend (replay) of every command. Usage: diffcheck.py --port P [--base DIR] [--new DIR]"""
+budget exhausted), a single Reserve, Begin and Finish, FinishAndClaim calls whose claim finds no work or whose items hand over
+to the generic path, and a resend (replay) of every command. Usage: diffcheck.py --port P [--base DIR] [--new DIR]"""
 import argparse, json, re, socket, sys
 from pathlib import Path
 from luascript import LEAN, compose, hint, layout, library, read
@@ -124,9 +125,49 @@ def run(lua, port, decoder, lean=True, functions=False):
     r = db.call(*call)
     assert r[1] == b"Applied" and len(json.loads(r[7])["items"]) == 3, r
     replies.append(r)
+    citems = json.loads(r[7])["items"]
     r = db.call(*call)
     assert r[3] == b"1", r
     replies.append(r)
+
+    # More FinishAndClaim calls on queue q3 (empty at first; claims hexid(5..7, 1)): (a) a finish whose claim finds no work, then
+    # its resend (the item names the call: handed over, replayed, no claim to replay); (b) a stale item next to a good one (handed
+    # over); (c) a retryable finish with an error and usage next to a claim of two new jobs, then its resend (the claim replays).
+    db.call("HSET", PREFIX + "queues", "q3", "{}")
+    cbody = lambda i, outcome, **kw: json.dumps(dict(dict(lease=lease(citems[i]["begin"]), outcome=outcome, elapsed=1, requested=None,
+                                                          error=None, usage=None), **kw))
+
+    def combined(k, finishes, limit, resend=False):
+        toks = json.dumps([hexid(k * 8 + i, 18) for i in range(limit)])
+        ents = json.dumps([f"{k * 8 + i + 400:020x}" for i in range(limit)])
+        args = [len(finishes)]
+        for n, body in finishes:
+            args += [hexid(n, 16), hexid(n, 17) * 2, dl(30_000), body, 0.5, *([hexid(k, 15)] if resend else hint(lua))[:len(hint(lua))]]
+        return ["EVALSHA", fc, 1, META, 0, STORE, "ReserveAndBegin", hexid(k, 15), hexid(k, 19) * 2, dl(30_000), 60_000, 600_000, "ownership",
+                "c", "", hexid(5 + k, 7), "q3", "medium", 600_000, toks, "", "", json.dumps([["test", 1, "json", 1]]), limit, ents,
+                json.dumps([0] * limit), *args]
+
+    stale3 = json.dumps(dict(lease=dict(lease(citems[1]["begin"]), ownershipToken="ff" * 16), outcome="succeeded", elapsed=1, requested=None,
+                             error=None, usage=None))
+    for c, status in ((combined(0, [(0, cbody(0, "succeeded"))], 2), "NoWork"),
+                      (combined(0, [(0, cbody(0, "succeeded"))], 2, resend=True), "NoWork"),
+                      (combined(1, [(1, stale3), (2, cbody(2, "succeeded"))], 2), "NoWork")):
+        r = db.call(*c)
+        assert r[1] == b"Applied" and json.loads(r[7])["claim"]["status"] == status, r
+        replies.append(r)
+    for i in (20, 21):
+        policy = dict(maxExec=3, maxUn=3, retry='{"initialDelay":100,"maximumDelay":1000}', uretry='{"initialDelay":100,"maximumDelay":1000}', timeout=None)
+        body = dict(jobId=hexid(i, 1), name="test", queue="q3", priority="medium", pver=1, profile="json", profver=1, notBefore=None,
+                    akey=None, wkey=None, wms=None, biz="0" * 64, pol="0" * 64, headers='{"business":{},"diagnostic":{}}', policy=policy,
+                    scopes=[], rates=[])
+        r = db.call("EVALSHA", dispatch, 1, META, 0, STORE, "Dispatch", hexid(i, 2), hexid(i, 3) * 2, dl(300_000), 600_000, 86_400_000,
+                    "durable", "c", "", 0, 0, "initial", "", 1, json.dumps(body), b"payload-%d" % i)
+        assert r[1] == b"Applied", r
+    retry = combined(2, [(3, cbody(1, "retryable_failure", requested=50, error='{"code":"y","message":"e"}', usage='{"cpuMs":2}'))], 2)
+    for replayed in (b"0", b"1"):
+        r = db.call(*retry)
+        assert r[1] == b"Applied" and r[3] == replayed and len(json.loads(r[7])["items"]) == 2, r
+        replies.append(r)
 
     # Claim items that are not plain Applied ones (each kept as replied text): a fenced resource scope, a second job of that scope
     # (capacity blocked), a job with a cancel request (cancelled before start) and one with its execution budget used up; then a

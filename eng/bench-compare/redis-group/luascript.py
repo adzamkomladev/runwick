@@ -4,7 +4,7 @@ lean/frame_worker.lua for all but dispatch) and the lean body. A Lua directory w
 import hashlib, re
 from pathlib import Path
 
-LEAN = {"reserve_and_begin", "finish", "finish_many", "renew", "dispatch"}
+LEAN = {"reserve_and_begin", "finish", "finish_many", "finish_and_claim", "renew", "dispatch"}
 
 
 def ended(lua):
