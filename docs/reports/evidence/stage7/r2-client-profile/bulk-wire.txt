@@ -1,0 +1,1 @@
+{"kind": "bulk", "bytes_to_redis_per_add": 1438.4, "bytes_from_redis_per_add": 118.8, "data_packets_to_per_add": 0.04, "data_packets_from_per_add": 0.01}

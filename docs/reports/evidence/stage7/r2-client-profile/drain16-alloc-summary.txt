@@ -1,0 +1,48 @@
+drain16: counters 53944 B per add; ticks total 214209512 (shares scaled)
+== by type (B/add)
+    15865  System.String
+     5900  System.Byte[]
+     5695  Entry[System.String,System.Text.Json.Nodes.JsonNode][]
+     2430  System.Text.Json.Nodes.JsonValueOfElement
+     2179  System.Int32[]
+     1342  System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalValue][]
+     1127  System.Text.Json.Nodes.JsonObject
+     1064  SingleRedisResult
+      836  Runwick.Protocol.ReservedJob
+      726  System.Text.Json.JsonElement
+      696  System.Collections.Generic.OrderedDictionary`2[System.String,System.Text.Json.Nodes.JsonNode]
+      643  StackExchange.Redis.RedisValue[]
+      564  System.Text.Json.Nodes.JsonValuePrimitive`1[System.String]
+      564  System.Collections.Generic.Dictionary`2[Microsoft.Extensions.DependencyInjection.ServiceLookup.ServiceCacheKey,System.Object]
+      563  System.Object[]
+== by type and Runwick/SE stack (B/add)
+     3175  System.String <- StackExchange.Redis.RedisValue.op_Implicit(value class StackExchange.Redis.RedisValue) < Runwick.Redis.Store.RxReply.Parse(class StackExchange.Redis.RedisResult[],int32,bool) < Runwick.Redis.Store.RxRunner+<WriteC
+     2189  System.Byte[] <- StackExchange.Redis.RespReaderExtensions.ReadRedisValue(value class RESPite.Messages.RespReader&) < StackExchange.Redis.RedisResult.TryCreate(class StackExchange.Redis.PhysicalConnection,value class RESPite.Messag
+     1893  System.Byte[] <- Runwick.Redis.Store.RxReply.Parse(class StackExchange.Redis.RedisResult[],int32,bool) < Runwick.Redis.Store.RxRunner+<WriteCoreAsync>d__24.MoveNext() < Runwick.Redis.Store.RxClient+<EvalAsync>d__50.MoveNext()
+     1504  System.String <- System.Text.Json.JsonReaderHelper.TranscodeHelper(value class System.ReadOnlySpan`1<unsigned int8>) < System.Text.Json.Serialization.Converters.SmallObjectWithParameterizedConstructorConverter`5[System.__Canon,Sys
+     1185  System.String <- System.Text.Json.JsonReaderHelper.TranscodeHelper(value class System.ReadOnlySpan`1<unsigned int8>) < System.Text.Json.Nodes.JsonValueOfElement.TryGetValue(!!0&) < System.Text.Json.Nodes.JsonValueOfElement.GetValu
+     1161  System.Byte[] <- System.Text.Json.JsonDocument+MetadataDb.CompleteAllocations() < System.Text.Json.JsonDocument.Parse(value class System.ReadOnlySpan`1<unsigned int8>,value class System.Text.Json.JsonReaderOptions,value class Meta
+     1064  SingleRedisResult <- StackExchange.Redis.RedisResult.TryCreate(class StackExchange.Redis.PhysicalConnection,value class RESPite.Messages.RespReader&,class StackExchange.Redis.RedisResult&) < StackExchange.Redis.RedisResult.TryCrea
+      967  System.String <- Runwick.Worker.ResourceMeter.Start() < Runwick.Worker.WorkerEngine+<RunnerAsync>d__15.MoveNext()
+      941  System.String <- System.Text.Json.JsonReaderHelper.TranscodeHelper(value class System.ReadOnlySpan`1<unsigned int8>) < System.Text.Json.Nodes.JsonObject.InitializeDictionary() < System.Text.Json.Nodes.JsonNode.get_Item(class Syste
+      727  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadReserve(class System.Text.Json.Nodes.JsonObject,unsigned int8[],class System
+      698  System.String <- Runwick.Worker.ResourceMeter..ctor(int32,int64) < Runwick.Worker.ResourceMeter.Start() < Runwick.Worker.WorkerEngine+<RunnerAsync>d__15.MoveNext()
+      668  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadBegin(class System.Text.Json.Nodes.JsonObject) < Runwick.Redis.Store.RedisSt
+      616  System.String <- System.Text.Json.JsonReaderHelper.TranscodeHelper(value class System.ReadOnlySpan`1<unsigned int8>) < System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadRetry(class Sys
+      591  System.String <- System.Text.Json.JsonReaderHelper.TranscodeHelper(value class System.ReadOnlySpan`1<unsigned int8>) < System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadBegin(class Sys
+      569  System.String <- System.Text.Json.JsonReaderHelper.TranscodeHelper(value class System.ReadOnlySpan`1<unsigned int8>) < System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadReserve(class S
+      564  System.String <- System.Text.Json.Nodes.JsonNode.ToJsonString(class System.Text.Json.JsonSerializerOptions) < Runwick.Redis.Store.RedisStore+<FinishManyAsync>d__151.MoveNext() < Runwick.Redis.Store.RedisStore.FinishManyAsync(class
+      511  System.Text.Json.Nodes.JsonValueOfElement <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadReserve(class System.Text.Json.Nodes.JsonObject,unsigned int8[],class System.Collections.
+      483  System.String <- System.Text.Json.JsonReaderHelper.TranscodeHelper(value class System.ReadOnlySpan`1<unsigned int8>) < System.Text.Json.Utf8JsonReader.GetString() < System.Text.Json.Serialization.Converters.StringConverter.Read(va
+      483  System.Collections.Generic.Dictionary`2[Microsoft.Extensions.DependencyInjection.ServiceLookup.ServiceCacheKey,System.Object] <- Runwick.Worker.WorkerEngine+<RunnerAsync>d__15.MoveNext()
+      462  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadPolicy(class System.Text.Json.Nodes.JsonObject) < Runwick.Redis.Store.Receip
+      458  Runwick.Protocol.ReservedJob <- Runwick.Redis.Store.RedisStore.ReadClaimed(class Runwick.Redis.Store.RxReply) < Runwick.Redis.Store.RedisStore+<ReserveAndBeginAsync>d__143.MoveNext() < Runwick.Redis.Store.RxRunner+<WriteCoreAsync>
+      451  System.Text.Json.Nodes.JsonValueOfElement <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadBegin(class System.Text.Json.Nodes.JsonObject) < Runwick.Redis.Store.RedisStore.ReadClaim
+      432  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < System.Text.Json.Nodes.JsonNode.get_Item(class System.String) < Runwick.Redis.Store.ReceiptCodec.ReadReserve(clas
+      425  System.Text.Json.Nodes.JsonValueOfElement <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadRetry(class System.Text.Json.Nodes.JsonObject) < Runwick.Redis.Store.ReceiptCodec.ReadPol
+      403  System.String <- Runwick.Redis.Store.RedisStore.Json(class System.Text.Json.Nodes.JsonNode) < Runwick.Redis.Store.RedisStore+<FinishManyAsync>d__151.MoveNext() < Runwick.Redis.Store.RedisStore.FinishManyAsync(class Runwick.Protoco
+      376  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadRetry(class System.Text.Json.Nodes.JsonObject) < Runwick.Redis.Store.Receipt
+      376  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- Runwick.Worker.WorkerDetail.Finished(class Runwick.Worker.AttemptEntry) < Runwick.Worker.WorkerEngine+<RetireAsync>d__6.MoveNext() < Runwick.Worker.WorkerEngine.RetireAsync
+      348  System.String <- System.Text.Json.JsonReaderHelper.TranscodeHelper(value class System.ReadOnlySpan`1<unsigned int8>) < System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.RedisStore.ReadClaimed(class Run
+      322  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- Runwick.Worker.ResourceUsageJson.Write(class Runwick.Management.AttemptResourceUsage) < Runwick.Redis.Store.RedisStore.FinishBody(class Runwick.Protocol.FinishRequest) < Ru
+      321  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < System.Text.Json.Nodes.JsonNode.get_Item(class System.String) < Runwick.Redis.Store.ReceiptCodec.ReadBegin(class 

@@ -1,0 +1,1 @@
+{"kind": "c16", "bytes_to_redis_per_add": 1958.6, "bytes_from_redis_per_add": 214.6, "data_packets_to_per_add": 0.77, "data_packets_from_per_add": 0.16}

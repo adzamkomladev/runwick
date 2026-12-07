@@ -1,0 +1,97 @@
+run c1: samples 3186, counted 3158, jit-thread 27, adds in window 1430 (rate 179/s x 8.0s), us per add = samples/999*1e6/adds
+TOTAL_us_per_add 2211.2  JIT_us_per_add 18.9
+== categories (us per add; share)
+   1212.7   54.8%  Thread pool dispatch, wake-ups, spin, locks
+    399.1   18.0%  StackExchange.Redis socket, read, write (incl. kernel send/recv/epoll)
+    133.0    6.0%  Canonical encode + SHA-256 + fingerprints
+     83.3    3.8%  System.Text.Json (JsonNode, ToJsonString)
+     69.3    3.1%  StackExchange.Redis other (message build, multiplexer, result processing)
+     64.4    2.9%  Envelope building (PreparedEnvelopeCodec, DispatchPreparer)
+     53.9    2.4%  Argument building (RedisStore.AddItemArgs, Headers, frame, ItemJson)
+     51.1    2.3%  Runwick other (RedisStore, RxClient, Redis store plumbing)
+     47.6    2.2%  Reply parsing (ReceiptCodec, RxReply, RedisResult)
+     33.6    1.5%  Dispatcher / grouper / JobDispatcher
+     27.3    1.2%  Guid, strings, BCL and other managed / native-only
+     16.1    0.7%  Harness only, not product (Runwick.Workloads)
+     14.0    0.6%  Other
+      5.6    0.3%  Payload serializer and scanner (RunwickJsonProfile, JsonPayloadScanner)
+== cross-cut
+    360.6   16.3%  libcoreclr native leaf (GC, allocation slow path, stubs)
+    357.8   16.2%  kernel scheduler/futex leaf
+== top 30 exclusive frames (us per add)
+    359.9  [unknown]  [libcoreclr.so]
+     77.0  x86_pmu_enable_event  [[kernel.kallsyms]]
+     54.6  update_curr  [[kernel.kallsyms]]
+     45.5  __pv_queued_spin_lock_slowpath  [[kernel.kallsyms]]
+     41.3  __raw_callee_save___pv_queued_spin_unlock  [[kernel.kallsyms]]
+     36.4  pick_next_task_fair  [[kernel.kallsyms]]
+     35.0  asm_sysvec_apic_timer_interrupt  [[kernel.kallsyms]]
+     32.2  __amd_pmu_enable_all  [[kernel.kallsyms]]
+     29.4  __schedule  [[kernel.kallsyms]]
+     28.7  _raw_spin_lock  [[kernel.kallsyms]]
+     28.0  perf_adjust_freq_unthr_context  [[kernel.kallsyms]]
+     25.9  timerqueue_add  [[kernel.kallsyms]]
+     23.8  futex_wake  [[kernel.kallsyms]]
+     23.1  [unknown]  [libc.so.6]
+     21.7  instance bool [System.Private.CoreLib] System.Threading.LowLevelLifoSemaphore::WaitForSign  [perf-3795867.map]
+     21.7  pthread_mutex_lock  [libc.so.6]
+     18.2  native_write_msr  [[kernel.kallsyms]]
+     16.8  __tls_get_addr  [ld-linux-x86-64.so.2]
+     16.8  pick_next_entity  [[kernel.kallsyms]]
+     16.1  void [Runwick] Runwick.Serialization.CanonicalEncoder::WriteObject(class Runwick.Serializa  [perf-3795867.map]
+     15.4  instance bool [System.Net.Sockets] System.Net.Sockets.SocketAsyncEngine+SocketEventHandler  [perf-3795867.map]
+     15.4  [unknown]  [[vdso]]
+     14.7  arch_exit_to_user_mode_prepare.isra.0  [[kernel.kallsyms]]
+     14.0  syscall_exit_to_user_mode  [[kernel.kallsyms]]
+     14.0  switch_fpu_return  [[kernel.kallsyms]]
+     14.0  pthread_mutex_unlock  [libc.so.6]
+     12.6  do_syscall_64  [[kernel.kallsyms]]
+     12.6  entry_SYSCALL_64_after_hwframe  [[kernel.kallsyms]]
+     12.6  char* [System.Private.CoreLib] System.Text.Unicode.Utf16Utility::GetPointerToFirstInvalidC  [perf-3795867.map]
+     11.9  [unknown]  [libcrypto.so.3]
+== top 45 inclusive Runwick/StackExchange frames (us per add)
+    586.1  instance void Runwick.Redis.Store.RxClient+<EvalAsync>d__50::MoveNext()[OptimizedTier1]
+    569.3  instance void Runwick.Redis.Store.RxRunner+<WriteCoreAsync>d__24::MoveNext()[OptimizedTier1]
+    512.5  instance void Runwick.Redis.Store.RedisStore+<DispatchCallAsync>d__130::MoveNext()[OptimizedTier1]
+    509.0  instance void Runwick.Redis.Store.RedisStore+<DispatchSingleAsync>d__128::MoveNext()[OptimizedTier1]
+    462.8  instance void Runwick.Dispatching.JobDispatcher+<SendAsync>d__15::MoveNext()[OptimizedTier1]
+    452.3  instance void Runwick.Dispatching.JobDispatcher+<DispatchAsync>d__6`1[System.__Canon]::MoveNext()[OptimizedTier1]
+    440.4  instance void Runwick.Workloads.BenchMode+<>c__DisplayClass3_7+<<RunAsync>b__48>d::MoveNext()[OptimizedTier1]
+    423.6  instance class System.Threading.Tasks.Task`1<class Runwick.DispatchReceipt> Runwick.Dispatching.JobDispatcher::DispatchA
+    234.6  instance class Runwick.PreparedDispatch Runwick.Dispatching.DispatchPreparer::Prepare(valuetype System.Guid,class Runwic
+    109.9  instance class System.Threading.Tasks.Task`1<class Runwick.Redis.Store.RxReply> Runwick.Redis.Store.RxRunner::WriteAsync
+     86.8  instance valuetype System.ValueTuple`3<class Runwick.Serialization.DispatchIntent,class System.Collections.Generic.IRead
+     64.4  instance class System.Threading.Tasks.Task`1<!!0> StackExchange.Redis.RedisBase::ExecuteAsync(class StackExchange.Redis.
+     63.7  instance void StackExchange.Redis.PhysicalConnection+<ReadAllAsync>d__165::MoveNext()[OptimizedTier1]
+     60.2  instance valuetype System.Threading.Tasks.ValueTask`1<valuetype StackExchange.Redis.WriteResult> StackExchange.Redis.Phy
+     56.0  void Runwick.Serialization.CanonicalEncoder::Write(class Runwick.Serialization.CanonicalEncoder/Sink,class Runwick.Seria
+     51.8  void Runwick.Serialization.CanonicalEncoder::WriteObject(class Runwick.Serialization.CanonicalEncoder/Sink,class System.
+     44.1  instance bool StackExchange.Redis.PhysicalConnection::CommitAndParseFrames(int32)[OptimizedTier1]
+     41.3  instance class Runwick.Serialization.SerializedPayload Runwick.Serialization.RunwickJsonProfile::Serialize(object,class 
+     39.2  instance valuetype StackExchange.Redis.WriteResult StackExchange.Redis.PhysicalBridge::WriteMessageInsideLock(class Stac
+     37.8  instance valuetype StackExchange.Redis.WriteResult StackExchange.Redis.PhysicalBridge::WriteMessageToServerInsideWriteLo
+     34.3  void Runwick.Redis.Store.RedisStore::AddItemArgs(class System.Collections.Generic.List`1<valuetype StackExchange.Redis.R
+     33.6  instance void StackExchange.Redis.Message::WriteTo(class StackExchange.Redis.PhysicalConnection)[OptimizedTier1]
+     32.2  instance void StackExchange.Redis.RedisDatabase+ScriptEvaluateMessage::WriteImpl(valuetype StackExchange.Redis.MessageWr
+     31.5  class Runwick.Protocol.DispatchResult Runwick.Redis.Store.ReceiptCodec::ReadDispatch(class System.Text.Json.Nodes.JsonNo
+     31.5  instance bool StackExchange.Redis.Message::ComputeResult(class StackExchange.Redis.PhysicalConnection,valuetype RESPite.
+     31.5  class Runwick.Redis.Store.RxReply Runwick.Redis.Store.RxReply::Parse(class StackExchange.Redis.RedisResult[],int32,bool)
+     30.1  instance bool StackExchange.Redis.ResultProcessor::SetResult(class StackExchange.Redis.PhysicalConnection,class StackExc
+     28.7  instance valuetype StackExchange.Redis.RedisValue[] Runwick.Redis.Store.RxClient::Frame(class Runwick.Redis.Store.RxOp,v
+     26.6  string Runwick.Redis.Store.RxClient::KnownCapabilities()[OptimizedTier1]
+     23.8  bool StackExchange.Redis.RedisResult::TryCreate(class StackExchange.Redis.PhysicalConnection,valuetype RESPite.Messages.
+     19.6  void StackExchange.Redis.MessageWriter::WriteBulkString(valuetype StackExchange.Redis.RedisValue&,class System.Buffers.I
+     18.9  class Runwick.Serialization.CanonicalValue Runwick.Serialization.JsonPayloadScanner::ScanPayload(valuetype System.ReadOn
+     16.8  class Runwick.Serialization.CanonicalValue Runwick.Serialization.JsonPayloadScanner::ScanDocument(valuetype System.ReadO
+     14.7  instance class Runwick.Serialization.CanonicalValue Runwick.Serialization.JsonPayloadScanner::ReadObject(int32)[Optimize
+     13.3  uint8[] Runwick.Serialization.CanonicalEncoder::Digest(string,class Runwick.Serialization.CanonicalValue)[OptimizedTier1
+     12.6  int32 Runwick.Serialization.CanonicalEncoder::Utf8Length(string)[OptimizedTier1]
+     12.6  class Runwick.Serialization.CanonicalValue Runwick.Serialization.Fingerprints::Business(string,class Runwick.Serializati
+     11.9  string Runwick.Redis.Store.RedisStore::Headers(class Runwick.Protocol.DispatchItem)[OptimizedTier1]
+      9.8  valuetype StackExchange.Redis.RedisValue StackExchange.Redis.RespReaderExtensions::ReadRedisValue(valuetype RESPite.Mess
+      7.0  void StackExchange.Redis.MessageWriter::WriteUnifiedSpan(class System.Buffers.IBufferWriter`1<uint8>,valuetype System.Re
+      7.0  class System.Text.Json.Nodes.JsonObject Runwick.Redis.Store.RedisStore::PolicyJson(class Runwick.Serialization.RetryPoli
+      7.0  class System.Collections.Generic.IReadOnlyList`1<class Runwick.Serialization.ScopeRef> Runwick.Serialization.ScopeRef::N
+      6.3  bool StackExchange.Redis.RespReaderExtensions::TryReadCanonicalNumber(valuetype System.ReadOnlySpan`1<uint8>,valuetype S
+      5.6  void StackExchange.Redis.MessageWriter::WriteUnifiedInt64(class System.Buffers.IBufferWriter`1<uint8>,int64)[OptimizedTi
+      5.6  void StackExchange.Redis.MessageWriter::WriteRaw(class System.Buffers.IBufferWriter`1<uint8>,string,int32)[OptimizedTier

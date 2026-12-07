@@ -1,0 +1,1 @@
+{"kind": "drain16", "bytes_to_redis_per_add": 865.0, "bytes_from_redis_per_add": 2912.2, "data_packets_to_per_add": 0.4, "data_packets_from_per_add": 0.33}

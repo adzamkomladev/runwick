@@ -1,0 +1,48 @@
+c1: counters 26291 B per add; ticks total 49039904 (shares scaled)
+== by type (B/add)
+     7659  System.String
+     3427  System.Byte[]
+     2457  StackExchange.Redis.RedisValue[]
+     1143  IListSelectIterator`2[Runwick.Serialization.ScopeRef,Runwick.Serialization.CanonicalValue]
+     1029  System.Text.Json.Nodes.JsonValuePrimitive`1[System.String]
+      915  Entry[System.String,System.Text.Json.Nodes.JsonNode][]
+      684  <>z__ReadOnlyArray`1[System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalValue]]
+      629  System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalValue][]
+      571  Runwick.Redis.Store.RxReply
+      515  System.Collections.Generic.List`1[Runwick.Serialization.ScopeRef]
+      515  System.Text.Json.Utf8JsonWriter
+      515  System.Collections.Generic.OrderedDictionary`2[System.String,System.Text.Json.Nodes.JsonNode]
+      514  System.Int32[]
+      457  ScriptEvaluateMessage
+      457  StackExchange.Redis.RedisResult[]
+== by type and Runwick/SE stack (B/add)
+     2458  System.String <- Runwick.Serialization.JsonPayloadScanner.ReadValue(int32) < Runwick.Serialization.JsonPayloadScanner.ReadObject(int32) < Runwick.Serialization.JsonPayloadScanner.ScanDocument(value class System.ReadOnlySpan`1<unsi
+     2058  System.String <- Runwick.Workloads.BenchMode+<>c__DisplayClass3_7+<<RunAsync>b__48>d.MoveNext() < Runwick.Dispatching.JobDispatcher+<DispatchAsync>d__6`1[System.__Canon].MoveNext() < Runwick.Dispatching.JobDispatcher+<SendAsync>d_
+     1372  StackExchange.Redis.RedisValue[] <- Runwick.Redis.Store.RedisStore+<DispatchCallAsync>d__130.MoveNext() < Runwick.Redis.Store.RedisStore+<DispatchSingleAsync>d__128.MoveNext() < Runwick.Dispatching.JobDispatcher+<SendAsync>d__15.M
+     1314  System.String <- Runwick.Redis.Store.RxClient.KnownCapabilities() < Runwick.Redis.Store.RxClient.Frame(class Runwick.Redis.Store.RxOp,value class System.Guid,value class StackExchange.Redis.RedisValue[]) < Runwick.Redis.Store.RxRu
+     1256  System.Byte[] <- System.Text.Json.JsonDocument+MetadataDb.CompleteAllocations() < System.Text.Json.JsonDocument.Parse(value class System.ReadOnlySpan`1<unsigned int8>,value class System.Text.Json.JsonReaderOptions,value class Meta
+     1143  IListSelectIterator`2[Runwick.Serialization.ScopeRef,Runwick.Serialization.CanonicalValue] <- Runwick.Serialization.Fingerprints.Business(class System.String,class Runwick.Serialization.DispatchIntent,class Runwick.Serialization.C
+     1142  System.Byte[] <- Runwick.Dispatching.DispatchPreparer.Prepare(value class System.Guid,class Runwick.IQueueJob,class Runwick.DispatchOptions) < Runwick.Dispatching.JobDispatcher+<DispatchAsync>d__6`1[System.__Canon].MoveNext() < Ru
+     1029  StackExchange.Redis.RedisValue[] <- Runwick.Redis.Store.RedisStore.AddItemArgs(class System.Collections.Generic.List`1<value class StackExchange.Redis.RedisValue>,class Runwick.Protocol.DispatchItem) < Runwick.Redis.Store.RedisSto
+     1029  System.Text.Json.Nodes.JsonValuePrimitive`1[System.String] <- Runwick.Redis.Store.RedisStore.PolicyJson(class Runwick.Serialization.RetryPolicy) < Runwick.Redis.Store.RedisStore.AddItemArgs(class System.Collections.Generic.List`1<
+      800  System.Byte[] <- Runwick.Serialization.RunwickJsonProfile.Serialize(class System.Object,class System.Type) < Runwick.Dispatching.DispatchPreparer.PrepareItem(class Runwick.IQueueJob,class Runwick.DispatchOptions) < Runwick.Dispatc
+      686  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < Runwick.Redis.Store.ReceiptCodec.ReadDispatch(class System.Text.Json.Nodes.JsonNode) < Runwick.Redis.Store.RedisS
+      571  Runwick.Redis.Store.RxReply <- Runwick.Redis.Store.RxReply.Parse(class StackExchange.Redis.RedisResult[],int32,bool) < Runwick.Redis.Store.RxRunner+<WriteCoreAsync>d__24.MoveNext() < Runwick.Redis.Store.RxClient+<EvalAsync>d__50.M
+      515  System.Text.Json.Utf8JsonWriter <- Runwick.Serialization.RunwickJsonProfile.Serialize(class System.Object,class System.Type) < Runwick.Dispatching.DispatchPreparer.PrepareItem(class Runwick.IQueueJob,class Runwick.DispatchOptions)
+      514  <>z__ReadOnlyArray`1[System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalValue]] <- Runwick.Serialization.Fingerprints.StringMap(class System.Collections.Generic.IReadOnlyDictionary`2<class Syste
+      457  System.String <- Runwick.Redis.Store.RedisStore.AddItemArgs(class System.Collections.Generic.List`1<value class StackExchange.Redis.RedisValue>,class Runwick.Protocol.DispatchItem) < Runwick.Redis.Store.RedisStore+<DispatchCallAsy
+      457  ScriptEvaluateMessage <- Runwick.Redis.Store.RxClient+<EvalAsync>d__50.MoveNext() < Runwick.Redis.Store.RxRunner+<WriteCoreAsync>d__24.MoveNext() < Runwick.Redis.Store.RxRunner.WriteAsync(class Runwick.Redis.Store.RxOp,class Runwi
+      457  StackExchange.Redis.RedisResult[] <- StackExchange.Redis.RedisResult.TryCreate(class StackExchange.Redis.PhysicalConnection,value class RESPite.Messages.RespReader&,class StackExchange.Redis.RedisResult&) < StackExchange.Redis.Res
+      400  System.Collections.Generic.OrderedDictionary`2[System.String,System.Text.Json.Nodes.JsonNode] <- System.Text.Json.Nodes.JsonObject.InitializeDictionary() < System.Text.Json.Nodes.JsonObject.WriteTo(class System.Text.Json.Utf8JsonW
+      400  SingleRedisResult <- StackExchange.Redis.RedisResult.TryCreate(class StackExchange.Redis.PhysicalConnection,value class RESPite.Messages.RespReader&,class StackExchange.Redis.RedisResult&) < StackExchange.Redis.RedisResult.TryCrea
+      343  IListSelectIterator`2[Runwick.Serialization.ScopeRef,Runwick.Protocol.ScopeRequirement] <- Runwick.Dispatching.DispatchPreparer.PrepareItem(class Runwick.IQueueJob,class Runwick.DispatchOptions) < Runwick.Dispatching.DispatchPrepa
+      343  Runwick.Serialization.DispatchIntent <- Runwick.Dispatching.DispatchPreparer.PrepareItem(class Runwick.IQueueJob,class Runwick.DispatchOptions) < Runwick.Dispatching.DispatchPreparer.Prepare(value class System.Guid,class Runwick.I
+      343  System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalValue][] <- Runwick.Serialization.Fingerprints.Business(class System.String,class Runwick.Serialization.DispatchIntent,class Runwick.Serializat
+      286  AsyncStateMachineBox`1[Runwick.Redis.Store.RxReply,Runwick.Redis.Store.RxRunner+<WriteCoreAsync>d__24] <- Runwick.Redis.Store.RxRunner+<WriteCoreAsync>d__24.MoveNext() < Runwick.Redis.Store.RxRunner.WriteAsync(class Runwick.Redis.
+      286  Runwick.Protocol.DispatchItem <- Runwick.Dispatching.JobDispatcher+<SendAsync>d__15.MoveNext() < Runwick.Dispatching.JobDispatcher+<DispatchAsync>d__6`1[System.__Canon].MoveNext() < Runwick.Dispatching.JobDispatcher.DispatchAsync(
+      229  System.Comparison`1[System.Collections.Generic.KeyValuePair`2[System.String,Runwick.Serialization.CanonicalValue]] <- Runwick.Serialization.CanonicalEncoder.WriteObject(class Sink,class System.Collections.Generic.IReadOnlyList`1<v
+      229  System.String <- Runwick.Redis.Store.RxClient.Frame(class Runwick.Redis.Store.RxOp,value class System.Guid,value class StackExchange.Redis.RedisValue[]) < Runwick.Redis.Store.RxRunner+<WriteCoreAsync>d__24.MoveNext() < Runwick.Red
+      229  System.Collections.Generic.List`1[Runwick.Serialization.ScopeRef] <- Runwick.Dispatching.DispatchPreparer.PrepareItem(class Runwick.IQueueJob,class Runwick.DispatchOptions) < Runwick.Dispatching.DispatchPreparer.Prepare(value clas
+      173  System.Collections.Generic.List`1[Runwick.Serialization.ScopeRef] <- Runwick.Serialization.ScopeRef.Normalize(class System.Collections.Generic.IEnumerable`1<class Runwick.Serialization.ScopeRef>) < Runwick.Serialization.Fingerprin
+      171  System.String <- Runwick.Dispatching.DispatchPreparer.Prepare(value class System.Guid,class Runwick.IQueueJob,class Runwick.DispatchOptions) < Runwick.Dispatching.JobDispatcher+<DispatchAsync>d__6`1[System.__Canon].MoveNext() < Ru
+      171  Entry[System.String,System.Text.Json.Nodes.JsonNode][] <- System.Text.Json.Nodes.JsonObject.SetItem(class System.String,class System.Text.Json.Nodes.JsonNode) < Runwick.Redis.Store.RedisStore.PolicyJson(class Runwick.Serialization

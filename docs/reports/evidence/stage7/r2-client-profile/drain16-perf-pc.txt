@@ -1,0 +1,96 @@
+run drain16: samples 7327, counted 7161, jit-thread 166, adds in window 5426 (rate 678/s x 8.0s), us per add = samples/999*1e6/adds
+TOTAL_us_per_add 1321.0  JIT_us_per_add 30.6
+== categories (us per add; share)
+    681.2   51.6%  Thread pool dispatch, wake-ups, spin, locks
+    171.6   13.0%  Worker engine (claim loop, lease, finish: Runwick.Worker)
+    149.0   11.3%  StackExchange.Redis socket, read, write (incl. kernel send/recv/epoll)
+     98.7    7.5%  System.Text.Json (JsonNode, ToJsonString)
+     51.8    3.9%  Runwick other (RedisStore, RxClient, Redis store plumbing)
+     45.4    3.4%  Canonical encode + SHA-256 + fingerprints
+     34.9    2.6%  Reply parsing (ReceiptCodec, RxReply, RedisResult)
+     34.7    2.6%  StackExchange.Redis other (message build, multiplexer, result processing)
+     15.5    1.2%  Argument building (RedisStore.AddItemArgs, Headers, frame, ItemJson)
+     13.3    1.0%  Guid, strings, BCL and other managed / native-only
+     13.3    1.0%  Other
+     11.4    0.9%  Harness only, not product (Runwick.Workloads)
+      0.2    0.0%  Payload serializer and scanner (RunwickJsonProfile, JsonPayloadScanner)
+== cross-cut
+    235.7   17.8%  libcoreclr native leaf (GC, allocation slow path, stubs)
+    170.1   12.9%  kernel scheduler/futex leaf
+== top 30 exclusive frames (us per add)
+    235.6  [unknown]  [libcoreclr.so]
+     46.7  x86_pmu_enable_event  [[kernel.kallsyms]]
+     30.8  update_curr  [[kernel.kallsyms]]
+     25.3  [unknown]  [libc.so.6]
+     21.2  __amd_pmu_enable_all  [[kernel.kallsyms]]
+     19.6  pick_next_task_fair  [[kernel.kallsyms]]
+     19.2  pthread_mutex_lock  [libc.so.6]
+     19.0  asm_sysvec_apic_timer_interrupt  [[kernel.kallsyms]]
+     16.6  __raw_callee_save___pv_queued_spin_unlock  [[kernel.kallsyms]]
+     15.9  perf_adjust_freq_unthr_context  [[kernel.kallsyms]]
+     14.6  _raw_spin_lock  [[kernel.kallsyms]]
+     13.8  __schedule  [[kernel.kallsyms]]
+     13.1  __tls_get_addr  [ld-linux-x86-64.so.2]
+     13.1  [unknown]  [libcrypto.so.3]
+     12.5  __pv_queued_spin_lock_slowpath  [[kernel.kallsyms]]
+     10.5  pthread_mutex_unlock  [libc.so.6]
+     10.0  timerqueue_add  [[kernel.kallsyms]]
+      9.6  pick_next_entity  [[kernel.kallsyms]]
+      8.5  [unknown]  [[vdso]]
+      8.5  syscall_exit_to_user_mode  [[kernel.kallsyms]]
+      8.3  instance class [System.Collections]System.Collections.Generic.OrderedDictionary`2<string,c  [perf-3801639.map]
+      7.7  void [System.Private.CoreLib] System.Threading.TimerQueue::TimerThread()[OptimizedTier1OSR  [perf-3801639.map]
+      7.4  entry_SYSCALL_64_after_hwframe  [[kernel.kallsyms]]
+      7.4  instance valuetype System.Threading.Lock/ThreadId [System.Private.CoreLib] System.Threadin  [perf-3801639.map]
+      7.2  do_syscall_64  [[kernel.kallsyms]]
+      7.0  stub InitThreadManagerPerfMapData<JIT_CopiedWriteBarriers>  [perf-3801639.map]
+      6.8  clock_gettime  [libc.so.6]
+      6.5  __raw_spin_lock_irqsave  [[kernel.kallsyms]]
+      5.9  arch_exit_to_user_mode_prepare.isra.0  [[kernel.kallsyms]]
+      5.9  getrusage  [[kernel.kallsyms]]
+== top 45 inclusive Runwick/StackExchange frames (us per add)
+    225.2  instance void Runwick.Redis.Store.RxRunner+<WriteCoreAsync>d__24::MoveNext()[OptimizedTier1]
+    224.5  instance void Runwick.Redis.Store.RxClient+<EvalAsync>d__50::MoveNext()[OptimizedTier1]
+    199.8  instance void Runwick.Worker.WorkerEngine+<CallAsync>d__191`1[System.__Canon]::MoveNext()[OptimizedTier1]
+    130.6  instance void Runwick.Redis.Store.RedisStore+<ReserveAndBeginAsync>d__143::MoveNext()[OptimizedTier1]
+    112.0  instance void Runwick.Worker.CompletionCoordinator+<WorkerAsync>d__35::MoveNext()[OptimizedTier1]
+    105.3  instance void Runwick.Worker.CompletionCoordinator+<NextBatchAsync>d__36::MoveNext()[OptimizedTier1]
+     92.2  instance void Runwick.Worker.WorkerEngine+<RunnerAsync>d__15::MoveNext()[OptimizedTier1]
+     79.9  instance void Runwick.Worker.PoolCoordinator+<ResolveAsync>d__83`1[System.__Canon]::MoveNext()[OptimizedTier1]
+     78.0  instance void Runwick.Worker.PoolCoordinator+<LaneVisitAsync>d__74::MoveNext()[OptimizedTier1]
+     67.7  instance void Runwick.Redis.Store.RedisStore+<FinishAsync>d__150::MoveNext()[OptimizedTier1]
+     64.6  instance void Runwick.Worker.CompletionCoordinator+<SettleBatchAsync>d__44::MoveNext()[OptimizedTier1]
+     61.4  instance void Runwick.Worker.PoolCoordinator+<OpportunityAsync>d__65::MoveNext()[OptimizedTier1]
+     60.7  instance void Runwick.Redis.Store.RedisStore+<FinishManyAsync>d__151::MoveNext()[OptimizedTier1]
+     60.0  instance void Runwick.Worker.PoolCoordinator+<RunAsync>d__63::MoveNext()[OptimizedTier1]
+     59.8  instance void Runwick.Worker.CompletionCoordinator+<ResolveAsync>d__45::MoveNext()[OptimizedTier1]
+     59.8  instance class System.Threading.Tasks.Task Runwick.Worker.CompletionCoordinator::SettleBatchAsync(class System.Collectio
+     56.3  instance void Runwick.Worker.WorkerEngine+<LifecycleAsync>d__8::MoveNext()[OptimizedTier1]
+     54.4  instance class System.Threading.Tasks.Task`1<class Runwick.Protocol.StoreReply`1<class Runwick.Protocol.FinishedMany>> R
+     50.4  instance class System.Threading.Tasks.Task`1<valuetype System.ValueTuple`2<class Runwick.Protocol.StoreReply`1<class Run
+     46.9  class Runwick.Protocol.ClaimedJobs Runwick.Redis.Store.RedisStore::ReadClaimed(class Runwick.Redis.Store.RxReply)[Optimi
+     44.8  instance class System.Threading.Tasks.Task`1<class Runwick.Protocol.StoreReply`1<!0>> Runwick.Worker.PoolCoordinator+<>c
+     44.6  instance void Runwick.Worker.WorkerEngine+<DriveAsync>d__5::MoveNext()[OptimizedTier1]
+     43.9  instance class System.Threading.Tasks.Task`1<class Runwick.Protocol.StoreReply`1<class Runwick.Protocol.FinishedAttempt>
+     43.2  instance void Runwick.Worker.WakeSignal+<WaitAsync>d__8::MoveNext()[OptimizedTier1]
+     39.7  class Runwick.Redis.Store.RxReply Runwick.Redis.Store.RxReply::Parse(class StackExchange.Redis.RedisResult[],int32,bool)
+     35.6  instance void Runwick.Worker.CompletionCoordinator+<SettleAsync>d__34::MoveNext()[OptimizedTier1]
+     30.8  instance valuetype System.ValueTuple`2<class Runwick.Redis.Store.RxOp,class System.Collections.Generic.List`1<valuetype 
+     27.9  instance void StackExchange.Redis.PhysicalConnection+<ReadAllAsync>d__165::MoveNext()[OptimizedTier1]
+     26.6  class Runwick.Protocol.ReservedJob Runwick.Redis.Store.ReceiptCodec::ReadReserve(class System.Text.Json.Nodes.JsonObject
+     25.1  instance void Runwick.Worker.WorkerEngine+<ExecuteAsync>d__14::MoveNext()[OptimizedTier1]
+     23.4  instance void StackExchange.Redis.PhysicalBridge+<>c::<StartBacklogProcessor>b__112_0(object)
+     23.2  instance void StackExchange.Redis.PhysicalBridge::ProcessBacklog()
+     22.7  instance class System.Threading.Tasks.Task Runwick.Worker.WorkerEngine::LifecycleAsync(class Runwick.Worker.AttemptEntry
+     21.2  instance bool StackExchange.Redis.PhysicalConnection::CommitAndParseFrames(int32)[OptimizedTier1]
+     20.5  instance class System.Threading.Tasks.Task`1<class Runwick.Redis.Store.RxReply> Runwick.Redis.Store.RxRunner::WriteAsync
+     18.6  instance class System.Threading.Tasks.Task Runwick.Worker.WorkerEngine::RetireAsync(class Runwick.Worker.AttemptEntry)[O
+     18.3  instance void Runwick.Worker.WorkerEngine+<RetireAsync>d__6::MoveNext()[OptimizedTier1]
+     17.3  string Runwick.Redis.Store.RedisStore::Draw()[OptimizedTier1]
+     16.8  instance class System.Threading.Tasks.Task`1<!!0> StackExchange.Redis.RedisBase::ExecuteAsync(class StackExchange.Redis.
+     16.6  void Runwick.Serialization.CanonicalEncoder::Write(class Runwick.Serialization.CanonicalEncoder/Sink,class Runwick.Seria
+     15.9  void Runwick.Serialization.CanonicalEncoder::WriteObject(class Runwick.Serialization.CanonicalEncoder/Sink,class System.
+     15.7  instance valuetype Runwick.Worker.PoolCoordinator/BatchResult Runwick.Worker.PoolCoordinator::Settle(class Runwick.Worke
+     15.1  instance valuetype System.Threading.Tasks.ValueTask`1<valuetype StackExchange.Redis.WriteResult> StackExchange.Redis.Phy
+     14.9  instance valuetype StackExchange.Redis.WriteResult StackExchange.Redis.PhysicalBridge::WriteMessageInsideLock(class Stac
+     14.2  instance bool StackExchange.Redis.Message::ComputeResult(class StackExchange.Redis.PhysicalConnection,valuetype RESPite.

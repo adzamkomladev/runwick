@@ -1,0 +1,1 @@
+{"kind": "c1", "bytes_to_redis_per_add": 1957.8, "bytes_from_redis_per_add": 213.0, "data_packets_to_per_add": 1.0, "data_packets_from_per_add": 1.0}
