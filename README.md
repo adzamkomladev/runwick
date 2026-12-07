@@ -89,7 +89,7 @@ await dispatcher.DispatchAsync(new SendWelcomeEmail(userId));
 | Job in the same transaction as your data | yes | yes | no (use the outbox) |
 | Refused at startup | replica or proxy profiles | network share, in-memory, sync weaker than FULL | replica, Cluster, Sentinel, wrong AOF settings |
 
-Runwick checks each store's durability settings when it starts and while it runs, and refuses settings that could lose jobs. For example, SQLite must use WAL with `synchronous=FULL`, and Redis must use `appendfsync always` and `noeviction`. [Which store, which topology](docs/guide/topology.md) has the full list.
+Runwick verifies each store's durability settings. SQLite defaults to WAL with `synchronous=FULL`, and Redis defaults to `appendfsync always` with `noeviction`. Both have explicit opt-in settings that can lose recent acknowledged work after power loss. [Which store, which topology](docs/guide/topology.md) has the full list.
 
 ## Dashboard and API
 
