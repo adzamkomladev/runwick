@@ -969,4 +969,4 @@ Rates are jobs/s. Runwick used WAL/FULL and Wolverine used its WAL/NORMAL defaul
 
 ### Windows SQLite
 
-SQL-08 passed on Windows Server 2025 x64 on three qualification builds. The test read the loaded native engine's version and source ID and checked rejection of an engine below 3.38. The Windows package and CLI smokes have separate results. [Windows evidence](evidence/stage7/final/sqlite-win-x64.md)
+SQL-08 passed on Windows Server 2025 x64. The test read the loaded native engine's version and source ID and checked rejection of an engine below 3.38. The same runner verified all 13 packages, ran five jobs from a fresh NuGet install and ran SQLite migrate and doctor using the self-contained CLI. [Windows evidence](evidence/stage7/final/sqlite-win-x64.md)

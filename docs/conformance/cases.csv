@@ -234,7 +234,7 @@ SQL-04,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),applicable,n/
 SQL-05,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),applicable,n/a: SQLite-only case (spec 20 §12),Case=SQL-05,
 SQL-06,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),applicable,n/a: SQLite-only case (spec 20 §12),Case=SQL-06,
 SQL-07,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),applicable,n/a: SQLite-only case (spec 20 §12),Case=SQL-07,
-SQL-08,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),partial: linux-x64 and the version check run; win-x64 was not run (SP-019 report),n/a: SQLite-only case (spec 20 §12),Case=SQL-08,
+SQL-08,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),applicable,n/a: SQLite-only case (spec 20 §12),Case=SQL-08,
 SQL-09,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),applicable,n/a: SQLite-only case (spec 20 §12),Case=SQL-09,
 SQL-10,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),applicable,n/a: SQLite-only case (spec 20 §12),Case=SQL-10,
 SQL-11,SQL,driver,spec 20,yes,n/a: SQLite-only case (spec 20 §12),applicable,n/a: SQLite-only case (spec 20 §12),Case=SQL-11,

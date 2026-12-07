@@ -5,10 +5,10 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 ## Current
 
 - **Phase / step:** Phase 5 final qualification. The user confirmed the existing worker defaults for all three stores.
-- **Last result:** All 45 matched SQLite benchmark pairs completed. Single-caller adds improved 21% and 16-slot drains improved 30% versus v0.2.0. Linux common suites and PostgreSQL passed, with allowlisted no-data theories and optional skips recorded. Redis driver qualification is underway. Windows SQL-08 passed three times. Retry runs 47900238285 (Windows packaging) and 47899933721 (WebKit) are queued during the GitHub Actions incident.
+- **Last result:** Windows SQL-08, fresh package install and single-file CLI passed on Windows Server 2025 x64 in run 47903853490. The Linux Redis suite passed 157 tests and found a REDIS-01 fixture timing failure. Terra will repeat the case after the fixture fix. PostgreSQL WebKit run 47899933721 is queued.
 - **Next step:** Collect Terra 6.1 Linux suites and conformance. DeepSeek V4.1 Flash through OpenCode has queued the steady worker-kill checks, G-2 workloads and SP-029, including the 24-hour soak. The local workloads start after the Linux suites clear the host.
 - **Waiting for the user:** Nothing.
-- **Updated:** 2026-12-07 19:49 UTC.
+- **Updated:** 2026-12-07 19:57 UTC.
 
 ## Log
 
