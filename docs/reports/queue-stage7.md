@@ -545,3 +545,18 @@ and for a worker-only flag, the single adds) spread by more than ±10%, which is
   spread 0.547 to 2.081, on the belief that the flag does not touch adds. The code says otherwise: `dispatch` is in
   `RxScript.Lean`, so the add is in the Functions library and goes by `FCALL` when the option is on. The adds are therefore not a
   control for this flag. Spec 22 §4.1 still says Dispatch stays script-only; that is the spec drift of Phase 2 step 6.)
+
+**Step 3, a lean finish-and-claim: reverted.** The combined "finish this job and claim the next one" call (opt-in, spec 05
+§12.7) ran the whole generic script, 1,948 lines per call. A lean version (768 lines, 29 of its own) stored exactly the same
+data (diffcheck 87 keys, 0 differences, also through Functions and against the generic path) and the Redis suite passed
+(158/158). Measured as the lean combined call switched on against the default without it, both runs pooled (47723457693 on Intel
+Xeon 8370C, 47726957339 on AMD EPYC 7763; median of 10 per-round ratios): drain with 16 slots 1.065, with 64 slots 1.003, bulk
+1.01, single adds 0.97 to 0.99. Below the 10% bar, so it was reverted. Finishing and claiming in one call saves one round trip
+per job, but at 64 slots the claims are already overlapped by the many slots, so there is little left to save; the Phase 4
+claim overlap targets the same cost.
+
+**Step 4, Redis Functions re-measured: stays off.** With Functions on, the lean scripts, the add included, are called by `FCALL`
+from a library loaded once per server. Both runs pooled (47723467608 and 47726965270, both AMD EPYC): drain 1.01, single adds
+0.99 to 1.05, bulk 0.95 to 0.97. No gain, so the option stays opt-in and off by default. The cost that Functions saves, defining
+the helpers on each call, is the same one step 1 showed is not where the time goes. The bench flag `--redis-functions` stays.
+Evidence: `evidence/stage7/r2-step3/`, `r2-step3-ci/`.
