@@ -980,6 +980,10 @@ The Redis runner was a four-core Xeon 6975P-C. All 45 matched pairs for the defa
 
 Rates are jobs/s on Redis 8.2 with AOF and `appendfsync always`. The candidate reached 17–50% of the fastest competitor's rate across these cases. Closing the one-caller gap to 90% would require about 56% lower time per add. The measured script changes and the remaining client-threading and storage trade-offs are in Phase 2. [Redis rounds](evidence/stage7/final/samehost-redis.json)
 
+### Per-library benchmark
+
+The separate-runner matrix completed 679 of 825 recorded rounds. Forty rounds were inapplicable because the adapters have no bulk API. Horizon and Celery did not supply the store reconciliation counts required by the harness in 100 rounds. Five Wolverine PostgreSQL 500 jobs/s rounds and one BullMQ .NET PostgreSQL 500 jobs/s round did not reconcile to a drained store. Those measurements are excluded from the throughput medians. Comparisons in the store tables come from the same-host runs. [Result rows](evidence/stage7/final/per-library-rows.json) · [Exclusions](evidence/stage7/final/per-library-qualification.json)
+
 ### Windows SQLite
 
 SQL-08 passed on Windows Server 2025 x64. The test read the loaded native engine's version and source ID and checked rejection of an engine below 3.38. The same runner verified all 13 packages, ran five jobs from a fresh NuGet install and ran SQLite migrate and doctor using the self-contained CLI. [Windows evidence](evidence/stage7/final/sqlite-win-x64.md)
