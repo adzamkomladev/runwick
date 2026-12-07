@@ -296,12 +296,14 @@ internal static class BenchMode
 
             // --redis-everysec: the opt-in appendfsync everysec profile (the server must run it); default is appendfsync always.
             var persistence = a.Has("redis-everysec") ? RedisPersistence.AofEverySecond : RedisPersistence.AofAlways;
+            var functions = a.Has("redis-functions"); // --redis-functions: the lean worker scripts by FCALL (RedisOptions.UseFunctions, 22 §4.1)
             if (!reportOnly)
             await RunwickRedisMigrations.MigrateAsync(redisCfg, new RedisOptions
             {
                 Persistence = persistence,
                 Sentinel = topology == "sentinel" ? new() : null,
                 Cluster = topology == "cluster" ? new() : null,
+                UseFunctions = functions,
             }).ConfigureAwait(false);
             // --redis-group [--group-items n]: the opt-in grouped producer dispatch (perf plan F); default off.
             var group = a.Has("redis-group");
@@ -318,6 +320,7 @@ internal static class BenchMode
                 o.GroupDispatches = group;
                 o.MaxGroupItems = groupItems;
                 o.MaxGroupsInFlight = groupSlots;
+                o.UseFunctions = functions;
             });
         }
         else
