@@ -4,11 +4,11 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 
 ## Current
 
-- **Phase / step:** Phase 4, worker defaults. DeepSeek V4.1 Flash is running extended qualification in OpenCode on the PostgreSQL overlap and Redis fast profiles.
-- **Last result:** All 45 valid crash-matrix cells drained. Every one of the 300,206 accepted jobs succeeded and all 750 reruns crossed a kill. The Redis setup retry passed.
-- **Next step:** Reconcile the recoverable and steady worker-kill checks before deciding whether either finalist qualifies as a default.
+- **Phase / step:** Phase 4, worker defaults. Redis's fast profile is in the extended steady worker-kill checks through DeepSeek V4.1 Flash in OpenCode.
+- **Last result:** Redis passed the recoverable test with 24,004 accepted jobs, 1,186 same-job replays, and zero refusals. PostgreSQL reconciled all 24,000 accepted jobs and 1,202 same-job replays but had three explicit capacity refusals, so the first extended run missed the gate.
+- **Next step:** Reconcile both Redis steady runs. Repeat PostgreSQL once under the same settings before deciding whether either finalist qualifies as a default.
 - **Waiting for the user:** Nothing.
-- **Updated:** 2026-12-07 17:14 UTC.
+- **Updated:** 2026-12-07 17:23 UTC.
 
 ## Log
 

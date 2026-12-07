@@ -1,0 +1,95 @@
+{
+ "store": "redis",
+ "profile": "default",
+ "rate": 100,
+ "seconds": 600,
+ "extra": [
+  "--claim-ahead",
+  "32",
+  "--claims-in-flight",
+  "2",
+  "--buffered-finish"
+ ],
+ "zeroFault": {
+  "passed": true,
+  "checks": {
+   "exitedZero": true,
+   "everyAcceptedJobSucceeded": true,
+   "noStoreJobWithoutReceiptLeftUnfinished": true,
+   "everyRerunExplainedByACrash": true,
+   "noOperationProducedTwoJobs": true,
+   "everyResentJobIsInTheStoreAndSucceeded": true,
+   "storeDrained": true,
+   "exactNoReruns": true,
+   "exactEveryFinishConfirmed": true,
+   "nothingRefused": true
+  },
+  "accepted": 3000
+ },
+ "faults": {
+  "passed": true,
+  "checks": {
+   "exitedZero": true,
+   "everyAcceptedJobSucceeded": true,
+   "noStoreJobWithoutReceiptLeftUnfinished": true,
+   "everyRerunExplainedByACrash": true,
+   "noOperationProducedTwoJobs": true,
+   "everyResentJobIsInTheStoreAndSucceeded": true,
+   "storeDrained": true,
+   "killsAsPlanned": true,
+   "firstTwoKillsWereUnsettledKills": true,
+   "eachKillHeldJobs": true,
+   "noResendFailedOrVanished": true,
+   "dropsHappened": true
+  },
+  "offered": 24006,
+  "accepted": 24004,
+  "refused": 0,
+  "refusedByCode": {},
+  "normalOfferToFinishMs": {
+   "count": 23978,
+   "p50": 119,
+   "p95": 219,
+   "p99": 1311,
+   "max": 2453
+  },
+  "recoveryByKill": [
+   {
+    "killedAtMs": 1796663950924,
+    "restartedAtMs": 1796663950945,
+    "jobsHeldByTheKill": 14,
+    "jobsNeverFinished": 0,
+    "secondsFromKillToLastHeldJobFinished": 70.3,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 895,
+     "p50": 34,
+     "p95": 82,
+     "p99": 103,
+     "max": 154
+    }
+   },
+   {
+    "killedAtMs": 1796663972035,
+    "restartedAtMs": 1796663972040,
+    "jobsHeldByTheKill": 26,
+    "jobsNeverFinished": 4,
+    "secondsFromKillToLastHeldJobFinished": 65.1,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 902,
+     "p50": 34,
+     "p95": 87,
+     "p99": 148,
+     "max": 206
+    }
+   }
+  ],
+  "extraHandlerInvocations": 18,
+  "repliesDroppedThenResent": 1186,
+  "operationsThatProducedTwoJobs": 0,
+  "acceptedJobsThatCrossedACrash": 22,
+  "finishNotConfirmedToWorker": 4,
+  "durableCompletionsPerSec": 99
+ }
+}
