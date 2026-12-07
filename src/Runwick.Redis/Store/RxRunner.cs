@@ -24,7 +24,17 @@ internal sealed class RxReply
 
     public DateTimeOffset Decided { get; init; }
 
-    public JsonObject? Result { get; init; }
+    JsonObject? _result;
+
+    /// <summary>The result document, parsed from <see cref="ResultText"/> on first use.</summary>
+    public JsonObject? Result
+    {
+        get => _result ??= ResultText is { } json ? JsonNode.Parse(json)!.AsObject() : null;
+        init => _result = value;
+    }
+
+    /// <summary>The result JSON as the script sent it; a reader that needs a few fields can skip the document.</summary>
+    public string? ResultText { get; init; }
 
     public FinishedMany? FinishedMany { get; init; }
 
@@ -59,7 +69,7 @@ internal sealed class RxReply
             Code = S(a[at + 3]),
             Detail = S(a[at + 4]),
             Decided = S(a[at + 5]) is { } d ? T(d) : default,
-            Result = finished is null && S(result) is { } json ? JsonNode.Parse(json)!.AsObject() : null,
+            ResultText = finished is null ? S(result) : null,
             FinishedMany = finished,
             Conflict = G(a[at + 7]),
             Blocked = G(a[at + 8]),

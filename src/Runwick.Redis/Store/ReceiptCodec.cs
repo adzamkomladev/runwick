@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Runwick.Protocol;
 using Runwick.Serialization;
@@ -63,6 +65,36 @@ internal static class ReceiptCodec
         ["match"] = r.Match.ToString(),
         ["policyDrift"] = r.PolicyDrift,
     };
+
+    /// <summary>As <see cref="ReadDispatch(JsonNode)"/>, straight from the reply text (the add path's receipt), without a document.</summary>
+    public static DispatchResult ReadDispatch(string json)
+    {
+        string? jobId = null, disposition = null, match = null;
+        bool? drift = null;
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+        reader.Read();
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            throw new JsonException("The dispatch receipt is not a JSON object.");
+        }
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var name = reader.GetString();
+            reader.Read();
+            switch (name)
+            {
+                case "jobId": jobId = reader.GetString(); break;
+                case "disposition": disposition = reader.GetString(); break;
+                case "match": match = reader.GetString(); break;
+                case "policyDrift": drift = reader.GetBoolean(); break;
+                default: reader.Skip(); break;
+            }
+        }
+
+        return new(Guid.Parse(jobId!), Enum.Parse<DispatchDisposition>(disposition!), Enum.Parse<DuplicateMatch>(match!),
+            drift ?? throw new JsonException("The dispatch receipt has no policyDrift."));
+    }
 
     public static DispatchResult ReadDispatch(JsonNode o) =>
         new(G(o["jobId"]), Enum.Parse<DispatchDisposition>(o["disposition"]!.GetValue<string>()),
