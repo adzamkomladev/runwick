@@ -733,3 +733,29 @@ Left as proposals, because each changes the script interface:
 - make the per-add constants (store id, class, deadline cap, floor, retry policies) script-side defaults;
 - send each retry policy once per bulk call;
 - return the dispatch receipt as flat reply cells.
+
+**Cut C, thread hops in the worker's claim and finish path: reverted.** The drain uses 7.9 thread-pool work items per job, and
+some of them come from Runwick's own worker code. Commit 8f288dd removed an estimated 2.5 to 3.5 of them:
+- the lease loop was woken for every job although no renewal falls due for seconds; it is now woken only when one does;
+- three internal waits each added one hop when they cancelled their timer; they now cancel without it.
+
+The rest were kept because each does a job:
+- a job's start must not run under the claim lock;
+- the handler runs on the pool so that its timeout and shutdown limits still apply;
+- the supervisor must learn that the handler has ended;
+- each finish is handed to its settlement lane;
+- a pool wake starts the next claim.
+
+Paired run 47810629058 against 3555ca9 on an Intel Xeon 8573C runner, Redis and PostgreSQL, since the worker code is shared:
+
+| Store | Drain 16 | Drain 64 | Add, 1 caller | Add, 16 | Bulk 100 |
+|---|---:|---:|---:|---:|---:|
+| Redis | 0.997 | 0.988 | 0.989 | 0.991 | 0.997 |
+| PostgreSQL | 0.975 | 1.015 | 1.018 | 1.011 | 1.033 |
+
+No gain, so it was reverted. The drain is bound by the round trips of one claim at a time, as Phase 1 found, not by these hops.
+Phase 4's claim overlap is the step aimed at that. Evidence: `evidence/stage7/r2-cut-c-ci/`.
+
+**The client-CPU step ends with nothing kept.** On the add path, the hops are inside StackExchange.Redis. Runwick's own per-call
+work is too small a share to reach 10%. On the drain, the hops are not what limits the rate. The proposals above that would
+change the script interface remain open.
