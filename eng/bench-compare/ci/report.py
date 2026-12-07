@@ -19,7 +19,7 @@ LABEL = {"runwick-redis-tuned": "Runwick Redis (tuned worker)", "runwick-pg-fast
          "horizon": "Laravel Horizon (PHP, Redis)", "laravel-rust": "Laravel for Rust (Redis)", "celery": "Celery (Python, Redis)"}
 LABEL |= {s + "@base": LABEL[s] + " (base)" for s in ORDER}  # run.py --base-root twins: the same library built from the base ref
 runs = [json.load(open(f)) for f in glob.glob(f"{src}/**/*.json", recursive=True)
-        if "--r" in os.path.basename(f) and not f.endswith(".raw.json")]
+        if ("--r" in os.path.basename(f) or f.endswith("--trace.json")) and not f.endswith(".raw.json")]
 hosts = {os.path.basename(f).rsplit("--host", 1)[0]: json.load(open(f)) for f in glob.glob(f"{src}/**/*--host.json", recursive=True)}
 json.dump(runs, open(f"{dst}/results.json", "w"))
 # What each harness's steady latency spans (from its source): the columns are not one clock across libraries.
@@ -113,11 +113,12 @@ failed = sorted({(r["system"], r["workload"], r["test"]) for r in runs if not r.
 incomplete = [r for r in runs if r.get("ok") and not r["complete"] and not r.get("trace")]
 skipped = sorted({(r["system"], r["test"]) for r in runs if g(r, "result.skipped")})
 
-TESTS = {"normal": ["floor-c1", "floor-c16", "enqueue-c1", "enqueue-c16", "enqueue-c64", "bulk", "bulk-100", "drain-w16", "drain-w64", "steady-100", "steady-500", "long"], "cpu": ["drain-w16", "steady-4"]}
+TESTS = {"normal": ["floor-c1", "floor-c16", "enqueue-c1", "enqueue-c16", "enqueue-c64", "bulk", "bulk-100", "drain-w1", "drain-w16", "drain-w64", "steady-100", "steady-500", "long"], "cpu": ["drain-w16", "steady-4"]}
 DESC = {"floor-c1": "The cheapest durable 1 KiB write the store accepts, one caller, no queue code (mean µs per write is the budget)", "floor-c16": "The same write from 16 concurrent callers",
         "enqueue-c64": "Push one job at a time, 64 concurrent callers", "bulk-100": "Push 20,000 jobs, 100 per call for every library that takes a chunk size",
         "enqueue-c1": "Push one job at a time, 1 caller (jobs added/s, add latency)", "enqueue-c16": "Push one job at a time, 16 concurrent callers",
         "bulk": "Push 20,000 jobs with the library's bulk API", "drain-w16": "Process a ready backlog with 16 worker slots (store-confirmed jobs finished/s from worker start)",
+        "drain-w1": "Process a ready backlog with one worker slot",
         "drain-w64": "Process a ready backlog with 64 worker slots", "steady-100": "100 jobs/s arriving for 30 s: finished/s and enqueue-to-finished latency",
         "steady-500": "500 jobs/s arriving for 30 s",
         "long": "Runwick only: producers and the default worker together on one store for the long_minutes input, at most 1,000 jobs unfinished (closed loop): finished/s overall and in the first and last 10%, and dead rows and size of jobs and job_attempts", "steady-4": "4 CPU-heavy jobs/s arriving for 60 s: finished/s and enqueue-to-finished latency"}

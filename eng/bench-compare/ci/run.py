@@ -415,7 +415,9 @@ def main():
             for test in tests:
                 if test not in TESTS[a.workload] or (TESTS[a.workload][test][0] == "writefloor") != system.startswith("writefloor-"): continue
                 if test == "long" and not system.startswith("runwick"): continue
-                for trace in ([False, True] if (a.trace_round and rnd == a.first_round + a.rounds - 1 and system.startswith("runwick") and not system.endswith("@base") and test != "long") else [False]):
+                trace_this_case = (a.trace_round and rnd == a.first_round + a.rounds - 1 and system.startswith("runwick")
+                                   and (a.tests or not system.endswith("@base")) and test != "long")
+                for trace in ([False, True] if trace_this_case else [False]):
                     c, cwd = cmd(system, test, trace)
                     name = f"{tag}--{test}--" + ("trace" if trace else f"r{rnd}"); outf = os.path.abspath(f"{a.out}/{name}.raw.json")
                     if os.path.exists(outf): os.remove(outf)
