@@ -43,7 +43,9 @@ public sealed class RedisSchedulesRetentionTests
         var d = new ScheduleDeclaration(key, new RedisTickJob(key)) { Cron = "* * * * *" };
         var definition = ScheduleCompiler.Compile(d, c.Services.GetRequiredService<DispatchPreparer>(), TzdbArtifact.Pinned);
         var store = Store(c);
-        var cutoff = await store.StoreNowAsync(Ct);
+        // The fault test builds three synthetic occurrences just after this cursor.
+        // Put it in the past so the entire plan is due even when Redis calls finish in one millisecond.
+        var cutoff = (await store.StoreNowAsync(Ct)).AddSeconds(-1);
         var first = ScheduleRecurrence.For(definition, TzdbArtifact.Pinned, TimeProvider.System)(cutoff)?.At;
         Assert.Equal(StoreStatus.Applied, (await store.RegisterScheduleAsync(c.Command(new RegisterScheduleRequest(key, definition, cutoff, first)), Ct)).Status);
         return (await store.ReadScheduleAsync(c.Application, key, Ct))!;
@@ -88,7 +90,7 @@ public sealed class RedisSchedulesRetentionTests
 
             // The resend publishes any pending intent first and then answers from the receipt: applied exactly once.
             var again = await store.MaterializeOccurrencesAsync(command, Ct);
-            Assert.Equal(StoreStatus.Applied, again.Status);
+            Assert.True(again.Status == StoreStatus.Applied, $"Write prefix {k}: {again}, {again.Error?.Detail}");
             Assert.Equal(occurrences.Select(o => (Guid?)o.ProposedJobId), again.Value!.Occurrences.Select(o => o.JobId));
             if (first is not null)
             {
