@@ -540,5 +540,8 @@ and for a worker-only flag, the single adds) spread by more than ±10%, which is
 (paired rounds normally stay within ±3%). Left-out runs are named with that measure.
 
 - Step 3 first run 47723457693 (Intel Xeon 8370C): steady rounds 0.999 to 1.001, so it stays in the pool.
-- Functions first run 47723467608 (AMD EPYC 9V74): steady-500 rounds 0.942 to 1.028 and the single adds, which the flag does
-  not change (it only affects worker scripts), 0.547 to 2.081. It is left out for that spread.
+- Functions first run 47723467608 (AMD EPYC 9V74): steady rounds 0.942 to 1.028, inside ±10%, so it stays in the pool.
+  (Corrected the same day, before the rerun landed: the first version of this note left the run out because its single adds
+  spread 0.547 to 2.081, on the belief that the flag does not touch adds. The code says otherwise: `dispatch` is in
+  `RxScript.Lean`, so the add is in the Functions library and goes by `FCALL` when the option is on. The adds are therefore not a
+  control for this flag. Spec 22 §4.1 still says Dispatch stays script-only; that is the spec drift of Phase 2 step 6.)
