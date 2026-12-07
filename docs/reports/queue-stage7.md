@@ -690,3 +690,46 @@ are `local_capacity_exceeded`: at 500/s with 64 slots and 50 ms jobs, the client
 seconds. Stage 6 recorded the same thing as a capacity limit (3.6%), not a defect. The spread between runs is large (the host's
 1-minute load ranged from 4 to 70), so these runs show the direction, not the size. Evidence: `evidence/stage7/r1/kills/`. The
 invalid attempt's 120 MB of crash ledgers were not kept.
+
+### Client CPU on Redis (added by the user, 2026-12-07)
+
+**Profile** (`evidence/stage7/r2-client-profile/`, local busy host, read the shares). Client CPU and allocation:
+
+| | Client CPU | Allocated |
+|---|---:|---:|
+| Single add, 1 caller | 1,498 µs | 26 KB |
+| Single add, 16 callers | 449 µs | 26 KB |
+| Bulk add (100 per call), per job | 86 µs | 19 KB |
+| Drain, 16 slots, per job | 1,280 µs | 53 KB |
+
+- About half of client CPU is the .NET thread pool waking and spinning. That is 3.0 work items per single add, and 7.9 per job in the drain.
+- Smaller parts: the StackExchange.Redis socket work is 18%, canonical encoding with SHA-256 is 6–9%, and JSON is 4–7%.
+- One add sends 1,958 B, of which 944 B is overhead. About 400 B of that is constants repeated on every call: the capabilities
+  list and two copies of the retry policy.
+
+**Cut A, thread hops on the add path: nothing to cut.** All three hops per add are inside StackExchange.Redis 3.4: the writer
+wakes its copy loop, the socket read completes on the pool, and the reply task runs its continuations asynchronously. Each can
+only be changed by a process-wide setting, which is a change users can see. Runwick's own layers on the add path complete inline.
+
+**Cut B, per-call work and garbage: reverted.** Commit 45aea1c did the following:
+- cached the capabilities list and the retry-policy JSON;
+- made the empty headers a constant;
+- built each argument array once at its final size;
+- parsed a reply only when it is read.
+
+The bytes sent to Redis were the same, and suites passed (Redis 164/164 with six new identity tests, Contract on Redis 182 with
+the 4 listed no-rows theories, Core 488/488). Paired run 47804512509 against a68cef4 on an Intel Xeon 8573C runner gave:
+
+| Bulk native | Bulk 100 | Add, 1 caller | Add, 16 | Add, 64 | Drain 16 | Drain 64 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.042 | 1.064 | 1.053 | 1.017 | 1.006 | 0.998 | 1.001 |
+
+No test reached 10%, and no single round did either, so it was reverted (d3c5b7d). On Redis the client's own per-call work is a
+smaller share than it was on PostgreSQL, where the same kind of cut gained 11–20%: the thread pool dominates instead.
+Evidence: `evidence/stage7/r2-cut-b/`, `evidence/stage7/r2-cut-b-ci/`.
+
+Left as proposals, because each changes the script interface:
+- send the capabilities once per connection;
+- make the per-add constants (store id, class, deadline cap, floor, retry policies) script-side defaults;
+- send each retry policy once per bulk call;
+- return the dispatch receipt as flat reply cells.

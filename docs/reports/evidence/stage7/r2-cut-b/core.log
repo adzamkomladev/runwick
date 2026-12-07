@@ -1,0 +1,5 @@
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Core.Tests/bin/Release/net10.0/Runwick.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r2-cut-b/trx/core.trx
+
+Passed!  - Failed:     0, Passed:   488, Skipped:     0, Total:   488, Duration: 4 m 30 s - Runwick.Core.Tests.dll (net10.0)
