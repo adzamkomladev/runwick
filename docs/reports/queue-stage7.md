@@ -510,3 +510,24 @@ Row 1 also adds a "no orphan rows" check to the contract history checker. The hi
 same transaction. Suites with rows 1 and 2 in: PostgreSQL 366/366 on 18, and 365/366 on 16. The one failure was PlanGuard
 `Only_driver_owned_function_calls_run_the_guard`, which passed when rerun on its own, so it is flaky. Contract 535/535, Cli 21/21,
 Outbox 79 passed with 2 skipped. Runs: 47524290865 (row 1), 47524293372 (row 2), 47527816478 (row 3). Row 3 suites: PostgreSQL 365/366 (one test inserted jobs rows by hand without the moved columns), Contract 535/535, Outbox 78 + 1 known flaky, Dashboard 57/57, Cli 21/21.
+
+## Phase 2: Redis
+
+Each step is kept only if paired same-runner GitHub runs show at least a 10% gain on its target test and no loss over 5%
+elsewhere, and only after the byte-for-byte checker (`eng/bench-compare/redis-group/diffcheck.py`) shows it stores exactly what
+the code before it stored.
+
+**Step 1, an add script with only the helpers it uses: reverted.** The add script defined all 39 helper functions of the shared
+lean frame on every call. A version that defines only the 21 it uses (406 lines run per add instead of 723) stored exactly the
+same data (diffcheck: 0 differences, also through Redis Functions and against the generic path), and the Redis suite passed
+(158/158). Paired run 47718560662 against main: single add 1.00× with 1 caller and 1.03× with 16 and 64, bulk and drain 1.00×.
+Defining helpers is not where an add's time goes, so the change was reverted (`evidence/stage7/r2-step1/`, `r2-step1-ci/`). The
+one part kept is a fix to the checker's script builder, which had been leaving out `ended.lua` since 2026-11-28, so its scripts
+did not match the binary's.
+
+**Step 2, fewer Redis commands per add: nothing to cut in the current layout.** A plain single add sends about 20 commands
+(17 without a receipt). Nearly every one writes its own key: the job, its payload, three list indexes, the claim sets, the
+receipt and its expiry, the event and its data, the counters. The reads cannot be merged, and the job-type count must stay a
+read plus a write so that a write redone after a failure stays exact. Reaching about 15 would take layout changes: the payload in
+the job record, one event write instead of two, fewer list indexes. Under the plan those wait for the gate R1, and only if Redis
+is still more than 1.3× behind.
