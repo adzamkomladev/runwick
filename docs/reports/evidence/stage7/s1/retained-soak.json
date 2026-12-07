@@ -1,0 +1,218 @@
+{
+ "combined": {
+  "offered": 108006,
+  "accepted": 105757,
+  "refused": 2248,
+  "refusedByCode": {
+   "local_capacity_exceeded": 2248
+  },
+  "writerQueueP99MsWorstSegment": {
+   "Begin": 131.875,
+   "CleanupBatch": 1886.556,
+   "Dispatch": 522.685,
+   "EditRetentionPolicy": 82.256,
+   "Finish": 3922.597,
+   "FinishMany": 354.811,
+   "MaterializeOccurrences": 3558.701,
+   "PublishPresence": 4428.364,
+   "ReceiveOutbox": 393.784,
+   "Recover": 148.115,
+   "RegisterApplication": 3.036,
+   "RegisterQueue": 0.845,
+   "RegisterSchedule": 0.46,
+   "Reserve": 279.466,
+   "ReserveAndBegin": 339.996
+  },
+  "busyConflicts": 0,
+  "scheduleJobsFinished": 1089,
+  "outboxStaged": 10800,
+  "outboxStageErrors": 0
+ },
+ "reconciliation": {
+  "recoverable": {
+   "normalOfferToFinishMs": {
+    "count": 105773,
+    "p50": 309,
+    "p95": 3405,
+    "p99": 5445,
+    "max": 12648
+   },
+   "recoveryByKill": [
+    {
+     "killedAtMs": 1796652330023,
+     "restartedAtMs": 1796652330046,
+     "jobsHeldByTheKill": 8,
+     "jobsNeverFinished": 0,
+     "secondsFromKillToLastHeldJobFinished": 66.6,
+     "secondsDown": 0,
+     "offerToPickupMsFirst10sAfterRestart": {
+      "count": 829,
+      "p50": 57,
+      "p95": 239,
+      "p99": 286,
+      "max": 384
+     }
+    },
+    {
+     "killedAtMs": 1796652692046,
+     "restartedAtMs": 1796652692060,
+     "jobsHeldByTheKill": 10,
+     "jobsNeverFinished": 0,
+     "secondsFromKillToLastHeldJobFinished": 69.2,
+     "secondsDown": 0,
+     "offerToPickupMsFirst10sAfterRestart": {
+      "count": 858,
+      "p50": 130,
+      "p95": 376,
+      "p99": 451,
+      "max": 490
+     }
+    }
+   ],
+   "extraHandlerInvocations": 6,
+   "repliesDroppedThenResentWithSameJob": 0,
+   "operationsThatProducedTwoJobs": 0,
+   "resentJobsInStore": 0,
+   "resentJobsSucceeded": 0
+  },
+  "acceptedJobs": 105791,
+  "acceptedMissingFromStore": 0,
+  "acceptedNotSucceededByState": {},
+  "acceptedFinishNotConfirmedToWorker": 0,
+  "acceptedJobsThatCrossedACrash": 18,
+  "storeJobsWithoutReceipt": 1,
+  "storeJobsWithoutReceiptNotSucceeded": 0,
+  "jobsRunMoreThanOnce": 6,
+  "rerunsAfterCrash": 6,
+  "rerunsNotExplainedByACrash": 0,
+  "storeExecutionCountAboveOne": 14,
+  "durableCompletionsPerSec": 97.2,
+  "offerToFinishMs": {
+   "count": 105791,
+   "p50": 309,
+   "p95": 3409,
+   "p99": 5456,
+   "max": 69318
+  },
+  "offerToPickupMs": {
+   "count": 105791,
+   "p50": 186,
+   "p95": 3264,
+   "p99": 5301,
+   "max": 66844
+  },
+  "sideJobsByQueueAndState": {
+   "outbox": {
+    "succeeded": 10800,
+    "executedMoreThanOnce": 3
+   },
+   "schedule": {
+    "succeeded": 1089,
+    "executedMoreThanOnce": 0
+   },
+   "outboxSourceByState": {
+    "delivered": 10800
+   }
+  }
+ },
+ "segments": [
+  {
+   "index": 0,
+   "killed": true,
+   "wallSeconds": 362.8,
+   "offered": 36003,
+   "accepted": 35138,
+   "refused": 865,
+   "completionsPerSec": 97.6
+  },
+  {
+   "index": 1,
+   "killed": true,
+   "wallSeconds": 362,
+   "offered": 36003,
+   "accepted": 35987,
+   "refused": 15,
+   "completionsPerSec": 100
+  },
+  {
+   "index": 2,
+   "killed": false,
+   "wallSeconds": 367.9,
+   "offered": 36000,
+   "accepted": 34632,
+   "refused": 1368,
+   "completionsPerSec": 94.9
+  }
+ ],
+ "refusals": {
+  "offered": 108006,
+  "refused": 2248,
+  "percent": 2.08,
+  "byCode": {
+   "local_capacity_exceeded": 2248
+  }
+ },
+ "wal": {
+  "samples": 109,
+  "maxWalBytes": 4647392,
+  "maxWalFrames": 1032,
+  "maxCheckpointedFrames": 1021,
+  "busySamples": 0
+ },
+ "advanced": {
+  "acceptedMissingFromStore": 0,
+  "acceptedFinishNotConfirmedToWorker": 0,
+  "storeJobsWithoutReceipt": 1,
+  "storeJobsWithoutReceiptNotSucceeded": 0,
+  "rerunsNotExplainedByACrash": 0,
+  "acceptedJobsThatCrossedACrash": 18,
+  "jobsRunMoreThanOnce": 6,
+  "rerunsAfterCrash": 6,
+  "storeExecutionCountAboveOne": 14,
+  "acceptedNotSucceededByState": {},
+  "durableCompletionsPerSec": 97.2,
+  "offerToPickupMs": {
+   "count": 105791,
+   "p50": 186,
+   "p95": 3264,
+   "p99": 5301,
+   "max": 66844
+  },
+  "offerToFinishMs": {
+   "count": 105791,
+   "p50": 309,
+   "p95": 3409,
+   "p99": 5456,
+   "max": 69318
+  },
+  "acceptedJobs": 105791,
+  "sideJobsByQueueAndState": {
+   "outbox": {
+    "succeeded": 10800,
+    "executedMoreThanOnce": 3
+   },
+   "schedule": {
+    "succeeded": 1089,
+    "executedMoreThanOnce": 0
+   },
+   "outboxSourceByState": {
+    "delivered": 10800
+   }
+  }
+ },
+ "run": {
+  "directory": "/var/tmp/runwick-stage7-sqlite-s1.EWRoj2/fixtures/p2-run/bench-crash-1390df319e39489d991b5672350e9c83",
+  "loadBefore": {
+   "one": 9.89,
+   "five": 9.04,
+   "fifteen": 6.0,
+   "waitedSeconds": 0
+  },
+  "loadAfter": {
+   "one": 2.54,
+   "five": 4.69,
+   "fifteen": 7.23
+  },
+  "wallSeconds": 1095.3
+ }
+}

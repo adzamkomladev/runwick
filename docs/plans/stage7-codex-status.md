@@ -4,11 +4,11 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 
 ## Current
 
-- **Phase / step:** Phase 3 (SQLite), S1. DeepSeek V4.1 Flash is running the retained-history soak and the 100/s and 500/s steady worker-kill checks through OpenCode.
-- **Last result:** Final Linux conformance has 162 passing cases, zero failures, and zero registry problems. The revised SQL-07 renewal-priority test passed ten isolated runs. SQL-08 still needs its separate Windows run.
-- **Next step:** Reconcile the soak and worker-kill results, record S1's outcome and the remaining single-caller gap.
+- **Phase / step:** Phase 3 (SQLite), S1 steady worker-kill checks at 100/s and 500/s are running through DeepSeek V4.1 Flash in OpenCode.
+- **Last result:** The 18-minute retained-history soak completed. All 105,791 accepted load jobs succeeded after two kills. All six load reruns crossed a kill. The run recorded 2,248 capacity refusals. See `docs/reports/evidence/stage7/s1/retained-soak.json`.
+- **Next step:** Reconcile both steady runs and record S1's outcome. SQL-08 still needs its separate Windows run.
 - **Waiting for the user:** Nothing.
-- **Updated:** 2026-12-07 13:58 UTC.
+- **Updated:** 2026-12-07 14:18 UTC.
 
 ## Log
 
