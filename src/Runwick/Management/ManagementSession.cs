@@ -610,6 +610,7 @@ internal sealed class ManagementSession(
         {
             AcknowledgementProfiles.PostgresSynchronousCommit => AcknowledgementProfiles.PostgresSynchronousCommit,
             AcknowledgementProfiles.SqliteWalFull => AcknowledgementProfiles.SqliteWalFull,
+            AcknowledgementProfiles.SqliteWalNormal => AcknowledgementProfiles.SqliteWalNormal,
             AcknowledgementProfiles.RedisAofAlways => AcknowledgementProfiles.RedisAofAlways,
             AcknowledgementProfiles.RedisAofEverySecond => AcknowledgementProfiles.RedisAofEverySecond,
             AcknowledgementProfiles.RedisAofAlwaysSentinel => AcknowledgementProfiles.RedisAofAlwaysSentinel,
@@ -659,7 +660,7 @@ internal sealed class ManagementSession(
             new(StoreSnapshotScope.Store, availability, retained is null ? null :
                 new StoreIdentityObservation(retained.StoreId, retained.SchemaRevision, retained.ProtocolEpoch, migration)),
             new(StoreSnapshotScope.Process, profile is null ? StoreSnapshotStatus.Unavailable : StoreSnapshotStatus.Available, profile is null ? null :
-                new StoreProfileObservation(profile, provider == "sqlite" && profile == AcknowledgementProfiles.SqliteWalFull && retained is not null
+                new StoreProfileObservation(profile, provider == "sqlite" && retained is not null
                     ? availability : StoreSnapshotStatus.Unavailable)),
             new(StoreSnapshotScope.Process, StoreSnapshotStatus.Available, capabilities.AsReadOnly()),
             new(provider == "sqlite" ? StoreSnapshotScope.Process : StoreSnapshotScope.ProviderNode,

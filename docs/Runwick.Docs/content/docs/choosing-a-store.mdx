@@ -68,7 +68,7 @@ At 100 jobs/s with two worker kills, every accepted job succeeded on all three s
 ### SQLite
 
 - One file on one machine. There is no multi-host support and no high availability.
-- Writes use WAL with `synchronous=FULL`. A weaker setting is refused.
+- Writes use WAL with `synchronous=FULL` by default. Opt-in `NORMAL` can lose recent acknowledged commits after power loss.
 - Only one write happens at a time across all processes. Nothing here claims SQLite matches PostgreSQL's throughput.
 - Durability is whatever your disk and its fsync give you. Restoring the file from a backup is a break in history: receipts and uniqueness windows from before the restore do not carry over as one continuous record.
 - A test that kills a process is not a power-loss test, and Runwick does not claim it is.

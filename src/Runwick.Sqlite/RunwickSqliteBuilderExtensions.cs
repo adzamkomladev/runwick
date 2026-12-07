@@ -42,6 +42,12 @@ public static class RunwickSqliteBuilderExtensions
                 "WriterBusyTimeout must be 100 ms – 30 s and ReaderThreads 1 – 8."));
         }
 
+        if (!Enum.IsDefined(options.Persistence))
+        {
+            builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidPolicy, "sqlite",
+                "Persistence must be Full or Normal."));
+        }
+
         builder.AddStoreProvider(new SqliteStoreRegistration(normalized, options));
         return builder;
     }

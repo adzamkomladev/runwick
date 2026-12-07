@@ -792,7 +792,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
 
     /// <summary>
     /// 20 §8 rule 1, before any write: the caller's main file is the configured file and its connection has
-    /// <c>foreign_keys = 1</c> and <c>synchronous = 2</c>. The store identity is the frame's G1 gate inside the savepoint.
+    /// WAL, foreign keys enabled and the configured synchronous setting. The store identity is the frame's G1 gate inside the savepoint.
     /// </summary>
     void ValidateCaller(SqliteConnection conn, SqliteTransaction transaction)
     {
@@ -813,11 +813,16 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
         using (var cmd = conn.CreateCommand())
         {
             cmd.Transaction = transaction;
-            cmd.CommandText = "SELECT (SELECT foreign_keys FROM pragma_foreign_keys) = 1 AND (SELECT synchronous FROM pragma_synchronous) = 2";
+            cmd.CommandText = """
+                SELECT (SELECT journal_mode FROM pragma_journal_mode) = 'wal'
+                   AND (SELECT foreign_keys FROM pragma_foreign_keys) = 1
+                   AND (SELECT synchronous FROM pragma_synchronous) = @sync
+                """;
+            cmd.P("sync", (int)executor.Persistence);
             if (Convert.ToInt64(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) != 1)
             {
                 throw new SqStagingValidationException(RunwickErrorCodes.TransactionProfileMismatch,
-                    "The transaction's connection needs PRAGMA foreign_keys = 1 and PRAGMA synchronous = FULL (2).");
+                    $"The transaction's connection needs WAL, foreign_keys = 1 and synchronous = {executor.Persistence}.");
             }
         }
     }

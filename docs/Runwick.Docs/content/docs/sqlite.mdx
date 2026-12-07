@@ -1,6 +1,6 @@
 ---
 title: SQLite
-description: Run Runwick on one SQLite file for apps whose workers all live on one machine, with WAL and synchronous=FULL enforced.
+description: Run Runwick on one SQLite file for apps whose workers all live on one machine, with WAL and synchronous=FULL by default.
 section: Stores
 order: 2
 ---
@@ -13,7 +13,7 @@ The SQLite store keeps all of Runwick's data in one database file. It behaves li
 |---|---|
 | Engine | SQLite 3.38 or newer. The bundled native library already is. |
 | Topology | One file on a local disk. Every process that uses it runs on the same machine. |
-| Durability | WAL journal mode and `synchronous=FULL`, on every connection |
+| Durability | WAL with `synchronous=FULL` by default, or opt-in `NORMAL` |
 | Package | `Runwick.Sqlite` (uses Microsoft.Data.Sqlite) |
 
 ## Install and create the file
@@ -69,6 +69,7 @@ The connection string must name a file with `Data Source=<path>`. Runwick opens 
 | Option | Default | Allowed | What it does |
 |---|---|---|---|
 | `WriterBusyTimeout` | 2 s | 100 ms to 30 s | How long a write waits for another process to release the file's write lock. |
+| `Persistence` | `Full` | `Full` or `Normal` | Controls when SQLite syncs WAL commits to disk. |
 | `ReaderThreads` | 2 | 1 to 8 | Threads for read-only calls, each with its own connection. |
 
 A value outside its range fails at startup with `invalid_policy`.
@@ -77,11 +78,17 @@ A value outside its range fails at startup with `invalid_policy`.
 
 The .NET SQLite library runs its "async" methods synchronously. So Runwick runs its database work on a few dedicated threads: one writer and `ReaderThreads` readers. The worker's lease and scheduling loops never wait inside a SQLite call.
 
-## Durability: WAL and synchronous=FULL
+## WAL durability
 
-Every connection Runwick opens sets `synchronous = FULL` and `foreign_keys = ON`, then reads the settings back. The file must be in WAL mode, which the migration sets once and SQLite remembers. A reply from the store means the commit is on disk, as far as your disk's fsync goes.
+Runwick sets and verifies the selected `synchronous` setting and `foreign_keys = ON` on every runtime connection. The migration puts the file in WAL mode. If the required settings fail verification, startup fails with `store_profile_mismatch`.
 
-If any of these settings does not stick, the store refuses to start with `store_profile_mismatch`. There is no "faster but less safe" mode.
+By default, `SqlitePersistence.Full` syncs each commit to disk before Runwick acknowledges it. Use `SqlitePersistence.Normal` to skip the per-commit sync.
+
+```csharp
+r.UseSqlite(connectionString, options => options.Persistence = SqlitePersistence.Normal);
+```
+
+With `Normal`, a power loss or operating-system crash can roll back recently acknowledged commits, including job adds and completions. WAL keeps the file consistent. Commits survive a crash of the application process.
 
 ## Setups that are refused
 
@@ -118,7 +125,7 @@ For jobs that are delayed or waiting to retry, each readiness check tells the wo
 
 ## Your transaction, the same file
 
-If your business tables live in the same SQLite file, you can create a job, or complete one, in your own transaction with `ISqliteJobDispatcher` and `ISqliteJobCompletion`. Your connection must use the same file and have `foreign_keys = 1` and `synchronous = FULL`. Begin the transaction with `BeginTransaction(deferred: false)` so it takes the write lock at the start:
+If your business tables live in the same SQLite file, you can create a job, or complete one, in your own transaction with `ISqliteJobDispatcher` and `ISqliteJobCompletion`. Your connection must use the same WAL file, enable `foreign_keys`, and match the store's `synchronous` setting. The example uses the default `FULL`. Begin the transaction with `BeginTransaction(deferred: false)` so it takes the write lock at the start:
 
 ```csharp
 using Microsoft.Data.Sqlite;
@@ -142,7 +149,7 @@ A `SQLITE_BUSY` error from your transaction reaches you unchanged; retrying the 
 
 ## What to expect for speed
 
-Measured on one 8-core machine with a local disk, jobs of 1 KiB that do nothing, median of five runs, with the required `WAL` and `synchronous=FULL`. On that machine a single durable write took about 2 ms, which sets much of the pace. A faster disk changes these numbers a lot; measure on yours.
+Measured on one 8-core machine with a local disk, jobs of 1 KiB that do nothing, median of five runs, with the default WAL and `synchronous=FULL` profile. On that machine a single durable write took about 2 ms, which sets much of the pace. A faster disk changes these numbers a lot; measure on yours.
 
 | What | Jobs per second |
 |---|---:|

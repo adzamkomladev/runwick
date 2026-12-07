@@ -17,7 +17,8 @@ internal sealed partial class SqliteStore(SqExecutor executor, SqRunner runner, 
 
     public Guid StoreId => runner.StoreId ?? throw new InvalidOperationException("Describe has not run yet.");
 
-    public string AcknowledgementProfile => AcknowledgementProfiles.SqliteWalFull;
+    public string AcknowledgementProfile => executor.Persistence == SqlitePersistence.Normal
+        ? AcknowledgementProfiles.SqliteWalNormal : AcknowledgementProfiles.SqliteWalFull;
 
     /// <summary>Buffered finish is on by default here: measured faster under sustained load (06 Changes 2026-11-23).</summary>
     public bool BuffersFinishByDefault => true;
@@ -91,7 +92,7 @@ internal sealed partial class SqliteStore(SqExecutor executor, SqRunner runner, 
             return await executor.ReadAsync(conn =>
             {
                 var (version, sourceId) = SqFile.CheckEngine(conn);
-                SqFile.CheckProfile(conn);
+                SqFile.CheckProfile(conn, executor.Persistence, checkWal: true);
                 SqFile.Exec(conn, "BEGIN");
                 try
                 {
@@ -125,7 +126,7 @@ internal sealed partial class SqliteStore(SqExecutor executor, SqRunner runner, 
                         ["sqlite_version"] = version,
                         ["sqlite_source_id"] = sourceId,
                         ["journal_mode"] = "wal",
-                        ["synchronous"] = "full",
+                        ["synchronous"] = executor.Persistence.ToString().ToLowerInvariant(),
                         ["topology"] = topology,
                     };
                     Volatile.Write(ref _databaseFile, conn.DataSource);

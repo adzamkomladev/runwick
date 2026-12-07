@@ -217,9 +217,12 @@ if (transport == "sqlite")
     await using (var ds = new Weasel.Sqlite.SqliteDataSource($"Data Source={sqliteFile}"))
     await using (var c = await ds.OpenConnectionAsync())
     {
-        using var cmd = c.CreateCommand(); cmd.CommandText = "PRAGMA synchronous";
+        var settings = (Dictionary<string, object?>)result["settings"]!;
+        using var cmd = c.CreateCommand(); cmd.CommandText = "PRAGMA journal_mode";
+        settings["sqliteJournalMode"] = cmd.ExecuteScalar()?.ToString()?.ToUpperInvariant();
+        cmd.CommandText = "PRAGMA synchronous";
         var sync = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-        ((Dictionary<string, object?>)result["settings"]!)["sqliteSynchronous"] = sync switch { 0 => "OFF", 1 => "NORMAL", 2 => "FULL", 3 => "EXTRA", _ => sync.ToString() };
+        settings["sqliteSynchronous"] = sync switch { 0 => "OFF", 1 => "NORMAL", 2 => "FULL", 3 => "EXTRA", _ => sync.ToString() };
     }
 }
 if (transport == "sqlite") foreach (var f in new[] { sqliteFile, sqliteFile + "-wal", sqliteFile + "-shm" }) File.Delete(f);

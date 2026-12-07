@@ -62,6 +62,53 @@ public sealed class SqliteStoreTests
     }
 
     [Fact]
+    public async Task Normal_profile_is_used_for_receipts_runtime_connections_and_staging()
+    {
+        await using var f = await DriverFixture.StartAsync("normal_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddRunwick(r =>
+        {
+            r.Application(f.Application);
+            r.UseSqlite($"Data Source={f.SqlitePath}", o => o.Persistence = SqlitePersistence.Normal);
+            TestJobs.Register(r);
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        var dispatcher = provider.GetRequiredService<IJobDispatcher>();
+        var receipt = await dispatcher.DispatchAsync(new PingJob("normal"), cancellationToken: Ct);
+        Assert.Equal(AcknowledgementProfiles.SqliteWalNormal, receipt.ConfirmedAcknowledgementProfile);
+
+        var store = provider.GetRequiredService<SqliteStore>();
+        Assert.Equal("normal", store.EngineFacts["synchronous"]);
+        string? ReadSync(SqliteConnection conn) => Scalar(conn, "PRAGMA synchronous");
+        Assert.Equal("1", await store.Executor.ReadAsync(ReadSync, Ct));
+        Assert.Equal("1", await store.Executor.WriteAsync(SqLane.Background, ReadSync, Ct));
+
+        using var business = Raw(f);
+        Scalar(business, "PRAGMA foreign_keys = ON");
+        var staging = provider.GetRequiredService<ISqliteJobDispatcher>();
+        Scalar(business, "PRAGMA synchronous = OFF");
+        using (var tx = business.BeginTransaction(deferred: false))
+        {
+            var ex = await Assert.ThrowsAsync<TransactionValidationException>(
+                () => staging.StageAsync(new PingJob("off"), tx, cancellationToken: Ct));
+            Assert.Equal(RunwickErrorCodes.TransactionProfileMismatch, ex.Code);
+            tx.Rollback();
+        }
+
+        Scalar(business, "PRAGMA synchronous = NORMAL");
+        using (var tx = business.BeginTransaction(deferred: false))
+        {
+            var staged = await staging.StageAsync(new PingJob("staged normal"), tx, cancellationToken: Ct);
+            Assert.Equal(DispatchDisposition.Created, staged.Disposition);
+            tx.Commit();
+        }
+
+        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick_jobs"));
+    }
+
+    [Fact]
     [Trait("Case", "SQL-06")]
     public async Task A_file_switched_to_rollback_journal_fails_startup_with_store_profile_mismatch()
     {

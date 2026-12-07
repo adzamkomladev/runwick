@@ -819,3 +819,16 @@ job for each candidate:
 Changes follow the keep rule, with paired runs on Redis and PostgreSQL and SQLite as a guard. Anything that changes threading for
 the whole host application, or swaps the Redis client, goes back to the user with the numbers, what changes for users and the
 licence before it is adopted. Phases 2b to 5 are handed to Codex (`docs/plans/queue-throughput-stage-7-handoff.md`).
+
+
+## Phase 3. SQLite
+
+### Durability audit
+
+| Benchmark arm | Journal mode | Synchronous | Acknowledgement boundary |
+|---|---|---|---|
+| Runwick default | WAL | FULL | SQLite commits and syncs the WAL before Runwick returns success. |
+| Wolverine 6.65.1 with Weasel.Sqlite 9.50.0 | WAL | NORMAL | The SQLite queue sender awaits the committing write. SQLite skips the per-commit WAL sync, so power loss or an OS crash can roll back recently acknowledged writes. |
+| Runwick opt-in | WAL | NORMAL | Runwick returns success after the same class of SQLite commit as the Wolverine arm. The receipt names `sqlite.wal-synchronous-normal`. |
+
+The Phase 0 artifact recorded `NORMAL` in all 45 successful Wolverine SQLite rows. Weasel's pinned defaults establish WAL mode, and the pinned Wolverine queue sender awaits its transaction commit. WAL keeps the file consistent under both settings. The benchmark now records both pragmas to make the sync boundary visible in future comparisons. [Phase 0 results](evidence/stage7/ci-baseline/bench-report/results.json) · [Weasel defaults](https://github.com/JasperFx/weasel/blob/a8e3aafca2a0a565e93a810cb61064acde8e0d18/src/Weasel.Sqlite/SqlitePragmaSettings.cs) · [Wolverine queue sender](https://github.com/JasperFx/wolverine/blob/1a8fde0675c9e334aea64fd8d83de3968b700ee7/src/Persistence/Wolverine.Sqlite/Transport/SqliteQueueSender.cs) · [SQLite sync behavior](https://www.sqlite.org/pragma.html#pragma_synchronous)

@@ -50,7 +50,7 @@ Before writing anything, Runwick checks the transaction. A failure throws `Trans
 |---|---|
 | `transaction_invalid` | The transaction is completed, has no connection, or is read-only. |
 | `transaction_store_mismatch` | The connection points at a different database or file from the configured store. |
-| `transaction_profile_mismatch` | SQLite only: the connection does not have `foreign_keys = 1` and `synchronous = FULL`. |
+| `transaction_profile_mismatch` | SQLite only: the connection must use WAL, enable foreign keys, and match the store's `synchronous` setting. |
 
 ## Completing a job in your transaction
 

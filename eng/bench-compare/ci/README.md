@@ -108,7 +108,7 @@ Runners can land on different CPU models; the Hosts table says which each job go
   claim; that one is shown separately. A library with no worker-start figure gets a blank cell, never a figure on another clock.
 - Wolverine drain stops the clock only once its store agrees: no queue rows and no inbox envelopes short of Handled (PostgreSQL,
   SQLite), or no pending or undelivered stream entries (Redis), as pg-boss waits for its table. Its SQLite run records the
-  `PRAGMA synchronous` level its connections use (`settings.sqliteSynchronous`); Wolverine's SQLite settings are left at its defaults.
+  journal mode and synchronous setting as `settings.sqliteJournalMode` and `settings.sqliteSynchronous`. Wolverine uses its defaults. Runwick uses WAL/FULL by default. Pass `--sqlite-wal-normal` through `head_args` to measure the opt-in WAL/NORMAL profile.
 - Steady latency does not span the same two points everywhere; the steady tables say what each library's column measures
   (for example dispatch → stored finish for Runwick, insert → completion event for River, created → handler return for pg-boss).
 - BullMQ keeps only the last 1,000 finished jobs (`removeOnComplete: 1000`), so its finished count comes from worker events.

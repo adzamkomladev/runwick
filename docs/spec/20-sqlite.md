@@ -9,7 +9,7 @@ SP-019 adds `Runwick.Sqlite`: Runwick's job store in a single SQLite database fi
 - **One writer at a time.** SQLite lets only one transaction write to a file at once, across all processes. Every Runwick write starts with `BEGIN IMMEDIATE`, which takes that write lock up front. There are no row locks, no `SKIP LOCKED` and no lock-order rules: the file lock is the only lock.
 - **Time is read after the lock.** Once a write holds the lock, the store reads the machine's clock and makes its decisions with that time, just as PostgreSQL reads `clock_timestamp()` after its locks.
 - **SQLite calls block a thread.** The .NET SQLite library runs "async" calls synchronously. So each store runs its database work on a few dedicated threads (one writer, two readers), and the worker's lease and scheduling loops never wait inside a SQLite call.
-- **Durable by default and only.** The file uses WAL mode with `synchronous=FULL`: a reply means the commit is on disk. A weaker setting is refused at startup, not silently accepted.
+- **Durable by default.** The file uses WAL mode. The default `synchronous=FULL` syncs each commit to disk. The opt-in `NORMAL` profile skips that sync. Power loss or an operating-system crash can roll back recent acknowledged commits. WAL keeps the file consistent.
 - **Same-host only.** A database on a network share is refused at startup. In-memory databases are refused too.
 - **Your transaction, your file.** An application can stage a job (or complete one) inside its own SQLite transaction on the same file, so the business row and the job commit together.
 
@@ -20,6 +20,8 @@ The SQLite schema is created by one migration and matches PostgreSQL schema revi
 Not in SP-019 [choice]: cross-process wake-up notifications (polling plus wake-ups within one process), a `synchronous=NORMAL` profile, retention cleanup (SP-021 adds it for every store), and certification (G-4).
 
 ## Changes
+
+- (2026-12-07) Stage 7 adds `SqliteOptions.Persistence` with opt-in `Normal` and the `SqliteWalNormal` acknowledgement. Runtime and caller-owned connections are checked against the selected setting.
 
 - (2026-11-22, delayed pickup on every creation path) No schema change. The in-process local work hint of the 2026-11-19 entry now also follows `ReceiveOutbox/1` (first delivery only), `ManagementDispatch/1` and the schedule paths (`MaterializeOccurrences/1`, `TriggerSchedule/1`, `ResolveCatchUp/1`, sent after the write transaction commits), for due and delayed creations alike; before, these paths sent no hint at all. A staged `Dispatch/1` or `DispatchMany/1` commits with the caller's transaction, which has no commit hook, so for its created delayed jobs the store waits (20 ms checks, at most one minute) until that transaction has ended and then runs the same earliest-in-lane read; a rolled-back job is not found and wakes nothing. Staged due jobs still send no local hint (05 Changes 2026-11-22).
 - (2026-11-19, delayed pickup) No schema change. (1) ReadinessProbe/2 also reads, per probed unpaused lane, the first `eligible_at > now` among `pending` and `retrying` jobs (`runwick_jobs_ready`, `ORDER BY eligible_at LIMIT 1`) and returns the minimum as `ReadySnapshot.NextDueAt` (05 §7.2, SP-012). (2) The in-process local work hint of `Dispatch/1` and `DispatchMany/1` (after commit, never on replay, once per queue per call) now also names the queue of a created job that is not yet due when, read after the commit, it is still `pending` or `retrying` and no not-yet-due job of its lane precedes it in claim order (`eligible_at`, `job_id`). This read happens only when a worker of the same process listens, once per lane with a delayed creation in the call, and a failed read sends no hint (the dispatch has committed; polling covers it). Delayed jobs queued behind an earlier one wake nothing (05 Changes 2026-11-19, delayed pickup on PostgreSQL and SQLite).
@@ -51,7 +53,7 @@ Not in SP-019 [choice]: cross-process wake-up notifications (polling plus wake-u
 | Topology | One local file; every process that uses it runs on the same host. §2.3 rejects network and in-memory databases. |
 | Deployment modes | All five modes of 00 §5, provided every process is on one host. |
 | Notifications | None across processes. After its own commit a process wakes its own local pools, scheduler and relay (the existing in-process hint). Polling is sufficient for correctness (OBS-01). |
-| Acknowledgement profile | `AcknowledgementProfiles.SqliteWalFull = "sqlite.wal-synchronous-full"`: a reply follows a commit with WAL and `synchronous=FULL` on the committing connection. |
+| Acknowledgement profile | `SqliteWalFull` (`sqlite.wal-synchronous-full`) by default. `SqliteWalNormal` (`sqlite.wal-synchronous-normal`) acknowledges the commit without a per-commit WAL sync. |
 | Operations | Every operation of the PostgreSQL manifest at revision 15, batched operations included, plus `ManagementDispatch/1` (19 §6.2) (§9.3). |
 
 ## 2. Registration, options and startup checks
@@ -61,8 +63,11 @@ Not in SP-019 [choice]: cross-process wake-up notifications (polling plus wake-u
 ```csharp
 public static RunwickBuilder UseSqlite(this RunwickBuilder builder, string connectionString, Action<SqliteOptions>? configure = null);
 
+public enum SqlitePersistence { Full = 2, Normal = 1 }
+
 public sealed class SqliteOptions
 {
+    public SqlitePersistence Persistence { get; set; } = SqlitePersistence.Full;
     public TimeSpan WriterBusyTimeout { get; set; } = TimeSpan.FromSeconds(2);   // 100 ms – 30 s
     public int ReaderThreads { get; set; } = 2;                                 // 1 – 8
 }
@@ -76,13 +81,13 @@ Every driver connection runs, right after `Open`:
 
 ```sql
 PRAGMA foreign_keys = ON;
-PRAGMA synchronous = FULL;
+PRAGMA synchronous = FULL; -- NORMAL when SqliteOptions.Persistence is Normal
 PRAGMA busy_timeout = <WriterBusyTimeout ms>;   -- readers: 1000
 PRAGMA trusted_schema = OFF;
 PRAGMA journal_size_limit = 67108864;            -- WAL file trimmed to 64 MiB after a checkpoint
 ```
 
-and reads back `PRAGMA journal_mode` (must be `wal`), `PRAGMA synchronous` (must be `2`) and `PRAGMA foreign_keys` (must be `1`). A mismatch closes the connection and fails the store with `store_profile_mismatch` (03 §9.3 class UnsupportedVersion; the worker does not start). `journal_mode=WAL` is persistent in the file and set by the migration (§9), never by the runtime. `wal_autocheckpoint` stays at SQLite's default (1000 pages) [choice]; SQL-05 measures its effect on renewals.
+and reads back `PRAGMA journal_mode` (must be `wal`), `PRAGMA synchronous` (must be `2` for `Full` or `1` for `Normal`) and `PRAGMA foreign_keys` (must be `1`). A mismatch closes the connection and fails the store with `store_profile_mismatch` (03 §9.3 class UnsupportedVersion; the worker does not start). `journal_mode=WAL` is persistent in the file and set by the migration (§9), never by the runtime. `wal_autocheckpoint` stays at SQLite's default (1000 pages) [choice]; SQL-05 measures its effect on renewals.
 
 ### 2.3 Topology check
 
@@ -272,7 +277,7 @@ public interface ISqliteJobCompletion   // R6, as IPostgresJobCompletion (01 §1
 
 Rules (01 §15–§16 and 08 §8 apply; only the SQLite parts are listed):
 
-1. **Validation** before any write, failures `TransactionValidationException`: the transaction is open; its connection's main database file is the configured file (`PRAGMA database_list`, compared after full-path resolution); `runwick_store_metadata.store_id` equals the store's; the connection has `foreign_keys = 1` and `synchronous = 2` [choice: a weaker caller connection would make a staged job less durable than the profile says]; code `transaction_profile_mismatch` for the pragmas.
+1. **Validation** before any write, failures `TransactionValidationException`: the transaction is open; its connection's main database file is the configured file (`PRAGMA database_list`, compared after full-path resolution); `runwick_store_metadata.store_id` equals the store's; the connection uses WAL, has `foreign_keys = 1`, and matches the configured `synchronous` setting; code `transaction_profile_mismatch` for the pragmas.
 2. Runs on the caller's thread and connection, inside `SAVEPOINT runwick_stage` … `RELEASE` (or `ROLLBACK TO` + `RELEASE` on any exception, with the rollback never using the caller's token and a failing rollback swallowed, exactly as the SQLite outbox source, 14 Changes 2026-11-01).
 3. Same gates, receipt and steps as the driver-owned operation; the decision time is read when staging starts writing, after the caller's own writes may already hold the lock.
 4. A deferred caller transaction can get `SQLITE_BUSY` (or `SQLITE_BUSY_SNAPSHOT`) on its first write. That error propagates unchanged; the whole-transaction retry is the caller's (TX-03). The documentation recommends `BeginTransaction(deferred: false)` (`BEGIN IMMEDIATE`) for business transactions that stage.
@@ -317,6 +322,7 @@ Compare `sqlite_schema` (type, name, tbl_name, and the normalized `sql` text) wi
 
 | Name | Value | Bound |
 |---|---|---|
+| `Persistence` | `Full` | `Full` or `Normal` |
 | `WriterBusyTimeout` | 2 s | 100 ms – 30 s; per transaction `min(value, remaining budget)` |
 | Reader `busy_timeout` | 1 s | fixed |
 | `ReaderThreads` | 2 | 1 – 8 |
@@ -348,7 +354,7 @@ SQLite cases (trait `Item=SP-019`):
 |---|---|
 | SQL-01 | Three worker processes and one producer process on one file, 2,000 jobs with a capacity-1 scope and a rate scope: one valid history (reference model), no double grant, every job terminal |
 | SQL-02 | A peer process holds `BEGIN IMMEDIATE` past `WriterBusyTimeout`: the operation is not applied, retried with the same command ID, applied once after release; held past NotAfter → `CommandExpired` |
-| SQL-03 | Caller staging on a deferred transaction after another process wrote: `SQLITE_BUSY`/`BUSY_SNAPSHOT` reaches the caller unchanged, nothing staged; whole-unit retry stages once. Caller connection with `synchronous=NORMAL` → `transaction_profile_mismatch` before any write. Rollback (TX-01) and commit (TX-02) of business row + job + key |
+| SQL-03 | Caller staging on a deferred transaction after another process wrote: `SQLITE_BUSY`/`BUSY_SNAPSHOT` reaches the caller unchanged, nothing staged; whole-unit retry stages once. Caller connection with `synchronous=NORMAL` against a default `Full` store → `transaction_profile_mismatch` before any write. Rollback (TX-01) and commit (TX-02) of business row + job + key |
 | SQL-04 | `kill -9` of a writer process at every fault point of §4.1 (Peer `KillProcess`), then restart: job, receipt and permits agree; acknowledged commands present; resending each in-flight command resolves it once |
 | SQL-05 | Two readers holding long snapshots while 3 processes renew and finish: WAL growth recorded, readers interrupted at the 1 s budget, checkpoint completes after they end, no renewal misses its margin (report numbers; budget from 06 renewal margin) |
 | SQL-06 | Pragmas read back on every driver connection, including after the writer connection is replaced; a file switched to `journal_mode=DELETE` makes startup fail with `store_profile_mismatch`; `Mode=Memory`, `Cache=Shared`, a UNC path (Windows) and an `nfs` mount (Linux, mountinfo fixture) are rejected with their codes |

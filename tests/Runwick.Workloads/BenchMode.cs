@@ -263,7 +263,8 @@ internal static class BenchMode
                 }
             }
 
-            useStore = r => r.UseSqlite(sqliteCs);
+            var persistence = a.Has("sqlite-wal-normal") ? SqlitePersistence.Normal : SqlitePersistence.Full;
+            useStore = r => r.UseSqlite(sqliteCs, o => o.Persistence = persistence);
             activateRates = () => RunwickSqliteMigrations.ActivateCapabilityAsync(sqliteCs, "bench", "rate_admission", "ops");
             if (schedule && (await RunwickSqliteMigrations.ActivateCapabilityAsync(sqliteCs, "bench", "scheduler", "ops").ConfigureAwait(false)).Count == 0)
             {
@@ -2018,6 +2019,12 @@ internal static class BenchMode
             ["claimAhead"] = a.OptInt("claim-ahead"), ["claimsInFlight"] = a.OptInt("claims-in-flight"), ["usage"] = !a.Has("no-usage"),
             ["jobMs"] = a.Double("job-ms", 0), ["slowEvery"] = slowEvery, ["slowMs"] = a.Double("slow-ms", 0), ["serverGC"] = System.Runtime.GCSettings.IsServerGC, ["cores"] = Environment.ProcessorCount,
         };
+        if (driver is SqliteStore sqliteProfile)
+        {
+            result["settings"]!["sqliteJournalMode"] = "WAL";
+            result["settings"]!["sqliteSynchronous"] = sqliteProfile.Executor.Persistence.ToString().ToUpperInvariant();
+        }
+
         if (reportOnly && a.Has("store-clock") && driver is RedisStore redisClock)
         {
             // Probe the server that stamps the reservations: the verified owner of the application's slot (the only server outside a cluster).

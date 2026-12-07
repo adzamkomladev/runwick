@@ -10,8 +10,8 @@ namespace Runwick.Sqlite;
 /// file waits while one is open).
 /// </summary>
 /// <remarks>
-/// The caller's connection must open the configured database file with <c>PRAGMA foreign_keys = 1</c> and
-/// <c>PRAGMA synchronous = FULL</c>; otherwise staging throws <see cref="TransactionValidationException"/> before any write
+/// The caller's connection must open the configured WAL database file, enable foreign keys, and use the store's
+/// configured synchronous setting. A mismatch throws <see cref="TransactionValidationException"/> before any write
 /// (<c>transaction_store_mismatch</c>, <c>transaction_profile_mismatch</c> or <c>transaction_invalid</c>).
 /// </remarks>
 public interface ISqliteJobDispatcher

@@ -75,7 +75,7 @@ internal static class SqFile
     public static string FilePath(string connectionString) => new SqliteConnectionStringBuilder(connectionString).DataSource;
 
     /// <summary>Opens a driver connection and applies 20 §2.2; <paramref name="checkWal"/> is false only for the migration.</summary>
-    public static SqliteConnection Open(string connectionString, int busyTimeoutMs, bool checkWal = true)
+    public static SqliteConnection Open(string connectionString, int busyTimeoutMs, SqlitePersistence persistence = SqlitePersistence.Full, bool checkWal = true)
     {
         var conn = new SqliteConnection(connectionString);
         try
@@ -83,12 +83,12 @@ internal static class SqFile
             conn.Open();
             Exec(conn, $"""
                 PRAGMA foreign_keys = ON;
-                PRAGMA synchronous = FULL;
+                PRAGMA synchronous = {persistence};
                 PRAGMA busy_timeout = {busyTimeoutMs.ToString(CultureInfo.InvariantCulture)};
                 PRAGMA trusted_schema = OFF;
                 PRAGMA journal_size_limit = 67108864;
                 """);
-            CheckProfile(conn, checkWal);
+            CheckProfile(conn, persistence, checkWal);
             return conn;
         }
         catch
@@ -98,16 +98,17 @@ internal static class SqFile
         }
     }
 
-    /// <summary>Reads back journal_mode (wal), synchronous (2) and foreign_keys (1); a mismatch is store_profile_mismatch.</summary>
-    public static void CheckProfile(SqliteConnection conn, bool checkWal = true)
+    /// <summary>Reads back journal mode, the selected synchronous setting, and foreign_keys (1); a mismatch is store_profile_mismatch.</summary>
+    public static void CheckProfile(SqliteConnection conn, SqlitePersistence persistence, bool checkWal)
     {
         var journal = Scalar(conn, "PRAGMA journal_mode");
         var sync = Scalar(conn, "PRAGMA synchronous");
         var fk = Scalar(conn, "PRAGMA foreign_keys");
-        if ((checkWal && !string.Equals(journal, "wal", StringComparison.OrdinalIgnoreCase)) || sync != "2" || fk != "1")
+        var expectedSync = ((int)persistence).ToString(CultureInfo.InvariantCulture);
+        if ((checkWal && !string.Equals(journal, "wal", StringComparison.OrdinalIgnoreCase)) || sync != expectedSync || fk != "1")
         {
             throw new SqProfileException("store_profile_mismatch",
-                $"The SQLite connection profile is journal_mode={journal}, synchronous={sync}, foreign_keys={fk}; the store needs wal, 2 (FULL), 1.");
+                $"The SQLite connection profile is journal_mode={journal}, synchronous={sync}, foreign_keys={fk}; the store needs wal, {expectedSync} ({persistence}), 1.");
         }
     }
 

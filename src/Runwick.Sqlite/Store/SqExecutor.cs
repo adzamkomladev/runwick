@@ -29,6 +29,7 @@ internal sealed class SqExecutor : IDisposable
     {
         _connectionString = connectionString;
         _options = options;
+        Persistence = options.Persistence;
         _lanes = new()
         {
             [SqLane.Renewal] = new SemaphoreSlim(4, 4),
@@ -47,6 +48,8 @@ internal sealed class SqExecutor : IDisposable
     }
 
     public string ConnectionString => _connectionString;
+
+    public SqlitePersistence Persistence { get; }
 
     /// <summary>Writer connections opened so far (SQL-06: settings are read back after each replacement).</summary>
     public int WriterConnectionsOpened { get; private set; }
@@ -169,7 +172,7 @@ internal sealed class SqExecutor : IDisposable
 
                 if (conn is null)
                 {
-                    conn = SqFile.Open(_connectionString, (int)_options.WriterBusyTimeout.TotalMilliseconds);
+                    conn = SqFile.Open(_connectionString, (int)_options.WriterBusyTimeout.TotalMilliseconds, Persistence);
                     WriterConnectionsOpened++;
                 }
 
@@ -225,7 +228,7 @@ internal sealed class SqExecutor : IDisposable
 
             try
             {
-                conn ??= SqFile.Open(_connectionString, 1000);
+                conn ??= SqFile.Open(_connectionString, 1000, Persistence);
                 work.Run(conn);
             }
             catch (Exception ex)

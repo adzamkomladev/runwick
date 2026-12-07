@@ -26,7 +26,7 @@ With [buffered finish](/docs/configuration), which is on by default with Postgre
 | Store | Confirmed means |
 |---|---|
 | PostgreSQL | the transaction committed |
-| SQLite | the commit is on disk, with WAL and `synchronous=FULL` |
+| SQLite | `sqlite.wal-synchronous-full` syncs the commit to disk. With the opt-in `sqlite.wal-synchronous-normal`, a power loss or operating-system crash can roll back recent acknowledged commits. WAL keeps the file consistent. |
 | Redis | the write is in the append-only file and synced, under `appendfsync always`. With the opt-in `appendfsync everysec` profile it is in the file but may not be synced yet, so a machine crash can lose about the last second |
 
 If `DispatchAsync` throws an error whose `Disposition` is `KnownNotApplied`, nothing was written. If it throws `DispatchOutcomeUnknownException` (codes `outcome_unknown`, `cancelled_after_send` or `expired_unknown`), the write may or may not have happened.
