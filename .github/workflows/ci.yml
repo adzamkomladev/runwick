@@ -30,6 +30,28 @@ jobs:
         with:
           name: packages
           path: artifacts/packages
+  sqlite-win-x64:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Load and verify the bundled SQLite engine (SQL-08)
+        run: dotnet test tests/Runwick.Sqlite.Tests -c Release --filter "Case=SQL-08" --logger "console;verbosity=detailed" --logger "trx;LogFileName=sqlite-win-x64.trx" --results-directory artifacts/windows
+      - name: Verify the single-file CLI
+        shell: bash
+        run: bash eng/smoke-cli-publish.sh win-x64
+      - name: Verify installation from packed NuGet packages
+        shell: bash
+        run: |
+          bash eng/check-release.sh
+          bash eng/smoke-package-install.sh win-x64
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sqlite-win-x64
+          path: artifacts/windows
   # The documentation site (runwick.temtem.dev): build its client and SSR bundle so MDX and the search index cannot break.
   docs:
     runs-on: ubuntu-24.04
