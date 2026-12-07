@@ -56,7 +56,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Runwick;
 
-var dbPath = Path.Combine(Path.GetTempPath(), $"fresh-{Guid.NewGuid():N}.db");
+var dbPath = Path.GetFullPath("fresh.db");
 var connectionString = $"Data Source={dbPath}";
 await RunwickSqliteMigrations.MigrateAsync(connectionString);
 
@@ -81,7 +81,6 @@ for (var i = 0; i < SendWelcomeEmailHandler.Expected; i++)
 
 var done = await Task.WhenAny(SendWelcomeEmailHandler.AllDone.Task, Task.Delay(TimeSpan.FromSeconds(60)));
 await host.StopAsync();
-foreach (var f in Directory.GetFiles(Path.GetDirectoryName(dbPath)!, Path.GetFileName(dbPath) + "*")) File.Delete(f);
 var ok = done == SendWelcomeEmailHandler.AllDone.Task;
 Console.WriteLine(ok ? $"{SendWelcomeEmailHandler.Expected} handled" : $"timed out: {SendWelcomeEmailHandler.Handled} handled");
 return ok ? 0 : 1;
