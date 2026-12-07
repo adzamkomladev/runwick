@@ -5,7 +5,7 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 ## Current
 
 - **Phase / step:** Phase 3 (SQLite), durability audit complete. The opt-in WAL/NORMAL candidate is in verification.
-- **Last result:** Wolverine 6.65.1 ran in WAL/NORMAL. All 45 successful SQLite benchmark rows recorded NORMAL. Runwick's default is WAL/FULL. See the Phase 3 section in `docs/reports/queue-stage7.md`.
+- **Last result:** Wolverine 6.65.1 ran in WAL/NORMAL. All 35 measured SQLite benchmark rows recorded NORMAL. Runwick's default is WAL/FULL. See the Phase 3 section in `docs/reports/queue-stage7.md`.
 - **Next step:** Verify and benchmark both SQLite profiles, then profile per-call costs before choosing cuts.
 - **Waiting for the user:** Nothing.
 - **Updated:** 2026-12-07 12:49 UTC.

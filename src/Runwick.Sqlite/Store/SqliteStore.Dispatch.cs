@@ -82,13 +82,13 @@ internal sealed partial class SqliteStore
         Op(command.Application, command.CommandId, Operations.DispatchMany, command.NotAfter, command.Body.CommandFingerprint, SqLane.Producer, command.Body.StoreId);
 
     static StoreReply<DispatchResult> MapDispatch(SqRow row) =>
-        row.HasValue ? row.Applied(ReceiptCodec.ReadDispatch(row.Result!)) : row.Reject<DispatchResult>();
+        row.HasValue ? row.Applied(ReceiptCodec.ReadDispatch(row.Result!, ReceiptCodec.DispatchProfile(row.Result!))) : row.Reject<DispatchResult>();
 
     static StoreReply<DispatchBatchResult> MapDispatchMany(SqRow row) =>
         row.HasValue ? row.Applied(ReceiptCodec.ReadDispatchMany(row.Result!)) : row.Reject<DispatchBatchResult>();
 
     /// <summary>dispatch_v2 after the frame.</summary>
-    static SqRow DispatchBody(SqTx tx, IReadOnlyList<DispatchItem> items, bool many, bool continueOnConflict)
+    SqRow DispatchBody(SqTx tx, IReadOnlyList<DispatchItem> items, bool many, bool continueOnConflict)
     {
         var core = DispatchCore(tx, items, continueOnConflict, "initial");
         if (core.Reject is { } reject)
@@ -97,6 +97,11 @@ internal sealed partial class SqliteStore
         }
 
         var result = many ? new JsonObject { ["items"] = core.Items } : Strip(core.Items![0]!.AsObject());
+        if (executor.Persistence == SqlitePersistence.Normal)
+        {
+            result["confirmedProfile"] = AcknowledgementProfiles.SqliteWalNormal;
+        }
+
         return SqRow.Applied("Applied", null, tx.Now, result);
     }
 
@@ -536,7 +541,11 @@ internal sealed partial class SqliteStore
                     : found.Result is null
                         ? new ReceiptResolution.NotObserved()
                         : new ReceiptResolution.Recorded(found.Operation, found.OperationVersion, found.Status!, found.DecidedAt!.Value,
-                            JsonDocument.Parse(found.Result.ToJsonString()).RootElement.Clone());
+                            JsonDocument.Parse(found.Result.ToJsonString()).RootElement.Clone())
+                        {
+                            ConfirmedProfile = found.Operation is Operations.Dispatch or Operations.DispatchMany
+                                ? ReceiptCodec.DispatchProfile(found.Result) : null,
+                        };
             }
 
             var floor = operation is null ? TimeSpan.FromHours(24) : Operations.RetentionFloor(operation);

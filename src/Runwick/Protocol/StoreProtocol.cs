@@ -155,11 +155,17 @@ internal sealed record DispatchRequest(DispatchItem Item, Guid StoreId, byte[] C
 
 internal sealed record DispatchBatchRequest(IReadOnlyList<DispatchItem> Items, bool ContinueOnConflict, Guid StoreId, byte[] CommandFingerprint);
 
-internal sealed record DispatchResult(Guid JobId, DispatchDisposition Disposition, DuplicateMatch Match, bool PolicyDrift);
+internal sealed record DispatchResult(Guid JobId, DispatchDisposition Disposition, DuplicateMatch Match, bool PolicyDrift)
+{
+    internal string? ConfirmedProfile { get; init; }
+}
 
 internal sealed record DispatchBatchItemResult(int Ordinal, DispatchResult? Result, StoreError? Failure);
 
-internal sealed record DispatchBatchResult(IReadOnlyList<DispatchBatchItemResult> Items);
+internal sealed record DispatchBatchResult(IReadOnlyList<DispatchBatchItemResult> Items)
+{
+    internal string? ConfirmedProfile { get; init; }
+}
 
 internal sealed record CommandIdentity(
     string Application, Guid CommandId, string Operation, int OperationVersion, byte[] Fingerprint, DateTimeOffset NotAfter);
@@ -706,7 +712,10 @@ internal interface IRunwickStore : IStoreHandshake, IJobDispatchStore, IJobReser
 
 internal abstract record ReceiptResolution
 {
-    internal sealed record Recorded(string Operation, int OperationVersion, string Status, DateTimeOffset DecidedAt, JsonElement Result) : ReceiptResolution;
+    internal sealed record Recorded(string Operation, int OperationVersion, string Status, DateTimeOffset DecidedAt, JsonElement Result) : ReceiptResolution
+    {
+        internal string? ConfirmedProfile { get; init; }
+    }
 
     internal sealed record Conflict : ReceiptResolution;
 

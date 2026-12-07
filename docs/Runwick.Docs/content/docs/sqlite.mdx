@@ -88,7 +88,7 @@ By default, `SqlitePersistence.Full` syncs each commit to disk before Runwick ac
 r.UseSqlite(connectionString, options => options.Persistence = SqlitePersistence.Normal);
 ```
 
-With `Normal`, a power loss or operating-system crash can roll back recently acknowledged commits, including job adds and completions. WAL keeps the file consistent. Commits survive a crash of the application process.
+With `Normal`, a power loss or operating-system crash can roll back recently acknowledged commits, including job adds and completions. WAL keeps the file consistent. Commits survive a crash of the application process. Upgrade all Runwick processes that use the file before enabling `Normal` so they can report the original commit profile on replay and resolution.
 
 ## Setups that are refused
 

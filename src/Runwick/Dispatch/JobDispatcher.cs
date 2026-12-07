@@ -146,9 +146,9 @@ internal sealed class JobDispatcher(RunwickRuntime runtime, DispatchPreparer pre
         return resolution switch
         {
             ReceiptResolution.Recorded r when r.Operation == Operations.Dispatch =>
-                new(operationId, DispatchResolutionStatus.Confirmed, ReceiptFrom(operationId, r.Result), null),
+                new(operationId, DispatchResolutionStatus.Confirmed, ReceiptFrom(operationId, r.Result, r.ConfirmedProfile ?? runtime.Store.AcknowledgementProfile), null),
             ReceiptResolution.Recorded r when r.Operation == Operations.DispatchMany =>
-                new(operationId, DispatchResolutionStatus.Confirmed, null, BatchReceiptFrom(operationId, r.Result)),
+                new(operationId, DispatchResolutionStatus.Confirmed, null, BatchReceiptFrom(operationId, r.Result, r.ConfirmedProfile ?? runtime.Store.AcknowledgementProfile)),
             ReceiptResolution.Recorded => throw new DispatchValidationException(RunwickErrorCodes.NotADispatchOperation,
                 $"Operation {operationId} is not a dispatch."),
             ReceiptResolution.NotObserved => new(operationId, DispatchResolutionStatus.NotObserved, null, null),
@@ -235,18 +235,20 @@ internal sealed class JobDispatcher(RunwickRuntime runtime, DispatchPreparer pre
 
         if (reply.Status == StoreStatus.Applied && reply.Value is { } r)
         {
+            var profile = r.ConfirmedProfile ?? runtime.Store.AcknowledgementProfile;
             return new BatchDispatchReceipt(prepared.OperationId, [.. r.Items.Select(i => new BatchItemResult(
                 i.Ordinal,
-                i.Result is { } ok ? Receipt(prepared.OperationId, ok) : null,
+                i.Result is { } ok ? Receipt(prepared.OperationId, ok, profile) : null,
                 i.Failure is { } f ? new BatchItemFailure(i.Ordinal, f.Code, f.Detail ?? "Uniqueness conflict.", f.ConflictingJobId is { } c ? new JobId(c) : null) : null))],
-                runtime.Store.AcknowledgementProfile);
+                profile);
         }
 
         throw Rejection(reply.Status, reply.Error, reply.DecidedAt, prepared.OperationId, prepared.NotAfter, null, prepared);
     }
 
-    DispatchReceipt Receipt(DispatchOperationId operationId, DispatchResult r) =>
-        new(new JobId(r.JobId), operationId, r.Disposition, r.Match, r.PolicyDrift, runtime.Store.AcknowledgementProfile);
+    DispatchReceipt Receipt(DispatchOperationId operationId, DispatchResult r, string? batchProfile = null) =>
+        new(new JobId(r.JobId), operationId, r.Disposition, r.Match, r.PolicyDrift,
+            batchProfile ?? r.ConfirmedProfile ?? runtime.Store.AcknowledgementProfile);
 
     static Exception Translate(Exception ex, DispatchOperationId operationId, PreparedDispatch? prepared, PreparedBatch? batch, CancellationToken ct) =>
         ex switch
@@ -310,14 +312,14 @@ internal sealed class JobDispatcher(RunwickRuntime runtime, DispatchPreparer pre
         }
     }
 
-    DispatchReceipt ReceiptFrom(DispatchOperationId operationId, JsonElement result) =>
+    static DispatchReceipt ReceiptFrom(DispatchOperationId operationId, JsonElement result, string profile) =>
         new(new JobId(Guid.Parse(result.GetProperty("jobId").GetString()!)), operationId,
             Enum.Parse<DispatchDisposition>(result.GetProperty("disposition").GetString()!),
             Enum.Parse<DuplicateMatch>(result.GetProperty("match").GetString()!),
             result.GetProperty("policyDrift").GetBoolean(),
-            runtime.Store.AcknowledgementProfile);
+            profile);
 
-    BatchDispatchReceipt BatchReceiptFrom(DispatchOperationId operationId, JsonElement result) =>
+    static BatchDispatchReceipt BatchReceiptFrom(DispatchOperationId operationId, JsonElement result, string profile) =>
         new(operationId, [.. result.GetProperty("items").EnumerateArray().Select(i =>
         {
             var ordinal = i.GetProperty("ordinal").GetInt32();
@@ -327,8 +329,8 @@ internal sealed class JobDispatcher(RunwickRuntime runtime, DispatchPreparer pre
                 return new BatchItemResult(ordinal, null, new BatchItemFailure(ordinal, fc.GetString()!, "Uniqueness conflict.", conflicting));
             }
 
-            return new BatchItemResult(ordinal, ReceiptFrom(operationId, i), null);
-        })], runtime.Store.AcknowledgementProfile);
+            return new BatchItemResult(ordinal, ReceiptFrom(operationId, i, profile), null);
+        })], profile);
 
     /// <summary>Unix-ms timestamp in the first 48 bits of a UUIDv7.</summary>
     internal static DateTimeOffset UuidV7Time(Guid id)

@@ -71,7 +71,7 @@ Runwick's guarantees are deliberately narrow, and the docs say so plainly.
 - **One exactly-once case.** If your handler's effect is a change in the same PostgreSQL or SQLite database as Runwick's tables, the change and the job's completion can commit together. Nothing else is exactly-once: not emails, not HTTP calls, not Redis.
 - **Cooperative cancellation.** Cancelling a job signals its `CancellationToken`. Runwick cannot stop code that ignores the token.
 - **A lease running out does not prove the old handler stopped.** Two copies of a handler can briefly overlap.
-- **Durable settings are checked, not assumed.** Runwick refuses store settings that could lose jobs, such as SQLite without `synchronous=FULL` or Redis without `appendfsync always`.
+- **Runwick verifies each store’s durability settings.** SQLite defaults to WAL with `synchronous=FULL`. Redis defaults to `appendfsync always`. Both have explicit opt-in settings that can lose recent acknowledged work after power loss.
 
 <Callout type="warning" title="Pre-1.0">
 The API and storage formats can still change before 1.0. The work to certify the stores for 1.0 (Windows and macOS checks, a reference benchmark and a 24-hour soak test) is not finished, so no store is labelled "certified" yet.

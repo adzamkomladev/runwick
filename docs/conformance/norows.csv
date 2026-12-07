@@ -13,6 +13,7 @@ UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_on
 FinishAndClaimContractTests.A_lost_reply_resolves_each_command_by_its_own_id_and_nothing_runs_twice,postgres,"Data is CombinedKinds: Redis only."
 FinishAndClaimContractTests.A_refused_call_stops_the_option_and_separate_calls_finish_everything,postgres,"Data is CombinedKinds: Redis only."
 JobStatsContractTests.Redis_stores_each_ended_job_s_stats_row_when_it_ends,postgres,"Data is RedisOnly: Redis only."
+JobStatsContractTests.Redis_stores_each_ended_job_s_stats_row_when_it_ends,sqlite,"Data is RedisOnly: Redis only."
 PollingContractTests.With_every_wake_dropped_polling_finds_work_controls_and_recovery,postgres,"Data is NonPostgres: SQLite and Redis."
 RetentionCleanupContractTests.Cln01_two_processes_share_a_class_and_their_batches_add_up,postgres,"Data is NonPostgres: SQLite and Redis."
 RetentionCleanupContractTests.Cln03_a_failed_batch_records_its_error_and_the_next_resumes_without_double_counting,postgres,"Data is NonPostgres: SQLite and Redis."

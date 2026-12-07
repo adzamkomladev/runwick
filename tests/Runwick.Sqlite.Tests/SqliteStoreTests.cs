@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Runwick.Harness.Faults;
 using Runwick.Harness.Jobs;
 using Runwick.Harness.Store;
 using Runwick.Internal;
@@ -65,8 +66,11 @@ public sealed class SqliteStoreTests
     public async Task Normal_profile_is_used_for_receipts_runtime_connections_and_staging()
     {
         await using var f = await DriverFixture.StartAsync("normal_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
+        var full = await f.OpenClient(configure: r => TestJobs.Register(r));
+        var fullReceipt = await full.Dispatcher.DispatchAsync(new PingJob("full"), cancellationToken: Ct);
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<IFaultInjector>(f.Faults);
         services.AddRunwick(r =>
         {
             r.Application(f.Application);
@@ -78,6 +82,26 @@ public sealed class SqliteStoreTests
         var dispatcher = provider.GetRequiredService<IJobDispatcher>();
         var receipt = await dispatcher.DispatchAsync(new PingJob("normal"), cancellationToken: Ct);
         Assert.Equal(AcknowledgementProfiles.SqliteWalNormal, receipt.ConfirmedAcknowledgementProfile);
+
+        var normal = provider.GetRequiredService<IPreparedJobDispatcher>();
+        Assert.Equal(fullReceipt, (await normal.ResolveAsync(fullReceipt.OperationId, Ct)).Receipt);
+
+        var pending = normal.Prepare(new PingJob("lost normal reply"));
+        f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Command(pending.OperationId.Value));
+        await Assert.ThrowsAsync<DispatchOutcomeUnknownException>(() => normal.DispatchAsync(pending, Ct));
+        var resolved = (await full.Prepared.ResolveAsync(pending.OperationId, Ct)).Receipt!;
+        Assert.Equal(AcknowledgementProfiles.SqliteWalNormal, resolved.ConfirmedAcknowledgementProfile);
+        Assert.Equal(resolved, await full.Prepared.DispatchAsync(pending, Ct));
+
+        var batch = normal.PrepareMany([new BatchDispatchItem(new PingJob("batch normal"))]);
+        var batchReceipt = await normal.DispatchAsync(batch, Ct);
+        var resolvedBatch = (await full.Prepared.ResolveAsync(batch.OperationId, Ct)).BatchReceipt!;
+        var replayedBatch = await full.Prepared.DispatchAsync(batch, Ct);
+        foreach (var reply in new[] { batchReceipt, resolvedBatch, replayedBatch })
+        {
+            Assert.Equal(AcknowledgementProfiles.SqliteWalNormal, reply.ConfirmedAcknowledgementProfile);
+            Assert.Equal(batchReceipt.Items[0].Receipt, Assert.Single(reply.Items).Receipt);
+        }
 
         var store = provider.GetRequiredService<SqliteStore>();
         Assert.Equal("normal", store.EngineFacts["synchronous"]);
@@ -98,14 +122,18 @@ public sealed class SqliteStoreTests
         }
 
         Scalar(business, "PRAGMA synchronous = NORMAL");
+        DispatchOperationId stagedId;
         using (var tx = business.BeginTransaction(deferred: false))
         {
             var staged = await staging.StageAsync(new PingJob("staged normal"), tx, cancellationToken: Ct);
             Assert.Equal(DispatchDisposition.Created, staged.Disposition);
+            stagedId = staged.OperationId;
             tx.Commit();
         }
 
-        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick_jobs"));
+        var resolvedStaged = (await full.Prepared.ResolveAsync(stagedId, Ct)).Receipt!;
+        Assert.Equal(AcknowledgementProfiles.SqliteWalNormal, resolvedStaged.ConfirmedAcknowledgementProfile);
+        Assert.Equal(5, await f.CountAsync("SELECT count(*) FROM runwick_jobs"));
     }
 
     [Fact]

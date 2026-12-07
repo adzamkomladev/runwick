@@ -77,7 +77,7 @@ The file is on a UNC path or network drive (Windows) or on a network filesystem 
   </AccordionItem>
   <AccordionItem title="store_profile_mismatch on SQLite">
 
-A connection did not end up in WAL mode with `synchronous = FULL` and `foreign_keys = ON`. The usual cause is a file that was never migrated: the migration switches the file to WAL. Run `RunwickSqliteMigrations.MigrateAsync` (or `runwick migrate --provider sqlite`) on the same file.
+A connection did not end up in WAL mode with foreign keys enabled and the configured synchronous setting. The usual cause is a file that was never migrated: the migration switches the file to WAL. Run `RunwickSqliteMigrations.MigrateAsync` (or `runwick migrate --provider sqlite`) on the same file.
 
   </AccordionItem>
   <AccordionItem title="invalid_policy for a SQLite connection string">
@@ -168,7 +168,7 @@ A window key was reused with a different payload or options, or a window key and
   </AccordionItem>
   <AccordionItem title="transaction_invalid, transaction_store_mismatch, transaction_profile_mismatch">
 
-`StageAsync` or `CompleteInTransactionAsync` refused your transaction: it is completed, read-only or has no connection; it points at a different database or file from the store; or (SQLite) its connection lacks `foreign_keys = 1` and `synchronous = FULL`. See [Transactions](/docs/transactions).
+`StageAsync` or `CompleteInTransactionAsync` refused your transaction: it is completed, read-only or has no connection; it points at a different database or file from the store; or (SQLite) its connection needs WAL, foreign keys enabled, and the same synchronous setting as the store. See [Transactions](/docs/transactions).
 
   </AccordionItem>
 </Accordion>

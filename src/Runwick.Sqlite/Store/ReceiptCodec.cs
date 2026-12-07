@@ -64,9 +64,14 @@ internal static class ReceiptCodec
         ["policyDrift"] = r.PolicyDrift,
     };
 
-    public static DispatchResult ReadDispatch(JsonNode o) =>
+    // SQLite receipts written before the opt-in profile always used FULL.
+    public static string DispatchProfile(JsonObject result) =>
+        result["confirmedProfile"]?.GetValue<string>() ?? AcknowledgementProfiles.SqliteWalFull;
+
+    public static DispatchResult ReadDispatch(JsonNode o, string? profile = null) =>
         new(G(o["jobId"]), Enum.Parse<DispatchDisposition>(o["disposition"]!.GetValue<string>()),
-            Enum.Parse<DuplicateMatch>(o["match"]!.GetValue<string>()), o["policyDrift"]!.GetValue<bool>());
+            Enum.Parse<DuplicateMatch>(o["match"]!.GetValue<string>()), o["policyDrift"]!.GetValue<bool>())
+        { ConfirmedProfile = profile };
 
     public static JsonObject DispatchMany(DispatchBatchResult r) => new()
     {
@@ -94,7 +99,8 @@ internal static class ReceiptCodec
         new([.. o["items"]!.AsArray().Select(i => i!["failureCode"] is { } code
             ? new DispatchBatchItemResult(i["ordinal"]!.GetValue<int>(), null,
                 new StoreError(code.GetValue<string>(), ConflictingJobId: i["conflictingJobId"] is { } c ? G(c) : null))
-            : new DispatchBatchItemResult(i["ordinal"]!.GetValue<int>(), ReadDispatch(i), null))]);
+            : new DispatchBatchItemResult(i["ordinal"]!.GetValue<int>(), ReadDispatch(i), null))])
+        { ConfirmedProfile = DispatchProfile(o) };
 
     // Reserve
     public static JsonObject Reserve(ReservedJob j) => new()
