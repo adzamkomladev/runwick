@@ -1,0 +1,220 @@
+{
+  "store": "postgres",
+  "profile": "default",
+  "rate": 100,
+  "seconds": 600,
+  "extra": [
+    "--claim-ahead",
+    "32",
+    "--claims-in-flight",
+    "2"
+  ],
+  "zeroFault": {
+    "passed": true,
+    "checks": {
+      "exitedZero": true,
+      "everyAcceptedJobSucceeded": true,
+      "noStoreJobWithoutReceiptLeftUnfinished": true,
+      "everyRerunExplainedByACrash": true,
+      "noOperationProducedTwoJobs": true,
+      "everyResentJobIsInTheStoreAndSucceeded": true,
+      "storeDrained": true,
+      "exactNoReruns": true,
+      "exactEveryFinishConfirmed": true,
+      "nothingRefused": true
+    },
+    "accepted": 3000
+  },
+  "faults": {
+    "passed": false,
+    "checks": {
+      "exitedZero": true,
+      "everyAcceptedJobSucceeded": true,
+      "noStoreJobWithoutReceiptLeftUnfinished": true,
+      "everyRerunExplainedByACrash": true,
+      "noOperationProducedTwoJobs": true,
+      "everyResentJobIsInTheStoreAndSucceeded": true,
+      "storeDrained": true,
+      "killsAsPlanned": true,
+      "firstTwoKillsWereUnsettledKills": true,
+      "eachKillHeldJobs": true,
+      "noResendFailedOrVanished": false,
+      "dropsHappened": true
+    },
+    "offered": 24004,
+    "accepted": 23941,
+    "refused": 64,
+    "refusedByCode": {
+      "local_capacity_exceeded": 64
+    },
+    "normalOfferToFinishMs": {
+      "count": 23910,
+      "p50": 134,
+      "p95": 354,
+      "p99": 4118,
+      "max": 6712
+    },
+    "recoveryByKill": [
+      {
+        "killedAtMs": 1796668715446,
+        "restartedAtMs": 1796668715467,
+        "jobsHeldByTheKill": 15,
+        "jobsNeverFinished": 0,
+        "secondsFromKillToLastHeldJobFinished": 65.9,
+        "secondsDown": 0,
+        "offerToPickupMsFirst10sAfterRestart": {
+          "count": 877,
+          "p50": 47,
+          "p95": 109,
+          "p99": 204,
+          "max": 392
+        }
+      },
+      {
+        "killedAtMs": 1796668736762,
+        "restartedAtMs": 1796668736764,
+        "jobsHeldByTheKill": 29,
+        "jobsNeverFinished": 0,
+        "secondsFromKillToLastHeldJobFinished": 73.1,
+        "secondsDown": 0,
+        "offerToPickupMsFirst10sAfterRestart": {
+          "count": 879,
+          "p50": 53,
+          "p95": 152,
+          "p99": 359,
+          "max": 405
+        }
+      }
+    ],
+    "extraHandlerInvocations": 23,
+    "repliesDroppedThenResent": 1184,
+    "operationsThatProducedTwoJobs": 0,
+    "acceptedJobsThatCrossedACrash": 31,
+    "finishNotConfirmedToWorker": 0,
+    "durableCompletionsPerSec": 98.6,
+    "reconciliation": {
+      "recoverable": {
+        "normalOfferToFinishMs": {
+          "count": 23910,
+          "p50": 134,
+          "p95": 354,
+          "p99": 4118,
+          "max": 6712
+        },
+        "recoveryByKill": [
+          {
+            "killedAtMs": 1796668715446,
+            "restartedAtMs": 1796668715467,
+            "jobsHeldByTheKill": 15,
+            "jobsNeverFinished": 0,
+            "secondsFromKillToLastHeldJobFinished": 65.9,
+            "secondsDown": 0,
+            "offerToPickupMsFirst10sAfterRestart": {
+              "count": 877,
+              "p50": 47,
+              "p95": 109,
+              "p99": 204,
+              "max": 392
+            }
+          },
+          {
+            "killedAtMs": 1796668736762,
+            "restartedAtMs": 1796668736764,
+            "jobsHeldByTheKill": 29,
+            "jobsNeverFinished": 0,
+            "secondsFromKillToLastHeldJobFinished": 73.1,
+            "secondsDown": 0,
+            "offerToPickupMsFirst10sAfterRestart": {
+              "count": 879,
+              "p50": 53,
+              "p95": 152,
+              "p99": 359,
+              "max": 405
+            }
+          }
+        ],
+        "extraHandlerInvocations": 23,
+        "repliesDroppedThenResentWithSameJob": 1184,
+        "operationsThatProducedTwoJobs": 0,
+        "resentJobsInStore": 1184,
+        "resentJobsSucceeded": 1184
+      },
+      "acceptedJobs": 23941,
+      "acceptedMissingFromStore": 0,
+      "acceptedNotSucceededByState": {},
+      "acceptedFinishNotConfirmedToWorker": 0,
+      "acceptedJobsThatCrossedACrash": 31,
+      "storeJobsWithoutReceipt": 0,
+      "storeJobsWithoutReceiptNotSucceeded": 0,
+      "jobsRunMoreThanOnce": 23,
+      "rerunsAfterCrash": 23,
+      "rerunsNotExplainedByACrash": 0,
+      "storeExecutionCountAboveOne": 28,
+      "durableCompletionsPerSec": 98.6,
+      "offerToFinishMs": {
+        "count": 23941,
+        "p50": 134,
+        "p95": 369,
+        "p99": 4201,
+        "max": 73209
+      },
+      "offerToPickupMs": {
+        "count": 23941,
+        "p50": 48,
+        "p95": 187,
+        "p99": 4071,
+        "max": 73128
+      },
+      "sideJobsByQueueAndState": {}
+    },
+    "segments": [
+      {
+        "index": 0,
+        "killed": true,
+        "exitCode": 137,
+        "result": {
+          "failedDispatch": 0,
+          "failedDispatchByCode": {},
+          "repliesDropped": 114,
+          "resendOtherJob": 0,
+          "resendSameJob": 114,
+          "resendDisposition": {
+            "Created": 114
+          }
+        }
+      },
+      {
+        "index": 1,
+        "killed": true,
+        "exitCode": 137,
+        "result": {
+          "failedDispatch": 0,
+          "failedDispatchByCode": {},
+          "repliesDropped": 91,
+          "resendOtherJob": 0,
+          "resendSameJob": 91,
+          "resendDisposition": {
+            "Created": 91
+          }
+        }
+      },
+      {
+        "index": 2,
+        "killed": false,
+        "exitCode": 0,
+        "result": {
+          "failedDispatch": 64,
+          "failedDispatchByCode": {
+            "local_capacity_exceeded": 64
+          },
+          "repliesDropped": 979,
+          "resendOtherJob": 0,
+          "resendSameJob": 979,
+          "resendDisposition": {
+            "Created": 979
+          }
+        }
+      }
+    ]
+  }
+}

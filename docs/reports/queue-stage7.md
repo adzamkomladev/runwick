@@ -935,3 +935,13 @@ The fast profile passed both parts of the recoverable test. In the fault run, ev
 Both steady worker-kill checks failed the admission ceiling. At 100 jobs/s, every one of the 164,910 accepted jobs succeeded and all 51 reruns crossed a kill. The driver recorded 15,103 failed offers, including 12,796 capacity refusals, 2,179 store-unavailable errors and 128 unknown outcomes. The second segment coincided with a severe shared-host load spike. [100 jobs/s result](evidence/stage7/p4/redis-fast-steady-100.json)
 
 At 500 jobs/s, 22,766 of 900,041 offers received explicit capacity refusals. Every one of the 877,294 accepted jobs remained present and all 51 reruns crossed a kill. The drain budget expired with 73,429 jobs still pending. The Redis fast profile did not qualify as a default. [500 jobs/s result](evidence/stage7/p4/redis-fast-steady-500.json)
+
+### Extended PostgreSQL qualification
+
+The overlap profile passed the zero-fault check twice. In the first fault run, every one of the 24,000 accepted jobs succeeded and all 1,202 dropped dispatch replies replayed to the same job. Three explicit capacity refusals failed the qualification check, which requires zero dispatch failures. The last job held by each kill finished within 68.4 and 65.1 seconds. [First recoverable result](evidence/stage7/p4/pg-overlap-recoverable-first.json)
+
+The repeat recorded 64 explicit capacity refusals in the last segment and failed the same check. Every one of the 23,941 accepted jobs succeeded, all 1,184 dropped replies replayed to the same job, and all 23 reruns crossed a kill. The last job held by each kill finished within 65.9 and 73.1 seconds. PostgreSQL did not reach the extended steady checks because the recoverable test failed. [Repeat recoverable result](evidence/stage7/p4/pg-overlap-recoverable-repeat.json)
+
+### Phase 4 disposition
+
+The existing worker defaults stay in place for all three stores. SQLite fell short of the paired throughput floor at one slot. PostgreSQL cleared the throughput screen and failed the recoverable admission check twice. Redis cleared the throughput and recoverable checks and failed the steady worker-kill qualification. The Phase 3 SQLite admission limits carry forward.
