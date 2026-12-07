@@ -779,7 +779,7 @@
       "slug": "sqlite",
       "url": "/docs/sqlite",
       "title": "SQLite",
-      "description": "Run Runwick on one SQLite file for apps whose workers all live on one machine, with WAL and synchronous=FULL enforced.",
+      "description": "Run Runwick on one SQLite file for apps whose workers all live on one machine, with WAL and synchronous=FULL by default.",
       "section": "Stores",
       "order": 2,
       "headings": [
@@ -804,8 +804,8 @@
           "depth": 3
         },
         {
-          "id": "durability-wal-and-synchronousfull",
-          "text": "Durability: WAL and synchronous=FULL",
+          "id": "wal-durability",
+          "text": "WAL durability",
           "depth": 2
         },
         {
@@ -1419,8 +1419,8 @@
           "depth": 3
         },
         {
-          "id": "postgresql-stores-made-before-layout-2",
-          "text": "PostgreSQL stores made before layout 2",
+          "id": "postgresql-from-v020-to-v030",
+          "text": "PostgreSQL from v0.2.0 to v0.3.0",
           "depth": 2
         },
         {

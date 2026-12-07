@@ -14,4 +14,4 @@ Read these in order the first time:
 
 The numbers in these pages come from `docs/spec/06-defaults.md` and the store specs; a test (`DefaultsMatchCodeTests`) fails if a documented default differs from the code. The spec files in `docs/spec` are the exact rules; this guide is the short version. Release checks and licences: [docs/release](../release/licenses.md).
 
-Status: version 0.2.0 (prepared, not yet released). Stage 6 results (steady load with kills, recoverable throughput, transactional outbox, throttled tenant, comparison with other queues) are in [the Stage 6 report](../reports/queue-stage6-qualification.md). Runwick PostgreSQL is much slower than River and pg-boss; Redis stores from before 0.2.0 must be started fresh.  The conformance, performance and soak qualification reports (SP-028, SP-029) are not finished, so no store is yet labelled "certified".
+This guide covers Runwick 0.3.0. Upgrading a PostgreSQL store from v0.2.0 requires a fresh store. Redis stores from v0.2.0 already use layout 3. See the [upgrade runbook](../runbooks/upgrade.md), [Stage 7 report](../reports/queue-stage7.md) and [conformance reports](../conformance).

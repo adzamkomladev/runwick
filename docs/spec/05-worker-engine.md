@@ -4,6 +4,10 @@
 
 Numeric values are restated here where the engine behavior depends on them; [06-defaults.md](06-defaults.md) is the single table of defaults, derived formulas and startup inequalities. Where the two disagree, 06 is authoritative for the number and this file for the behavior.
 
+## Changes (2026-12-07, worker default qualification)
+
+Stage 7 keeps `ClaimAhead = 0`, `ClaimsInFlight = 1` and the existing per-store buffered finish defaults. Redis continues to offer combined finish and claim as an opt-in. The [Stage 7 report](../reports/queue-stage7.md#phase-4-worker-defaults) records the paired throughput and post-kill pickup times.
+
 ## Changes (2026-11-23, buffered finish on by default for PostgreSQL and SQLite)
 
 `BufferedFinish` is now `bool?` and unset by default (06 Changes 2026-11-23). Unset, the engine asks the store (`IRunwickStore.BuffersFinishByDefault`, read once when the completion coordinator is built): PostgreSQL and SQLite say yes, so §12.6 applies; Redis says no, so §12.1 to §12.5 apply alone. An explicit `true` or `false` overrides the store. No rule of §12.6 changes. On Redis §12.7 combined finish and claim is unaffected; where buffered finish is on it claims only into slots still held, as before.
@@ -103,7 +107,7 @@ Clarification of §9.6 (batched claim) against §8.3 and §8.4. No engine behavi
 
 ## Changes (2026-11-02, PF-06 batched finish)
 
-New **§12.5 Batched finish**, used when the store offers `FinishMany/1` (03 Changes 2026-11-02, PF-06 batched finish). Without it the engine settles exactly as before. The settlement lane stays 2 concurrent calls (06).
+New **§12.5 Batched finish**, used when the store offers `FinishMany/1` (03 Changes 2026-11-02, PF-06 batched finish). Without it the engine settles exactly as before. At the time of this change the settlement lane had 2 concurrent calls. It now has 4 (§18, 04 §9).
 
 - **When.** A completion worker that takes a Finish from the ready channel also takes every other Finish already waiting there, up to 32. With two or more it sends one `FinishMany`; with one it sends `Finish/1` as before. There is no coalescing delay. *[choice]* Reason: batching matters only when the lane is the bottleneck, and then Finishes are already waiting, because both lane calls are busy while new ones are published. A wait of a few milliseconds would add latency to every Finish on an idle worker and would not make batches larger under load.
 - **Command.** Each item is the entry's frozen Finish command (§12.2), unchanged: same command ID, same body, same NotAfter. The call gets a new command ID and NotAfter = the latest item NotAfter. Every member holds its own arbiter slot (§6) for the whole call, as a single Finish does; the slots are taken in turn (members are distinct attempts, and no other holder of an arbiter waits for a second one). The call timeout is min(`ControlRequestTimeout`, the earliest member's remaining budget). An entry whose budget already ran out is not batched; it takes the single path, which latches it. Each item counts once in `FinishesSent`; `CompletionCoordinator.BatchesSent` counts calls.

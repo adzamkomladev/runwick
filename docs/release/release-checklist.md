@@ -1,8 +1,8 @@
-# Release checklist (v1)
+# Runwick v0.3.0 release checklist
 
-Nothing here publishes anything. These are the steps between the current local state and "v1 published", which is the owner's step.
+Record results in the [Stage 7 report](../reports/queue-stage7.md) before publishing.
 
-Local checks (all pass at the time of writing, except where noted):
+Local checks:
 
 1. `eng/check-package-graph.sh`: allowed project and package edges.
 2. `eng/check-release.sh`: packs all 13 packages (and symbols) into `artifacts/packages` with 0 warnings and inspects each one: metadata, licence, README, dependency list, `net10.0` only, no unexpected files.
@@ -11,14 +11,13 @@ Local checks (all pass at the time of writing, except where noted):
 5. `eng/smoke-package-install.sh [linux-x64|win-x64]`: the packed packages install into a fresh project and run jobs on SQLite (after step 2).
 6. `eng/smoke-cli-publish.sh [linux-x64|win-x64]`: the CLI publishes as one self-contained binary and runs.
 
-Steps 5 and 6 have passed on linux-x64 only; win-x64 is owed on a Windows machine (steps in `docs/reports/sp-030.md`).
+The Windows x64 CI job runs SQL-08 and the two Windows smokes. Final qualification also includes all Linux suites, all-store conformance, G-2, steady worker kills at 100 and 500 jobs/s, the 24-hour SP-029 soak and the same-host benchmark. See the [Phase 5 checklist](../plans/queue-throughput-stage-7-handoff.md#phase-5-final-qualification-documents-release-plan-section-phase-5).
 
-Owner decisions and actions before publishing:
+Runwick is MIT-licensed, with copyright held by Komla Adzam. Verify package notices against [licenses.md](licenses.md). Build from a clone of [adzamkomladev/runwick](https://github.com/adzamkomladev/runwick) so SourceLink points to the release commit. The separate v1 G-6 qualification is tracked in [SP-030](../reports/sp-030.md).
 
-1. Licence: MIT, copyright holder Komla Adzam (set 2026-11-09).
-2. Repository URL: https://github.com/adzamkomladev/runwick (set 2026-11-09). Build the release packages in a clone whose origin is that repository, so the SDK's built-in SourceLink links symbols to the commit.
-3. Version: `0.1.5` (set 2026-11-23) in `Directory.Build.props`. Publishing is the `release` workflow: push a tag `v<version>` that equals that version (steps in `.github/workflows/release.yml`). Without GitHub Actions (billing lock): `NUGET_API_KEY=... bash eng/release-local.sh v<version>` does the same steps from this machine (`DRY_RUN=1` stops before publishing).
-4. Check that the package name `Runwick` is free on NuGet (spec 00 §7 asks for this).
-5. Confirm the SQLite public-domain point in [licenses.md](licenses.md).
-6. Finish the qualification that G-6 depends on: the Windows and Mac checks, the SP-029 reference run and 24-hour soak, the Redis REDIS-01/07 work, and the G-3 and G-5 reviews. The current list is the G-6 table in `docs/reports/sp-030.md`.
-7. Sign the packages if you use package signing; push with your own API key.
+Publishing:
+
+1. Verify `Directory.Build.props` says `0.3.0`, review the [release notes](v0.3.0-notes.md), and fast-forward local `main` to the release commit.
+2. Show the final qualification and packaging results to the owner and get approval to publish.
+3. Push `main` and tag the same commit `v0.3.0`. Pushing the tag starts [the release workflow](../../.github/workflows/release.yml).
+4. Wait for the workflow to succeed and verify that all 13 packages appear at version `0.3.0` on NuGet.

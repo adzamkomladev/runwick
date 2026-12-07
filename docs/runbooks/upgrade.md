@@ -78,9 +78,18 @@ Proof: transcript: sample host `--dispatch 2` → "2 succeeded"; CLI-08 (`doctor
 
 Only after **every** scheduler host runs the new release, edit the schedule definitions to the new profile (a forward cutover). A host that lacks the profile skips that schedule locally and says so; it never marks it for review. After a long drain, check the schedule's misfire policy: skipped or caught-up fires follow it. See [spec 23 §9](../spec/23-upgrades.md). Proof: SCHED-11, SCHED-13 and the drain case (`UpgradeTests.A_drain_pauses_materialization_without_moving_the_cursor`).
 
-## Redis: from a layout-2 store (release 0.2.0)
+## PostgreSQL from v0.2.0 to v0.3.0
 
-Redis layout revision 3 has no in-place upgrade. `migrate` on a layout-2 store stops with `schema_validation_failed`, and the old release refuses a layout-3 store. Use a fresh Redis: let the old store's work finish first: stop producers, let workers clear the queue, and only then enter drain mode (drain mode stops claims, so a backlog left in the store stays there), stop every old process, point the new release at an empty Redis (`migrate`, then step 6), and keep the old Redis as it is for as long as you need its history. Jobs and history in the old store do not move. PostgreSQL and SQLite upgrade as above.
+v0.3.0 needs a fresh store at revision 33. Running `migrate` against layout 1 returns `schema_validation_failed`.
+
+1. Back up the old database using step 1. Stop producers, schedulers and relays. Keep the old workers running until the backlog is clear. Account for delayed jobs, then enter drain mode using step 2 and stop every old process.
+2. Create an empty database or rename the old schema with `ALTER SCHEMA runwick RENAME TO runwick_layout1;` as its owner. Keep the old store available for history and rollback.
+3. Set `RUNWICK_STORE` to the new store. Run v0.3.0's `migrate` from step 4, then run `runwick doctor --provider postgres --connection-env RUNWICK_STORE`. Verify revision 33 and configure the new processes to use that store before starting them in the order in step 6.
+4. Recreate any schedules that should continue. Existing jobs, schedule records and history stay in the old store. If cutting back, stop the new processes, make the old store available as `runwick`, and reopen it with the old CLI. Reconcile work accepted on the new store before resubmitting it.
+
+## Redis: from a layout-2 store (before v0.2.0)
+
+Redis layout revision 3 has no in-place upgrade from revision 2. Stop producers, let workers clear the queue and then enter drain mode. Stop every old process, migrate on an empty Redis and follow step 6. Keep the old Redis as long as you need its jobs and history. v0.2.0 Redis stores already use layout 3.
 
 ## If it goes wrong
 

@@ -153,6 +153,8 @@ Every worker runs a recovery loop, by default every 5 seconds (give or take 1 se
 - **The handler had started.** The attempt is closed as abandoned. The job retries if it has executions left, and otherwise fails. If someone asked to cancel it meanwhile, it ends as cancelled.
 - **The handler had not started yet.** The worker claimed the job but died before running it. This does not use up one of the job's executions. It is counted separately (5 times in a row by default, with short delays from 1 s to 30 s), so a job that crashes every worker before it starts still stops eventually.
 
+In the Stage 7 worker-kill matrix with the default 60-second lease, the latest observed rerun started about 73 seconds after the kill on PostgreSQL, 72 on Redis and 70 on SQLite. The wait also depends on recovery scans, retry delays and available worker slots.
+
 A worker that crashes with finished jobs still in its finish buffer (buffered finish, on by default with PostgreSQL and SQLite) has not stored their results yet, so those jobs run again too. A normal shutdown sends the buffer first.
 
 There is one small gap: the store records "this execution started" just before calling your handler. A crash in that instant still costs an execution.

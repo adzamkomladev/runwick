@@ -94,15 +94,16 @@ Start workers, then producers, then dashboards. Check with `runwick doctor --con
 - **After migrate:** the old release cannot run. Restore the backup from step 1 and run the old release with the old CLI. Work done after the backup is lost.
 - **An old process is still running:** its next call is refused and nothing is written. Stop it anyway.
 
-## PostgreSQL stores made before layout 2
+## PostgreSQL from v0.2.0 to v0.3.0
 
-The next release after v0.2.0 replaces the PostgreSQL schema with a new layout (layout 2, store revision 33). It does **not** upgrade an older PostgreSQL store in place: `migrate` on a store at revision 32 or below stops with `schema_validation_failed` and says the store uses layout 1. To move:
+Runwick v0.3.0 needs a fresh PostgreSQL store at revision 33 (layout 2). On a store at revision 32 or below, `migrate` returns `schema_validation_failed` and identifies the old layout.
 
-1. Drain the old store with the release you run today, and let its workers finish.
-2. Make room for the new store. Runwick always uses the schema `runwick`, so either create a new database, or keep the same database and rename the old schema (`ALTER SCHEMA runwick RENAME TO runwick_layout1;`, run as its owner). Then run `migrate` with the new release.
-3. Point every process at the new store and start them.
+1. Back up the old store. Stop producers, schedulers and outbox relays. Keep the old workers running until the queue is empty. Finish, cancel or arrange to resubmit delayed jobs before moving.
+2. With the old CLI, put the old store in drain mode and confirm there are no owned leases. Stop every old process.
+3. Create a new database, or rename the old schema as its owner with `ALTER SCHEMA runwick RENAME TO runwick_layout1;`. The new store uses the fixed schema name `runwick`.
+4. Run `runwick migrate` and `runwick doctor` with v0.3.0 against the new store. Point every process at it and start workers before producers.
 
-Finished jobs and their history stay in the old database or the renamed schema. Keep it, read-only, for as long as you need that history, then drop it. SQLite and Redis stores are not affected.
+Jobs, schedules and history stay in the old store. Recreate schedules on the new store and keep the old database or schema read-only for as long as you need the history. To roll back, stop the new processes and reopen the old store with v0.2.0. If you reused the database, make the old schema available as `runwick` again first. Reconcile any jobs accepted by v0.3.0 before resubmitting them.
 
 ## Capabilities cannot be undone
 

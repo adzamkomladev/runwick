@@ -28,6 +28,8 @@ dotnet add package Runwick.Postgres
 
 ## Create the schema
 
+Upgrading from v0.2.0 requires a fresh PostgreSQL store. Follow the [layout 2 upgrade procedure](/docs/upgrades#postgresql-from-v020-to-v030) before running the new migrator.
+
 Runwick never changes the schema when your application starts. You run the migration as a separate deployment step, from code or from the command line:
 
 <Tabs>
@@ -183,7 +185,7 @@ The table was measured before the December 2026 change that lets PostgreSQL reus
 
 - No high availability. A failover or a restored backup is a break in history: receipts, uniqueness windows and fences from before it are not guaranteed to carry over.
 - Delivery is still at-least-once. A handler can run more than once. See [Delivery guarantees](/docs/delivery-guarantees).
-- Durability is what your server's settings give you. A confirmed dispatch means PostgreSQL committed it. Runwick does not check `synchronous_commit`; keep it `on` (the default), or a crash can lose writes that were already confirmed.
+- Durability follows the server's settings. A confirmed dispatch means PostgreSQL committed it. Keep `synchronous_commit` on for a local WAL flush before acknowledgement. Runwick leaves this setting to PostgreSQL.
 
 ## Next steps
 

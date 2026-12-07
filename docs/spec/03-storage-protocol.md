@@ -6,6 +6,10 @@ This file defines the driver-neutral storage contract: internal records and inte
 
 Scope is M1 + M2 (PostgreSQL execution through gate G-1). Items marked **not in M2** are named only so that interfaces and records leave room for them; an M2 driver rejects them (§11).
 
+## Changes (2026-12-07, SQLite acknowledgement profile)
+
+SQLite dispatch receipts record the selected WAL durability profile as specified in [20 §2](20-sqlite.md). Replay and resolution return the recorded profile. A receipt written before the profile was stored uses the original FULL acknowledgement.
+
 ## Changes (2026-12-06, finish-and-claim removed from PostgreSQL)
 
 The PostgreSQL store no longer implements `FinishAndClaim` (04 Changes 2026-12-06): it measured no gain in any setting a user would run. Only Redis offers it; PostgreSQL and SQLite do not. The rules below are unchanged. The 2026-12-04 entry below no longer applies.

@@ -6,6 +6,10 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls were **not in M2** and were not created by the revision-1 script; later migrations added them, and `0001_layout2.sql` creates them all (§3, §8.6).
 
+## Changes (2026-12-07, v0.3.0 storage revision)
+
+The v0.3.0 store uses PostgreSQL layout 2 at revision 33. The baseline SQL defines the tables and indexes (§4). Mutations follow §5's lock order. Driver-owned plain dispatch uses the scalar path and replays its command receipt before admitting another job (§6.3). The migrator requires a fresh store when moving from layout 1 (§8.2).
+
 ## Changes (2026-12-06, finish-and-claim removed from PostgreSQL)
 
 - PostgreSQL no longer offers `FinishAndClaim` (the combined finish and claim of 05 §12.7). Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) no longer creates `finish_and_claim_v1`, and `PgStore` no longer implements the call. No table, index, event kind, receipt codec or protocol operation changes.

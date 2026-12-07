@@ -945,3 +945,24 @@ The repeat recorded 64 explicit capacity refusals in the last segment and failed
 ### Phase 4 disposition
 
 The existing worker defaults stay in place for all three stores. SQLite fell short of the paired throughput floor at one slot. PostgreSQL cleared the throughput screen and failed the recoverable admission check twice. Redis cleared the throughput and recoverable checks and failed the steady worker-kill qualification. The Phase 3 SQLite admission limits carry forward.
+
+## Phase 5. Final qualification
+
+The user confirmed the existing worker defaults. The v0.3.0 candidate contains PostgreSQL layout 2 and its plain single-dispatch path, the Redis lean dispatch paths, and opt-in SQLite WAL/NORMAL. The PostgreSQL asynchronous commit experiment was reverted after a 7.4% single-caller gain and no meaningful improvement at higher concurrency. PostgreSQL follows the server's commit policy.
+
+Terra 6.1 runs the Linux suites and conformance. The Windows runner executes SQL-08 against the native x64 engine, followed by package installation and single-file CLI smokes. DeepSeek V4.1 Flash through OpenCode runs G-2 workloads, the six steady worker-kill runs and SP-029 with the full 24-hour soak. The GitHub benchmark pairs the candidate and v0.2.0 on one runner per store and runs a separate per-library matrix. [Same-host benchmark](https://github.com/adzamkomladev/runwick/actions/runs/47897269477) · [Per-library benchmark](https://github.com/adzamkomladev/runwick/actions/runs/47898412145)
+
+### Same-host benchmarks
+
+The SQLite runner was a four-core Xeon 6973P-C. All 45 matched SQLite pairs completed. Versus v0.2.0, median paired throughput increased 21% for one caller, 46% for 16, 31% for 100-job batches and 30% for 16-slot drains. The two versions were level in the 30-second steady tests with no-op jobs.
+
+| SQLite case | Runwick v0.2.0 | Runwick candidate | Wolverine 6.65.1 |
+|---|---:|---:|---:|
+| Single add, 1 caller | 695 | 855 | 2,395 |
+| Single add, 16 callers | 1,612 | 2,405 | 2,651 |
+| Single add, 64 callers | 1,643 | 2,419 | 2,259 |
+| Bulk, 100 jobs per call | 3,578 | 4,730 | — |
+| Drain, 16 slots | 1,773 | 2,393 | 1,472 |
+| Drain, 64 slots | 2,230 | 2,887 | 1,435 |
+
+Rates are jobs/s. Runwick used WAL/FULL and Wolverine used its WAL/NORMAL default. Phase 3 measured the same-durability single-caller gap separately. [SQLite rounds](evidence/stage7/final/samehost-sqlite.json)
