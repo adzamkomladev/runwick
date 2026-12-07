@@ -235,29 +235,28 @@ public sealed partial class RedisLeanDispatchTests
 
     static readonly long Later = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
 
-    static string Item(string jobId, string queue = "qa", string priority = "medium", long? notBefore = null, string? akey = null,
+    /// <summary>An item's script arguments before its payload (RedisStore.AddItemArgs's 15 values).</summary>
+    static string[] Item(string jobId, string queue = "qa", string priority = "medium", long? notBefore = null, string? akey = null,
         string? wkey = null, bool scope = false, bool rate = false, long? timeout = 30000, string name = "test.ping") =>
-        new JsonObject
-        {
-            ["jobId"] = jobId, ["name"] = name, ["pver"] = 1, ["profile"] = "json", ["profver"] = 2, ["queue"] = queue, ["priority"] = priority,
-            ["notBefore"] = notBefore, ["akey"] = akey, ["wkey"] = wkey, ["wms"] = wkey is null ? null : (int?)60000,
-            ["biz"] = new string('a', 64), ["pol"] = new string('b', 64), ["headers"] = """{"business":{"k":"v \" é"},"diagnostic":{}}""",
-            ["policy"] = new JsonObject
+        [
+            jobId, name, "1", "json", "2", queue, priority, notBefore?.ToString(CultureInfo.InvariantCulture) ?? "",
+            """{"business":{"k":"v \" é"},"diagnostic":{}}""", "3", "2", timeout?.ToString(CultureInfo.InvariantCulture) ?? "",
+            """{"backoff":"exponential","evaluatorVersion":1,"initialDelay":1000,"jitterKind":"full","maximumDelay":60000}""",
+            """{"backoff":"exponential","evaluatorVersion":1,"initialDelay":500,"jitterKind":"full","maximumDelay":5000}""",
+            akey is null && wkey is null && !scope && !rate ? "" : new JsonObject
             {
-                ["maxExec"] = 3, ["maxUn"] = 2, ["timeout"] = timeout,
-                ["retry"] = """{"backoff":"exponential","evaluatorVersion":1,"initialDelay":1000,"jitterKind":"full","maximumDelay":60000}""",
-                ["uretry"] = """{"backoff":"exponential","evaluatorVersion":1,"initialDelay":500,"jitterKind":"full","maximumDelay":5000}""",
-            },
-            ["scopes"] = scope ? new JsonArray(new JsonObject { ["kind"] = "resource", ["key"] = "r1", ["capacity"] = 1, ["id"] = NewId() }) : new JsonArray(),
-            ["rates"] = rate ? new JsonArray(new JsonObject { ["kind"] = "api", ["key"] = "k", ["limit"] = 10, ["window"] = 1000, ["id"] = NewId() }) : new JsonArray(),
-        }.ToJsonString();
+                ["akey"] = akey, ["wkey"] = wkey, ["wms"] = wkey is null ? null : (int?)60000, ["biz"] = new string('a', 64), ["pol"] = new string('b', 64),
+                ["scopes"] = scope ? new JsonArray(new JsonObject { ["kind"] = "resource", ["key"] = "r1", ["capacity"] = 1, ["id"] = NewId() }) : new JsonArray(),
+                ["rates"] = rate ? new JsonArray(new JsonObject { ["kind"] = "api", ["key"] = "k", ["limit"] = 10, ["window"] = 1000, ["id"] = NewId() }) : new JsonArray(),
+            }.ToJsonString(),
+        ];
 
     static byte[] Payload(string id) => [.. Encoding.UTF8.GetBytes("{\"id\":\"" + id + "\",\"text\":\"é\"}"), 0x00, 0xff];
 
     /// <summary>A command's full ARGV (frame and operation arguments) and its command id as hex.</summary>
     sealed record Call(RedisValue[] Args, string Command, bool Lean);
 
-    static Call Command(Bench b, string op, IReadOnlyList<string> items, bool lean, string actor = "", long? notAfter = null, bool receipt = true,
+    static Call Command(Bench b, string op, IReadOnlyList<string[]> items, bool lean, string actor = "", long? notAfter = null, bool receipt = true,
         Guid? commandId = null, bool many = true)
     {
         var id = commandId ?? Guid.CreateVersion7();
@@ -267,8 +266,8 @@ public sealed partial class RedisLeanDispatchTests
         var args = new List<RedisValue> { "0", many && op == Operations.DispatchMany ? "1" : "0", "initial", actor, items.Count };
         foreach (var item in items)
         {
-            args.Add(item);
-            args.Add(Payload((string)JsonNode.Parse(item)!["jobId"]!));
+            args.AddRange(item.Select(v => (RedisValue)v));
+            args.Add(Payload(item[0]));
         }
 
         var frame = b.Store.Runner.Client.Frame(rxop, b.Store.StoreId, [.. args]);
@@ -276,10 +275,10 @@ public sealed partial class RedisLeanDispatchTests
         return new Call(frame, RxClient.Hex(id), lean);
     }
 
-    static Call Single(Bench b, string item, bool lean = true, long? notAfter = null, bool receipt = true) =>
+    static Call Single(Bench b, string[] item, bool lean = true, long? notAfter = null, bool receipt = true) =>
         Command(b, Operations.Dispatch, [item], lean, notAfter: notAfter, receipt: receipt);
 
-    static Call Many(Bench b, IReadOnlyList<string> items, bool lean = true) => Command(b, Operations.DispatchMany, items, lean);
+    static Call Many(Bench b, IReadOnlyList<string[]> items, bool lean = true) => Command(b, Operations.DispatchMany, items, lean);
 
     /// <summary>Runs the calls in order on fresh copies of the source; after each, the replies, every key and the wake hints must match.</summary>
     static async Task CaseAsync(Bench b, string name, params Call[] calls)

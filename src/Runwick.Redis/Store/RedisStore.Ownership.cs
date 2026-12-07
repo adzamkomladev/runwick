@@ -96,8 +96,7 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
         };
         foreach (var item in items)
         {
-            args.Add(Json(ItemJson(item)));
-            args.Add(item.Intent.PayloadUtf8);
+            AddItemArgs(args, item);
         }
 
         return await Write(Op(application, commandId, operation, notAfter, fingerprint, RxLane.Producer, GateOf(operation), storeId), "dispatch", ct,
@@ -131,6 +130,49 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
         ["maximumDelay"] = r.MaximumDelayMs,
     };
 
+    /// <summary>
+    /// One Dispatch/DispatchMany item as the dispatch script reads it (ops/dispatch.lua, ITEM_ARGS): 16 values, integers as decimal text,
+    /// '' for a missing not-before or timeout, and the rare parts (uniqueness keys, digests, scopes, rates) as one JSON object only when
+    /// there is one of them, so a plain item needs no JSON decode in the script. The values are the ones <see cref="ItemJson"/> carries.
+    /// </summary>
+    internal static void AddItemArgs(List<RedisValue> args, DispatchItem item)
+    {
+        var i = item.Intent;
+        var p = i.Policy;
+        var extra = i.ActiveKey is null && i.WindowKey is null && item.Scopes.Count == 0 && item.Rates.Count == 0 ? "" : Json(new JsonObject
+        {
+            ["akey"] = i.ActiveKey, ["wkey"] = i.WindowKey, ["wms"] = i.WindowMs,
+            ["biz"] = Convert.ToHexStringLower(item.Digests.Business), ["pol"] = Convert.ToHexStringLower(item.Digests.Policy),
+            ["scopes"] = ScopesJson(item), ["rates"] = RatesJson(item),
+        });
+        args.Add(Hex(i.ProposedJobId));
+        args.Add(i.JobName);
+        args.Add(i.PayloadVersion);
+        args.Add(i.SerializerProfileId);
+        args.Add(i.SerializerProfileVersion);
+        args.Add(i.Queue);
+        args.Add(i.Priority);
+        args.Add(i.NotBeforeMs is { } notBefore ? notBefore : RedisValue.EmptyString);
+        args.Add(Headers(item));
+        args.Add(p.MaxExecutions);
+        args.Add(p.MaxConsecutiveUnstartedAbandonments);
+        args.Add(p.ExecutionTimeoutMs is { } timeout ? timeout : RedisValue.EmptyString);
+        args.Add(PolicyJson(p.Retry).ToJsonString());
+        args.Add(PolicyJson(p.UnstartedRetry).ToJsonString());
+        args.Add(extra);
+        args.Add(i.PayloadUtf8);
+    }
+
+    static JsonArray ScopesJson(DispatchItem item) => new([.. item.Scopes.Select(s => (JsonNode?)new JsonObject
+    {
+        ["kind"] = s.Kind, ["key"] = s.Key, ["capacity"] = s.Capacity, ["id"] = Hex(Guid.CreateVersion7()),
+    })]);
+
+    static JsonArray RatesJson(DispatchItem item) => new([.. item.Rates.Select(r => (JsonNode?)new JsonObject
+    {
+        ["kind"] = r.Kind, ["key"] = r.Key, ["limit"] = r.Limit, ["window"] = r.WindowMs, ["id"] = Hex(Guid.CreateVersion7()),
+    })]);
+
     internal static JsonObject ItemJson(DispatchItem item)
     {
         var i = item.Intent;
@@ -146,14 +188,8 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
                 ["maxExec"] = i.Policy.MaxExecutions, ["maxUn"] = i.Policy.MaxConsecutiveUnstartedAbandonments, ["timeout"] = i.Policy.ExecutionTimeoutMs,
                 ["retry"] = PolicyJson(i.Policy.Retry).ToJsonString(), ["uretry"] = PolicyJson(i.Policy.UnstartedRetry).ToJsonString(),
             },
-            ["scopes"] = new JsonArray([.. item.Scopes.Select(s => (JsonNode?)new JsonObject
-            {
-                ["kind"] = s.Kind, ["key"] = s.Key, ["capacity"] = s.Capacity, ["id"] = Hex(Guid.CreateVersion7()),
-            })]),
-            ["rates"] = new JsonArray([.. item.Rates.Select(r => (JsonNode?)new JsonObject
-            {
-                ["kind"] = r.Kind, ["key"] = r.Key, ["limit"] = r.Limit, ["window"] = r.WindowMs, ["id"] = Hex(Guid.CreateVersion7()),
-            })]),
+            ["scopes"] = ScopesJson(item),
+            ["rates"] = RatesJson(item),
         };
     }
 

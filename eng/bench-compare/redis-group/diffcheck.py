@@ -6,7 +6,7 @@ detail field reads as empty). Also covers a claim whose items are not plain Appl
 budget exhausted), a single Reserve, Begin and Finish, and a resend (replay) of every command. Usage: diffcheck.py --port P [--base DIR] [--new DIR]"""
 import argparse, json, random, re, socket, sys
 from pathlib import Path
-from luascript import LEAN, compose, hint, layout, library, read
+from luascript import LEAN, compose, dispatch_item, hint, layout, library, read
 
 STORE = "11" * 16
 PREFIX = "rw:{" + b"diffapp".hex() + "}:"
@@ -67,7 +67,7 @@ def run(lua, port, decoder, lean=True, functions=False):
                     akey="k0" if i == 0 else None, wkey=None, wms=None, biz="0" * 64, pol="0" * 64, headers='{"business":{},"diagnostic":{}}', policy=policy,
                     scopes=[], rates=[])
         r = db.call("EVALSHA", dispatch, 1, META, 0, STORE, "Dispatch", hexid(i, 2), hexid(i, 3) * 2, dl(300_000), 600_000, 86_400_000,
-                    "durable", "c", "", 0, 0, "initial", "", 1, json.dumps(body), b"payload-%d" % i)
+                    "durable", "c", "", 0, 0, "initial", "", 1, *dispatch_item(lua, body), b"payload-%d" % i)
         assert r[1] == b"Applied", r
         replies.append(r)
     toks = json.dumps([hexid(i, 4) for i in range(5)])
@@ -139,7 +139,7 @@ def run(lua, port, decoder, lean=True, functions=False):
                     akey=None, wkey=None, wms=None, biz="0" * 64, pol="0" * 64, headers='{"business":{},"diagnostic":{}}', policy=policy,
                     scopes=scope if i in (10, 11) else [], rates=[])
         r = db.call("EVALSHA", dispatch, 1, META, 0, STORE, "Dispatch", hexid(i, 2), hexid(i, 3) * 2, dl(300_000), 600_000, 86_400_000,
-                    "durable", "c", "", 0, 0, "initial", "", 1, json.dumps(body), b"payload-%d" % i)
+                    "durable", "c", "", 0, 0, "initial", "", 1, *dispatch_item(lua, body), b"payload-%d" % i)
         assert r[1] == b"Applied", r
     db.call("HSET", PREFIX + "job:" + hexid(12, 1), "cancelat", "1")
     db.call("HSET", PREFIX + "job:" + hexid(13, 1), "g:1:started", "3")
@@ -181,8 +181,9 @@ def run(lua, port, decoder, lean=True, functions=False):
         for i, jid in enumerate(ids):
             policy = dict(maxExec=3, maxUn=3, retry='{"initialDelay":100,"maximumDelay":1000}', uretry='{"initialDelay":100,"maximumDelay":1000}',
                           timeout=5000 if i % 2 else None)
-            args += [json.dumps(dict(jobId=jid, name="test" if i % 3 else "other", queue="q2", priority=("high", "medium")[i % 2], pver=1 + i % 2,
-                                     profile="json", profver=1, notBefore=None, akey=None, wkey=None, wms=None, biz="0" * 64, pol="0" * 64,
+            args += [*dispatch_item(lua, dict(jobId=jid, name="test" if i % 3 else "other", queue="q2", priority=("high", "medium")[i % 2], pver=1 + i % 2,
+                                     profile="json", profver=1, notBefore=(None, dl(60_000), None, dl(-60_000))[i % 4], akey=None, wkey=None, wms=None,
+                                     biz="0" * 64, pol="0" * 64,
                                      headers='{"business":{},"diagnostic":{}}', policy=policy, scopes=[], rates=[])), b"many-%d" % i]
         call = ["EVALSHA", dispatch, 1, META, 0, STORE, "DispatchMany", hexid(c, 21), hexid(c, 22) * 2, dl(300_000), 600_000, 86_400_000,
                 "durable", "c", "", *args]

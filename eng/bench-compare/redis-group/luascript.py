@@ -1,7 +1,7 @@
 """Script text of one write operation as RxScript.Write composes it (src/Runwick.Redis/Store/RxClient.cs): the generic frame (prelude,
 jobs.lua, the op body) and, for the operations with a lean path, that frame wrapped as GENERIC() ahead of lean/frame.lua (plus
 lean/frame_worker.lua for all but dispatch) and the lean body. A Lua directory without lean/ (an older baseline) gives the generic text."""
-import hashlib, re
+import functools, hashlib, json, re
 from pathlib import Path
 
 LEAN = {"reserve_and_begin", "finish", "finish_many", "renew", "dispatch"}
@@ -65,3 +65,21 @@ def layout(lua):
 def hint(lua):
     """The per-item hint argument of FinishMany/FinishAndClaim items ([''] when the scripts take one, else [])."""
     return [""] if "hint" in (Path(lua) / "ops/finish_many.lua").read_text() else []
+
+
+@functools.lru_cache(maxsize=None)
+def flat_items(lua):
+    """Whether the directory's dispatch script takes each item as flat values (ITEM_ARGS, 2026-12-07) rather than one JSON object."""
+    return "ITEM_ARGS" in (Path(lua) / "ops/dispatch.lua").read_text()
+
+
+def dispatch_item(lua, body):
+    """One Dispatch/DispatchMany item's arguments before its payload, from the item JSON body (RedisStore.ItemJson's fields), in the form
+    the directory's dispatch script reads (RedisStore.AddItemArgs): flat values, or the JSON object for an older baseline."""
+    if not flat_items(str(lua)):
+        return [json.dumps(body)]
+    p, num = body["policy"], (lambda v: "" if v is None else str(v))
+    rare = body.get("akey") is not None or body.get("wkey") is not None or body.get("scopes") or body.get("rates")
+    extra = json.dumps({k: body.get(k) for k in ("akey", "wkey", "wms", "biz", "pol", "scopes", "rates")}) if rare else ""
+    return [body["jobId"], body["name"], str(body["pver"]), body["profile"], str(body["profver"]), body["queue"], body["priority"],
+            num(body.get("notBefore")), body["headers"], str(p["maxExec"]), str(p["maxUn"]), num(p.get("timeout")), p["retry"], p["uretry"], extra]

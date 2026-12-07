@@ -233,6 +233,11 @@ function L.event(kind, job, attempt, details)
   EV[#EV + 1] = { kind, job, attempt, details }
 end
 
+-- One event (one event id) given as the pack line U.flush_events writes for it: kind|job|attempt||0|details.
+function L.event_line(line)
+  EV[#EV + 1] = { line = line }
+end
+
 -- A claim's attempt_reserved and attempt_started events (two event ids), given as the folded '~rs' line U.flush_events writes for
 -- them, so the pack needs no JSON details and no parsing back. gen, rnum and xnum are decimal digits.
 function L.event_rs(job, attempt, gen, rnum, xnum)
@@ -361,7 +366,10 @@ function L.seal(m)
         g, n = string.match(e[4], '^{"generation":(%d+),"reservationNumber":(%d+)}$')
         x, g2 = string.match(f[4], '^{"executionNumber":(%d+),"generation":(%d+)}$')
       end
-      if e.rs then
+      if e.line then
+        parts[#parts + 1] = e.line
+        i = i + 1
+      elseif e.rs then
         parts[#parts + 1] = e.rs
         i = i + 2
       elseif g and x and g == g2 then

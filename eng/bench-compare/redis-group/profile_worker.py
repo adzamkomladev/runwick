@@ -3,7 +3,7 @@
 against a disposable Redis and prints median microseconds per phase, per call and per job, for claim/finish batches of k.
 os.clock is process CPU time, so it is not distorted by other load on the host. Usage: profile_worker.py --port P [--lua DIR] [--k 1,4,16] [--calls 40]"""
 import argparse, json, os, socket, statistics
-from luascript import compose, hint, layout, library
+from luascript import compose, dispatch_item, hint, layout, library
 from pathlib import Path
 from uuid import uuid4
 
@@ -180,7 +180,7 @@ def main():
                         akey=None, wkey=None, wms=None, biz="0" * 64, pol="0" * 64, headers='{"business":{},"diagnostic":{}}', policy=policy,
                         scopes=[], rates=[])
             r = db.call("EVALSHA", dispatch, 1, META, 0, STORE, "Dispatch", uuid4().hex, uuid4().hex + uuid4().hex, dl(300_000), 600_000, FLOOR_DUR,
-                        "durable", "c", "", 0, 0, "initial", "", 1, json.dumps(body), payload)
+                        "durable", "c", "", 0, 0, "initial", "", 1, *dispatch_item(lua, body), payload)
             assert r[0] == b"R" and r[1] == b"Applied", r
 
     def marks():

@@ -3,7 +3,7 @@
 the production Lua on a disposable AOF-always Redis. Usage: rawthroughput.py --port P [--conns 8] [--group 8] [--seconds 10]"""
 import argparse, json, socket, threading, time
 from pathlib import Path
-from luascript import layout
+from luascript import dispatch_item, layout
 from uuid import uuid4
 
 LUA = Path(__file__).resolve().parents[3] / "src/Runwick.Redis/Lua"
@@ -65,7 +65,7 @@ def run(port, conns, group, seconds, payload):
         while time.time() < stop:
             if group == 1:
                 cmd, fp, body, pay = item()
-                r = c.call("EVALSHA", single, 1, meta, 0, store, "Dispatch", cmd, fp, deadline, CAP, FLOOR, "durable", "c", "", 0, 0, "initial", "", 1, body, pay)
+                r = c.call("EVALSHA", single, 1, meta, 0, store, "Dispatch", cmd, fp, deadline, CAP, FLOOR, "durable", "c", "", 0, 0, "initial", "", 1, *dispatch_item(LUA, json.loads(body)), pay)
                 assert r[1] == b"Applied", r
                 done[i] += 1
             else:

@@ -7,7 +7,7 @@ Also measures a single Dispatch and a RenewMany of k. --fields adds a per-field 
 with attempt and generation ids folded (a:<attempt>:fin -> a:*:fin), so every stored field shows its bytes per job."""
 import argparse, collections, json, os, re, socket
 from pathlib import Path
-from luascript import compose, hint, layout
+from luascript import compose, dispatch_item, hint, layout
 from uuid import uuid4
 
 STORE = uuid4().hex
@@ -145,7 +145,7 @@ def main():
                     akey=None, wkey=None, wms=None, biz="0" * 64, pol="0" * 64, headers='{"business":{},"diagnostic":{}}', policy=policy,
                     scopes=[], rates=[])
         go = lambda: db.call("EVALSHA", dispatch, 1, META, 0, STORE, "Dispatch", uuid4().hex, uuid4().hex * 2, dl(300_000), 600_000, 86_400_000,
-                    "durable", "c", "", 0, 0, "initial", "", 1, json.dumps(body), b"x" * 1024)
+                    "durable", "c", "", 0, 0, "initial", "", 1, *dispatch_item(lua, body), b"x" * 1024)
         r = measured("Dispatch (single, 1 KiB payload)", 1, go) if seq < a.calls else go()
         assert r[1] == b"Applied", r
 

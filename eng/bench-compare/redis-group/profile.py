@@ -3,7 +3,7 @@
 Redis (AOF always) and prints mean microseconds per phase for single dispatch and for groups. Usage: profile.py --port P [--n 300] [--group 6]"""
 import argparse, json, socket, statistics
 from pathlib import Path
-from luascript import layout
+from luascript import dispatch_item, layout
 from uuid import uuid4
 
 import os
@@ -103,7 +103,7 @@ def main():
 
     def one():
         cmd, fp, body, pay = item()
-        return db.call("EVALSHA", single, 1, META, 0, STORE, "Dispatch", cmd, fp, deadline, CAP, FLOOR, "durable", "c", "", 0, 0, "initial", "", 1, body, pay)
+        return db.call("EVALSHA", single, 1, META, 0, STORE, "Dispatch", cmd, fp, deadline, CAP, FLOOR, "durable", "c", "", 0, 0, "initial", "", 1, *dispatch_item(LUA, json.loads(body)), pay)
 
     def group():
         items = [item() for _ in range(a.group)]

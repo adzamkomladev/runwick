@@ -1,0 +1,16 @@
+section            us/call   us/job   (median of 55 calls, k=100)
+commit                2286    22.86
+item_reads             476     4.76
+job_loop               434     4.34
+results_events         375     3.75
+sort                   312     3.12
+limits                 185     1.85
+seal                   102     1.02
+frame                   75     0.75
+receipt_text            61     0.61
+chunk                   38     0.38
+wake                    30     0.30
+with_payloads           10     0.10
+head                     4     0.04
+item_table               1     0.01
+sum (excl wake)       4359    43.59
