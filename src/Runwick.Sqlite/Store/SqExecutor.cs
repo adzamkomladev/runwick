@@ -16,8 +16,7 @@ internal sealed class SqExecutor : IDisposable
 
     readonly string _connectionString;
     readonly SqliteOptions _options;
-    readonly object _writeGate = new();
-    readonly object _readGate = new();
+    readonly object _gate = new();
     readonly PriorityQueue<Work, (int, long)> _writes = new();
     readonly Queue<Work> _reads = new();
     readonly Thread _writer;
@@ -84,8 +83,7 @@ internal sealed class SqExecutor : IDisposable
 
     void Enqueue(Work item, int priority, bool write, CancellationToken ct)
     {
-        var gate = write ? _writeGate : _readGate;
-        lock (gate)
+        lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_stopped, this);
             if (ct.CanBeCanceled)
@@ -107,13 +105,13 @@ internal sealed class SqExecutor : IDisposable
                 _reads.Enqueue(item);
             }
 
-            Monitor.Pulse(gate);
+            Monitor.PulseAll(_gate);
         }
     }
 
     void CancelQueued(Work item, bool write)
     {
-        lock (write ? _writeGate : _readGate)
+        lock (_gate)
         {
             if (item.TryCancelQueued() && write)
             {
@@ -133,7 +131,7 @@ internal sealed class SqExecutor : IDisposable
 
         List<DispatchWork>? group = null;
         var bytes = head.Bytes;
-        lock (_writeGate)
+        lock (_gate)
         {
             // The next queue entry must be compatible. Higher priorities and other producer calls keep their
             // position. There is no coalescing timer or wait for another command.
@@ -256,8 +254,7 @@ internal sealed class SqExecutor : IDisposable
 
     Work? Next(bool write)
     {
-        var gate = write ? _writeGate : _readGate;
-        lock (gate)
+        lock (_gate)
         {
             while (true)
             {
@@ -271,21 +268,17 @@ internal sealed class SqExecutor : IDisposable
                     return null;
                 }
 
-                Monitor.Wait(gate);
+                Monitor.Wait(_gate);
             }
         }
     }
 
     public void Dispose()
     {
-        lock (_writeGate)
+        lock (_gate)
         {
-            lock (_readGate)
-            {
-                _stopped = true;
-                Monitor.Pulse(_writeGate);
-                Monitor.PulseAll(_readGate);
-            }
+            _stopped = true;
+            Monitor.PulseAll(_gate);
         }
 
         _writer.Join(TimeSpan.FromSeconds(10));
