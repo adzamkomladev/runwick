@@ -6,6 +6,7 @@ This folder holds the evidence that each storage driver (PostgreSQL, SQLite, Red
 |---|---|
 | `cases.csv` | The case registry. One row per case, written by hand (first drafted from the spec tables, then corrected). |
 | `exemptions.csv` | The only tests allowed to skip or return early for a driver, each with a reason. A test not listed here that skips is a failure of the tool. |
+| `norows.csv` | Theories whose data lists exclude a store, so that store's run reports "No data found" (columns `test,store,reason`). A no-rows result not listed here, or an entry whose test is missing or did produce rows for that store, blocks G-4. |
 | `postgres.md`, `sqlite.md`, `redis.md` | Generated reports. Do not edit by hand. |
 
 Run it with `eng/conformance.sh` (starts nothing; needs the PostgreSQL test server and an AOF-always Redis, see the script header).

@@ -36,17 +36,17 @@ A test listed here returns early or is skipped for this driver. It is shown, nev
 - `ManagementContractTests.Dispatch_by_name_creates_one_job_with_one_audit_row_and_replays` (partial): The first half (one job, one audit row, replay, scoped grant) runs on Redis; the second half (audit insert raises at step 3) returns early because dispatch, event actor and audit row are one intent on Redis. The failing-write form is covered by RedisControlTests (REDIS-01). The row counts as a pass for the first half only.
 - `SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second` (skip): A drain timing (Category Bench), not a contract case: it skips unless RUNWICK_OUTBOX_SQLITE_BENCH names a message count. Added 2026-11-23 without this row; no case relies on it.
 
-Theories that have no rows for this store (their data lists exclude it, so the filtered run reports "No data found"). They are not results and do not count:
+Theories that have no rows for this store (their data lists exclude it, so the filtered run reports "No data found"; listed in `norows.csv`). They are not results and do not count:
 
-- `ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store`
-- `ScheduleContractTests.A_clean_schedule_group_is_written_in_one_pass_and_replays_exactly_after_a_lost_reply`
-- `ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command`
-- `ScheduleContractTests.A_schedule_group_rolls_back_one_item_after_mutation_and_replays_another_after_lost_commit_reply`
-- `ScheduleContractTests.A_set_path_failure_after_its_writes_leaves_nothing_and_version_two_decides_each_plan`
-- `ScheduleContractTests.Overlapping_schedule_groups_preserve_each_commands_identity_and_deadline`
-- `ScheduleContractTests.The_set_path_refuses_a_stale_or_paused_plan_and_applies_the_rest_of_the_group`
-- `TelemetryContractTests.Staging_is_a_stage_span`
-- `UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one`
+- `ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store`: Data is PostgresKind: PostgreSQL only.
+- `ScheduleContractTests.A_clean_schedule_group_is_written_in_one_pass_and_replays_exactly_after_a_lost_reply`: Data is PostgresKind (SkipTestWithoutData): PostgreSQL only.
+- `ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command`: Data is FaultKinds: PostgreSQL and SQLite, not Redis.
+- `ScheduleContractTests.A_schedule_group_rolls_back_one_item_after_mutation_and_replays_another_after_lost_commit_reply`: Data is PostgresKind (SkipTestWithoutData): PostgreSQL only.
+- `ScheduleContractTests.A_set_path_failure_after_its_writes_leaves_nothing_and_version_two_decides_each_plan`: Data is PostgresKind (SkipTestWithoutData): PostgreSQL only.
+- `ScheduleContractTests.Overlapping_schedule_groups_preserve_each_commands_identity_and_deadline`: Data is PostgresKind (SkipTestWithoutData): PostgreSQL only.
+- `ScheduleContractTests.The_set_path_refuses_a_stale_or_paused_plan_and_applies_the_rest_of_the_group`: Data is PostgresKind (SkipTestWithoutData): PostgreSQL only.
+- `TelemetryContractTests.Staging_is_a_stage_span`: Data is SqliteOnly: SQLite only.
+- `UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one`: Data is SqlKinds: PostgreSQL and SQLite, not Redis.
 
 ## Cases
 

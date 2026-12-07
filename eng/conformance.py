@@ -8,7 +8,9 @@ Exit code 0 only if every mandatory applicable case of every driver has a passin
   - a mandatory applicable case with no passing test is "missing" (G-4 NOT PASSED);
   - a skipped test, or a theory row that returns early for a store kind, that is not listed in docs/conformance/exemptions.csv
     is a hidden skip;
-  - a registry case whose test selector matches no test in the source (and is not declared GAP) is an unmapped case.
+  - a registry case whose test selector matches no test in the source (and is not declared GAP) is an unmapped case;
+  - a theory with no rows for a store ("No data found") that is not listed for that store in docs/conformance/norows.csv,
+    or a norows.csv entry whose test does not exist or did produce rows for its store (stale entry).
 No third-party packages. See docs/conformance/README.md for the registry format.
 """
 import csv, glob, os, re, sys, collections, datetime
@@ -109,7 +111,7 @@ def scan_source():
     return methods
 
 
-NOROWS = {d: set() for d in DRIVERS}
+NOROWS = {d: set() for d in DRIVERS + ['common']}  # observed "No data found" theories per run folder
 
 # ---------------------------------------------------------------- TRX
 
@@ -151,8 +153,7 @@ def load_results(methods):
             if r['outcome'] in ('Failed', 'NotExecuted') and r['message'].startswith('No data found for'):
                 # An xunit theory whose data excludes this store kind: the filtered run has no rows for it, which is not a result
                 # (Failed by default, NotExecuted under SkipTestWithoutData = true).
-                if run_dir in DRIVERS:
-                    NOROWS[run_dir].add(r['key'].split('Tests.', 1)[-1])
+                NOROWS[run_dir].add(r['key'].split('Tests.', 1)[-1])
                 continue
             drivers = set()
             if project in ENGINE_PROJECTS:
@@ -277,7 +278,7 @@ def md(s):
     return str(s).replace('|', '\\|').replace('\n', ' ')
 
 
-def write_report(drv, rows, meta, exempt, problems, mdir):
+def write_report(drv, rows, meta, exempt, norows, problems, mdir):
     count = collections.Counter(r['res']['status'] for r in rows)
     mand_missing = [r for r in rows if r['res']['mandatory'] and r['res']['status'] not in ('pass', 'N/A')]
     verdict = 'PASS' if not mand_missing and not problems else 'NOT PASSED'
@@ -312,8 +313,11 @@ def write_report(drv, rows, meta, exempt, problems, mdir):
     L += ['## Documented exemptions', '',
           'A test listed here returns early or is skipped for this driver. It is shown, never counted as a pass.', '']
     L += [f'- `{e["test"]}` ({e["kind"]}): {md(e["reason"])}' for e in ex] or ['- none']
-    if NOROWS[drv]:
-        L += ['', 'Theories that have no rows for this store (their data lists exclude it, so the filtered run reports "No data found"). They are not results and do not count:', ''] + [f'- `{x}`' for x in sorted(NOROWS[drv])]
+    seen = NOROWS[drv] | NOROWS['common']
+    if seen:
+        why = {e['test'].strip(): e['reason'] for e in norows if e['store'].strip() == drv}
+        L += ['', 'Theories that have no rows for this store (their data lists exclude it, so the filtered run reports "No data found"; listed in `norows.csv`). They are not results and do not count:', '']
+        L += [f'- `{x}`' + (f': {md(why[x])}' if x in why else ' (not in norows.csv)') for x in sorted(seen)]
     L += ['', '## Cases', '', '| Case | Source | Mandatory | Applicability | Result | Evidence |', '|---|---|---|---|---|---|']
     for r in rows:
         res, c = r['res'], r['case']
@@ -345,6 +349,7 @@ def main():
     methods = scan_source()
     cases = read_csv(os.path.join(CONF, 'cases.csv'))
     exempt = read_csv(os.path.join(CONF, 'exemptions.csv')) if os.path.exists(os.path.join(CONF, 'exemptions.csv')) else []
+    norows = read_csv(os.path.join(CONF, 'norows.csv')) if os.path.exists(os.path.join(CONF, 'norows.csv')) else []
     results, _ = load_results(methods)
     meta = read_meta()
     # Registry integrity: every case must map to tests or declare a GAP.
@@ -376,8 +381,16 @@ def main():
                 msg = f'skipped test without exemption: {short(r["display"])}'
                 if msg not in problems:
                     problems.append(msg)
+        # "No data found" counts as no rows only if norows.csv expects it; an entry must name a real test that has no rows here
+        listed = {e['test'].strip() for e in norows if e['store'].strip() == drv}
+        problems += [f'no rows for {drv} but not in norows.csv: {x}' for x in sorted((NOROWS[drv] | NOROWS['common']) - listed)]
+        for t in sorted(listed):
+            if not any(k.endswith('.' + t) for k in methods):
+                problems.append(f'stale norows.csv entry for {drv}: {t} matches no test in the source')
+            elif any(r['key'].endswith('.' + t) for r in results[drv].values()):
+                problems.append(f'stale norows.csv entry for {drv}: {t} produced rows for {drv}')
         if not check_only:
-            verdict, count, miss = write_report(drv, [dict(case=r['case'], res=r['res']) for r in rows], meta, exempt, sorted(set(problems)), CONF)
+            verdict, count, miss = write_report(drv, [dict(case=r['case'], res=r['res']) for r in rows], meta, exempt, norows, sorted(set(problems)), CONF)
         else:
             count = collections.Counter(r['res']['status'] for r in rows)
             miss = [r for r in rows if r['res']['mandatory'] and r['res']['status'] not in ('pass', 'N/A')]
