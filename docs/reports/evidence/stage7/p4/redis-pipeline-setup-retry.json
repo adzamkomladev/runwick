@@ -1,0 +1,50 @@
+{
+  "store": "redis",
+  "profile": "pipeline",
+  "slots": 64,
+  "rate": 850,
+  "load": [
+    "51.58",
+    "31.40",
+    "15.26"
+  ],
+  "exitCode": 0,
+  "segmentExits": [
+    134,
+    0
+  ],
+  "offered": 8488,
+  "refused": 3869,
+  "refusedByCode": {
+    "local_capacity_exceeded": 3869
+  },
+  "accepted": 4619,
+  "missing": 0,
+  "notSucceeded": {},
+  "unreceiptedNotSucceeded": 0,
+  "ranAgain": 0,
+  "reranAfterKill": 0,
+  "unexplainedReruns": 0,
+  "storeExecutionCountAboveOne": 87,
+  "pickupP99Ms": 3980,
+  "completionsPerSec": 330.6,
+  "recoveryByKill": [
+    {
+      "killedAtMs": 1796662098191,
+      "restartedAtMs": 1796662098264,
+      "jobsHeldByTheKill": 0,
+      "jobsNeverFinished": 0,
+      "secondsFromKillToLastHeldJobFinished": 0,
+      "secondsDown": 0.1,
+      "offerToPickupMsFirst10sAfterRestart": {
+        "count": 2351,
+        "p50": 1398,
+        "p95": 2030,
+        "p99": 2162,
+        "max": 2216
+      }
+    }
+  ],
+  "rerunStartSecondsAfterKill": [],
+  "firstError": "Unhandled exception. StackExchange.Redis.RedisConnectionException: It was not possible to connect to the redis server(s). Error connecting right now. To allow this multiplexer to continue retrying until it's able to connect, use abortConnect=false in your connection string or AbortOnConnectFail=false; in your code."
+}

@@ -910,3 +910,20 @@ Each cell is the median of candidate/control ratios within rounds. All 195 pairs
 | SQLite | Claim ahead 16 and two claims in flight | 1.117× | 0.849× | 1.075× |
 
 The PostgreSQL finalist combines ahead 32 with two claims in flight. Compared with ahead 32 alone, it gains more at 16 slots and has a positive median at 64 slots. The Redis finalist is the published fast profile with buffered finish. Combined finish-and-claim sent a median of 3,996 combined calls in the one-slot test, 670 at 16 slots and 78 at 64 slots. Its gain cleared the threshold only at one slot. SQLite's combined settings were borderline after the first run. Pooling both runs left its one-slot result below the 10% gate.
+
+### Worker-kill matrix
+
+DeepSeek V4.1 Flash ran one planned worker kill per cell through OpenCode on disposable stores, with the regular lease settings. The 20-second offered load used 50 ms jobs at 30, 400 and 850 jobs/s for 1, 16 and 64 slots. These runs measure crash behavior under backlog pressure. The paired backlog tests above provide the throughput comparison.
+
+All 45 valid cells drained. Every one of the 300,206 accepted jobs succeeded and all 750 reruns crossed a kill. The driver also recorded 83,444 capacity refusals. An initial Redis 64-slot pipelining run had a connection failure before the planned kill, at a sampled one-minute host load of 51.58. The fresh-store retry reconciled all 16,801 accepted jobs and reached the planned kill. [Matrix, pickup p99 and individual rerun timings](evidence/stage7/p4/worker-kill-matrix.json) · [Initial Redis attempt](evidence/stage7/p4/redis-pipeline-setup-retry.json)
+
+| Store and profile | Jobs that ran again at 1 / 16 / 64 slots | Latest rerun start after kill |
+|---|---:|---:|
+| PostgreSQL baseline | 2 / 16 / 29 | 72.9 s |
+| PostgreSQL overlap finalist | 1 / 20 / 28 | 82.0 s |
+| Redis baseline | 1 / 15 / 33 | 71.7 s |
+| Redis fast finalist | 2 / 12 / 16 | 75.3 s |
+| SQLite baseline | 2 / 10 / 0 | 69.7 s |
+| SQLite overlap candidate | 2 / 13 / 94 | 83.5 s |
+
+The PostgreSQL overlap profile's one-slot pickup p99 in the crash cell was 69.4 seconds, up from 20.7 seconds in the baseline cell. Its 64-slot pickup p99 was 26.1 seconds, up from 11.2 seconds. These are individual shared-host observations. Claim ahead can hold jobs until their leases expire if the worker dies while the jobs wait for a handler slot.
