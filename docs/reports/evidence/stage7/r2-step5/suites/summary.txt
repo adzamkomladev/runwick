@@ -1,0 +1,6 @@
+commit ebdc2747; Redis 8.2-alpine AOF-always profile on 127.0.0.1:56379 (container s7r2s5-redis, removed)
+Runwick.Redis.Tests: passed 157, failed 1, skipped 0, total 158 (16m27s). First attempt was killed by my own 590s timeout and rerun.
+  FAIL RedisClockEncodingTests.No_script_orders_text_with_the_Lua_less_than_operator_which_follows_the_server_locale (RedisClockEncodingTests.cs:275, unexpected sort comparator in the Lua script)
+Runwick.Contract.Tests (RUNWICK_TEST_STORES=Redis): passed 182, failed 4, skipped 5, total 191 (9m26s)
+  All 4 failures are "No data found" theories (non-Redis-only data): ManagementContractTests.A_read_the_caller_cancels..., TelemetryContractTests.Staging_is_a_stage_span, ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command, UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one
+  Real contract failures: 0

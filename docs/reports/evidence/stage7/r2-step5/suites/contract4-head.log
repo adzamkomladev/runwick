@@ -1,0 +1,37 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Runwick.ReferenceModel -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.ReferenceModel/bin/Release/net10.0/Runwick.ReferenceModel.dll
+  Runwick.Contracts -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Contracts/bin/Release/net10.0/Runwick.Contracts.dll
+  Runwick.Samples.Contracts -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Samples.Contracts/bin/Release/net10.0/Runwick.Samples.Contracts.dll
+  Runwick -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick/bin/Release/net10.0/Runwick.dll
+  Runwick.Redis -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/bin/Release/net10.0/Runwick.Redis.dll
+  Runwick.Postgres -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Postgres/bin/Release/net10.0/Runwick.Postgres.dll
+  Runwick.Sqlite -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Sqlite/bin/Release/net10.0/Runwick.Sqlite.dll
+  Runwick.AspNetCore -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.AspNetCore/bin/Release/net10.0/Runwick.AspNetCore.dll
+  Runwick.Harness -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/bin/Release/net10.0/Runwick.Harness.dll
+  Runwick.Harness.Peer -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness.Peer/bin/Release/net10.0/Runwick.Harness.Peer.dll
+  Runwick.Contract.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Contract.Tests/bin/Release/net10.0/Runwick.Contract.Tests.dll
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Contract.Tests/bin/Release/net10.0/Runwick.Contract.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.02]     Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command [FAIL]
+[xUnit.net 00:00:02.05]     Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store [FAIL]
+[xUnit.net 00:00:02.05]     Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span [FAIL]
+[xUnit.net 00:00:02.08]     Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one [FAIL]
+  Failed Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store
+
+  Failed Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span
+
+  Failed Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command
+
+  Failed Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one
+
+
+Failed!  - Failed:     4, Passed:     0, Skipped:     0, Total:     4, Duration: 86 ms - Runwick.Contract.Tests.dll (net10.0)

@@ -587,3 +587,33 @@ the default AOF `always` a job costs about 269 µs of wall time (3,713 jobs/s on
 The fsync wait is the durability guarantee and stays. The two costs worth working on are the script's own Lua work, which is
 mostly not Redis commands, and the client's CPU; with one caller neither overlaps the other. A coder is timing the script by
 section to find which part of the 97 µs can go without changing what is stored. Evidence: `evidence/stage7/r2-step5/`.
+
+**Step 5, a leaner bulk add: kept.** The profile showed that most of the add script's own work was in reading each job's
+details out of a JSON object, sorting the call's jobs by id one byte at a time, and building number texts. Three changes, all
+storing exactly the same data (diffcheck 131 keys, 0 differences in all four modes; the order of writes checked separately over
+200 batches, 0 differences):
+- each job's details go to Redis as separate values instead of one JSON object per job, so the script no longer decodes JSON
+  (the rare parts, such as rate scopes, still go as one small JSON value, and those calls take the general path as before);
+- the jobs are sorted by id as four numbers each instead of byte by byte (ids not in the client's usual form keep the old sort);
+- index keys are reused when consecutive jobs have the same type.
+
+Script time per job (local, same host): about 62 µs before, 45 µs after. Of the 17 µs saved, the faster sort is about 5.5 µs and
+the separate values plus key reuse about 11.5 µs. The client also builds a 100-job call in about 230 µs instead of 500 and sends
+136 KB instead of 177 KB.
+
+Paired runs against 982a203, both pooled (47744661941 on AMD EPYC 7763, 47747149398 on AMD EPYC 9V45; steady rounds within
+±0.1% in both, so neither is left out); median of 10 per-round ratios:
+
+| Test | Head/base |
+|---|---:|
+| Bulk add, native chunk (target) | 1.125 |
+| Bulk add, 100 per call | 1.082 |
+| Single add, 1 / 16 / 64 callers | 1.019 / 1.035 / 1.082 |
+| Drain, 16 / 64 slots | 0.983 / 0.994 |
+| Steady 100 and 500 | 1.000 |
+
+The target clears 10% and nothing loses more than 5%, so the change stays. The sort is kept as well: it is about a third of the
+script saving, and without it the bundle would sit near the 10% line. Redis suite: 157 of 158, the one failure being the guard
+test that checks every sort comparator, which did not yet know the new numeric one (fixed in the next commit). Contract on
+Redis: 182 passed; the 4 "No data found" are tests whose cases are SQLite or PostgreSQL only, and they read the same on the
+base. Evidence: `evidence/stage7/r2-step5/flat/`, `r2-step5/suites/`, `r2-step5-ci/`.

@@ -1,0 +1,20 @@
+Test run for /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/bin/Release/net10.0/Runwick.Redis.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:09:24.04]     Runwick.Redis.Tests.RedisClockEncodingTests.No_script_orders_text_with_the_Lua_less_than_operator_which_follows_the_server_locale [FAIL]
+  Failed Runwick.Redis.Tests.RedisClockEncodingTests.No_script_orders_text_with_the_Lua_less_than_operator_which_follows_the_server_locale [5 ms]
+  Error Message:
+   unexpected sort comparator: table.sort(byJob, function(a, b)
+      if a.k1 ~= b.k1 then return a.k1 < b.k1 end
+      if a.k2 ~= b.k2 then return a.k2 < b.k2 end
+      if a.k3 ~= b.k3 then return a.k3 < b.k3 end
+      return a.k4 < b.k4
+    end)
+  Stack Trace:
+     at Runwick.Redis.Tests.RedisClockEncodingTests.No_script_orders_text_with_the_Lua_less_than_operator_which_follows_the_server_locale() in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/RedisClockEncodingTests.cs:line 275
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     1, Passed:   157, Skipped:     0, Total:   158, Duration: 16 m 27 s - Runwick.Redis.Tests.dll (net10.0)
+exit 1
