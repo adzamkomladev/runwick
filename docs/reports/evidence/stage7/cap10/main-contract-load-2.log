@@ -1,0 +1,72 @@
+Test run for /root/work/Spindle/.claude/worktrees/cap10-main/tests/Runwick.Contract.Tests/bin/Release/net10.0/Runwick.Contract.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:24.03]     Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span [FAIL]
+  Failed Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.TelemetryContractTests.Staging_is_a_stage_span
+
+[xUnit.net 00:00:50.15]     Runwick.Contract.Tests.RetentionMinimumContractTests.Obs10_the_minimum_policy_never_deletes_fixed_records_still_in_force [FAIL]
+  Failed Runwick.Contract.Tests.RetentionMinimumContractTests.Obs10_the_minimum_policy_never_deletes_fixed_records_still_in_force [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.RetentionMinimumContractTests.Obs10_the_minimum_policy_never_deletes_fixed_records_still_in_force
+
+[xUnit.net 00:01:03.97]     Runwick.Contract.Tests.JobStatsContractTests.Redis_stores_each_ended_job_s_stats_row_when_it_ends [FAIL]
+  Failed Runwick.Contract.Tests.JobStatsContractTests.Redis_stores_each_ended_job_s_stats_row_when_it_ends [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.JobStatsContractTests.Redis_stores_each_ended_job_s_stats_row_when_it_ends
+
+[xUnit.net 00:01:14.74]     Runwick.Contract.Tests.PollingContractTests.With_every_wake_dropped_polling_finds_work_controls_and_recovery [FAIL]
+  Failed Runwick.Contract.Tests.PollingContractTests.With_every_wake_dropped_polling_finds_work_controls_and_recovery [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.PollingContractTests.With_every_wake_dropped_polling_finds_work_controls_and_recovery
+
+[xUnit.net 00:01:16.54]     Runwick.Contract.Tests.RetentionCleanupContractTests.Cln01_two_processes_share_a_class_and_their_batches_add_up [FAIL]
+[xUnit.net 00:01:16.54]     Runwick.Contract.Tests.RetentionCleanupContractTests.Cln03_a_failed_batch_records_its_error_and_the_next_resumes_without_double_counting [FAIL]
+  Failed Runwick.Contract.Tests.RetentionCleanupContractTests.Cln01_two_processes_share_a_class_and_their_batches_add_up [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.RetentionCleanupContractTests.Cln01_two_processes_share_a_class_and_their_batches_add_up
+
+  Failed Runwick.Contract.Tests.RetentionCleanupContractTests.Cln03_a_failed_batch_records_its_error_and_the_next_resumes_without_double_counting [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.RetentionCleanupContractTests.Cln03_a_failed_batch_records_its_error_and_the_next_resumes_without_double_counting
+
+[xUnit.net 00:03:30.39]     Runwick.Contract.Tests.ClaimAheadContractTests.Waiting_jobs_of_a_dead_worker_are_recovered_and_never_start_once_fenced(kind: Redis) [FAIL]
+  Failed Runwick.Contract.Tests.ClaimAheadContractTests.Waiting_jobs_of_a_dead_worker_are_recovered_and_never_start_once_fenced(kind: Redis) [5 s]
+  Error Message:
+   Runwick.RedisMigrationException : Could not connect to Redis.
+  Stack Trace:
+     at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 122
+   at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 150
+   at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 184
+   at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile) in /root/work/Spindle/.claude/worktrees/cap10-main/tests/Runwick.Harness/Store/DriverFixture.cs:line 73
+   at Runwick.Contract.Tests.ClaimAheadContractTests.Waiting_jobs_of_a_dead_worker_are_recovered_and_never_start_once_fenced(StoreKind kind) in /root/work/Spindle/.claude/worktrees/cap10-main/tests/Runwick.Contract.Tests/ClaimAheadContractTests.cs:line 97
+--- End of stack trace from previous location ---
+[xUnit.net 00:03:30.88]     Runwick.Contract.Tests.ClaimAheadContractTests.A_lost_claim_reply_replays_and_every_job_runs_once(kind: Redis) [FAIL]
+  Failed Runwick.Contract.Tests.ClaimAheadContractTests.A_lost_claim_reply_replays_and_every_job_runs_once(kind: Redis) [1 ms]
+  Error Message:
+   Runwick.RedisMigrationException : Could not connect to Redis.
+  Stack Trace:
+     at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 122
+   at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 150
+   at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 184
+   at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile) in /root/work/Spindle/.claude/worktrees/cap10-main/tests/Runwick.Harness/Store/DriverFixture.cs:line 73
+   at Runwick.Contract.Tests.ClaimAheadContractTests.A_lost_claim_reply_replays_and_every_job_runs_once(StoreKind kind) in /root/work/Spindle/.claude/worktrees/cap10-main/tests/Runwick.Contract.Tests/ClaimAheadContractTests.cs:line 73
+--- End of stack trace from previous location ---
+[xUnit.net 00:04:09.23]     Runwick.Contract.Tests.UpgradeContractTests.A_migrator_refuses_a_store_that_is_ahead_of_it_and_status_shows_the_floor [FAIL]
+  Failed Runwick.Contract.Tests.UpgradeContractTests.A_migrator_refuses_a_store_that_is_ahead_of_it_and_status_shows_the_floor [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.UpgradeContractTests.A_migrator_refuses_a_store_that_is_ahead_of_it_and_status_shows_the_floor
+
+[xUnit.net 00:04:15.26]     Runwick.Contract.Tests.BufferedFinishContractTests.Finishes_that_never_reached_the_store_leave_the_jobs_to_expire_and_run_again_on_another_worker(kind: Redis) [FAIL]
+  Failed Runwick.Contract.Tests.BufferedFinishContractTests.Finishes_that_never_reached_the_store_leave_the_jobs_to_expire_and_run_again_on_another_worker(kind: Redis) [3 ms]
+  Error Message:
+   Runwick.RedisMigrationException : Could not connect to Redis.
+  Stack Trace:
+     at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 122
+   at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 150
+   at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target) in /root/work/Spindle/.claude/worktrees/cap10-main/src/Runwick.Redis/RunwickRedisMigrations.cs:line 184
+   at Runwick.Harness.Store.DriverFixture.StartAsync(String isolatedNamespace, StoreKind kind, StoreProfile profile) in /root/work/Spindle/.claude/worktrees/cap10-main/tests/Runwick.Harness/Store/DriverFixture.cs:line 73
+   at Runwick.Contract.Tests.BufferedFinishContractTests.Finishes_that_never_reached_the_store_leave_the_jobs_to_expire_and_run_again_on_another_worker(StoreKind kind) in /root/work/Spindle/.claude/worktrees/cap10-main/tests/Runwick.Contract.Tests/BufferedFinishContractTests.cs:line 114
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:    10, Passed:   181, Skipped:     0, Total:   191, Duration: 4 m 30 s - Runwick.Contract.Tests.dll (net10.0)

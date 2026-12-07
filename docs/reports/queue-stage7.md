@@ -560,3 +560,14 @@ from a library loaded once per server. Both runs pooled (47723467608 and 4772696
 0.99 to 1.05, bulk 0.95 to 0.97. No gain, so the option stays opt-in and off by default. The cost that Functions saves, defining
 the helpers on each call, is the same one step 1 showed is not where the time goes. The bench flag `--redis-functions` stays.
 Evidence: `evidence/stage7/r2-step3/`, `r2-step3-ci/`.
+
+**CAP-10 timeout in CI run 47727109778: not reproduced in 50 runs.** On 14fdd66 the PostgreSQL test
+`CapacityFaultTests.Renewal_waves_and_concurrent_finishes_stay_in_their_lanes_and_gate_admission` timed out waiting for all
+20 finishes to be confirmed (3 min 30 s limit, CapacityFaultTests.cs:155); the other 352 tests passed. To see whether the
+Stage 7 PostgreSQL changes (row 9's one-trip add, the pooled buffers on the finish path, the layout-2 locks) caused it, the
+test was run alone 15 times on this branch (535083a) and 15 times on pre-Stage-7 main (9d69640), then 10 more times each with
+the Contract (PostgreSQL) suite running beside it. All 50 passed. Each run took 97 to 120 s including container start, far
+inside the limit, on a busy host (load average 1 to 24). Neither side was slower: median 103 s on both without load, 102 s
+(branch) and 107 s (main) with load. No difference between branch and main was found, so this is recorded as a one-off on the
+CI runner, not a regression. If it recurs, the run's log and the database state at the timeout are to be kept.
+Evidence: `evidence/stage7/cap10/`.

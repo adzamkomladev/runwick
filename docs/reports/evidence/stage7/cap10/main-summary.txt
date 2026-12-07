@@ -1,0 +1,16 @@
+main-1 rc=0 secs=104
+main-2 rc=0 secs=98
+main-3 rc=0 secs=106
+main-4 rc=0 secs=100
+main-5 rc=0 secs=100
+main-6 rc=0 secs=100
+main-7 rc=0 secs=103
+main-8 rc=0 secs=104
+main-9 rc=0 secs=108
+main-10 rc=0 secs=102
+main-11 rc=0 secs=103
+main-12 rc=0 secs=103
+main-13 rc=0 secs=101
+main-14 rc=0 secs=103
+main-15 rc=0 secs=102
+FINISHED

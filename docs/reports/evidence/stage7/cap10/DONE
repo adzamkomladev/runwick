@@ -1,0 +1,12 @@
+CAP-10 repro: Renewal_waves_and_concurrent_finishes_stay_in_their_lanes_and_gate_admission
+No failures anywhere: 50 of 50 runs passed.
+Durations are wall seconds per dotnet test run (includes container start); test itself ~95-100 s.
+branch (535083a0 tree, stage7-main-b242e9), no load: 15/15 pass, min 97 / median 103 / max 114
+main (9d696401), no load:                           15/15 pass, min 98 / median 103 / max 108
+branch + Contract(Postgres) load:                   10/10 pass, min 99 / median 102 / max 120
+main + Contract(Postgres) load:                     10/10 pass, min 101 / median 107 / max 118
+Failures: none. No stack traces to record.
+Note: Contract load run had 12 "No data found" failures per pass (Redis-only theories filtered out by RUNWICK_TEST_STORES=Postgres); not related. Load loop restarted the suite back to back (~4 min per pass).
+Host was busy from other sources: load average was 1.0 at start, 6.8-12.7 mid, 24 at the start of the main load batch, 15 at end.
+uptime: start  02:54:58 up  2:03, 11 users,  load average: 1.02, 1.80, 2.95 | before branch-load  03:48:18 up  2:56,  8 users,  load average: 7.26, 6.14, 6.20 | after branch-load  04:06:52 up  3:15,  8 users,  load average: 24.48, 20.15, 15.07 | end  04:26:40 up  3:34,  8 users,  load average: 15.23, 17.10, 16.70
+Worktree cap10-main removed; no leftover containers/dotnet test processes.
