@@ -853,7 +853,9 @@ At the same sync setting, Wolverine's single caller accepted 2.22× as many jobs
 
 On the shared host, COMMIT took 67% of one-caller FULL dispatch time and 42% at 16 callers. The native receipt update and final check took up to 2.3% across the profiled add workloads, including NORMAL. The store and application gate reads took up to 2.0%. The writer saw no adjacent finish batches at 16 slots and three at 64 slots, out of 489 and 375 batches respectively. The receipt and gate paths already spend little of the measured budget, and grouping would reach few finish calls. [Method and numbers](evidence/stage7/p3-profile/profile.md)
 
-The writer and readers shared one monitor and each enqueue woke all waiting threads. The paired queue-signals experiment gives each queue its own monitor and wakes one consumer per enqueue. The writer still owns all write transactions. [Paired CI run](https://github.com/adzamkomladev/runwick/actions/runs/47827043250)
+The writer and readers shared one monitor and each enqueue woke all waiting threads. The experiment gave each queue its own monitor and woke one consumer per enqueue. In five paired FULL rounds it reached 0.976× throughput at one producer and 0.993× at 16 producers. The 16-slot and 64-slot drain ratios were 0.984× and 0.967×. Every measured case reconciled, but the change fell short of the 1.10× keep threshold and was reverted. [Paired CI report](evidence/stage7/p3-signals-ci/report.md)
+
+The base arm in that same run provides the default-profile comparison. Runwick FULL accepted 1,503 and 3,372 jobs/s at one and 16 callers. Wolverine NORMAL accepted 4,517 and 3,006 jobs/s. Runwick FULL sustained 3,147 and 3,849 confirmed finishes/s at 16 and 64 slots, compared with Wolverine's 2,080 and 2,062. The opt-in profile benchmark above shows the remaining single-caller gap at matched durability. [Same-host results](evidence/stage7/p3-signals-ci/results.json)
 
 ### S1 Linux conformance
 
