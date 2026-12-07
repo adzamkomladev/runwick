@@ -1,0 +1,91 @@
+# Stage 7 gate R1 — steady load with worker kills on Redis (100/s, 500/s)
+
+Worktree /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 at 97dcc41d. Built once before the runs
+(`dotnet build Runwick.slnx -c Release` → succeeded, 0 warnings, 0 errors; `dotnet build-server shutdown`). Redis
+container bench-redis started with `docker start bench-redis` and answered PONG (8.2.11) on 127.0.0.1:56392.
+Both runs used the stage-6 script unchanged: default 1800 s and 2 crash cycles, `--no-load-gate`. Redis was stopped
+afterwards (`docker stop bench-redis` → Exited (0)).
+
+## Run 1: steady-100 — PASSED
+
+- Command: `--store redis --rate 100 --no-load-gate --redis 127.0.0.1:56392 --out .../steady-100` (slots 16, calls 16, job-ms 50)
+- pass: **true**, script exit 0, bench exit 0, wall 1820.3 s
+- uptime before: 06:54:28 up 6:02, load 13.20 / 6.69 / 6.00
+- uptime after:  07:24:48 up 6:33, load 4.42 / 4.19 / 4.61
+- loadAtStart 13.2 / 6.69, loadGate false
+
+Checks (all from .summary.json):
+| check | result |
+|---|---|
+| everySegmentEndedAsPlanned | **true** |
+| everyAcceptedJobSucceeded | **true** |
+| noStoreJobWithoutReceiptLeftUnfinished | **true** |
+| everyRerunExplainedByACrash | **true** |
+| storeRepeatsBoundedByKills | **true** |
+| storeDrainedAfterLastSegment | **true** |
+| refusalsFewAndExplicit | **true** |
+
+Numbers: offered 180005, accepted 180009, refused 2 (all local_capacity_exceeded, 0.001% of offers).
+jobsRunMoreThanOnce 11, rerunsAfterCrash 11, rerunsNotExplainedByACrash 0, storeExecutionCountAboveOne 12,
+acceptedJobsThatCrossedACrash 15, acceptedMissingFromStore 0, acceptedNotSucceededByState {}, storeJobsWithoutReceipt 1
+(none left unfinished; storeJobsWithoutReceiptNotSucceeded 0), acceptedFinishNotConfirmedToWorker 0,
+extraHandlerInvocations 11.
+offerToPickupMs p99 **2304 ms** (p50 25, p95 153, max 66396). offerToFinishMs p99 **2405 ms** (p50 87, p95 249, max 67603).
+durableCompletionsPerSec **99.9**.
+Segments: 0 killed exit 137 in 601.2 s (100/s); 1 killed exit 137 in 601.2 s (100/s); 2 exit 0 in 615.0 s (99.9/s).
+Recovery: kill 1 held 7 jobs, 0 never finished, last finished 66.9 s after kill; kill 2 held 8 jobs, 0 never finished,
+67.5 s after kill; secondsDown 0 both.
+Lost jobs/orphans/errors: none. No error lines in redis-100.log; outcome of the last segment shows
+succeeded 180010, failed 0, cancelled 0, pending/reserved/running/retrying 0, now:* all 0.
+
+## Run 2: steady-500 — FAILED
+
+- Command: `--store redis --rate 500 --no-load-gate --redis 127.0.0.1:56392 --out .../steady-500` (slots 64, calls 16, job-ms 50)
+- pass: **false**, script exit 1, bench exit 0, wall 1335.6 s
+- uptime before: 07:24:55 up 6:33, load 4.07 / 4.12 / 4.59
+- uptime after:  07:47:10 up 6:55, load 4.25 / 5.14 / 5.29
+- loadAtStart 4.07 / 4.12, loadGate false
+
+Checks (all from .summary.json):
+| check | result |
+|---|---|
+| everySegmentEndedAsPlanned | **false** |
+| everyAcceptedJobSucceeded | true |
+| noStoreJobWithoutReceiptLeftUnfinished | true |
+| everyRerunExplainedByACrash | true |
+| storeRepeatsBoundedByKills | true |
+| storeDrainedAfterLastSegment | true |
+| refusalsFewAndExplicit | **false** |
+
+Numbers: offered 600061, accepted 585452, refused 14536 (all local_capacity_exceeded, 2.42% of offers, far above the
+0.1% cap). jobsRunMoreThanOnce 3, rerunsAfterCrash 3, rerunsNotExplainedByACrash 0, storeExecutionCountAboveOne 17,
+acceptedJobsThatCrossedACrash 113, acceptedMissingFromStore 0, acceptedNotSucceededByState {}, storeJobsWithoutReceipt 16
+(none left unfinished; storeJobsWithoutReceiptNotSucceeded 0), acceptedFinishNotConfirmedToWorker 40,
+extraHandlerInvocations 3.
+offerToPickupMs p99 **1740 ms** (p50 29, p95 502, max 66286). offerToFinishMs p99 **1839 ms** (p50 102, p95 599, max 66357).
+durableCompletionsPerSec **486.6**.
+Segments: 0 killed exit **134** in 7.5 s (no result); 1 killed exit 137 in 601.3 s (488.3/s); 2 exit 0 in 719.3 s (485.9/s).
+
+Why segment 0 died: unhandled `StackExchange.Redis.RedisTimeoutException: Timeout awaiting response (5014ms elapsed,
+timeout is 5000ms), command=FLUSHALL` at BenchMode.cs:293 → process aborted with SIGABRT (134) 7.5 s into the run.
+Redis was not down — PONG before and after, container Running, restarts 0, oom=false — so per the instructions this run
+was recorded, not retried. Redis was holding a large leftover dataset from run 1 (dbsize 1,960,485, used_memory 3.8 GB,
+maxmemory 0 / noeviction), which makes a synchronous FLUSHALL plausibly exceed the 5 s client timeout; this is an
+environment/hygiene effect, not a store outage.
+
+Error mention: final segment outcome contains
+`fullCountError: ManagementQueryBudgetException: The query did not finish within its budget`, so the per-state full
+counts for the last segment were unavailable; its now:* counts (pending/scheduled/reserved/running) were all 0.
+
+Lost jobs/orphans: acceptedMissingFromStore 0 and acceptedNotSucceededByState {} in both runs, operationsThatProducedTwoJobs 0,
+repliesDroppedThenResentWithSameJob 0, sideJobsByQueueAndState {}. In run 2, kill 2 held 153 jobs, 40 reported as
+jobsNeverFinished with 65.6 s to the last held finish; those correspond to the 40 acceptedFinishNotConfirmedToWorker
+(a committed finish whose reply the kill swallowed), which the harness reports but does not gate because the jobs are
+succeeded by state. No orphan mention anywhere.
+
+## Bottom line
+- 100/s: passed all checks (p99 pickup 2304 ms, p99 finish 2405 ms, 99.9 durable completions/s).
+- 500/s: failed on `refusalsFewAndExplicit` (14,536 refusals = 2.42%, all local_capacity_exceeded) and on
+  `everySegmentEndedAsPlanned` because segment 0 aborted with a FLUSHALL client timeout (exit 134) before doing work;
+  everything else passed (486.6 durable completions/s, 3 reruns all crash-explained, no lost job).
+- Redis stopped after the runs.

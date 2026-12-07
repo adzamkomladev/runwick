@@ -1,0 +1,1173 @@
+[0m
+> build · deepseek-v4.1-flash
+I'll start by reading that file.
+[0m→ [0mRead docs/reports/evidence/stage7/r1/kills/ab/context.md 
+> build · deepseek-v4.1-flash
+[0m$ [0mls -la /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage6/steady-kills/steady_kills.py 2>&1
+-rw-r--r-- 1 root root   6853 Dec  6 22:11 /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage6/steady-kills/steady_kills.py
+-rw-r--r-- 1 root root 817152 Dec  7 06:54 /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && git rev-parse HEAD && git status --porcelain | head -20 && echo "---" && git worktree list
+454ae556ec3f1cd55ca04855115a170c7af6e0a1
+?? docs/reports/evidence/stage7/r1/kills/
+---
+/root/work/Spindle                                              a0fd057a [codex/stage4-drain]
+/root/work/Spindle-exp-finish64                                 110b967f [exp/finish-batch-64]
+/root/work/Spindle-s4review                                     e7a05b64 [claude/stage5-l3-contract-index]
+/root/work/Spindle-stage3-postgres                              94d0e778 [codex/stage3-postgres]
+/root/work/Spindle-stage3-redis                                 9dce83df [codex/stage3-redis]
+/root/work/Spindle-stage3-sqlite                                81edfd1e [codex/stage3-sqlite]
+/root/work/Spindle-stage4-cancel                                6fd8fafc [codex/stage4-cancel]
+/root/work/Spindle-stage4-fcap                                  6008529e [codex/stage4-fcap]
+/root/work/Spindle-stage4-harness                               e6cb91d5 [codex/stage4-harness]
+/root/work/Spindle-stage4-long                                  43e0972c [codex/stage4-long]
+/root/work/Spindle-stage4-old                                   35c8e21a (detached HEAD)
+/root/work/Spindle-stage4-p2                                    1efe91d4 [codex/stage4-p2]
+/root/work/Spindle-stage4-p3                                    b2e9d310 [codex/stage4-p3]
+/root/work/Spindle-stage4-p4                                    3e8742f5 [codex/stage4-p4]
+/root/work/Spindle-stage4-p5                                    ece2fe90 [codex/stage4-p5]
+/root/work/Spindle-stage4-postgres                              e6cb91d5 [codex/stage4-postgres]
+/root/work/Spindle-stage4-r2                                    1efe91d4 [codex/stage4-r2]
+/root/work/Spindle-stage4-r2w                                   cf0bbdda [codex/stage4-r2w]
+/root/work/Spindle-stage4-r3                                    6339397b [codex/stage4-r3]
+/root/work/Spindle-stage4-redis                                 1439c97a [codex/stage4-redis]
+/root/work/Spindle-stage4-s3                                    7d18d9e4 [codex/stage4-s3]
+/root/work/Spindle-stage4-safety                                ed0c4270 [codex/stage4-safety]
+/root/work/Spindle-stage4-sq1                                   f30f03da [codex/stage4-sqlite-onepath]
+/root/work/Spindle-stage4-sqlite                                07f13a5c [codex/stage4-sqlite]
+/root/work/Spindle-stage6                                       798d0c4c [claude/stage6-qualify]
+/root/work/Spindle/.claude/worktrees/beautiful-curie-ffe9f2     e3c2ae47 [claude/redis-stats-pages]
+/root/work/Spindle/.claude/worktrees/claim-pipelining-d44b04    fc11987b [claude/claim-pipelining-d44b04]
+/root/work/Spindle/.claude/worktrees/frosty-wing-ac9ea5         205ccef2 [claude/frosty-wing-ac9ea5]
+/root/work/Spindle/.claude/worktrees/magical-jackson-0f358c     e7afc473 [claude/magical-jackson-0f358c]
+/root/work/Spindle/.claude/worktrees/queue-speed                0309d58e [claude/queue-speed]
+/root/work/Spindle/.claude/worktrees/redis-lean-scripts-beff89  ba2704af [claude/redis-lean-scripts-beff89]
+/root/work/Spindle/.claude/worktrees/stage7-benchfix            185be4a9 [stage7/benchfix]
+/root/work/Spindle/.claude/worktrees/stage7-main-b242e9         454ae556 [claude/stage7-main-b242e9]
+/root/work/Spindle/.claude/worktrees/stage7-pg-1b               48f34476 [stage7/pg-1b]
+/root/work/Spindle/.claude/worktrees/stage7-pg-layout2          65a680cd [stage7/pg-layout2]
+/root/work/Spindle/.claude/worktrees/stage7-phase0              c1c2d694 [stage7/phase0]
+/root/work/Spindle/.claude/worktrees/stage7-plan                8f805de0 [stage7/plan]
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && python3 docs/reports/evidence/stage6/steady-kills/steady_kills.py --help 2>&1 | head -80
+usage: steady_kills.py [-h] --store {redis,postgres,sqlite} --rate RATE --out
+                       OUT [--seconds SECONDS] [--cycles CYCLES]
+                       [--slots SLOTS] [--calls CALLS] [--job-ms JOB_MS]
+                       [--redis REDIS] [--conn CONN] [--no-load-gate]
+                       [--reeval] [--workloads-dll WORKLOADS_DLL]
+
+options:
+  -h, --help            show this help message and exit
+  --store {redis,postgres,sqlite}
+  --rate RATE
+  --out OUT
+  --seconds SECONDS
+  --cycles CYCLES
+  --slots SLOTS         default 16 up to 100 jobs/s, else 64 (slots / job-ms
+                        is the ceiling: 16 / 50 ms = 320 jobs/s)
+  --calls CALLS
+  --job-ms JOB_MS
+  --redis REDIS
+  --conn CONN
+  --no-load-gate        skip the quiet-host load wait (recorded as loadGate:
+                        false)
+  --reeval              rebuild the summary from the saved JSON, run nothing
+  --workloads-dll WORKLOADS_DLL
+[0m$ [0mdocker ps -a --filter name=bench-redis --format '{{.Names}} {{.Status}}' 2>&1; echo "---"; docker inspect bench-redis --format '{{json .HostConfig.PortBindings}}' 2>&1
+bench-redis Exited (0) 2 minutes ago
+---
+{"6379/tcp":[{"HostIp":"127.0.0.1","HostPort":"56392"}]}
+> build · deepseek-v4.1-flash
+[0m→ [0mRead docs/reports/evidence/stage6/steady-kills/steady_kills.py 
+> build · deepseek-v4.1-flash
+Now let me set up the base worktree and check the environment.
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && git cat-file -t 982a203b && git log --oneline -3 982a203b && echo "--- head:" && git log --oneline -3 HEAD && echo "--- diff stat:" && git diff --stat 982a203b HEAD | tail -5
+commit
+982a203b Redis: UseFunctions doc names the add; diffcheck covers DispatchMany ordering; step 5 Lua timing evidence
+ff168763 Stage 7 report: Redis bulk add profile (Phase 2 step 5)
+3b84da84 Stage 7 report: CAP-10 CI timeout not reproduced in 50 runs on branch and pre-Stage-7 main
+--- head:
+454ae556 Conformance: 'No data found' counts as no rows only for theories listed per store in norows.csv; unlisted or stale entries block G-4
+da52309c Conformance: Redis passes G-4 on f38a61c (162 pass); report tool counts SkipTestWithoutData 'No data found' skips as no-rows theories
+97dcc41d Stage 7 report: R1 bench against BullMQ; stored records are not the cause, no layout-4 proposal
+--- diff stat:
+ src/Runwick.Redis/Lua/ops/dispatch.lua             |   18 +-
+ src/Runwick.Redis/Store/RedisStore.Ownership.cs    |   56 +-
+ .../Runwick.Redis.Tests/RedisClockEncodingTests.cs |    6 +-
+ .../Runwick.Redis.Tests/RedisLeanDispatchTests.cs  |   37 +-
+ 53 files changed, 7342 insertions(+), 273 deletions(-)
+[0m$ [0mexport PATH=$HOME/.dotnet:$PATH DOTNET_ROOT=$HOME/.dotnet; dotnet --version; uptime; nproc; free -g | head -2; df -h /root | tail -1
+10.0.403
+ 08:26:48 up  7:35,  8 users,  load average: 2.15, 3.61, 5.05
+8
+               total        used        free      shared  buff/cache   available
+Mem:              23          14           6           0           3           9
+/dev/sda1       290G  229G   61G  80% /
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && git worktree add --detach /root/work/Spindle/.claude/worktrees/r1-base 982a203b 2>&1 | tail -5
+Preparing worktree (detached HEAD 982a203b)
+HEAD is now at 982a203b Redis: UseFunctions doc names the add; diffcheck covers DispatchMany ordering; step 5 Lua timing evidence
+[0m$ [0mdocker start bench-redis && sleep 2 && docker exec bench-redis redis-cli PING
+bench-redis
+LOADING Redis is loading the dataset in memory
+> build · deepseek-v4.1-flash
+[0m$ [0mexport PATH=$HOME/.dotnet:$PATH DOTNET_ROOT=$HOME/.dotnet; cd /root/work/Spindle/.claude/worktrees/r1-base && dotnet build Runwick.slnx -c Release 2>&1 | tail -15
+Runwick.Core.Tests -> /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Core.Tests/bin/Release/net10.0/Runwick.Core.Tests.dll
+  Runwick.Sqlite.Tests -> /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Sqlite.Tests/bin/Release/net10.0/Runwick.Sqlite.Tests.dll
+  Runwick.Contract.Tests -> /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Contract.Tests/bin/Release/net10.0/Runwick.Contract.Tests.dll
+  Runwick.Workloads -> /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+  Runwick.Dashboard.Tests -> /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Dashboard.Tests/bin/Release/net10.0/Runwick.Dashboard.Tests.dll
+  Runwick.Cli.Tests -> /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Cli.Tests/bin/Release/net10.0/Runwick.Cli.Tests.dll
+  Runwick.Dashboard.Host -> /root/work/Spindle/.claude/worktrees/r1-base/samples/Runwick.Dashboard.Host/bin/Release/net10.0/Runwick.Dashboard.Host.dll
+  Runwick.Postgres.Tests -> /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll
+  Runwick.Scenarios -> /root/work/Spindle/.claude/worktrees/r1-base/samples/Runwick.Scenarios/bin/Release/net10.0/Runwick.Scenarios.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:04.16
+> build · deepseek-v4.1-flash
+[0m$ [0mexport PATH=$HOME/.dotnet:$PATH DOTNET_ROOT=$HOME/.dotnet; dotnet build-server shutdown 2>&1 | tail -3; ls -la /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll; docker exec bench-redis redis-cli PING; docker exec bench-redis redis-cli DBSIZE
+Shutting down VB/C# compiler server...
+VB/C# compiler server shut down successfully.
+MSBuild server shut down successfully.
+-rw-r--r-- 1 root root 817152 Dec  7 08:27 /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+PONG
+0
+> build · deepseek-v4.1-flash
+[0m$ [0mmkdir -p /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab && ls -la /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/ /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/
+/root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/:
+total 144
+drwxr-xr-x 6 root root  4096 Dec  7 08:26 .
+drwxr-xr-x 5 root root  4096 Dec  7 06:53 ..
+-rw-r--r-- 1 root root  4168 Dec  7 08:24 DONE-rerun
+-rw-r--r-- 1 root root  5828 Dec  7 07:48 DONE-run1
+drwxr-xr-x 2 root root  4096 Dec  7 08:26 ab
+-rw-r--r-- 1 root root  2070 Dec  7 06:53 context.md
+-rw-r--r-- 1 root root  1902 Dec  7 07:49 context2.md
+drwxr-xr-x 3 root root  4096 Dec  7 07:49 invalid-flush-timeout
+-rw-r--r-- 1 root root 42929 Dec  7 07:49 opencode.log
+-rw-r--r-- 1 root root 14148 Dec  7 08:24 opencode2.log
+drwxr-xr-x 2 root root  4096 Dec  7 07:24 steady-100
+-rw-r--r-- 1 root root   796 Dec  7 07:24 steady-100.console.log
+-rw-r--r-- 1 root root     2 Dec  7 07:24 steady-100.exit
+-rw-r--r-- 1 root root    62 Dec  7 07:24 steady-100.uptime-after.txt
+-rw-r--r-- 1 root root    63 Dec  7 06:54 steady-100.uptime-before.txt
+drwxr-xr-x 2 root root  4096 Dec  7 08:23 steady-500
+-rw-r--r-- 1 root root   854 Dec  7 08:23 steady-500.console.log
+-rw-r--r-- 1 root root     2 Dec  7 08:23 steady-500.exit
+-rw-r--r-- 1 root root    83 Dec  7 08:24 steady-500.uptime-after.txt
+-rw-r--r-- 1 root root    83 Dec  7 08:24 steady-500.uptime-before.txt
+
+/root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/:
+total 24
+drwxr-xr-x 2 root root  4096 Dec  7 08:26 .
+drwxr-xr-x 6 root root  4096 Dec  7 08:26 ..
+-rw-r--r-- 1 root root  2956 Dec  7 08:26 context.md
+-rw-r--r-- 1 root root 10512 Dec  7 08:28 opencode.log
+[0m$ [0mmd5sum /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll; md5sum /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Redis.dll /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Redis.dll
+361a944811c97723c2c41be2bd5f6088  /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+e242a43a6706a3d6d9dbd67e6c144e1f  /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+2a9f1ab9fee37a639915af3b3e93f928  /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Redis.dll
+ec28a21a0034fbef607f070e19325806  /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Redis.dll
+> build · deepseek-v4.1-flash
+[0m→ [0mRead docs/reports/evidence/stage7/r1/kills/DONE-rerun 
+[0m$ [0mcat /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/steady-500.console.log; echo ---; ls /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/steady-500/
+2026-12-07T07:50:58 load gate skipped (--no-load-gate), load 2.92/3.68
+2026-12-07T07:50:58 start redis-500 (load 2.92/3.68): dotnet /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store redis --redis 127.0.0.1:56392 --mode steady --seconds 1800 --rate 500 --calls 16 --slots 64 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/steady-500/redis-500.json
+2026-12-07T08:23:27 done redis-500: passed=False {"everySegmentEndedAsPlanned": true, "everyAcceptedJobSucceeded": true, "noStoreJobWithoutReceiptLeftUnfinished": true, "everyRerunExplainedByACrash": true, "storeRepeatsBoundedByKills": true, "storeDrainedAfterLastSegment": true, "refusalsFewAndExplicit": false}
+---
+redis-500.json
+redis-500.log
+redis-500.summary.json
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && git log -1 --format='%cI %h' HEAD && find src tests -name '*.cs' -newer tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll | head -5; echo "---procs:"; ps -eo pid,etime,cmd | grep -i runwick | grep -v grep | head
+2026-12-07T06:56:01+01:00 454ae556
+---procs:
+> build · deepseek-v4.1-flash
+[0m← [0mWrite /tmp/opencode/run_one.sh
+Created file successfully: /tmp/opencode/run_one.sh
+> build · deepseek-v4.1-flash
+[0m$ [0mchmod +x /tmp/opencode/run_one.sh && /tmp/opencode/run_one.sh head1 /root/work/Spindle/.claude/worktrees/stage7-main-b242e9; echo "wrapper_exit=$?"
+Command moved to the background (shell ID: sh_24f67c635001B2mRCGljDPTl0N).
+PID: 2903124
+Output is streaming to: /root/.local/share/opencode/shell/ce13f54cba3aaaed112ee6ee6e64c00225004c3d/sh_24f67c635001B2mRCGljDPTl0N.out
+> build · deepseek-v4.1-flash
+[0m$ [0msleep 45; cd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; cat head1.console.log 2>/dev/null; echo "--- dbsize:"; docker exec bench-redis redis-cli DBSIZE 2>&1; echo "--- keys sample:"; docker exec bench-redis redis-cli --scan --count 3 2>&1 | head -3; echo "--- procs:"; ps -eo pid,etime,cmd | grep 'Runwick.Workloads.dll bench' | grep -v grep
+2026-12-07T08:28:52 load gate skipped (--no-load-gate), load 9.71/7.23
+2026-12-07T08:28:52 start redis-500 (load 9.71/7.23): dotnet /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store redis --redis 127.0.0.1:56392 --mode steady --seconds 1800 --rate 500 --calls 16 --slots 64 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/head1/redis-500.json
+--- dbsize:
+80346
+--- keys sample:
+rw:{62656e6368}:pay:01a24f6880fa701aa2216864d6ff9773
+rw:{62656e6368}:pay:01a24f6813c07436a38a2af05cdb8e1c
+rw:{62656e6368}:pay:01a24f6803ef7f999533506095c93f59
+--- procs:
+2903467       00:47 dotnet /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store redis --redis 127.0.0.1:56392 --mode steady --seconds 1800 --rate 500 --calls 16 --slots 64 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/head1/redis-500.json
+2903487       00:47 /root/.dotnet/dotnet /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --mode steady --store redis --redis 127.0.0.1:56392 --rate 500 --calls 16 --slots 64 --job-ms 50 --segment 0 --seconds 600 --ledger /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/head1/bench-crash-4d9aa842913648eeb4b93112cf718b08/ledger-0.txt --out /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/head1/bench-crash-4d9aa842913648eeb4b93112cf718b08/segment-0.json --crash
+> build · deepseek-v4.1-flash
+Head run 1 is underway (started 08:28:52, load 9.71/7.23 — noted but not waited on, as instructed). It will take about 33 minutes; I'll prep and launch each subsequent run as the previous one finishes, then write and print the report.
+[90mwaiting for 1 background job[0m
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; cat head1.exit; cat head1.redis-before.txt | grep -E 'aof_current_size|aof_base_size|aof_rewrite_in_progress'; echo "--- uptimes:"; cat head1.uptime-before.txt head1.uptime-after.txt; echo "--- summary:"; cat head1/redis-500.summary.json
+1
+aof_rewrite_in_progress:0
+aof_current_size:89
+aof_base_size:89
+--- uptimes:
+2026-12-07T07:28:52Z
+ 08:28:52 up  7:37,  8 users,  load average: 9.71, 7.23, 6.26
+2026-12-07T08:01:41Z
+ 09:01:41 up  8:09,  8 users,  load average: 5.14, 5.10, 5.38
+--- summary:
+{
+ "store": "redis",
+ "rate": 500,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": 0,
+ "wallSeconds": 1969.0,
+ "policyVersion": 2,
+ "loadAtStart": [
+  9.71,
+  7.23
+ ],
+ "loadGate": false,
+ "checks": {
+  "everySegmentEndedAsPlanned": true,
+  "everyAcceptedJobSucceeded": true,
+  "noStoreJobWithoutReceiptLeftUnfinished": true,
+  "everyRerunExplainedByACrash": true,
+  "storeRepeatsBoundedByKills": true,
+  "storeDrainedAfterLastSegment": true,
+  "refusalsFewAndExplicit": false
+ },
+ "passed": false,
+ "offered": 900031,
+ "accepted": 880841,
+ "refused": 19205,
+ "refusedByCode": {
+  "local_capacity_exceeded": 19205
+ },
+ "finishNotConfirmedToWorker": 23,
+ "jobsRunMoreThanOnce": 46,
+ "rerunsAfterCrash": 46,
+ "storeExecutionCountAboveOne": 61,
+ "acceptedJobsThatCrossedACrash": 54,
+ "storeJobsWithoutReceipt": 15,
+ "offerToPickupMs": {
+  "count": 880841,
+  "p50": 22,
+  "p95": 546,
+  "p99": 1766,
+  "max": 65670
+ },
+ "offerToFinishMs": {
+  "count": 880818,
+  "p50": 89,
+  "p95": 644,
+  "p99": 1860,
+  "max": 66406
+ },
+ "durableCompletionsPerSec": 488.7,
+ "segments": [
+  {
+   "index": 0,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 601.1,
+   "completionsPerSec": 492.1
+  },
+  {
+   "index": 1,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 600.9,
+   "completionsPerSec": 490.1
+  },
+  {
+   "index": 2,
+   "killed": false,
+   "exitCode": 0,
+   "wallSeconds": 756.7,
+   "completionsPerSec": 485.6
+  }
+ ]
+}
+> build · deepseek-v4.1-flash
+Head1 done (32.8 min; only `refusalsFewAndExplicit` failed, 2.13%). Starting base1.
+[0m$ [0m/tmp/opencode/run_one.sh base1 /root/work/Spindle/.claude/worktrees/r1-base; echo "wrapper_exit=$?"
+Command moved to the background (shell ID: sh_24f85ed0a001IrfhsP5HLhzi7D).
+PID: 3092785
+Output is streaming to: /root/.local/share/opencode/shell/ce13f54cba3aaaed112ee6ee6e64c00225004c3d/sh_24f85ed0a001IrfhsP5HLhzi7D.out
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; python3 - <<'EOF'
+import json
+j=json.load(open('head1/redis-500.json'))
+print(list(j.keys()))
+print('reconciliation:')
+print(json.dumps(j.get('reconciliation'),indent=1)[:4000])
+EOF
+['system', 'store', 'mode', 'crashCycles', 'segmentSeconds', 'directory', 'combined', 'reconciliation', 'segments']
+reconciliation:
+{
+ "recoverable": {
+  "normalOfferToFinishMs": {
+   "count": 880764,
+   "p50": 89,
+   "p95": 643,
+   "p99": 1851,
+   "max": 3419
+  },
+  "recoveryByKill": [
+   {
+    "killedAtMs": 1796629133628,
+    "restartedAtMs": 1796629133648,
+    "jobsHeldByTheKill": 37,
+    "jobsNeverFinished": 14,
+    "secondsFromKillToLastHeldJobFinished": 66.3,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 4428,
+     "p50": 55,
+     "p95": 488,
+     "p99": 535,
+     "max": 572
+    }
+   },
+   {
+    "killedAtMs": 1796629734584,
+    "restartedAtMs": 1796629734585,
+    "jobsHeldByTheKill": 54,
+    "jobsNeverFinished": 23,
+    "secondsFromKillToLastHeldJobFinished": 65.7,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 4469,
+     "p50": 39,
+     "p95": 225,
+     "p99": 264,
+     "max": 299
+    }
+   }
+  ],
+  "extraHandlerInvocations": 46,
+  "repliesDroppedThenResentWithSameJob": 0,
+  "operationsThatProducedTwoJobs": 0,
+  "resentJobsInStore": 0,
+  "resentJobsSucceeded": 0
+ },
+ "acceptedJobs": 880841,
+ "acceptedMissingFromStore": 0,
+ "acceptedNotSucceededByState": {},
+ "acceptedFinishNotConfirmedToWorker": 23,
+ "acceptedJobsThatCrossedACrash": 54,
+ "storeJobsWithoutReceipt": 15,
+ "storeJobsWithoutReceiptNotSucceeded": 0,
+ "jobsRunMoreThanOnce": 46,
+ "rerunsAfterCrash": 46,
+ "rerunsNotExplainedByACrash": 0,
+ "storeExecutionCountAboveOne": 61,
+ "durableCompletionsPerSec": 488.7,
+ "offerToFinishMs": {
+  "count": 880818,
+  "p50": 89,
+  "p95": 644,
+  "p99": 1860,
+  "max": 66406
+ },
+ "offerToPickupMs": {
+  "count": 880841,
+  "p50": 22,
+  "p95": 546,
+  "p99": 1766,
+  "max": 65670
+ },
+ "sideJobsByQueueAndState": {}
+}
+> build · deepseek-v4.1-flash
+Base1 is running now. While it runs, I've captured head1's reconciliation detail for the final report. Waiting for base1 to finish (~33 min).
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; cat base1.exit; grep -E 'aof_current_size|aof_base_size' base1.redis-before.txt; cat base1.uptime-before.txt base1.uptime-after.txt; python3 -c "
+import json;s=json.load(open('base1/redis-500.summary.json'))
+print({k:s[k] for k in ['passed','wallSeconds','offered','accepted','refused','refusedByCode','jobsRunMoreThanOnce','rerunsAfterCrash','offerToPickupMs','offerToFinishMs','durableCompletionsPerSec','segments']})
+print(s['checks'])"
+1
+aof_current_size:89
+aof_base_size:89
+2026-12-07T08:02:20Z
+ 09:02:20 up  8:10,  8 users,  load average: 4.02, 4.81, 5.27
+2026-12-07T08:34:44Z
+ 09:34:44 up  8:43,  8 users,  load average: 10.74, 7.86, 6.78
+{'passed': False, 'wallSeconds': 1943.9, 'offered': 900035, 'accepted': 855737, 'refused': 44315, 'refusedByCode': {'local_capacity_exceeded': 44315}, 'jobsRunMoreThanOnce': 55, 'rerunsAfterCrash': 55, 'offerToPickupMs': {'count': 855737, 'p50': 83, 'p95': 2421, 'p99': 4666, 'max': 74639}, 'offerToFinishMs': {'count': 855719, 'p50': 164, 'p95': 2509, 'p99': 4757, 'max': 74705}, 'durableCompletionsPerSec': 474.5, 'segments': [{'index': 0, 'killed': True, 'exitCode': 137, 'wallSeconds': 601.6, 'completionsPerSec': 485.3}, {'index': 1, 'killed': True, 'exitCode': 137, 'wallSeconds': 601.2, 'completionsPerSec': 469}, {'index': 2, 'killed': False, 'exitCode': 0, 'wallSeconds': 730.2, 'completionsPerSec': 471.1}]}
+{'everySegmentEndedAsPlanned': True, 'everyAcceptedJobSucceeded': True, 'noStoreJobWithoutReceiptLeftUnfinished': True, 'everyRerunExplainedByACrash': True, 'storeRepeatsBoundedByKills': True, 'storeDrainedAfterLastSegment': True, 'refusalsFewAndExplicit': False}
+> build · deepseek-v4.1-flash
+Base1 done (32.4 min; 4.92% refused). Starting base2.
+[0m$ [0m/tmp/opencode/run_one.sh base2 /root/work/Spindle/.claude/worktrees/r1-base; echo "wrapper_exit=$?"
+Command moved to the background (shell ID: sh_24fa431570015QEosT2IeHGbs1).
+PID: 3283550
+Output is streaming to: /root/.local/share/opencode/shell/ce13f54cba3aaaed112ee6ee6e64c00225004c3d/sh_24fa431570015QEosT2IeHGbs1.out
+> build · deepseek-v4.1-flash
+[0m← [0mWrite /tmp/opencode/extract.py
+Created file successfully: /tmp/opencode/extract.py
+> build · deepseek-v4.1-flash
+[0m$ [0mpython3 /tmp/opencode/extract.py head1 base1
+======================================================================
+head1 passed= False wall= 1969.0 exitCode= 0
+failed: ['refusalsFewAndExplicit']
+offered 900031 acceptedRec 880841 acceptedComb 880817 refused 19205 pct 2.1338
+refusedByCode {'local_capacity_exceeded': 19205}
+jobsRunMoreThanOnce 46 rerunsAfterCrash 46 extraHandlerInvocations 46
+pickup {'count': 880841, 'p50': 22, 'p95': 546, 'p99': 1766, 'max': 65670}
+finish {'count': 880818, 'p50': 89, 'p95': 644, 'p99': 1860, 'max': 66406}
+normalOfferToFinishMs {'count': 880764, 'p50': 89, 'p95': 643, 'p99': 1851, 'max': 3419}
+durableCompletionsPerSec 488.7
+segments [(0, True, 137, 601.1, 492.1), (1, True, 137, 600.9, 490.1), (2, False, 0, 756.7, 485.6)]
+rec keys {'acceptedJobs': 880841, 'acceptedMissingFromStore': 0, 'acceptedNotSucceededByState': {}, 'acceptedFinishNotConfirmedToWorker': 23, 'acceptedJobsThatCrossedACrash': 54, 'storeJobsWithoutReceipt': 15, 'storeJobsWithoutReceiptNotSucceeded': 0, 'jobsRunMoreThanOnce': 46, 'rerunsAfterCrash': 46, 'rerunsNotExplainedByACrash': 0, 'storeExecutionCountAboveOne': 61, 'durableCompletionsPerSec': 488.7, 'sideJobsByQueueAndState': {}}
+recoverable {'repliesDroppedThenResentWithSameJob': 0, 'operationsThatProducedTwoJobs': 0, 'resentJobsInStore': 0, 'resentJobsSucceeded': 0}
+ kill 37 held, 14 neverFinished, 66.3 s to last, down 0 pickupFirst10s p99 535
+ kill 54 held, 23 neverFinished, 65.7 s to last, down 0 pickupFirst10s p99 264
+last seg result keys: {'unfinishedAfterStoreDrain': 0, 'completionsPerSec': 485.6, 'offered': 299999}
+segment result error fields: [{}, {}, {}]
+combined keys ['offered', 'accepted', 'refused', 'refusedByCode', 'writerQueueP99MsWorstSegment', 'busyConflicts', 'scheduleJobsFinished', 'outboxStaged', 'outboxStageErrors']
+======================================================================
+base1 passed= False wall= 1943.9 exitCode= 0
+failed: ['refusalsFewAndExplicit']
+offered 900035 acceptedRec 855737 acceptedComb 855716 refused 44315 pct 4.9237
+refusedByCode {'local_capacity_exceeded': 44315}
+jobsRunMoreThanOnce 55 rerunsAfterCrash 55 extraHandlerInvocations 55
+pickup {'count': 855737, 'p50': 83, 'p95': 2421, 'p99': 4666, 'max': 74639}
+finish {'count': 855719, 'p50': 164, 'p95': 2509, 'p99': 4757, 'max': 74705}
+normalOfferToFinishMs {'count': 855221, 'p50': 164, 'p95': 2507, 'p99': 4754, 'max': 7958}
+durableCompletionsPerSec 474.5
+segments [(0, True, 137, 601.6, 485.3), (1, True, 137, 601.2, 469), (2, False, 0, 730.2, 471.1)]
+rec keys {'acceptedJobs': 855737, 'acceptedMissingFromStore': 0, 'acceptedNotSucceededByState': {}, 'acceptedFinishNotConfirmedToWorker': 18, 'acceptedJobsThatCrossedACrash': 498, 'storeJobsWithoutReceipt': 23, 'storeJobsWithoutReceiptNotSucceeded': 0, 'jobsRunMoreThanOnce': 55, 'rerunsAfterCrash': 55, 'rerunsNotExplainedByACrash': 0, 'storeExecutionCountAboveOne': 101, 'durableCompletionsPerSec': 474.5, 'sideJobsByQueueAndState': {}}
+recoverable {'repliesDroppedThenResentWithSameJob': 0, 'operationsThatProducedTwoJobs': 0, 'resentJobsInStore': 0, 'resentJobsSucceeded': 0}
+ kill 212 held, 17 neverFinished, 74.3 s to last, down 0 pickupFirst10s p99 1188
+ kill 321 held, 18 neverFinished, 72.6 s to last, down 0 pickupFirst10s p99 1262
+last seg result keys: {'unfinishedAfterStoreDrain': 0, 'completionsPerSec': 471.1, 'offered': 300000}
+segment result error fields: [{}, {}, {}]
+combined keys ['offered', 'accepted', 'refused', 'refusedByCode', 'writerQueueP99MsWorstSegment', 'busyConflicts', 'scheduleJobsFinished', 'outboxStaged', 'outboxStageErrors']
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; for n in head1 base1; do echo "== $n"; python3 -c "
+import json;j=json.load(open('$n/redis-500.json'));print(json.dumps(j['combined'],indent=1));print('system',json.dumps(j.get('system'))[:500])"; done
+== head1
+{
+ "offered": 900031,
+ "accepted": 880817,
+ "refused": 19205,
+ "refusedByCode": {
+  "local_capacity_exceeded": 19205
+ },
+ "writerQueueP99MsWorstSegment": {},
+ "busyConflicts": 0,
+ "scheduleJobsFinished": 0,
+ "outboxStaged": 0,
+ "outboxStageErrors": 0
+}
+system "runwick-redis"
+== base1
+{
+ "offered": 900035,
+ "accepted": 855716,
+ "refused": 44315,
+ "refusedByCode": {
+  "local_capacity_exceeded": 44315
+ },
+ "writerQueueP99MsWorstSegment": {},
+ "busyConflicts": 0,
+ "scheduleJobsFinished": 0,
+ "outboxStaged": 0,
+ "outboxStageErrors": 0
+}
+system "runwick-redis"
+> build · deepseek-v4.1-flash
+base1 detail captured (no lost jobs or errors; refusal cap the only failure). Base2 is now running.
+> build · deepseek-v4.1-flash
+[0m$ [0mpython3 /tmp/opencode/extract.py base2; cd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; echo "--- uptimes:"; cat base2.uptime-before.txt base2.uptime-after.txt; grep -E 'aof_current_size|aof_base_size' base2.redis-before.txt
+Traceback (most recent call last):
+  File "/tmp/opencode/extract.py", line 11, in <module>
+    s, j = load(name)
+           ^^^^^^^^^^
+  File "/tmp/opencode/extract.py", line 7, in load
+    j = json.load(open(os.path.join(OUT, name, "redis-500.json")))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/base2/redis-500.json'
+--- uptimes:
+2026-12-07T08:35:21Z
+ 09:35:21 up  8:43,  8 users,  load average: 13.12, 8.87, 7.17
+2026-12-07T09:12:03Z
+ 10:12:03 up  9:20,  8 users,  load average: 70.68, 47.93, 26.47
+aof_current_size:89
+aof_base_size:89
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; cat base2.exit; echo "--- console:"; cat base2.console.log; echo "--- dir:"; ls -la base2/ 2>&1 | head -20; echo "--- summary:"; cat base2/redis-500.summary.json 2>&1 | head -40; echo "--- dmesg oom:"; dmesg -T 2>/dev/null | tail -30 | grep -iE 'oom|killed process' ; echo "--- mem:"; free -g | head -2; uptime
+1
+--- console:
+2026-12-07T09:35:21 load gate skipped (--no-load-gate), load 13.12/8.87
+2026-12-07T09:35:21 start redis-500 (load 13.12/8.87): dotnet /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store redis --redis 127.0.0.1:56392 --mode steady --seconds 1800 --rate 500 --calls 16 --slots 64 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/base2/redis-500.json
+2026-12-07T10:12:02 done redis-500: passed=False {"everySegmentEndedAsPlanned": false, "everyAcceptedJobSucceeded": false, "noStoreJobWithoutReceiptLeftUnfinished": false, "everyRerunExplainedByACrash": false, "storeRepeatsBoundedByKills": true, "storeDrainedAfterLastSegment": false, "refusalsFewAndExplicit": true}
+--- dir:
+total 20
+drwxr-xr-x 3 root root 4096 Dec  7 10:12 .
+drwxr-xr-x 5 root root 4096 Dec  7 10:12 ..
+drwxr-xr-x 2 root root 4096 Dec  7 10:10 bench-crash-a006e0fa695343a6b963b0c1090bc72c
+-rw-r--r-- 1 root root 2614 Dec  7 10:12 redis-500.log
+-rw-r--r-- 1 root root  886 Dec  7 10:12 redis-500.summary.json
+--- summary:
+{
+ "store": "redis",
+ "rate": 500,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": -6,
+ "wallSeconds": 2201.1,
+ "policyVersion": 2,
+ "loadAtStart": [
+  13.12,
+  8.87
+ ],
+ "loadGate": false,
+ "checks": {
+  "everySegmentEndedAsPlanned": false,
+  "everyAcceptedJobSucceeded": false,
+  "noStoreJobWithoutReceiptLeftUnfinished": false,
+  "everyRerunExplainedByACrash": false,
+  "storeRepeatsBoundedByKills": true,
+  "storeDrainedAfterLastSegment": false,
+  "refusalsFewAndExplicit": true
+ },
+ "passed": false,
+ "offered": null,
+ "accepted": null,
+ "refused": 0,
+ "refusedByCode": {},
+ "finishNotConfirmedToWorker": null,
+ "jobsRunMoreThanOnce": null,
+ "rerunsAfterCrash": null,
+ "storeExecutionCountAboveOne": null,
+ "acceptedJobsThatCrossedACrash": null,
+ "storeJobsWithoutReceipt": null,
+ "offerToPickupMs": null,
+ "offerToFinishMs": null,
+ "durableCompletionsPerSec": null,
+ "segments": []
+}--- dmesg oom:
+[Mon Dec  7 10:11:58 2026] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=containerd.service,mems_allowed=0,global_oom,task_memcg=/user.slice/user-0.slice/session-5.scope,task=chrome-headless,pid=3417351,uid=0
+[Mon Dec  7 10:11:58 2026] Out of memory: Killed process 3417351 (chrome-headless) total-vm:1518296592kB, anon-rss:31652kB, file-rss:4608kB, shmem-rss:80880kB, UID:0 pgtables:1024kB oom_score_adj:300
+--- mem:
+               total        used        free      shared  buff/cache   available
+Mem:              23          23           0           1           1           0
+ 10:12:14 up  9:20,  8 users,  load average: 63.49, 47.14, 26.44
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; cat base2/redis-500.log; echo "--- dir:"; ls -la base2/bench-crash-*/; echo "--- dmesg tail:"; dmesg -T | tail -40
+@@PHASE timed-start 1796632524219
+@@PHASE timed-end 1796633124238
+segment 0 exited 137 after 602.4 s
+@@PHASE timed-start 1796633126305
+@@PHASE timed-end 1796633726316
+segment 1 exited 137 after 601.9 s
+@@PHASE timed-start 1796633727721
+@@PHASE timed-end 1796634331151
+listing load jobs failed: The management read failed (store_unavailable).
+segment 2 exited 0 after 889.3 s
+Unhandled exception. System.IO.FileNotFoundException: Could not find file '/root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/base2/bench-crash-a006e0fa695343a6b963b0c1090bc72c/jobs.jsonl'.
+File name: '/root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/base2/bench-crash-a006e0fa695343a6b963b0c1090bc72c/jobs.jsonl'
+   at Interop.ThrowExceptionForIoErrno(ErrorInfo errorInfo, String path, Boolean isDirError)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String path, OpenFlags flags, Int32 mode, Boolean failForSymlink, Boolean& wasSymlink, Func`4 createOpenException)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, UnixFileMode openPermissions, Int64& fileLength, UnixFileMode& filePermissions, Boolean failForSymlink, Boolean& wasSymlink, Func`4 createOpenException)
+   at System.IO.Strategies.OSFileStreamStrategy..ctor(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)
+   at System.IO.FileStream..ctor(String path, FileMode mode, FileAccess access, FileShare share, Int32 bufferSize, FileOptions options, Int64 preallocationSize)
+   at System.IO.File.AsyncStreamReader(String path, Encoding encoding)
+   at System.IO.File.InternalReadAllLinesAsync(String path, Encoding encoding, CancellationToken cancellationToken)
+   at Runwick.Workloads.SteadyCrashRun.ReconcileAsync(String storeKind, String db, String dir, Int32 cycles, Int64 runStartMs, JsonArray segments) in /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/SteadyCrashRun.cs:line 226
+   at Runwick.Workloads.SteadyCrashRun.RunAsync(Args a) in /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/SteadyCrashRun.cs:line 88
+   at Runwick.Workloads.BenchMode.RunAsync(Args a) in /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/BenchMode.cs:line 128
+   at Program.<Main>$(String[] args) in /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/Program.cs:line 40
+   at Program.<Main>(String[] args)
+--- dir:
+total 120512
+drwxr-xr-x 2 root root     4096 Dec  7 10:10 .
+drwxr-xr-x 3 root root     4096 Dec  7 10:12 ..
+-rw-r--r-- 1 root root 42471289 Dec  7 09:45 ledger-0.txt
+-rw-r--r-- 1 root root 39577839 Dec  7 09:55 ledger-1.txt
+-rw-r--r-- 1 root root 41320132 Dec  7 10:05 ledger-2.txt
+-rw-r--r-- 1 root root     1719 Dec  7 09:45 segment-0.json
+-rw-r--r-- 1 root root     1724 Dec  7 09:55 segment-1.json
+-rw-r--r-- 1 root root     2368 Dec  7 10:10 segment-2.json
+--- dmesg tail:
+[Mon Dec  7 10:11:58 2026] [3414791]     0 3414791 379555229    23336    18672     1952      2712  1085440        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3415319]     0 3415319 379552029    13075    10601     1088      1386   917504        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3415489]     0 3415489 379546173    10089     6023     3040      1026   757760        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3415784]     0 3415784 379558984    23647     9258     3008     11381   950272        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3415803]     0 3415803 379555330    17926    14072     1088      2766   991232        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3415804]     0 3415804 379557379    18458    14470     1120      2868   974848        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3416106]     0 3416106 379570002    28663     7422     1120     20121   987136        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3416891]     0 3416891 379556511    16115    11245     2976      1894   933888        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3417351]     0 3417351 379574148    29285     7913     1152     20220  1048576        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3417373]     0 3417373 379548071    11225     9071      608      1546   839680        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3418108]     0 3418108 379552019     9686     7259      640      1787   811008        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3418109]     0 3418109 379549502     8223     6382      672      1169   765952        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3420249]   999 3420249    59232     6630     3014      672      2944   212992        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3423812]   999 3423812    59200     5819     2939        0      2880   208896        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3423942]   999 3423942    57039     2422      854       64      1504   184320        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3423946]   999 3423946    57027     2262      822       32      1408   176128        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3423955]   999 3423955    57027     2454      886       96      1472   176128        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3424233]   999 3424233    57100     2838      950       32      1856   180224        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3424628]     0 3424628 379553615     9658     7631      960      1067   802816        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3424642]     0 3424642 379551950    10357     7912      928      1517   815104        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3424650]     0 3424650 379549517     9543     7517      992      1034   794624        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3424658]     0 3424658 379553631     9650     7478     1152      1020   806912        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3424659]     0 3424659 379553853    10437     7778     1152      1507   782336        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3424660]     0 3424660 379553631     9474     7377     1120       977   798720        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3424661]     0 3424661 379551566     9631     7528     1120       983   815104        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3424706]     0 3424706 379551296    10866     6728     3136      1002   761856        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3424915]     0 3424915     3007      864      224      640         0    61440        0             0 sshd
+[Mon Dec  7 10:11:58 2026] [3424949]   999 3424949    57301     3510     1206        0      2304   180224        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3425023]     0 3425023 379549618     8500     5652     2688       160   679936        0           300 chrome-headless
+[Mon Dec  7 10:11:58 2026] [3425042]   999 3425042    57100     2870      918       96      1856   180224        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3425043]   999 3425043    57100     2838      918       64      1856   180224        0             0 postgres
+[Mon Dec  7 10:11:58 2026] [3427149]     0 3427149     1529      416        0      416         0    53248        0             0 sleep
+[Mon Dec  7 10:11:58 2026] [3427183]     0 3427183     3007      832      192      640         0    69632        0             0 sshd
+[Mon Dec  7 10:11:58 2026] [3427208]   105 3427208     3039      763      251      512         0    69632        0             0 sshd
+[Mon Dec  7 10:11:58 2026] [3428486]     0 3428486      668      320        0      320         0    45056        0             0 sh
+[Mon Dec  7 10:11:58 2026] [3428487] 10001 3428487     2910      640      256      384         0    65536        0             0 curl
+[Mon Dec  7 10:11:58 2026] [3428499]     0 3428499     2680     1248       96     1152         0    61440        0             0 pg_isready
+[Mon Dec  7 10:11:58 2026] [3428500]     0 3428500   409838     2112      416     1696         0   159744        0          -998 runc
+[Mon Dec  7 10:11:58 2026] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=containerd.service,mems_allowed=0,global_oom,task_memcg=/user.slice/user-0.slice/session-5.scope,task=chrome-headless,pid=3417351,uid=0
+[Mon Dec  7 10:11:58 2026] Out of memory: Killed process 3417351 (chrome-headless) total-vm:1518296592kB, anon-rss:31652kB, file-rss:4608kB, shmem-rss:80880kB, UID:0 pgtables:1024kB oom_score_adj:300
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; echo "== base1 crash dir:"; ls -la base1/bench-crash-*/; echo "== base2 segment jsons:"; for f in base2/bench-crash-*/segment-*.json; do echo "--- $f"; cat "$f"; echo; done
+== base1 crash dir:
+ls: cannot access 'base1/bench-crash-*/': No such file or directory
+== base2 segment jsons:
+--- base2/bench-crash-a006e0fa695343a6b963b0c1090bc72c/segment-0.json
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "steady",
+  "workers": 64,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "window": {
+    "startUtc": "2026-12-07T08:35:24.218Z",
+    "endUtc": "2026-12-07T08:45:24.224Z"
+  },
+  "clocks": {
+    "offerWindowSeconds": 600.01,
+    "completedDuringOffers": 288562,
+    "secondsToClearAfterOffers": 0.01
+  },
+  "storeViewers": 0,
+  "storeWarmupSeconds": 0,
+  "storeSnapshotPolls": 0,
+  "storeSnapshotPollsWithDiagnostics": 0,
+  "offeredPerSec": 500,
+  "offered": 300035,
+  "seconds": 600,
+  "inserted": 289379,
+  "dispatchCalls": 16,
+  "failedDispatch": 10632,
+  "failedDispatchByCode": {
+    "local_capacity_exceeded": 10632
+  },
+  "repliesDropped": 0,
+  "resendSameJob": 0,
+  "resendOtherJob": 0,
+  "resendDisposition": {},
+  "completed": 288602,
+  "completedByEndOfOffers": 288562,
+  "completionsPerSec": 481,
+  "delayMs": 0,
+  "enqueueLatencyMs": {
+    "p50": 18.68,
+    "p95": 152.82,
+    "p99": 300.48
+  },
+  "latencyMs": {
+    "p50": 168.57,
+    "p95": 2625.13,
+    "p99": 3062.32,
+    "max": 3278.06
+  },
+  "latencySamples": 288594,
+  "maxBacklog": 0,
+  "finishReplayed": 0,
+  "batchClaims": 29827,
+  "reservesSent": 29840,
+  "claimsInFlightHighWater": 0,
+  "invocations": 288659,
+  "finishesSent": 288623,
+  "finishManyCalls": 35669,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 195751936,
+  "gc": {
+    "pauseTotalMs": 6784.9,
+    "pauseTimePercentage": 1.12,
+    "gen0": 859,
+    "gen1": 691,
+    "gen2": 59,
+    "allocatedMB": 22469.3,
+    "serverGC": true
+  },
+  "diagnostics": [],
+  "crashed": true
+}
+--- base2/bench-crash-a006e0fa695343a6b963b0c1090bc72c/segment-1.json
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "steady",
+  "workers": 64,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "window": {
+    "startUtc": "2026-12-07T08:45:26.302Z",
+    "endUtc": "2026-12-07T08:55:26.309Z"
+  },
+  "clocks": {
+    "offerWindowSeconds": 600.01,
+    "completedDuringOffers": 269383,
+    "secondsToClearAfterOffers": 0.01
+  },
+  "storeViewers": 0,
+  "storeWarmupSeconds": 0,
+  "storeSnapshotPolls": 0,
+  "storeSnapshotPollsWithDiagnostics": 0,
+  "offeredPerSec": 500,
+  "offered": 300022,
+  "seconds": 600,
+  "inserted": 268816,
+  "dispatchCalls": 16,
+  "failedDispatch": 31204,
+  "failedDispatchByCode": {
+    "local_capacity_exceeded": 31204
+  },
+  "repliesDropped": 0,
+  "resendSameJob": 0,
+  "resendOtherJob": 0,
+  "resendDisposition": {},
+  "completed": 269397,
+  "completedByEndOfOffers": 269383,
+  "completionsPerSec": 449,
+  "delayMs": 0,
+  "enqueueLatencyMs": {
+    "p50": 33.73,
+    "p95": 253.65,
+    "p99": 481.17
+  },
+  "latencyMs": {
+    "p50": 12531.5,
+    "p95": 31826.78,
+    "p99": 34989.42,
+    "max": 35818.49
+  },
+  "latencySamples": 268604,
+  "maxBacklog": 0,
+  "finishReplayed": 0,
+  "batchClaims": 21157,
+  "reservesSent": 21158,
+  "claimsInFlightHighWater": 0,
+  "invocations": 269449,
+  "finishesSent": 269447,
+  "finishManyCalls": 25937,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 182398976,
+  "gc": {
+    "pauseTotalMs": 11134.9,
+    "pauseTimePercentage": 1.85,
+    "gen0": 724,
+    "gen1": 537,
+    "gen2": 70,
+    "allocatedMB": 20356.2,
+    "serverGC": true
+  },
+  "diagnostics": [],
+  "crashed": true
+}
+--- base2/bench-crash-a006e0fa695343a6b963b0c1090bc72c/segment-2.json
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "steady",
+  "workers": 64,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "window": {
+    "startUtc": "2026-12-07T08:55:27.709Z",
+    "endUtc": "2026-12-07T09:05:31.147Z"
+  },
+  "clocks": {
+    "offerWindowSeconds": 600.25,
+    "completedDuringOffers": 279487,
+    "secondsToClearAfterOffers": 3.2
+  },
+  "unfinishedAfterStoreDrain": 0,
+  "storeViewers": 0,
+  "storeWarmupSeconds": 0,
+  "storeSnapshotPolls": 0,
+  "storeSnapshotPollsWithDiagnostics": 0,
+  "offeredPerSec": 500,
+  "offered": 299995,
+  "seconds": 600,
+  "inserted": 280975,
+  "dispatchCalls": 16,
+  "failedDispatch": 19020,
+  "failedDispatchByCode": {
+    "local_capacity_exceeded": 19020
+  },
+  "repliesDropped": 0,
+  "resendSameJob": 0,
+  "resendOtherJob": 0,
+  "resendDisposition": {},
+  "completed": 281146,
+  "completedByEndOfOffers": 279487,
+  "completionsPerSec": 465.2,
+  "delayMs": 0,
+  "enqueueLatencyMs": {
+    "p50": 20.96,
+    "p95": 203.45,
+    "p99": 383.2
+  },
+  "latencyMs": {
+    "p50": 1046.06,
+    "p95": 5599.76,
+    "p99": 7137.86,
+    "max": 8008.35
+  },
+  "latencySamples": 280975,
+  "maxBacklog": 0,
+  "finishReplayed": 0,
+  "batchClaims": 30976,
+  "reservesSent": 30985,
+  "claimsInFlightHighWater": 0,
+  "invocations": 281146,
+  "finishesSent": 281146,
+  "finishManyCalls": 35758,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 238567424,
+  "gc": {
+    "pauseTotalMs": 5163.5,
+    "pauseTimePercentage": 0.85,
+    "gen0": 815,
+    "gen1": 610,
+    "gen2": 49,
+    "allocatedMB": 22138.9,
+    "serverGC": true
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "redis",
+    "mode": "steady",
+    "payloadBytes": 1024,
+    "callers": 16,
+    "workerSlots": 64,
+    "producerSlots": 16,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 50,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": true,
+    "cores": 8
+  },
+  "outcome": {
+    "now:pending": 0,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0,
+    "fullCountError": "ManagementQueryBudgetException: The query did not finish within its budget."
+  },
+  "jobReportWritten": false
+}
+> build · deepseek-v4.1-flash
+The base2 run is invalid: the host hit global OOM (load 70, 0 MB available; `chrome-headless` OOM-killed), the drain's management query timed out (`store_unavailable`), `jobs.jsonl` was never written, and reconciliation aborted with exit -6 after 2201 s. No summary data exists. I'll preserve it as evidence and rerun base2 so the A/B still has two base samples.
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab && mv base2 base2-aborted && for f in exit console.log redis-before.txt uptime-before.txt uptime-after.txt; do mv base2.$f base2-aborted.$f 2>/dev/null; done; ls -la | grep base2; echo "--- mem/load now:"; free -m | head -2; uptime
+drwxr-xr-x 3 root root  4096 Dec  7 10:12 base2-aborted
+-rw-r--r-- 1 root root   847 Dec  7 10:12 base2-aborted.console.log
+-rw-r--r-- 1 root root     2 Dec  7 10:12 base2-aborted.exit
+-rw-r--r-- 1 root root   924 Dec  7 09:35 base2-aborted.redis-before.txt
+-rw-r--r-- 1 root root    86 Dec  7 10:12 base2-aborted.uptime-after.txt
+-rw-r--r-- 1 root root    84 Dec  7 09:35 base2-aborted.uptime-before.txt
+--- mem/load now:
+               total        used        free      shared  buff/cache   available
+Mem:           24031       23906         186         987        1295         125
+ 10:14:11 up  9:22,  8 users,  load average: 47.41, 45.41, 28.24
+> build · deepseek-v4.1-flash
+[0m$ [0m/tmp/opencode/run_one.sh base2 /root/work/Spindle/.claude/worktrees/r1-base; echo "wrapper_exit=$?"
+Command moved to the background (shell ID: sh_24fc8e175001sa0wQjCFOk74kp).
+PID: 3438468
+Output is streaming to: /root/.local/share/opencode/shell/ce13f54cba3aaaed112ee6ee6e64c00225004c3d/sh_24fc8e175001sa0wQjCFOk74kp.out
+> build · deepseek-v4.1-flash
+Base2 is rerunning. The aborted attempt is preserved as `base2-aborted` and will be reported as an invalid run with its per-segment numbers (481 / 449 / 465.2 completions/s, 6.76% refusals summed across segments), but no reconciliation.
+> build · deepseek-v4.1-flash
+[0m$ [0mpython3 /tmp/opencode/extract.py base2 2>&1 | head -40; cd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; echo "--- uptimes:"; cat base2.uptime-before.txt base2.uptime-after.txt; echo "--- log tail:"; tail -5 base2.console.log
+======================================================================
+base2 passed= False wall= 1944.5 exitCode= 0
+failed: ['refusalsFewAndExplicit']
+offered 900058 acceptedRec 846367 acceptedComb 846346 refused 53653 pct 5.9611
+refusedByCode {'local_capacity_exceeded': 53653}
+jobsRunMoreThanOnce 25 rerunsAfterCrash 25 extraHandlerInvocations 25
+pickup {'count': 846367, 'p50': 164, 'p95': 4883, 'p99': 5621, 'max': 77619}
+finish {'count': 846322, 'p50': 250, 'p95': 4975, 'p99': 5716, 'max': 77705}
+normalOfferToFinishMs {'count': 845069, 'p50': 249, 'p95': 4962, 'p99': 5704, 'max': 7142}
+durableCompletionsPerSec 469.4
+segments [(0, True, 137, 602.4, 464.9), (1, True, 137, 601.5, 464.6), (2, False, 0, 729.1, 480.5)]
+rec keys {'acceptedJobs': 846367, 'acceptedMissingFromStore': 0, 'acceptedNotSucceededByState': {}, 'acceptedFinishNotConfirmedToWorker': 45, 'acceptedJobsThatCrossedACrash': 1253, 'storeJobsWithoutReceipt': 25, 'storeJobsWithoutReceiptNotSucceeded': 0, 'jobsRunMoreThanOnce': 25, 'rerunsAfterCrash': 25, 'rerunsNotExplainedByACrash': 0, 'storeExecutionCountAboveOne': 70, 'durableCompletionsPerSec': 469.4, 'sideJobsByQueueAndState': {}}
+recoverable {'repliesDroppedThenResentWithSameJob': 0, 'operationsThatProducedTwoJobs': 0, 'resentJobsInStore': 0, 'resentJobsSucceeded': 0}
+ kill 1248 held, 27 neverFinished, 75.1 s to last, down 0 pickupFirst10s p99 7007
+ kill 77 held, 45 neverFinished, 70 s to last, down 0 pickupFirst10s p99 1866
+last seg result keys: {'unfinishedAfterStoreDrain': 0, 'completionsPerSec': 480.5, 'offered': 299998}
+segment result error fields: [{}, {}, {}]
+combined keys ['offered', 'accepted', 'refused', 'refusedByCode', 'writerQueueP99MsWorstSegment', 'busyConflicts', 'scheduleJobsFinished', 'outboxStaged', 'outboxStageErrors']
+--- uptimes:
+2026-12-07T09:15:49Z
+ 10:15:49 up  9:24,  8 users,  load average: 38.69, 43.86, 29.40
+2026-12-07T09:48:13Z
+ 10:48:13 up  9:56,  8 users,  load average: 8.59, 7.29, 10.31
+--- log tail:
+2026-12-07T10:15:49 load gate skipped (--no-load-gate), load 38.69/43.86
+2026-12-07T10:15:49 start redis-500 (load 38.69/43.86): dotnet /root/work/Spindle/.claude/worktrees/r1-base/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store redis --redis 127.0.0.1:56392 --mode steady --seconds 1800 --rate 500 --calls 16 --slots 64 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/base2/redis-500.json
+2026-12-07T10:48:13 done redis-500: passed=False {"everySegmentEndedAsPlanned": true, "everyAcceptedJobSucceeded": true, "noStoreJobWithoutReceiptLeftUnfinished": true, "everyRerunExplainedByACrash": true, "storeRepeatsBoundedByKills": true, "storeDrainedAfterLastSegment": true, "refusalsFewAndExplicit": false}
+> build · deepseek-v4.1-flash
+Base2 rerun is valid (5.96% refused, p99 pickup 5.6 s). Starting the final run, head2.
+[0m$ [0m/tmp/opencode/run_one.sh head2 /root/work/Spindle/.claude/worktrees/stage7-main-b242e9; echo "wrapper_exit=$?"
+Command moved to the background (shell ID: sh_24fe787310015WEiAmfR1fbKOw).
+PID: 3581423
+Output is streaming to: /root/.local/share/opencode/shell/ce13f54cba3aaaed112ee6ee6e64c00225004c3d/sh_24fe787310015WEiAmfR1fbKOw.out
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; for n in head1 base1 base2 base2-aborted; do echo "== $n"; grep -icE 'error|exception|fail|unavailable' $n/redis-500.log 2>/dev/null; grep -iE 'error|exception|fail|unavailable' $n/redis-500.log 2>/dev/null | head -5; done; echo "== redis log errors:"; docker logs bench-redis 2>&1 | tail -20
+== head1
+0
+== base1
+0
+== base2
+0
+== base2-aborted
+5
+listing load jobs failed: The management read failed (store_unavailable).
+Unhandled exception. System.IO.FileNotFoundException: Could not find file '/root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/base2/bench-crash-a006e0fa695343a6b963b0c1090bc72c/jobs.jsonl'.
+   at Interop.ThrowExceptionForIoErrno(ErrorInfo errorInfo, String path, Boolean isDirError)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String path, OpenFlags flags, Int32 mode, Boolean failForSymlink, Boolean& wasSymlink, Func`4 createOpenException)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, UnixFileMode openPermissions, Int64& fileLength, UnixFileMode& filePermissions, Boolean failForSymlink, Boolean& wasSymlink, Func`4 createOpenException)
+== redis log errors:
+1:M 07 Dec 2026 09:33:50.875 * Starting automatic rewriting of AOF on 100% growth
+1:M 07 Dec 2026 09:33:50.880 * Creating AOF incr file appendonly.aof.237.incr.aof on background rewrite
+1:M 07 Dec 2026 09:33:51.031 * Background append only file rewriting started by pid 225
+225:C 07 Dec 2026 09:34:26.984 * Successfully created the temporary AOF base file temp-rewriteaof-bg-225.aof
+225:C 07 Dec 2026 09:34:27.142 * Fork CoW for AOF rewrite: current 135 MB, peak 135 MB, average 91 MB
+1:M 07 Dec 2026 09:34:27.394 * Background AOF rewrite terminated with success
+1:M 07 Dec 2026 09:34:27.394 * Successfully renamed the temporary AOF base file temp-rewriteaof-bg-225.aof into appendonly.aof.237.base.rdb
+1:M 07 Dec 2026 09:34:27.398 * Removing the history file appendonly.aof.236.incr.aof in the background
+1:M 07 Dec 2026 09:34:27.399 * Removing the history file appendonly.aof.236.base.rdb in the background
+1:M 07 Dec 2026 09:34:27.407 * Background AOF rewrite finished successfully
+1:M 07 Dec 2026 09:41:36.973 * Starting automatic rewriting of AOF on 100% growth
+1:M 07 Dec 2026 09:41:36.979 * Creating AOF incr file appendonly.aof.238.incr.aof on background rewrite
+1:M 07 Dec 2026 09:41:37.190 * Background append only file rewriting started by pid 226
+226:C 07 Dec 2026 09:42:25.415 * Successfully created the temporary AOF base file temp-rewriteaof-bg-226.aof
+226:C 07 Dec 2026 09:42:25.577 * Fork CoW for AOF rewrite: current 141 MB, peak 141 MB, average 104 MB
+1:M 07 Dec 2026 09:42:25.830 * Background AOF rewrite terminated with success
+1:M 07 Dec 2026 09:42:25.830 * Successfully renamed the temporary AOF base file temp-rewriteaof-bg-226.aof into appendonly.aof.238.base.rdb
+1:M 07 Dec 2026 09:42:25.836 * Removing the history file appendonly.aof.237.incr.aof in the background
+1:M 07 Dec 2026 09:42:25.836 * Removing the history file appendonly.aof.237.base.rdb in the background
+1:M 07 Dec 2026 09:42:25.850 * Background AOF rewrite finished successfully
+> build · deepseek-v4.1-flash
+All non-aborted runs so far have clean logs (no errors, no store-unavailable). Waiting on head2; Redis shows only normal automatic AOF rewrites (configuration untouched).
+> build · deepseek-v4.1-flash
+[0m$ [0mpython3 /tmp/opencode/extract.py head2; cd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; echo "--- uptimes:"; cat head2.uptime-before.txt head2.uptime-after.txt; echo "--- aof:"; grep -E 'aof_current_size|aof_base_size' head2.redis-before.txt; echo "--- errors:"; grep -icE 'error|exception|fail|unavailable' head2/redis-500.log
+======================================================================
+head2 passed= False wall= 1946.6 exitCode= 0
+failed: ['refusalsFewAndExplicit']
+offered 900034 acceptedRec 869764 acceptedComb 869723 refused 30295 pct 3.366
+refusedByCode {'local_capacity_exceeded': 30295}
+jobsRunMoreThanOnce 29 rerunsAfterCrash 29 extraHandlerInvocations 29
+pickup {'count': 869764, 'p50': 36, 'p95': 2213, 'p99': 3647, 'max': 68340}
+finish {'count': 869706, 'p50': 112, 'p95': 2302, 'p99': 3731, 'max': 68489}
+normalOfferToFinishMs {'count': 869640, 'p50': 112, 'p95': 2301, 'p99': 3730, 'max': 4687}
+durableCompletionsPerSec 482.5
+segments [(0, True, 137, 602.4, 492.1), (1, True, 137, 601.1, 485.1), (2, False, 0, 733.1, 472.1)]
+rec keys {'acceptedJobs': 869764, 'acceptedMissingFromStore': 0, 'acceptedNotSucceededByState': {}, 'acceptedFinishNotConfirmedToWorker': 58, 'acceptedJobsThatCrossedACrash': 66, 'storeJobsWithoutReceipt': 27, 'storeJobsWithoutReceiptNotSucceeded': 0, 'jobsRunMoreThanOnce': 29, 'rerunsAfterCrash': 29, 'rerunsNotExplainedByACrash': 0, 'storeExecutionCountAboveOne': 55, 'durableCompletionsPerSec': 482.5, 'sideJobsByQueueAndState': {}}
+recoverable {'repliesDroppedThenResentWithSameJob': 0, 'operationsThatProducedTwoJobs': 0, 'resentJobsInStore': 0, 'resentJobsSucceeded': 0}
+ kill 48 held, 27 neverFinished, 65.5 s to last, down 0 pickupFirst10s p99 323
+ kill 103 held, 58 neverFinished, 68.3 s to last, down 0 pickupFirst10s p99 1859
+last seg result keys: {'unfinishedAfterStoreDrain': 0, 'completionsPerSec': 472.1, 'offered': 299998}
+segment result error fields: [{}, {}, {}]
+combined keys ['offered', 'accepted', 'refused', 'refusedByCode', 'writerQueueP99MsWorstSegment', 'busyConflicts', 'scheduleJobsFinished', 'outboxStaged', 'outboxStageErrors']
+--- uptimes:
+2026-12-07T09:48:52Z
+ 10:48:52 up  9:57,  8 users,  load average: 6.63, 6.94, 10.06
+2026-12-07T10:21:19Z
+ 11:21:19 up 10:29,  8 users,  load average: 3.46, 4.60, 6.27
+--- aof:
+aof_current_size:89
+aof_base_size:89
+--- errors:
+0
+> build · deepseek-v4.1-flash
+All four valid runs are complete. Now cleaning up as instructed.
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; grep -E 'aof_current_size|aof_base_size' base2.redis-before.txt base1.redis-before.txt head1.redis-before.txt head2.redis-before.txt; echo "--- cleanup:"; docker exec bench-redis redis-cli FLUSHALL; docker stop bench-redis; cd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && git worktree remove --force /root/work/Spindle/.claude/worktrees/r1-base && echo "worktree removed"
+base2.redis-before.txt:aof_current_size:89
+base2.redis-before.txt:aof_base_size:89
+base1.redis-before.txt:aof_current_size:89
+base1.redis-before.txt:aof_base_size:89
+head1.redis-before.txt:aof_current_size:89
+head1.redis-before.txt:aof_base_size:89
+head2.redis-before.txt:aof_current_size:89
+head2.redis-before.txt:aof_base_size:89
+--- cleanup:
+OK
+bench-redis
+worktree removed
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && git status --porcelain | head; echo "---"; git log --oneline -1; echo "--- worktrees:"; git worktree list | grep r1-base || echo "no r1-base"; echo "--- docker:"; docker ps -a --filter name=bench-redis --format '{{.Names}} {{.Status}}'
+?? docs/reports/evidence/stage7/r1/kills/
+---
+564555c7 Stage 7 report: user adds a Redis client-CPU step; R1 stays open until it is done and re-measured
+--- worktrees:
+no r1-base
+--- docker:
+bench-redis Exited (0) 5 seconds ago
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && git log --oneline -3 && git log -1 --format='%cI %s' 564555c7 && stat -c '%y %s' tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll && md5sum tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Redis.dll; echo "--- newer sources:"; find src -name '*.cs' -newer tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll | head
+564555c7 Stage 7 report: user adds a Redis client-CPU step; R1 stays open until it is done and re-measured
+454ae556 Conformance: 'No data found' counts as no rows only for theories listed per store in norows.csv; unlisted or stale entries block G-4
+da52309c Conformance: Redis passes G-4 on f38a61c (162 pass); report tool counts SkipTestWithoutData 'No data found' skips as no-rows theories
+2026-12-07T09:30:43+01:00 Stage 7 report: user adds a Redis client-CPU step; R1 stays open until it is done and re-measured
+2026-12-07 06:54:07.256961642 +0100 817152
+361a944811c97723c2c41be2bd5f6088  tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+2a9f1ab9fee37a639915af3b3e93f928  tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Redis.dll
+--- newer sources:
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 && git show --stat --oneline 564555c7 | head -10
+564555c7 Stage 7 report: user adds a Redis client-CPU step; R1 stays open until it is done and re-measured
+ docs/reports/queue-stage7.md | 6 ++++++
+ 1 file changed, 6 insertions(+)
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab; echo "== aborted:"; grep -E 'aof_current_size|aof_base_size|aof_rewrite_in_progress' base2-aborted.redis-before.txt; cat base2-aborted.uptime-before.txt base2-aborted.uptime-after.txt; ls base2-aborted/ ; echo "== sums:"; python3 - <<'EOF'
+import json
+for n in ['head1','base1','base2','head2','base2-aborted']:
+    s=json.load(open(n+'/redis-500.summary.json'))
+    print(n, 'exit',s['exitCode'],'wall',s['wallSeconds'],'passed',s['passed'],'failed',[k for k,v in s['checks'].items() if not v],'off',s['offered'],'ref',s['refused'], 'pct', round(100*s['refused']/s['offered'],4) if s['offered'] else None)
+EOF
+echo "== procs:"; ps -eo pid,cmd | grep -E 'Runwick.Workloads.dll bench|steady_kills.py' | grep -v grep || echo none
+== aborted:
+aof_rewrite_in_progress:0
+aof_current_size:89
+aof_base_size:89
+2026-12-07T08:35:21Z
+ 09:35:21 up  8:43,  8 users,  load average: 13.12, 8.87, 7.17
+2026-12-07T09:12:03Z
+ 10:12:03 up  9:20,  8 users,  load average: 70.68, 47.93, 26.47
+bench-crash-a006e0fa695343a6b963b0c1090bc72c
+redis-500.log
+redis-500.summary.json
+== sums:
+head1 exit 0 wall 1969.0 passed False failed ['refusalsFewAndExplicit'] off 900031 ref 19205 pct 2.1338
+base1 exit 0 wall 1943.9 passed False failed ['refusalsFewAndExplicit'] off 900035 ref 44315 pct 4.9237
+base2 exit 0 wall 1944.5 passed False failed ['refusalsFewAndExplicit'] off 900058 ref 53653 pct 5.9611
+head2 exit 0 wall 1946.6 passed False failed ['refusalsFewAndExplicit'] off 900034 ref 30295 pct 3.366
+base2-aborted exit -6 wall 2201.1 passed False failed ['everySegmentEndedAsPlanned', 'everyAcceptedJobSucceeded', 'noStoreJobWithoutReceiptLeftUnfinished', 'everyRerunExplainedByACrash', 'storeDrainedAfterLastSegment'] off None ref 0 pct None
+== procs:
+none
+> build · deepseek-v4.1-flash
+Now writing the final report to `DONE`.
+[0m← [0mWrite docs/reports/evidence/stage7/r1/kills/ab/DONE
+Created file successfully: docs/reports/evidence/stage7/r1/kills/ab/DONE
+> build · deepseek-v4.1-flash
+[0m← [0mEdit docs/reports/evidence/stage7/r1/kills/ab/DONE
+Index: docs/reports/evidence/stage7/r1/kills/ab/DONE
+===================================================================
+--- docs/reports/evidence/stage7/r1/kills/ab/DONE
++++ docs/reports/evidence/stage7/r1/kills/ab/DONE
+@@ -82,9 +82,9 @@
+ trustworthy).
+ 
+ ## What this says
+ Paired, in both orders:
+-- refusals: head 2.13% vs base 4.92%（pair 1); head 3.37% vs base 5.96% (pair 2).
++- refusals: head 2.13% vs base 4.92% (pair 1); head 3.37% vs base 5.96% (pair 2).
+ - finish p99: head 1.86 s and 3.73 s vs base 4.76 s and 5.72 s.
+ - durable completions/s: head 488.7 and 482.5 vs base 474.5 and 469.4.
+ Head is better on every one of these in both pairs, so the current code is not worse than the pre-change code; the
+ refusal/latency collapse is present on both sides. The gap is not explained by load: head1 started at the highest
+
+> build · deepseek-v4.1-flash
+# Stage 7 gate R1 — Redis 500/s steady load with worker kills, head vs base
+
+Verdict: **head is not worse than base.** In both back-to-back pairs the head side refused fewer offers, finished faster and sustained slightly more durable completions. All four valid runs still FAIL the gate, each on the same single check: `refusalsFewAndExplicit` (2.13–5.96% refused against a 0.1% cap, all `local_capacity_exceeded`).
+
+One base2 attempt was invalid (host global OOM, no reconciliation) and was rerun; it is reported separately and excluded from the comparison.
+
+## Setup
+- Base worktree `/root/work/Spindle/.claude/worktrees/r1-base` created at `982a203b`, built `Runwick.slnx -c Release` (build succeeded, 08:27 local), then `dotnet build-server shutdown`. Built once, before the first run.
+- Head binary was not rebuilt, as instructed: `Runwick.Workloads.dll` mtime 2026-12-07 06:54:07, md5 `361a944811c97723c2c41be2bd5f6088`; base `Runwick.Workloads.dll` md5 `e242a43a6706a3d6d9dbd67e6c144e1f` (base `Runwick.Redis.dll` `ec28a21a…`, head `2a9f1ab9…`).
+- Note: at 09:30:43 local another session committed a docs-only change (`564555c7`, +6 lines in `docs/reports/queue-stage7.md`) to the head worktree's branch, moving HEAD from `454ae556`. No source file is newer than the head DLL and the DLL hash did not change, so all four runs measured the same head binary.
+- Before EVERY run, from inside the container: `FLUSHALL`, `BGREWRITEAOF`, waited for `aof_rewrite_in_progress:0` (and `aof_rewrite_scheduled:0`), `DBSIZE` = 0. `aof_current_size:89` and `aof_base_size:89` before all four runs (and the aborted attempt); recorded in `<name>.redis-before.txt`. Redis configuration was never changed; its log shows only its own automatic AOF rewrites.
+- Loads were not gated (`--no-load-gate`); `uptime` was recorded before and after each run in `<name>.uptime-before.txt` / `<name>.uptime-after.txt`. The host was busy (1-min load 4.0–38.7 at start, up to 70.7 during the aborted attempt) and at one point hit a global OOM.
+- No code edits, no commits, no `git add`.
+- Cleanup done: `FLUSHALL` → OK, `docker stop bench-redis` (Exited 0), `git worktree remove --force …/r1-base`.
+
+## Runs
+
+Order: head1, base1, base2 (first attempt invalid — see below, rerun), head2. Each valid run: 3 segments of 600 s offers, first two SIGKILLed (exit 137) after ~601 s, last exits 0 after ~730–757 s; wrapper exit 1 because a check failed. All figures below are quoted from each run's `.summary.json` (aborted row from its segment JSONs, marked).
+
+| run | passed | failed checks | offered | refused (%) | jobsRunMoreThanOnce | rerunsAfterCrash | pickup p99 ms | finish p99 ms | durable/s | completions/s per segment | load before → after (1m,5m) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| head1 | no (exit 1) | refusalsFewAndExplicit | 900,031 | 19,205 (2.1338%) | 46 | 46 | 1,766 | 1,860 | 488.7 | 492.1, 490.1, 485.6 | 9.71,7.23 → 5.14,5.10 |
+| base1 | no (exit 1) | refusalsFewAndExplicit | 900,035 | 44,315 (4.9237%) | 55 | 55 | 4,666 | 4,757 | 474.5 | 485.3, 469.0, 471.1 | 4.02,4.81 → 10.74,7.86 |
+| base2 | no (exit 1) | refusalsFewAndExplicit | 900,058 | 53,653 (5.9611%) | 25 | 25 | 5,621 | 5,716 | 469.4 | 464.9, 464.6, 480.5 | 38.69,43.86 → 8.59,7.29 |
+| head2 | no (exit 1) | refusalsFewAndExplicit | 900,034 | 30,295 (3.3660%) | 29 | 29 | 3,647 | 3,731 | 482.5 | 492.1, 485.1, 472.1 | 6.63,6.94 → 3.46,4.60 |
+| base2-aborted (invalid, not a sample) | no (bench exit −6) | none evaluable — no summary data (summary has `exitCode:-6`, `segments:[]`); 5 of 7 checks false for lack of data | 900,052 (segment sum) | 60,856 (6.7612%) (segment sum) | n/a | n/a | n/a | n/a | n/a | 481.0, 449.0, 465.2 | 13.12,8.87 → 70.68,47.93 |
+
+Wall seconds: head1 1969.0, base1 1943.9, base2 1944.5, head2 1946.6; aborted 2201.1. Wrapper `.exit` is 1 for all four valid runs (bench process itself exited 0).
+
+Accepted: head1 880,841 (`combined.accepted` 880,817), base1 855,737 (855,716), base2 846,367 (846,346), head2 869,764 (869,723). Refusal cap is 0.1% of offered ≈ 900; the observed rates are 21× to 60× that.
+
+## Checks
+All four valid runs: `everySegmentEndedAsPlanned` pass (137, 137, 0 with results), `everyAcceptedJobSucceeded` pass (`acceptedMissingFromStore` 0, `acceptedNotSucceededByState` {}), `noStoreJobWithoutReceiptLeftUnfinished` pass (`storeJobsWithoutReceiptNotSucceeded` 0), `everyRerunExplainedByACrash` pass (`rerunsNotExplainedByACrash` 0), `storeRepeatsBoundedByKills` pass, `storeDrainedAfterLastSegment` pass (`unfinishedAfterStoreDrain` 0). `refusalsFewAndExplicit` FAIL in all four: 19,205 / 44,315 / 53,653 / 30,295 refusals, 100% `local_capacity_exceeded`.
+
+## Lost jobs, orphans, errors
+- No lost or orphaned job in any valid run: `acceptedMissingFromStore` 0, `acceptedNotSucceededByState` {}, `storeJobsWithoutReceiptNotSucceeded` 0, `rerunsNotExplainedByACrash` 0, `unfinishedAfterStoreDrain` 0, `resentJobsInStore` 0, `resentJobsSucceeded` 0, `operationsThatProducedTwoJobs` 0, `repliesDroppedThenResentWithSameJob` 0.
+- Reported, not gated (a kill can swallow the reply to a committed finish): `acceptedFinishNotConfirmedToWorker` 23 / 18 / 45 / 58 with `storeJobsWithoutReceipt` 15 / 23 / 25 / 27; all of those jobs succeeded in the store. `storeExecutionCountAboveOne` 61 / 101 / 70 / 55; `acceptedJobsThatCrossedACrash` 54 / 498 / 1253 / 66.
+- Recovery: `secondsDown` 0 at both kills; jobs held by kill 37/54, 212/321, 1248/77, 48/103; never finished 14/23, 17/18, 27/45, 27/58; last held job finished 65.5–75.1 s after the kill; pickup p99 in the first 10 s after restart 535/264, 1188/1262, 7007/1866, 323/1859 ms.
+- No errors in the four valid runs: `busyConflicts` 0, `outboxStageErrors` 0, segment `diagnostics` empty, console logs contain only the load-gate skip, start line and per-segment exit lines; `redis-500.log` has no error/exception/failure lines.
+
+## The invalid base2 attempt
+Ran 09:35:21Z–10:12:03Z (wall 2201.1 s). Its three segments ran (exit 137, 137, 0), but the final drain's management query hit its budget: `outcome.fullCountError: ManagementQueryBudgetException`, log line `listing load jobs failed: The management read failed (store_unavailable)`, `jobReportWritten: false`. `jobs.jsonl` was therefore never written and reconciliation aborted with `System.IO.FileNotFoundException` (bench exit −6, no result JSON, `segments:[]`). This coincided with a host-wide memory exhaustion — `free` showed 23/23 GB used and `dmesg` records a global OOM killing `chrome-headless` (pid 3417351) at 10:11:58; 1-min load reached 70.68. Redis itself stayed up and reachable (DBSIZE/FLUSHALL worked; it was never down). The run produced no usable sample, so base2 was rerun under the same name; the attempt is preserved as `base2-aborted/` + `base2-aborted.*`. Its summed segment numbers are given in the table but are not used, and its missing reconciliation means lost/orphan status for that attempt is unknown (its `unfinishedAfterStoreDrain: 0` came from the failed management query and is not trustworthy).
+
+## What this says
+Paired, in both orders:
+- refusals: head 2.13% vs base 4.92% (pair 1); head 3.37% vs base 5.96% (pair 2).
+- finish p99: head 1.86 s and 3.73 s vs base 4.76 s and 5.72 s.
+- durable completions/s: head 488.7 and 482.5 vs base 474.5 and 469.4.
+
+Head is better on every one of these in both pairs, so the current code is not worse than the pre-change code; the refusal/latency collapse is present on both sides. The gap is not explained by load: head1 started at the highest load of the first pair (9.71 vs 4.02) and still refused least.
+
+All four runs nevertheless breach Policy v2's 0.1% refusal ceiling by a wide margin: at 500/s with 64 slots and 50 ms jobs the client-side capacity bucket refuses instead of queueing once tail latency grows to seconds. The run-to-run spread is still large (head 2.13 vs 3.37%, base 4.92 vs 5.96%) and the host was unstable throughout (load 4–70, one global OOM), so these numbers establish the direction of the head/base difference but not a precise magnitude. R1 still fails as specified.

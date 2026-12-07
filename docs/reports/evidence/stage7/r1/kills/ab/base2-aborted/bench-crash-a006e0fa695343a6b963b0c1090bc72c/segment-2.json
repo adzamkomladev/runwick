@@ -1,0 +1,106 @@
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "steady",
+  "workers": 64,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "window": {
+    "startUtc": "2026-12-07T08:55:27.709Z",
+    "endUtc": "2026-12-07T09:05:31.147Z"
+  },
+  "clocks": {
+    "offerWindowSeconds": 600.25,
+    "completedDuringOffers": 279487,
+    "secondsToClearAfterOffers": 3.2
+  },
+  "unfinishedAfterStoreDrain": 0,
+  "storeViewers": 0,
+  "storeWarmupSeconds": 0,
+  "storeSnapshotPolls": 0,
+  "storeSnapshotPollsWithDiagnostics": 0,
+  "offeredPerSec": 500,
+  "offered": 299995,
+  "seconds": 600,
+  "inserted": 280975,
+  "dispatchCalls": 16,
+  "failedDispatch": 19020,
+  "failedDispatchByCode": {
+    "local_capacity_exceeded": 19020
+  },
+  "repliesDropped": 0,
+  "resendSameJob": 0,
+  "resendOtherJob": 0,
+  "resendDisposition": {},
+  "completed": 281146,
+  "completedByEndOfOffers": 279487,
+  "completionsPerSec": 465.2,
+  "delayMs": 0,
+  "enqueueLatencyMs": {
+    "p50": 20.96,
+    "p95": 203.45,
+    "p99": 383.2
+  },
+  "latencyMs": {
+    "p50": 1046.06,
+    "p95": 5599.76,
+    "p99": 7137.86,
+    "max": 8008.35
+  },
+  "latencySamples": 280975,
+  "maxBacklog": 0,
+  "finishReplayed": 0,
+  "batchClaims": 30976,
+  "reservesSent": 30985,
+  "claimsInFlightHighWater": 0,
+  "invocations": 281146,
+  "finishesSent": 281146,
+  "finishManyCalls": 35758,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 238567424,
+  "gc": {
+    "pauseTotalMs": 5163.5,
+    "pauseTimePercentage": 0.85,
+    "gen0": 815,
+    "gen1": 610,
+    "gen2": 49,
+    "allocatedMB": 22138.9,
+    "serverGC": true
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "redis",
+    "mode": "steady",
+    "payloadBytes": 1024,
+    "callers": 16,
+    "workerSlots": 64,
+    "producerSlots": 16,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 50,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": true,
+    "cores": 8
+  },
+  "outcome": {
+    "now:pending": 0,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0,
+    "fullCountError": "ManagementQueryBudgetException: The query did not finish within its budget."
+  },
+  "jobReportWritten": false
+}

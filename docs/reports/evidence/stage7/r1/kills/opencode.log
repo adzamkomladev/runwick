@@ -1,0 +1,863 @@
+[0m
+> build · deepseek-v4.1-flash
+I'll read that file first.
+[0m→ [0mRead docs/reports/evidence/stage7/r1/kills/context.md 
+> build · deepseek-v4.1-flash
+[0m$ [0mls docs/reports/evidence/stage6/steady-kills/; sed -n '1,80p' docs/reports/evidence/stage6/steady-kills/steady_kills.py
+context.md
+results
+steady_kills.py
+#!/usr/bin/env python3
+"""Stage 6 step 2: one steady run with worker kills on one store, gated on a quiet host, reduced to a pass/fail summary.
+
+  steady_kills.py --store redis|postgres|sqlite --rate 100 --out DIR [--seconds 1800] [--cycles 2] [--workloads-dll PATH]
+                  [--redis 127.0.0.1:56392] [--conn "<admin PostgreSQL connection string>"]
+The bench process kills itself (SIGKILL) at the end of each of the first CYCLES segments and the next segment reopens the store.
+Writes DIR/<store>-<rate>.json (full bench result) and DIR/<store>-<rate>.summary.json.
+"""
+import argparse, json, os, subprocess, sys, time
+
+p = argparse.ArgumentParser()
+p.add_argument("--store", required=True, choices=["redis", "postgres", "sqlite"])
+p.add_argument("--rate", type=int, required=True)
+p.add_argument("--out", required=True)
+p.add_argument("--seconds", type=int, default=1800)
+p.add_argument("--cycles", type=int, default=2)
+p.add_argument("--slots", type=int, default=None, help="default 16 up to 100 jobs/s, else 64 (slots / job-ms is the ceiling: 16 / 50 ms = 320 jobs/s)")
+p.add_argument("--calls", type=int, default=16)
+p.add_argument("--job-ms", type=int, default=50)
+p.add_argument("--redis", default="127.0.0.1:56392")
+p.add_argument("--conn", default=None)
+p.add_argument("--no-load-gate", action="store_true", help="skip the quiet-host load wait (recorded as loadGate: false)")
+p.add_argument("--reeval", action="store_true", help="rebuild the summary from the saved JSON, run nothing")
+p.add_argument("--workloads-dll", default=os.path.join(os.path.dirname(__file__), "../../../../../tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll"))
+a = p.parse_args()
+a.slots = a.slots or (16 if a.rate <= 100 else 64)
+
+def log(m): print(time.strftime("%Y-%m-%dT%H:%M:%S"), m, flush=True)
+
+def gate():
+    """Quiet host: 1-min load <= 4 and 5-min <= 5, polled every 30 s."""
+    while True:
+        one, five, _ = map(float, open("/proc/loadavg").read().split()[:3])
+        if a.no_load_gate: log(f"load gate skipped (--no-load-gate), load {one}/{five}"); return one, five
+        if one <= 4.0 and five <= 5.0: return one, five
+        log(f"load gate {one}/{five}, waiting"); time.sleep(30)
+
+os.makedirs(a.out, exist_ok=True)
+name = f"{a.store}-{a.rate}"
+full, summ = os.path.join(a.out, name + ".json"), os.path.join(a.out, name + ".summary.json")
+store_args = {"redis": ["--redis", a.redis], "postgres": ["--conn", a.conn] if a.conn else [], "sqlite": []}[a.store]
+cmd = ["dotnet", os.path.abspath(a.workloads_dll), "bench", "--store", a.store, *store_args, "--mode", "steady",
+       "--seconds", str(a.seconds), "--rate", str(a.rate), "--calls", str(a.calls), "--slots", str(a.slots), "--job-ms", str(a.job_ms),
+       "--crash-cycles", str(a.cycles), "--drain-store-seconds", "600", "--out", full]
+def evaluate(j, rc, wall, load):
+    rec, comb, segs = j.get("reconciliation", {}), j.get("combined", {}), j.get("segments", [])
+    last = (segs[-1].get("result") or {}) if segs else {}
+    by_code, refused = comb.get("refusedByCode") or {}, comb.get("refused") or 0
+    checks = {
+        # Review fix: each crash segment must have been SIGKILLed after its window (exit 137 plus a result); the last must exit 0.
+        "everySegmentEndedAsPlanned": len(segs) == a.cycles + 1 and all(
+            s.get("exitCode") == (137 if s.get("killed") else 0) and bool(s.get("result")) for s in segs),
+        "everyAcceptedJobSucceeded": rec.get("acceptedMissingFromStore") == 0 and not rec.get("acceptedNotSucceededByState"),
+        "noStoreJobWithoutReceiptLeftUnfinished": rec.get("storeJobsWithoutReceiptNotSucceeded") == 0,
+        "everyRerunExplainedByACrash": rec.get("rerunsNotExplainedByACrash") == 0,
+        # The store's run count can exceed the handler ledger only when a kill fell between Begin and the handler: bound it by what a kill touched.
+        "storeRepeatsBoundedByKills": (rec.get("storeExecutionCountAboveOne") or 0) <= (rec.get("acceptedJobsThatCrossedACrash") or 0)
+            + (rec.get("storeJobsWithoutReceipt") or 0) + a.cycles * 64,
+        "storeDrainedAfterLastSegment": last.get("unfinishedAfterStoreDrain") == 0,
+        # Policy v2: a refusal is an explicit answer to the producer (nothing accepted, nothing lost); at most 0.1% of offers, only local_capacity_exceeded.
+        "refusalsFewAndExplicit": refused <= 0.001 * (comb.get("offered") or 1) and set(by_code) <= {"local_capacity_exceeded"},
+    }
+    return {"store": a.store, "rate": a.rate, "seconds": a.seconds, "cycles": a.cycles, "exitCode": rc, "wallSeconds": wall, "policyVersion": 2,
+            "loadAtStart": load, "loadGate": not a.no_load_gate, "checks": checks, "passed": rc == 0 and all(checks.values()),
+            "offered": comb.get("offered"), "accepted": rec.get("acceptedJobs"), "refused": refused, "refusedByCode": by_code,
+            "finishNotConfirmedToWorker": rec.get("acceptedFinishNotConfirmedToWorker"),  # reported, not gated: a kill can swallow the reply to a committed finish
+            "jobsRunMoreThanOnce": rec.get("jobsRunMoreThanOnce"), "rerunsAfterCrash": rec.get("rerunsAfterCrash"),
+            "storeExecutionCountAboveOne": rec.get("storeExecutionCountAboveOne"),
+            "acceptedJobsThatCrossedACrash": rec.get("acceptedJobsThatCrossedACrash"), "storeJobsWithoutReceipt": rec.get("storeJobsWithoutReceipt"),
+            "offerToPickupMs": rec.get("offerToPickupMs"), "offerToFinishMs": rec.get("offerToFinishMs"),
+            "durableCompletionsPerSec": rec.get("durableCompletionsPerSec"),
+            "segments": [{"index": s.get("index"), "killed": s.get("killed"), "exitCode": s.get("exitCode"), "wallSeconds": s.get("wallSeconds"),
+                          "completionsPerSec": (s.get("result") or {}).get("completionsPerSec")} for s in segs]}
+
+if a.reeval:  # rebuild the summary from the saved bench JSON under the current policy; runs nothing
+    old = json.load(open(summ))
+    out = evaluate(json.load(open(full)), old["exitCode"], old["wallSeconds"], old["loadAtStart"])
+    out["loadGate"] = old.get("loadGate", True)  # the gate is a property of the run, not of the reeval
+    json.dump(out, open(summ, "w"), indent=1)
+    print(name, out["passed"], [k for k, v in out["checks"].items() if not v]); sys.exit(0)
+[0m$ [0mpwd; git log -1 --format='%H %ci'; uptime; ls docs/reports/evidence/stage7/r1/kills 2>/dev/null
+/root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+97dcc41dcbf12d2c03505bc571e7895f0394c615 2026-12-07 06:20:20 +0100
+ 06:53:12 up  6:01,  8 users,  load average: 1.91, 3.23, 4.92
+context.md
+opencode.log
+> build · deepseek-v4.1-flash
+[0m$ [0msed -n '80,200p' docs/reports/evidence/stage6/steady-kills/steady_kills.py; ls docs/reports/evidence/stage6/steady-kills/results | head
+print(name, out["passed"], [k for k, v in out["checks"].items() if not v]); sys.exit(0)
+
+one, five = gate()
+log(f"start {name} (load {one}/{five}): {' '.join(cmd)}")
+t0 = time.time()
+r = subprocess.run(cmd, env=dict(os.environ, DOTNET_gcServer="1", DOTNET_NOLOGO="1"), capture_output=True, text=True)
+open(os.path.join(a.out, name + ".log"), "w").write(r.stderr[-20000:])
+out = evaluate(json.load(open(full)) if os.path.exists(full) else {}, r.returncode, round(time.time() - t0, 1), [one, five])
+json.dump(out, open(summ, "w"), indent=1)
+log(f"done {name}: passed={out['passed']} {json.dumps(out['checks'])}")
+sys.exit(0 if out["passed"] else 1)
+invalid-16-slots
+invalid-flush-timeout
+postgres-100.json
+postgres-100.log
+postgres-100.summary.json
+postgres-500.json
+postgres-500.log
+postgres-500.summary.json
+redis-100.json
+redis-100.log
+[0m$ [0mexport PATH=$HOME/.dotnet:$PATH DOTNET_ROOT=$HOME/.dotnet; dotnet --version; docker ps -a --filter name=bench-redis --format '{{.Names}} {{.Status}}'
+10.0.403
+bench-redis Exited (255) 18 hours ago
+> build · deepseek-v4.1-flash
+[0m$ [0mexport PATH=$HOME/.dotnet:$PATH DOTNET_ROOT=$HOME/.dotnet; dotnet build Runwick.slnx -c Release 2>&1 | tail -25
+Runwick.Outbox.Postgres -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Outbox.Postgres/bin/Release/net10.0/Runwick.Outbox.Postgres.dll
+  Runwick.Outbox.Sqlite -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Outbox.Sqlite/bin/Release/net10.0/Runwick.Outbox.Sqlite.dll
+  Runwick.Postgres -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Postgres/bin/Release/net10.0/Runwick.Postgres.dll
+  Runwick.Samples.Host -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Samples.Host/bin/Release/net10.0/Runwick.Samples.Host.dll
+  Runwick.Cli -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Cli/bin/Release/net10.0/Runwick.Cli.dll
+  Runwick.Harness -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness/bin/Release/net10.0/Runwick.Harness.dll
+  Runwick.Dashboard.Host -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Dashboard.Host/bin/Release/net10.0/Runwick.Dashboard.Host.dll
+  Runwick.Harness.Peer -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Harness.Peer/bin/Release/net10.0/Runwick.Harness.Peer.dll
+  Runwick.AspNetCore.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.AspNetCore.Tests/bin/Release/net10.0/Runwick.AspNetCore.Tests.dll
+  Runwick.Dashboard.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Dashboard.Tests/bin/Release/net10.0/Runwick.Dashboard.Tests.dll
+  Runwick.Contract.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Contract.Tests/bin/Release/net10.0/Runwick.Contract.Tests.dll
+  Runwick.Outbox.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Outbox.Tests/bin/Release/net10.0/Runwick.Outbox.Tests.dll
+  Runwick.Core.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Core.Tests/bin/Release/net10.0/Runwick.Core.Tests.dll
+  Runwick.Redis.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Redis.Tests/bin/Release/net10.0/Runwick.Redis.Tests.dll
+  Runwick.Workloads -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+  Runwick.Sqlite.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Sqlite.Tests/bin/Release/net10.0/Runwick.Sqlite.Tests.dll
+  Runwick.Cli.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Cli.Tests/bin/Release/net10.0/Runwick.Cli.Tests.dll
+  Runwick.Postgres.Tests -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll
+  Runwick.Scenarios -> /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/samples/Runwick.Scenarios/bin/Release/net10.0/Runwick.Scenarios.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:49.93
+> build · deepseek-v4.1-flash
+[0m$ [0mpython3 docs/reports/evidence/stage6/steady-kills/steady_kills.py --help
+usage: steady_kills.py [-h] --store {redis,postgres,sqlite} --rate RATE --out
+                       OUT [--seconds SECONDS] [--cycles CYCLES]
+                       [--slots SLOTS] [--calls CALLS] [--job-ms JOB_MS]
+                       [--redis REDIS] [--conn CONN] [--no-load-gate]
+                       [--reeval] [--workloads-dll WORKLOADS_DLL]
+
+options:
+  -h, --help            show this help message and exit
+  --store {redis,postgres,sqlite}
+  --rate RATE
+  --out OUT
+  --seconds SECONDS
+  --cycles CYCLES
+  --slots SLOTS         default 16 up to 100 jobs/s, else 64 (slots / job-ms
+                        is the ceiling: 16 / 50 ms = 320 jobs/s)
+  --calls CALLS
+  --job-ms JOB_MS
+  --redis REDIS
+  --conn CONN
+  --no-load-gate        skip the quiet-host load wait (recorded as loadGate:
+                        false)
+  --reeval              rebuild the summary from the saved JSON, run nothing
+  --workloads-dll WORKLOADS_DLL
+[0m$ [0mexport PATH=$HOME/.dotnet:$PATH DOTNET_ROOT=$HOME/.dotnet; dotnet build-server shutdown; docker start bench-redis; sleep 4; docker exec bench-redis redis-cli ping; docker exec bench-redis redis-cli info server | head -5
+Shutting down MSBuild server...
+Shutting down VB/C# compiler server...
+VB/C# compiler server shut down successfully.
+MSBuild server shut down successfully.
+bench-redis
+PONG
+# Server
+redis_version:8.2.11
+redis_git_sha1:00000000
+redis_git_dirty:1
+redis_build_id:a3dd68d8db749edb
+> build · deepseek-v4.1-flash
+[0m$ [0mpython3 -c "
+import json;d=json.load(open('docs/reports/evidence/stage6/steady-kills/results/redis-100.summary.json'));print(json.dumps(d,indent=1))" 2>/dev/null | head -40; ls -la docs/reports/evidence/stage6/steady-kills/results/ | head
+{
+ "store": "redis",
+ "rate": 100,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": 0,
+ "wallSeconds": 1818.8,
+ "policyVersion": 2,
+ "loadAtStart": [
+  1.63,
+  2.81
+ ],
+ "checks": {
+  "everySegmentEndedAsPlanned": true,
+  "everyAcceptedJobSucceeded": true,
+  "noStoreJobWithoutReceiptLeftUnfinished": true,
+  "everyRerunExplainedByACrash": true,
+  "storeRepeatsBoundedByKills": true,
+  "storeDrainedAfterLastSegment": true,
+  "refusalsFewAndExplicit": true
+ },
+ "passed": true,
+ "offered": 180006,
+ "accepted": 179995,
+ "refused": 14,
+ "refusedByCode": {
+  "local_capacity_exceeded": 14
+ },
+ "finishNotConfirmedToWorker": 0,
+ "jobsRunMoreThanOnce": 10,
+ "rerunsAfterCrash": 10,
+ "storeExecutionCountAboveOne": 10,
+ "acceptedJobsThatCrossedACrash": 15,
+ "storeJobsWithoutReceipt": 1,
+ "offerToPickupMs": {
+  "count": 179995,
+  "p50": 24,
+  "p95": 71,
+  "p99": 434,
+  "max": 1512
+total 120
+drwxr-xr-x 4 root root 4096 Dec  5 00:23 .
+drwxr-xr-x 3 root root 4096 Dec  5 00:23 ..
+drwxr-xr-x 2 root root 4096 Dec  5 00:23 invalid-16-slots
+drwxr-xr-x 2 root root 4096 Dec  5 00:23 invalid-flush-timeout
+-rw-r--r-- 1 root root 7973 Dec  5 00:23 postgres-100.json
+-rw-r--r-- 1 root root  301 Dec  5 00:23 postgres-100.log
+-rw-r--r-- 1 root root 1350 Dec  5 00:23 postgres-100.summary.json
+-rw-r--r-- 1 root root 8184 Dec  5 00:23 postgres-500.json
+-rw-r--r-- 1 root root  301 Dec  5 00:23 postgres-500.log
+> build · deepseek-v4.1-flash
+Build succeeded and Redis answered PONG. Launching run 1 (100/s, default 1800s, 2 cycles).
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+mkdir -p $OUT/steady-100 $OUT/steady-500
+uptime > $OUT/steady-100.uptime-before.txt
+( python3 docs/reports/evidence/stage6/steady-kills/steady_kills.py --store redis --rate 100 --no-load-gate --redis 127.0.0.1:56392 --out $OUT/steady-100 > $OUT/steady-100.console.log 2>&1; echo $? > $OUT/steady-100.exit; uptime > $OUT/steady-100.uptime-after.txt )
+Command moved to the background (shell ID: sh_24f115ee6001oGp0dJPrbcvfE6).
+PID: 2350049
+Output is streaming to: /root/.local/share/opencode/shell/ce13f54cba3aaaed112ee6ee6e64c00225004c3d/sh_24f115ee6001oGp0dJPrbcvfE6.out
+> build · deepseek-v4.1-flash
+Run 1 is in progress (background, ~30 min). I'll wait for it to finish before starting run 2.
+[0m$ [0msleep 60; cat docs/reports/evidence/stage7/r1/kills/steady-100.console.log; ls docs/reports/evidence/stage7/r1/kills/steady-100/
+2026-12-07T06:54:28 load gate skipped (--no-load-gate), load 13.2/6.69
+2026-12-07T06:54:28 start redis-100 (load 13.2/6.69): dotnet /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store redis --redis 127.0.0.1:56392 --mode steady --seconds 1800 --rate 100 --calls 16 --slots 16 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out docs/reports/evidence/stage7/r1/kills/steady-100/redis-100.json
+bench-crash-780161f571504ca6915a4205758c9feb
+> build · deepseek-v4.1-flash
+Run 1 has started (load 13.2/6.69 recorded as expected, `--no-load-gate` applied). Waiting for the ~30-minute run to complete.
+[90mwaiting for 1 background job[0m
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+cat $OUT/steady-100.exit; cat $OUT/steady-100.uptime-before.txt $OUT/steady-100.uptime-after.txt; tail -3 $OUT/steady-100.console.log
+python3 -c "
+import json;d=json.load(open('$OUT/steady-100/redis-100.summary.json'));print(json.dumps(d,indent=1))"
+0
+ 06:54:28 up  6:02,  8 users,  load average: 13.20, 6.69, 6.00
+ 07:24:48 up  6:33,  8 users,  load average: 4.42, 4.19, 4.61
+2026-12-07T06:54:28 load gate skipped (--no-load-gate), load 13.2/6.69
+2026-12-07T06:54:28 start redis-100 (load 13.2/6.69): dotnet /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store redis --redis 127.0.0.1:56392 --mode steady --seconds 1800 --rate 100 --calls 16 --slots 16 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out docs/reports/evidence/stage7/r1/kills/steady-100/redis-100.json
+2026-12-07T07:24:48 done redis-100: passed=True {"everySegmentEndedAsPlanned": true, "everyAcceptedJobSucceeded": true, "noStoreJobWithoutReceiptLeftUnfinished": true, "everyRerunExplainedByACrash": true, "storeRepeatsBoundedByKills": true, "storeDrainedAfterLastSegment": true, "refusalsFewAndExplicit": true}
+{
+ "store": "redis",
+ "rate": 100,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": 0,
+ "wallSeconds": 1820.3,
+ "policyVersion": 2,
+ "loadAtStart": [
+  13.2,
+  6.69
+ ],
+ "loadGate": false,
+ "checks": {
+  "everySegmentEndedAsPlanned": true,
+  "everyAcceptedJobSucceeded": true,
+  "noStoreJobWithoutReceiptLeftUnfinished": true,
+  "everyRerunExplainedByACrash": true,
+  "storeRepeatsBoundedByKills": true,
+  "storeDrainedAfterLastSegment": true,
+  "refusalsFewAndExplicit": true
+ },
+ "passed": true,
+ "offered": 180005,
+ "accepted": 180009,
+ "refused": 2,
+ "refusedByCode": {
+  "local_capacity_exceeded": 2
+ },
+ "finishNotConfirmedToWorker": 0,
+ "jobsRunMoreThanOnce": 11,
+ "rerunsAfterCrash": 11,
+ "storeExecutionCountAboveOne": 12,
+ "acceptedJobsThatCrossedACrash": 15,
+ "storeJobsWithoutReceipt": 1,
+ "offerToPickupMs": {
+  "count": 180009,
+  "p50": 25,
+  "p95": 153,
+  "p99": 2304,
+  "max": 66396
+ },
+ "offerToFinishMs": {
+  "count": 180009,
+  "p50": 87,
+  "p95": 249,
+  "p99": 2405,
+  "max": 67603
+ },
+ "durableCompletionsPerSec": 99.9,
+ "segments": [
+  {
+   "index": 0,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 601.2,
+   "completionsPerSec": 100
+  },
+  {
+   "index": 1,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 601.2,
+   "completionsPerSec": 100
+  },
+  {
+   "index": 2,
+   "killed": false,
+   "exitCode": 0,
+   "wallSeconds": 615,
+   "completionsPerSec": 99.9
+  }
+ ]
+}
+> build · deepseek-v4.1-flash
+Run 1 passed. Launching run 2 (500/s, 64 slots).
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+uptime > $OUT/steady-500.uptime-before.txt
+( python3 docs/reports/evidence/stage6/steady-kills/steady_kills.py --store redis --rate 500 --no-load-gate --redis 127.0.0.1:56392 --out $OUT/steady-500 > $OUT/steady-500.console.log 2>&1; echo $? > $OUT/steady-500.exit; uptime > $OUT/steady-500.uptime-after.txt )
+Command moved to the background (shell ID: sh_24f2d3f370011o4XvO1mimmO21).
+PID: 2530165
+Output is streaming to: /root/.local/share/opencode/shell/ce13f54cba3aaaed112ee6ee6e64c00225004c3d/sh_24f2d3f370011o4XvO1mimmO21.out
+> build · deepseek-v4.1-flash
+Run 2 is running in the background (~30 min); I'll report when it completes.
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+cat $OUT/steady-500.exit; cat $OUT/steady-500.uptime-before.txt $OUT/steady-500.uptime-after.txt; tail -3 $OUT/steady-500.console.log
+python3 -c "
+import json;d=json.load(open('$OUT/steady-500/redis-500.summary.json'));print(json.dumps(d,indent=1))"
+1
+ 07:24:55 up  6:33,  8 users,  load average: 4.07, 4.12, 4.59
+ 07:47:10 up  6:55,  8 users,  load average: 4.25, 5.14, 5.29
+2026-12-07T07:24:55 load gate skipped (--no-load-gate), load 4.07/4.12
+2026-12-07T07:24:55 start redis-500 (load 4.07/4.12): dotnet /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll bench --store redis --redis 127.0.0.1:56392 --mode steady --seconds 1800 --rate 500 --calls 16 --slots 64 --job-ms 50 --crash-cycles 2 --drain-store-seconds 600 --out docs/reports/evidence/stage7/r1/kills/steady-500/redis-500.json
+2026-12-07T07:47:10 done redis-500: passed=False {"everySegmentEndedAsPlanned": false, "everyAcceptedJobSucceeded": true, "noStoreJobWithoutReceiptLeftUnfinished": true, "everyRerunExplainedByACrash": true, "storeRepeatsBoundedByKills": true, "storeDrainedAfterLastSegment": true, "refusalsFewAndExplicit": false}
+{
+ "store": "redis",
+ "rate": 500,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": 0,
+ "wallSeconds": 1335.6,
+ "policyVersion": 2,
+ "loadAtStart": [
+  4.07,
+  4.12
+ ],
+ "loadGate": false,
+ "checks": {
+  "everySegmentEndedAsPlanned": false,
+  "everyAcceptedJobSucceeded": true,
+  "noStoreJobWithoutReceiptLeftUnfinished": true,
+  "everyRerunExplainedByACrash": true,
+  "storeRepeatsBoundedByKills": true,
+  "storeDrainedAfterLastSegment": true,
+  "refusalsFewAndExplicit": false
+ },
+ "passed": false,
+ "offered": 600061,
+ "accepted": 585452,
+ "refused": 14536,
+ "refusedByCode": {
+  "local_capacity_exceeded": 14536
+ },
+ "finishNotConfirmedToWorker": 40,
+ "jobsRunMoreThanOnce": 3,
+ "rerunsAfterCrash": 3,
+ "storeExecutionCountAboveOne": 17,
+ "acceptedJobsThatCrossedACrash": 113,
+ "storeJobsWithoutReceipt": 16,
+ "offerToPickupMs": {
+  "count": 585452,
+  "p50": 29,
+  "p95": 502,
+  "p99": 1740,
+  "max": 66286
+ },
+ "offerToFinishMs": {
+  "count": 585412,
+  "p50": 102,
+  "p95": 599,
+  "p99": 1839,
+  "max": 66357
+ },
+ "durableCompletionsPerSec": 486.6,
+ "segments": [
+  {
+   "index": 0,
+   "killed": true,
+   "exitCode": 134,
+   "wallSeconds": 7.5,
+   "completionsPerSec": null
+  },
+  {
+   "index": 1,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 601.3,
+   "completionsPerSec": 488.3
+  },
+  {
+   "index": 2,
+   "killed": false,
+   "exitCode": 0,
+   "wallSeconds": 719.3,
+   "completionsPerSec": 485.9
+  }
+ ]
+}
+> build · deepseek-v4.1-flash
+Run 2 failed two checks. Investigating the segment-0 abort.
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+wc -l $OUT/steady-500/redis-500.log $OUT/steady-500.console.log; echo ---; sed -n '1,60p' $OUT/steady-500/redis-500.log
+11 docs/reports/evidence/stage7/r1/kills/steady-500/redis-500.log
+   3 docs/reports/evidence/stage7/r1/kills/steady-500.console.log
+  14 total
+---
+Unhandled exception. StackExchange.Redis.RedisTimeoutException: Timeout awaiting response (outbound=0KiB, inbound=0KiB, 5014ms elapsed, timeout is 5000ms), command=FLUSHALL, next: FLUSHALL, inst: 0, qu: 0, qs: 0, aw: False, bw: Inactive, rs: ReadAsync, ws: Idle, in: 0, in-pipe: 0, last-in: 370, cur-in: 370, sync-ops: 0, async-ops: 1, serverEndpoint: 127.0.0.1:56392, conn-sec: 5.14, aoc: 1, mc: 1/1/0, clientName: vmi3696848(SE.Redis-v3.4.20.43550), IOCP: (Busy=0,Free=1000,Min=1,Max=1000), WORKER: (Busy=1,Free=32766,Min=8,Max=32767), POOL: (Threads=6,QueuedItems=0,CompletedItems=21,Timers=1), v: 3.4.20.43550 (see https://seredis.dev/Timeouts for some common client-side issues that can cause timeouts)
+   at Runwick.Workloads.BenchMode.RunAsync(Args a) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/BenchMode.cs:line 293
+   at Program.<Main>$(String[] args) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/Program.cs:line 40
+   at Program.<Main>(String[] args)
+segment 0 exited 134 after 7.5 s
+@@PHASE timed-start 1796624703945
+@@PHASE timed-end 1796625304048
+segment 1 exited 137 after 601.3 s
+@@PHASE timed-start 1796625305815
+@@PHASE timed-end 1796625906662
+segment 2 exited 0 after 719.3 s
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+python3 -c "
+import json;d=json.load(open('$OUT/steady-500/redis-500.json'))
+print(list(d.keys()))
+print(json.dumps(d.get('segments',[])[:1],indent=1)[:3000])
+print(json.dumps({k:v for k,v in d['combined'].items() if k!='latencies'},indent=1)[:1500])
+"
+['system', 'store', 'mode', 'crashCycles', 'segmentSeconds', 'directory', 'combined', 'reconciliation', 'segments']
+[
+ {
+  "index": 0,
+  "killed": true,
+  "exitCode": 134,
+  "wallSeconds": 7.5,
+  "startedMs": 1796624695377,
+  "endedMs": 1796624702853,
+  "result": null
+ }
+]
+{
+ "offered": 600061,
+ "accepted": 585446,
+ "refused": 14536,
+ "refusedByCode": {
+  "local_capacity_exceeded": 14536
+ },
+ "writerQueueP99MsWorstSegment": {},
+ "busyConflicts": 0,
+ "scheduleJobsFinished": 0,
+ "outboxStaged": 0,
+ "outboxStageErrors": 0
+}
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+for r in 100 500; do echo "=== $r"; python3 -c "
+import json;d=json.load(open('$OUT/steady-$r/redis-$r.json'))
+print(json.dumps(d['reconciliation'],indent=1))"; done
+=== 100
+{
+ "recoverable": {
+  "normalOfferToFinishMs": {
+   "count": 179994,
+   "p50": 87,
+   "p95": 249,
+   "p99": 2397,
+   "max": 5431
+  },
+  "recoveryByKill": [
+   {
+    "killedAtMs": 1796623469655,
+    "restartedAtMs": 1796623469682,
+    "jobsHeldByTheKill": 7,
+    "jobsNeverFinished": 0,
+    "secondsFromKillToLastHeldJobFinished": 66.9,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 889,
+     "p50": 25,
+     "p95": 152,
+     "p99": 224,
+     "max": 270
+    }
+   },
+   {
+    "killedAtMs": 1796624070872,
+    "restartedAtMs": 1796624070879,
+    "jobsHeldByTheKill": 8,
+    "jobsNeverFinished": 0,
+    "secondsFromKillToLastHeldJobFinished": 67.5,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 908,
+     "p50": 27,
+     "p95": 160,
+     "p99": 271,
+     "max": 307
+    }
+   }
+  ],
+  "extraHandlerInvocations": 11,
+  "repliesDroppedThenResentWithSameJob": 0,
+  "operationsThatProducedTwoJobs": 0,
+  "resentJobsInStore": 0,
+  "resentJobsSucceeded": 0
+ },
+ "acceptedJobs": 180009,
+ "acceptedMissingFromStore": 0,
+ "acceptedNotSucceededByState": {},
+ "acceptedFinishNotConfirmedToWorker": 0,
+ "acceptedJobsThatCrossedACrash": 15,
+ "storeJobsWithoutReceipt": 1,
+ "storeJobsWithoutReceiptNotSucceeded": 0,
+ "jobsRunMoreThanOnce": 11,
+ "rerunsAfterCrash": 11,
+ "rerunsNotExplainedByACrash": 0,
+ "storeExecutionCountAboveOne": 12,
+ "durableCompletionsPerSec": 99.9,
+ "offerToFinishMs": {
+  "count": 180009,
+  "p50": 87,
+  "p95": 249,
+  "p99": 2405,
+  "max": 67603
+ },
+ "offerToPickupMs": {
+  "count": 180009,
+  "p50": 25,
+  "p95": 153,
+  "p99": 2304,
+  "max": 66396
+ },
+ "sideJobsByQueueAndState": {}
+}
+=== 500
+{
+ "recoverable": {
+  "normalOfferToFinishMs": {
+   "count": 585299,
+   "p50": 102,
+   "p95": 596,
+   "p99": 1830,
+   "max": 2388
+  },
+  "recoveryByKill": [
+   {
+    "killedAtMs": 1796624702853,
+    "restartedAtMs": 1796624702861,
+    "jobsHeldByTheKill": 0,
+    "jobsNeverFinished": 0,
+    "secondsFromKillToLastHeldJobFinished": 0,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 4384,
+     "p50": 508,
+     "p95": 867,
+     "p99": 948,
+     "max": 979
+    }
+   },
+   {
+    "killedAtMs": 1796625304208,
+    "restartedAtMs": 1796625304233,
+    "jobsHeldByTheKill": 153,
+    "jobsNeverFinished": 40,
+    "secondsFromKillToLastHeldJobFinished": 65.6,
+    "secondsDown": 0,
+    "offerToPickupMsFirst10sAfterRestart": {
+     "count": 3940,
+     "p50": 619,
+     "p95": 933,
+     "p99": 985,
+     "max": 1012
+    }
+   }
+  ],
+  "extraHandlerInvocations": 3,
+  "repliesDroppedThenResentWithSameJob": 0,
+  "operationsThatProducedTwoJobs": 0,
+  "resentJobsInStore": 0,
+  "resentJobsSucceeded": 0
+ },
+ "acceptedJobs": 585452,
+ "acceptedMissingFromStore": 0,
+ "acceptedNotSucceededByState": {},
+ "acceptedFinishNotConfirmedToWorker": 40,
+ "acceptedJobsThatCrossedACrash": 113,
+ "storeJobsWithoutReceipt": 16,
+ "storeJobsWithoutReceiptNotSucceeded": 0,
+ "jobsRunMoreThanOnce": 3,
+ "rerunsAfterCrash": 3,
+ "rerunsNotExplainedByACrash": 0,
+ "storeExecutionCountAboveOne": 17,
+ "durableCompletionsPerSec": 486.6,
+ "offerToFinishMs": {
+  "count": 585412,
+  "p50": 102,
+  "p95": 599,
+  "p99": 1839,
+  "max": 66357
+ },
+ "offerToPickupMs": {
+  "count": 585452,
+  "p50": 29,
+  "p95": 502,
+  "p99": 1740,
+  "max": 66286
+ },
+ "sideJobsByQueueAndState": {}
+}
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+docker exec bench-redis redis-cli ping; docker exec bench-redis redis-cli info memory | egrep 'used_memory_human|maxmemory_human|maxmemory_policy'; docker exec bench-redis redis-cli info stats | egrep 'evicted|expired'; docker inspect bench-redis --format '{{.State.Status}} restarts={{.RestartCount}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}'
+dmesg -T 2>/dev/null | egrep -i 'oom|killed process' | tail -8
+echo "--- redis log tail"; docker logs --tail 20 bench-redis 2>&1
+PONG
+used_memory_human:3.80G
+maxmemory_human:0B
+maxmemory_policy:noeviction
+expired_subkeys:0
+expired_keys:0
+expired_stale_perc:0.00
+expired_time_cap_reached_count:0
+evicted_keys:0
+evicted_clients:0
+evicted_scripts:0
+running restarts=0 oom=false exit=0
+--- redis log tail
+1:M 07 Dec 2026 06:38:30.933 * Starting automatic rewriting of AOF on 100% growth
+1:M 07 Dec 2026 06:38:30.938 * Creating AOF incr file appendonly.aof.181.incr.aof on background rewrite
+1:M 07 Dec 2026 06:38:31.041 * Background append only file rewriting started by pid 60
+60:C 07 Dec 2026 06:38:57.059 * Successfully created the temporary AOF base file temp-rewriteaof-bg-60.aof
+60:C 07 Dec 2026 06:38:57.155 * Fork CoW for AOF rewrite: current 89 MB, peak 89 MB, average 66 MB
+1:M 07 Dec 2026 06:38:57.273 * Background AOF rewrite terminated with success
+1:M 07 Dec 2026 06:38:57.273 * Successfully renamed the temporary AOF base file temp-rewriteaof-bg-60.aof into appendonly.aof.181.base.rdb
+1:M 07 Dec 2026 06:38:57.278 * Removing the history file appendonly.aof.180.incr.aof in the background
+1:M 07 Dec 2026 06:38:57.278 * Removing the history file appendonly.aof.180.base.rdb in the background
+1:M 07 Dec 2026 06:38:57.296 * Background AOF rewrite finished successfully
+1:M 07 Dec 2026 06:44:39.809 * Starting automatic rewriting of AOF on 100% growth
+1:M 07 Dec 2026 06:44:39.813 * Creating AOF incr file appendonly.aof.182.incr.aof on background rewrite
+1:M 07 Dec 2026 06:44:39.981 * Background append only file rewriting started by pid 61
+61:C 07 Dec 2026 06:45:20.466 * Successfully created the temporary AOF base file temp-rewriteaof-bg-61.aof
+61:C 07 Dec 2026 06:45:20.640 * Fork CoW for AOF rewrite: current 84 MB, peak 116 MB, average 69 MB
+1:M 07 Dec 2026 06:45:20.838 * Background AOF rewrite terminated with success
+1:M 07 Dec 2026 06:45:20.838 * Successfully renamed the temporary AOF base file temp-rewriteaof-bg-61.aof into appendonly.aof.182.base.rdb
+1:M 07 Dec 2026 06:45:20.848 * Removing the history file appendonly.aof.181.incr.aof in the background
+1:M 07 Dec 2026 06:45:20.848 * Removing the history file appendonly.aof.181.base.rdb in the background
+1:M 07 Dec 2026 06:45:20.865 * Background AOF rewrite finished successfully
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+docker exec bench-redis redis-cli dbsize; docker exec bench-redis redis-cli info memory | egrep 'used_memory:|used_memory_dataset:|mem_fragmentation_ratio'
+echo "--- run1 bench log"; cat $OUT/steady-100/redis-100.log
+echo "--- keyword scan of full jsons"; grep -oiE '"[a-zA-Z]*(lost|orphan|error)[a-zA-Z]*": ?[^,}]*' $OUT/steady-100/redis-100.json $OUT/steady-500/redis-500.json | sort | uniq -c
+1960485
+used_memory:4075758984
+used_memory_dataset:3988043688
+mem_fragmentation_ratio:1.03
+--- run1 bench log
+@@PHASE timed-start 1796622869519
+@@PHASE timed-end 1796623469521
+segment 0 exited 137 after 601.2 s
+@@PHASE timed-start 1796623470793
+@@PHASE timed-end 1796624070795
+segment 1 exited 137 after 601.2 s
+@@PHASE timed-start 1796624071807
+@@PHASE timed-end 1796624671809
+segment 2 exited 0 after 615.0 s
+--- keyword scan of full jsons
+      1 docs/reports/evidence/stage7/r1/kills/steady-100/redis-100.json:"outboxStageErrors": 0
+      1 docs/reports/evidence/stage7/r1/kills/steady-500/redis-500.json:"fullCountError": "ManagementQueryBudgetException: The query did not finish within its budget."
+      1 docs/reports/evidence/stage7/r1/kills/steady-500/redis-500.json:"outboxStageErrors": 0
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+OUT=docs/reports/evidence/stage7/r1/kills
+python3 - <<'EOF'
+import json
+for r in (100,500):
+    d=json.load(open(f'docs/reports/evidence/stage7/r1/kills/steady-{r}/redis-{r}.json'))
+    print('===',r)
+    for i,s in enumerate(d['segments']):
+        res=s.get('result') or {}
+        print(i, {k:res.get(k) for k in res if 'rror' in k or 'lost' in k.lower() or 'orphan' in k.lower()})
+    print('top-level error keys:', {k:v for k,v in d.items() if 'rror' in k})
+    print('result-level keys seg0..:', [sorted([k for k in (s.get('result') or {}) if 'rror' in k or 'Count' in k]) for s in d['segments']])
+EOF
+=== 100
+0 {}
+1 {}
+2 {}
+top-level error keys: {}
+result-level keys seg0..: [[], [], []]
+=== 500
+0 {}
+1 {}
+2 {}
+top-level error keys: {}
+result-level keys seg0..: [[], [], []]
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+grep -o '.\{300\}fullCountError.\{300\}' docs/reports/evidence/stage7/r1/kills/steady-500/redis-500.json
+(no output)
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+python3 - <<'EOF'
+import json
+d=json.load(open('docs/reports/evidence/stage7/r1/kills/steady-500/redis-500.json'))
+def walk(o,p=''):
+    if isinstance(o,dict):
+        for k,v in o.items():
+            if 'fullCount' in k: print(p+'/'+k,'=',v)
+            walk(v,p+'/'+k)
+    elif isinstance(o,list):
+        for i,v in enumerate(o): walk(v,p+f'[{i}]')
+walk(d)
+EOF
+/segments[2]/result/outcome/fullCountError = ManagementQueryBudgetException: The query did not finish within its budget.
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+python3 - <<'EOF'
+import json
+for r in (100,500):
+    d=json.load(open(f'docs/reports/evidence/stage7/r1/kills/steady-{r}/redis-{r}.json'))
+    for i,s in enumerate(d['segments']):
+        res=s.get('result') or {}
+        o=res.get('outcome',{})
+        print(r,i,'outcome keys:',{k:o[k] for k in o if k!='refusedByCode' and 'Ms' not in k})
+EOF
+100 0 outcome keys: {}
+100 1 outcome keys: {}
+100 2 outcome keys: {'pending': 0, 'reserved': 0, 'running': 0, 'retrying': 0, 'succeeded': 180010, 'failed': 0, 'cancelled': 0, 'now:pending': 0, 'now:scheduled': 0, 'now:reserved': 0, 'now:running': 0}
+500 0 outcome keys: {}
+500 1 outcome keys: {}
+500 2 outcome keys: {'now:pending': 0, 'now:scheduled': 0, 'now:reserved': 0, 'now:running': 0, 'fullCountError': 'ManagementQueryBudgetException: The query did not finish within its budget.'}
+> build · deepseek-v4.1-flash
+[0m$ [0mcd /root/work/Spindle/.claude/worktrees/stage7-main-b242e9
+docker stop bench-redis; docker ps -a --filter name=bench-redis --format '{{.Names}} {{.Status}}'
+echo "--- outputs"; ls -la docs/reports/evidence/stage7/r1/kills/
+bench-redis
+bench-redis Exited (0) Less than a second ago
+--- outputs
+total 92
+drwxr-xr-x 4 root root  4096 Dec  7 07:47 .
+drwxr-xr-x 5 root root  4096 Dec  7 06:53 ..
+-rw-r--r-- 1 root root  2070 Dec  7 06:53 context.md
+-rw-r--r-- 1 root root 35692 Dec  7 07:48 opencode.log
+drwxr-xr-x 2 root root  4096 Dec  7 07:24 steady-100
+-rw-r--r-- 1 root root   796 Dec  7 07:24 steady-100.console.log
+-rw-r--r-- 1 root root     2 Dec  7 07:24 steady-100.exit
+-rw-r--r-- 1 root root    62 Dec  7 07:24 steady-100.uptime-after.txt
+-rw-r--r-- 1 root root    63 Dec  7 06:54 steady-100.uptime-before.txt
+drwxr-xr-x 2 root root  4096 Dec  7 07:47 steady-500
+-rw-r--r-- 1 root root   799 Dec  7 07:47 steady-500.console.log
+-rw-r--r-- 1 root root     2 Dec  7 07:47 steady-500.exit
+-rw-r--r-- 1 root root    62 Dec  7 07:47 steady-500.uptime-after.txt
+-rw-r--r-- 1 root root    62 Dec  7 07:24 steady-500.uptime-before.txt
+> build · deepseek-v4.1-flash
+Both runs are done and Redis is stopped. Writing the final report to `DONE`.
+[0m← [0mWrite docs/reports/evidence/stage7/r1/kills/DONE
+Created file successfully: docs/reports/evidence/stage7/r1/kills/DONE
+> build · deepseek-v4.1-flash
+# Stage 7 gate R1 — steady load with worker kills on Redis (100/s, 500/s)
+
+Worktree /root/work/Spindle/.claude/worktrees/stage7-main-b242e9 at 97dcc41d. Built once before the runs (`dotnet build Runwick.slnx -c Release` → succeeded, 0 warnings, 0 errors; `dotnet build-server shutdown`). Redis container bench-redis started with `docker start bench-redis` and answered PONG (8.2.11) on 127.0.0.1:56392. Both runs used the stage-6 script unchanged: default 1800 s and 2 crash cycles, `--no-load-gate`. Redis was stopped afterwards (`docker stop bench-redis` → Exited (0)).
+
+## Run 1: steady-100 — PASSED
+
+- Command: `--store redis --rate 100 --no-load-gate --redis 127.0.0.1:56392 --out .../steady-100` (slots 16, calls 16, job-ms 50)
+- pass: **true**, script exit 0, bench exit 0, wall 1820.3 s
+- uptime before: 06:54:28 up 6:02, load 13.20 / 6.69 / 6.00
+- uptime after:  07:24:48 up 6:33, load 4.42 / 4.19 / 4.61
+- loadAtStart 13.2 / 6.69, loadGate false
+
+Checks (all from .summary.json):
+| check | result |
+|---|---|
+| everySegmentEndedAsPlanned | **true** |
+| everyAcceptedJobSucceeded | **true** |
+| noStoreJobWithoutReceiptLeftUnfinished | **true** |
+| everyRerunExplainedByACrash | **true** |
+| storeRepeatsBoundedByKills | **true** |
+| storeDrainedAfterLastSegment | **true** |
+| refusalsFewAndExplicit | **true** |
+
+Numbers: offered 180005, accepted 180009, refused 2 (all local_capacity_exceeded, 0.001% of offers). jobsRunMoreThanOnce 11, rerunsAfterCrash 11, rerunsNotExplainedByACrash 0, storeExecutionCountAboveOne 12, acceptedJobsThatCrossedACrash 15, acceptedMissingFromStore 0, acceptedNotSucceededByState {}, storeJobsWithoutReceipt 1 (none left unfinished; storeJobsWithoutReceiptNotSucceeded 0), acceptedFinishNotConfirmedToWorker 0, extraHandlerInvocations 11.
+offerToPickupMs p99 **2304 ms** (p50 25, p95 153, max 66396). offerToFinishMs p99 **2405 ms** (p50 87, p95 249, max 67603). durableCompletionsPerSec **99.9**.
+Segments: 0 killed exit 137 in 601.2 s (100/s); 1 killed exit 137 in 601.2 s (100/s); 2 exit 0 in 615.0 s (99.9/s). Recovery: kill 1 held 7 jobs, 0 never finished, last finished 66.9 s after kill; kill 2 held 8 jobs, 0 never finished, 67.5 s after kill; secondsDown 0 both.
+Lost jobs/orphans/errors: none. No error lines in redis-100.log; outcome of the last segment shows succeeded 180010, failed 0, cancelled 0, pending/reserved/running/retrying 0, now:* all 0.
+
+## Run 2: steady-500 — FAILED
+
+- Command: `--store redis --rate 500 --no-load-gate --redis 127.0.0.1:56392 --out .../steady-500` (slots 64, calls 16, job-ms 50)
+- pass: **false**, script exit 1, bench exit 0, wall 1335.6 s
+- uptime before: 07:24:55 up 6:33, load 4.07 / 4.12 / 4.59
+- uptime after:  07:47:10 up 6:55, load 4.25 / 5.14 / 5.29
+- loadAtStart 4.07 / 4.12, loadGate false
+
+Checks (all from .summary.json):
+| check | result |
+|---|---|
+| everySegmentEndedAsPlanned | **false** |
+| everyAcceptedJobSucceeded | true |
+| noStoreJobWithoutReceiptLeftUnfinished | true |
+| everyRerunExplainedByACrash | true |
+| storeRepeatsBoundedByKills | true |
+| storeDrainedAfterLastSegment | true |
+| refusalsFewAndExplicit | **false** |
+
+Numbers: offered 600061, accepted 585452, refused 14536 (all local_capacity_exceeded, 2.42% of offers, far above the 0.1% cap). jobsRunMoreThanOnce 3, rerunsAfterCrash 3, rerunsNotExplainedByACrash 0, storeExecutionCountAboveOne 17, acceptedJobsThatCrossedACrash 113, acceptedMissingFromStore 0, acceptedNotSucceededByState {}, storeJobsWithoutReceipt 16 (none left unfinished; storeJobsWithoutReceiptNotSucceeded 0), acceptedFinishNotConfirmedToWorker 40, extraHandlerInvocations 3.
+offerToPickupMs p99 **1740 ms** (p50 29, p95 502, max 66286). offerToFinishMs p99 **1839 ms** (p50 102, p95 599, max 66357). durableCompletionsPerSec **486.6**.
+Segments: 0 killed exit **134** in 7.5 s (no result); 1 killed exit 137 in 601.3 s (488.3/s); 2 exit 0 in 719.3 s (485.9/s).
+
+Why segment 0 died: unhandled `StackExchange.Redis.RedisTimeoutException: Timeout awaiting response (5014ms elapsed, timeout is 5000ms), command=FLUSHALL` at BenchMode.cs:293 → process aborted with SIGABRT (134) 7.5 s into the run. Redis was not down — PONG before and after, container Running, restarts 0, oom=false — so per the instructions this run was recorded, not retried. Redis was holding a large leftover dataset from run 1 (dbsize 1,960,485, used_memory 3.8 GB, maxmemory 0 / noeviction), which makes a synchronous FLUSHALL plausibly exceed the 5 s client timeout; this is an environment/hygiene effect, not a store outage.
+
+Error mention: final segment outcome contains `fullCountError: ManagementQueryBudgetException: The query did not finish within its budget`, so the per-state full counts for the last segment were unavailable; its now:* counts (pending/scheduled/reserved/running) were all 0.
+
+Lost jobs/orphans: acceptedMissingFromStore 0 and acceptedNotSucceededByState {} in both runs, operationsThatProducedTwoJobs 0, repliesDroppedThenResentWithSameJob 0, sideJobsByQueueAndState {}. In run 2, kill 2 held 153 jobs, 40 reported as jobsNeverFinished with 65.6 s to the last held finish; those correspond to the 40 acceptedFinishNotConfirmedToWorker (a committed finish whose reply the kill swallowed), which the harness reports but does not gate because the jobs are succeeded by state. No orphan mention anywhere.
+
+## Bottom line
+- 100/s: passed all checks (p99 pickup 2304 ms, p99 finish 2405 ms, 99.9 durable completions/s).
+- 500/s: failed on `refusalsFewAndExplicit` (14,536 refusals = 2.42%, all local_capacity_exceeded) and on `everySegmentEndedAsPlanned` because segment 0 aborted with a FLUSHALL client timeout (exit 134) before doing work; everything else passed (486.6 durable completions/s, 3 reruns all crash-explained, no lost job).
+- Redis stopped after the runs.

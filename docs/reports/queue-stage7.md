@@ -666,3 +666,27 @@ CPU per call on Redis and cuts it, the way PostgreSQL step 1D did. It starts wit
 at 1 caller, against 158 µs for BullMQ), then bulk add, then claim and finish. Each cut follows the keep rule: at least 10% on
 its own target test, no loss above 5% elsewhere, and parts under about 2% are dropped. When the step is done, R1 is measured
 again on bench.yml same-host against BullMQ.
+
+**R1 steady load with worker kills (local busy host, 600 s segments, two SIGKILLs per run).**
+
+- 100/s on f38a61c: every check passed. 2 refusals in 180,005 offers, finish p99 2.4 s, 99.9 completions/s.
+- 500/s, first run: segment 0 aborted because a client-side FLUSHALL of the 3.8 GB left by the 100/s run timed out. That run is
+  invalid. Segments 1 and 2 refused 2.42%, finish p99 1.8 s.
+- 500/s rerun on the same code: 8.67% refused, finish p99 19.9 s. That is far worse than the first run, so a paired run against
+  the code before step 5 (982a203) was made, in the order head, base, base, head. Before each run Redis was emptied and its AOF
+  rewritten to 89 bytes. One base attempt is invalid: a host-wide out-of-memory kill during its final drain lost the
+  reconciliation. It was rerun.
+
+| Run | Refused | Finish p99 | Completions/s |
+|---|---:|---:|---:|
+| head 1 | 2.13% | 1.9 s | 488.7 |
+| base 1 | 4.92% | 4.8 s | 474.5 |
+| base 2 | 5.96% | 5.7 s | 469.4 |
+| head 2 | 3.37% | 3.7 s | 482.5 |
+
+Step 5 is not the cause: head did better than base in both pairs. Every correctness check passed in all four runs: no
+lost job, no orphan, and every job that ran twice is explained by a kill. Every run fails only the 0.1% refusal limit. All refusals
+are `local_capacity_exceeded`: at 500/s with 64 slots and 50 ms jobs, the client refuses new offers once finish times reach
+seconds. Stage 6 recorded the same thing as a capacity limit (3.6%), not a defect. The spread between runs is large (the host's
+1-minute load ranged from 4 to 70), so these runs show the direction, not the size. Evidence: `evidence/stage7/r1/kills/`. The
+invalid attempt's 120 MB of crash ledgers were not kept.

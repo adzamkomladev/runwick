@@ -1,0 +1,11 @@
+Unhandled exception. StackExchange.Redis.RedisTimeoutException: Timeout awaiting response (outbound=0KiB, inbound=0KiB, 5014ms elapsed, timeout is 5000ms), command=FLUSHALL, next: FLUSHALL, inst: 0, qu: 0, qs: 0, aw: False, bw: Inactive, rs: ReadAsync, ws: Idle, in: 0, in-pipe: 0, last-in: 370, cur-in: 370, sync-ops: 0, async-ops: 1, serverEndpoint: 127.0.0.1:56392, conn-sec: 5.14, aoc: 1, mc: 1/1/0, clientName: vmi3696848(SE.Redis-v3.4.20.43550), IOCP: (Busy=0,Free=1000,Min=1,Max=1000), WORKER: (Busy=1,Free=32766,Min=8,Max=32767), POOL: (Threads=6,QueuedItems=0,CompletedItems=21,Timers=1), v: 3.4.20.43550 (see https://seredis.dev/Timeouts for some common client-side issues that can cause timeouts)
+   at Runwick.Workloads.BenchMode.RunAsync(Args a) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/BenchMode.cs:line 293
+   at Program.<Main>$(String[] args) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/Program.cs:line 40
+   at Program.<Main>(String[] args)
+segment 0 exited 134 after 7.5 s
+@@PHASE timed-start 1796624703945
+@@PHASE timed-end 1796625304048
+segment 1 exited 137 after 601.3 s
+@@PHASE timed-start 1796625305815
+@@PHASE timed-end 1796625906662
+segment 2 exited 0 after 719.3 s

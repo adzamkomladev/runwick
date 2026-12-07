@@ -1,0 +1,97 @@
+# Stage 7 gate R1 — Redis 500/s steady load with worker kills, head vs base
+
+Verdict: **head is not worse than base.** In both back-to-back pairs the head side refused fewer offers, finished
+faster and sustained slightly more durable completions. All four valid runs still FAIL the gate, each on the same
+single check: `refusalsFewAndExplicit` (2.13–5.96% refused against a 0.1% cap, all `local_capacity_exceeded`).
+
+One base2 attempt was invalid (host global OOM, no reconciliation) and was rerun; it is reported separately and
+excluded from the comparison.
+
+## Setup
+- Base worktree `/root/work/Spindle/.claude/worktrees/r1-base` created at `982a203b`, built `Runwick.slnx -c Release`
+  (build succeeded, 08:27 local), then `dotnet build-server shutdown`. Built once, before the first run.
+- Head binary was not rebuilt, as instructed: `Runwick.Workloads.dll` mtime 2026-12-07 06:54:07,
+  md5 `361a944811c97723c2c41be2bd5f6088`; base `Runwick.Workloads.dll` md5 `e242a43a6706a3d6d9dbd67e6c144e1f`
+  (base `Runwick.Redis.dll` `ec28a21a…`, head `2a9f1ab9…`).
+- Note: at 09:30:43 local another session committed a docs-only change (`564555c7`, +6 lines in
+  `docs/reports/queue-stage7.md`) to the head worktree's branch, moving HEAD from `454ae556`. No source file is newer
+  than the head DLL and the DLL hash did not change, so all four runs measured the same head binary.
+- Before EVERY run, from inside the container: `FLUSHALL`, `BGREWRITEAOF`, waited for `aof_rewrite_in_progress:0`
+  (and `aof_rewrite_scheduled:0`), `DBSIZE` = 0. `aof_current_size:89` and `aof_base_size:89` before all four runs
+  (and the aborted attempt); recorded in `<name>.redis-before.txt`. Redis configuration was never changed; its log
+  shows only its own automatic AOF rewrites.
+- Loads were not gated (`--no-load-gate`); `uptime` was recorded before and after each run in
+  `<name>.uptime-before.txt` / `<name>.uptime-after.txt`. The host was busy (1-min load 4.0–38.7 at start, up to
+  70.7 during the aborted attempt) and at one point hit a global OOM.
+- No code edits, no commits, no `git add`.
+- Cleanup done: `FLUSHALL` → OK, `docker stop bench-redis` (Exited 0), `git worktree remove --force …/r1-base`.
+
+## Runs
+
+Order: head1, base1, base2 (first attempt invalid — see below, rerun), head2. Each valid run: 3 segments of 600 s
+offers, first two SIGKILLed (exit 137) after ~601 s, last exits 0 after ~730–757 s; wrapper exit 1 because a check
+failed. All figures below are quoted from each run's `.summary.json` (aborted row from its segment JSONs, marked).
+
+| run | passed | failed checks | offered | refused (%) | jobsRunMoreThanOnce | rerunsAfterCrash | pickup p99 ms | finish p99 ms | durable/s | completions/s per segment | load before → after (1m,5m) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| head1 | no (exit 1) | refusalsFewAndExplicit | 900,031 | 19,205 (2.1338%) | 46 | 46 | 1,766 | 1,860 | 488.7 | 492.1, 490.1, 485.6 | 9.71,7.23 → 5.14,5.10 |
+| base1 | no (exit 1) | refusalsFewAndExplicit | 900,035 | 44,315 (4.9237%) | 55 | 55 | 4,666 | 4,757 | 474.5 | 485.3, 469.0, 471.1 | 4.02,4.81 → 10.74,7.86 |
+| base2 | no (exit 1) | refusalsFewAndExplicit | 900,058 | 53,653 (5.9611%) | 25 | 25 | 5,621 | 5,716 | 469.4 | 464.9, 464.6, 480.5 | 38.69,43.86 → 8.59,7.29 |
+| head2 | no (exit 1) | refusalsFewAndExplicit | 900,034 | 30,295 (3.3660%) | 29 | 29 | 3,647 | 3,731 | 482.5 | 492.1, 485.1, 472.1 | 6.63,6.94 → 3.46,4.60 |
+| base2-aborted (invalid, not a sample) | no (bench exit −6) | none evaluable — no summary data (summary has `exitCode:-6`, `segments:[]`); 5 of 7 checks false for lack of data | 900,052 (segment sum) | 60,856 (6.7612%) (segment sum) | n/a | n/a | n/a | n/a | n/a | 481.0, 449.0, 465.2 | 13.12,8.87 → 70.68,47.93 |
+
+Wall seconds: head1 1969.0, base1 1943.9, base2 1944.5, head2 1946.6; aborted 2201.1. Wrapper `.exit` is 1 for all
+four valid runs (bench process itself exited 0).
+
+Accepted: head1 880,841 (`combined.accepted` 880,817), base1 855,737 (855,716), base2 846,367 (846,346),
+head2 869,764 (869,723). Refusal cap is 0.1% of offered ≈ 900; the observed rates are 21× to 60× that.
+
+## Checks
+All four valid runs: `everySegmentEndedAsPlanned` pass (137, 137, 0 with results), `everyAcceptedJobSucceeded` pass
+(`acceptedMissingFromStore` 0, `acceptedNotSucceededByState` {}), `noStoreJobWithoutReceiptLeftUnfinished` pass
+(`storeJobsWithoutReceiptNotSucceeded` 0), `everyRerunExplainedByACrash` pass (`rerunsNotExplainedByACrash` 0),
+`storeRepeatsBoundedByKills` pass, `storeDrainedAfterLastSegment` pass (`unfinishedAfterStoreDrain` 0).
+`refusalsFewAndExplicit` FAIL in all four: 19,205 / 44,315 / 53,653 / 30,295 refusals, 100% `local_capacity_exceeded`.
+
+## Lost jobs, orphans, errors
+- No lost or orphaned job in any valid run: `acceptedMissingFromStore` 0, `acceptedNotSucceededByState` {},
+  `storeJobsWithoutReceiptNotSucceeded` 0, `rerunsNotExplainedByACrash` 0, `unfinishedAfterStoreDrain` 0,
+  `resentJobsInStore` 0, `resentJobsSucceeded` 0, `operationsThatProducedTwoJobs` 0,
+  `repliesDroppedThenResentWithSameJob` 0.
+- Reported, not gated (a kill can swallow the reply to a committed finish): `acceptedFinishNotConfirmedToWorker`
+  23 / 18 / 45 / 58 with `storeJobsWithoutReceipt` 15 / 23 / 25 / 27; all of those jobs succeeded in the store.
+  `storeExecutionCountAboveOne` 61 / 101 / 70 / 55; `acceptedJobsThatCrossedACrash` 54 / 498 / 1253 / 66.
+- Recovery: `secondsDown` 0 at both kills; jobs held by kill 37/54, 212/321, 1248/77, 48/103; never finished
+  14/23, 17/18, 27/45, 27/58; last held job finished 65.5–75.1 s after the kill; pickup p99 in the first 10 s after
+  restart 535/264, 1188/1262, 7007/1866, 323/1859 ms.
+- No errors in the four valid runs: `busyConflicts` 0, `outboxStageErrors` 0, segment `diagnostics` empty, console
+  logs contain only the load-gate skip, start line and per-segment exit lines; `redis-500.log` has no
+  error/exception/failure lines.
+
+## The invalid base2 attempt
+Ran 09:35:21Z–10:12:03Z (wall 2201.1 s). Its three segments ran (exit 137, 137, 0), but the final drain's management
+query hit its budget: `outcome.fullCountError: ManagementQueryBudgetException`, log line
+`listing load jobs failed: The management read failed (store_unavailable)`, `jobReportWritten: false`. `jobs.jsonl`
+was therefore never written and reconciliation aborted with `System.IO.FileNotFoundException` (bench exit −6, no
+result JSON, `segments:[]`). This coincided with a host-wide memory exhaustion — `free` showed 23/23 GB used and
+`dmesg` records a global OOM killing `chrome-headless` (pid 3417351) at 10:11:58; 1-min load reached 70.68. Redis
+itself stayed up and reachable (DBSIZE/FLUSHALL worked; it was never down). The run produced no usable sample, so
+base2 was rerun under the same name; the attempt is preserved as `base2-aborted/` + `base2-aborted.*`. Its summed
+segment numbers are given in the table but are not used, and its missing reconciliation means lost/orphan status for
+that attempt is unknown (its `unfinishedAfterStoreDrain: 0` came from the failed management query and is not
+trustworthy).
+
+## What this says
+Paired, in both orders:
+- refusals: head 2.13% vs base 4.92% (pair 1); head 3.37% vs base 5.96% (pair 2).
+- finish p99: head 1.86 s and 3.73 s vs base 4.76 s and 5.72 s.
+- durable completions/s: head 488.7 and 482.5 vs base 474.5 and 469.4.
+Head is better on every one of these in both pairs, so the current code is not worse than the pre-change code; the
+refusal/latency collapse is present on both sides. The gap is not explained by load: head1 started at the highest
+load of the first pair (9.71 vs 4.02) and still refused least.
+
+All four runs nevertheless breach Policy v2's 0.1% refusal ceiling by a wide margin: at 500/s with 64 slots and
+50 ms jobs the client-side capacity bucket refuses instead of queueing once tail latency grows to seconds. The
+run-to-run spread is still large (head 2.13 vs 3.37%, base 4.92 vs 5.96%) and the host was unstable throughout
+(load 4–70, one global OOM), so these numbers establish the direction of the head/base difference but not a precise
+magnitude. R1 still fails as specified.

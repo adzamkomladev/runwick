@@ -1,0 +1,386 @@
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "steady-crash",
+  "crashCycles": 2,
+  "segmentSeconds": 600,
+  "directory": "/root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/r1/kills/ab/base1/bench-crash-23bf1b039f86437a8957521943a55e4b",
+  "combined": {
+    "offered": 900035,
+    "accepted": 855716,
+    "refused": 44315,
+    "refusedByCode": {
+      "local_capacity_exceeded": 44315
+    },
+    "writerQueueP99MsWorstSegment": {},
+    "busyConflicts": 0,
+    "scheduleJobsFinished": 0,
+    "outboxStaged": 0,
+    "outboxStageErrors": 0
+  },
+  "reconciliation": {
+    "recoverable": {
+      "normalOfferToFinishMs": {
+        "count": 855221,
+        "p50": 164,
+        "p95": 2507,
+        "p99": 4754,
+        "max": 7958
+      },
+      "recoveryByKill": [
+        {
+          "killedAtMs": 1796631142416,
+          "restartedAtMs": 1796631142442,
+          "jobsHeldByTheKill": 212,
+          "jobsNeverFinished": 17,
+          "secondsFromKillToLastHeldJobFinished": 74.3,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4350,
+            "p50": 948,
+            "p95": 1133,
+            "p99": 1188,
+            "max": 1259
+          }
+        },
+        {
+          "killedAtMs": 1796631743649,
+          "restartedAtMs": 1796631743651,
+          "jobsHeldByTheKill": 321,
+          "jobsNeverFinished": 18,
+          "secondsFromKillToLastHeldJobFinished": 72.6,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4390,
+            "p50": 965,
+            "p95": 1223,
+            "p99": 1262,
+            "max": 1300
+          }
+        }
+      ],
+      "extraHandlerInvocations": 55,
+      "repliesDroppedThenResentWithSameJob": 0,
+      "operationsThatProducedTwoJobs": 0,
+      "resentJobsInStore": 0,
+      "resentJobsSucceeded": 0
+    },
+    "acceptedJobs": 855737,
+    "acceptedMissingFromStore": 0,
+    "acceptedNotSucceededByState": {},
+    "acceptedFinishNotConfirmedToWorker": 18,
+    "acceptedJobsThatCrossedACrash": 498,
+    "storeJobsWithoutReceipt": 23,
+    "storeJobsWithoutReceiptNotSucceeded": 0,
+    "jobsRunMoreThanOnce": 55,
+    "rerunsAfterCrash": 55,
+    "rerunsNotExplainedByACrash": 0,
+    "storeExecutionCountAboveOne": 101,
+    "durableCompletionsPerSec": 474.5,
+    "offerToFinishMs": {
+      "count": 855719,
+      "p50": 164,
+      "p95": 2509,
+      "p99": 4757,
+      "max": 74705
+    },
+    "offerToPickupMs": {
+      "count": 855737,
+      "p50": 83,
+      "p95": 2421,
+      "p99": 4666,
+      "max": 74639
+    },
+    "sideJobsByQueueAndState": {}
+  },
+  "segments": [
+    {
+      "index": 0,
+      "killed": true,
+      "exitCode": 137,
+      "wallSeconds": 601.6,
+      "startedMs": 1796630540875,
+      "endedMs": 1796631142416,
+      "result": {
+        "system": "runwick-redis",
+        "store": "redis",
+        "mode": "steady",
+        "workers": 64,
+        "payloadBytes": 1024,
+        "bulkChunk": 100,
+        "window": {
+          "startUtc": "2026-12-07T08:02:22.281Z",
+          "endUtc": "2026-12-07T08:12:22.283Z"
+        },
+        "clocks": {
+          "offerWindowSeconds": 600,
+          "completedDuringOffers": 291164,
+          "secondsToClearAfterOffers": 0
+        },
+        "storeViewers": 0,
+        "storeWarmupSeconds": 0,
+        "storeSnapshotPolls": 0,
+        "storeSnapshotPollsWithDiagnostics": 0,
+        "offeredPerSec": 500,
+        "offered": 300015,
+        "seconds": 600,
+        "inserted": 291409,
+        "dispatchCalls": 16,
+        "failedDispatch": 8604,
+        "failedDispatchByCode": {
+          "local_capacity_exceeded": 8604
+        },
+        "repliesDropped": 0,
+        "resendSameJob": 0,
+        "resendOtherJob": 0,
+        "resendDisposition": {},
+        "completed": 291192,
+        "completedByEndOfOffers": 291164,
+        "completionsPerSec": 485.3,
+        "delayMs": 0,
+        "enqueueLatencyMs": {
+          "p50": 15.93,
+          "p95": 130.56,
+          "p99": 275.44
+        },
+        "latencyMs": {
+          "p50": 121.04,
+          "p95": 1030.68,
+          "p99": 1335.28,
+          "max": 2469.07
+        },
+        "latencySamples": 291164,
+        "maxBacklog": 0,
+        "finishReplayed": 0,
+        "batchClaims": 34356,
+        "reservesSent": 34363,
+        "claimsInFlightHighWater": 0,
+        "invocations": 291229,
+        "finishesSent": 291206,
+        "finishManyCalls": 42327,
+        "combinedCalls": 0,
+        "combinedClaimed": 0,
+        "combinedFallbacks": 0,
+        "inlineDeclined": {
+          "busy": 0,
+          "closed": 0,
+          "staleHint": 0,
+          "laneShape": 0
+        },
+        "peakWorkingSetBytes": 206422016,
+        "gc": {
+          "pauseTotalMs": 5151.9,
+          "pauseTimePercentage": 0.85,
+          "gen0": 905,
+          "gen1": 793,
+          "gen2": 44,
+          "allocatedMB": 21392.8,
+          "serverGC": true
+        },
+        "diagnostics": [],
+        "crashed": true
+      }
+    },
+    {
+      "index": 1,
+      "killed": true,
+      "exitCode": 137,
+      "wallSeconds": 601.2,
+      "startedMs": 1796631142442,
+      "endedMs": 1796631743649,
+      "result": {
+        "system": "runwick-redis",
+        "store": "redis",
+        "mode": "steady",
+        "workers": 64,
+        "payloadBytes": 1024,
+        "bulkChunk": 100,
+        "window": {
+          "startUtc": "2026-12-07T08:12:23.520Z",
+          "endUtc": "2026-12-07T08:22:23.522Z"
+        },
+        "clocks": {
+          "offerWindowSeconds": 600,
+          "completedDuringOffers": 281361,
+          "secondsToClearAfterOffers": 0
+        },
+        "storeViewers": 0,
+        "storeWarmupSeconds": 0,
+        "storeSnapshotPolls": 0,
+        "storeSnapshotPollsWithDiagnostics": 0,
+        "offeredPerSec": 500,
+        "offered": 300020,
+        "seconds": 600,
+        "inserted": 281488,
+        "dispatchCalls": 16,
+        "failedDispatch": 18530,
+        "failedDispatchByCode": {
+          "local_capacity_exceeded": 18530
+        },
+        "repliesDropped": 0,
+        "resendSameJob": 0,
+        "resendOtherJob": 0,
+        "resendDisposition": {},
+        "completed": 281389,
+        "completedByEndOfOffers": 281361,
+        "completionsPerSec": 469,
+        "delayMs": 0,
+        "enqueueLatencyMs": {
+          "p50": 21.95,
+          "p95": 185,
+          "p99": 384.29
+        },
+        "latencyMs": {
+          "p50": 243.07,
+          "p95": 2249.02,
+          "p99": 2607.04,
+          "max": 3851.6
+        },
+        "latencySamples": 281155,
+        "maxBacklog": 0,
+        "finishReplayed": 0,
+        "batchClaims": 27128,
+        "reservesSent": 27143,
+        "claimsInFlightHighWater": 0,
+        "invocations": 281425,
+        "finishesSent": 281402,
+        "finishManyCalls": 35025,
+        "combinedCalls": 0,
+        "combinedClaimed": 0,
+        "combinedFallbacks": 0,
+        "inlineDeclined": {
+          "busy": 0,
+          "closed": 0,
+          "staleHint": 0,
+          "laneShape": 0
+        },
+        "peakWorkingSetBytes": 200933376,
+        "gc": {
+          "pauseTotalMs": 5074.7,
+          "pauseTimePercentage": 0.84,
+          "gen0": 826,
+          "gen1": 697,
+          "gen2": 47,
+          "allocatedMB": 21883.9,
+          "serverGC": true
+        },
+        "diagnostics": [],
+        "crashed": true
+      }
+    },
+    {
+      "index": 2,
+      "killed": false,
+      "exitCode": 0,
+      "wallSeconds": 730.2,
+      "startedMs": 1796631743651,
+      "endedMs": 1796632473853,
+      "result": {
+        "system": "runwick-redis",
+        "store": "redis",
+        "mode": "steady",
+        "workers": 64,
+        "payloadBytes": 1024,
+        "bulkChunk": 100,
+        "window": {
+          "startUtc": "2026-12-07T08:22:24.692Z",
+          "endUtc": "2026-12-07T08:32:24.948Z"
+        },
+        "clocks": {
+          "offerWindowSeconds": 600.01,
+          "completedDuringOffers": 282639,
+          "secondsToClearAfterOffers": 0.25
+        },
+        "unfinishedAfterStoreDrain": 0,
+        "storeViewers": 0,
+        "storeWarmupSeconds": 0,
+        "storeSnapshotPolls": 0,
+        "storeSnapshotPollsWithDiagnostics": 0,
+        "offeredPerSec": 500,
+        "offered": 300000,
+        "seconds": 600,
+        "inserted": 282819,
+        "dispatchCalls": 16,
+        "failedDispatch": 17181,
+        "failedDispatchByCode": {
+          "local_capacity_exceeded": 17181
+        },
+        "repliesDropped": 0,
+        "resendSameJob": 0,
+        "resendOtherJob": 0,
+        "resendDisposition": {},
+        "completed": 283134,
+        "completedByEndOfOffers": 282639,
+        "completionsPerSec": 471.1,
+        "delayMs": 0,
+        "enqueueLatencyMs": {
+          "p50": 19.96,
+          "p95": 177.98,
+          "p99": 386.42
+        },
+        "latencyMs": {
+          "p50": 178.06,
+          "p95": 4540.82,
+          "p99": 5234.64,
+          "max": 7958.32
+        },
+        "latencySamples": 282819,
+        "maxBacklog": 0,
+        "finishReplayed": 0,
+        "batchClaims": 29217,
+        "reservesSent": 29223,
+        "claimsInFlightHighWater": 0,
+        "invocations": 283134,
+        "finishesSent": 283134,
+        "finishManyCalls": 36300,
+        "combinedCalls": 0,
+        "combinedClaimed": 0,
+        "combinedFallbacks": 0,
+        "inlineDeclined": {
+          "busy": 0,
+          "closed": 0,
+          "staleHint": 0,
+          "laneShape": 0
+        },
+        "peakWorkingSetBytes": 237510656,
+        "gc": {
+          "pauseTotalMs": 5234.9,
+          "pauseTimePercentage": 0.87,
+          "gen0": 790,
+          "gen1": 491,
+          "gen2": 57,
+          "allocatedMB": 22206.3,
+          "serverGC": true
+        },
+        "diagnostics": [],
+        "settings": {
+          "store": "redis",
+          "mode": "steady",
+          "payloadBytes": 1024,
+          "callers": 16,
+          "workerSlots": 64,
+          "producerSlots": 16,
+          "bulkChunk": 100,
+          "pgGroup": false,
+          "bufferedFinish": false,
+          "claimAhead": null,
+          "claimsInFlight": null,
+          "usage": true,
+          "jobMs": 50,
+          "slowEvery": 0,
+          "slowMs": 0,
+          "serverGC": true,
+          "cores": 8
+        },
+        "outcome": {
+          "now:pending": 0,
+          "now:scheduled": 0,
+          "now:reserved": 0,
+          "now:running": 0,
+          "fullCountError": "ManagementQueryBudgetException: The query did not finish within its budget."
+        },
+        "jobReportWritten": true
+      }
+    }
+  ]
+}

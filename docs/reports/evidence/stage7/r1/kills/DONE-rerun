@@ -1,0 +1,65 @@
+# Stage 7 gate R1 — rerun of Redis 500/s steady load with worker kills
+
+Verdict: **FAILED** (wrapper exit code 1; `.exit` = 1). Run completed normally (bench process exit 0,
+wall 1949.0 s) but the policy check `refusalsFewAndExplicit` failed. Failed, not invalid: no client
+timeout, Redis stayed up and empty at the start.
+
+No retry: the instructions allow one retry only if Redis was down; it was never down.
+
+## Setup (as instructed)
+- `docker start bench-redis`; Redis was replaying its dataset (`LOADING`), PING PONG after ~38 s.
+- `FLUSHALL` -> OK, `DBSIZE` -> 0 immediately before the run.
+- Redis config untouched. `loadGate: false`, `loadAtStart: 2.92/3.68` (1-min/5-min).
+- Host uptime before: `07:49:44 up 6:58, 8 users, load average: 1.87, 3.77, 4.75` (2026-12-07T06:49:44Z).
+- Host uptime after: `08:24:17 up 7:32, 8 users, load average: 2.73, 4.68, 5.59` (2026-12-07T07:24:17Z).
+- No build, no code edits, no `git add`. Cleanup done: `FLUSHALL` -> OK, `docker stop bench-redis`.
+
+## Checks
+| check | result |
+|---|---|
+| everySegmentEndedAsPlanned | pass (3 segments: 137, 137, 0) |
+| everyAcceptedJobSucceeded | pass (`acceptedMissingFromStore` 0, `acceptedNotSucceededByState` {}) |
+| noStoreJobWithoutReceiptLeftUnfinished | pass (`storeJobsWithoutReceiptNotSucceeded` 0) |
+| everyRerunExplainedByACrash | pass (`rerunsNotExplainedByACrash` 0) |
+| storeRepeatsBoundedByKills | pass (96 <= 2564 + 32 + 128) |
+| storeDrainedAfterLastSegment | pass (`unfinishedAfterStoreDrain` 0) |
+| **refusalsFewAndExplicit** | **FAIL** — 78,015 refusals vs cap of 900 (0.1% of 900,055): 8.6678%, 86.7x the allowance; all `local_capacity_exceeded` |
+
+## Counts
+- offered 900,055; accepted 821,961 (reconciliation `acceptedJobs`; `combined.accepted` = 821,927);
+  refused 78,015 = **8.6678%** of offers, all refused with code `local_capacity_exceeded`.
+- jobsRunMoreThanOnce 49; rerunsAfterCrash 49; storeExecutionCountAboveOne 96;
+  acceptedJobsThatCrossedACrash 2,564; storeJobsWithoutReceipt 32; acceptedFinishNotConfirmedToWorker 32.
+- offerToPickupMs: p50 422, p95 15,599, **p99 19,794**, max 79,207 (n = 821,961).
+- offerToFinishMs: p50 514, p95 15,693, **p99 19,936**, max 79,279 (n = 821,929).
+- durableCompletionsPerSec **454.3** (rate target 500).
+
+## Segments
+| # | killed | exit | wall s | completions/s |
+|---|---|---|---|---|
+| 0 | yes | 137 | 601.8 | 478.4 |
+| 1 | yes | 137 | 601.4 | 468.9 |
+| 2 | no | 0 | 736.3 | 418.0 |
+
+(segments 0 and 1 exit 137; segment 2 ran past the 600 s window to drain, hence 736.3 s.)
+
+## Lost jobs, orphans, errors
+- No lost or orphaned job: `acceptedMissingFromStore` 0, `acceptedNotSucceededByState` {},
+  `storeJobsWithoutReceiptNotSucceeded` 0, `unfinishedAfterStoreDrain` 0, `resentJobsInStore` 0,
+  `operationsThatProducedTwoJobs` 0, `repliesDroppedThenResentWithSameJob` 0.
+- Held by kill 0: 1,427 jobs, 14 never finished, last held job finished 75.8 s after the kill.
+  Held by kill 1: 1,183 jobs, 32 never finished, last held job finished 74.6 s after the kill.
+  Those 32 are the `acceptedFinishNotConfirmedToWorker`/`storeJobsWithoutReceipt` batch, all succeeded in store.
+- extraHandlerInvocations 49 (= jobsRunMoreThanOnce), all crash-explained.
+- No error mentions: `outboxStageErrors` 0, `busyConflicts` 0; console log and `redis-500.log` contain
+  only the load-gate skip, the start line, and the per-segment exit lines.
+- Recovery after each kill: secondsDown 0; offerToPickup p99 in the first 10 s after restart 5,434 ms (kill 0)
+  and 4,301 ms (kill 1); normal offerToFinish p99 19,911 ms.
+
+## Interpretation
+The store kept up on durability grounds (454.3 durable completions/s, every accepted job succeeded, reruns
+all crash-explained, store drained), but the run breaches Policy v2 on refusals: 8.67% of offers were
+refused as `local_capacity_exceeded`, far above the 0.1% ceiling, with pickup p99 ~19.8 s at 500/s. The
+64-slot / 50 ms ceiling (1,280 jobs/s nominal) did not hold under real ~20 s tail latency on this busy host,
+so the client-side capacity bucket refused instead of queueing. This is a real failure of the gate as
+specified, not a flush-timeout artifact like the invalid first run.
