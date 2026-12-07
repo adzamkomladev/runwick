@@ -531,3 +531,14 @@ receipt and its expiry, the event and its data, the counters. The reads cannot b
 read plus a write so that a write redone after a failure stays exact. Reaching about 15 would take layout changes: the payload in
 the job record, one event write instead of two, fewer list indexes. Under the plan those wait for the gate R1, and only if Redis
 is still more than 1.3× behind.
+
+**How a rerun is decided (written 2026-12-07, before the step 3 and Functions reruns finished).** When a paired run is rerun,
+the decision uses both runs pooled: the median of all 10 per-round head/base ratios, 5 from each run. A rerun alone never
+decides, because rerunning until one run clears the bar would be picking the result. A run is left out of the pool only for a
+reason that does not depend on its result: its per-round ratios on the workloads the change cannot affect (steady 100 and 500,
+and for a worker-only flag, the single adds) spread by more than ±10%, which is the same-runner noise bound measured in Phase 1B
+(paired rounds normally stay within ±3%). Left-out runs are named with that measure.
+
+- Step 3 first run 47723457693 (Intel Xeon 8370C): steady rounds 0.999 to 1.001, so it stays in the pool.
+- Functions first run 47723467608 (AMD EPYC 9V74): steady-500 rounds 0.942 to 1.028 and the single adds, which the flag does
+  not change (it only affects worker scripts), 0.547 to 2.081. It is left out for that spread.
