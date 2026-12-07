@@ -967,6 +967,25 @@ The SQLite runner was a four-core Xeon 6973P-C. All 45 matched SQLite pairs comp
 
 Rates are jobs/s. Runwick used WAL/FULL and Wolverine used its WAL/NORMAL default. Phase 3 measured the same-durability single-caller gap separately. [SQLite rounds](evidence/stage7/final/samehost-sqlite.json)
 
+The Redis runner was a four-core Xeon 6975P-C. All 45 matched pairs for the default profile completed. The paired median improved 24% for one caller, 57% for 16, 36% for 100-job batches and was within 3% of v0.2.0 for both backlog drains.
+
+| Redis case | Runwick v0.2.0 | Runwick candidate | Fastest competitor on the same host |
+|---|---:|---:|---:|
+| Single add, 1 caller | 1,045 | 1,297 | 3,292 (BullMQ) |
+| Single add, 16 callers | 3,052 | 4,805 | 20,023 (Wolverine) |
+| Single add, 64 callers | 3,021 | 4,962 | 28,695 (Wolverine) |
+| Bulk, 100 jobs per call | 6,325 | 8,601 | 17,363 (BullMQ) |
+| Drain, 16 slots | 2,676 | 2,622 | 9,225 (BullMQ) |
+| Drain, 64 slots | 3,911 | 3,863 | 11,319 (BullMQ) |
+
+Rates are jobs/s on Redis 8.2 with AOF and `appendfsync always`. The candidate reached 17–50% of the fastest competitor's rate across these cases. Closing the one-caller gap to 90% would require about 56% lower time per add. The measured script changes and the remaining client-threading and storage trade-offs are in Phase 2. [Redis rounds](evidence/stage7/final/samehost-redis.json)
+
 ### Windows SQLite
 
 SQL-08 passed on Windows Server 2025 x64. The test read the loaded native engine's version and source ID and checked rejection of an engine below 3.38. The same runner verified all 13 packages, ran five jobs from a fresh NuGet install and ran SQLite migrate and doctor using the self-contained CLI. [Windows evidence](evidence/stage7/final/sqlite-win-x64.md)
+
+### Linux suites
+
+The initial Redis suite passed 157 tests and failed the REDIS-01 materialization fault test. The fixture registered a cursor near the Redis clock and added 1, 2 and 3 ms to construct synthetic occurrences. If the next clock read was too soon, the driver correctly rejected an occurrence after the cutoff with `InvalidRequest`. The test now seeds the cursor one second in the past. The exact case passed ten isolated repetitions and its conformance rerun on Terra 6.1.
+
+Opting into the PostgreSQL protocol stress test reproduced the Npgsql `Received unexpected backend message DataRow` error during statement churn. The 60-second run recorded 16,271 successful adds, 2,345 successful reads and 189 successful churn loops. The exception came from a synthetic batch using Runwick's work pool. [Failure evidence](evidence/stage7/final/pg-protocol-stress-first.md) · [Npgsql's open rollback issue](https://github.com/npgsql/npgsql/issues/6391)

@@ -5,10 +5,10 @@ Update this after every step. Guide: `docs/plans/queue-throughput-stage-7-handof
 ## Current
 
 - **Phase / step:** Phase 5 final qualification. The user confirmed the existing worker defaults for all three stores.
-- **Last result:** Windows SQL-08, fresh package install and single-file CLI passed on Windows Server 2025 x64 in run 47903853490. The Linux Redis suite passed 157 tests and found a REDIS-01 fixture timing failure. Terra will repeat the case after the fixture fix. PostgreSQL WebKit run 47899933721 is queued.
-- **Next step:** Collect Terra 6.1 Linux suites and conformance. DeepSeek V4.1 Flash through OpenCode has queued the steady worker-kill checks, G-2 workloads and SP-029, including the 24-hour soak. The local workloads start after the Linux suites clear the host.
+- **Last result:** Windows SQL-08 and both Windows smokes passed. SQLite and Redis passed G-4 after the Windows result and a REDIS-01 fixture fix. PostgreSQL opt-in stress reproduced an Npgsql DataRow error. The DASH-07 WebKit check ran and reported two CSP style attribute violations.
+- **Next step:** Isolate the PostgreSQL protocol and WebKit failures before selecting the final candidate. DeepSeek V4.1 Flash through OpenCode has queued the steady worker-kill checks, G-2 workloads and SP-029, including the 24-hour soak. The workloads start after the candidate and Linux test run are ready.
 - **Waiting for the user:** Nothing.
-- **Updated:** 2026-12-07 19:57 UTC.
+- **Updated:** 2026-12-07 20:06 UTC.
 
 ## Log
 

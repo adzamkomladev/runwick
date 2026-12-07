@@ -243,17 +243,17 @@ For jobs that are delayed or waiting to retry, no message is sent when they fall
 
 ## What to expect for speed
 
-Measured on a 4-core GitHub-hosted runner with Redis 8.2 set as this page requires (`appendonly yes`, `appendfsync always`), jobs of 1 KiB that do nothing, default settings, median of five runs. Your jobs, hardware and disk will differ; the disk's cost to flush a write matters most, so measure on yours.
+Measured on 7 December 2026 on a four-core Intel Xeon GitHub runner with Redis 8.2, AOF and `appendfsync always`. These are medians of five runs with 1 KiB no-op jobs and Runwick's default worker settings.
 
 | What | Jobs per second |
 |---|---:|
-| Dispatch one job at a time, one caller | about 650 |
-| Dispatch one job at a time, 16 or 64 callers | about 2,100 |
-| `DispatchMany`, 100 jobs per call | about 5,000 |
-| Work through a backlog, 16 slots | about 1,900 |
-| Work through a backlog, 64 slots | about 3,100 |
+| Dispatch one job at a time, one caller | 1,297 |
+| Dispatch one job at a time, 16 or 64 callers | 4,805 to 4,962 |
+| `DispatchMany`, 100 jobs per call | 8,601 |
+| Work through a backlog, 16 slots | 2,622 |
+| Work through a backlog, 64 slots | 3,863 |
 
-Short jobs go faster with the measured fast profile in [Configuration](/docs/configuration) (`ClaimAhead = 32`, `ClaimsInFlight = 2`, `BufferedFinish = true`): on one host with `appendfsync always`, about 2.6 times as fast at 16 slots (about 730 to 1,990 jobs per second) and about 1.6 times at 64. After a crash, jobs whose finish was not stored yet can run again; that page explains the trade. Every dispatch and finish is stored with its history and indexes before it returns, so the work per job is more than a bare write. At 100 and 500 jobs per second arriving steadily the worker kept up.
+The [optional fast profile](/docs/configuration) increased drain throughput by 72% at 16 slots in the paired Phase 4 screen. Its extended worker-kill qualification exceeded the admission limit. The benchmark above used the default profile. [Stage 7 results](https://github.com/adzamkomladev/runwick/blob/main/docs/reports/queue-stage7.md)
 
 ### Dashboard charts on a large store
 
