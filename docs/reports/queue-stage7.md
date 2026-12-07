@@ -759,3 +759,53 @@ Phase 4's claim overlap is the step aimed at that. Evidence: `evidence/stage7/r2
 **The client-CPU step ends with nothing kept.** On the add path, the hops are inside StackExchange.Redis. Runwick's own per-call
 work is too small a share to reach 10%. On the drain, the hops are not what limits the rate. The proposals above that would
 change the script interface remain open.
+
+### Gate R1: closed 2026-12-07, Redis targets not met
+
+The product code is the same as at the first R1 bench (f38a61c), because all three client-CPU cuts were reverted. Bench run
+47814545908 on 426d5f1 measured it again on an AMD EPYC 9V45 runner, which is noisier than the Intel runners. Jobs/s, Runwick
+against the fastest other library:
+
+| Test | Runwick | Fastest other | Behind |
+|---|---:|---:|---:|
+| Single add, 1 caller | 1,379 | 2,189 (Wolverine) | 1.6× |
+| Single add, 16 callers | 5,238 | 18,395 (Wolverine) | 3.5× |
+| Single add, 64 callers | 5,413 | 23,030 (Wolverine) | 4.3× |
+| Bulk add, native chunk | 10,968 | 17,442 (BullMQ) | 1.6× |
+| Bulk add, 100 per call | 11,429 | 15,818 (BullMQ) | 1.4× |
+| Drain, 16 slots | 2,861 | 7,636 (BullMQ .NET) | 2.7× |
+| Drain, 64 slots | 4,674 | 12,300 (BullMQ) | 2.6× |
+
+Every R1 item:
+
+| Item | Result | Evidence |
+|---|---|---|
+| Redis suite | 158/158 | `r2-step5/suites/` |
+| Contract on Redis | 182 passed; the 4 "No data found" theories are listed in `docs/conformance/norows.csv` | `r2-step5/suites/` |
+| Conformance (Redis) | G-4 PASS, 162/0/0 | `r1/conformance-redis.log` |
+| Steady load with kills | 100/s passed; at 500/s every correctness check passed and only the 0.1% refusal bound fails, as on the base and at Stage 6 | `r1/kills/` |
+| Bench against BullMQ | Two runs, above and in the first R1 section | `r1/bench/`, `r1/bench-final/` |
+| Review | A fresh read-only review found no defects | — |
+| Layout 4 | Not proposed: stored records are under 3% of the cost | First R1 section |
+| Client-CPU step | Nothing kept (cuts A, B, C) | Section above |
+
+**Every approved Redis step is done and the targets are not met, so this stops for the user's decision.** The next trade-offs
+and what each would cost:
+
+1. **Fewer bytes per call, a change to the script interface.**
+   - Send the capabilities once per connection.
+   - Make the per-add constants script-side defaults.
+   - Send each retry policy once per bulk call.
+   - Return the dispatch receipt as flat reply cells.
+
+   This saves about 400 of the 944 overhead bytes per add. Expected gain: under 10%. Cut B removed the client-side cost of
+   building those same values and gained 0–6%. This is a Redis store revision; the scripts are reloaded, so no data changes.
+2. **Fewer thread hops on the add path.** All three hops per add are inside StackExchange.Redis. They can only be removed with
+   process-wide settings (its dedicated-threads feature flag, or running socket continuations inline), which would change the
+   whole application's threading. The alternative is a different Redis client. The thread pool is about half the client CPU per
+   add, so this is the largest remaining lever on single adds: perhaps 1.3–1.6× at 1 caller. That figure is an estimate; it has
+   not been measured.
+3. **The drain.** It is bound by one claim at a time, not by CPU. Phase 4's claim overlap (claim ahead, combined finish-and-claim)
+   is the approved step aimed at it and still applies.
+
+Without a decision, Redis goes into v0.3.0 at these numbers, and Phase 4 still applies to it.
