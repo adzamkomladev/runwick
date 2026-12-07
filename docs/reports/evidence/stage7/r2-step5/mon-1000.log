@@ -1,0 +1,84 @@
+@@PHASE timed-start 1796614210401
+@@PHASE timed-end 1796614211672
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "bulk",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "batchItems": 100,
+  "callLatencyMs": {
+    "p50": 62.07,
+    "p95": 586.95,
+    "p99": 586.95,
+    "max": 586.95
+  },
+  "jobs": 1000,
+  "calls": 1,
+  "failedDispatch": 0,
+  "insertsPerSec": 787.8,
+  "window": {
+    "startUtc": "2026-12-07T03:30:10.403Z",
+    "endUtc": "2026-12-07T03:30:11.672Z"
+  },
+  "finishReplayed": 0,
+  "batchClaims": 0,
+  "reservesSent": 0,
+  "claimsInFlightHighWater": 0,
+  "invocations": 0,
+  "finishesSent": 0,
+  "finishManyCalls": 0,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 110071808,
+  "gc": {
+    "pauseTotalMs": 22.8,
+    "pauseTimePercentage": 0.59,
+    "gen0": 5,
+    "gen1": 2,
+    "gen2": 1,
+    "allocatedMB": 39.4,
+    "serverGC": false
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "redis",
+    "mode": "bulk",
+    "payloadBytes": 1024,
+    "callers": 1,
+    "workerSlots": 16,
+    "producerSlots": 2,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": false,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 1000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 1000,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}

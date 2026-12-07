@@ -1,0 +1,19 @@
+# Commandstats
+cmdstat_info:calls=7,usec=706,usec_per_call=100.86,rejected_calls=0,failed_calls=0
+cmdstat_module|list:calls=1,usec=15,usec_per_call=15.00,rejected_calls=0,failed_calls=0
+cmdstat_client|setname:calls=4,usec=9,usec_per_call=2.25,rejected_calls=0,failed_calls=0
+cmdstat_client|id:calls=4,usec=1,usec_per_call=0.25,rejected_calls=0,failed_calls=0
+cmdstat_client|setinfo:calls=8,usec=2,usec_per_call=0.25,rejected_calls=0,failed_calls=0
+cmdstat_hello:calls=4,usec=82,usec_per_call=20.50,rejected_calls=0,failed_calls=0
+cmdstat_flushall:calls=1,usec=137490,usec_per_call=137490.00,rejected_calls=0,failed_calls=0
+cmdstat_echo:calls=4,usec=3,usec_per_call=0.75,rejected_calls=0,failed_calls=0
+cmdstat_cluster|slots:calls=2,usec=4,usec_per_call=2.00,rejected_calls=0,failed_calls=2
+cmdstat_cluster|nodes:calls=2,usec=0,usec_per_call=0.00,rejected_calls=0,failed_calls=2
+cmdstat_config|resetstat:calls=1,usec=104,usec_per_call=104.00,rejected_calls=0,failed_calls=0
+cmdstat_config|get:calls=9,usec=84,usec_per_call=9.33,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=2,usec=8,usec_per_call=4.00,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=2,usec=14,usec_per_call=7.00,rejected_calls=0,failed_calls=0
+cmdstat_quit:calls=4,usec=7,usec_per_call=1.75,rejected_calls=0,failed_calls=0
+aof_rewrites:0
+aof_rewrites_consecutive_failures:0
+aof_current_size:30817713

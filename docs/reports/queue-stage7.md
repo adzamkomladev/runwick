@@ -571,3 +571,19 @@ inside the limit, on a busy host (load average 1 to 24). Neither side was slower
 (branch) and 107 s (main) with load. No difference between branch and main was found, so this is recorded as a one-off on the
 CI runner, not a regression. If it recurs, the run's log and the database state at the timeout are to be kept.
 Evidence: `evidence/stage7/cap10/`.
+
+**Step 5, where a bulk add's time goes (profile, busy host).** One caller adding 100 jobs per call, 1 KB payloads, 10,000 and
+50,000 jobs three times each; per-job figures are the difference between the two sizes, so setup and warm-up cancel out. With
+the default AOF `always` a job costs about 269 µs of wall time (3,713 jobs/s on this busy host), split roughly as:
+
+| Per job | µs | Share |
+|---|---:|---:|
+| Redis running the add script | 113 | 42% |
+| of which the Redis commands the script calls | about 15 | |
+| of which the script's own Lua work | about 97 | |
+| .NET client CPU (building and sending about 1.7 KB per job) | 86 to 102 | 32 to 38% |
+| Waiting for the AOF fsync (`always` minus `everysec`) | about 58 | 22% |
+
+The fsync wait is the durability guarantee and stays. The two costs worth working on are the script's own Lua work, which is
+mostly not Redis commands, and the client's CPU; with one caller neither overlaps the other. A coder is timing the script by
+section to find which part of the 97 µs can go without changing what is stored. Evidence: `evidence/stage7/r2-step5/`.

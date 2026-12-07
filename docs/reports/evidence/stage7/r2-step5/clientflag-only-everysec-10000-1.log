@@ -1,0 +1,7 @@
+Unhandled exception. Runwick.RedisMigrationException: The Redis server is outside the profile: appendfsync=always
+   at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 141
+   at Runwick.Redis.Migrations.RedisMigrator.ConnectAsync(String configuration, Target target, String clientName, CancellationToken ct, Boolean requireVerified) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 150
+   at Runwick.Redis.Migrations.RedisMigrator.WithLockAsync[T](String configuration, Func`3 body, CancellationToken ct, Target target) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/src/Runwick.Redis/RunwickRedisMigrations.cs:line 184
+   at Runwick.Workloads.BenchMode.RunAsync(Args a) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/BenchMode.cs:line 301
+   at Program.<Main>$(String[] args) in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/tests/Runwick.Workloads/Program.cs:line 40
+   at Program.<Main>(String[] args)
