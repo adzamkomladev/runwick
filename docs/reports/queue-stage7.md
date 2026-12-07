@@ -865,4 +865,19 @@ The selected SQLite suite passed 86 tests and hit one timing-test failure in SQL
 
 ### S1 retained-history soak
 
-DeepSeek V4.1 Flash ran the 18-minute FULL soak through OpenCode on the shared Linux host. The fixture started with 50,000 terminal jobs and ran cleanup, two readers, a schedule and a 10/s outbox alongside a 100/s load. After two worker kills, all 105,791 accepted load jobs succeeded. The six load jobs that ran twice crossed a kill. The schedule finished 1,089 jobs and the outbox finished and marked 10,800 deliveries, with three outbox job executions repeated. Of 108,006 timed offers, 2,248 received `local_capacity_exceeded`. Reconciliation includes jobs whose commit survived a kill before the producer recorded the reply. [Soak reconciliation](evidence/stage7/s1/retained-soak.json)
+DeepSeek V4.1 Flash ran the 18-minute FULL soak through OpenCode on the shared Linux host. The fixture started with 50,000 terminal jobs and ran cleanup, two store viewers, a schedule and a 10/s outbox alongside a 100/s load. After two worker kills, all 105,791 accepted load jobs succeeded. The six load jobs that ran twice crossed a kill. The schedule finished 1,089 jobs and the outbox finished and marked 10,800 deliveries, with three outbox job executions repeated. Of 108,006 timed offers, 2,248 received `local_capacity_exceeded`. Reconciliation includes jobs whose commit survived a kill before the producer recorded the reply. [Soak reconciliation](evidence/stage7/s1/retained-soak.json)
+
+### S1 steady worker-kill checks
+
+DeepSeek V4.1 Flash ran both 30-minute FULL workloads through OpenCode from `d3bfb3f3`. Each workload killed and restarted the worker twice. Every accepted job succeeded, the store drained, and each rerun crossed a kill. The throughput test returned a failure at both rates because explicit capacity refusals exceeded the 0.1% ceiling.
+
+| Offered rate | Offered | Accepted and succeeded | Capacity refusals | Reruns after kills | Offer-to-finish p99 |
+|---:|---:|---:|---:|---:|---:|
+| 100 jobs/s | 180,010 | 179,753 | 262 (0.146%) | 19 | 655 ms |
+| 500 jobs/s | 900,038 | 779,307 | 120,695 (13.410%) | 64 | 3,567 ms |
+
+The previous Stage 6 SQLite runs also exceeded the refusal ceiling, at 0.126% for 100/s and 27.4% for 500/s. These are historical comparisons across different load windows. [S1 at 100/s](evidence/stage7/s1/steady-100.json) · [S1 at 500/s](evidence/stage7/s1/steady-500.json) · [Earlier 100/s](evidence/stage6/steady-kills/results/sqlite-100.summary.json) · [Earlier 500/s](evidence/stage6/steady-kills/results/sqlite-500.summary.json)
+
+### Phase 3 disposition
+
+The opt-in WAL/NORMAL profile is implemented and preserves the original acknowledgement boundary on replay and resolution. S1 remains open on the refusal ceiling and SQL-08 Windows coverage. The remaining throughput gap is single-caller admission. At matched WAL/NORMAL durability, reaching Wolverine's 4,259 adds/s from Runwick's 1,917 adds/s would require about 55% lower per-add wall time. A fresh-store experiment that folds job records would change the storage layout. Its savings have yet to be measured, so the layout is a separate decision.
