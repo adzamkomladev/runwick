@@ -61,11 +61,7 @@ internal sealed class RxScript
     /// <summary>A script that may write (Redis checks memory and MISCONF before it runs any of it).</summary>
     public static RxScript Write(string op) =>
         Cache.GetOrAdd("w:" + op, _ => Lean.Contains(op)
-            ? new RxScript(op, op == "dispatch"
-                // The lean add defines only the frame part it uses (no ENDED_ROW, no worker helpers): less Lua per call.
-                ? "#!lua\nlocal function GENERIC()\n" + Generic(op) + "\nend\n" + Resource("lean.frame.lua") + "\n" + Resource("lean.dispatch.lua")
-                : "#!lua\n" + Resource("ended.lua") + "\nlocal function GENERIC()\n" + Generic(op) + "\nend\n" + Resource("lean.frame.lua") + "\n"
-                    + Resource("lean.frame_worker.lua") + "\n" + Resource("lean." + op + ".lua"))
+            ? new RxScript(op, "#!lua\n" + Resource("ended.lua") + "\nlocal function GENERIC()\n" + Generic(op) + "\nend\n" + Resource("lean.frame.lua") + "\n" + Resource("lean." + op + ".lua"))
             {
                 Function = Library.Name + "_" + op,
             }
@@ -90,7 +86,7 @@ internal sealed class RxScript
             sb.Append("G['").Append(op).Append("'] = function()\n").Append(Generic(op)).Append("\nend\n");
         }
 
-        sb.Append(Resource("lean.frame.lua")).Append('\n').Append(Resource("lean.frame_worker.lua")).Append('\n');
+        sb.Append(Resource("lean.frame.lua")).Append('\n');
         foreach (var op in ops)
         {
             sb.Append("do\nlocal GENERIC = G['").Append(op).Append("']\nredis.register_function('{LIB}_").Append(op)

@@ -1,0 +1,17 @@
+Run on HEAD d771dcce. Evidence: docs/reports/evidence/stage7/r2-step1
+Build Release: 0 warnings, 0 errors (build.log). build-server shut down.
+diffcheck (Lua base 999771fa): 76 keys compared; 0 differences
+diffcheck --functions: 76 keys compared; 0 differences
+diffcheck --base-generic: 76 keys compared; 0 differences
+RedisLeanScriptTests: Passed 3, Failed 0, Skipped 0 (lean-tests.log)
+Runwick.Redis.Tests full: Passed 158, Failed 0, Skipped 0 (19m59s) (redis-suite.log)
+Contract.Tests with RUNWICK_TEST_STORES=Redis: Passed 182, Failed 4, Skipped 5, Total 191 (contract-redis.log)
+ Failures (all 1 ms, message "No data found for <test>" = xUnit theory data source empty, not an assertion):
+  ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store
+  TelemetryContractTests.Staging_is_a_stage_span
+  ScheduleContractTests.A_lost_materialization_reply_keeps_the_same_command
+  UpgradeContractTests.A_new_store_identity_refuses_everything_bound_to_the_old_one
+ Likely a store-filter artifact of running the project directly instead of via conformance.sh (not verified against base).
+Containers rw-diff and r2-redis stopped; bench-pg/bench-redis untouched. conformance.sh not run; docs unchanged (git status clean except evidence dir).
+uptime before: 00:55:20 up 3 min, load 3.38 3.39 1.48
+uptime after:  01:26:05 up 34 min, load 40.06 54.51 35.25 (heavy outside load; timings not meaningful)
