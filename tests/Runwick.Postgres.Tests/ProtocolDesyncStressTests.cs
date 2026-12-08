@@ -11,12 +11,42 @@ namespace Runwick.Postgres.Tests;
 /// <summary>
 /// G1 steady-kills 500/s: a management read failed with Npgsql's "Received unexpected backend message DataRow", a
 /// client/server protocol desync on a work-pool connection. This hammers that pool from every path that shares it: plain
-/// single adds (dispatch_one_v1, COMMIT in the trip), management reads of several SQL shapes, and enough distinct statements to
-/// keep replacing auto-prepared slots (64 per connection), all with random cancellations. Opt-in: runs only when
+/// single adds (dispatch_one_v1, COMMIT in the trip), management reads of several SQL shapes, and many distinct batches,
+/// all with random cancellations. Opt-in: runs only when
 /// RUNWICK_DESYNC_SECONDS is set (the run length in seconds).
 /// </summary>
 public sealed class ProtocolDesyncStressTests
 {
+    [Fact]
+    public async Task A_failed_insert_does_not_corrupt_the_next_result_on_the_same_connection()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var fixture = await DriverFixture.StartAsync("prepared_rollback");
+        var client = await fixture.OpenClient(configure: r => TestJobs.Register(r));
+        var sources = client.Services.GetRequiredService<PgDataSources>();
+        await using var connection = await sources.For(PgLane.Background).OpenConnectionAsync(ct);
+        await using (var setup = new NpgsqlCommand("CREATE TEMP TABLE protocol_probe (id int GENERATED ALWAYS AS IDENTITY, value varchar(5))", connection))
+        {
+            await setup.ExecuteNonQueryAsync(ct);
+        }
+
+        const string insert = "INSERT INTO protocol_probe(value) VALUES ($1) RETURNING id";
+        // The second execution used to auto-prepare this statement on the work pool.
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(ct);
+            await using var rejected = new NpgsqlCommand(insert, connection, transaction);
+            rejected.Parameters.Add(new NpgsqlParameter<string> { TypedValue = "long value" });
+            var error = await Assert.ThrowsAsync<PostgresException>(() => rejected.ExecuteScalarAsync(ct));
+            Assert.Equal("22001", error.SqlState);
+            await transaction.RollbackAsync(ct);
+        }
+
+        await using var valid = new NpgsqlCommand(insert, connection);
+        valid.Parameters.Add(new NpgsqlParameter<string> { TypedValue = "short" });
+        Assert.True(Assert.IsType<int>(await valid.ExecuteScalarAsync(ct)) > 0);
+    }
+
     static bool IsDesync(Exception ex)
     {
         var text = ex.ToString();
@@ -101,8 +131,7 @@ public sealed class ProtocolDesyncStressTests
             };
         }
 
-        // 80 distinct statements, each used twice per round, half of them with no result (as SET is): more than the 64
-        // auto-prepare slots, so slots keep being replaced (Close + Parse in the same batch as other statements).
+        // Vary the result shape across 80 statements, including SET commands that return no rows.
         async Task Churn(CancellationToken ct)
         {
             var conn = await sources.For(PgLane.Background).OpenConnectionAsync(ct);

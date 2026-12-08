@@ -10,6 +10,10 @@ Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retent
 
 The v0.3.0 store uses PostgreSQL layout 2 at revision 33. The baseline SQL defines the tables and indexes (§4). Mutations follow §5's lock order. Driver-owned plain dispatch uses the scalar path and replays its command receipt before admitting another job (§6.3). The migrator requires a fresh store when moving from layout 1 (§8.2).
 
+## Changes (2026-12-07, Npgsql automatic preparation)
+
+Runwick-owned control and work pools disable Npgsql automatic statement preparation. After a rejected execution and rollback, Npgsql 10.0.3 can retain an auto-prepared statement without its result description. The next valid execution on the same connection can then fail with an unexpected `DataRow`. The plan guard and PostgreSQL's own planning rules still apply. Caller-owned connections continue to use the caller's settings. [Reproduction and qualification](../reports/queue-stage7.md#phase-5-final-qualification) · [Npgsql issue](https://github.com/npgsql/npgsql/issues/6391)
+
 ## Changes (2026-12-06, finish-and-claim removed from PostgreSQL)
 
 - PostgreSQL no longer offers `FinishAndClaim` (the combined finish and claim of 05 §12.7). Layout 2 (`0001_layout2.sql`, edited in place, still revision 33) no longer creates `finish_and_claim_v1`, and `PgStore` no longer implements the call. No table, index, event kind, receipt codec or protocol operation changes.
@@ -1493,7 +1497,7 @@ Class ceilings are partitions of the data-source maximum, not additions. No borr
 | `Pooling` | `true` (control/work); `false` (migration) |
 | `Minimum Pool Size` / `Maximum Pool Size` | 2 / 8 (control; 2 warm, half the settlement lane since 2026-11-07), 0 / 8 (work) (2026-11-01, PF-03) |
 | `Multiplexing` | `false` |
-| `Max Auto Prepare` | `64`, at Npgsql's default of 2 usages (2026-11-01, PF-03; `0` until then). The migration connection stays at `0`. |
+| `Max Auto Prepare` | `0` on all Runwick-owned connections (2026-12-07). |
 | `Options` | `-c plan_cache_mode=force_custom_plan` appended to any configured options (2026-11-01, PF-03); function-call transactions switch to cached plans behind the plan guard (2026-12-04) |
 | `Include Error Detail` | `false`; parameter logging disabled |
 | `Application Name` | `runwick:<application>:control` / `:work` / `:migrate` |

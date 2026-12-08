@@ -8,9 +8,7 @@ using Runwick.Protocol;
 namespace Runwick.Postgres.Tests;
 
 /// <summary>
-/// Performance plan PF-03 (04 §9.2, "Changes (2026-11-01, PF-03)"): automatic statement preparation on the
-/// driver-owned data sources, planned per bind; the 0A000 stale-plan retry after a schema change under load; and the
-/// warm control pool.
+/// PostgreSQL connection settings (04 §9.2), schema changes under load, and the warm control pool.
 /// </summary>
 public sealed class PreparedStatementTests
 {
@@ -40,7 +38,7 @@ public sealed class PreparedStatementTests
     [Trait("Category", "Contract")]
     [Trait("Item", "PF-03")]
     [Trait("Case", "PGX-11")]
-    public async Task Driver_connections_prepare_statements_and_plan_each_bind()
+    public async Task Driver_connections_plan_each_bind_without_automatic_preparation()
     {
         await using var f = await DriverFixture.StartAsync("prep_" + Guid.NewGuid().ToString("N")[..8]);
         var c = await f.OpenClient(configure: r => TestJobs.Register(r));
@@ -55,21 +53,13 @@ public sealed class PreparedStatementTests
 
         var sources = (PgDataSources)c.Services.GetService(typeof(PgDataSources))!;
 
-        // The control pool served only Renew and Finish: its connection has prepared their statements.
-        var conn = await sources.For(PgLane.Renewal).OpenConnectionAsync();
-        await using (conn)
+        foreach (var lane in new[] { PgLane.Renewal, PgLane.Producer })
         {
+            await using var conn = await sources.For(lane).OpenConnectionAsync();
             using var mode = new NpgsqlCommand("SELECT current_setting('plan_cache_mode')", conn);
             Assert.Equal("force_custom_plan", (string?)await mode.ExecuteScalarAsync());
             using var prepared = new NpgsqlCommand("SELECT count(*) FROM pg_prepared_statements", conn);
-            Assert.True((long)(await prepared.ExecuteScalarAsync())! > 0, "the control connection prepared nothing");
-        }
-
-        var work = await sources.For(PgLane.Producer).OpenConnectionAsync();
-        await using (work)
-        {
-            using var mode = new NpgsqlCommand("SELECT current_setting('plan_cache_mode')", work);
-            Assert.Equal("force_custom_plan", (string?)await mode.ExecuteScalarAsync());
+            Assert.Equal(0L, (long)(await prepared.ExecuteScalarAsync())!);
         }
     }
 
@@ -108,13 +98,11 @@ public sealed class PreparedStatementTests
     [Trait("Category", "Contract")]
     [Trait("Item", "PF-03")]
     [Trait("Case", "DEP-08")]
-    public async Task A_schema_change_under_load_is_a_transient_retry_never_a_failure()
+    public async Task A_schema_change_under_load_preserves_progress_and_history()
     {
         await using var f = await DriverFixture.StartAsync("prepmig_" + Guid.NewGuid().ToString("N")[..8]);
         var c = await f.OpenClient(configure: r => TestJobs.Register(r));
-        var runner = (PgRunner)c.Services.GetService(typeof(PgRunner))!;
-
-        // Warm: every statement of the job path is used more than twice, so each pooled connection has prepared it.
+        // Exercise both the job path and the statement path before changing the column.
         for (var i = 0; i < 4; i++)
         {
             await c.Dispatcher.DispatchAsync(new PingJob("w" + i));
@@ -125,9 +113,7 @@ public sealed class PreparedStatementTests
             await StatementPathAsync();
         }
 
-        // The job path runs server functions (04 Changes 2026-11-02, PF-05): their client statement returns the reply type,
-        // not a table's columns, and PL/pgSQL replans its own statements, so they never meet 0A000. A statement-path
-        // command (SetQueueState with a revision that never matches: no effect) keeps the gate statement prepared.
+        // SetQueueState with an unmatched revision reads the gate columns without changing state.
         async Task<string?> StatementPathAsync()
         {
             var reply = await c.Store.SetQueueStateAsync(c.Command(new QueueStateRequest("default", false, -1, Actor)), CancellationToken.None);
@@ -189,8 +175,7 @@ public sealed class PreparedStatementTests
         var load = Enumerable.Range(0, 3).Select(n => Task.Run(() => Loop(n))).ToArray();
         await Task.Delay(500);
 
-        // The "migration": a column the gate statements return changes type (binary-compatible, no rewrite), so every
-        // statement prepared over it must not reuse its cached plan (0A000).
+        // Change the result type of a gate column. PostgreSQL can do this without a table rewrite.
         await f.ExecAsync("""ALTER TABLE runwick.store_metadata ALTER COLUMN migration_mode TYPE varchar(16) COLLATE "C" """);
         var at = cycles;
         var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -204,7 +189,6 @@ public sealed class PreparedStatementTests
 
         Assert.Empty(failures);
         Assert.True(cycles >= at + 6, $"the load made no progress after the schema change ({cycles - at} cycles)");
-        Assert.True(runner.StalePlans >= 1, "no 0A000 was met: the test did not exercise the stale-plan path");
         Assert.Empty(await f.HistoryViolations());
     }
 

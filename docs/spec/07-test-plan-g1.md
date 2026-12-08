@@ -96,8 +96,8 @@ Performance plan PF-03 (04 "Changes (2026-11-01, PF-03)") adds three Postgres ca
 
 | Case | Test | Asserts |
 |---|---|---|
-| PGX-11 | `Driver_connections_prepare_statements_and_plan_each_bind` | Control and work connections run with `plan_cache_mode = force_custom_plan`; after three job cycles the control connection holds prepared statements |
-| DEP-08 | `A_schema_change_under_load_is_a_transient_retry_never_a_failure` | A column type the gate statements return changes while three loops run Dispatch–Reserve–Begin–Renew–Finish: no call fails, at least one `0A000` is retried, the load keeps progressing, no history violation |
+| PGX-11 | `Driver_connections_plan_each_bind_without_automatic_preparation` | Control and work connections use `plan_cache_mode = force_custom_plan` and hold no auto-prepared statements after three job cycles |
+| DEP-08 | `A_schema_change_under_load_preserves_progress_and_history` | A column type the gate statements return changes while three loops run Dispatch–Reserve–Begin–Renew–Finish. Calls keep progressing with no failed call or history violation. |
 | PGX-12 | `The_control_pool_keeps_two_warm_connections_after_idle` | After the (shortened) idle lifetime the control pool keeps min(opened, 2) of the same backends, and the next Renew opens none |
 
 Owed: the UPG-02 variant with an old binary (04 PF-03 item 4) and a TXC variant whose caller enables auto-prepare.

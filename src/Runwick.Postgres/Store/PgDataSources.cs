@@ -21,9 +21,6 @@ internal sealed partial class PgDataSources : IAsyncDisposable
     /// <summary>Idle connections the control pool keeps open (04 §9.2, PF-03); half the settlement lane since 2026-11-07.</summary>
     internal const int ControlWarm = 2;
 
-    /// <summary>Statements prepared automatically per physical connection (04 §9.2, PF-03).</summary>
-    internal const int AutoPrepare = 64;
-
     static readonly System.Collections.Concurrent.ConcurrentDictionary<PgDataSources, byte> Live = new();
 
     readonly string _connectionString;
@@ -132,8 +129,7 @@ internal sealed partial class PgDataSources : IAsyncDisposable
             MinPoolSize = role == "control" ? ControlWarm : 0,
             MaxPoolSize = max,
             Multiplexing = false,
-            MaxAutoPrepare = AutoPrepare,
-            AutoPrepareMinUsages = 2,
+            MaxAutoPrepare = 0, // A rejected execution can corrupt Npgsql's auto-prepared result metadata (npgsql/npgsql#6391).
             ApplicationName = $"{prefix}:{role}",
             IncludeErrorDetail = false,
             CommandTimeout = 0,
