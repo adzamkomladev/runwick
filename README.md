@@ -124,7 +124,7 @@ The exact rules are in [docs/spec](docs/spec). The guide is the short version.
 - the benchmark on a dedicated reference machine;
 - the 24-hour soak test.
 
-Stage 6 qualification results (recoverable throughput, transactional outbox, throttled tenant, matched competitor runs) are in the [Stage 6 report](docs/reports/queue-stage6-qualification.md). Runwick PostgreSQL is much slower than River and pg-boss in those runs.
+Stage 6 qualification results (recoverable throughput, transactional outbox, throttled tenant, matched competitor runs) are in the [Stage 6 report](docs/reports/queue-stage6-qualification.md). Stage 7 measurements are in the [Stage 7 report](docs/reports/queue-stage7.md). On the same runner, Runwick 0.3.0 on PostgreSQL adds single jobs from one caller at about 35% of River's rate and about 60% of pg-boss's, and drains at about 20% of River's rate.
 
 Until it is, no store is labelled "certified". The conformance reports are in [docs/conformance](docs/conformance).
 

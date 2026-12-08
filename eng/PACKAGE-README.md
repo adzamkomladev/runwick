@@ -24,6 +24,6 @@ await dispatcher.DispatchAsync(new SendWelcomeEmail(userId));
 - Cancellation is cooperative: a running handler is asked to stop through its cancellation token.
 - Exactly-once effects exist only for work done in the same database as the job (transactional completion).
 
-Speed: on PostgreSQL, Runwick is much slower than River and pg-boss (see `docs/reports/queue-stage6-qualification.md`). Redis stores created before 0.2.0 cannot be upgraded in place; start a fresh one.
+Speed: on PostgreSQL, Runwick 0.3.0 adds single jobs from one caller at about 35% of River's rate and about 60% of pg-boss's, measured on the same runner (see `docs/reports/queue-stage7.md`). Redis stores created before 0.2.0 cannot be upgraded in place; start a fresh one.
 
 Documentation: https://github.com/adzamkomladev/runwick (start with `docs/guide/getting-started.md`). Licence: MIT.

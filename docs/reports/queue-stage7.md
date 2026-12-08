@@ -996,6 +996,22 @@ Opting into the PostgreSQL protocol stress test reproduced the Npgsql `Received 
 
 The cause is that Npgsql issue, which is still open in Npgsql 10.0.3. When a statement Npgsql has prepared automatically is rejected and the transaction rolls back, Npgsql can keep the statement without its result description. The next valid run of it on the same connection then fails with the `DataRow` error. A rejected write followed by a rollback happens in normal operation, for example on a uniqueness conflict or a cancelled call, so the error could reach any Runwick call on that connection. Runwick never prepares statements itself. Its own connection pools now turn automatic preparation off (`Max Auto Prepare = 0`, 04 §9.2). Connections the caller owns keep the caller's settings. A new test reproduces the rollback case on a Runwick pool. With the fix, the focused tests pass (6 of 6) and the 60-second stress run passes. [Fix evidence](evidence/stage7/final/pg-protocol-fix.md)
 
+#### What the fix costs, and the PostgreSQL standing
+
+A paired run on one GitHub runner (four-core Xeon 6975P-C, 5 rounds, head and base alternating) compared the candidate with the fix (`4d677fdf`) against the same code before it (`4c6cf99e`). Turning off automatic preparation makes single adds 6–8% slower and the 16-slot drain 8.5% slower. Bulk adds lose 1–3% and the 64-slot drain 3%. Steady load at 100 and 500 jobs/s is unchanged. The single-caller add was slower in every round. The user accepted this cost for v0.3.0 on 2026-12-08: a call can fail without the fix, and Npgsql's own fix ([npgsql/npgsql#6772](https://github.com/npgsql/npgsql/pull/6772)) is not merged yet. Automatic preparation can return once Npgsql ships that fix.
+
+| PostgreSQL case | Before the fix | Candidate | River | pg-boss | Wolverine |
+|---|---:|---:|---:|---:|---:|
+| Single add, 1 caller | 858 | 788 | 2,257 | 1,347 | 940 |
+| Single add, 16 callers | 2,421 | 2,252 | 8,741 | 4,614 | 4,230 |
+| Single add, 64 callers | 2,108 | 1,972 | 9,079 | 4,770 | 6,297 |
+| Bulk, library's own call | 8,201 | 7,956 | 52,144 | 47,379 | — |
+| Bulk, 100 jobs per call | 7,689 | 7,622 | 42,990 | — | — |
+| Drain, 16 slots | 2,064 | 1,889 | 8,479 | — | 78 |
+| Drain, 64 slots | 3,149 | 3,052 | 18,881 | — | 78 |
+
+Rates are jobs/s on PostgreSQL 18. A dash means that library has no such call, or recorded no complete round in that case. Wolverine's 500 jobs/s steady rounds did not drain and are excluded. The candidate reaches 35% of River's single-caller add rate and 15–22% of its bulk and drain rates. This is the PostgreSQL target gap the user accepted on 2026-12-06. [Paired report](evidence/stage7/final/samehost-postgres-noautoprep.md) · [GitHub run](https://github.com/adzamkomladev/runwick/actions/runs/48076057813)
+
 ### Dashboard on WebKit (DASH-07)
 
 An earlier WebKit run reported two content security policy violations for inline style attributes. This host lacks WebKit's system libraries, so the smoke flow (log in, open a run, reveal the payload, cancel) ran in Microsoft's Playwright 1.57 image against the sample dashboard host. It recorded no violations and no page errors at any step. Safari on macOS was not run. [WebKit evidence](evidence/stage7/final/dash07-webkit-linux.md)
