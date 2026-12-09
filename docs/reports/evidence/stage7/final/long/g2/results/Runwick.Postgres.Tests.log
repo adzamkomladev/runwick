@@ -1,0 +1,69 @@
+  Discovering: Runwick.Postgres.Tests
+  Discovered:  Runwick.Postgres.Tests
+  Starting:    Runwick.Postgres.Tests
+[testcontainers.org 00:00:00.30] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:01.16] Docker container 94c8a50d4952 created
+[testcontainers.org 00:00:01.22] Start Docker container 94c8a50d4952
+[testcontainers.org 00:00:01.68] Wait for Docker container 94c8a50d4952 to complete readiness checks
+[testcontainers.org 00:00:02.73] Docker container 94c8a50d4952 ready
+[testcontainers.org 00:00:03.41] Docker container d0b2c9f369c3 created
+[testcontainers.org 00:00:03.42] Start Docker container d0b2c9f369c3
+[testcontainers.org 00:00:03.83] Wait for Docker container d0b2c9f369c3 to complete readiness checks
+[testcontainers.org 00:00:03.85] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container d0b2c9f369c3
+[testcontainers.org 00:00:04.97] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container d0b2c9f369c3
+[testcontainers.org 00:00:06.10] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container d0b2c9f369c3
+[testcontainers.org 00:00:06.24] Docker container d0b2c9f369c3 ready
+[testcontainers.org 00:00:20.62] Docker container 1fe1c626d575 created
+[testcontainers.org 00:00:20.63] Start Docker container 1fe1c626d575
+[testcontainers.org 00:00:21.41] Wait for Docker container 1fe1c626d575 to complete readiness checks
+[testcontainers.org 00:00:21.43] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 1fe1c626d575
+[testcontainers.org 00:00:22.88] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 1fe1c626d575
+[testcontainers.org 00:00:24.14] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 1fe1c626d575
+[testcontainers.org 00:00:24.48] Docker container 1fe1c626d575 ready
+[testcontainers.org 00:00:29.84] Execute "sh -c echo '+30s' > /etc/faketimerc" at Docker container 1fe1c626d575
+[testcontainers.org 00:00:42.44] Execute "sh -c echo '-30s' > /etc/faketimerc" at Docker container 1fe1c626d575
+[testcontainers.org 00:00:49.55] Execute "sh -c echo '+0s' > /etc/faketimerc" at Docker container 1fe1c626d575
+[testcontainers.org 00:00:55.98] Delete Docker container 1fe1c626d575
+[testcontainers.org 00:00:56.73] Docker container 77d4f375b07f created
+[testcontainers.org 00:00:56.74] Start Docker container 77d4f375b07f
+[testcontainers.org 00:00:57.22] Wait for Docker container 77d4f375b07f to complete readiness checks
+[testcontainers.org 00:00:57.23] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 77d4f375b07f
+[testcontainers.org 00:00:58.37] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 77d4f375b07f
+    Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations [SKIP]
+      set RUNWICK_DESYNC_SECONDS to run
+[testcontainers.org 00:00:59.58] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 77d4f375b07f
+[testcontainers.org 00:00:59.70] Docker container 77d4f375b07f ready
+[testcontainers.org 00:01:00.03] Execute "sh -c echo '2026-12-08 16:29:33' > /etc/faketimerc" at Docker container 77d4f375b07f
+[testcontainers.org 00:01:00.33] Execute "sh -c echo '2026-12-08 16:30:18' > /etc/faketimerc" at Docker container 77d4f375b07f
+[testcontainers.org 00:01:00.42] Execute "sh -c echo '2026-12-08 16:31:02' > /etc/faketimerc" at Docker container 77d4f375b07f
+[testcontainers.org 00:01:00.48] Execute "sh -c echo '2026-12-08 16:31:03' > /etc/faketimerc" at Docker container 77d4f375b07f
+[testcontainers.org 00:01:00.64] Execute "sh -c echo '+0s' > /etc/faketimerc" at Docker container 77d4f375b07f
+[testcontainers.org 00:01:00.74] Delete Docker container 77d4f375b07f
+[testcontainers.org 00:01:44.42] Docker container 63e5c525b5f6 created
+[testcontainers.org 00:01:44.43] Start Docker container 63e5c525b5f6
+[testcontainers.org 00:01:45.88] Wait for Docker container 63e5c525b5f6 to complete readiness checks
+[testcontainers.org 00:01:45.90] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 63e5c525b5f6
+[testcontainers.org 00:01:47.36] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 63e5c525b5f6
+[testcontainers.org 00:01:48.78] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 63e5c525b5f6
+[testcontainers.org 00:01:50.15] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 63e5c525b5f6
+[testcontainers.org 00:01:50.34] Docker container 63e5c525b5f6 ready
+[testcontainers.org 00:01:53.10] Delete Docker container 63e5c525b5f6
+[testcontainers.org 00:02:12.93] Docker container 9df23adbbd5e created
+[testcontainers.org 00:02:12.94] Start Docker container 9df23adbbd5e
+[testcontainers.org 00:02:13.76] Wait for Docker container 9df23adbbd5e to complete readiness checks
+[testcontainers.org 00:02:13.78] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 9df23adbbd5e
+[testcontainers.org 00:02:14.96] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 9df23adbbd5e
+[testcontainers.org 00:02:16.39] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 9df23adbbd5e
+[testcontainers.org 00:02:16.86] Docker container 9df23adbbd5e ready
+[testcontainers.org 00:02:17.92] Execute "sh -c echo '-30s' > /etc/faketimerc" at Docker container 9df23adbbd5e
+[testcontainers.org 00:02:18.15] Execute "sh -c echo '+0s' > /etc/faketimerc" at Docker container 9df23adbbd5e
+[testcontainers.org 00:02:18.30] Delete Docker container 9df23adbbd5e
+  Finished:    Runwick.Postgres.Tests (ID = 'c978aed6632382388a4eb36b36fdeedc2e14993bbd96b664e94cfeb1fb174e20')
+=== TEST EXECUTION SUMMARY ===
+   Runwick.Postgres.Tests  Total: 355, Errors: 0, Failed: 0, Skipped: 1, Not Run: 0, Time: 1519.950s

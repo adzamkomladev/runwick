@@ -1,0 +1,74 @@
+{
+ "store": "sqlite",
+ "rate": 100,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": 0,
+ "wallSeconds": 1808.9,
+ "policyVersion": 2,
+ "loadAtStart": [
+  0.28,
+  0.45
+ ],
+ "loadGate": false,
+ "checks": {
+  "everySegmentEndedAsPlanned": true,
+  "everyAcceptedJobSucceeded": true,
+  "noStoreJobWithoutReceiptLeftUnfinished": true,
+  "everyRerunExplainedByACrash": true,
+  "storeRepeatsBoundedByKills": true,
+  "storeDrainedAfterLastSegment": true,
+  "refusalsFewAndExplicit": false
+ },
+ "passed": false,
+ "offered": 180005,
+ "accepted": 179573,
+ "refused": 435,
+ "refusedByCode": {
+  "local_capacity_exceeded": 435
+ },
+ "finishNotConfirmedToWorker": 3,
+ "jobsRunMoreThanOnce": 17,
+ "rerunsAfterCrash": 17,
+ "storeExecutionCountAboveOne": 17,
+ "acceptedJobsThatCrossedACrash": 19,
+ "storeJobsWithoutReceipt": 0,
+ "offerToPickupMs": {
+  "count": 179573,
+  "p50": 30,
+  "p95": 128,
+  "p99": 459,
+  "max": 5826
+ },
+ "offerToFinishMs": {
+  "count": 179570,
+  "p50": 114,
+  "p95": 234,
+  "p99": 589,
+  "max": 73415
+ },
+ "durableCompletionsPerSec": 99.6,
+ "segments": [
+  {
+   "index": 0,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 601.1,
+   "completionsPerSec": 99.9
+  },
+  {
+   "index": 1,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 601,
+   "completionsPerSec": 100
+  },
+  {
+   "index": 2,
+   "killed": false,
+   "exitCode": 0,
+   "wallSeconds": 603.1,
+   "completionsPerSec": 99.2
+  }
+ ]
+}

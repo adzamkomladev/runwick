@@ -1,0 +1,74 @@
+{
+ "store": "postgres",
+ "rate": 100,
+ "seconds": 1800,
+ "cycles": 2,
+ "exitCode": 0,
+ "wallSeconds": 1824.7,
+ "policyVersion": 2,
+ "loadAtStart": [
+  3.06,
+  3.01
+ ],
+ "loadGate": false,
+ "checks": {
+  "everySegmentEndedAsPlanned": true,
+  "everyAcceptedJobSucceeded": true,
+  "noStoreJobWithoutReceiptLeftUnfinished": true,
+  "everyRerunExplainedByACrash": true,
+  "storeRepeatsBoundedByKills": true,
+  "storeDrainedAfterLastSegment": true,
+  "refusalsFewAndExplicit": true
+ },
+ "passed": true,
+ "offered": 180005,
+ "accepted": 179969,
+ "refused": 41,
+ "refusedByCode": {
+  "local_capacity_exceeded": 41
+ },
+ "finishNotConfirmedToWorker": 0,
+ "jobsRunMoreThanOnce": 9,
+ "rerunsAfterCrash": 9,
+ "storeExecutionCountAboveOne": 9,
+ "acceptedJobsThatCrossedACrash": 16,
+ "storeJobsWithoutReceipt": 1,
+ "offerToPickupMs": {
+  "count": 179969,
+  "p50": 24,
+  "p95": 168,
+  "p99": 1505,
+  "max": 6601
+ },
+ "offerToFinishMs": {
+  "count": 179969,
+  "p50": 113,
+  "p95": 310,
+  "p99": 1693,
+  "max": 68291
+ },
+ "durableCompletionsPerSec": 99.8,
+ "segments": [
+  {
+   "index": 0,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 602,
+   "completionsPerSec": 99.9
+  },
+  {
+   "index": 1,
+   "killed": true,
+   "exitCode": 137,
+   "wallSeconds": 601.3,
+   "completionsPerSec": 100
+  },
+  {
+   "index": 2,
+   "killed": false,
+   "exitCode": 0,
+   "wallSeconds": 617.2,
+   "completionsPerSec": 99.9
+  }
+ ]
+}
