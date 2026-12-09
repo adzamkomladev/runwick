@@ -53,9 +53,9 @@ runwick.Application("my-app").UseRedis("redis:6379");
   </AccordionItem>
 </Accordion>
 
-## What the Stage 6 tests showed
+## What the 0.3.0 tests showed
 
-At 100 jobs/s with two worker kills, every accepted job succeeded on all three stores. At 500 jobs/s the stores refuse some offers explicitly (SQLite about 27%, Redis 3.6%, PostgreSQL 0.6%), and PostgreSQL's finish p99 was near 55 s. After a kill, jobs the worker held finish about one lease (60 s) later. Compared with other queues on the same kind of runner, Runwick PostgreSQL is far behind River and pg-boss (single adds at 9 to 26% of their speed, bulk adds at 2 to 3%). The full tables are in the [Stage 6 report](https://github.com/adzamkomladev/runwick/blob/main/docs/reports/queue-stage6-qualification.md).
+At 100 jobs/s with two worker kills, every accepted job succeeded on all three stores. At 500 jobs/s every accepted job still succeeded, but the stores refuse some offers explicitly (SQLite about 27%, Redis 1.7%, PostgreSQL 0.4%). After a kill, jobs the worker held finish about one lease (60 s) later. Compared with other queues on the same runner, Runwick PostgreSQL is still well behind River and pg-boss: single adds at 22 to 35% of River's speed and 41 to 58% of pg-boss's, and bulk adds and backlog work at 15 to 22% of River's. The full tables are in the [Stage 7 report](https://github.com/adzamkomladev/runwick/blob/main/docs/reports/queue-stage7.md).
 
 ## Limits to plan around
 

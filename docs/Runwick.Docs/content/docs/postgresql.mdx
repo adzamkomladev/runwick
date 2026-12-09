@@ -166,20 +166,20 @@ The other direction works too: a handler can mark its job as succeeded inside yo
 
 ## What to expect for speed
 
-Measured on one 8-core machine with PostgreSQL 18 in Docker at its default settings (`fsync` and `synchronous_commit` on), jobs of 1 KiB that do nothing, median of five runs. On that machine one commit took about 2.7 ms, and every dispatch and finish waits for a commit, so it set much of the pace. Faster storage or a managed service with quicker commits will change these numbers a lot; measure on yours.
+Measured on 8 December 2026 on a GitHub-hosted runner (four-core Xeon 6975P-C) with PostgreSQL 18 in Docker at its default settings (`fsync` and `synchronous_commit` on), jobs of 1 KiB that do nothing, median of five rounds. River and pg-boss ran on the same runner, one after another, for comparison. Every dispatch and finish waits for a commit, so the speed of your storage sets much of the pace. A managed service or different disks will change these numbers a lot; measure on yours.
 
-| What | Jobs per second |
-|---|---:|
-| Dispatch one job at a time, one caller | about 75 |
-| Dispatch one job at a time, 16 callers | about 500 |
-| Dispatch one job at a time, 64 callers | about 670 |
-| `DispatchMany`, 100 jobs per call | about 1,100 |
-| Work through a backlog, 16 slots | about 380 |
-| Work through a backlog, 64 slots | about 715 |
+| What | Runwick 0.3.0 | River | pg-boss |
+|---|---:|---:|---:|
+| Dispatch one job at a time, one caller | about 790 | about 2,260 | about 1,350 |
+| Dispatch one job at a time, 16 callers | about 2,250 | about 8,740 | about 4,610 |
+| Dispatch one job at a time, 64 callers | about 1,970 | about 9,080 | about 4,770 |
+| `DispatchMany`, 100 jobs per call | about 7,620 | about 42,990 | — |
+| Work through a backlog, 16 slots | about 1,890 | about 8,480 | — |
+| Work through a backlog, 64 slots | about 3,050 | about 18,880 | — |
 
-More callers and more slots help because commits overlap. The measured fast profile in [Configuration](/docs/configuration) (`ClaimAhead = 32`, `ClaimsInFlight = 2`) ran about 3.2 times as fast at 16 slots on one host (about 440 to 1,460 jobs per second) and about 1.7 times at 64. At 100 jobs per second arriving steadily the worker kept up; at 500 per second it finished about 300 per second and the wait grew.
+Rates are jobs per second. A dash means no complete measurement. More callers and more slots help because commits overlap. At 100 and 500 jobs per second arriving steadily, the worker kept up. The opt-in fast profile in [Configuration](/docs/configuration) (`ClaimAhead = 32`, `ClaimsInFlight = 2`) drains a backlog faster, but it refuses more new work under heavy steady load.
 
-The table was measured before the December 2026 change that lets PostgreSQL reuse its query plans. A before-and-after run on a busy development host on 4 December 2026 showed `DispatchMany` about 2.6 times as fast, a backlog with 16 slots about 1.4 times, and single dispatches 1.2 to 1.4 times; PostgreSQL's own CPU per job fell by more than half. The table will be re-measured on a quiet machine.
+Runwick turns off Npgsql's automatic statement preparation on its own connections, because an open Npgsql bug ([npgsql/npgsql#6391](https://github.com/npgsql/npgsql/issues/6391)) can break a connection after a rejected write. That costs about 6 to 8% on single dispatches and up to 8.5% on backlog work. [Stage 7 report](https://github.com/adzamkomladev/runwick/blob/main/docs/reports/queue-stage7.md)
 
 ## What PostgreSQL does not promise
 

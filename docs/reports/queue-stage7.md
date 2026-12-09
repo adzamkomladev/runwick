@@ -1012,6 +1012,37 @@ A paired run on one GitHub runner (four-core Xeon 6975P-C, 5 rounds, head and ba
 
 Rates are jobs/s on PostgreSQL 18. A dash means that library has no such call, or recorded no complete round in that case. Wolverine's 500 jobs/s steady rounds did not drain and are excluded. The candidate reaches 35% of River's single-caller add rate and 15–22% of its bulk and drain rates. This is the PostgreSQL target gap the user accepted on 2026-12-06. [Paired report](evidence/stage7/final/samehost-postgres-noautoprep.md) · [GitHub run](https://github.com/adzamkomladev/runwick/actions/runs/48076057813)
 
+### Final suites and conformance
+
+The release candidate (`4d677fdf`) passed every Linux suite on 2026-12-08: Core 488, SQLite 87, Redis 158, Dashboard 57, ASP.NET Core 20, CLI 21, Outbox 79 (2 skipped) and PostgreSQL 349 (3 skipped). Three PostgreSQL outage tests failed in the first run because the runner pointed them at a fixed database container, and these tests restart the server. Run against a database the tests start themselves, all three passed three times out of three. The Contract suite's "no data" rows are theories whose cases all belong to another store. RAB-04 and CAP-10 did not fail.
+
+Conformance passed G-4 on SQLite (163 cases) and Redis (162 cases). PostgreSQL passed 287 cases and missed only DASH-07, which needs WebKit (see below). The opt-in desync stress test first showed up as a skip without an exemption. It now has an exemption row, because the rollback case it found is covered by a test that always runs. [Suites and conformance](evidence/stage7/final/suites-and-conformance.md)
+
+### G-2
+
+G-2 passed on the candidate on 2026-12-08: 137 cases passed and none failed. Seven parts of cases are deferred to later specs by design and are not applicable. [G-2 case table](evidence/stage7/final/long/g2/case-table.md)
+
+### Steady load with worker kills
+
+Each run offered jobs for 30 minutes, killed workers twice, then let the store drain. Every run passed every correctness check: every accepted job succeeded, every rerun was explained by a kill, repeats stayed within the kill bound, and the store drained. The only failed check is the refusal ceiling of 0.1% of offers. All refusals were explicit `local_capacity_exceeded` answers, never lost jobs.
+
+| Run | Refused (Stage 6) | Refused (candidate) | Finish p99 ms (Stage 6) | Finish p99 ms (candidate) | Ceiling check |
+|---|---:|---:|---:|---:|---|
+| PostgreSQL 100/s | 0% | 0.02% | 422 | 1,693 | pass |
+| PostgreSQL 500/s | 0.61% | 0.38% | 55,264 | 4,025 | fail |
+| Redis 100/s | 0.01% | <0.01% | 531 | 1,784 | pass |
+| Redis 500/s | 3.61% | 1.65% | 2,998 | 1,305 | fail |
+| SQLite 100/s | 0.13% | 0.24% | 819 | 589 | fail |
+| SQLite 500/s | 27.4% | 27.3% | 9,171 | 22,801 | fail |
+
+The host was shared with other projects during these runs (load 2 to 21), so latency moves between runs and only large differences mean anything. At 500 jobs/s the candidate refuses fewer offers than Stage 6 on PostgreSQL and Redis. SQLite at 500 jobs/s is past its accepted admission limit, as in Stage 6. SQLite at 100 jobs/s also failed the ceiling in Stage 6. Its refusals doubled here but stay within the SQLite limits the user accepted. [Run summaries](evidence/stage7/final/long)
+
+### SP-029 and the 24-hour soak
+
+SP-029 runs on this shared host, so its verdicts are informational. P-01 to P-09 completed, except P-06s. During P-06s, Docker removed that case's PostgreSQL container and its Testcontainers reaper at the same moment (03:36:52 CET on 2026-12-09). Five other containers on the host were removed in the two minutes before. There was no out-of-memory kill. The scheduler's catch-up restart then found no database and stopped with "Could not reach the PostgreSQL store". This looks like a container cleanup from outside the run, not a Runwick fault. P-06s passed inside G-2 the day before.
+
+SOAK-RESULT-PENDING
+
 ### Dashboard on WebKit (DASH-07)
 
 An earlier WebKit run reported two content security policy violations for inline style attributes. This host lacks WebKit's system libraries, so the smoke flow (log in, open a run, reveal the payload, cancel) ran in Microsoft's Playwright 1.57 image against the sample dashboard host. It recorded no violations and no page errors at any step. Safari on macOS was not run. [WebKit evidence](evidence/stage7/final/dash07-webkit-linux.md)
