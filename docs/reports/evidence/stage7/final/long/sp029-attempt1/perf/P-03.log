@@ -1,0 +1,36 @@
+[testcontainers.org 00:00:00.24] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:00.70] Docker container 033af29e4a5d created
+[testcontainers.org 00:00:00.75] Start Docker container 033af29e4a5d
+[testcontainers.org 00:00:01.17] Wait for Docker container 033af29e4a5d to complete readiness checks
+[testcontainers.org 00:00:02.29] Docker container 033af29e4a5d ready
+[testcontainers.org 00:00:02.58] Docker container ade1c94d7a4d created
+[testcontainers.org 00:00:02.59] Start Docker container ade1c94d7a4d
+[testcontainers.org 00:00:02.87] Wait for Docker container ade1c94d7a4d to complete readiness checks
+[testcontainers.org 00:00:02.89] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container ade1c94d7a4d
+[testcontainers.org 00:00:04.13] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container ade1c94d7a4d
+[testcontainers.org 00:00:05.43] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container ade1c94d7a4d
+[testcontainers.org 00:00:05.63] Docker container ade1c94d7a4d ready
+01:36:32 P-03 64k-rep1: database wl_p_03_64k_rep1
+  01:37:34 measureStart
+  01:40:34 measureEnd
+  01:40:34 producerStop
+  01:40:39 drained
+  01:40:39 workerStop
+  01:40:39 workersStopped
+  64k-rep1: finishes/s 15.63, backlog slope 0/s, violations 0, failure none
+01:40:45 P-03 1m-rep1: database wl_p_03_1m_rep1
+  01:41:48 measureStart
+  01:44:48 measureEnd
+  01:44:48 producerStop
+  01:44:48 drained
+  01:44:48 workerStop
+  01:44:48 workersStopped
+  1m-rep1: finishes/s 0.97, backlog slope 0/s, violations 0, failure none
+P-03: 2 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029/perf/20261209-013624-P-03
+[testcontainers.org 00:08:30.30] Delete Docker container ade1c94d7a4d

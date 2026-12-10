@@ -1041,7 +1041,7 @@ The host was shared with other projects during these runs (load 2 to 21), so lat
 
 SP-029 runs on this shared host, so its verdicts are informational. P-01 to P-09 completed, except P-06s. During P-06s, Docker removed that case's PostgreSQL container and its Testcontainers reaper at the same moment (03:36:52 CET on 2026-12-09). Five other containers on the host were removed in the two minutes before. There was no out-of-memory kill. The scheduler's catch-up restart then found no database and stopped with "Could not reach the PostgreSQL store". This looks like a container cleanup from outside the run, not a Runwick fault. P-06s passed inside G-2 the day before.
 
-SOAK-RESULT-PENDING
+The 24-hour soak (P-10) was cut short twice, both times from outside Runwick. The first attempt ran cleanly for 6.9 hours (5.3 million jobs succeeded) until its Testcontainers database container was deleted. That went unnoticed for 13 hours, because the watch checked only that the process was alive. The second attempt used a dedicated database container with a restart policy. It ran cleanly for 4.9 hours (3.8 million jobs) until the host rebooted for a kernel update. In both clean windows the state counts stayed steady, the backlog stayed small, the 0.2% of jobs failed on purpose failed as designed, and no lock waits were sampled. Neither attempt reached the end-of-run correctness analysis. P-06s, rerun on the dedicated database, passed with 0 correctness violations. On 2026-12-11 the user chose to release v0.3.0 on these results and run the full 24-hour soak after the release. [Soak summary](evidence/stage7/final/long/soak-summary.md)
 
 ### Dashboard on WebKit (DASH-07)
 

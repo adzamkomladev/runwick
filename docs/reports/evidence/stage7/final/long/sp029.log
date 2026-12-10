@@ -1,0 +1,5 @@
+SP-029 (short) into /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029; commit cea23d3014a991630cafc828b3d0b98a4b732e0f; load 55.31 97.51 87.71 32/4816 1031099
+    0 Error(s)
+
+Time Elapsed 00:02:33.38
+P-06s: exit 0 in 716 s; P-06s: 1 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029/perf/20261210-000647-P-06s

@@ -1,0 +1,53 @@
+[testcontainers.org 00:00:00.23] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:00.75] Docker container 42a9c8763e21 created
+[testcontainers.org 00:00:00.81] Start Docker container 42a9c8763e21
+[testcontainers.org 00:00:01.10] Wait for Docker container 42a9c8763e21 to complete readiness checks
+[testcontainers.org 00:00:02.15] Docker container 42a9c8763e21 ready
+[testcontainers.org 00:00:02.60] Docker container bba723206b51 created
+[testcontainers.org 00:00:02.61] Start Docker container bba723206b51
+[testcontainers.org 00:00:02.94] Wait for Docker container bba723206b51 to complete readiness checks
+[testcontainers.org 00:00:02.95] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container bba723206b51
+[testcontainers.org 00:00:04.22] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container bba723206b51
+[testcontainers.org 00:00:05.37] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container bba723206b51
+[testcontainers.org 00:00:05.49] Docker container bba723206b51 ready
+01:17:50 P-02 ramp: database wl_p_02_ramp
+  01:17:53 step0:50
+    step 50/s: offered 49.73/s, accepted 49.61/s, 49.61 finishes/s, backlog 4→4
+  01:19:23 step1:100
+    step 100/s: offered 99.97/s, accepted 99.89/s, 99.89 finishes/s, backlog 2→2
+  01:20:53 step2:150
+    step 150/s: offered 148.64/s, accepted 148.45/s, 148.38 finishes/s, backlog 8→4
+  01:22:23 step3:200
+    step 200/s: offered 197.58/s, accepted 197.79/s, 197.79 finishes/s, backlog 3→2
+  01:23:53 step4:250
+    step 250/s: offered 247.46/s, accepted 243.36/s, 243.35 finishes/s, backlog 2→6
+  01:25:23 step5:300
+    step 300/s: offered 297.47/s, accepted 295.98/s, 295.98 finishes/s, backlog 6→6
+  01:26:53 step6:350
+    step 350/s: offered 351.79/s, accepted 351.31/s, 351.63 finishes/s, backlog 19→3
+  01:28:23 step7:400
+    step 400/s: offered 404.08/s, accepted 403.08/s, 400.30 finishes/s, backlog 4→166
+  01:29:53 step8:450
+    step 450/s: offered 452.10/s, accepted 435.57/s, 315.86 finishes/s, backlog 3067→10270 SATURATED
+  01:31:23 rampEnd
+  01:31:23 producerStop
+  01:31:42 drained
+  01:31:42 workerStop
+  01:31:42 workersStopped
+  ramp: finishes/s 231.59, backlog slope 4.139/s, violations 0, failure none
+01:31:53 P-02 confirm1: database wl_p_02_confirm1
+  01:32:55 measureStart
+  01:35:55 measureEnd
+  01:35:55 producerStop
+  01:36:13 drained
+  01:36:13 workerStop
+  01:36:14 workersStopped
+  confirm1: finishes/s 352.15, backlog slope 39.274/s, violations 0, failure none
+P-02: 2 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029/perf/20261209-011744-P-02
+[testcontainers.org 00:18:38.63] Delete Docker container bba723206b51

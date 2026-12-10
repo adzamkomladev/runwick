@@ -1,0 +1,13 @@
+00:06:49 P-06s steady-catchup: database wl_p_06s_steady_catchup
+  00:07:58 schedulerReady
+  00:08:58 measureStart
+  00:11:58 measureEnd
+  00:12:58 schedulerStopped
+  00:13:04 catchupStopped
+  00:18:04 catchupRestart
+  00:18:22 catchupRestartReady
+  00:18:36 catchupDone
+  00:18:36 workerStop
+  00:18:36 workersStopped
+  steady-catchup: finishes/s 16.97, backlog slope -0.015/s, violations 0, failure none
+P-06s: 1 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029/perf/20261210-000647-P-06s

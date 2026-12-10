@@ -1,0 +1,52 @@
+[testcontainers.org 00:00:00.23] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:00.62] Docker container 435234b7496e created
+[testcontainers.org 00:00:00.68] Start Docker container 435234b7496e
+[testcontainers.org 00:00:00.93] Wait for Docker container 435234b7496e to complete readiness checks
+[testcontainers.org 00:00:01.98] Docker container 435234b7496e ready
+[testcontainers.org 00:00:02.23] Docker container 10721a69aef6 created
+[testcontainers.org 00:00:02.24] Start Docker container 10721a69aef6
+[testcontainers.org 00:00:02.50] Wait for Docker container 10721a69aef6 to complete readiness checks
+[testcontainers.org 00:00:02.51] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 10721a69aef6
+[testcontainers.org 00:00:03.72] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 10721a69aef6
+[testcontainers.org 00:00:04.91] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 10721a69aef6
+[testcontainers.org 00:00:05.18] Docker container 10721a69aef6 ready
+01:45:04 P-04 a: database wl_p_04_a
+  01:46:08 measureStart
+  01:46:27 measureEnd
+  01:46:27 producerStop
+  01:46:37 drained
+  01:46:37 workerStop
+  01:46:37 workersStopped
+  a: finishes/s 107.6, backlog slope 3.616/s, violations 0, failure none
+01:46:44 P-04 b: database wl_p_04_b
+  01:47:46 measureStart
+  01:48:07 measureEnd
+  01:48:07 producerStop
+  01:48:15 drained
+  01:48:15 workerStop
+  01:48:15 workersStopped
+  b: finishes/s 103.95, backlog slope -6.023/s, violations 0, failure none
+01:48:22 P-04 c: database wl_p_04_c
+  01:49:39 measureStart
+  01:49:57 measureEnd
+  01:49:57 producerStop
+  01:51:14 drained
+  01:51:14 workerStop
+  01:51:14 workersStopped
+  c: finishes/s 115.84, backlog slope -29.21/s, violations 0, failure none
+01:51:20 P-04 d: database wl_p_04_d
+  01:52:23 measureStart
+  01:53:24 measureEnd
+  01:53:24 producerStop
+  01:53:32 drained
+  01:53:32 workerStop
+  01:53:33 workersStopped
+  d: finishes/s 32.77, backlog slope -0.07/s, violations 0, failure none
+P-04: 4 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029/perf/20261209-014455-P-04
+[testcontainers.org 00:08:43.74] Delete Docker container 10721a69aef6

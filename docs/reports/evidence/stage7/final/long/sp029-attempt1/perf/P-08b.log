@@ -1,0 +1,30 @@
+[testcontainers.org 00:00:00.21] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:00.66] Docker container 52416fa73fd5 created
+[testcontainers.org 00:00:00.72] Start Docker container 52416fa73fd5
+[testcontainers.org 00:00:00.97] Wait for Docker container 52416fa73fd5 to complete readiness checks
+[testcontainers.org 00:00:02.01] Docker container 52416fa73fd5 ready
+[testcontainers.org 00:00:02.21] Docker container 217197925c94 created
+[testcontainers.org 00:00:02.21] Start Docker container 217197925c94
+[testcontainers.org 00:00:02.43] Wait for Docker container 217197925c94 to complete readiness checks
+[testcontainers.org 00:00:02.44] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 217197925c94
+[testcontainers.org 00:00:03.58] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 217197925c94
+[testcontainers.org 00:00:04.67] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container 217197925c94
+[testcontainers.org 00:00:04.75] Docker container 217197925c94 ready
+02:59:42 P-08b rep1: database wl_p_08b_rep1
+  03:00:44 measureStart
+  03:00:44 faultOn
+  03:02:44 faultOff
+  03:04:44 measureEnd
+  03:04:44 producerStop
+  03:05:48 drained
+  03:05:48 workerStop
+  03:05:48 workersStopped
+  rep1: finishes/s 66.26, backlog slope 35.037/s, violations 0, failure none
+P-08b: 1 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029/perf/20261209-025936-P-08b
+[testcontainers.org 00:06:18.79] Delete Docker container 217197925c94

@@ -1,0 +1,17 @@
+=== before g2 2026-12-08T16:11:19Z  17:11:19 up  3:58,  6 users,  load average: 12.70, 9.33, 7.25
+=== after g2 2026-12-08T21:55:58Z  22:55:58 up  9:42,  4 users,  load average: 0.28, 0.45, 0.55
+=== before steady-sqlite-100 2026-12-08T21:56:01Z  22:56:01 up  9:43,  4 users,  load average: 0.28, 0.45, 0.55
+=== after steady-sqlite-100 2026-12-08T22:26:10Z  23:26:10 up 10:13,  4 users,  load average: 2.76, 2.43, 2.02
+=== before steady-sqlite-500 2026-12-08T22:26:10Z  23:26:10 up 10:13,  4 users,  load average: 2.76, 2.43, 2.02
+=== after steady-sqlite-500 2026-12-08T22:56:26Z  23:56:26 up 10:43,  4 users,  load average: 3.16, 3.03, 2.77
+=== before steady-postgres-100 2026-12-08T22:56:31Z  23:56:31 up 10:43,  4 users,  load average: 3.06, 3.01, 2.77
+=== after steady-postgres-100 2026-12-08T23:26:56Z  00:26:56 up 11:13,  4 users,  load average: 4.36, 4.31, 3.78
+=== before steady-postgres-500 2026-12-08T23:26:56Z  00:26:56 up 11:13,  4 users,  load average: 4.36, 4.31, 3.78
+=== after steady-postgres-500 2026-12-09T00:01:45Z  01:01:45 up 11:48,  4 users,  load average: 14.72, 21.56, 17.59
+=== before steady-redis-100 2026-12-09T00:01:54Z  01:01:54 up 11:48,  4 users,  load average: 15.12, 21.43, 17.59
+=== after steady-redis-100 2026-12-09T00:32:17Z  01:32:17 up 12:19,  6 users,  load average: 5.20, 6.38, 9.91
+=== before steady-redis-500 2026-12-09T00:32:23Z  01:32:23 up 12:19,  6 users,  load average: 4.86, 6.29, 9.86
+=== after steady-redis-500 2026-12-09T01:04:40Z  02:04:40 up 12:51,  5 users,  load average: 1.35, 3.25, 5.02
+=== before sp029 2026-12-09T01:04:41Z  02:04:41 up 12:51,  5 users,  load average: 1.35, 3.25, 5.02
+=== before sp029-rerun 2026-12-10T00:02:24Z  01:02:24 up 1 day, 11:49, 13 users,  load average: 64.37, 114.77, 91.25
+=== before sp029-rerun 2026-12-10T00:04:10Z  01:04:10 up 1 day, 11:51, 13 users,  load average: 55.31, 97.51, 87.71

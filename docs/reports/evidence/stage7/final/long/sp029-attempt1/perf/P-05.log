@@ -1,0 +1,52 @@
+[testcontainers.org 00:00:00.28] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:00.68] Docker container 99b22f47edbd created
+[testcontainers.org 00:00:00.73] Start Docker container 99b22f47edbd
+[testcontainers.org 00:00:01.04] Wait for Docker container 99b22f47edbd to complete readiness checks
+[testcontainers.org 00:00:02.09] Docker container 99b22f47edbd ready
+[testcontainers.org 00:00:02.46] Docker container c2933531f187 created
+[testcontainers.org 00:00:02.47] Start Docker container c2933531f187
+[testcontainers.org 00:00:02.71] Wait for Docker container c2933531f187 to complete readiness checks
+[testcontainers.org 00:00:02.72] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container c2933531f187
+[testcontainers.org 00:00:03.88] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container c2933531f187
+[testcontainers.org 00:00:05.00] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container c2933531f187
+[testcontainers.org 00:00:05.10] Docker container c2933531f187 ready
+01:53:46 P-05 unconstrained-1: database wl_p_05_unconstrained_1
+  01:54:49 measureStart
+  01:57:49 measureEnd
+  01:57:49 producerStop
+  01:57:59 drained
+  01:57:59 workerStop
+  01:57:59 workersStopped
+  unconstrained-1: finishes/s 133.4, backlog slope 0.027/s, violations 0, failure none
+01:58:06 P-05 unconstrained-3: database wl_p_05_unconstrained_3
+  01:59:11 measureStart
+  02:02:11 measureEnd
+  02:02:11 producerStop
+  02:02:18 drained
+  02:02:18 workerStop
+  02:02:18 workersStopped
+  unconstrained-3: finishes/s 320.64, backlog slope 0.199/s, violations 0, failure none
+02:02:26 P-05 constrained-1: database wl_p_05_constrained_1
+  02:03:29 measureStart
+  02:06:29 measureEnd
+  02:06:29 producerStop
+  02:07:43 drained
+  02:07:43 workerStop
+  02:07:43 workersStopped
+  constrained-1: finishes/s 41.36, backlog slope 0.088/s, violations 0, failure none
+02:07:49 P-05 constrained-3: database wl_p_05_constrained_3
+  02:08:54 measureStart
+  02:11:54 measureEnd
+  02:11:54 producerStop
+  02:12:56 drained
+  02:12:56 workerStop
+  02:12:56 workersStopped
+  constrained-3: finishes/s 54.06, backlog slope 0.024/s, violations 0, failure none
+P-05: 4 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029/perf/20261209-015340-P-05
+[testcontainers.org 00:19:22.54] Delete Docker container c2933531f187

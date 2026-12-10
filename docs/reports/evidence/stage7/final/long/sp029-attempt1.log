@@ -1,0 +1,18 @@
+SP-029 (short) into /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029; commit 12f52c998b411ef00ca4492638c041abfff4ee72; load 1.35 3.25 5.02 10/2323 2727142
+    0 Error(s)
+
+Time Elapsed 00:00:07.72
+P-01: exit 0 in 260 s; [testcontainers.org 00:04:19.44] Delete Docker container 7f4ad4edc7ac
+P-01t: exit 0 in 514 s; [testcontainers.org 00:08:32.99] Delete Docker container 10dd177fb256
+P-02: exit 0 in 1120 s; [testcontainers.org 00:18:38.63] Delete Docker container bba723206b51
+P-03: exit 0 in 511 s; [testcontainers.org 00:08:30.30] Delete Docker container ade1c94d7a4d
+P-04: exit 0 in 525 s; [testcontainers.org 00:08:43.74] Delete Docker container 10721a69aef6
+P-05: exit 0 in 1163 s; [testcontainers.org 00:19:22.54] Delete Docker container c2933531f187
+P-06r: exit 0 in 1055 s; [testcontainers.org 00:17:33.48] Delete Docker container e476645c701d
+eng/run-sp029.sh: line 70: 2890352 Aborted                 (core dumped) "$wl" run "$name" --out "$out/perf/$(date -u +%Y%m%d-%H%M%S)-$name" "${args[@]}" > "$out/perf/$name.log" 2>&1
+P-06s: exit 134 in 642 s;    at Program.<Main>(String[] args)
+P-07: exit 0 in 722 s; [testcontainers.org 00:12:01.09] Delete Docker container 74c043ce475f
+P-08a: exit 0 in 374 s; [testcontainers.org 00:06:13.50] Delete Docker container 91e2ed944d62
+P-08b: exit 0 in 380 s; [testcontainers.org 00:06:18.79] Delete Docker container 217197925c94
+P-08c: exit 0 in 320 s; [testcontainers.org 00:05:19.05] Delete Docker container 13cb2fadf4b2
+P-09: exit 0 in 437 s; [testcontainers.org 00:07:16.73] Delete Docker container 84b969a4e4fd

@@ -1,0 +1,44 @@
+[testcontainers.org 00:00:00.31] Connected to Docker:
+  Host: unix:///var/run/docker.sock
+  Server Version: 29.9.2
+  Kernel Version: 6.8.0-151-generic
+  API Version: 1.56
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 23.47 GB
+[testcontainers.org 00:00:00.69] Docker container b2cb2d494f99 created
+[testcontainers.org 00:00:00.75] Start Docker container b2cb2d494f99
+[testcontainers.org 00:00:01.03] Wait for Docker container b2cb2d494f99 to complete readiness checks
+[testcontainers.org 00:00:02.09] Docker container b2cb2d494f99 ready
+[testcontainers.org 00:00:02.51] Docker container e476645c701d created
+[testcontainers.org 00:00:02.52] Start Docker container e476645c701d
+[testcontainers.org 00:00:02.79] Wait for Docker container e476645c701d to complete readiness checks
+[testcontainers.org 00:00:02.80] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container e476645c701d
+[testcontainers.org 00:00:03.97] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container e476645c701d
+[testcontainers.org 00:00:05.09] Execute "pg_isready --host localhost --dbname rw --username postgres" at Docker container e476645c701d
+[testcontainers.org 00:00:05.21] Docker container e476645c701d ready
+02:13:10 P-06r scopes1: database wl_p_06r_scopes1
+  02:14:13 measureStart
+  02:17:13 measureEnd
+  02:17:13 producerStop
+  02:17:31 drained
+  02:17:31 workerStop
+  02:17:31 workersStopped
+  scopes1: finishes/s 92.53, backlog slope 5.869/s, violations 0, failure none
+02:17:39 P-06r scopes8: database wl_p_06r_scopes8
+  02:18:42 measureStart
+  02:21:42 measureEnd
+  02:21:42 producerStop
+  02:22:00 drained
+  02:22:00 workerStop
+  02:22:00 workersStopped
+  scopes8: finishes/s 93.05, backlog slope 7.483/s, violations 0, failure none
+02:22:08 P-06r churn: database wl_p_06r_churn
+  02:23:11 measureStart
+  02:26:11 measureEnd
+  02:26:11 producerStop
+  02:30:29 drained
+  02:30:29 workerStop
+  02:30:29 workersStopped
+  churn: finishes/s 44.61, backlog slope 47.195/s, violations 0, failure none
+P-06r: 3 run(s), 0 correctness violation(s); results in /root/work/Spindle/.claude/worktrees/stage7-main-b242e9/docs/reports/evidence/stage7/final/long/sp029/perf/20261209-021303-P-06r
+[testcontainers.org 00:17:33.48] Delete Docker container e476645c701d
