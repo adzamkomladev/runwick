@@ -8,7 +8,7 @@ SP-024 ships `Runwick.Dashboard`: a web UI for people who run Runwick. It shows 
 
 - **No second backend.** Every page reads through `IManagementSession` (16), in the same process. The dashboard adds one read (scaling history, §6). Everything else already exists.
 - **Same login, same permissions.** The dashboard uses the authentication schemes, grant mapping and actor mapping of `AddRunwickManagement` (16 §5). A page or button is shown only when the caller's grants allow it, and the server checks again on every request.
-- **Built on the spike.** Each dashboard mount is an Inertia.Net 1.10.4 named mount. Runwick keeps the six pieces the spike had to add (sp-023, "Gaps Runwick still covers"). The React client is built ahead of time and embedded in the package. Users never need Node.
+- **Built on the spike.** Each dashboard mount is an Inertia.Net 1.13.5 named mount. Runwick keeps the six pieces the spike had to add (sp-023, "Gaps Runwick still covers"). The React client is built ahead of time and embedded in the package. Users never need Node.
 - **Embedded or standalone.** Embedded: mounted at a path inside an existing ASP.NET Core app. Standalone: an app that has only Runwick, management and the dashboard, with no worker or scheduler. The code is the same.
 - **Polling only.** Pages refresh by polling, at most every 5 s, paused when the tab is hidden. There is no live push channel in v1.
 
@@ -16,6 +16,7 @@ Not in SP-024: server-side rendering, a live push channel (SSE or WebSocket), qu
 
 ## Changes
 
+- (2026-12-12, D0) **Inertia.Net 1.10.4 → 1.13.5**, client `@inertiajs/react`/`core` 3.9.1 → 3.11.0; `dist/` and `source.sha256` rebuilt. Version upgrade only, no behavior change. The 1.12.1 state cookie has a new protection purpose, so a notice pending at the moment of the upgrade is lost once. `AddInertia` now registers its own startup filter (SSR prewarm); the dashboard still adds none (DASH-07 counts only filters outside Inertia.Net). The dashboard does not use the adapter's pagination (`MaxPage`).
 - (2026-11-10, round 4, part 2) **Exact numbers**: every count on the dashboard comes from exact store reads (16 GetJobStats, GetScheduleStats, GetAuditStats); nothing counts a 200-row sample, and the "200+" and "newest 200" captions are gone. **Stats headers** on the list pages (§4.12). **Runs**: the page that lists job instances is now Runs (`/runs`, `/runs/{id}`); `/jobs/{id}` answers 301 to `/runs/{id}` for old links (§4). **Jobs** is now the job types: a list with figures per type and a detail page with charts, definition, handlers, schedules, error codes, runs and actions (trigger, retry failed, cancel pending, dispatch snippets; §4.11). **No visible scrollbars**; long areas fade at the edge, and no page scrolls sideways (§4.10). **Status pages**: a page visit that is refused (403), finds nothing (404) or cannot reach the store (503) gets a page in the shell saying so, with the way back (§3.7); the sample host's sign-in page matches the dashboard.
 - (2026-11-10, round 4) Detail pages for queues, workers, schedules and pools, with a Pools list (§4.9); worker host and process figures on the Workers list and the worker page, from a new presence detail the worker publishes (16 WorkerSummary.Detail); two new session reads, `GetQueueStatsAsync` and `GetScheduleAsync` (16). Rows open their detail page from a name link and a labelled chevron button at the row's end, never from the whole row (§4.7). Hovers move only transform and opacity on one 200 ms curve, charts trace in and tween between polls (§4.8). The polling interval is the reader's choice (§4.1). Opening a menu, popover, select or sheet no longer moves the page: the scrollbar gutter is reserved (`scrollbar-gutter: stable`), and an e2e step checks every overlay. A revealed payload stays open across the Job page's polls (§5.1).
 - (2026-11-09, micro-interactions) One press feedback on every pressable control, command buttons show their result, counts tween, pills crossfade, the sidebar labels fade instead of reflowing, and reduced motion is checked in e2e (§4.6).
@@ -75,7 +76,7 @@ Not in SP-024: server-side rendering, a live push channel (SSE or WebSocket), qu
 |---|---|
 | Project | `src/Runwick.Dashboard/Runwick.Dashboard.csproj`, packable, `net10.0` |
 | Runwick dependency | `Runwick.AspNetCore` only (00 §6) |
-| External dependency | Inertia.Net 1.10.4 (raised from 1.9.4 on 2026-12-03, from 1.7.0 on 2026-11-17; contentHash pinned in `packages.lock.json`) |
+| External dependency | Inertia.Net 1.13.5 (raised from 1.10.4 on 2026-12-12, from 1.9.4 on 2026-12-03, from 1.7.0 on 2026-11-17; contentHash pinned in `packages.lock.json`) |
 | Embedded resources | `dist/**`, logical name `runwick-dashboard/{path}` |
 | Client source | `src/Runwick.Dashboard/ClientApp/` (not packed) |
 | Namespaces | `Runwick.Dashboard` for types; extension methods in `Microsoft.Extensions.DependencyInjection` and `Microsoft.AspNetCore.Builder`, as `Runwick.AspNetCore` does |
@@ -288,7 +289,7 @@ Rules for every page:
 
 ### 4.3 Prop kinds
 
-Props use Inertia.Net 1.10.4's factories; the permission check of §3.6 runs first on every request.
+Props use Inertia.Net 1.13.5's factories; the permission check of §3.6 runs first on every request.
 
 | Page | Prop | Kind |
 |---|---|---|
@@ -463,7 +464,7 @@ public sealed record ScalingEventSummary(Guid EventId, Guid InstanceId, string P
 
 ### 7.1 Client
 
-- React 19.3.1, `@inertiajs/react` and `@inertiajs/core` 3.9.1, Vite 8.3.4, `@vitejs/plugin-react` 6.1.2 (exact versions in `package.json`; hashes in `package-lock.json`, as in the spike).
+- React 19.3.1, `@inertiajs/react` and `@inertiajs/core` 3.11.0, Vite 8.3.4, `@vitejs/plugin-react` 6.1.2 (exact versions in `package.json`; hashes in `package-lock.json`, as in the spike).
 - SPA only: no SSR, no Vite dev-server discovery, no runtime TypeScript generation, no external fetch (no CDN; the fonts are self-hosted with the assets).
 - No `dangerouslySetInnerHTML`, `eval`, `new Function` or HTML parsing of job data in `ClientApp/` sources.
 - **[choice]** UI: shadcn/ui components (sources in `ClientApp/components/ui/`, adapted to plain JSX) on `radix-ui` 1.8.1, Tailwind CSS 4.3.3 (with `@tailwindcss/vite`, build-only), `tw-animate-css` 1.4.0, `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.0 and `@tabler/icons-react` 3.49.0. Fonts: Space Grotesk (text) and Geist Mono (IDs, code) from `@fontsource-variable` 5.3.0, self-hosted woff2 under `font-src 'self'`; OFL-1.1, allowed for these two font packages by name (docs/release/licenses.md).

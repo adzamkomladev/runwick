@@ -3723,7 +3723,7 @@ Per-mount schemes are useful when the JSON API uses bearer tokens for machine cl
 
 ## Order with your own Inertia app
 
-The dashboard is built on Inertia.Net. If your app also uses Inertia, map the dashboard **before** your own `UseInertia()`:
+The dashboard is built on Inertia.Net. Runwick tests it with Inertia.Net 1.13.5. If your app also uses Inertia, map the dashboard **before** your own `UseInertia()`:
 
 ```csharp
 app.UsePathBase("/ops");

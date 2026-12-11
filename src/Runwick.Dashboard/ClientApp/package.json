@@ -8,8 +8,8 @@
   "dependencies": {
     "@fontsource-variable/geist-mono": "5.3.0",
     "@fontsource-variable/space-grotesk": "5.3.0",
-    "@inertiajs/core": "3.9.1",
-    "@inertiajs/react": "3.9.1",
+    "@inertiajs/core": "3.11.0",
+    "@inertiajs/react": "3.11.0",
     "@tabler/icons-react": "3.49.0",
     "aria-hidden": "file:shims/aria-hidden",
     "class-variance-authority": "0.7.1",

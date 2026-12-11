@@ -296,7 +296,9 @@ public sealed class DeliveryTests
         var before = builder.Services.ToList();
         builder.Services.AddRunwickDashboard("default", _ => { });
         var added = builder.Services.Except(before).ToList();
-        Assert.DoesNotContain(added, d => d.ServiceType == typeof(IStartupFilter));
+        // Inertia.Net 1.13 registers its own startup filter (SSR prewarm) inside AddInertia; the dashboard assembly adds none.
+        Assert.DoesNotContain(added, d => d.ServiceType == typeof(IStartupFilter)
+            && d.ImplementationFactory?.Method.DeclaringType?.Namespace?.StartsWith("Inertia.Net", StringComparison.Ordinal) != true);
         Assert.DoesNotContain(added, d => d.ServiceType == typeof(IHostedService) && d.ImplementationType?.Assembly == typeof(DashboardOptions).Assembly);
         await using var app = builder.Build();
         Assert.Null(app.Services.GetRequiredService<IOptions<InertiaOptions>>().Value.Version); // the host's default mount untouched
