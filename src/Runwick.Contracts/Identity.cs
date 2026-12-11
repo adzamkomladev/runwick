@@ -17,3 +17,9 @@ public readonly record struct DispatchOperationId(Guid Value)
 {
     public override string ToString() => Value.ToString("D");
 }
+
+/// <summary>Stable identity of one workflow run (24 §1).</summary>
+public readonly record struct WorkflowRunId(Guid Value)
+{
+    public override string ToString() => Value.ToString("D");
+}

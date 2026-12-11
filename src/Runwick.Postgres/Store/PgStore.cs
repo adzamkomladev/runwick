@@ -74,7 +74,10 @@ internal sealed partial class PgStore(PgDataSources sources, PgRunner runner, Ti
                         // Revision 0: the baseline's expand ran but validate did not (an interrupted or failed migrate).
                         throw new StoreIncompatibleException((descriptor.SchemaRevision == 0
                             ? "The store's migration has not finished; run migrate."
-                            : Migrations.PgMigrator.OldLayoutMessage) + " (schema_incompatible)");
+                            : descriptor.SchemaRevision < Migrations.PgMigrator.Migrations[0].TargetRevision
+                                ? Migrations.PgMigrator.OldLayoutMessage
+                                : $"The store is at schema revision {descriptor.SchemaRevision}; run migrate to upgrade it in place to {Migrations.PgMigrator.CurrentRevision}.")
+                            + " (schema_incompatible)");
                     }
 
                     if (descriptor.SchemaRevision == Migrations.PgMigrator.CurrentRevision)

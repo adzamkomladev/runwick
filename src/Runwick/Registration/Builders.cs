@@ -25,6 +25,7 @@ public sealed class RunwickBuilder
     internal List<IJsonTypeInfoResolver> JsonResolvers { get; } = [];
     internal List<ConfigurationError> EarlyErrors { get; } = [];
     internal RunwickTelemetryOptions TelemetryOptions { get; } = new();
+    internal List<Workflows.WorkflowDefinition> Workflows { get; } = [];
 
     /// <summary>Telemetry options (18 §1); nothing is exported unless the host adds a listener or exporter.</summary>
     public RunwickBuilder Telemetry(Action<RunwickTelemetryOptions> configure)
@@ -49,6 +50,18 @@ public sealed class RunwickBuilder
         where THandler : class, IJobHandler<TJob>
     {
         BindHandler(typeof(TJob), typeof(THandler));
+        return this;
+    }
+
+    /// <summary>
+    /// Registers a workflow (24 §3). <typeparamref name="TInput"/> carries <see cref="WorkflowNameAttribute"/>;
+    /// <typeparamref name="THandler"/> implements <see cref="IWorkflowHandler{TInput, TResult}"/>. Needs a store with workflows (PostgreSQL).
+    /// </summary>
+    public RunwickBuilder AddWorkflow<TInput, THandler>()
+        where TInput : class
+        where THandler : class
+    {
+        Runwick.Workflows.WorkflowDefinition.Register(this, typeof(TInput), typeof(THandler));
         return this;
     }
 

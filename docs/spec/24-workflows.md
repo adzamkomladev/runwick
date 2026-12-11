@@ -5,6 +5,7 @@
 ## Changes
 
 - 2026-12-11 (B0): chapter created. It records the B0 decisions the plan asked for (§2) and the contracts and PostgreSQL storage for the first vertical slice (B1, B2). Later milestones add their sections here and in the chapters they touch. Nothing in this chapter changes the behaviour of ordinary jobs.
+- 2026-12-11 (B1/B2 implementation): contracts, engine and PostgreSQL storage landed. Details the B0 text left open, now normative: the claim rules and `owner_job` (§2.3); `wf_steps` gains `ordinal` (call position, used to detect a renamed step) and `error_message`, `wf_waits` gains `created_at` and `resolved_at` (§5); a step body that throws `PermanentJobFailureException` is a `Failed` step with that code; the tries before a parked retry are saved in their own fenced call just before the park (§2.5); a message found at park time continues the activation by calling the handler again from the top (§2.2); client-side shapes of `WorkflowStart`, `SignalReceipt`, `WorkflowStatus` and `WorkflowException` (§3). A revision-33 store is told to run migrate instead of being called layout 1.
 
 ## 1. What a workflow is, in one paragraph
 
@@ -39,7 +40,7 @@ Decision for PostgreSQL and SQLite: **every workflow transition that also ends o
 | Signal | inbox row; if a matching wait is open, the wait is closed, the run goes to `ready` and the next activation job is staged |
 | Timer fires | the timer activation checks that its wait ID is still open; if so it resolves the wait as timed out (or as slept) and runs the handler; if not it finishes as a no-op |
 
-The run row is locked (`SELECT … FOR UPDATE` on PostgreSQL, the single writer on SQLite) by park and by signal, so they serialize: a signal either sees the run `running` (message only stored; the parker finds it before parking and continues in the same activation) or `waiting` (it wakes the run). A notification is never needed for correctness.
+The run row is locked (`SELECT … FOR UPDATE` on PostgreSQL, the single writer on SQLite) by park and by signal, so they serialize: a signal either sees the run `running` (message only stored; the parker finds it before parking, consumes it in the park transaction instead of parking, and the same activation calls the handler again from the top, where the wait now replays as answered) or `waiting` (it wakes the run). A notification is never needed for correctness. A signal whose matching wait is due at or before the store's current time only stores the message: at equality the timeout wins.
 
 Timer decision (plan "Two options for B0", option 1): **timers are delayed activation jobs.** No second scanner. An early event wakes the run with a new activation; the delayed job later runs, sees its wait closed and finishes as a no-op. The cost is one stale job per wait with a deadline that ends early; WF22 measures it. The due-wait index stays available as the fallback if a million-parked-run measurement shows the job table suffers.
 
@@ -47,7 +48,15 @@ Redis has no caller transaction. Its park, signal and complete are single Lua sc
 
 ### 2.3 Ownership fence
 
-Each activation job carries `(runId, activationSeq)`. When it starts, the engine **claims** the run: `UPDATE … SET owner_attempt = @attemptId WHERE run_id = @run AND activation_seq = @seq AND state IN ('ready','running')`. Every later write of that activation (step save, park, complete) includes `owner_attempt = @attemptId` in its condition. A later attempt of the same activation job (after lease loss) takes ownership, and every write of the old attempt is rejected (`workflow_ownership_lost`). The activation's own staged completion is still checked by the job lease, so a stale attempt can never finish the job either.
+Each activation job carries `(runId, activationSeq)`. When it starts, the engine **claims** the run: `UPDATE … SET owner_attempt = @attemptId WHERE run_id = @run AND activation_seq = @seq AND state IN ('ready','running')`. Every later write of that activation (step save, wait resolution, park, complete) includes `owner_attempt = @attemptId` in its condition.
+
+The claim locks the run row and applies these rules in order; anything else is a stale activation that finishes as a no-op:
+
+1. The run is `running` and `owner_job` is this activation's job ID: a later attempt of the same job retakes the run.
+2. No wait ID in the payload and the run is `ready`: a start or signal wake.
+3. A wait ID in the payload (a timer), the run is `waiting` and that wait is still `open`: the wait is closed (`timed_out` for an event wait, `resolved` for a sleep or retry) in the same transaction.
+
+A worker without the run's `(name, version)` throws `workflow_version_unsupported` before the claim commits, so the run keeps its state. A later attempt of the same activation job (after lease loss) takes ownership, and every write of the old attempt is rejected (`workflow_ownership_lost`). The activation's own staged completion is still checked by the job lease, so a stale attempt can never finish the job either.
 
 ### 2.4 Replay identity and limits (item 3)
 
@@ -57,7 +66,7 @@ Each activation job carries `(runId, activationSeq)`. When it starts, the engine
 
 ### 2.5 Step attempt records (decision 12)
 
-Every try of a step is one immutable attempt row, written in the **same store call** as the step result after the try ends. Nothing is written when a try starts (except for compensatable steps, B3). A retried step writes one attempt row per try and its result row on the final try.
+Every try of a step is one immutable attempt row, written in the **same store call** as the step result after the try ends. Nothing is written when a try starts (except for compensatable steps, B3). A retried step writes one attempt row per try and its result row on the final try. A retry that parks (delay of 1 s or more) has no result yet: its tries are saved in one fenced call just before the park, and the next try continues the numbering.
 
 ## 3. Contracts (B1)
 
@@ -94,7 +103,11 @@ public interface IWorkflowClient
 }
 ```
 
-`StepResult<T>` (`Succeeded`, `Failed(code, message)`, `Retry(reason, delay)`), `StepOutcome<T>` (`Value` or `Error`), `EventOutcome<T>` (`TimedOut`, `Value`), `WorkflowOutcome<T>` (`Status` ∈ `Completed`, `Failed`, `Cancelled`, `TimedOut`, plus `Value` or `Error`) are records. Step failures never reach workflow code as exceptions.
+`StepResult<T>` (`Succeeded`, `Failed(code, message)`, `Retry(reason, delay)`), `StepOutcome<T>` (`Value` or `Error`), `EventOutcome<T>` (`TimedOut`, `Value`), `WorkflowOutcome<T>` (`Status` ∈ `Completed`, `Failed`, `Cancelled`, `TimedOut`, plus `Value` or `Error`) are records. Step failures never reach workflow code as exceptions. A step body that throws `PermanentJobFailureException` is a `Failed` step with that exception's code (no further tries).
+
+Client shapes: `WorkflowStartOptions { BusinessId }` (a run ID when null); `WorkflowStart(RunId, Created)` (`Created` is false when an identical earlier start made the run; a different input under the same business ID throws `workflow_start_conflict`); `SignalReceipt(RunId, MessageId, Disposition)` with `Accepted`, `Duplicate` (same message ID, whatever the body) or `RunClosed` (terminal run, nothing stored); a signal to an unknown run throws `workflow_not_found`. `WorkflowStatus` carries name, version, business ID, state, error and times. Refusals are `WorkflowException(Code)`. `WaitForResultAsync` polls until `completed` or `failed`.
+
+A store without workflows (SQLite and Redis until B4) refuses `AddWorkflow` at start-up with `workflows_unsupported`.
 
 Registration: `builder.AddWorkflow<TInput, THandler>()`. A run is pinned to `(name, version)` at start. A worker claims an activation only for a version it registered; otherwise the activation fails with `workflow_version_unsupported` and the run stays `ready` for a capable worker (B3 adds the capability filter).
 
@@ -112,15 +125,17 @@ Migration `0002_workflows` adds tables only. No job data is rewritten, so a revi
 
 | Table | Key | Purpose |
 |---|---|---|
-| `wf_runs` | `run_id` | application, name, version, queue, business_id, state, revision, activation_seq, owner_attempt, input, result, error_code, error_message, created_at, updated_at, completed_at |
+| `wf_runs` | `run_id` | application, name, version, queue, business_id, state, revision, activation_seq, owner_attempt, owner_job, input, result, error_code, error_message, created_at, updated_at, completed_at |
 | `wf_bindings` | `(application, name, business_id)` | start deduplication; holds run_id and the input digest |
-| `wf_steps` | `(run_id, step_id)` | step_id = hex of identity digest; kind, name, key, occurrence, digest, state, result, error_code, attempts, created_at, completed_at |
+| `wf_steps` | `(run_id, step_id)` | step_id = hex of identity digest; ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, created_at, completed_at |
 | `wf_step_attempts` | `(run_id, step_id, attempt)` | started_at, ended_at, outcome, error_code |
-| `wf_waits` | `(run_id, wait_id)` | kind (`event`, `sleep`, `retry`), event_name, due_at, state (`open`, `resolved`, `timed_out`), message_id |
+| `wf_waits` | `(run_id, wait_id)` | kind (`event`, `sleep`, `retry`), event_name, due_at, state (`open`, `resolved`, `timed_out`), message_id, created_at, resolved_at |
 | `wf_inbox` | `(run_id, seq)` unique `(run_id, message_id)` | event_name, payload, accepted_at, consumed_by_wait |
 | `wf_attributes` | `(run_id, name)` index `(name, value)` | run attributes |
 
-Indexes: `wf_runs (application, state, created_at)`, `wf_inbox (run_id, event_name, seq) WHERE consumed_by_wait IS NULL`.
+Indexes: `wf_runs (application, state, created_at)`, `wf_inbox (run_id, event_name, seq) WHERE consumed_by_wait IS NULL`, `wf_attributes (name, value)`.
+
+`ordinal` is the step's position among the step calls of an invocation. A new step whose position is already held by a saved step of another identity is a replay mismatch (`workflow_replay_mismatch`), which is how a renamed step is caught; the digest catches a changed result type at the same identity. Wait IDs use the same identity digest with kind `event` (name = event name), `sleep`, or `retry` (name = step ID, occurrence = the try number).
 
 ## 6. Tests required at B2
 

@@ -12,7 +12,7 @@ namespace Runwick.Postgres.Tests;
 public sealed class MigrationTests
 {
     const string SpecManifest = """
-        {"manifestVersion":1,"schemaRevision":33,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
+        {"manifestVersion":1,"schemaRevision":34,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
          "windowFingerprintVersions":[1],"retryEvaluators":["exponential-v1"],
          "operations":{"Describe":[1],"RegisterApplication":[1],"RegisterQueue":[1],"RegisterScope":[1],"Dispatch":[1],
            "DispatchMany":[1],"ResolveCommand":[1],"ReadinessProbe":[1,2],"PublishPresence":[1],"ListExpiredLeases":[1],
@@ -77,6 +77,8 @@ public sealed class MigrationTests
     [InlineData("0001_layout2:expand", 0L)]
     [InlineData("0001_layout2:validate", 33L)]
     [InlineData("0001_layout2:activate", 33L)]
+    [InlineData("0002_workflows:expand", 33L)]
+    [InlineData("0002_workflows:validate", 34L)]
     public async Task Session_killed_after_a_phase_resumes_from_catalog_state(string killAfter, long revisionAfterKill)
     {
         var server = await StoreServer.SharedAsync();
@@ -182,6 +184,7 @@ public sealed class MigrationTests
 
             // What a layout-1 store looks like to this binary: its own ledger rows and a revision of 32 or below.
             await StoreServer.ExecAsync(cs, """
+                DELETE FROM runwick.schema_migrations WHERE migration_id <> '0001_layout2';
                 UPDATE runwick.schema_migrations SET migration_id = '0032_finish_and_claim', target_schema_revision = 32;
                 UPDATE runwick.store_metadata SET schema_revision = 32;
                 """);
@@ -199,6 +202,58 @@ public sealed class MigrationTests
         }
     }
 
+    [Fact]
+    [Trait("Case", "WF-B2")]
+    public async Task A_revision_33_store_upgrades_in_place_and_keeps_its_jobs()
+    {
+        var server = await StoreServer.SharedAsync();
+        var ns = Ns("init_rev33");
+        var db = await server.CreateEmptyDatabaseAsync(ns);
+        try
+        {
+            var cs = server.ConnectionStringFor(db, pooling: false);
+            var baseline = await new PgMigrator(cs) { Through = 1 }.RunAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(33, baseline.SchemaRevision);
+
+            // A job written at revision 33 (by the 0.3.0 dispatch path, which 0002 does not touch). This binary's client
+            // refuses an older store, so the revision is lifted only for the dispatch.
+            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 34");
+            Guid job;
+            await using (var client = new TemplateFreeClient(server, db, ns))
+            {
+                job = (await client.DispatchAsync()).JobId.Value;
+            }
+
+            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 33");
+            await using (var stale = new TemplateFreeClient(server, db, ns))
+            {
+                var refused = await Assert.ThrowsAsync<StoreIncompatibleException>(stale.EnsureReadyAsync);
+                Assert.Contains("run migrate to upgrade it in place", refused.Message, StringComparison.Ordinal);
+            }
+
+            var upgrade = await RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken);
+            Assert.Equal(["0002_workflows:expand", "0002_workflows:validate", "0002_workflows:activate"], upgrade.AppliedPhases);
+            Assert.Equal(34, upgrade.SchemaRevision);
+            Assert.Equal(baseline.StoreId, upgrade.StoreId);
+
+            var conn = new NpgsqlConnection(cs);
+            await using (conn)
+            {
+                await conn.OpenAsync();
+                using var cmd = new NpgsqlCommand("SELECT state FROM runwick.jobs WHERE job_id = @j", conn);
+                cmd.Parameters.AddWithValue("j", job);
+                Assert.Equal("pending", (string?)await cmd.ExecuteScalarAsync());
+            }
+
+            await using var after = new TemplateFreeClient(server, db, ns);
+            await after.EnsureReadyAsync();
+        }
+        finally
+        {
+            await server.DropDatabaseAsync(db);
+        }
+    }
+
     /// <summary>A producer-only client against a database that is not a template clone.</summary>
     sealed class TemplateFreeClient(StoreServer server, string database, string application) : IAsyncDisposable
     {
@@ -208,9 +263,12 @@ public sealed class MigrationTests
         {
             var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
             services.AddLogging();
-            services.AddRunwick(r => r.Application(application).UsePostgres(server.ConnectionStringFor(database, "rw:local:work")));
+            services.AddRunwick(r => Runwick.Harness.Jobs.TestJobs.Register(r.Application(application).UsePostgres(server.ConnectionStringFor(database, "rw:local:work"))));
             return services.BuildServiceProvider();
         }
+
+        public Task<DispatchReceipt> DispatchAsync() =>
+            _provider.GetRequiredService<IJobDispatcher>().DispatchAsync(new Runwick.Harness.Jobs.PingJob("p"));
 
         public Task EnsureReadyAsync() =>
             _provider.GetRequiredService<Runwick.Hosting.RunwickRuntime>().EnsureReadyAsync(CancellationToken.None);

@@ -94,6 +94,9 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
     /// </summary>
     internal bool FaultHooks { get; init; }
 
+    /// <summary>Test harness only: apply just the first <c>Through</c> migrations, to build an older store to upgrade.</summary>
+    internal int Through { get; init; } = int.MaxValue;
+
     // The signature part crosses no semicolon, so a function with a SQL-standard body (ms_floor) never borrows the next body.
     [GeneratedRegex(@"CREATE FUNCTION runwick\.([a-z0-9_]+)\([^;]*?AS \$fn\$(.*?)\$fn\$|^DROP FUNCTION runwick\.([a-z0-9_]+)\(", RegexOptions.Singleline | RegexOptions.Multiline)]
     private static partial Regex FunctionPattern();
@@ -174,6 +177,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
     internal static IReadOnlyList<Migration> Migrations { get; } =
     [
         new("0001_layout2", LoadSql("0001_layout2.sql"), 33),
+        new("0002_workflows", LoadSql("0002_workflows.sql"), 34),
     ];
 
     /// <summary>The schema revision this binary writes to (03 §10.1): the last migration's target.</summary>
@@ -309,7 +313,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
             }
         }
 
-        for (var index = 0; index < Migrations.Count; index++)
+        for (var index = 0; index < Math.Min(Migrations.Count, Through); index++)
         {
             var migration = Migrations[index];
             var cumulative = Migrations.Take(index + 1).ToList();

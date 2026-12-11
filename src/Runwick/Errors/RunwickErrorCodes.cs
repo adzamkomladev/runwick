@@ -134,4 +134,17 @@ public static class RunwickErrorCodes
     public const string CutoffInFuture = "cutoff_in_future";
     public const string CatchUpLimit = "catch_up_limit";
     public const string CatchUpTooOld = "catch_up_too_old";
+
+    // Workflows (24)
+    public const string WorkflowsUnsupported = "workflows_unsupported";
+    public const string InvalidWorkflow = "invalid_workflow";
+    public const string WorkflowNotRegistered = "workflow_not_registered";
+    public const string WorkflowNotFound = "workflow_not_found";
+    public const string WorkflowStartConflict = "workflow_start_conflict";
+    public const string WorkflowLimitExceeded = "workflow_limit_exceeded";
+    public const string WorkflowOwnershipLost = "workflow_ownership_lost";
+    public const string WorkflowReplayMismatch = "workflow_replay_mismatch";
+    public const string WorkflowVersionUnsupported = "workflow_version_unsupported";
+    public const string WorkflowHandlerFailed = "workflow_handler_failed";
+    public const string WorkflowStepRetriesExhausted = "workflow_step_retries_exhausted";
 }
