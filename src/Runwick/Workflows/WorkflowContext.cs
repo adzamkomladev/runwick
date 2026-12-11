@@ -1,4 +1,3 @@
-using System.Runtime.ExceptionServices;
 using System.Text;
 using Runwick.Registration;
 
@@ -99,18 +98,20 @@ internal sealed class WorkflowContext : IWorkflowContext
         var value = task.IsCompletedSuccessfully ? await task.ConfigureAwait(false) : null;
         lock (_lock)
         {
+            var attributes = new Dictionary<string, string>(_attributes, StringComparer.Ordinal);
+            // A store failure or lost ownership is a fault of this activation; the handler decides retry or final failure.
             if (_fatal is not null)
             {
-                ExceptionDispatchInfo.Throw(_fatal);
+                return new(InvocationKind.Faulted, null, _fatal, null, null, [], attributes);
             }
 
-            var attributes = new Dictionary<string, string>(_attributes, StringComparer.Ordinal);
             if (_attention is { } a)
             {
                 return new(InvocationKind.NeedsAttention, null, null, a.Code, a.Message, [], attributes);
             }
 
-            if (task.IsCompletedSuccessfully)
+            // Once a wait suspended this invocation, a handler that still returns (a non-durable await) does not complete the run.
+            if (task.IsCompletedSuccessfully && _pending.Count == 0)
             {
                 return new(InvocationKind.Completed, value, null, null, null, [], attributes);
             }

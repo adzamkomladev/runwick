@@ -22,9 +22,9 @@ internal sealed class WorkflowActivationHandler(
         var definition = registry.Find(run.Name, run.Version)!;
         while (true)
         {
-            var input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
             var context = new WorkflowContext(run, store, attempt, time, cancellationToken);
-            var outcome = await context.RunAsync((wf, ct) => definition.Invoke(scope, input, wf, ct)).ConfigureAwait(false);
+            var outcome = await context.RunAsync((wf, ct) => definition.Invoke(scope, WorkflowValues.Deserialize(run.Input, definition.InputType)!, wf, ct))
+                .ConfigureAwait(false);
             switch (outcome.Kind)
             {
                 case InvocationKind.Completed:

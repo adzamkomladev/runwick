@@ -101,8 +101,3 @@ CREATE TABLE runwick.wf_attributes (
     CONSTRAINT wf_attributes_pk PRIMARY KEY (run_id, name)
 );
 
-CREATE INDEX wf_runs_state ON runwick.wf_runs USING btree (application, state, created_at);
-
-CREATE INDEX wf_inbox_unconsumed ON runwick.wf_inbox USING btree (run_id, event_name, seq) WHERE (consumed_by_wait IS NULL);
-
-CREATE INDEX wf_attributes_value ON runwick.wf_attributes USING btree (name, value);
