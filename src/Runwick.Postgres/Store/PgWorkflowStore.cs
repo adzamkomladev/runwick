@@ -451,6 +451,11 @@ internal sealed class PgWorkflowStore(PgDataSources sources, IPostgresJobDispatc
         string? cleanupState = null, string? cleanupError = null) => InTransaction(async (conn, tx) =>
     {
         var run = await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
+        if (await LatchIfDue(conn, tx, runId, run, ct).ConfigureAwait(false))
+        {
+            return false; // a due deadline wins over a result that arrives after it (24 §8)
+        }
+
         if (run.AbandonReason is not null && state != run.AbandonReason)
         {
             // Cancelled or timed out meanwhile: a late result cannot replace the reason (24 §8). The caller runs the cleanup.
@@ -483,7 +488,7 @@ internal sealed class PgWorkflowStore(PgDataSources sources, IPostgresJobDispatc
         CancellationToken ct) => InTransaction(async (conn, tx) =>
     {
         var run = await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
-        if (run.AbandonReason is not null)
+        if (run.AbandonReason is not null || await LatchIfDue(conn, tx, runId, run, ct).ConfigureAwait(false))
         {
             return false;
         }
@@ -621,6 +626,18 @@ internal sealed class PgWorkflowStore(PgDataSources sources, IPostgresJobDispatc
         await Abandon(conn, tx, runId, run, reason, ct).ConfigureAwait(false);
         return true;
     }, ct);
+
+    /// <summary>Latches <c>timed_out</c> when the store clock has passed the deadline and no reason is latched yet.</summary>
+    async Task<bool> LatchIfDue(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, RunRef run, CancellationToken ct)
+    {
+        if (run.AbandonReason is not null || !run.Due)
+        {
+            return false;
+        }
+
+        await Abandon(conn, tx, runId, run, "timed_out", ct).ConfigureAwait(false);
+        return true;
+    }
 
     /// <summary>Latches the reason; a parked run is woken for its cleanup, a running owner finds it when it polls.</summary>
     async Task Abandon(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, RunRef run, string reason, CancellationToken ct)
