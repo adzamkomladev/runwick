@@ -2,6 +2,10 @@
 
 *Draft for review. Written 2026-11-11 against main at `11fa7f7`. Not approved. It changes no spec: every spec change still goes into `docs/spec/` with a date. It builds on [commercial-strategy-and-seams.md](../commercial-strategy-and-seams.md), which records the product decision (a hosted job store, "Shape C").*
 
+## Workflow product boundary
+
+Decision recorded 7 December 2026. The [complete self-hosted Workflows feature set](durable-workflows-plan.md#open-source-and-cloud-scope) remains open source. Hosted services can provide infrastructure, backups and disaster recovery, webhook hosting, multi-application management, scaling and monitoring. Hosted pricing, retention tiers and analytics infrastructure apply only to the managed service. Self-hosted users retain the engine, controls, dashboard, analytics and telemetry on all three providers. This decision leaves the infrastructure proposals below in draft.
+
 ## How to read this
 
 - **Read in the repo** means I opened the file (spec 04, the backlog, the strategy document).
@@ -19,7 +23,7 @@
 6. **Compute: AKS.** Stateless gRPC pods across three zones.
 7. **Enterprise store choice** is three levels (section 5). A host counts as supported only if it passes our driver contract suite and the G-2 benchmark.
 8. **Migration to and from self-host** is a new backlog item, SP-035 (section 8). It does not exist today.
-9. **Dashboards are three separate things** (section 6): the free self-host dashboard stays as it is, the hosted customer dashboard needs a tenant-aware layer the current one lacks, and we need an internal admin and fleet view.
+9. **Dashboards are three separate things** (section 6): the self-hosted dashboard includes the complete open-source Workflows experience, the hosted customer dashboard needs a tenant-aware layer the current one lacks, and we need an internal admin and fleet view.
 10. **Telemetry: OpenTelemetry Collector, SigNoz for application data, Azure Monitor for platform logs** (section 7). The tenant gap in our own metrics (section 6.4) matters more than which backend we pick.
 
 ## 2. What the system looks like
@@ -224,7 +228,7 @@ There are three different dashboards. Keep them apart.
 - Spec 21 §10 says it must **not claim** "isolation finer than application plus queue grants". It has no tenant isolation.
 - Pages poll every 5–10 s, and every count comes from an exact store read. Fleet pages stop at 5,000 workers (503 `too_many`).
 - Rate limits are per process, so they do not hold across replicas.
-- SQLite and Redis do not support the dashboard reads yet.
+- The [Workflows release gate](durable-workflows-plan.md#three-provider-release) requires the complete dashboard on PostgreSQL, SQLite and Redis.
 - The strategy document kept two seams open: management behind one session with an actor, and `store_id` + `application` as the fleet key. The dashboard must never assume one store per process. I read the spec, not the mount code, so check that the code honours this.
 
 ### 6.2 Customer dashboard (hosted, multi-tenant)
