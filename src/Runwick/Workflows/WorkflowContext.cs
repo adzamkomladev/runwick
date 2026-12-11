@@ -9,11 +9,13 @@ internal enum InvocationKind
     Faulted,
     NeedsAttention,
     Park,
+    Abandoned,
+    ContinueAsNew,
 }
 
 internal sealed record InvocationOutcome(
     InvocationKind Kind, object? Result, Exception? Error, string? Code, string? Message,
-    IReadOnlyList<WaitRecord> Waits, IReadOnlyDictionary<string, string> Attributes);
+    IReadOnlyList<WaitRecord> Waits, IReadOnlyDictionary<string, string> Attributes, NewRun? Next = null);
 
 /// <summary>
 /// One invocation of a workflow handler (24 §2.1). Saved steps replay; a wait that cannot be answered now sets the latch
@@ -40,22 +42,42 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly List<WaitRecord> _pending = [];
     readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal);
     readonly SemaphoreSlim _bodies = new(WorkflowValues.MaxParallelBodies, WorkflowValues.MaxParallelBodies);
+    readonly CancellationTokenSource _user;
+    readonly string _stepKind;
+    readonly bool _cleanup;
+    readonly Func<object, string?, NewRun>? _newRun;
+    readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+    readonly Dictionary<string, bool> _decisions = new(StringComparer.Ordinal);
+    readonly List<SavedStep> _markers = [];
+    Task _markerSave = Task.CompletedTask;
     int _ordinal;
     int _newSteps;
     (string Code, string Message)? _attention;
     Exception? _fatal;
+    bool _abandoned;
+    NewRun? _continue;
 
-    public WorkflowContext(RunSnapshot run, IWorkflowStore store, Guid attempt, TimeProvider time, CancellationToken ct)
+    // cleanup: runs OnAbandonedAsync, whose steps and waits have identities of their own (24 §8).
+    // newRun: builds a child or successor run from a workflow input and an optional business ID.
+    public WorkflowContext(RunSnapshot run, IWorkflowStore store, Guid attempt, TimeProvider time, CancellationToken ct, bool cleanup = false,
+        Func<object, string?, NewRun>? newRun = null)
     {
         _run = run;
         _store = store;
         _attempt = attempt;
         _time = time;
         _ct = ct;
+        _cleanup = cleanup;
+        _newRun = newRun;
+        _stepKind = cleanup ? "cleanup" : "step";
+        _user = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _saved = run.Steps.ToDictionary(s => s.StepId, StringComparer.Ordinal);
-        _byOrdinal = run.Steps.ToDictionary(s => s.Ordinal);
+        _byOrdinal = run.Steps.Where(s => s.Kind == _stepKind).ToDictionary(s => s.Ordinal);
         _waits = run.Waits.ToDictionary(w => w.WaitId, StringComparer.Ordinal);
     }
+
+    /// <summary>The identity kind of a wait or marker: cleanup code has its own namespace, so it never replays the main history.</summary>
+    string K(string kind) => _cleanup ? "cleanup." + kind : kind;
 
     public WorkflowRunId RunId => new(_run.RunId);
 
@@ -71,7 +93,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         Task<object?> task;
         try
         {
-            task = handler(this, _ct);
+            task = handler(this, _user.Token);
         }
         catch (Exception ex)
         {
@@ -95,6 +117,15 @@ internal sealed class WorkflowContext : IWorkflowContext
             await Task.WhenAll(running).ConfigureAwait(false); // bodies never throw: failures are recorded
         }
 
+        try
+        {
+            await FlushMarkers().ConfigureAwait(false); // patch decisions are saved before the run parks or finishes
+        }
+        catch (Exception ex)
+        {
+            Fatal(ex);
+        }
+
         var value = task.IsCompletedSuccessfully ? await task.ConfigureAwait(false) : null;
         lock (_lock)
         {
@@ -105,9 +136,19 @@ internal sealed class WorkflowContext : IWorkflowContext
                 return new(InvocationKind.Faulted, null, _fatal, null, null, [], attributes);
             }
 
+            if (_abandoned)
+            {
+                return new(InvocationKind.Abandoned, null, null, null, null, [], attributes);
+            }
+
             if (_attention is { } a)
             {
                 return new(InvocationKind.NeedsAttention, null, null, a.Code, a.Message, [], attributes);
+            }
+
+            if (_continue is not null)
+            {
+                return new(InvocationKind.ContinueAsNew, null, null, null, null, [], attributes, _continue);
             }
 
             // Once a wait suspended this invocation, a handler that still returns (a non-durable await) does not complete the run.
@@ -126,17 +167,42 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
     }
 
-    void Suspend(WaitRecord? wait)
+    void Suspend(params WaitRecord[] waits)
     {
         lock (_lock)
         {
-            if (wait is not null && _pending.All(p => p.WaitId != wait.WaitId))
+            foreach (var wait in waits)
             {
-                _pending.Add(wait);
+                if (_pending.All(p => p.WaitId != wait.WaitId))
+                {
+                    _pending.Add(wait);
+                }
             }
         }
 
         _latch.TrySetResult();
+    }
+
+    /// <summary>
+    /// Cancellation or the deadline reached a running invocation (24 §8): no new effects, the handler's token is cancelled,
+    /// bodies already running drain and are saved, then the activation runs the cleanup.
+    /// </summary>
+    public void Abandon()
+    {
+        lock (_lock)
+        {
+            _abandoned = true;
+        }
+
+        _latch.TrySetResult();
+        try
+        {
+            _user.Cancel();
+        }
+        catch (AggregateException)
+        {
+            // A throwing registration in user code must not stop the abandonment.
+        }
     }
 
     void Attention(string code, string message)
@@ -218,10 +284,11 @@ internal sealed class WorkflowContext : IWorkflowContext
         SavedStep? saved, other = null;
         lock (_lock)
         {
-            occurrence = Next("step", name, key);
+            occurrence = Next(_stepKind, name, key);
             ordinal = _ordinal++;
-            id = WorkflowValues.Id("step", name, key, occurrence);
-            digest = WorkflowValues.StepDigest("step", name, key, occurrence, resultType);
+            id = WorkflowValues.Id(_stepKind, name, key, occurrence);
+            digest = WorkflowValues.StepDigest(_stepKind, name, key, occurrence, resultType);
+            _seen.Add(id);
             if (!_saved.TryGetValue(id, out saved))
             {
                 _byOrdinal.TryGetValue(ordinal, out other);
@@ -248,7 +315,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 : new StepOutcome<T>(default, new StepError(saved.ErrorCode ?? "", saved.ErrorMessage ?? "")));
         }
 
-        var run = RunBodyAsync(id, new SavedStep(id, ordinal, "step", name, key, occurrence, digest, "", null, null, null, 0), body);
+        var run = RunBodyAsync(id, new SavedStep(id, ordinal, _stepKind, name, key, occurrence, digest, "", null, null, null, 0), body);
         lock (_lock)
         {
             _inflight.Add(run);
@@ -277,6 +344,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         var acquired = false;
         try
         {
+            await FlushMarkers().ConfigureAwait(false);
             await _bodies.WaitAsync(_ct).ConfigureAwait(false);
             acquired = true;
             for (var n = prior + 1; ; n++)
@@ -323,6 +391,12 @@ internal sealed class WorkflowContext : IWorkflowContext
                 if (result.Kind == StepResultKind.Failed)
                 {
                     return await SaveFailedAsync<T>(id, shape, attempts, result.Code!, result.Message!).ConfigureAwait(false);
+                }
+
+                if (_abandoned)
+                {
+                    await SaveAsync(id, null, attempts).ConfigureAwait(false); // no further tries once the run is abandoned
+                    return null;
                 }
 
                 if (n >= WorkflowValues.StepAttemptBudget)
@@ -380,13 +454,32 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     // ------------------------------------------------------------------ waits
 
-    public async Task<EventOutcome<T>> WaitForEventAsync<T>(string eventName, TimeSpan? timeout = null)
+    public Task<EventOutcome<T>> WaitForEventAsync<T>(string eventName, TimeSpan? timeout = null, string? correlationId = null) =>
+        Event<T>("event", eventName, correlationId, timeout);
+
+    public Task<EventOutcome<T>> ReadEventAsync<T>(string eventName, TimeSpan? timeout = null) => Event<T>("read", eventName, null, timeout);
+
+    static void CheckAddress(string eventName, string? correlationId)
     {
         if (!Identifiers.IsName(eventName))
         {
             throw new ArgumentException("Event names follow the name grammar (1–128 of A-Z a-z 0-9 . _ -).", nameof(eventName));
         }
 
+        if (correlationId is not null && !Identifiers.IsKey(correlationId))
+        {
+            throw new ArgumentException("A correlation ID is 1–512 UTF-8 bytes without control characters.", nameof(correlationId));
+        }
+    }
+
+    /// <summary>The oldest unconsumed message for an address that was accepted before the cutoff (equality favours the timeout).</summary>
+    InboxMessage? NextMessage(string eventName, string? correlationId, DateTimeOffset? due) =>
+        _run.Inbox.FirstOrDefault(m => m.ConsumedByWait is null && m.EventName == eventName && m.CorrelationId == correlationId
+            && !_consumed.Contains(m.Seq) && (due is null || m.AcceptedAt < due));
+
+    async Task<EventOutcome<T>> Event<T>(string kind, string eventName, string? correlationId, TimeSpan? timeout)
+    {
+        CheckAddress(eventName, correlationId);
         if (Latched)
         {
             return await Never<EventOutcome<T>>().ConfigureAwait(false);
@@ -395,15 +488,16 @@ internal sealed class WorkflowContext : IWorkflowContext
         string id;
         WaitRecord? existing;
         InboxMessage? message;
+        DateTimeOffset? due;
         lock (_lock)
         {
-            id = WorkflowValues.Id("event", eventName, null, Next("event", eventName, null));
+            id = WorkflowValues.Id(K(kind), eventName, correlationId, Next(kind, eventName, correlationId));
+            _seen.Add(id);
             _waits.TryGetValue(id, out existing);
+            due = existing is not null ? existing.DueAt : timeout is { } t ? WorkflowValues.CeilMs(Now + t) : null;
             message = existing is { State: "resolved" }
                 ? _run.Inbox.FirstOrDefault(m => m.ConsumedByWait == id)
-                : existing is null or { State: "open" }
-                    ? _run.Inbox.FirstOrDefault(m => m.ConsumedByWait is null && m.EventName == eventName && !_consumed.Contains(m.Seq))
-                    : null;
+                : existing is null or { State: "open" } ? NextMessage(eventName, correlationId, due) : null;
             if (existing is not { State: "resolved" } && message is not null)
             {
                 _consumed.Add(message.Seq);
@@ -420,28 +514,143 @@ internal sealed class WorkflowContext : IWorkflowContext
             return new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(message!.Payload));
         }
 
-        var due = existing is not null ? existing.DueAt : timeout is { } t ? WorkflowValues.CeilMs(Now + t) : null;
+        var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId);
         if (message is not null)
         {
             // Already answered: complete in this invocation without parking.
-            if (await ResolveAsync(new WaitRecord(id, "event", eventName, due, "resolved", message.MessageId), message.Seq).ConfigureAwait(false))
+            if (await ResolveAsync(wait with { State = "resolved", MessageId = message.MessageId, Seq = message.Seq }).ConfigureAwait(false))
             {
                 return new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(message.Payload));
             }
         }
         else if (due <= Now)
         {
-            if (await ResolveAsync(new WaitRecord(id, "event", eventName, due, "timed_out", null), null).ConfigureAwait(false))
+            if (await ResolveAsync(wait with { State = "timed_out" }).ConfigureAwait(false))
             {
                 return new EventOutcome<T>(true, default);
             }
         }
         else
         {
-            Suspend(existing ?? new WaitRecord(id, "event", eventName, due, "open", null));
+            Suspend(wait);
         }
 
         return await Never<EventOutcome<T>>().ConfigureAwait(false);
+    }
+
+    public async Task<EventOutcome<EventMatch>> WaitForAnyAsync(string name, IReadOnlyList<EventSpec> members, TimeSpan? timeout = null)
+    {
+        var (timedOut, matches) = await Group("any", name, members, timeout).ConfigureAwait(false);
+        return new EventOutcome<EventMatch>(timedOut, timedOut ? null : matches[0]);
+    }
+
+    public async Task<EventOutcome<EventMatches>> WaitForAllAsync(string name, IReadOnlyList<EventSpec> members, TimeSpan? timeout = null)
+    {
+        var (timedOut, matches) = await Group("all", name, members, timeout).ConfigureAwait(false);
+        return new EventOutcome<EventMatches>(timedOut, new EventMatches(matches));
+    }
+
+    /// <summary>
+    /// One durable group wait (24 §7.2): a group row plus one member row per address. Inbox messages match in acceptance order;
+    /// an any-group resolves on its first match and retires the other members, an all-group records each match and resolves
+    /// when every member has one. A closed group returns what it recorded; changed membership on replay is a mismatch.
+    /// </summary>
+    async Task<(bool TimedOut, List<EventMatch> Matches)> Group(string kind, string name, IReadOnlyList<EventSpec> members, TimeSpan? timeout)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(members);
+        if (members.Count is < 1 or > WorkflowValues.MaxGroupMembers)
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"A group has 1 to {WorkflowValues.MaxGroupMembers} members.");
+        }
+
+        foreach (var m in members)
+        {
+            ArgumentNullException.ThrowIfNull(m?.PayloadType, nameof(members));
+            CheckAddress(m.EventName, m.CorrelationId);
+        }
+
+        if (members.Select(m => (m.EventName, m.CorrelationId)).Distinct().Count() != members.Count)
+        {
+            throw new ArgumentException("A group cannot name the same event address twice.", nameof(members));
+        }
+
+        if (Latched)
+        {
+            return await Never<(bool, List<EventMatch>)>().ConfigureAwait(false);
+        }
+
+        string groupId;
+        WaitRecord? group;
+        Dictionary<string, WaitRecord> saved;
+        string[] ids;
+        lock (_lock)
+        {
+            groupId = WorkflowValues.Id(K(kind), name, null, Next(kind, name, null));
+            ids = [.. members.Select(m => WorkflowValues.Id(K("member"), groupId + "/" + m.EventName, m.CorrelationId, 0))];
+            _seen.Add(groupId);
+            _waits.TryGetValue(groupId, out group);
+            saved = _waits.Values.Where(w => w.GroupId == groupId).ToDictionary(w => w.WaitId, StringComparer.Ordinal);
+        }
+
+        if (group is not null && (saved.Count != ids.Length || ids.Any(i => !saved.ContainsKey(i))))
+        {
+            Attention(RunwickErrorCodes.WorkflowReplayMismatch, $"The members of group '{name}' differ from the saved group.");
+            return await Never<(bool, List<EventMatch>)>().ConfigureAwait(false);
+        }
+
+        List<EventMatch> Matches(IEnumerable<(int Index, byte[] Payload)> found) =>
+            [.. found.Select(f => new EventMatch(members[f.Index], WorkflowValues.Deserialize(f.Payload, members[f.Index].PayloadType)))];
+
+        byte[] Consumed(string memberId) => _run.Inbox.First(m => m.ConsumedByWait == memberId).Payload;
+
+        if (group is { State: not "open" })
+        {
+            return (group.State == "timed_out",
+                Matches(ids.Select((id, i) => (i, id)).Where(x => saved[x.id].State == "resolved").Select(x => (x.i, Consumed(x.id)))));
+        }
+
+        var due = group is not null ? group.DueAt : timeout is { } t ? WorkflowValues.CeilMs(Now + t) : null;
+        var records = new WaitRecord[ids.Length];
+        var payloads = new byte[]?[ids.Length];
+        lock (_lock)
+        {
+            for (var i = 0; i < ids.Length; i++)
+            {
+                records[i] = saved.GetValueOrDefault(ids[i])
+                    ?? new WaitRecord(ids[i], "member", members[i].EventName, due, "open", null, members[i].CorrelationId, groupId);
+                payloads[i] = records[i].State == "resolved" ? Consumed(ids[i]) : null;
+            }
+
+            // Any: the earliest eligible message of any member; all: the earliest message of each member still open.
+            var candidates = Enumerable.Range(0, ids.Length).Where(i => records[i].State == "open")
+                .Select(i => (Index: i, Message: NextMessage(members[i].EventName, members[i].CorrelationId, due)))
+                .Where(c => c.Message is not null).OrderBy(c => c.Message!.Seq).ToList();
+            foreach (var (i, message) in kind == "any" ? candidates.Take(1) : candidates)
+            {
+                _consumed.Add(message!.Seq);
+                records[i] = records[i] with { State = "resolved", MessageId = message.MessageId, Seq = message.Seq };
+                payloads[i] = message.Payload;
+            }
+        }
+
+        var complete = kind == "any" ? records.Any(r => r.State == "resolved") : records.All(r => r.State == "resolved");
+        var head = group ?? new WaitRecord(groupId, kind, null, due, "open", null);
+        if (complete || due <= Now)
+        {
+            var closed = complete ? "resolved" : "timed_out";
+            WaitRecord[] rows = [head with { State = closed }, .. records.Select(r => r.State == "open" ? r with { State = "retired" } : r)];
+            if (await ResolveAsync(rows).ConfigureAwait(false))
+            {
+                return (!complete, Matches(Enumerable.Range(0, ids.Length).Where(i => payloads[i] is not null).Select(i => (i, payloads[i]!))));
+            }
+        }
+        else
+        {
+            Suspend([head, .. records]);
+        }
+
+        return await Never<(bool, List<EventMatch>)>().ConfigureAwait(false);
     }
 
     public Task SleepAsync(string name, TimeSpan delay) => Sleep(name, () => Now + delay);
@@ -460,7 +669,8 @@ internal sealed class WorkflowContext : IWorkflowContext
         WaitRecord? existing;
         lock (_lock)
         {
-            id = WorkflowValues.Id("sleep", name, null, Next("sleep", name, null));
+            id = WorkflowValues.Id(K("sleep"), name, null, Next("sleep", name, null));
+            _seen.Add(id);
             _waits.TryGetValue(id, out existing);
         }
 
@@ -472,7 +682,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         var due = existing?.DueAt ?? WorkflowValues.CeilMs(until());
         if (due <= Now)
         {
-            if (existing is null || await ResolveAsync(existing with { State = "resolved" }, null).ConfigureAwait(false))
+            if (existing is null || await ResolveAsync(existing with { State = "resolved" }).ConfigureAwait(false))
             {
                 return;
             }
@@ -485,11 +695,12 @@ internal sealed class WorkflowContext : IWorkflowContext
         await Never<bool>().ConfigureAwait(false);
     }
 
-    async Task<bool> ResolveAsync(WaitRecord wait, long? inboxSeq)
+    async Task<bool> ResolveAsync(params WaitRecord[] waits)
     {
         try
         {
-            await _store.ResolveWaitAsync(_run.RunId, _attempt, wait, inboxSeq, _ct).ConfigureAwait(false);
+            await FlushMarkers().ConfigureAwait(false);
+            await _store.ResolveWaitAsync(_run.RunId, _attempt, waits, _ct).ConfigureAwait(false);
             return true;
         }
         catch (Exception ex)
@@ -497,6 +708,146 @@ internal sealed class WorkflowContext : IWorkflowContext
             Fatal(ex);
             return false;
         }
+    }
+
+    // ------------------------------------------------------------------ children, versioning, continuation
+
+    public async Task RunJobAsync(string name, IQueueJob job) => await Child<bool>("job", name, job, attention: true).ConfigureAwait(false);
+
+    public Task<StepOutcome<bool>> TryRunJobAsync(string name, IQueueJob job) => Child<bool>("job", name, job, attention: false);
+
+    public async Task<T> RunWorkflowAsync<T>(string name, IWorkflow<T> workflow) =>
+        (await Child<T>("workflow", name, workflow, attention: true).ConfigureAwait(false)).Value!;
+
+    public Task<StepOutcome<T>> TryRunWorkflowAsync<T>(string name, IWorkflow<T> workflow) => Child<T>("workflow", name, workflow, attention: false);
+
+    /// <summary>
+    /// A child job or workflow (24 §9): a wait whose park creates the child in the same transaction. The child's finish
+    /// answers the wait with its result or error; <paramref name="attention"/> parks a failure in needs_attention.
+    /// </summary>
+    async Task<StepOutcome<T>> Child<T>(string kind, string name, object child, bool attention)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(child);
+        if (Latched)
+        {
+            return await Never<StepOutcome<T>>().ConfigureAwait(false);
+        }
+
+        string id;
+        WaitRecord? existing;
+        lock (_lock)
+        {
+            id = WorkflowValues.Id(K(kind), name, null, Next(kind, name, null));
+            _seen.Add(id);
+            _waits.TryGetValue(id, out existing);
+        }
+
+        if (existing is { State: "resolved" })
+        {
+            var outcome = existing.ErrorCode is { } code
+                ? new StepOutcome<T>(default, new StepError(code, existing.ErrorMessage ?? ""))
+                : new StepOutcome<T>(kind == "job" ? (T)(object)true : existing.Result is null ? default : WorkflowValues.Deserialize<T>(existing.Result), null);
+            if (outcome.Error is not { } e || !attention)
+            {
+                return outcome;
+            }
+
+            Attention(e.Code, e.Message);
+        }
+        else if (existing is not null)
+        {
+            Suspend(existing);
+        }
+        else
+        {
+            // A child workflow is validated here (an error at the call); the business ID binds it to this wait.
+            var created = kind == "workflow"
+                ? (_newRun ?? throw new InvalidOperationException("Child workflows need the activation's run factory."))(child, $"{_run.RunId:D}/{id}")
+                : child;
+            Suspend(new WaitRecord(id, kind, null, null, "open", null, Child: created));
+        }
+
+        return await Never<StepOutcome<T>>().ConfigureAwait(false);
+    }
+
+    public bool Patched(string changeId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(changeId);
+        lock (_lock)
+        {
+            var id = WorkflowValues.Id(K("patch"), changeId, null, 0);
+            if (_saved.TryGetValue(id, out var marker))
+            {
+                return marker.Result is not null && WorkflowValues.Deserialize<bool>(marker.Result);
+            }
+
+            if (_decisions.TryGetValue(id, out var decided))
+            {
+                return decided;
+            }
+
+            // A run that already recorded history beyond this point ran the old code here: false. Otherwise the change applies.
+            var past = _saved.Values.Any(s => s.Kind == _stepKind && !_seen.Contains(s.StepId))
+                || _run.AttemptCounts.Keys.Any(k => !_seen.Contains(k))
+                || _waits.Values.Any(w => w.Kind is not ("retry" or "member") && !_seen.Contains(w.WaitId));
+            _decisions[id] = !past;
+            _markers.Add(new SavedStep(id, _ordinal, "patch", changeId, null, 0, WorkflowValues.StepDigest(K("patch"), changeId, null, 0, "bool"),
+                "succeeded", WorkflowValues.Serialize(!past, typeof(bool), 16, "patch decision"), null, null, 0));
+            return !past;
+        }
+    }
+
+    /// <summary>Saves recorded patch decisions in call order before any later effect of this invocation can be saved.</summary>
+    Task FlushMarkers()
+    {
+        lock (_lock)
+        {
+            if (_markers.Count > 0)
+            {
+                List<SavedStep> batch = [.. _markers];
+                _markers.Clear();
+                _markerSave = SaveMarkersAsync(_markerSave, batch);
+            }
+
+            return _markerSave;
+        }
+    }
+
+    async Task SaveMarkersAsync(Task previous, List<SavedStep> batch)
+    {
+        await previous.ConfigureAwait(false);
+        foreach (var marker in batch)
+        {
+            await SaveAsync(marker.StepId, marker, []).ConfigureAwait(false);
+        }
+    }
+
+    public async Task ContinueAsNewAsync<T>(IWorkflow<T> next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        if (!Latched)
+        {
+            if (_run.ChainDepth + 1 >= WorkflowValues.MaxChainLength)
+            {
+                throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"A continuation chain has at most {WorkflowValues.MaxChainLength} runs.");
+            }
+
+            var successor = (_newRun ?? throw new InvalidOperationException("Continuation needs the activation's run factory."))(next, null);
+            if (successor.Name != _run.Name)
+            {
+                throw new ArgumentException($"A run of {_run.Name} continues as {_run.Name}, not {successor.Name}.", nameof(next));
+            }
+
+            lock (_lock)
+            {
+                _continue ??= successor;
+            }
+
+            _latch.TrySetResult();
+        }
+
+        await Never<bool>().ConfigureAwait(false);
     }
 
     public void SetAttribute(string name, string value)

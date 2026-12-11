@@ -317,7 +317,7 @@ internal sealed class DispatchPreparer(JobRegistry registry, ProducerOptions opt
         }
 
         var intent = new DispatchIntent(
-            compiled.Name, compiled.CurrentVersion, RunwickJsonProfile.ProfileId, RunwickJsonProfile.ProfileVersion,
+            compiled.Name, job is Workflows.WorkflowActivation a ? a.Capability : compiled.CurrentVersion, RunwickJsonProfile.ProfileId, RunwickJsonProfile.ProfileVersion,
             payload.Utf8, queue, priority, notBefore, scopeRefs, ScopeRef.Normalize(rateRefs), activeKey, windowKey, windowMs,
             business, diagnostic, compiled.Policy, Guid.CreateVersion7());
         return (intent, scopes, payload.Canonical);

@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwick.Registration;
@@ -10,12 +11,17 @@ namespace Runwick.Workflows;
 
 /// <summary>
 /// The activation job (24 §1): an ordinary job whose handler loads the run and calls the workflow handler. A timer activation
-/// carries the wait it was staged for; when that wait is no longer open it finishes as a no-op.
+/// carries the wait it was staged for; when that wait is no longer open it finishes as a no-op. A deadline activation only
+/// latches <c>timed_out</c> and wakes the run (24 §8). <see cref="Capability"/> becomes the job's payload version, so a
+/// worker reserves only activations of workflow versions it registered (24 §10).
 /// </summary>
 [JobName(Name)]
-internal sealed record WorkflowActivation(Guid RunId, long ActivationSeq, string? WaitId = null) : IQueueJob
+internal sealed record WorkflowActivation(Guid RunId, long ActivationSeq, string? WaitId = null, bool Deadline = false) : IQueueJob
 {
     public const string Name = "runwick.workflow.activation";
+
+    [JsonIgnore]
+    public int Capability { get; init; } = 1;
 }
 
 /// <summary>One registered workflow: its pinned identity and a typed invoker.</summary>
@@ -27,6 +33,12 @@ internal sealed record WorkflowDefinition(
     Type HandlerType,
     Func<IServiceProvider, object, IWorkflowContext, CancellationToken, Task<object?>> Invoke)
 {
+    /// <summary>The handler's <see cref="IWorkflowCleanup{TInput}"/>, when it has one.</summary>
+    public Func<IServiceProvider, object, IWorkflowContext, AbandonReason, CancellationToken, Task>? Cleanup { get; init; }
+
+    /// <summary>The default whole-run deadline from <see cref="WorkflowTimeoutAttribute"/>.</summary>
+    public TimeSpan? Timeout { get; init; }
+
     internal static void Register(RunwickBuilder builder, Type input, Type handler)
     {
         var attribute = input.GetCustomAttribute<WorkflowNameAttribute>(inherit: false);
@@ -46,11 +58,30 @@ internal sealed record WorkflowDefinition(
             return;
         }
 
+        var capability = WorkflowValues.Capability(attribute.Name, attribute.Version);
+        if (builder.Workflows.FirstOrDefault(w => WorkflowValues.Capability(w.Name, w.Version) == capability) is { } clash)
+        {
+            builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidWorkflow, attribute.Name,
+                $"Workflow {attribute.Name} version {attribute.Version} has the same capability number as {clash.Name} version {clash.Version}; rename one."));
+            return;
+        }
+
         var result = contract.GenericTypeArguments[1];
         var invoke = (Func<IServiceProvider, object, IWorkflowContext, CancellationToken, Task<object?>>)typeof(WorkflowDefinition)
             .GetMethod(nameof(Invoker), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(input, result, handler).Invoke(null, null)!;
-        builder.Workflows.Add(new WorkflowDefinition(attribute.Name, attribute.Version, input, result, handler, invoke));
+        var timeout = input.GetCustomAttribute<WorkflowTimeoutAttribute>(inherit: false)?.Timeout;
+        if (timeout <= TimeSpan.Zero)
+        {
+            builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidWorkflow, attribute.Name, "[WorkflowTimeout] must be positive."));
+            return;
+        }
+
+        var cleanup = typeof(IWorkflowCleanup<>).MakeGenericType(input).IsAssignableFrom(handler)
+            ? (Func<IServiceProvider, object, IWorkflowContext, AbandonReason, CancellationToken, Task>)typeof(WorkflowDefinition)
+                .GetMethod(nameof(Cleaner), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(input, handler).Invoke(null, null)!
+            : null;
+        builder.Workflows.Add(new WorkflowDefinition(attribute.Name, attribute.Version, input, result, handler, invoke) { Cleanup = cleanup, Timeout = timeout });
 
         builder.Services.TryAddScoped(handler);
         if (builder.Workflows.Count == 1)
@@ -66,6 +97,11 @@ internal sealed record WorkflowDefinition(
         where TInput : class, IWorkflow<TResult>
         where THandler : class, IWorkflowHandler<TInput, TResult> =>
         async (scope, input, wf, ct) => await scope.GetRequiredService<THandler>().RunAsync((TInput)input, wf, ct).ConfigureAwait(false);
+
+    static Func<IServiceProvider, object, IWorkflowContext, AbandonReason, CancellationToken, Task> Cleaner<TInput, THandler>()
+        where TInput : class
+        where THandler : class, IWorkflowCleanup<TInput> =>
+        (scope, input, wf, reason, ct) => scope.GetRequiredService<THandler>().OnAbandonedAsync((TInput)input, wf, reason, ct);
 }
 
 internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflows)
@@ -76,6 +112,29 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
     public WorkflowDefinition? ForInput(Type input) => workflows.Where(w => w.InputType == input).MaxBy(w => w.Version);
 
     public bool Supports(string name, int version) => Find(name, version) is not null;
+
+    /// <summary>A new run for <paramref name="input"/> pinned to the newest registered version (a start, child or continuation).</summary>
+    public (WorkflowDefinition Definition, NewRun Run) NewRun(object input, JobRegistry jobs, string? businessId, TimeSpan? timeout)
+    {
+        var definition = ForInput(input.GetType())
+            ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotRegistered, $"No workflow is registered for {input.GetType().Name}.");
+        var runId = Guid.CreateVersion7();
+        businessId ??= runId.ToString("D");
+        if (!Identifiers.IsKey(businessId))
+        {
+            throw new ArgumentException("A business ID is 1–512 UTF-8 bytes without control characters.", nameof(businessId));
+        }
+
+        timeout ??= definition.Timeout;
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A workflow timeout must be positive.");
+        }
+
+        var bytes = WorkflowValues.Serialize(input, definition.InputType, WorkflowValues.MaxInputBytes, "workflow input");
+        return (definition, new NewRun(runId, jobs.Application, definition.Name, definition.Version, jobs.ByType(typeof(WorkflowActivation))!.Queue,
+            businessId, bytes, WorkflowValues.InputDigest(bytes), timeout));
+    }
 }
 
 /// <summary>Limits of 24 §2.4 (first cut, calibrated by WF22) and the runwick.json codec for durable values.</summary>
@@ -90,6 +149,8 @@ internal static class WorkflowValues
     public const int MaxAttributeNameBytes = 64;
     public const int MaxAttributeValueBytes = 256;
     public const int StepAttemptBudget = 3;
+    public const int MaxGroupMembers = 16;
+    public const int MaxChainLength = 10_000;
 
     /// <summary>A retry delay at or above this parks the run with a timer; a shorter one retries inside the activation (24 §4).</summary>
     public static readonly TimeSpan ParkedRetryDelay = TimeSpan.FromSeconds(1);
@@ -120,6 +181,15 @@ internal static class WorkflowValues
     /// <summary>The replay digest: identity plus the result contract type name.</summary>
     public static byte[] StepDigest(string kind, string name, string? key, int occurrence, string resultType) =>
         Fingerprints.Digest(StepDomain, Identity(kind, name, key, occurrence).Add("resultType", resultType).Build());
+
+    /// <summary>
+    /// The activation job's payload version for a workflow version (24 §10): a stable 31-bit number from the name and version, so
+    /// the worker's existing capability filter reserves only activations it can run. A collision is refused at registration;
+    /// one with a version this worker did not register is still caught by the claim (<c>workflow_version_unsupported</c>).
+    /// </summary>
+    public static int Capability(string name, int version) =>
+        1 + (int)(BitConverter.ToUInt32(Fingerprints.Digest("runwick.workflow-capability.v1",
+            CanonicalValue.Object().Add("name", name).Add("version", version).Build()), 0) % (int.MaxValue - 1));
 
     /// <summary>Due instants are kept at whole milliseconds, rounded up, like job eligibility.</summary>
     public static DateTimeOffset CeilMs(DateTimeOffset value) =>

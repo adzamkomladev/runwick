@@ -234,6 +234,36 @@ internal sealed partial class WorkerEngine
         }
     }
 
+    /// <summary>
+    /// Workflow recovery (24 §11): about once a second, one bounded pass that delivers finished child jobs and repairs runs whose
+    /// deadline nobody latched or whose activation job is gone. Each repair rechecks under the run lock, so workers need no leader.
+    /// Draining creates no new work; the facts stay in the store for the next worker.
+    /// </summary>
+    async Task WorkflowRecoveryLoopAsync()
+    {
+        while (!ControlStop.IsCancellationRequested)
+        {
+            await Clock.Delay(EngineClock.Uniform(WorkflowRecoveryInterval * 0.9, WorkflowRecoveryInterval * 1.1), ControlStop).ConfigureAwait(false);
+            if (Draining)
+            {
+                continue;
+            }
+
+            try
+            {
+                await CallAsync(BackgroundIo, 1, Options.ControlRequestTimeout, t => _workflows!.RepairAsync(WorkflowRecoveryPage, t)).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ControlStop.IsCancellationRequested)
+            {
+                Logger.LogDebug(ex, "Runwick workflow recovery pass failed.");
+            }
+        }
+    }
+
+    // shortcut: a fixed 1 s pass of 100 rows; make it an option when a deployment needs faster child delivery or larger sweeps.
+    static readonly TimeSpan WorkflowRecoveryInterval = TimeSpan.FromSeconds(1);
+    const int WorkflowRecoveryPage = 100;
+
     async Task RecoverAsync(ExpiredLease lease)
     {
         // A new root span per Recover command (18 §2.1); measured after the outcome is known.

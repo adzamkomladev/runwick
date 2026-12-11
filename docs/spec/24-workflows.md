@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-12 (B3 part 1, PostgreSQL): event groups, FIFO reads and correlated waits (§7); cancellation, whole-run deadlines and cleanup (§8); child jobs, child workflows and continuation (§9); the version capability filter and patch markers (§10); the recovery pass (§11). Revision 34 is edited in place (unreleased): `wf_runs` gains deadline, abandonment, cleanup, parent, chain and current-activation columns and three states; `wf_waits` gains six kinds, the state `retired` and correlation, group and child columns; `wf_inbox` gains `correlation_id`; new table `wf_child_jobs`. The activation job's payload version is now the workflow version's capability number. `SignalAsync` takes an optional correlation ID and can answer `Retired`. `ResolveWaitAsync` takes a list; `FinishAsync` and `ContinueAsync` report whether they settled. Deviations from the plan are listed in §12.
 - 2026-12-11 (B2 review): the three secondary indexes are dropped from revision 34. Nothing in B2 reads them, and PLAN-04 requires a plan guard for a growing table with two indexes. A store error or lost ownership inside an activation is now an orchestration fault (retried, the last execution fails the run) instead of leaving the run `running`. A handler that returns after a wait suspended the invocation parks instead of completing.
 - 2026-12-11 (B0): chapter created. It records the B0 decisions the plan asked for (§2) and the contracts and PostgreSQL storage for the first vertical slice (B1, B2). Later milestones add their sections here and in the chapters they touch. Nothing in this chapter changes the behaviour of ordinary jobs.
 - 2026-12-11 (B1/B2 implementation): contracts, engine and PostgreSQL storage landed. Details the B0 text left open, now normative: the claim rules and `owner_job` (§2.3); `wf_steps` gains `ordinal` (call position, used to detect a renamed step) and `error_message`, `wf_waits` gains `created_at` and `resolved_at` (§5); a step body that throws `PermanentJobFailureException` is a `Failed` step with that code; the tries before a parked retry are saved in their own fenced call just before the park (§2.5); a message found at park time continues the activation by calling the handler again from the top (§2.2); client-side shapes of `WorkflowStart`, `SignalReceipt`, `WorkflowStatus` and `WorkflowException` (§3). A revision-33 store is told to run migrate instead of being called layout 1.
@@ -110,11 +111,13 @@ Client shapes: `WorkflowStartOptions { BusinessId }` (a run ID when null); `Work
 
 A store without workflows (SQLite and Redis until B4) refuses `AddWorkflow` at start-up with `workflows_unsupported`.
 
-Registration: `builder.AddWorkflow<TInput, THandler>()`. A run is pinned to `(name, version)` at start. A worker claims an activation only for a version it registered; otherwise the activation fails with `workflow_version_unsupported` and the run stays `ready` for a capable worker (B3 adds the capability filter).
+Registration: `builder.AddWorkflow<TInput, THandler>()`. A run is pinned to `(name, version)` at start. A worker reserves an activation only for a version it registered (§10); the claim's `workflow_version_unsupported` check stays as a second line.
+
+B3 adds to `IWorkflowContext`: `WaitForEventAsync(eventName, timeout, correlationId)`, `WaitForAnyAsync`, `WaitForAllAsync`, `ReadEventAsync` (§7), `RunJobAsync`, `TryRunJobAsync`, `RunWorkflowAsync`, `TryRunWorkflowAsync`, `ContinueAsNewAsync` (§9) and `Patched` (§10); to `IWorkflowClient`: `CancelAsync` and the optional `correlationId` of `SignalAsync`; `[WorkflowTimeout]`, `WorkflowStartOptions.Timeout` and `IWorkflowCleanup<TInput>.OnAbandonedAsync(input, wf, AbandonReason, ct)` (§8); `EventSpec`, `EventMatch`, `EventMatches`; `SignalDisposition.Retired`; `WorkflowStatus.CleanupState` and `SuccessorRunId`. `TryRunJobAsync` returns `StepOutcome<bool>` (`Value` true on success). `WaitForResultAsync` returns `Cancelled` and `TimedOut` outcomes and follows a continuation chain.
 
 ## 4. Run states
 
-`ready` → `running` → (`waiting` | `ready` | `completed` | `failed` | `needs_attention`). `cancelled` and `timed_out` arrive in B3.
+`ready` → `running` → (`waiting` | `ready` | `completed` | `failed` | `needs_attention` | `cancelled` | `timed_out` | `continued`). The last five, with `completed`, are terminal; `needs_attention` is not (a deadline or a cancellation still ends it, §8).
 
 - A `StepAsync` whose step returns `Failed`, or exhausts its retries, parks the run in `needs_attention` with the step's code. `TryStepAsync` returns the failure to the handler instead.
 - A handler that throws is an orchestration fault: the activation job is retried under its own job retry policy; on exhaustion the run is `failed` with code `workflow_handler_failed`.
@@ -134,6 +137,8 @@ Migration `0002_workflows` adds tables only. No job data is rewritten, so a revi
 | `wf_inbox` | `(run_id, seq)` unique `(run_id, message_id)` | event_name, payload, accepted_at, consumed_by_wait |
 | `wf_attributes` | `(run_id, name)` index `(name, value)` | run attributes |
 
+B3 columns: `wf_runs` adds `activation_job` (the job of the current ready activation), `deadline_at`, `abandon_reason` (`cancelled`, `timed_out`), `cleanup_state` (`completed`, `failed`), `cleanup_error`, `parent_run_id`, `parent_wait_id`, `predecessor_run_id`, `successor_run_id` and `chain_depth`. `wf_waits` adds the kinds `read`, `any`, `all`, `member`, `job`, `workflow`, the state `retired`, and `correlation_id`, `group_id`, `child_id`, `result`, `error_code`, `error_message`. `wf_inbox` adds `correlation_id`. `wf_child_jobs (application, job_id)` holds one row per unfinished child job (§9).
+
 Indexes: primary keys and `wf_inbox (run_id, message_id)` unique only. Every B2 query reads one run by `run_id`, so no plan guard is needed (PLAN-04 lists `wf_inbox` as keyed by run). The list indexes `wf_runs (application, state, created_at)` and `wf_attributes (name, value)` arrive with the management reads in B5, together with their plan-guard entries.
 
 `ordinal` is the step's position among the step calls of an invocation. A new step whose position is already held by a saved step of another identity is a replay mismatch (`workflow_replay_mismatch`), which is how a renamed step is caught; the digest catches a changed result type at the same identity. Wait IDs use the same identity digest with kind `event` (name = event name), `sleep`, or `retry` (name = step ID, occurrence = the try number).
@@ -148,3 +153,61 @@ WF03–WF07 parts that apply to PostgreSQL, plus:
 - **Signal race.** A signal committed while the run is `running` is consumed by the next wait in the same activation; a signal while `waiting` creates exactly one activation; a duplicate message ID is reported `duplicate` and creates nothing.
 - **Timer.** A wait with a timeout that times out; an early event followed by the stale timer job finishing as a no-op.
 - **Mismatch.** Changing a step name between activations parks in `needs_attention` with `workflow_replay_mismatch`.
+
+## 7. Generic waits and signals (B3)
+
+### 7.1 Addresses
+
+An **address** is an event name plus an optional correlation ID. `SignalAsync(runId, eventName, payload, messageId, correlationId)` stores the message in the run's inbox with its address, in acceptance order (`seq`). A message only satisfies a wait for exactly its address. Store time decides every race: a message accepted before a wait's cutoff can answer it; at equality the timeout wins.
+
+### 7.2 Waits
+
+- `WaitForEventAsync<T>(eventName, timeout, correlationId)` is a one-shot wait. Its ID carries the correlation ID.
+- `ReadEventAsync<T>(eventName, timeout)` reads the next message of a stream (FIFO, kind `read`). The cursor is the consumption link on each inbox row (`consumed_by_wait`): a read takes the oldest unconsumed message of the stream. A timed-out read consumes nothing, so a later message satisfies the next read.
+- `WaitForAnyAsync(name, members, timeout)` and `WaitForAllAsync(name, members, timeout)` register one durable **group**: a group row (kind `any` or `all`) plus one `member` row per address, written together. 1 to 16 members, no address twice; an invalid group throws at the call, before any write. Members of any group match in acceptance order. An any-group resolves on its first member and retires the others. An all-group records each match without waking the run and resolves when no member is open. A timeout closes the group as `timed_out`, retires its open members and returns `TimedOut` (an all-group also returns the members matched so far). On replay the saved member set must equal the code's member set, otherwise the run parks in `needs_attention` with `workflow_replay_mismatch`.
+
+### 7.3 Signal handling
+
+Under the run lock, in this order: unknown run → `workflow_not_found`; terminal run → `RunClosed`; known message ID → `Duplicate`; an address with no open wait whose earlier wait was a group member or a correlated event wait is **retired** → `Retired`, nothing stored; otherwise the message is stored → `Accepted`. Only when the run is `waiting` does the signal also deliver: it resolves the oldest open wait for the address that is not yet due (`event`, `read` or `member`), closes a group as described above, and makes the run `ready` with one new activation, except for a partial all-group match. While the run is `ready` or `running` the message is only stored: the next replay matches it, and a park that finds an unconsumed message for one of its open addresses does not park (§2.2).
+
+## 8. Cancellation and whole-run deadlines (B3)
+
+- **Deadline.** `[WorkflowTimeout(Days, Hours, Minutes, Seconds)]` on the input, or `WorkflowStartOptions.Timeout`, which wins. At start `deadline_at` is store time plus the timeout, and a deadline activation (`Deadline = true`) is staged for that instant. The deadline activation does not run the handler: it latches `timed_out` (if the store clock is not yet there it throws, and the job retries).
+- **Cancel.** `IWorkflowClient.CancelAsync(runId)` latches `cancelled`. It returns false for a terminal run and throws `workflow_not_found` for an unknown one.
+- **First reason latches.** `abandon_reason` is written once; a later cancel or deadline changes nothing. A deadline wins over `needs_attention` once due.
+- **Waking.** Latching a reason on a `waiting` or `needs_attention` run makes it `ready` with a new activation; a `ready` run keeps its queued activation. A `running` owner finds the reason itself: while the handler runs, the activation polls the store every second and at the deadline (latching `timed_out` when due). It then sets the latch, cancels the handler's `CancellationToken`, lets step bodies that are already running finish and saves them (a body that ignores cancellation keeps the slot until it ends), and runs the cleanup in the same activation. A park, a finish or a continuation that finds a latched reason does not happen; the activation reloads and runs the cleanup. A late successful result therefore never replaces the reason.
+- **Cleanup.** An activation that claims a run with a reason calls `OnAbandonedAsync` when the handler implements `IWorkflowCleanup<TInput>`. Its steps (kind `cleanup`) and waits have identities of their own, are checkpointed like any step and replay after a crash, so the logical cleanup happens once. It may park (a retry, a sleep). It runs under its own budget: step attempt budgets as usual, and the activation job's executions for orchestration faults.
+- **Outcome.** The run ends `cancelled` (`workflow_cancelled`) or `timed_out` (`workflow_timed_out`). `cleanup_state` is `completed`, `failed` (with `cleanup_error`, e.g. an exhausted cleanup step) or null when there is no cleanup. `WaitForResultAsync` returns `Cancelled` or `TimedOut` with that code; the message notes a failed cleanup.
+
+## 9. Children and continuation (B3)
+
+- **Child job.** `RunJobAsync(name, job)` is a wait of kind `job`. The park that first registers it stages the job with the store's caller-transaction dispatch, saves its ID on the wait and writes a `wf_child_jobs` row, all in the park transaction, so there is exactly one child per wait and the parent holds no slot while it runs. The recovery pass (§11) finds child jobs that reached `succeeded`, `failed` or `cancelled`, deletes the link row and answers the wait in one transaction, waking the parent if it is parked. A failed or cancelled child answers `workflow_child_failed`. `RunJobAsync` parks such a failure in `needs_attention`; `TryRunJobAsync` returns it.
+- **Child workflow.** `RunWorkflowAsync(name, input)` is a wait of kind `workflow`. The park creates the child run (pinned to the newest registered version, business ID `<parent run ID>/<wait ID>`, `parent_run_id` and `parent_wait_id` set) with its first activation in the same transaction. The child's terminal finish answers the parent's wait (result bytes, or the child's error code) and wakes the parent in the child's finishing transaction (locks: child, then parent). `needs_attention` is not terminal, so the parent keeps waiting.
+- **Children are independent.** Cancelling or timing out a parent does not cancel its children. A child that finishes after its parent ended only closes the wait.
+- **Continuation.** `ContinueAsNewAsync(next)` latches; the activation then, in one transaction: creates the successor (same workflow name, newest version, same business ID, `predecessor_run_id`, parent link copied, `chain_depth` + 1, its own deadline from the definition), moves the business binding, copies the attributes, moves unconsumed inbox messages once in their order (keeping message IDs and acceptance times; the old rows are marked `continued`), and ends the old run `continued` with `successor_run_id`. A chain has at most 10,000 runs (`workflow_limit_exceeded` at the call). Signals to the old run ID answer `RunClosed`. `WaitForResultAsync` follows the chain.
+
+## 10. Versions and patches (B3)
+
+- **Capability filter.** The activation job's payload version is the **capability number** of the run's `(name, version)`: 1 + (the first 4 bytes of a domain-separated canonical digest of name and version, mod 2³¹ − 2). The activation job type has one decode route per registered workflow version, so a worker advertises exactly those numbers and the store's existing reservation filter never gives it an activation of another version. The run stays `ready` with a pending activation job, visible in the job lists, until a worker with that version runs. Two registered versions with the same number are refused at registration (`invalid_workflow`). A collision with a version the worker did not register is still stopped by the claim (`workflow_version_unsupported`).
+- **Patches.** `wf.Patched(changeId)` returns a recorded decision. The first call in a run decides: true when the run has no saved history beyond this point (nothing saved that this invocation has not yet replayed), false otherwise. The decision is saved as a step row of kind `patch` (result `true` or `false`) before any later effect of the invocation is saved, and later calls return it.
+
+## 11. Recovery pass (B3)
+
+Each worker of an application with workflows runs one bounded pass about every second (not while draining). Every repair runs in its own transaction and rechecks under the run lock, so several workers can run it without a leader.
+
+1. Up to 100 finished or missing child jobs from `wf_child_jobs` are delivered (§9).
+2. One page of 100 runs in run-ID order is checked; the cursor moves on each pass and restarts after the last page. A run whose deadline is due with no reason latched gets `timed_out` (§8). A `ready` run whose current activation job (`activation_job`) or a `running` run whose owner job is finished or gone gets a new activation with the next activation sequence.
+
+After a successful repair the next full pass finds nothing to do.
+
+## 12. Tests and deviations (B3 part 1)
+
+`tests/Runwick.Postgres.Tests/WorkflowLifecycleTests.cs` covers WF36 (any-group winner by acceptance order with early signals, retired losers, one continuation, explicit timeout), WF37 (all-group partial progress across a worker restart without a wake, duplicate and retired deliveries, timeout with partial matches, invalid groups, changed membership on replay), WF38 (FIFO reads, a timed-out read that consumes nothing, correlated replies and retirement), WF08 (cancel of a parked run with a checkpointed cleanup, cancel of a running body that ignores cancellation, exhausted cleanup, a deadline that fires after cancellation; deadlines on a parked, a running and a needs-attention run), WF09 (child jobs and workflows at one execution slot, failures through the `Try` forms, three children in a `Task.WhenAll`), WF10 (capability filter, patch decisions, a three-run continuation chain) and the recovery pass.
+
+Deviations and limits, to revisit:
+
+- Children started inside one `Task.WhenAll` are created one per activation: the first child's park latches the invocation, so the later calls start nothing (24 §2.1). They still run without holding a slot.
+- The FIFO cursor is the per-message consumption link, not a separate per-stream number.
+- Child job outcomes are delivered by the recovery pass, so a parent wakes up to about a second after its child job ends. Child workflows wake their parent at once.
+- The running-owner poll (1 s), the recovery interval (1 s) and page size (100) are fixed.
+- WF12 (caller-transaction starts and steps) and the operator controls are not in this part. Killing a worker during cleanup is covered only by the general retake rule (§2.3), not by its own test.

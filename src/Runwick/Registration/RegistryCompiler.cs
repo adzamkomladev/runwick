@@ -47,7 +47,12 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
 
             if (CompileJob(declaration, queues, aliases) is { } job)
             {
-                jobs.Add(job);
+                // Activations carry the workflow version's capability number as payload version (24 §10): one route per version.
+                jobs.Add(job.PayloadType != typeof(Workflows.WorkflowActivation) ? job : job with
+                {
+                    Routes = builder.Workflows.Select(w => Workflows.WorkflowValues.Capability(w.Name, w.Version))
+                        .ToDictionary(v => v, v => new DecodeRoute(v, job.PayloadType, [])),
+                });
             }
         }
 

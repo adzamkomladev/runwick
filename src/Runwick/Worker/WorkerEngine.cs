@@ -54,11 +54,13 @@ internal sealed partial class WorkerEngine : IRunwickComponent, IAsyncDisposable
     TimeSpan _lastTick;
     bool _started;
     bool _stopped;
+    readonly Workflows.IWorkflowStore? _workflows;
 
     public WorkerEngine(RunwickRuntime runtime, WorkerSettings settings, IServiceScopeFactory scopes, TimeProvider time,
-        ILogger<WorkerEngine> logger, IHostApplicationLifetime? lifetime = null)
+        ILogger<WorkerEngine> logger, IHostApplicationLifetime? lifetime = null, Workflows.IWorkflowStore? workflows = null)
     {
         _runtime = runtime;
+        _workflows = workflows;
         Settings = settings;
         _scopes = scopes;
         _lifetime = lifetime;
@@ -421,6 +423,11 @@ internal sealed partial class WorkerEngine : IRunwickComponent, IAsyncDisposable
         Supervise("presence", PresenceLoopAsync, critical: false);
         Supervise("scaler", ScalerLoopAsync, critical: false);
         Supervise("retention", RetentionLoopAsync, critical: false);
+        if (_workflows is not null)
+        {
+            Supervise("workflow-recovery", WorkflowRecoveryLoopAsync, critical: false);
+        }
+
         Supervise("supervisor", SupervisorLoopAsync, critical: true);
         foreach (var pool in Pools)
         {

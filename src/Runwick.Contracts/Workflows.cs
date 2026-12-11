@@ -20,6 +20,55 @@ public sealed class WorkflowNameAttribute(string name) : Attribute
     public int Version { get; set; } = 1;
 }
 
+/// <summary>A whole-run deadline (24 §8): once due the run is abandoned with reason <see cref="AbandonReason.TimedOut"/>.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
+public sealed class WorkflowTimeoutAttribute : Attribute
+{
+    public int Days { get; set; }
+
+    public int Hours { get; set; }
+
+    public int Minutes { get; set; }
+
+    public int Seconds { get; set; }
+
+    public TimeSpan Timeout => new(Days, Hours, Minutes, Seconds);
+}
+
+public enum AbandonReason
+{
+    Cancelled,
+    TimedOut,
+}
+
+/// <summary>
+/// Optional cleanup for a cancelled or timed-out run (24 §8). Implemented by the workflow handler. It runs with checkpointed
+/// steps under their own budget and can run again after a crash, so it must be safe to repeat.
+/// </summary>
+public interface IWorkflowCleanup<in TInput> where TInput : class
+{
+    Task OnAbandonedAsync(TInput input, IWorkflowContext wf, AbandonReason reason, CancellationToken cancellationToken);
+}
+
+/// <summary>One member of an event group: an event name and an optional correlation ID, with the payload type to read.</summary>
+public sealed record EventSpec(string EventName, Type PayloadType, string? CorrelationId = null)
+{
+    public static EventSpec For<T>(string eventName, string? correlationId = null) => new(eventName, typeof(T), correlationId);
+}
+
+/// <summary>A matched group member and its payload, deserialized as <see cref="EventSpec.PayloadType"/>.</summary>
+public sealed record EventMatch(EventSpec Member, object? Value)
+{
+    public T? Get<T>() => (T?)Value;
+}
+
+/// <summary>The members an all-group matched (every member, unless the group timed out).</summary>
+public sealed record EventMatches(IReadOnlyList<EventMatch> Matches)
+{
+    public T? Get<T>(string eventName, string? correlationId = null) =>
+        (T?)Matches.Single(m => m.Member.EventName == eventName && m.Member.CorrelationId == correlationId).Value;
+}
+
 /// <summary>Durable operations of one workflow invocation (24 §2.1). A wait that cannot be answered now never completes.</summary>
 public interface IWorkflowContext
 {
@@ -31,13 +80,39 @@ public interface IWorkflowContext
 
     Task<StepOutcome<T>> TryStepAsync<T>(string name, Func<Task<StepResult<T>>> body, string? key = null);
 
-    Task<EventOutcome<T>> WaitForEventAsync<T>(string eventName, TimeSpan? timeout = null);
+    /// <summary>A one-shot event. With a correlation ID the address is retired once the wait closes: later deliveries are refused.</summary>
+    Task<EventOutcome<T>> WaitForEventAsync<T>(string eventName, TimeSpan? timeout = null, string? correlationId = null);
+
+    /// <summary>One durable wait resolved by the first member delivered (store acceptance order). The other members are retired.</summary>
+    Task<EventOutcome<EventMatch>> WaitForAnyAsync(string name, IReadOnlyList<EventSpec> members, TimeSpan? timeout = null);
+
+    /// <summary>One durable wait resolved when every member has a value; a timeout returns the members matched so far.</summary>
+    Task<EventOutcome<EventMatches>> WaitForAllAsync(string name, IReadOnlyList<EventSpec> members, TimeSpan? timeout = null);
+
+    /// <summary>Reads the next message of an event stream (FIFO). A timeout consumes nothing.</summary>
+    Task<EventOutcome<T>> ReadEventAsync<T>(string eventName, TimeSpan? timeout = null);
 
     Task SleepAsync(string name, TimeSpan delay);
 
     Task SleepUntilAsync(string name, DateTimeOffset until);
 
     void SetAttribute(string name, string value);
+
+    /// <summary>Runs a queued job as a child and waits for it without a worker slot. A failed child parks the run in needs_attention.</summary>
+    Task RunJobAsync(string name, IQueueJob job);
+
+    /// <summary>As <see cref="RunJobAsync"/>, returning the child's failure instead (<c>Value</c> is true on success).</summary>
+    Task<StepOutcome<bool>> TryRunJobAsync(string name, IQueueJob job);
+
+    Task<T> RunWorkflowAsync<T>(string name, IWorkflow<T> workflow);
+
+    Task<StepOutcome<T>> TryRunWorkflowAsync<T>(string name, IWorkflow<T> workflow);
+
+    /// <summary>True for runs that reach this point with the change deployed, false for runs already past it. The decision is recorded.</summary>
+    bool Patched(string changeId);
+
+    /// <summary>Ends this run and starts a fresh one of the same workflow with a clean history. Never returns.</summary>
+    Task ContinueAsNewAsync<T>(IWorkflow<T> next);
 }
 
 /// <summary>Starts, signals and reads workflow runs.</summary>
@@ -45,7 +120,11 @@ public interface IWorkflowClient
 {
     Task<WorkflowStart> StartAsync<TResult>(IWorkflow<TResult> input, WorkflowStartOptions? options = null, CancellationToken ct = default);
 
-    Task<SignalReceipt> SignalAsync<T>(WorkflowRunId runId, string eventName, T payload, string messageId, CancellationToken ct = default);
+    Task<SignalReceipt> SignalAsync<T>(WorkflowRunId runId, string eventName, T payload, string messageId, string? correlationId = null,
+        CancellationToken ct = default);
+
+    /// <summary>Requests cancellation. False when the run is already terminal. The first accepted reason (cancel or deadline) stands.</summary>
+    Task<bool> CancelAsync(WorkflowRunId runId, CancellationToken ct = default);
 
     Task<WorkflowStatus?> GetAsync(WorkflowRunId runId, CancellationToken ct = default);
 
@@ -116,6 +195,9 @@ public sealed record WorkflowStartOptions
 {
     /// <summary>Start deduplication key within the workflow name. A run ID is used when null.</summary>
     public string? BusinessId { get; init; }
+
+    /// <summary>Whole-run deadline; overrides <see cref="WorkflowTimeoutAttribute"/>.</summary>
+    public TimeSpan? Timeout { get; init; }
 }
 
 /// <summary><see cref="Created"/> is false when an earlier start with the same business ID and input already made the run.</summary>
@@ -128,11 +210,18 @@ public enum SignalDisposition
 
     /// <summary>The run is terminal; the message was not stored.</summary>
     RunClosed,
+
+    /// <summary>The address belonged to a closed group member or correlated wait; the message was not stored.</summary>
+    Retired,
 }
 
 public sealed record SignalReceipt(WorkflowRunId RunId, string MessageId, SignalDisposition Disposition);
 
-/// <summary>A run's stored state: <c>ready</c>, <c>running</c>, <c>waiting</c>, <c>completed</c>, <c>failed</c> or <c>needs_attention</c>.</summary>
+/// <summary>
+/// A run's stored state: <c>ready</c>, <c>running</c>, <c>waiting</c>, <c>needs_attention</c>, or terminal <c>completed</c>,
+/// <c>failed</c>, <c>cancelled</c>, <c>timed_out</c> or <c>continued</c> (see <see cref="SuccessorRunId"/>).
+/// <see cref="CleanupState"/> is <c>completed</c> or <c>failed</c> once a cleanup ran.
+/// </summary>
 public sealed record WorkflowStatus(
     WorkflowRunId RunId,
     string Name,
@@ -143,7 +232,9 @@ public sealed record WorkflowStatus(
     string? ErrorMessage,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    string? CleanupState = null,
+    WorkflowRunId? SuccessorRunId = null);
 
 /// <summary>A workflow call was refused (<c>workflow_start_conflict</c>, <c>workflow_not_found</c>, <c>workflow_limit_exceeded</c>, …).</summary>
 public sealed class WorkflowException(string code, string message) : Exception(message)

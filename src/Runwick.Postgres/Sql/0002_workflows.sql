@@ -13,6 +13,7 @@ CREATE TABLE runwick.wf_runs (
     activation_seq bigint NOT NULL,
     owner_attempt uuid,
     owner_job uuid,
+    activation_job uuid,
     input bytea NOT NULL,
     result bytea,
     error_code text COLLATE pg_catalog."C",
@@ -20,8 +21,19 @@ CREATE TABLE runwick.wf_runs (
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
     completed_at timestamp with time zone,
+    deadline_at timestamp with time zone,
+    abandon_reason text COLLATE pg_catalog."C",
+    cleanup_state text COLLATE pg_catalog."C",
+    cleanup_error text,
+    parent_run_id uuid,
+    parent_wait_id text COLLATE pg_catalog."C",
+    predecessor_run_id uuid,
+    successor_run_id uuid,
+    chain_depth integer NOT NULL,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id),
-    CONSTRAINT wf_runs_state_ck CHECK ((state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'completed'::text, 'failed'::text, 'needs_attention'::text]))),
+    CONSTRAINT wf_runs_state_ck CHECK ((state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'completed'::text, 'failed'::text, 'needs_attention'::text, 'cancelled'::text, 'timed_out'::text, 'continued'::text]))),
+    CONSTRAINT wf_runs_abandon_ck CHECK (((abandon_reason IS NULL) OR (abandon_reason = ANY (ARRAY['cancelled'::text, 'timed_out'::text])))),
+    CONSTRAINT wf_runs_cleanup_ck CHECK (((cleanup_state IS NULL) OR (cleanup_state = ANY (ARRAY['completed'::text, 'failed'::text])))),
     CONSTRAINT wf_runs_version_ck CHECK ((version >= 1))
 );
 
@@ -75,11 +87,17 @@ CREATE TABLE runwick.wf_waits (
     due_at timestamp with time zone,
     state text NOT NULL COLLATE pg_catalog."C",
     message_id text,
+    correlation_id text,
+    group_id text COLLATE pg_catalog."C",
+    child_id uuid,
+    result bytea,
+    error_code text COLLATE pg_catalog."C",
+    error_message text,
     created_at timestamp with time zone NOT NULL,
     resolved_at timestamp with time zone,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id),
-    CONSTRAINT wf_waits_kind_ck CHECK ((kind = ANY (ARRAY['event'::text, 'sleep'::text, 'retry'::text]))),
-    CONSTRAINT wf_waits_state_ck CHECK ((state = ANY (ARRAY['open'::text, 'resolved'::text, 'timed_out'::text])))
+    CONSTRAINT wf_waits_kind_ck CHECK ((kind = ANY (ARRAY['event'::text, 'read'::text, 'sleep'::text, 'retry'::text, 'any'::text, 'all'::text, 'member'::text, 'job'::text, 'workflow'::text]))),
+    CONSTRAINT wf_waits_state_ck CHECK ((state = ANY (ARRAY['open'::text, 'resolved'::text, 'timed_out'::text, 'retired'::text])))
 );
 
 CREATE TABLE runwick.wf_inbox (
@@ -87,6 +105,7 @@ CREATE TABLE runwick.wf_inbox (
     seq bigint NOT NULL,
     message_id runwick.rw_key NOT NULL,
     event_name text NOT NULL,
+    correlation_id text,
     payload bytea NOT NULL,
     accepted_at timestamp with time zone NOT NULL,
     consumed_by_wait text COLLATE pg_catalog."C",
@@ -101,3 +120,13 @@ CREATE TABLE runwick.wf_attributes (
     CONSTRAINT wf_attributes_pk PRIMARY KEY (run_id, name)
 );
 
+-- Unfinished child jobs (24 §9): one row per child job a parked run waits for, deleted when the recovery pass delivers the
+-- job's outcome. Small by design (in-flight children only), read through its primary key and the jobs primary key.
+CREATE TABLE runwick.wf_child_jobs (
+    application runwick.rw_identifier NOT NULL,
+    job_id uuid NOT NULL,
+    run_id uuid NOT NULL,
+    wait_id text NOT NULL COLLATE pg_catalog."C",
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT wf_child_jobs_pk PRIMARY KEY (application, job_id)
+);

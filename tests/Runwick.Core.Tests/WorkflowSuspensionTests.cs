@@ -35,9 +35,9 @@ public sealed class WorkflowSuspensionTests
             return Task.CompletedTask;
         }
 
-        public Task ResolveWaitAsync(Guid runId, Guid attemptId, WaitRecord wait, long? inboxSeq, CancellationToken ct)
+        public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct)
         {
-            Resolved.Add((wait, inboxSeq));
+            Resolved.AddRange(waits.Select(w => (w, w.Seq)));
             return Task.CompletedTask;
         }
 
@@ -49,13 +49,23 @@ public sealed class WorkflowSuspensionTests
         public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
+            IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => throw new NotSupportedException();
+
+        public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
+            IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct, string? cleanupState = null,
+            string? cleanupError = null) => throw new NotSupportedException();
+
+        public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes,
             IServiceProvider attemptScope, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
-            IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct) => throw new NotSupportedException();
+        public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload,
+            CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string messageId, byte[] payload, CancellationToken ct) =>
-            throw new NotSupportedException();
+        public Task<bool?> AbandonAsync(Guid runId, string reason, bool whenDue, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<string?> AbandonReasonAsync(Guid runId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<int> RepairAsync(int page, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<RunRow?> GetAsync(Guid runId, CancellationToken ct) => throw new NotSupportedException();
     }

@@ -147,4 +147,7 @@ public static class RunwickErrorCodes
     public const string WorkflowVersionUnsupported = "workflow_version_unsupported";
     public const string WorkflowHandlerFailed = "workflow_handler_failed";
     public const string WorkflowStepRetriesExhausted = "workflow_step_retries_exhausted";
+    public const string WorkflowCancelled = "workflow_cancelled";
+    public const string WorkflowTimedOut = "workflow_timed_out";
+    public const string WorkflowChildFailed = "workflow_child_failed";
 }
