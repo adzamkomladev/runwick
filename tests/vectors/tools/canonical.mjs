@@ -399,6 +399,70 @@ function outboxVectors() {
   return out;
 }
 
+// ---- workflow digests (spec 24 §2.4, §3, §10, §13.5) ----
+const wfCapability = (name, version) =>
+  1 + (Buffer.from(digest("runwick.workflow-capability.v1", C.obj({ name: C.str(name), version: C.int(version) })), "hex").readUInt32LE(0) % (2 ** 31 - 2));
+const wfIdentity = (kind, name, key, occurrence) => ({ kind: C.str(kind), name: C.str(name), key: C.orNull(key), occurrence: C.int(occurrence) });
+// A wait part's value as written in the vector: {str}, {int} or {obj} of integers.
+const wfPartValue = (p) => ("str" in p ? C.str(p.str) : "int" in p ? C.int(p.int) : C.obj(Object.fromEntries(Object.entries(p.obj).map(([k, v]) => [k, C.int(v)]))));
+const wfWaitDigest = (kind, parts) => {
+  const size = Math.floor(32 / parts.length);
+  return parts.map((p) => digest("runwick.workflow-wait.v1", C.obj({ kind: C.str(kind), category: C.str(p.category), value: wfPartValue(p) })).slice(0, size * 2)).join("");
+};
+function workflowVectors() {
+  const capabilities = [["test.suite", 1], ["test.suite", 2], ["orders.checkout", 1], ["test.clash", 3685], ["test.clash", 90393]]
+    .map(([name, version]) => ({ name, version, capability: wfCapability(name, version) }));
+  const steps = [["step", "charge", null, 0, "System.String"], ["step", "charge", null, 1, "System.String"], ["step", "charge", "a", 0, "System.String"],
+    ["step", "charge", "a", 0, "System.Int32"], ["step", "ship", null, 0, "void"], ["cleanup", "refund", null, 0, "void"]]
+    .map(([kind, name, key, occurrence, resultType]) => ({
+      kind, name, key, occurrence, resultType,
+      id: digest("runwick.workflow-identity.v1", C.obj(wfIdentity(kind, name, key, occurrence))),
+      stepDigest: digest("runwick.workflow-step.v1", C.obj({ ...wfIdentity(kind, name, key, occurrence), resultType: C.str(resultType) })),
+    }));
+  const childInput = digest("runwick.workflow-input.v1", parsePayload(Buffer.from('{"script":"child","n":1,"note":""}', "utf8")));
+  const waits = [
+    ["WD-event", "event", [{ category: "payload type", str: "System.String" }, { category: "timeout", int: -1 }]],
+    ["WD-event-type", "event", [{ category: "payload type", str: "System.Int32" }, { category: "timeout", int: -1 }]],
+    ["WD-event-timeout", "event", [{ category: "payload type", str: "System.String" }, { category: "timeout", int: 36000000000 }]],
+    ["WD-read", "read", [{ category: "payload type", str: "System.String" }, { category: "timeout", int: -1 }]],
+    ["WD-sleep", "sleep", [{ category: "duration", obj: { delay: 36000000000 } }]],
+    ["WD-sleep-until", "sleep", [{ category: "duration", obj: { until: 639030240000000000 } }]],
+    ["WD-child", "workflow", [{ category: "target", str: "Runwick.Harness.Workflows.SuiteWorkflow" }, { category: "input", str: childInput }]],
+    ["WD-retry", "retry", [{ category: "owner", str: "step" }]],
+  ].map(([id, kind, parts]) => ({ id, kind, parts, digest: wfWaitDigest(kind, parts) }));
+  const input = '{"script":"vector","n":7,"note":"caf\u00e9"}';
+  const reordered = '{ "note": "café", "n": 7, "script": "vector" }';
+  const inputDigest = digest("runwick.workflow-input.v1", parsePayload(Buffer.from(input, "utf8")));
+  const start = (version, queue, timeout) => digest("runwick.workflow-start.v1",
+    C.obj({ input: C.str(inputDigest), version: C.int(version), queue: C.str(queue), timeout: C.int(timeout) }));
+  return {
+    spec: "docs/spec/24 §2.4, §3, §10, §13.5",
+    domains: ["runwick.workflow-capability.v1", "runwick.workflow-identity.v1", "runwick.workflow-step.v1", "runwick.workflow-wait.v1",
+      "runwick.workflow-input.v1", "runwick.workflow-start.v1", "runwick.workflow-effect.v1"],
+    capabilities, steps, waits,
+    input: {
+      payload: input, reordered, canonicalHex: encode(parsePayload(Buffer.from(input, "utf8"))).toString("hex"), inputDigest,
+      starts: [[1, "default", -1], [2, "default", -1], [1, "bulk", -1], [1, "default", 864000000000]]
+        .map(([version, queue, timeout]) => ({ version, queue, timeout, startDigest: start(version, queue, timeout) })),
+    },
+    effects: [["billing", "0192f3a1-8000-7000-8000-000000000101", steps[0].id, 1], ["billing", "0192f3a1-8000-7000-8000-000000000101", steps[0].id, 2]]
+      .map(([application, run, step, generation]) => ({ application, run, step, generation,
+        idempotencyKey: digest("runwick.workflow-effect.v1", C.obj({ application: C.str(application), run: C.str(run), step: C.str(step), generation: C.int(generation) })) })),
+  };
+}
+
+function workflowSelfCheck(errors) {
+  const v = workflowVectors();
+  const cap = Object.fromEntries(v.capabilities.map((c) => [`${c.name}/${c.version}`, c.capability]));
+  if (cap["test.clash/3685"] !== cap["test.clash/90393"]) errors.push("workflow: the clash pair no longer shares a capability number");
+  if (new Set(v.steps.map((s) => s.id)).size !== v.steps.length - 1) errors.push("workflow: only the result type may leave a step ID unchanged");
+  const w = Object.fromEntries(v.waits.map((x) => [x.id, x.digest]));
+  // A changed category changes only its own half of the digest (WF27).
+  if (w["WD-event-type"].slice(0, 32) === w["WD-event"].slice(0, 32) || w["WD-event-type"].slice(32) !== w["WD-event"].slice(32)) errors.push("workflow: type half");
+  if (w["WD-event-timeout"].slice(0, 32) !== w["WD-event"].slice(0, 32) || w["WD-event-timeout"].slice(32) === w["WD-event"].slice(32)) errors.push("workflow: timeout half");
+  if (digest("runwick.workflow-input.v1", parsePayload(Buffer.from(v.input.reordered, "utf8"))) !== v.input.inputDigest) errors.push("workflow: property order changed the input digest");
+}
+
 function outboxSelfCheck(errors) {
   const v = Object.fromEntries(outboxVectors().map((c) => [c.id, c]));
   for (const id of ["OB-1", "OB-2", "OB-3", "OB-4", "OB-5", "OB-6"]) if (v[id].deliveryDigest === v["OB-0"].deliveryDigest) errors.push(`${id}: delivery digest unchanged`);
@@ -420,6 +484,7 @@ function build() {
     "dispatch.json": { spec: "docs/spec/02 §12.2", cases: dispatchVectors() },
     "schedule-definition.json": { spec: "docs/spec/12 §5.4", domain: "runwick.schedule-definition.v1", cases: scheduleVectors() },
     "outbox.json": { spec: "docs/spec/14 §7, §10", domains: ["runwick.outbox.delivery/1", "runwick.outbox.command/1"], cases: outboxVectors() },
+    "workflow.json": workflowVectors(),
   };
 }
 
@@ -440,6 +505,7 @@ function selfCheck() {
   const b0Bytes = Buffer.from(b0.businessCanonicalHex, "hex").length;
   if (b0Bytes !== 605) errors.push(`GV-B0 canonical length ${b0Bytes} != 605`);
   outboxSelfCheck(errors);
+  workflowSelfCheck(errors);
   return errors;
 }
 

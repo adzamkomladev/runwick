@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Redis.Store;
+using Runwick.Registration;
 using Runwick.Workflows;
 using StackExchange.Redis;
 
@@ -47,11 +48,20 @@ internal static class WorkflowSuite
 {
     public static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
 
-    public static WorkerHost Host(DriverFixture f, SuiteScripts scripts, string identity = "worker", int concurrency = 1, int maxExecutions = 3) =>
+    public static WorkerHost Host(DriverFixture f, SuiteScripts scripts, string identity = "worker", int concurrency = 1, int maxExecutions = 3,
+        Action<RunwickBuilder>? more = null, Action<IServiceCollection>? services = null) =>
         WorkerHost.Create(f.ClientConnectionString(identity), f.Application, f.Faults, concurrency,
-            services: s => s.AddSingleton(scripts),
-            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>()
-                .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(maxExecutions));
+            services: s =>
+            {
+                s.AddSingleton(scripts);
+                services?.Invoke(s);
+            },
+            configure: r =>
+            {
+                r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>()
+                    .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(maxExecutions);
+                more?.Invoke(r);
+            });
 
     public static IWorkflowClient Client(WorkerHost w) => w.Services.GetRequiredService<IWorkflowClient>();
 

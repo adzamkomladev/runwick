@@ -47,8 +47,17 @@ internal sealed record WorkflowDefinition(
     internal static void Register(RunwickBuilder builder, Type input, Type handler)
     {
         var attribute = input.GetCustomAttribute<WorkflowNameAttribute>(inherit: false);
-        var contract = handler.GetInterfaces().FirstOrDefault(i => i.IsGenericType
-            && i.GetGenericTypeDefinition() == typeof(IWorkflowHandler<,>) && i.GenericTypeArguments[0] == input);
+        var contracts = handler.GetInterfaces().Where(i => i.IsGenericType
+            && i.GetGenericTypeDefinition() == typeof(IWorkflowHandler<,>) && i.GenericTypeArguments[0] == input).ToList();
+        var contract = contracts.FirstOrDefault();
+        if (contracts.Count > 1 && attribute is not null)
+        {
+            // Which RunAsync a run calls, and the result type it is read with, would depend on interface order (WF01 ambiguous types).
+            builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidWorkflow, attribute.Name,
+                $"{handler.Name} handles {input.Name} with more than one result type; implement IWorkflowHandler<{input.Name}, TResult> once."));
+            return;
+        }
+
         if (attribute is null || !Identifiers.IsName(attribute.Name) || attribute.Version < 1 || contract is null)
         {
             builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidWorkflow, input.Name,
@@ -340,9 +349,34 @@ internal static class WorkflowValues
         Fingerprints.Digest("runwick.workflow-start.v1", CanonicalValue.Object().Add("input", Convert.ToHexStringLower(InputDigest(input)))
             .Add("version", version).Add("queue", queue).Add("timeout", timeout?.Ticks ?? -1).Build());
 
-    /// <summary>A wait's semantic digest (24 §2.4, WF27): its kind and declared intent; compared on replay.</summary>
-    public static byte[] WaitDigest(string kind, CanonicalObjectBuilder intent) =>
-        Fingerprints.Digest("runwick.workflow-wait.v1", intent.Add("kind", kind).Build());
+    /// <summary>
+    /// A wait's semantic digest (24 §2.4, WF27), compared on replay: one equal slice per category of its declared intent (the first
+    /// 32 / n bytes of the digest of kind, category and value), so a mismatch names only the category that changed.
+    /// </summary>
+    public static byte[] WaitDigest(string kind, params (string Category, CanonicalValue Value)[] parts)
+    {
+        var size = 32 / parts.Length;
+        var digest = new byte[size * parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            Fingerprints.Digest("runwick.workflow-wait.v1", CanonicalValue.Object().Add("kind", kind).Add("category", parts[i].Category)
+                .Add("value", parts[i].Value).Build()).AsSpan(0, size).CopyTo(digest.AsSpan(i * size));
+        }
+
+        return digest;
+    }
+
+    /// <summary>The categories whose slices of two wait digests differ (<see cref="WaitDigest"/>), joined; the whole intent when they do not split alike.</summary>
+    public static string ChangedCategories(byte[] saved, byte[] current, params string[] categories)
+    {
+        var size = 32 / categories.Length;
+        if (saved.Length != current.Length || saved.Length != size * categories.Length)
+        {
+            return "declared intent";
+        }
+
+        return string.Join(" and ", categories.Where((_, i) => !saved.AsSpan(i * size, size).SequenceEqual(current.AsSpan(i * size, size))));
+    }
 
     static CanonicalObjectBuilder Identity(string kind, string name, string? key, int occurrence) =>
         CanonicalValue.Object().Add("kind", kind).Add("name", name).Add("key", key).Add("occurrence", occurrence);

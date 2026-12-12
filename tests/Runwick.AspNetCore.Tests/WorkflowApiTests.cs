@@ -121,4 +121,41 @@ public sealed class WorkflowApiTests
         var big = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = new string('x', 300_000) } });
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big.Status);
     }
+
+    [Fact]
+    [Trait("Case", "WF01")]
+    public async Task Start_runs_only_registered_code_and_refuses_a_submitted_definition_or_an_unknown_name()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfdef"));
+        await using var h = await MgmtHost.StartAsync(f, register: Register);
+        Users.Seed(h);
+        var definition = new
+        {
+            steps = new object[] { new { name = "charge", run = "System.IO.File.Delete(\"/etc/passwd\")" }, new { name = "ship", code = "return 1;" } },
+            handler = "Evil.Handler, Evil", assembly = Convert.ToBase64String("MZ"u8.ToArray()),
+        };
+
+        // A definition under a name no host registered, or with no name at all, is refused and stores nothing.
+        foreach (var name in (string?[])["test.submitted", null])
+        {
+            var refused = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name, definition, input = new { order = "1" } });
+            Assert.True(refused.Status is HttpStatusCode.BadRequest or HttpStatusCode.NotFound, refused.Status.ToString());
+            Assert.Equal(RunwickErrorCodes.WorkflowNotRegistered, refused.Body!["code"]!.GetValue<string>());
+        }
+
+        // An unknown version of a registered name is refused the same way.
+        var version = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name = "test.api", version = 9, input = new { order = "1" } });
+        Assert.Equal(RunwickErrorCodes.WorkflowNotRegistered, version.Body!["code"]!.GetValue<string>());
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs"));
+
+        // Extra definition fields beside a registered name never become code: the run is the registered handler's, with its own steps.
+        var started = await h.PostAsync("workflows:start", Users.Admin,
+            new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "8" }, definition, businessId = "order-8" });
+        Assert.Equal(HttpStatusCode.Created, started.Status);
+        var run = Guid.Parse(started.Body!["runId"]!.GetValue<string>());
+        await WaitState(h, run, "waiting");
+        var steps = (await h.GetAsync($"workflows/{run}/steps", Users.Admin)).Body!["items"]!.AsArray();
+        Assert.Equal(["charge"], steps.Select(s => s!["name"]!.GetValue<string>()));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs"));
+    }
 }
