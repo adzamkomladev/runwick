@@ -53,6 +53,8 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
         IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) =>
         C(inner.SaveStepAsync(runId, attemptId, stepId, step, attempts, attributes, ct, retry));
 
+    public Task RetirePendingAsync(Guid runId, Guid attemptId, string stepId, CancellationToken ct) => C(inner.RetirePendingAsync(runId, attemptId, stepId, ct));
+
     public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct) =>
         C(inner.ResolveWaitAsync(runId, attemptId, waits, ct));
 

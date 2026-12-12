@@ -231,14 +231,15 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
 
     Run Fence(Guid runId, Guid attempt)
     {
-        if (!_runs.TryGetValue(runId, out var run) || run.OwnerAttempt != attempt || run.State != "running" || _dead.Contains(attempt))
-        {
-            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attempt} no longer owns workflow run {runId}.");
-        }
-
+        var run = Owned(runId, attempt);
         Touch(run);
         return run;
     }
+
+    /// <summary>The ownership predicate of reads and writes: the attempt owns the running run and has not crashed.</summary>
+    Run Owned(Guid runId, Guid attempt) =>
+        _runs.TryGetValue(runId, out var run) && run.OwnerAttempt == attempt && run.State == "running" && !_dead.Contains(attempt) ? run
+            : throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attempt} no longer owns workflow run {runId}.");
 
     static void SaveAttributes(Run run, IReadOnlyDictionary<string, string> attributes)
     {
@@ -385,6 +386,11 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
 
             if (run.Paused && run.AbandonReason is null && !retake)
             {
+                if (waitId is not null)
+                {
+                    run.Woke.Add(waitId); // a timer that fired while paused woke the run: the claim after resume reports it (24 §19.4)
+                }
+
                 run.State = "ready";
                 (run.OwnerAttempt, run.OwnerJob) = (null, null);
                 Touch(run);
@@ -419,11 +425,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     {
         lock (_lock)
         {
-            if (!_runs.TryGetValue(runId, out var run) || run.State != "running" || run.OwnerAttempt != attemptId)
-            {
-                throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
-            }
-
+            var run = Owned(runId, attemptId); // the write fence's predicate, a dead attempt included (24 §2.3)
             var found = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             foreach (var id in ids)
             {
@@ -478,6 +480,21 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
             }
 
             SaveAttributes(run, attributes);
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task RetirePendingAsync(Guid runId, Guid attemptId, string stepId, CancellationToken ct)
+    {
+        lock (_lock)
+        {
+            var run = Fence(runId, attemptId);
+            if (run.Steps.TryGetValue(stepId, out var s) && s.Step.State == "pending")
+            {
+                run.Steps.Remove(stepId);
+                run.Recorded.Remove("s:" + stepId);
+            }
+
             return Task.CompletedTask;
         }
     }

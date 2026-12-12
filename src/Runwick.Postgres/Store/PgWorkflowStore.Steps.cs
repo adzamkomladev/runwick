@@ -73,7 +73,8 @@ internal sealed partial class PgWorkflowStore
             {
                 committed = await CommittedAsync(checkpoint, ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is not WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost }
+                && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
             {
                 throw new StoreOutcomeUnknownException("commit_outcome_unknown", checkpoint.AttemptId, "WorkflowStep", unknown);
             }
@@ -113,11 +114,17 @@ internal sealed partial class PgWorkflowStore
 
     /// <summary>
     /// Reads the step behind the run lock: the original transaction held that lock through its fence, so this read waits until it has
-    /// ended and its outcome is final.
+    /// ended and its outcome is final. The checkpoint proves this attempt's commit only while this attempt still owns the run: once another
+    /// attempt took it, that attempt may have saved the same try number (this one rolled back), so the activation ends instead.
     /// </summary>
-    Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(async (conn, tx) =>
+    internal Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(async (conn, tx) =>
     {
-        await Rows(conn, tx, "SELECT 1 FROM runwick.wf_runs WHERE run_id = @run FOR UPDATE", r => 1, ct, ("run", c.RunId)).ConfigureAwait(false);
+        if (await Rows(conn, tx, "SELECT owner_attempt = @attempt AND state = 'running' FROM runwick.wf_runs WHERE run_id = @run FOR UPDATE",
+            r => !r.IsDBNull(0) && r.GetBoolean(0), ct, ("run", c.RunId), ("attempt", c.AttemptId)).ConfigureAwait(false) is not [true])
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {c.AttemptId} no longer owns workflow run {c.RunId}.");
+        }
+
         return await Rows(conn, tx, "SELECT 1 FROM runwick.wf_steps WHERE run_id = @run AND step_id = @step AND state = 'succeeded' AND attempts = @attempts",
             r => 1, ct, ("run", c.RunId), ("step", c.StepId), ("attempts", c.Step!.Attempts)).ConfigureAwait(false) is [_];
     }, ct);

@@ -47,6 +47,8 @@ public abstract class WorkflowSafetyTestsBase
         var save = await Assert.ThrowsAsync<WorkflowException>(() => store.SaveStepAsync(run.Value, attempt, "s1", step, attempts, none, CancellationToken.None));
         Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, save.Code);
         Assert.Empty((await store.ReadRunAsync(run.Value, CancellationToken.None))!.Steps);
+        var read = await Assert.ThrowsAsync<WorkflowException>(() => store.ReadValuesAsync(run.Value, attempt, "step", ["s1"], CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, read.Code); // nor read replay values, though no attempt has taken the run yet
 
         // Recovery retries the job; its next attempt takes the run back and writes, and the stale one still cannot.
         Assert.Equal(StoreStatus.Applied, (await c.RecoverAsync(new ExpiredLease(job, attempt, stale.Handle.OwnershipToken, "running", stale.ExpiresAt))).Status);
@@ -58,6 +60,8 @@ public abstract class WorkflowSafetyTestsBase
         Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, park.Code);
         await store.SaveStepAsync(run.Value, current.Handle.AttemptId, "s1", step, attempts, none, CancellationToken.None);
         Assert.Single((await store.ReadRunAsync(run.Value, CancellationToken.None))!.Steps);
+        Assert.Equal("1"u8.ToArray(), (await store.ReadValuesAsync(run.Value, current.Handle.AttemptId, "step", ["s1"], CancellationToken.None))["s1"]);
+        await Assert.ThrowsAsync<WorkflowException>(() => store.ReadValuesAsync(run.Value, attempt, "step", ["s1"], CancellationToken.None));
         Assert.Null(await store.ClaimAsync(run.Value, 1, null, Guid.NewGuid(), Guid.NewGuid(), (_, _) => true, CancellationToken.None));
     }
 

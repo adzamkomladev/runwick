@@ -38,10 +38,10 @@ internal sealed partial class SqliteWorkflowStore
                 throw new InvalidOperationException("A caller-transaction step must not commit or roll back its transaction; Runwick commits it.");
             }
 
-            // The decision time is sampled now, after the body held the writer: a lease that expired meanwhile fences the checkpoint.
-            var tx = NewTx(conn, transaction, op, ct);
+            // The decision time is sampled now, after the body held the writer and the result was serialized: a lease that expired
+            // meanwhile fences the checkpoint.
             checkpoint = step.Checkpoint!(value, typeof(T));
-            SaveStep(tx, checkpoint, exclusive: true);
+            SaveStep(NewTx(conn, transaction, op, ct), checkpoint, exclusive: true);
             try
             {
                 CommitWrite(conn, transaction, op);
@@ -69,7 +69,8 @@ internal sealed partial class SqliteWorkflowStore
             {
                 committed = await CommittedAsync(checkpoint, ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is not WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost }
+                && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
             {
                 throw new StoreOutcomeUnknownException("commit_outcome_unknown", checkpoint.AttemptId, "WorkflowStep", unknown);
             }
@@ -96,8 +97,14 @@ internal sealed partial class SqliteWorkflowStore
         }
     }
 
-    /// <summary>Reads the step under the write lock, so a commit still in flight on the step's connection has ended first.</summary>
-    Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(tx =>
-        tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step AND state = 'succeeded' AND attempts = @attempts")
+    /// <summary>
+    /// Reads the step under the write lock, so a commit still in flight on the step's connection has ended first. The checkpoint proves
+    /// this attempt's commit only while this attempt still owns the run (as PgWorkflowStore): otherwise the activation ends.
+    /// </summary>
+    internal Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(tx =>
+        tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'")
+            .P("run", c.RunId).P("attempt", c.AttemptId)) == 0
+            ? throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {c.AttemptId} no longer owns workflow run {c.RunId}.")
+            : tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step AND state = 'succeeded' AND attempts = @attempts")
             .P("run", c.RunId).P("step", c.StepId).P("attempts", c.Step!.Attempts)) > 0, ct);
 }

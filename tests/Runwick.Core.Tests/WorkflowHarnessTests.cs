@@ -228,6 +228,55 @@ public sealed class WorkflowHarnessTests
     }
 
     [Fact]
+    [Trait("Case", "WF-WOKE-PAUSED")]
+    public async Task A_timer_that_fires_while_paused_is_reported_by_the_claim_after_resume_in_memory()
+    {
+        var scripts = new SuiteScripts();
+        scripts.Scripts["nap"] = async (_, wf, _) =>
+        {
+            await wf.SleepAsync("nap", TimeSpan.FromMilliseconds(300));
+            return "done";
+        };
+        CountingStore? counting = null;
+        var services = new ServiceCollection();
+        services.AddSingleton(scripts);
+        services.AddRunwick(r => r.UseWorkflowHarness().AddWorkflow<SuiteWorkflow, HarnessSuiteHandler>());
+        services.AddSingleton<IWorkflowStore>(sp => counting = new CountingStore(sp.GetRequiredService<MemoryWorkflowStore>(),
+            new ConcurrentDictionary<string, int>(StringComparer.Ordinal)));
+        await using var provider = services.BuildServiceProvider();
+        var h = provider.GetRequiredService<WorkflowHarness>();
+        var control = provider.GetRequiredService<IWorkflowControl>();
+        async Task<WorkflowCommand> Cmd(WorkflowRunId r) => new(Guid.CreateVersion7(), r.Value, (await h.Store.GetAsync(r.Value, CancellationToken.None))!.Revision,
+            new ControlActor("ops@example.test", "Operator", "test", "test reason"));
+        var run = (await h.StartAsync(new SuiteWorkflow("nap"))).RunId;
+        await h.WaitUntilWaitingAsync(run, "nap");
+        Assert.Equal(StoreStatus.Applied, (await control.PauseAsync(await Cmd(run))).Status);
+        await h.AdvanceTimeAsync(TimeSpan.FromMilliseconds(300)); // fires while paused: held
+        Assert.Equal(StoreStatus.Applied, (await control.ResumeAsync(await Cmd(run))).Status);
+        Assert.Equal("done", (await h.ResultAsync<string>(run)).Value);
+        var nap = (await h.Store.ReadRunAsync(run.Value, CancellationToken.None))!.Waits.Single(w => w.Kind == "sleep").WaitId;
+        Assert.Equal([[], [nap]], counting!.Claims.Where(c => c.Snapshot.Activation is not null).Select(c => c.Snapshot.Activation!.Woke.ToArray()));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-FENCE-READ")]
+    public async Task A_crashed_attempt_cannot_read_saved_values_before_another_attempt_claims_the_run()
+    {
+        await using var f = Start();
+        var run = (await f.Client.StartAsync(new SuiteWorkflow("never"))).RunId;
+        var attempt = Guid.NewGuid();
+        Assert.NotNull(await f.Store.ClaimAsync(run.Value, 1, null, f.Store.Jobs.Single().JobId, attempt, (_, _) => true, CancellationToken.None));
+        var step = new SavedStep("s1", 0, "step", "charge", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        await f.Store.SaveStepAsync(run.Value, attempt, "s1", step, [], new Dictionary<string, string>(), CancellationToken.None);
+        Assert.Equal("1"u8.ToArray(), (await f.Store.ReadValuesAsync(run.Value, attempt, "step", ["s1"], CancellationToken.None))["s1"]);
+
+        // Its lease is lost (the worker died): it reads nothing more, as it writes nothing more, though no attempt has taken the run yet.
+        f.Store.Kill(attempt);
+        var read = await Assert.ThrowsAsync<WorkflowException>(() => f.Store.ReadValuesAsync(run.Value, attempt, "step", ["s1"], CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, read.Code);
+    }
+
+    [Fact]
     [Trait("Case", "WF-TESTING-API")]
     public async Task Waits_explain_themselves_and_controls_retry_supply_pause_and_cancel_through_the_production_service()
     {

@@ -238,6 +238,12 @@ internal interface IWorkflowStore
     Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
         IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null);
 
+    /// <summary>
+    /// Deletes the <c>pending</c> row (24 §2.5) this attempt saved for a compensatable step whose body then never started because the run was
+    /// abandoned (24 §8), fenced like a save; a row that is no longer pending is kept.
+    /// </summary>
+    Task RetirePendingAsync(Guid runId, Guid attemptId, string stepId, CancellationToken ct);
+
     /// <summary>Records waits answered inside the activation (a group with its members), consuming each record's inbox <c>Seq</c>.</summary>
     Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct);
 

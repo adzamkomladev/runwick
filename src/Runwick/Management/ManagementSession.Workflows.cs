@@ -108,16 +108,14 @@ internal sealed partial class ManagementSession
         return head;
     }
 
-    /// <summary>Everything stored for a visible run; <paramref name="detail"/> refuses a run whose detail retention removed (410).</summary>
-    async Task<WorkflowRunRead> RunAsync(ManagementCaller caller, Guid runId, bool detail, CancellationToken ct)
+    /// <summary>A management read of a run's history (whole run or a page), measured as a history read (24 §19).</summary>
+    async Task<T?> HistoryRead<T>(Func<Task<T?>> read, Func<T, long> bytes, CancellationToken ct) where T : class
     {
-        var queues = Require(caller, P.WorkflowsRead);
-        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var started = time.GetTimestamp();
-        WorkflowRunRead? run;
+        T? got;
         try
         {
-            run = await Read(() => Wf.ReadRunAsync(runId, ct), ct).ConfigureAwait(false);
+            got = await Read(read, ct).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -125,7 +123,16 @@ internal sealed partial class ManagementSession
             throw;
         }
 
-        WorkflowTelemetry.HistoryRead("management", run is null ? "not_found" : "ok", run is null ? 0 : WorkflowTelemetry.Bytes(run), time.GetElapsedTime(started));
+        WorkflowTelemetry.HistoryRead("management", got is null ? "not_found" : "ok", got is null ? 0 : bytes(got), time.GetElapsedTime(started));
+        return got;
+    }
+
+    /// <summary>Everything stored for a visible run; <paramref name="detail"/> refuses a run whose detail retention removed (410).</summary>
+    async Task<WorkflowRunRead> RunAsync(ManagementCaller caller, Guid runId, bool detail, CancellationToken ct)
+    {
+        var queues = Require(caller, P.WorkflowsRead);
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var run = await HistoryRead(() => Wf.ReadRunAsync(runId, ct), WorkflowTelemetry.Bytes, ct).ConfigureAwait(false);
         if (run is null || (queues is not null && !queues.Contains(run.Head.Queue, StringComparer.Ordinal)))
         {
             throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
@@ -436,7 +443,7 @@ internal sealed partial class ManagementSession
 
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
         // Paged in the store (24 §17.2): the page's steps without results, never the whole run.
-        var page = Visible(await Read(() => Wf.ReadStepsAsync(runId, after, size + 1, cancellationToken), cancellationToken).ConfigureAwait(false),
+        var page = Visible(await HistoryRead(() => Wf.ReadStepsAsync(runId, after, size + 1, cancellationToken), _ => 0, cancellationToken).ConfigureAwait(false),
             p => p.Head, queues, runId);
         var current = page.Head.Generation.ToString(CultureInfo.InvariantCulture);
         if (cursor is not null && generation != current)
@@ -489,7 +496,8 @@ internal sealed partial class ManagementSession
         }
 
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-        var read = Visible(await Read(() => Wf.ReadHistoryAsync(runId, after, size + 1, cancellationToken), cancellationToken).ConfigureAwait(false),
+        var read = Visible(await HistoryRead(() => Wf.ReadHistoryAsync(runId, after, size + 1, cancellationToken), p => p.History.Sum(h => (long)h.Details.Length), cancellationToken)
+            .ConfigureAwait(false),
             p => p.Head, queues, runId);
         var page = read.History;
         var entries = page.Take(size).Select(History).ToList();

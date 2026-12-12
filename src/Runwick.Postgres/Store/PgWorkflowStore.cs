@@ -318,7 +318,13 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
 
         if (row.Paused && row.AbandonReason is null && !retake)
         {
-            // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one.
+            // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one. A timer that fired
+            // is kept as a wait that woke the run, so the claim after resume reports it (24 §19.4).
+            if (waitId is not null)
+            {
+                await Woke(conn, tx, runId, waitId, ct).ConfigureAwait(false);
+            }
+
             await Exec(conn, tx, """
                 UPDATE runwick.wf_runs SET state = 'ready', activation_job = NULL, owner_attempt = NULL, owner_job = NULL, revision = revision + 1,
                     updated_at = now()
@@ -371,9 +377,12 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     public Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids,
         CancellationToken ct) => InTransaction<IReadOnlyDictionary<string, byte[]>>(async (conn, tx) =>
     {
-        // The owner reads (24 §2.2): the run row is shared-locked so no transition of another party moves it while the values are read.
-        if (await Rows(conn, tx, "SELECT 1 FROM runwick.wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running' FOR SHARE",
-            r => 1, ct, ("run", runId), ("attempt", attemptId)).ConfigureAwait(false) is not [_])
+        // The owner reads (24 §2.2): the run row is shared-locked so no transition of another party moves it while the values are read, and
+        // the job lease is checked after the lock, as the write fence does: an attempt whose lease expired reads nothing more.
+        var locked = await Rows(conn, tx, "SELECT application, owner_job FROM runwick.wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running' FOR SHARE",
+            r => (App: r.GetString(0), Job: r.GetGuid(1)), ct, ("run", runId), ("attempt", attemptId)).ConfigureAwait(false);
+        if (locked is not [var owner]
+            || await Rows(conn, tx, LiveJob, r => 1, ct, ("app", owner.App), ("job", owner.Job), ("attempt", attemptId)).ConfigureAwait(false) is not [_])
         {
             throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
         }
@@ -493,6 +502,14 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
                 .ConfigureAwait(false);
         }
 
+        return true;
+    }, ct);
+
+    public Task RetirePendingAsync(Guid runId, Guid attemptId, string stepId, CancellationToken ct) => InTransaction(async (conn, tx) =>
+    {
+        await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
+        await Exec(conn, tx, "DELETE FROM runwick.wf_steps WHERE run_id = @run AND step_id = @step AND state = 'pending'", ct, ("run", runId), ("step", stepId))
+            .ConfigureAwait(false);
         return true;
     }, ct);
 

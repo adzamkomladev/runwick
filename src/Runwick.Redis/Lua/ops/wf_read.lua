@@ -9,6 +9,8 @@
 --   W key min\nmax limit → the same range descending (ZRANGE key max min BYLEX REV)
 --   N key min\nmax → ZLEXCOUNT key min max
 --   C key → ZCARD key
+--   O key attempt → 1 when the run hash key's owner is attempt and the owner's job runs that attempt under an unexpired lease, else 0
+--                   (the ownership fence of replay reads, 24 §2.3)
 -- Reply: OK now (server clock in microseconds) rev result... | CLOSED rev | NONE code | RECOVERING guard. One call is one consistent
 -- revision.
 local g, m = U.read_gate()
@@ -41,6 +43,10 @@ for i = 1, n do
     end
   elseif kind == 'C' then
     out[#out + 1] = redis.call('ZCARD', k)
+  elseif kind == 'O' then
+    local jid = redis.call('HGET', k, 'ownerjob')
+    local j = jid and U.job(jid)
+    out[#out + 1] = (redis.call('HGET', k, 'owner') == a and j and j.state == 'running' and j.attempt == a and tonumber(j.lease or '0') > NOW) and 1 or 0
   elseif kind == 'S' then
     out[#out + 1] = redis.call('HSCAN', k, a, 'COUNT', tonumber(c))
   else
