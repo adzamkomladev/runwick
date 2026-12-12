@@ -313,6 +313,28 @@ public sealed class SqliteWorkflowTransactionTests
 
     [Fact]
     [Trait("Case", "WF12")]
+    public async Task An_unknown_commit_is_not_verified_once_the_lease_expired_before_any_takeover()
+    {
+        await using var f = await Start("sqwftxexpired");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<SqliteWorkflowStore>();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromSeconds(2));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, taken.Handle.JobId, taken.Handle.AttemptId, (_, _) => true, CancellationToken.None));
+
+        // r3-sql 2: the commit took effect and its acknowledgment was lost; the verification runs after the lease ran out, before any
+        // other activation claimed the run. Under the save fence it is ownership lost, not a committed result the expired owner may use.
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        var checkpoint = new StepCheckpoint(run.Value, taken.Handle.AttemptId, "s1", step, [], new Dictionary<string, string>());
+        await store.SaveStepAsync(run.Value, taken.Handle.AttemptId, "s1", step, [], new Dictionary<string, string>(), CancellationToken.None);
+        Assert.True(await store.CommittedAsync(checkpoint, CancellationToken.None)); // live lease: proven
+        await Task.Delay(taken.ExpiresAt - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(300));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost,
+            (await Assert.ThrowsAsync<WorkflowException>(() => store.CommittedAsync(checkpoint, CancellationToken.None))).Code);
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
     public async Task A_step_whose_result_serializes_past_the_lease_cannot_checkpoint()
     {
         await using var f = await Start("sqwftxser");

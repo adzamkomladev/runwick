@@ -645,10 +645,11 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     }
 
     public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
-        string? waitId = null, long? expectedRevision = null)
+        string? waitId = null, long? expectedRevision = null, Func<string, bool>? accepts = null)
     {
         lock (_lock)
         {
+            var now = Now; // one clock reading for the binding check, the stored message and the delivery
             if (!_runs.TryGetValue(runId, out var run))
             {
                 return Task.FromResult<SignalDisposition?>(null);
@@ -667,27 +668,28 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
 
             // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
             var address = run.Waits.Values.Where(w => w.Kind is "event" or "read" or "member" && w.EventName == eventName && w.CorrelationId == correlationId).ToList();
-            if (waitId is not null && ((expectedRevision is { } rev && rev != run.Revision)
-                || !address.Any(w => w.WaitId == waitId && w.State == "open" && (w.DueAt is null || w.DueAt > Now))))
+            // A bound signal needs a waiting run: only then is the named wait resolved in this call (a buffered message keeps no binding).
+            if (waitId is not null && (run.State != "waiting" || (expectedRevision is { } rev && rev != run.Revision)
+                || !address.Any(w => w.WaitId == waitId && w.State == "open" && (w.DueAt is null || w.DueAt > now))))
             {
-                throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address.");
+                throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address, or the run is not waiting.");
             }
             if (!address.Any(w => w.State == "open") && address.Any(w => w.Kind == "member" || w.CorrelationId is not null))
             {
                 return Task.FromResult<SignalDisposition?>(SignalDisposition.Retired);
             }
 
-            var seq = run.Inbox.Count == 0 ? 1 : run.Inbox.Max(m => m.Seq) + 1;
-            run.Inbox.Add(new InboxMessage(seq, eventName, messageId, payload, null, correlationId, Now));
-            if (run.State != "waiting")
+            // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins. Its contract is checked here.
+            var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > now) && (waitId is null || w.WaitId == waitId))
+                .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
+            if (accepts is not null && wait?.EventType is { } type && !accepts(type))
             {
-                return Task.FromResult<SignalDisposition?>(SignalDisposition.Accepted);
+                throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
             }
 
-            // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins.
-            var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > Now) && (waitId is null || w.WaitId == waitId))
-                .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
-            if (wait is null)
+            var seq = run.Inbox.Count == 0 ? 1 : run.Inbox.Max(m => m.Seq) + 1;
+            run.Inbox.Add(new InboxMessage(seq, eventName, messageId, payload, null, correlationId, now));
+            if (run.State != "waiting" || wait is null)
             {
                 return Task.FromResult<SignalDisposition?>(SignalDisposition.Accepted);
             }

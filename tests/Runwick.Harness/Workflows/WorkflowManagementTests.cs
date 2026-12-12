@@ -703,6 +703,91 @@ public abstract class WorkflowManagementTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF-MGMT-SIGNAL")]
+    public async Task A_bound_signal_is_refused_while_the_run_is_ready_and_never_reaches_a_later_wait()
+    {
+        await using var f = await Start("wfmgmt_bound");
+        var scripts = new SuiteScripts();
+        // An event wait beside a step's parked retry: paused, the retry timer fires and leaves the run ready (no activation) with the
+        // event wait still open.
+        var tries = 0;
+        scripts.Scripts["retrygo"] = async (_, wf, _) =>
+        {
+            var later = wf.TryStepAsync("later", async () =>
+            {
+                await Task.Delay(200);
+                return Interlocked.Increment(ref tries) == 1 ? StepResult<string>.Retry("busy", TimeSpan.FromSeconds(2)) : StepResult<string>.Succeeded("ok");
+            });
+            var go = await wf.WaitForEventAsync<string>("go");
+            await later;
+            return go.Value + "+" + (await wf.WaitForEventAsync<string>("go")).Value;
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+            JsonNode.Parse("""{"script":"retrygo"}""")), Ct)).RunId;
+        await WaitState(w, run, "waiting");
+        Assert.Equal("paused", (await session.ControlWorkflowAsync(Admin, run, "pause", Command(await session.GetWorkflowAsync(Admin, run, Ct)), Ct)).Effect);
+        await WorkerHost.WaitUntil(() => store.GetAsync(run, Ct).GetAwaiter().GetResult()!.State == "ready", Long, "retry fired while paused");
+        var go = Assert.Single((await store.ReadRunAsync(run, Ct))!.Waits, x => x is { State: "open", Kind: "event" }).WaitId;
+        var revision = (await store.GetAsync(run, Ct))!.Revision;
+
+        // r3 (engine 3, sql 1, redis B1, mgmt 1): two senders naming the open wait while the run is ready; a stored message would keep
+        // no binding and could answer the next wait at the address, so both are refused and nothing is stored.
+        Assert.Equal(IWorkflowStore.StaleWait, (await Assert.ThrowsAsync<WorkflowException>(() =>
+            store.SignalAsync(run, "go", null, "b-1", "\"one\""u8.ToArray(), Ct, go, revision))).Code);
+        Assert.Equal(IWorkflowStore.StaleWait, (await Assert.ThrowsAsync<ManagementConflictException>(() => session.SignalWorkflowAsync(Admin, run,
+            new WorkflowSignalRequest("go", "b-2", JsonNode.Parse("\"two\""), WaitId: go, ExpectedRevision: revision), Ct))).Code);
+        Assert.Empty((await store.ReadRunAsync(run, Ct))!.Inbox);
+
+        // Once the run waits again, the bound signal resolves that wait in the same transaction; the next wait takes its own message.
+        Assert.Equal("resumed", (await session.ControlWorkflowAsync(Admin, run, "resume", Command(await session.GetWorkflowAsync(Admin, run, Ct)), Ct)).Effect);
+        await WaitState(w, run, "waiting");
+        revision = (await store.GetAsync(run, Ct))!.Revision;
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, run,
+            new WorkflowSignalRequest("go", "b-1", JsonNode.Parse("\"one\""), WaitId: go, ExpectedRevision: revision), Ct)).Disposition);
+        await WorkerHost.WaitUntil(() => store.ReadRunAsync(run, Ct).GetAwaiter().GetResult()!.Waits.Any(x => x is { State: "open", Kind: "event" } && x.WaitId != go),
+            Long, "second wait");
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, run, new WorkflowSignalRequest("go", "b-3", JsonNode.Parse("\"two\"")), Ct)).Disposition);
+        Assert.Equal("one+two", (await Client(w).WaitForResultAsync<string>(new WorkflowRunId(run), Ct).WaitAsync(Long)).Value);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-MGMT-SIGNAL")]
+    public async Task A_signal_resend_is_a_duplicate_before_its_type_is_checked_and_the_store_checks_the_wait_it_resolves()
+    {
+        await using var f = await Start("wfmgmt_sigtype");
+        var scripts = new SuiteScripts();
+        // Two waits in a row at one address with different payload types.
+        scripts.Scripts["types"] = async (_, wf, _) =>
+            (await wf.WaitForEventAsync<string>("go")).Value + (await wf.WaitForEventAsync<int>("go")).Value;
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+            JsonNode.Parse("""{"script":"types"}""")), Ct)).RunId;
+        await WaitState(w, run, "waiting");
+        var text = new WorkflowSignalRequest("go", "s-1", JsonNode.Parse("\"a\""));
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, run, text, Ct)).Disposition);
+        await WorkerHost.WaitUntil(() => store.ReadRunAsync(run, Ct).GetAwaiter().GetResult()!.Waits
+            .Any(x => x.State == "open" && x.EventType == typeof(int).FullName), Long, "integer wait");
+
+        // r3 mgmt 2: the resend after a lost response is a duplicate, though the open wait at the address now takes an integer.
+        Assert.Equal("duplicate", (await session.SignalWorkflowAsync(Admin, run, text, Ct)).Disposition);
+        Assert.Equal("workflow_signal_type_mismatch", (await Assert.ThrowsAsync<ManagementValidationException>(() =>
+            session.SignalWorkflowAsync(Admin, run, text with { MessageId = "s-2" }, Ct))).Code);
+        // The contract is the wait the store resolves in its own transaction, not one a caller validated earlier.
+        Assert.Equal(IWorkflowStore.SignalTypeMismatch, (await Assert.ThrowsAsync<WorkflowException>(() => store.SignalAsync(run, "go", null, "s-3",
+            "\"b\""u8.ToArray(), Ct, accepts: type => type == typeof(string).FullName))).Code);
+        Assert.Single((await store.ReadRunAsync(run, Ct))!.Inbox);
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, run, new WorkflowSignalRequest("go", "s-4", JsonNode.Parse("5")), Ct)).Disposition);
+        Assert.Equal("a5", (await Client(w).WaitForResultAsync<string>(new WorkflowRunId(run), Ct).WaitAsync(Long)).Value);
+    }
+
+    [Fact]
     [Trait("Case", "WF-MGMT-03")]
     public async Task Retention_expires_finished_run_detail_and_keeps_open_runs()
     {

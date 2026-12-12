@@ -70,8 +70,8 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
         CancellationToken ct) => C(inner.ContinueAsync(runId, attemptId, next, attributes, attemptScope, ct));
 
     public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
-        string? waitId = null, long? expectedRevision = null) =>
-        C(inner.SignalAsync(runId, eventName, correlationId, messageId, payload, ct, waitId, expectedRevision));
+        string? waitId = null, long? expectedRevision = null, Func<string, bool>? accepts = null) =>
+        C(inner.SignalAsync(runId, eventName, correlationId, messageId, payload, ct, waitId, expectedRevision, accepts));
 
     public Task<bool?> AbandonAsync(Guid runId, string reason, bool whenDue, CancellationToken ct) => C(inner.AbandonAsync(runId, reason, whenDue, ct));
 

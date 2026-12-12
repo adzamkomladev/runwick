@@ -114,17 +114,13 @@ internal sealed partial class PgWorkflowStore
 
     /// <summary>
     /// Reads the step behind the run lock: the original transaction held that lock through its fence, so this read waits until it has
-    /// ended and its outcome is final. The checkpoint proves this attempt's commit only while this attempt still owns the run: once another
-    /// attempt took it, that attempt may have saved the same try number (this one rolled back), so the activation ends instead.
+    /// ended and its outcome is final. The checkpoint proves this attempt's commit only under the fence a save takes (this attempt owns
+    /// the run and its job's lease is unexpired; the revision is left alone): once the lease expired another attempt may take the run,
+    /// or once it took it may have saved the same try number (this one rolled back), so the activation ends instead.
     /// </summary>
     internal Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(async (conn, tx) =>
     {
-        if (await Rows(conn, tx, "SELECT owner_attempt = @attempt AND state = 'running' FROM runwick.wf_runs WHERE run_id = @run FOR UPDATE",
-            r => !r.IsDBNull(0) && r.GetBoolean(0), ct, ("run", c.RunId), ("attempt", c.AttemptId)).ConfigureAwait(false) is not [true])
-        {
-            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {c.AttemptId} no longer owns workflow run {c.RunId}.");
-        }
-
+        await Own(conn, tx, c.RunId, c.AttemptId, "FOR UPDATE", ct).ConfigureAwait(false);
         return await Rows(conn, tx, "SELECT 1 FROM runwick.wf_steps WHERE run_id = @run AND step_id = @step AND state = 'succeeded' AND attempts = @attempts",
             r => 1, ct, ("run", c.RunId), ("step", c.StepId), ("attempts", c.Step!.Attempts)).ConfigureAwait(false) is [_];
     }, ct);

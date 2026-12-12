@@ -108,11 +108,11 @@ internal sealed partial class SqliteWorkflowStore
 
     /// <summary>
     /// Reads the step under the write lock, so a commit still in flight on the step's connection has ended first. The checkpoint proves
-    /// this attempt's commit only while this attempt still owns the run (as PgWorkflowStore): otherwise the activation ends.
+    /// this attempt's commit only under the fence a save takes (as PgWorkflowStore): this attempt owns the run and its job's lease is
+    /// unexpired at the store clock, the revision left alone. Otherwise the activation ends.
     /// </summary>
     internal Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(tx =>
-        tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'")
-            .P("run", c.RunId).P("attempt", c.AttemptId)) == 0
+        tx.Count(Q(tx, LiveOwner).P("run", c.RunId).P("attempt", c.AttemptId).P("now", tx.Now)) == 0
             ? throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {c.AttemptId} no longer owns workflow run {c.RunId}.")
             : tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step AND state = 'succeeded' AND attempts = @attempts")
             .P("run", c.RunId).P("step", c.StepId).P("attempts", c.Step!.Attempts)) > 0, ct);

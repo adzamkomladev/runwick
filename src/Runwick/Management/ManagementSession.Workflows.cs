@@ -898,30 +898,21 @@ internal sealed partial class ManagementSession
     }
 
     /// <summary>
-    /// The open wait the signal is for records its declared payload type (24 §17.4): the named wait (<c>waitId</c>), else the open wait
-    /// the store would resolve at the full address (event name and correlation). The payload must bind to it with the run serializer
-    /// profile, as a supplied result must, else 400 <c>workflow_signal_type_mismatch</c>. No such wait (an early message, or a named wait
-    /// no longer open, which the store refuses as <c>stale_wait</c>) has no contract to check here. Reads the run without values.
+    /// Whether the payload binds to a wait's declared payload type with the run serializer profile, as a supplied result must (24 §17.4).
+    /// The store asks this in its signal transaction about the wait it would resolve, after its duplicate check; a type not loaded in
+    /// this host does not bind.
     /// </summary>
-    async Task CheckSignalTypeAsync(Guid runId, WorkflowSignalRequest request, byte[] bytes, CancellationToken ct)
+    static bool Binds(byte[] bytes, string type)
     {
-        var run = await Read(() => Wf.ReadRunMetadataAsync(runId, ct), ct).ConfigureAwait(false);
-        var type = run?.Waits.Where(w => w is { State: "open", Kind: "event" or "read" or "member" } && w.EventName == request.EventName
-                && w.CorrelationId == request.CorrelationId && (request.WaitId is null || w.WaitId == request.WaitId))
-            .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault()?.EventType;
-        if (type is null)
-        {
-            return;
-        }
-
         try
         {
             _ = JsonSerializer.Deserialize(bytes, WorkflowControl.ResolveType(type) ?? throw new JsonException($"{type} is not loaded here."),
                 RunwickJsonProfile.V1.Options);
+            return true;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException)
         {
-            throw new ManagementValidationException("workflow_signal_type_mismatch", $"The payload does not bind to the declared type of event '{request.EventName}'.");
+            return false;
         }
     }
 
@@ -956,18 +947,22 @@ internal sealed partial class ManagementSession
         }
 
         await HeadAsync(caller, id.Value, cancellationToken, P.WorkflowsSignal).ConfigureAwait(false);
-        await CheckSignalTypeAsync(id.Value, request, bytes, cancellationToken).ConfigureAwait(false);
         SignalDisposition? disposition;
         try
         {
             using (WorkflowTelemetry.Scope(WorkflowTelemetry.SignalSpan, runId: id.Value))
             {
-                // The wait binding (and the revision the caller saw) is decided in the store's signal transaction (24 §17.4).
+                // The wait binding (and the revision the caller saw) and the payload contract are decided in the store's signal
+                // transaction (24 §17.4): a resend of a stored message is a duplicate before either is checked.
                 disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken,
-                    request.WaitId, request.WaitId is null ? null : request.ExpectedRevision).ConfigureAwait(false);
+                    request.WaitId, request.WaitId is null ? null : request.ExpectedRevision, type => Binds(bytes, type)).ConfigureAwait(false);
             }
 
             WorkflowTelemetry.Signal(disposition);
+        }
+        catch (WorkflowException ex) when (ex.Code == IWorkflowStore.SignalTypeMismatch)
+        {
+            throw new ManagementValidationException(ex.Code, ex.Message);
         }
         catch (WorkflowException ex)
         {
