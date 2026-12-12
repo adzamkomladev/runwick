@@ -38,6 +38,8 @@ internal static class DashboardRouter
                 ["retention"] => Get(r, RetentionPage.Instance),
                 ["audit"] => Get(r, AuditPage.Instance),
                 ["workflows:lookup"] => Post(r, () => WorkflowsPage.LookupAsync(r)),
+                ["workflows:filter"] => Post(r, () => WorkflowsPage.FilterAsync(r)),
+                ["workflows:compare"] => Post(r, () => WorkflowComparePage.CompareAsync(r)),
                 ["workflows:preview"] => Post(r, () => WorkflowsPage.PreviewAsync(r)),
                 ["workflows:start"] => Post(r, () => WorkflowsPage.StartAsync(r)),
                 ["workflows:bulk"] => Post(r, () => WorkflowsPage.BulkAsync(r)),

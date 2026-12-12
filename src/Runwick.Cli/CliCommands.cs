@@ -66,10 +66,11 @@ internal static partial class CliCommands
         "Redis only: standalone (one primary address), sentinel (the Sentinels and serviceName; the primary they name is verified) or cluster (the nodes; every primary is read).",
         allowed: ["standalone", "sentinel", "cluster"], def: "standalone");
 
+    /// <summary>A read: GET, or with <paramref name="body"/> giving one a POST of it (a selection kept out of the URL).</summary>
     static CliCommand Read(string name, string summary, string permission, Type result, Func<CliInvocation, string> path, CliArgument[]? args = null,
-        CliOption[]? options = null, HumanColumn[]? columns = null, bool list = false) =>
+        CliOption[]? options = null, HumanColumn[]? columns = null, bool list = false, Func<CliInvocation, JsonObject?>? body = null) =>
         new(name, summary, args ?? [], [.. options ?? [], .. list ? new[] { LimitOption, CursorOption } : []], false, false, permission, result, columns ?? [],
-            (inv, ct) => list ? ListAsync(inv, path(inv), ct) : GetAsync(inv, path(inv), ct));
+            (inv, ct) => list ? ListAsync(inv, path(inv), ct, body?.Invoke(inv)) : GetAsync(inv, path(inv), ct, body?.Invoke(inv)));
 
     static CliCommand Mutation(string name, string summary, string permission, Type result, CliArgument[] args, CliOption[] options,
         Func<CliInvocation, CancellationToken, Task<CommandOutcome>> run, HumanColumn[]? columns = null, bool reason = true) =>
@@ -184,11 +185,22 @@ internal static partial class CliCommands
         return set.Count == 0 ? "" : "?" + string.Join('&', set);
     }
 
-    static async Task<CommandOutcome> GetAsync(CliInvocation inv, string path, CancellationToken ct) =>
-        CommandOutcome.Ok(await inv.Api().ReadAsync(path, inv.Command.Permission, ct));
+    static async Task<CommandOutcome> GetAsync(CliInvocation inv, string path, CancellationToken ct, JsonObject? body = null) =>
+        CommandOutcome.Ok(await ReadAsync(inv, path, body, ct));
+
+    static async Task<JsonNode> ReadAsync(CliInvocation inv, string path, JsonObject? body, CancellationToken ct)
+    {
+        if (body is null)
+        {
+            return await inv.Api().ReadAsync(path, inv.Command.Permission, ct);
+        }
+
+        var r = await inv.Api().MutateAsync(path, body, ct);
+        return r.Status is >= 200 and < 300 && r.Body is { } answer ? answer : throw new CliFailure(ApiClient.ErrorOf(r, inv.Command.Permission));
+    }
 
     /// <summary>Pages of up to 200 until <c>--limit</c> items or the end (19 §5.2); the last page's cursor is returned, nothing is cut.</summary>
-    static async Task<CommandOutcome> ListAsync(CliInvocation inv, string path, CancellationToken ct)
+    static async Task<CommandOutcome> ListAsync(CliInvocation inv, string path, CancellationToken ct, JsonObject? body = null)
     {
         var wanted = inv.Long("--limit") ?? (inv.Agent || inv.Globals.Output == "json" ? 200 : 50);
         if (wanted is < 1 or > 10_000)
@@ -201,9 +213,9 @@ internal static partial class CliCommands
         JsonNode? observedAt = null;
         do
         {
-            var page = await inv.Api().ReadAsync(path + (path.Contains('?', StringComparison.Ordinal) ? "&" : "?")
+            var page = await ReadAsync(inv, path + (path.Contains('?', StringComparison.Ordinal) ? "&" : "?")
                 + "limit=" + Math.Min(200, wanted - items.Count).ToString(CultureInfo.InvariantCulture)
-                + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)), inv.Command.Permission, ct);
+                + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)), body, ct);
             foreach (var item in page["items"]!.AsArray())
             {
                 items.Add(item?.DeepClone());

@@ -17,8 +17,10 @@ internal enum CliValueType
 
 internal sealed record CliArgument(string Name, CliValueType Type, string Description);
 
+/// <summary><see cref="Repeatable"/>: the option may be given more than once; its values are joined with NUL (argv cannot hold one).</summary>
 internal sealed record CliOption(
-    string Name, CliValueType Type, bool Required, bool RequiredInAgentMode, IReadOnlyList<string>? Allowed, string? Default, string Description);
+    string Name, CliValueType Type, bool Required, bool RequiredInAgentMode, IReadOnlyList<string>? Allowed, string? Default, string Description,
+    bool Repeatable = false);
 
 /// <summary>A human table column: header and the item property it shows.</summary>
 internal sealed record HumanColumn(string Header, string Property);

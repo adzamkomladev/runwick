@@ -9,18 +9,23 @@ namespace Runwick.Management;
 public sealed record WorkflowTypeSummary(string Name, int Version, string? Queue, bool Registered, bool NewestRegistered, long ActiveRuns, long Runs,
     IReadOnlyList<string> Actions, IReadOnlyList<string> Undoable);
 
+/// <summary><see cref="Attributes"/>: one or two name/value pairs a run must all carry (24 §14.4), filtered through the attribute index.</summary>
 public sealed record WorkflowListQuery(
     string? Queue = null, string? Name = null, int? Version = null, string? State = null, string? WaitKind = null, string? AttentionCode = null,
-    DateTimeOffset? From = null, DateTimeOffset? To = null, int? Limit = null, string? Cursor = null, bool Overdue = false);
+    DateTimeOffset? From = null, DateTimeOffset? To = null, int? Limit = null, string? Cursor = null, bool Overdue = false,
+    IReadOnlyDictionary<string, string>? Attributes = null);
 
 public sealed record WorkflowSummary(
     Guid RunId, string Name, int Version, string Queue, string State, long Revision, int Generation, bool Paused, string? AttentionCode,
     string? AbandonReason, string? CleanupState, string? CompensationState, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? CompletedAt,
     bool DetailExpired, DateTimeOffset? DueAt = null);
 
-/// <summary><see cref="Bucket"/> (with <see cref="From"/> and <see cref="To"/>, at most 200 buckets) adds <see cref="WorkflowStats.Series"/>.</summary>
+/// <summary>
+/// <see cref="Bucket"/> (with <see cref="From"/> and <see cref="To"/>, at most 200 buckets) adds <see cref="WorkflowStats.Series"/>.
+/// <see cref="Attributes"/>: one or two name/value pairs, as <see cref="WorkflowListQuery.Attributes"/>.
+/// </summary>
 public sealed record WorkflowStatsQuery(string? Queue = null, string? Name = null, int? Version = null, DateTimeOffset? From = null, DateTimeOffset? To = null,
-    TimeSpan? Bucket = null);
+    TimeSpan? Bucket = null, IReadOnlyDictionary<string, string>? Attributes = null);
 
 /// <summary>Runs per name, version, queue, state and attention code, with the age of the oldest.</summary>
 public sealed record WorkflowStatsCell(string Name, int Version, string Queue, string State, string? AttentionCode, long Runs, double OldestAgeSeconds);
@@ -30,7 +35,7 @@ public sealed record WorkflowStatsBucket(DateTimeOffset At, string State, long R
 
 /// <summary>
 /// <see cref="Overdue"/>: waiting runs whose earliest open wait is more than a minute past due, from the gauges' indexed sample
-/// (24 §19.2); null when the query filters by name, version or window (the sample cannot). <see cref="Series"/>: per bucket, when asked.
+/// (24 §19.2); null when the query filters by name, version, window or attributes (the sample cannot). <see cref="Series"/>: per bucket, when asked.
 /// </summary>
 public sealed record WorkflowStats(IReadOnlyList<WorkflowStatsCell> Cells, long Total, DateTimeOffset ObservedAt, long? Overdue = null,
     IReadOnlyList<WorkflowStatsBucket>? Series = null);
@@ -38,7 +43,9 @@ public sealed record WorkflowStats(IReadOnlyList<WorkflowStatsCell> Cells, long 
 /// <summary>One side of a comparison: a pinned version and/or a creation window.</summary>
 public sealed record WorkflowCompareSide(int? Version = null, DateTimeOffset? From = null, DateTimeOffset? To = null);
 
-public sealed record WorkflowCompareQuery(string Name, WorkflowCompareSide A, WorkflowCompareSide B, string? Queue = null, string? State = null);
+/// <summary><see cref="Attributes"/>: one or two name/value pairs both sides' runs must carry, as <see cref="WorkflowListQuery.Attributes"/>.</summary>
+public sealed record WorkflowCompareQuery(string Name, WorkflowCompareSide A, WorkflowCompareSide B, string? Queue = null, string? State = null,
+    IReadOnlyDictionary<string, string>? Attributes = null);
 
 /// <summary>
 /// One side's figures: <see cref="Runs"/> is the denominator (indexed count), <see cref="Sampled"/> the newest runs read for

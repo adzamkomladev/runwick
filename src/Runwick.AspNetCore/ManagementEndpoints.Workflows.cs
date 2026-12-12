@@ -19,23 +19,40 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         || path.EndsWith("/edit-and-rerun", StringComparison.Ordinal) || path.EndsWith("/supply-result", StringComparison.Ordinal);
 
     static bool ReadOnlyPost(string path) =>
-        path.EndsWith("/workflows:lookup", StringComparison.Ordinal) || path.EndsWith("/workflows:preview", StringComparison.Ordinal);
+        path.EndsWith("/workflows:lookup", StringComparison.Ordinal) || path.EndsWith("/workflows:preview", StringComparison.Ordinal)
+        || path.EndsWith("/workflows:list", StringComparison.Ordinal) || path.EndsWith("/workflows:stats", StringComparison.Ordinal)
+        || path.EndsWith("/workflows:compare", StringComparison.Ordinal);
+
+    // List, stats and compare: the GET routes' query parameters; the POST forms (workflows:list, :stats, :compare) take the same
+    // parameters plus an attribute filter in the body, so no attribute value reaches a URL (24 §17.5).
+    static WorkflowListQuery ListQuery(HttpContext ctx, IReadOnlyDictionary<string, string>? attributes) =>
+        new(Q(ctx, "queue"), Q(ctx, "name"), QInt(ctx, "version"), Q(ctx, "state"), Q(ctx, "waitKind"), Q(ctx, "attentionCode"),
+            QTime(ctx, "from"), QTime(ctx, "to"), QInt(ctx, "limit"), Q(ctx, "cursor"), Q(ctx, "overdue") is "true" or "1", attributes);
+
+    static WorkflowStatsQuery StatsQuery(HttpContext ctx, IReadOnlyDictionary<string, string>? attributes) =>
+        new(Q(ctx, "queue"), Q(ctx, "name"), QInt(ctx, "version"), QTime(ctx, "from"), QTime(ctx, "to"),
+            QInt(ctx, "bucketSeconds") is { } b ? TimeSpan.FromSeconds(b) : null, attributes);
+
+    static WorkflowCompareQuery CompareQuery(HttpContext ctx, IReadOnlyDictionary<string, string>? attributes) =>
+        new(Q(ctx, "name") ?? "", new WorkflowCompareSide(QInt(ctx, "aVersion"), QTime(ctx, "aFrom"), QTime(ctx, "aTo")),
+            new WorkflowCompareSide(QInt(ctx, "bVersion"), QTime(ctx, "bFrom"), QTime(ctx, "bTo")), Q(ctx, "queue"), Q(ctx, "state"), attributes);
 
     static void MapWorkflowRoutes(RouteGroupBuilder g)
     {
         g.MapGet("workflowtypes", async (HttpContext ctx, CancellationToken _) =>
             Ok(new { items = await Session(ctx).ListWorkflowTypesAsync(Caller(ctx), ctx.RequestAborted) }));
-        g.MapGet("workflows", async (HttpContext ctx, CancellationToken _) => Ok(await Session(ctx).ListWorkflowsAsync(Caller(ctx),
-            new WorkflowListQuery(Q(ctx, "queue"), Q(ctx, "name"), QInt(ctx, "version"), Q(ctx, "state"), Q(ctx, "waitKind"), Q(ctx, "attentionCode"),
-                QTime(ctx, "from"), QTime(ctx, "to"), QInt(ctx, "limit"), Q(ctx, "cursor"), Q(ctx, "overdue") is "true" or "1"), ctx.RequestAborted)));
-        g.MapGet("workflows/stats", async (HttpContext ctx, CancellationToken _) => Ok(await Session(ctx).GetWorkflowStatsAsync(Caller(ctx),
-            new WorkflowStatsQuery(Q(ctx, "queue"), Q(ctx, "name"), QInt(ctx, "version"), QTime(ctx, "from"), QTime(ctx, "to"),
-                QInt(ctx, "bucketSeconds") is { } b ? TimeSpan.FromSeconds(b) : null), ctx.RequestAborted)));
-        g.MapGet("workflows/compare", async (HttpContext ctx, CancellationToken _) => Ok(await Session(ctx).CompareWorkflowsAsync(Caller(ctx),
-            new WorkflowCompareQuery(Q(ctx, "name") ?? "",
-                new WorkflowCompareSide(QInt(ctx, "aVersion"), QTime(ctx, "aFrom"), QTime(ctx, "aTo")),
-                new WorkflowCompareSide(QInt(ctx, "bVersion"), QTime(ctx, "bFrom"), QTime(ctx, "bTo")), Q(ctx, "queue"), Q(ctx, "state")),
-            ctx.RequestAborted)));
+        g.MapGet("workflows", async (HttpContext ctx, CancellationToken _) =>
+            Ok(await Session(ctx).ListWorkflowsAsync(Caller(ctx), ListQuery(ctx, null), ctx.RequestAborted)));
+        g.MapGet("workflows/stats", async (HttpContext ctx, CancellationToken _) =>
+            Ok(await Session(ctx).GetWorkflowStatsAsync(Caller(ctx), StatsQuery(ctx, null), ctx.RequestAborted)));
+        g.MapGet("workflows/compare", async (HttpContext ctx, CancellationToken _) =>
+            Ok(await Session(ctx).CompareWorkflowsAsync(Caller(ctx), CompareQuery(ctx, null), ctx.RequestAborted)));
+        g.MapPost("workflows:list", async (HttpContext ctx, CancellationToken _) =>
+            Ok(await Session(ctx).ListWorkflowsAsync(Caller(ctx), ListQuery(ctx, (await Body<AttributesBody>(ctx)).Attributes), ctx.RequestAborted)));
+        g.MapPost("workflows:stats", async (HttpContext ctx, CancellationToken _) =>
+            Ok(await Session(ctx).GetWorkflowStatsAsync(Caller(ctx), StatsQuery(ctx, (await Body<AttributesBody>(ctx)).Attributes), ctx.RequestAborted)));
+        g.MapPost("workflows:compare", async (HttpContext ctx, CancellationToken _) =>
+            Ok(await Session(ctx).CompareWorkflowsAsync(Caller(ctx), CompareQuery(ctx, (await Body<AttributesBody>(ctx)).Attributes), ctx.RequestAborted)));
         g.MapPost("workflows:lookup", async (HttpContext ctx, CancellationToken _) =>
         {
             var b = await Body<LookupBody>(ctx);
@@ -118,6 +135,11 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
     }
 
     // Request bodies: only these fields are read; an actor or grant in a body is ignored.
+    sealed class AttributesBody
+    {
+        public Dictionary<string, string>? Attributes { get; set; }
+    }
+
     sealed class LookupBody
     {
         public string? Name { get; set; }
