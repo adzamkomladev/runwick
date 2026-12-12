@@ -5,7 +5,7 @@ async page => {
   const base = 'http://127.0.0.1:5791'
   const results = [], dialogs = [], errors = []
   const step = async (name, fn) => {
-    try { await fn(); results.push(`pass  ${page.context().browser().browserType().name()}: ${name}`) } catch (e) { results.push(`FAIL  ${page.context().browser().browserType().name()}: ${name}: ${e.message.split('\n')[0]}`) }
+    try { await fn(); results.push(`pass  ${page.context().browser().browserType().name()}: ${name}`) } catch (e) { results.push(`FAIL  ${page.context().browser().browserType().name()}: ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 1).concat(e.message.split('\n').filter((l) => l.trim()).slice(1).slice(-4)).join(' | ')}`) }
   }
   const check = (ok, what) => { if (!ok) throw new Error(what) }
   const text = (id) => page.getByTestId(id).first().textContent()
