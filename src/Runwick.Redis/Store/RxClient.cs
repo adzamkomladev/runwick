@@ -245,6 +245,11 @@ internal sealed class RxClient : IAsyncDisposable
     /// <summary>Test seam (22 §12): writes the scripts fail after; production always sends 0.</summary>
     internal int FailAfter { get; set; }
 
+    /// <summary>Test seam: when set, <see cref="FailAfter"/> applies only to scripts of this operation (<c>recovery</c> for the recovery script).</summary>
+    internal string? FailAfterOperation { get; set; }
+
+    internal int FailAfterFor(string operation) => FailAfterOperation is null || FailAfterOperation == operation ? FailAfter : 0;
+
     /// <summary>Test seam (REDIS-01): sees each answered script call's arguments and raw reply; production leaves it null.</summary>
     internal Action<RxScript, RedisValue[], RedisResult[]>? Traced { get; set; }
 
@@ -443,7 +448,7 @@ internal sealed class RxClient : IAsyncDisposable
         var cap = (long)Operations.DeadlineCap(limits).TotalMilliseconds;
         RedisValue[] frame =
         [
-            FailAfter, Hex(op.ExpectedStoreId ?? storeId), op.Operation, Hex(op.CommandId),
+            FailAfterFor(op.Operation), Hex(op.ExpectedStoreId ?? storeId), op.Operation, Hex(op.CommandId),
             op.Fingerprint is null ? "" : Convert.ToHexStringLower(op.Fingerprint), op.NotAfter.ToUnixTimeMilliseconds(), cap, floor,
             op.HasReceipt ? Operations.RetentionClass(op.Operation) : "", op.Gate.ToString(), KnownCapabilities(),
         ];

@@ -26,6 +26,13 @@ public sealed class SqliteWorkflowSafetyTests : WorkflowSafetyTestsBase
 }
 
 [Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-CRASH")]
+public sealed class SqliteWorkflowFaultTests : WorkflowFaultTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+[Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
 public sealed class SqliteWorkflowContractTests : WorkflowContractTestsBase
 {
