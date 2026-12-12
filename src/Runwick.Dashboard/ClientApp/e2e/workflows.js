@@ -25,6 +25,7 @@ async page => {
   })
   await step('start a demo.order: the page goes to the new run and it waits for approval', async () => {
     await page.getByTestId('start').click()
+    await page.getByTestId('start-name').selectOption('demo.order') // the host registers demo.refund too (drill.js)
     await page.getByTestId('start-input').fill('{"orderId":"o-1","amount":42}')
     await page.getByTestId('start-business').fill('e2e-order-1')
     await page.getByTestId('submit').click()
