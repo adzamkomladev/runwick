@@ -94,7 +94,7 @@ internal static class DashboardControls
 
     /// <summary>Runs one control and answers 303 (applied) or the resource's page with an outcome.</summary>
     public static async Task RunAsync(DashboardRequest r, Guid commandId, Func<Task<(bool Ok, string? Code, long? Actual)>> send, string done,
-        DashboardPage page, string pagePath, Func<Task<string?>>? target = null)
+        DashboardPage page, string pagePath, Func<Task<string?>>? target = null, Func<Task<(DashboardPage Page, string Path)?>>? refusedAt = null)
     {
         try
         {
@@ -116,7 +116,9 @@ internal static class DashboardControls
             r.Outcome = new { code = ex.Code, commandId };
         }
 
-        await RenderAtAsync(r, page, pagePath);
+        // A refusal is shown on the resource, or where the caller says when that resource can no longer be read.
+        var (at, atPath) = refusedAt is null ? (page, pagePath) : await refusedAt() ?? (page, pagePath);
+        await RenderAtAsync(r, at, atPath);
     }
 
     /// <summary>Renders <paramref name="page"/> as if it were requested at <paramref name="path"/>, so the page URL is the resource's.</summary>

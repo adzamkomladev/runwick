@@ -40,7 +40,7 @@ async page => {
   await ctx.addInitScript(() => {
     window.__csp = []
     window.__shows = []
-    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`))
+    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI} at ${location.pathname} on <${e.target?.tagName?.toLowerCase?.() ?? '?'} ${e.target?.getAttribute?.('data-slot') ?? ''} ${e.target?.getAttribute?.('data-testid') ?? ''} class="${String(e.target?.getAttribute?.('class') ?? '').slice(0, 60)}"> line ${e.lineNumber}:${e.columnNumber} ${e.sourceFile ?? ''} sample=${e.sample ?? ''}`))
     window.addEventListener('pageshow', (e) => window.__shows.push(e.persisted))
   })
   const hide = (p, hidden) => p.evaluate((h) => {

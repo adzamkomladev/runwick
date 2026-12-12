@@ -421,7 +421,24 @@ internal static class WorkflowControls
             }, r.Ct);
             created = result.NewRunId;
             return (result.Succeeded, result.Code, result.Revision);
-        }, done, page, path, () => WorkflowsPage.ReadableAsync(r, created));
+        }, done, page, path, () => WorkflowsPage.ReadableAsync(r, created), async () =>
+        {
+            // A stale tab's step can be gone (another operator's retry moved it to the replaced records): its refusal shows on the run.
+            if (page is not WorkflowStepPage)
+            {
+                return null;
+            }
+
+            try
+            {
+                await r.Session.GetWorkflowStepAsync(r.Caller, runId, stepId!, r.Ct);
+                return null;
+            }
+            catch (ManagementNotFoundException ex) when (ex.Code == "workflow_step_not_found")
+            {
+                return (new WorkflowRunPage(runId), run);
+            }
+        });
     }
 
     internal sealed class ControlBody

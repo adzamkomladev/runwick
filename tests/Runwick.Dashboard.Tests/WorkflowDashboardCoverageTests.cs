@@ -584,10 +584,10 @@ public sealed class WorkflowDashboardCoverageTests
         var superseded = step.GetProperty("superseded").EnumerateArray().Where(s => s.GetProperty("kind").GetString() == "step").Select(s => s.GetProperty("generation").GetInt32()).Order();
         Assert.Equal(Enumerable.Range(1, Reruns), superseded);
 
-        // The history lists every rerun with the generation it replaced.
+        // The history lists every rerun with the generation it left the run in (as with the resulting revision): 2 to 5.
         var history = Items((await admin.VisitJsonAsync(runUrl, Partial("WorkflowRun", "history"))).Props(), "history");
         Assert.Equal(Enumerable.Repeat("WorkflowRerun", Reruns), history.Select(i => i.GetProperty("operation").GetString()));
-        Assert.Equal(Enumerable.Range(1, Reruns), history.Select(i => i.GetProperty("generation").GetInt32()).Order());
+        Assert.Equal(Enumerable.Range(2, Reruns), history.Select(i => i.GetProperty("generation").GetInt32()).Order());
     }
 
     [Theory]
