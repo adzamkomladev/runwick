@@ -22,6 +22,9 @@ internal sealed record SavedStep(
 
     /// <summary>The declared result type's name (the one in the digest), so a supplied result can be bound to it (24 §17.4).</summary>
     public string? ResultType { get; init; }
+
+    /// <summary>Recorded dependencies (24 §19.8): the steps and waits whose results the handler had when it called this step. Null: not recorded.</summary>
+    public IReadOnlyList<string>? DependsOn { get; init; }
 }
 
 /// <summary>
@@ -52,6 +55,9 @@ internal sealed record WaitRecord(string WaitId, string Kind, string? EventName,
     public string? EventType { get; init; }
 
     public DateTimeOffset? ResolvedAt { get; init; }
+
+    /// <summary>Recorded dependencies (24 §19.8) of an event, read, sleep, group or child wait. Null: not recorded.</summary>
+    public IReadOnlyList<string>? DependsOn { get; init; }
 }
 
 internal sealed record InboxMessage(long Seq, string EventName, string MessageId, byte[] Payload, string? ConsumedByWait,
@@ -299,7 +305,10 @@ internal sealed record WorkflowRunHead(Guid RunId, string Name, int Version, str
 internal sealed record WorkflowCountCell(string Name, int Version, string Queue, string State, string? ErrorCode, long Runs, DateTimeOffset OldestCreatedAt);
 
 internal sealed record WorkflowStepRow(string StepId, int Ordinal, string Kind, string Name, string? Key, int Occurrence, string State, byte[]? Result,
-    string? ErrorCode, string? ErrorMessage, int Attempts, int Generation, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt, string? ResultType);
+    string? ErrorCode, string? ErrorMessage, int Attempts, int Generation, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt, string? ResultType)
+{
+    public IReadOnlyList<string>? DependsOn { get; init; }
+}
 
 internal sealed record WorkflowAttemptRow(string StepId, int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode,
     Management.AttemptResourceUsage? Usage = null);
@@ -321,6 +330,8 @@ internal sealed record WorkflowWaitRow(string WaitId, string Kind, string? Event
     string? ErrorCode, string? ErrorMessage, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt, string? GroupId)
 {
     public string? EventType { get; init; }
+
+    public IReadOnlyList<string>? DependsOn { get; init; }
 }
 
 internal sealed record WorkflowInboxRow(long Seq, string EventName, string MessageId, byte[] Payload, DateTimeOffset AcceptedAt, string? ConsumedByWait);

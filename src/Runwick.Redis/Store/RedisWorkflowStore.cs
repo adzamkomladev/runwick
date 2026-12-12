@@ -1344,14 +1344,21 @@ internal sealed record WfStep(string StepId, int Ordinal, string Kind, string Na
     /// <summary>The declared result type's name (24 §17.4), so a supplied result binds to it.</summary>
     public string? ResultType { get; init; }
 
+    /// <summary>Recorded dependencies (24 §19.8); null when not recorded.</summary>
+    public IReadOnlyList<string>? DependsOn { get; init; }
+
     public static WfStep From(SavedStep s, int generation, DateTimeOffset created, DateTimeOffset completed) =>
         new(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence, s.Digest, s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, generation, created, completed)
         {
             ResultType = s.ResultType,
+            DependsOn = s.DependsOn,
         };
 
     public SavedStep ToSaved() =>
-        new(StepId, Ordinal, Kind, Name, Key, Occurrence, Digest, State, Result, ErrorCode, ErrorMessage, Attempts) { Generation = Generation, ResultType = ResultType };
+        new(StepId, Ordinal, Kind, Name, Key, Occurrence, Digest, State, Result, ErrorCode, ErrorMessage, Attempts)
+        {
+            Generation = Generation, ResultType = ResultType, DependsOn = DependsOn,
+        };
 }
 
 internal sealed record WfWait
@@ -1386,17 +1393,20 @@ internal sealed record WfWait
 
     public string? EventType { get; init; }
 
+    public IReadOnlyList<string>? DependsOn { get; init; }
+
     public static WfWait From(WaitRecord w, DateTimeOffset now) => new()
     {
         WaitId = w.WaitId, Kind = w.Kind, EventName = w.EventName, DueAt = w.DueAt, State = w.State, MessageId = w.MessageId, CorrelationId = w.CorrelationId,
         GroupId = w.GroupId, ChildId = w.ChildId, Result = w.Result, ErrorCode = w.ErrorCode, ErrorMessage = w.ErrorMessage, CreatedAt = now,
-        EventType = w.EventType,
+        EventType = w.EventType, DependsOn = w.DependsOn,
     };
 
     public WaitRecord ToRecord() => new(WaitId, Kind, EventName, DueAt, State, MessageId, CorrelationId, GroupId, ChildId, Result, ErrorCode, ErrorMessage)
     {
         CreatedAt = CreatedAt,
         ResolvedAt = ResolvedAt,
+        DependsOn = DependsOn,
     };
 }
 

@@ -265,10 +265,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1), r.Blob(2), r.StrN(3), r.TimeN(4), r.GetInt32(5), r.GetInt32(6), r.GetString(7),
             r.StrN(8), (r.Time(9), r.GetString(10), r.StrN(11))));
         var steps = tx.Query(Q(tx, """
-            SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, generation
+            SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, generation, depends_on
             FROM runwick_wf_steps WHERE run_id = @run
             """).P("run", runId), r => new SavedStep(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5), r.Blob(6),
-            r.GetString(7), r.IsDBNull(8) ? null : r.Blob(8), r.StrN(9), r.StrN(10), r.GetInt32(11)) { Generation = r.GetInt32(12) });
+            r.GetString(7), r.IsDBNull(8) ? null : r.Blob(8), r.StrN(9), r.StrN(10), r.GetInt32(11))
+            { Generation = r.GetInt32(12), DependsOn = WorkflowValues.SplitDepends(r.StrN(13)) });
         var bases = tx.Query(Q(tx, """
             SELECT record_id, max(data ->> 'attempts') FROM runwick_wf_superseded WHERE run_id = @run AND record_kind = 'step' GROUP BY record_id
             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1)));
@@ -278,10 +279,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             r => (r.GetString(0), r.GetInt32(1)));
         var waits = tx.Query(Q(tx, """
             SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result, error_code, error_message,
-                   created_at, resolved_at
+                   created_at, resolved_at, depends_on
             FROM runwick_wf_waits WHERE run_id = @run
             """).P("run", runId), r => new WaitRecord(r.GetString(0), r.GetString(1), r.StrN(2), r.TimeN(3), r.GetString(4), r.StrN(5), r.StrN(6),
-            r.StrN(7), r.UuidN(8), r.IsDBNull(9) ? null : r.Blob(9), r.StrN(10), r.StrN(11)) { CreatedAt = r.Time(12), ResolvedAt = r.TimeN(13) });
+            r.StrN(7), r.UuidN(8), r.IsDBNull(9) ? null : r.Blob(9), r.StrN(10), r.StrN(11))
+            { CreatedAt = r.Time(12), ResolvedAt = r.TimeN(13), DependsOn = WorkflowValues.SplitDepends(r.StrN(14)) });
         var inbox = tx.Query(Q(tx, """
             SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick_wf_inbox WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new InboxMessage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.StrN(4), r.StrN(5), r.Time(6)));
@@ -342,12 +344,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         {
             tx.Exec(Q(tx, """
                 INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code,
-                    error_message, attempts, generation, created_at, completed_at, result_type)
+                    error_message, attempts, generation, created_at, completed_at, result_type, depends_on)
                 VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, @state, @result, @code, @message, @attempts, @generation,
-                    coalesce(@created, @now), @now, @type)
+                    coalesce(@created, @now), @now, @type, @depends)
                 ON CONFLICT DO NOTHING
                 """).P("run", c.RunId).P("step", c.StepId).P("ordinal", step.Ordinal).P("kind", step.Kind).P("name", step.Name).P("key", step.Key)
-                .P("type", step.ResultType)
+                .P("type", step.ResultType).P("depends", WorkflowValues.JoinDepends(step.DependsOn))
                 .P("occurrence", step.Occurrence).P("digest", step.Digest).P("state", step.State).P("result", step.Result).P("code", step.ErrorCode)
                 .P("message", step.ErrorMessage).P("attempts", step.Attempts).P("generation", run.Generation)
                 .P("created", c.Attempts.Count > 0 ? c.Attempts[0].StartedAt : null).P("now", tx.Now));
@@ -369,12 +371,14 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     static void ResolveWait(SqTx tx, Guid runId, WaitRecord wait)
     {
         tx.Exec(Q(tx, """
-            INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, created_at, resolved_at)
-            VALUES (@run, @wait, @kind, @event, @due, @state, @message, @correlation, @group, @now, @now)
+            INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, created_at, resolved_at,
+                depends_on)
+            VALUES (@run, @wait, @kind, @event, @due, @state, @message, @correlation, @group, @now, @now, @depends)
             ON CONFLICT (run_id, wait_id) DO UPDATE SET state = excluded.state, message_id = excluded.message_id, resolved_at = @now
             WHERE runwick_wf_waits.state = 'open'
             """).P("run", runId).P("wait", wait.WaitId).P("kind", wait.Kind).P("event", wait.EventName).P("due", wait.DueAt).P("state", wait.State)
-            .P("message", wait.MessageId).P("correlation", wait.CorrelationId).P("group", wait.GroupId).P("now", tx.Now));
+            .P("message", wait.MessageId).P("correlation", wait.CorrelationId).P("group", wait.GroupId).P("now", tx.Now)
+            .P("depends", WorkflowValues.JoinDepends(wait.DependsOn)));
         tx.Exec(Q(tx, "UPDATE runwick_wf_inbox SET consumed_by_wait = @wait WHERE run_id = @run AND seq = @seq AND consumed_by_wait IS NULL")
             .P("run", runId).P("wait", wait.WaitId).P("seq", wait.Seq ?? -1L));
     }
@@ -432,10 +436,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             }
 
             var inserted = tx.Exec(Q(tx, """
-                INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, group_id, created_at, event_type)
-                VALUES (@run, @wait, @kind, @event, @due, 'open', @correlation, @group, @now, @type) ON CONFLICT DO NOTHING
+                INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, group_id, created_at, event_type, depends_on)
+                VALUES (@run, @wait, @kind, @event, @due, 'open', @correlation, @group, @now, @type, @depends) ON CONFLICT DO NOTHING
                 """).P("run", runId).P("wait", wait.WaitId).P("kind", wait.Kind).P("event", wait.EventName).P("due", wait.DueAt)
-                .P("correlation", wait.CorrelationId).P("group", wait.GroupId).P("now", tx.Now).P("type", wait.EventType));
+                .P("correlation", wait.CorrelationId).P("group", wait.GroupId).P("now", tx.Now).P("type", wait.EventType)
+                .P("depends", WorkflowValues.JoinDepends(wait.DependsOn)));
             if (inserted == 0 || wait.Child is null)
             {
                 continue;

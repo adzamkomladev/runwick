@@ -66,7 +66,7 @@ Add the [dashboard](/docs/dashboard) as usual. A **Workflows** group appears in 
 - **Workflows.** Counts by state with the age of the oldest run, filters, a shortcut to runs needing attention, a lookup by business ID or attribute, and start and bulk actions. A waiting run is shown as normal, not as a fault.
 - **Definitions.** Each name and version with its live, waiting and attention counts, and the workers that can run it. A version that has live runs and no capable worker is flagged.
 - **Compare.** Two versions, or two periods, of one workflow side by side: run counts, outcomes, completion rate, and median and 95th-percentile duration. Percentiles are withheld below five finished runs on a side.
-- **A run.** What it is doing next, its open waits, a waterfall and a graph of the steps it reached, a table of the same steps, where its time went, its operator history and its audit rows. The graph shows what happened, in the order reached. It does not show steps that were never reached.
+- **A run.** What it is doing next, its open waits, a waterfall and a graph of the steps it reached, a table of the same steps, where its time went, its operator history and its audit rows. The graph puts each step one column after the steps whose results it needed, as recorded when the step was called, never guessed from timing. Steps started together with a key share one box. It does not show steps that were never reached.
 - **A step.** Its tries, the records an earlier rerun replaced, and whether a retry would repeat an outside effect.
 
 Inputs, results, error texts and reasons never appear in the page. An operator reveals one on purpose, and every reveal is audited before the value is returned.

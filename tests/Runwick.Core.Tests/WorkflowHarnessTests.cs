@@ -235,6 +235,34 @@ public sealed class WorkflowHarnessTests
         Assert.Equal(WorkflowOutcomeStatus.Cancelled, (await f.H.ResultAsync<string>(idle)).Status);
     }
 
+    [Fact]
+    [Trait("Case", "WF-EDGES")]
+    public async Task A_fan_out_and_join_records_its_dependency_edges_in_memory()
+    {
+        await using var f = Start();
+        f.Scripts.Scripts["fan"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("charge", () => Task.FromResult("ch"));
+            var packed = await Task.WhenAll(new[] { "a", "b", "c" }.Select(k => wf.StepAsync("pack", () => Task.FromResult(k), key: k)));
+            await wf.WaitForEventAsync<string>("approval");
+            return await wf.StepAsync("ship", () => Task.FromResult(string.Join("", packed)));
+        };
+        f.H.CrashAfter("pack"); // the fan-out's other members run in a fresh activation, beside the first member's replayed result
+        var run = (await f.H.StartAsync(new SuiteWorkflow("fan"))).RunId;
+        await f.H.WaitUntilWaitingAsync(run, "approval");
+        await f.H.SendEventAsync(run, "approval", "ok");
+        Assert.Equal("abc", await Result(f, run));
+
+        var read = await Read(f, run);
+        string Id(string name, string? key = null) => read.Steps.Single(s => s.Name == name && s.Key == key).StepId;
+        var approval = read.Waits.Single(w => w.Kind == "event");
+        Assert.Empty(read.Steps.Single(s => s.Name == "charge").DependsOn!);
+        Assert.Equal([Id("charge")], read.Steps.Single(s => s.Key == "a").DependsOn!);
+        Assert.Equal([Id("pack", "a"), Id("pack", "b"), Id("pack", "c")], approval.DependsOn!.Order(StringComparer.Ordinal)
+            .Select(id => read.Steps.Single(s => s.StepId == id)).OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.StepId));
+        Assert.Equal([approval.WaitId], read.Steps.Single(s => s.Name == "ship").DependsOn!);
+    }
+
     // ------------------------------------------------------------------ shared bodies in memory: WorkflowTests
 
     [Fact]

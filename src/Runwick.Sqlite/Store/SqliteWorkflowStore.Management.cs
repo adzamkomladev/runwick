@@ -115,10 +115,11 @@ internal sealed partial class SqliteWorkflowStore
             .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
         var steps = tx.Query(Q(tx, """
             SELECT step_id, ordinal, kind, name, key, occurrence, state, result, error_code, error_message, attempts, generation, created_at, completed_at,
-                   result_type
+                   result_type, depends_on
             FROM runwick_wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
             """).P("run", runId), r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5),
-            r.GetString(6), r.IsDBNull(7) ? null : r.Blob(7), r.StrN(8), r.StrN(9), r.GetInt32(10), r.GetInt32(11), r.Time(12), r.Time(13), r.StrN(14)));
+            r.GetString(6), r.IsDBNull(7) ? null : r.Blob(7), r.StrN(8), r.StrN(9), r.GetInt32(10), r.GetInt32(11), r.Time(12), r.Time(13), r.StrN(14))
+            { DependsOn = WorkflowValues.SplitDepends(r.StrN(15)) });
         var attempts = tx.Query(Q(tx, """
             SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick_wf_step_attempts WHERE run_id = @run
             ORDER BY started_at, step_id, attempt
@@ -128,10 +129,12 @@ internal sealed partial class SqliteWorkflowStore
             SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick_wf_activations WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowActivationRow(r.GetInt64(0), r.Time(1), r.Time(2), r.GetString(3), r.StrN(4)));
         var waits = tx.Query(Q(tx, """
-            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id, event_type
+            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id, event_type,
+                   depends_on
             FROM runwick_wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
             """).P("run", runId), r => new WorkflowWaitRow(r.GetString(0), r.GetString(1), r.StrN(2), r.TimeN(3), r.GetString(4), r.UuidN(5),
-            r.IsDBNull(6) ? null : r.Blob(6), r.StrN(7), r.StrN(8), r.Time(9), r.TimeN(10), r.StrN(11)) { EventType = r.StrN(12) });
+            r.IsDBNull(6) ? null : r.Blob(6), r.StrN(7), r.StrN(8), r.Time(9), r.TimeN(10), r.StrN(11))
+            { EventType = r.StrN(12), DependsOn = WorkflowValues.SplitDepends(r.StrN(13)) });
         var inbox = tx.Query(Q(tx, """
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick_wf_inbox WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.Time(4), r.StrN(5)));

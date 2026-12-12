@@ -49,6 +49,8 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     readonly Dictionary<string, bool> _decisions = new(StringComparer.Ordinal);
     readonly List<SavedStep> _markers = [];
+    readonly List<string> _frontier = []; // results the handler has been given that no later result already depended on (24 §19.8)
+    readonly HandlerPump _pump = new();
     Task _markerSave = Task.CompletedTask;
     int _ordinal;
     int _newSteps;
@@ -92,20 +94,62 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     static Task<T> Never<T>() => new TaskCompletionSource<T>().Task;
 
+    /// <summary>
+    /// The recorded dependencies of an operation being called (24 §19.8): the frontier of results the handler has been given so far.
+    /// Call under the lock.
+    /// </summary>
+    string[] Observed() => [.. _frontier];
+
+    /// <summary>
+    /// An operation's result reaches the handler as its own item on the handler's pump, never in the middle of handler code: it replaces
+    /// the results it depended on in the frontier. The returned task completes on the pump right after, so the handler resumes there.
+    /// </summary>
+    Task Deliver(string id, IReadOnlyList<string>? dependsOn) => _pump.Run(() =>
+    {
+        lock (_lock)
+        {
+            if (dependsOn is not null)
+            {
+                _frontier.RemoveAll(dependsOn.Contains);
+            }
+
+            _frontier.Remove(id);
+            _frontier.Add(id);
+        }
+    });
+
     /// <summary>Runs the handler until it returns or the latch is set, then drains in-flight step bodies.</summary>
     public async Task<InvocationOutcome> RunAsync(Func<IWorkflowContext, CancellationToken, Task<object?>> handler)
     {
-        Task<object?> task;
+        // The handler runs on its own pump (24 §19.8); the pump stops with the invocation, dropping what a parked handler left behind.
+        _ = _pump.PumpAsync(); // ends when the pump completes below; nothing awaits it
+        var started = new TaskCompletionSource<Task<object?>>();
+        _pump.Post(_ =>
+        {
+            try
+            {
+                started.SetResult(handler(this, _user.Token));
+            }
+            catch (Exception ex)
+            {
+                started.SetResult(Task.FromException<object?>(ex));
+            }
+        }, null);
+        var task = await started.Task.ConfigureAwait(false);
         try
         {
-            task = handler(this, _user.Token);
+            await Task.WhenAny(task, _latch.Task).ConfigureAwait(false);
+            return await DrainAsync(task).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        finally
         {
-            task = Task.FromException<object?>(ex);
+            _pump.Complete();
         }
+    }
 
-        await Task.WhenAny(task, _latch.Task).ConfigureAwait(false);
+    /// <summary>Waits for in-flight step bodies and pending markers, then reads what the invocation came to.</summary>
+    async Task<InvocationOutcome> DrainAsync(Task<object?> task)
+    {
         while (true)
         {
             Task[] running;
@@ -319,8 +363,10 @@ internal sealed class WorkflowContext : IWorkflowContext
         byte[] digest;
         int ordinal, occurrence;
         SavedStep? saved, other = null;
+        string[] observed;
         lock (_lock)
         {
+            observed = Observed();
             occurrence = Next(_stepKind, name, key);
             ordinal = _ordinal++;
             id = WorkflowValues.Id(_stepKind, name, key, occurrence);
@@ -347,24 +393,39 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         if (saved is not null)
         {
-            return Task.FromResult(saved.State == "succeeded"
+            return Replayed(id, saved.DependsOn ?? observed, saved.State == "succeeded"
                 ? new StepOutcome<T>(saved.Result is null ? default : WorkflowValues.Deserialize<T>(saved.Result), null)
                 : new StepOutcome<T>(default, new StepError(saved.ErrorCode ?? "", saved.ErrorMessage ?? "")));
         }
 
-        var run = RunBodyAsync(id, new SavedStep(id, ordinal, _stepKind, name, key, occurrence, digest, "", null, null, null, 0) { ResultType = resultType }, body);
+        // The body runs off the handler's pump, so its own awaits never queue behind handler code (24 §19.8).
+        var shape = new SavedStep(id, ordinal, _stepKind, name, key, occurrence, digest, "", null, null, null, 0) { ResultType = resultType, DependsOn = observed };
+        var run = Task.Run(() => RunBodyAsync(id, shape, body));
         lock (_lock)
         {
             _inflight.Add(run);
         }
 
-        return Settle(run);
+        return Settle(run, id, observed);
     }
 
-    async Task<StepOutcome<T>> Settle<T>(Task<StepOutcome<T>?> run)
+    async Task<StepOutcome<T>> Settle<T>(Task<StepOutcome<T>?> run, string id, string[] observed)
     {
         var outcome = await run.ConfigureAwait(false);
-        return outcome is null || Latched ? await Never<StepOutcome<T>>().ConfigureAwait(false) : outcome;
+        if (outcome is null || Latched)
+        {
+            return await Never<StepOutcome<T>>().ConfigureAwait(false);
+        }
+
+        await Deliver(id, observed).ConfigureAwait(false);
+        return outcome;
+    }
+
+    /// <summary>A saved result, handed over like a fresh one: as its own item on the pump, never inside the handler's current code.</summary>
+    async Task<StepOutcome<T>> Replayed<T>(string id, IReadOnlyList<string> dependsOn, StepOutcome<T> outcome)
+    {
+        await Deliver(id, dependsOn).ConfigureAwait(false);
+        return outcome;
     }
 
     /// <summary>Runs the body under the step's attempt budget and saves the result. Null when the run must park or stop.</summary>
@@ -591,8 +652,10 @@ internal sealed class WorkflowContext : IWorkflowContext
         WaitRecord? existing;
         InboxMessage? message;
         DateTimeOffset? due;
+        string[] observed;
         lock (_lock)
         {
+            observed = Observed();
             id = WorkflowValues.Id(K(kind), eventName, correlationId, Next(kind, eventName, correlationId));
             _seen.Add(id);
             _waits.TryGetValue(id, out existing);
@@ -608,20 +671,23 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         if (existing is { State: "timed_out" })
         {
+            await Deliver(id, existing.DependsOn ?? observed).ConfigureAwait(false);
             return new EventOutcome<T>(true, default);
         }
 
         if (existing is { State: "resolved" })
         {
+            await Deliver(id, existing.DependsOn ?? observed).ConfigureAwait(false);
             return new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(message!.Payload));
         }
 
-        var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId) { EventType = typeof(T).FullName };
+        var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId) { EventType = typeof(T).FullName, DependsOn = observed };
         if (message is not null)
         {
             // Already answered: complete in this invocation without parking.
             if (await ResolveAsync(wait with { State = "resolved", MessageId = message.MessageId, Seq = message.Seq }).ConfigureAwait(false))
             {
+                await Deliver(id, wait.DependsOn).ConfigureAwait(false);
                 return new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(message.Payload));
             }
         }
@@ -629,6 +695,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         {
             if (await ResolveAsync(wait with { State = "timed_out" }).ConfigureAwait(false))
             {
+                await Deliver(id, wait.DependsOn).ConfigureAwait(false);
                 return new EventOutcome<T>(true, default);
             }
         }
@@ -686,8 +753,10 @@ internal sealed class WorkflowContext : IWorkflowContext
         WaitRecord? group;
         Dictionary<string, WaitRecord> saved;
         string[] ids;
+        string[] observed;
         lock (_lock)
         {
+            observed = Observed();
             groupId = WorkflowValues.Id(K(kind), name, null, Next(kind, name, null));
             ids = [.. members.Select(m => WorkflowValues.Id(K("member"), groupId + "/" + m.EventName, m.CorrelationId, 0))];
             _seen.Add(groupId);
@@ -708,6 +777,7 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         if (group is { State: not "open" })
         {
+            await Deliver(groupId, group.DependsOn ?? observed).ConfigureAwait(false);
             return (group.State == "timed_out",
                 Matches(ids.Select((id, i) => (i, id)).Where(x => saved[x.id].State == "resolved").Select(x => (x.i, Consumed(x.id)))));
         }
@@ -740,13 +810,14 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
 
         var complete = kind == "any" ? records.Any(r => r.State == "resolved") : records.All(r => r.State == "resolved");
-        var head = group ?? new WaitRecord(groupId, kind, null, due, "open", null);
+        var head = group ?? new WaitRecord(groupId, kind, null, due, "open", null) { DependsOn = observed };
         if (complete || due <= Now)
         {
             var closed = complete ? "resolved" : "timed_out";
             WaitRecord[] rows = [head with { State = closed }, .. records.Select(r => r.State == "open" ? r with { State = "retired" } : r)];
             if (await ResolveAsync(rows).ConfigureAwait(false))
             {
+                await Deliver(groupId, head.DependsOn).ConfigureAwait(false);
                 return (!complete, Matches(Enumerable.Range(0, ids.Length).Where(i => payloads[i] is not null).Select(i => (i, payloads[i]!))));
             }
         }
@@ -772,8 +843,10 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         string id;
         WaitRecord? existing;
+        string[] observed;
         lock (_lock)
         {
+            observed = Observed();
             id = WorkflowValues.Id(K("sleep"), name, null, Next("sleep", name, null));
             _seen.Add(id);
             _waits.TryGetValue(id, out existing);
@@ -781,20 +854,27 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         if (existing is { State: not "open" })
         {
+            await Deliver(id, existing.DependsOn ?? observed).ConfigureAwait(false);
             return;
         }
 
         var due = existing?.DueAt ?? WorkflowValues.CeilMs(until());
         if (due <= Now)
         {
-            if (existing is null || await ResolveAsync(existing with { State = "resolved" }).ConfigureAwait(false))
+            if (existing is null)
             {
+                return; // already due at the call: nothing is stored, so nothing can depend on it
+            }
+
+            if (await ResolveAsync(existing with { State = "resolved" }).ConfigureAwait(false))
+            {
+                await Deliver(id, existing.DependsOn ?? observed).ConfigureAwait(false);
                 return;
             }
         }
         else
         {
-            Suspend(existing ?? new WaitRecord(id, "sleep", null, due, "open", null));
+            Suspend(existing ?? new WaitRecord(id, "sleep", null, due, "open", null) { DependsOn = observed });
         }
 
         await Never<bool>().ConfigureAwait(false);
@@ -841,8 +921,10 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         string id;
         WaitRecord? existing;
+        string[] observed;
         lock (_lock)
         {
+            observed = Observed();
             id = WorkflowValues.Id(K(kind), name, null, Next(kind, name, null));
             _seen.Add(id);
             _waits.TryGetValue(id, out existing);
@@ -850,6 +932,7 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         if (existing is { State: "resolved" })
         {
+            await Deliver(id, existing.DependsOn ?? observed).ConfigureAwait(false);
             var outcome = existing.ErrorCode is { } code
                 ? new StepOutcome<T>(default, new StepError(code, existing.ErrorMessage ?? ""))
                 : new StepOutcome<T>(kind == "job" ? (T)(object)true : existing.Result is null ? default : WorkflowValues.Deserialize<T>(existing.Result), null);
@@ -871,7 +954,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 ? (_newRun ?? throw new InvalidOperationException("Child workflows need the activation's run factory."))(child,
                     _run.Generation == 1 ? $"{_run.RunId:D}/{id}" : $"{_run.RunId:D}/{id}/{_run.Generation}") // a rerun's child binds anew
                 : child;
-            Suspend(new WaitRecord(id, kind, null, null, "open", null, Child: created));
+            Suspend(new WaitRecord(id, kind, null, null, "open", null, Child: created) { DependsOn = observed });
         }
 
         return await Never<StepOutcome<T>>().ConfigureAwait(false);

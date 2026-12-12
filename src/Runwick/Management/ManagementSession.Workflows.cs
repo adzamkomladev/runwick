@@ -341,8 +341,51 @@ internal sealed partial class ManagementSession
         ];
     }
 
-    WorkflowStepSummary Step(WorkflowStepRow s, int generation) => new(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key is not null, s.Occurrence, s.State,
-        s.ErrorCode, s.Attempts, s.Generation, s.Generation < generation, s.Result is not null, s.ResultType, s.CreatedAt, s.CompletedAt);
+    static WorkflowStepSummary Step(WorkflowStepRow s, int generation, Func<IReadOnlyList<string>?, IReadOnlyList<string>?> dependsOn) => new(s.StepId,
+        s.Ordinal, s.Kind, s.Name, s.Key is not null, s.Occurrence, s.State, s.ErrorCode, s.Attempts, s.Generation, s.Generation < generation,
+        s.Result is not null, s.ResultType, s.CreatedAt, s.CompletedAt, dependsOn(s.DependsOn));
+
+    /// <summary>
+    /// Recorded dependencies as step IDs (24 §19.8): a dependency on a wait, timer or child is followed through that wait's own recorded
+    /// dependencies to the steps before it. IDs no longer in the run (superseded) are left out.
+    /// </summary>
+    static Func<IReadOnlyList<string>?, IReadOnlyList<string>?> StepDependencies(WorkflowRunRead run)
+    {
+        var steps = run.Steps.Select(s => s.StepId).ToHashSet(StringComparer.Ordinal);
+        var waits = run.Waits.ToDictionary(w => w.WaitId, w => w.DependsOn, StringComparer.Ordinal);
+        return recorded =>
+        {
+            if (recorded is null)
+            {
+                return null;
+            }
+
+            var found = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var stack = new Stack<string>(recorded.Reverse());
+            while (stack.TryPop(out var id))
+            {
+                if (!seen.Add(id))
+                {
+                    continue;
+                }
+
+                if (steps.Contains(id))
+                {
+                    found.Add(id);
+                }
+                else if (waits.TryGetValue(id, out var through) && through is not null)
+                {
+                    foreach (var d in through.Reverse())
+                    {
+                        stack.Push(d);
+                    }
+                }
+            }
+
+            return found;
+        };
+    }
 
     public async Task<ManagementPage<WorkflowStepSummary>> ListWorkflowStepsAsync(ManagementCaller caller, Guid runId, int? limit = null, string? cursor = null,
         CancellationToken cancellationToken = default)
@@ -361,7 +404,8 @@ internal sealed partial class ManagementSession
 
         // shortcut: a page is cut from the run's full read (at most 10,000 steps, 24 §2.4); a keyset read in each store would bound it further.
         var page = steps.Take(size + 1).ToList();
-        return new ManagementPage<WorkflowStepSummary>([.. page.Take(size).Select(s => Step(s, run.Head.Generation))], run.ObservedAt, page.Count > size
+        var dependsOn = StepDependencies(run);
+        return new ManagementPage<WorkflowStepSummary>([.. page.Take(size).Select(s => Step(s, run.Head.Generation, dependsOn))], run.ObservedAt, page.Count > size
             ? cursors.Seal("workflow-steps", App, filters, hash, [page[size - 1].Ordinal.ToString(CultureInfo.InvariantCulture), page[size - 1].StepId])
             : null);
     }
@@ -370,7 +414,7 @@ internal sealed partial class ManagementSession
     {
         var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
         var step = run.Steps.FirstOrDefault(s => s.StepId == stepId) ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
-        return new WorkflowStepDetail(Step(step, run.Head.Generation),
+        return new WorkflowStepDetail(Step(step, run.Head.Generation, StepDependencies(run)),
             [.. run.Attempts.Where(a => a.StepId == stepId).OrderBy(a => a.Attempt).Select(a => new WorkflowStepAttempt(a.Attempt, a.StartedAt, a.EndedAt, a.Outcome, a.ErrorCode, a.Usage))],
             [.. run.Superseded.Where(s => s.RecordId == stepId).Select(s => new WorkflowSupersededRecord(s.CommandId, s.Kind, s.RecordId, s.Generation, s.State,
                 s.Attempts, s.SupersededAt))],

@@ -143,10 +143,11 @@ internal sealed partial class SqliteWorkflowStore
                 }
 
                 var step = tx.One(Q(tx, """
-                    SELECT kind, name, key, occurrence, digest, state, attempts, created_at, ordinal, result_type
+                    SELECT kind, name, key, occurrence, digest, state, attempts, created_at, ordinal, result_type, depends_on
                     FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step AND kind = 'step'
                     """).P("run", id).P("step", a.StepId), r => (Kind: r.GetString(0), Name: r.GetString(1), Key: r.StrN(2), Occurrence: r.GetInt32(3),
-                    Digest: r.Blob(4), State: r.GetString(5), Attempts: r.GetInt32(6), Created: r.Time(7), Ordinal: r.GetInt32(8), Type: r.StrN(9)));
+                    Digest: r.Blob(4), State: r.GetString(5), Attempts: r.GetInt32(6), Created: r.Time(7), Ordinal: r.GetInt32(8), Type: r.StrN(9),
+                    Depends: r.StrN(10)));
                 if (step.Name is null)
                 {
                     return No(tx, StoreStatus.NotFound, "workflow_step_not_found");
@@ -169,11 +170,11 @@ internal sealed partial class SqliteWorkflowStore
                 {
                     tx.Exec(Q(tx, """
                         INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, attempts, generation,
-                            created_at, completed_at, result_type)
+                            created_at, completed_at, result_type, depends_on)
                         VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, 'succeeded', @result, @attempts, @generation, @created, @now,
-                            @type)
+                            @type, @depends)
                         """).P("run", id).P("step", a.StepId).P("ordinal", step.Ordinal).P("kind", step.Kind).P("name", step.Name).P("key", step.Key)
-                        .P("type", step.Type)
+                        .P("type", step.Type).P("depends", step.Depends)
                         .P("occurrence", step.Occurrence).P("digest", step.Digest).P("result", a.Value).P("attempts", step.Attempts)
                         .P("generation", run.Generation).P("created", step.Created).P("now", tx.Now));
                 }
@@ -251,15 +252,16 @@ internal sealed partial class SqliteWorkflowStore
                 // Results before the cut, recorded decisions and finished timers and children; never a consumed message (24 §13.5).
                 tx.Exec(Q(tx, """
                     INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message,
-                        attempts, generation, created_at, completed_at, result_type)
+                        attempts, generation, created_at, completed_at, result_type, depends_on)
                     SELECT @next, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, 1,
-                        created_at, completed_at, result_type
+                        created_at, completed_at, result_type, depends_on
                     FROM runwick_wf_steps WHERE run_id = @run AND ((kind = 'step' AND ordinal < @ordinal) OR (kind = 'patch' AND ordinal <= @ordinal))
                     """).P("run", id).P("next", next.RunId).P("ordinal", plan.Ordinal));
                 tx.Exec(Q(tx, """
                     INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message,
-                        created_at, resolved_at)
-                    SELECT @next, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message, created_at, resolved_at
+                        created_at, resolved_at, depends_on)
+                    SELECT @next, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message, created_at, resolved_at,
+                        depends_on
                     FROM runwick_wf_waits
                     WHERE run_id = @run AND created_at < @cut
                       AND ((kind IN ('sleep', 'job', 'workflow') AND state = 'resolved') OR (kind IN ('event', 'read') AND state = 'timed_out'))

@@ -148,11 +148,11 @@ internal sealed partial class PgWorkflowStore
                 }
 
                 var step = (await Rows(conn, t, """
-                    SELECT kind, name, key, occurrence, digest, state, attempts, created_at, ordinal, result_type
+                    SELECT kind, name, key, occurrence, digest, state, attempts, created_at, ordinal, result_type, depends_on
                     FROM runwick.wf_steps WHERE run_id = @run AND step_id = @step AND kind = 'step'
                     """, r => (Kind: r.GetString(0), Name: r.GetString(1), Key: Text(r, 2), Occurrence: r.GetInt32(3), Digest: (byte[])r[4],
                     State: r.GetString(5), Attempts: r.GetInt32(6), Created: r.GetFieldValue<DateTimeOffset>(7), Ordinal: r.GetInt32(8),
-                    Type: Text(r, 9)), ct,
+                    Type: Text(r, 9), Depends: Text(r, 10)), ct,
                     ("run", id), ("step", a.StepId)).ConfigureAwait(false)).SingleOrDefault();
                 if (step.Name is null)
                 {
@@ -176,12 +176,12 @@ internal sealed partial class PgWorkflowStore
                 {
                     await Exec(conn, t, """
                         INSERT INTO runwick.wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, attempts, generation,
-                            created_at, completed_at, result_type)
+                            created_at, completed_at, result_type, depends_on)
                         VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, 'succeeded', @result, @attempts, @generation, @created, now(),
-                            @type::text)
+                            @type::text, @depends::text)
                         """, ct, ("run", id), ("step", a.StepId), ("ordinal", step.Ordinal), ("kind", step.Kind), ("name", step.Name), ("key", step.Key),
                         ("occurrence", step.Occurrence), ("digest", step.Digest), ("result", a.Value), ("attempts", step.Attempts),
-                        ("generation", run.Generation), ("created", step.Created), ("type", step.Type)).ConfigureAwait(false);
+                        ("generation", run.Generation), ("created", step.Created), ("type", step.Type), ("depends", step.Depends)).ConfigureAwait(false);
                 }
 
                 await Exec(conn, t, "UPDATE runwick.wf_runs SET error_code = NULL, error_message = NULL WHERE run_id = @run", ct, ("run", id)).ConfigureAwait(false);
@@ -254,15 +254,16 @@ internal sealed partial class PgWorkflowStore
                 // a live child or a pending message: the fork waits for those afresh (24 §13.5).
                 await Exec(conn, t, """
                     INSERT INTO runwick.wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message,
-                        attempts, generation, created_at, completed_at, result_type)
+                        attempts, generation, created_at, completed_at, result_type, depends_on)
                     SELECT @next, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, 1,
-                        created_at, completed_at, result_type
+                        created_at, completed_at, result_type, depends_on
                     FROM runwick.wf_steps WHERE run_id = @run AND ((kind = 'step' AND ordinal < @ordinal) OR (kind = 'patch' AND ordinal <= @ordinal))
                     """, ct, ("run", id), ("next", next.RunId), ("ordinal", plan.Ordinal)).ConfigureAwait(false);
                 await Exec(conn, t, """
                     INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message,
-                        created_at, resolved_at)
-                    SELECT @next, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message, created_at, resolved_at
+                        created_at, resolved_at, depends_on)
+                    SELECT @next, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message, created_at, resolved_at,
+                        depends_on
                     FROM runwick.wf_waits
                     WHERE run_id = @run AND created_at < @cut
                       AND ((kind IN ('sleep', 'job', 'workflow') AND state = 'resolved') OR (kind IN ('event', 'read') AND state = 'timed_out'))

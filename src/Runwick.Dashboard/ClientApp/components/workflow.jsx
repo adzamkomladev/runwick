@@ -369,21 +369,69 @@ export function StepTable({ run, steps }) {
   )
 }
 
-/** The observed order of steps; parallel fan-out stacked. No declared dependency exists, so none is drawn beyond the order seen. */
+/**
+ * Steps as columns from their recorded dependencies (24 §19.8): a step sits one column after the latest step it depended on, and keyed
+ * steps of one name with the same dependencies (a fan-out) share a node. Runs without recorded dependencies show the order reached.
+ */
+export function buildGraph(steps) {
+  if (!steps.some((s) => Array.isArray(s.dependsOn))) return null
+  const nodes = new Map()
+  const nodeOf = new Map()
+  for (const s of steps) {
+    const deps = [...(s.dependsOn ?? [])].sort()
+    const id = s.keyed ? `group:${s.name}|${deps.join(',')}` : s.stepId
+    const node = nodes.get(id) ?? (nodes.set(id, { id, label: s.name, group: s.keyed, children: [], deps: new Set(), level: -1 }), nodes.get(id))
+    node.children.push({ id: s.stepId, label: s.keyed ? `${s.name} #${s.occurrence}` : s.name, state: s.state, step: s })
+    deps.forEach((d) => node.deps.add(d))
+    nodeOf.set(s.stepId, node)
+  }
+  for (const n of nodes.values()) n.after = [...new Set([...n.deps].map((d) => nodeOf.get(d)).filter((d) => d && d !== n))]
+  const level = (n, seen = new Set()) => {
+    if (n.level >= 0) return n.level
+    if (seen.has(n)) return 0 // not reachable for recorded dependencies; a guard, not a layout rule
+    seen.add(n)
+    n.level = n.after.length === 0 ? 0 : 1 + Math.max(...n.after.map((d) => level(d, seen)))
+    return n.level
+  }
+  const columns = []
+  for (const n of nodes.values()) (columns[level(n)] ??= []).push(n)
+  return columns.filter(Boolean)
+}
+
 export function StepGraph({ run, steps, selected }) {
   const { base } = usePage().props
+  const columns = buildGraph(steps)
+  const href = (c) => `${base}/workflows/${run.run.runId}/steps/${encodeURIComponent(c.step.stepId)}`
+  const Node = ({ n }) => (
+    <div data-testid="graph-node" data-after={n.after.map((d) => d.label).join(',')} className={cn('grid min-w-28 gap-1 rounded-lg border bg-card p-2 text-xs',
+      n.children.some((c) => c.id === selected) && 'ring-2 ring-primary')}>
+      {n.children.slice(0, 6).map((c) => <Link key={c.id} href={href(c)}
+        className="flex items-center justify-between gap-2 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"><span className="truncate">{c.label}</span><StateBadge state={c.state} /></Link>)}
+      {n.children.length > 6 && <span className="text-muted-foreground">and {n.children.length - 6} more in parallel</span>}
+      {n.after.length > 0 && <span className="text-muted-foreground">after {n.after.map((d) => d.label).join(', ')}</span>}
+    </div>
+  )
+  if (columns) {
+    if (columns.length === 0) return null
+    return (
+      <ol data-testid="step-graph" data-recorded="true" aria-label="Steps by their recorded dependencies" className="flex flex-wrap items-start gap-2">
+        {columns.map((col, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <div className="grid gap-2">{col.map((n) => <Node key={n.id} n={n} />)}</div>
+            {i < columns.length - 1 && <IconArrowRight aria-hidden className="size-4 text-muted-foreground" />}
+          </li>
+        ))}
+      </ol>
+    )
+  }
   const { rows } = buildRows(run, steps, null)
   const stepRows = rows.filter((r) => !r.wait)
   if (stepRows.length === 0) return null
   return (
-    <ol data-testid="step-graph" aria-label="Steps in the order they were observed" className="flex flex-wrap items-stretch gap-2">
+    <ol data-testid="step-graph" data-recorded="false" aria-label="Steps in the order they were reached" className="flex flex-wrap items-stretch gap-2">
       {stepRows.map((r, i) => (
         <li key={r.id} className="flex items-center gap-2">
-          <div className={cn('grid min-w-28 gap-1 rounded-lg border bg-card p-2 text-xs', selected === r.id && 'ring-2 ring-primary')}>
-            {(r.group ? r.children : [r]).slice(0, 6).map((c) => <Link key={c.id} href={`${base}/workflows/${run.run.runId}/steps/${encodeURIComponent(c.step.stepId)}`}
-              className="flex items-center justify-between gap-2 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"><span className="truncate">{c.label}</span><StateBadge state={c.state} /></Link>)}
-            {r.group && r.children.length > 6 && <span className="text-muted-foreground">and {r.children.length - 6} more in parallel</span>}
-          </div>
+          <Node n={{ id: r.id, label: r.label, after: [], children: r.group ? r.children : [r] }} />
           {i < stepRows.length - 1 && <IconArrowRight aria-hidden className="size-4 text-muted-foreground" />}
         </li>
       ))}

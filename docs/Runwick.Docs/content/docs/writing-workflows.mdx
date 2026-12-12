@@ -111,6 +111,7 @@ The method runs again from the top on every wake-up. For the saved results to li
 - **Do not read settings that can change** and branch on them between steps, for the same reason.
 - **Do not change the order or names of steps in code that old runs still use.** A run whose history no longer matches your code stops in needs attention with the code `workflow_replay_mismatch`, before any new effect. [Change a running workflow](#changing-a-workflow-that-is-running) shows the safe ways.
 - **Do not keep a lock, a connection or a stream open across a wait.** When a run parks, the method does not finish. `finally` blocks and `using` disposals after the wait do not run in that invocation.
+- **Do not block on a `wf` call** (`.Result`, `.Wait()`) **or use `ConfigureAwait(false)` in the workflow method.** The method runs on its own context, one piece of code at a time, so Runwick can record which results each step had seen. Blocking on a call stops that context for good, and `ConfigureAwait(false)` leaves it. Inside a step body both are fine.
 - Only calls on `wf` are saved. Plain code between them is not protected.
 
 ## Waits
@@ -224,6 +225,8 @@ return Task.WhenAll(input.Lines.Select(line =>
 ```
 
 Up to 32 step bodies run at once in one wake-up. If one branch reaches a wait while others are still running, the others finish and are saved first, then the run parks.
+
+Runwick records which results the method already had when it called each step, wait or child. Steps started together, as above, depend on the same earlier step; the step after `Task.WhenAll` depends on all of them. The dashboard draws its graph from these records, and the "where did the time go" analysis follows them.
 
 ## Children
 

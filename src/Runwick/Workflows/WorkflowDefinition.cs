@@ -182,6 +182,12 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
 /// <summary>Limits of 24 §2.4 (first cut, calibrated by WF22) and the runwick.json codec for durable values.</summary>
 internal static class WorkflowValues
 {
+    /// <summary>Recorded dependencies as stored (24 §19.8): operation IDs (hex, so no commas) joined by commas; null when not recorded.</summary>
+    public static string? JoinDepends(IReadOnlyList<string>? ids) => ids is null ? null : string.Join(',', ids);
+
+    public static IReadOnlyList<string>? SplitDepends(string? text) =>
+        text is null ? null : text.Length == 0 ? [] : text.Split(',');
+
     /// <summary>
     /// The management audit details of a workflow command (24 §17.3): the effect, generation, step, wait and new run; never a
     /// value, an input or a reason (the reason has its own audit column).

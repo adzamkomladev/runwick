@@ -839,11 +839,11 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 new Dictionary<string, string>(r.Attributes, StringComparer.Ordinal),
                 [.. r.Steps.Values.OrderBy(s => s.Step.Ordinal).Select(s => new WorkflowStepRow(s.Step.StepId, s.Step.Ordinal, s.Step.Kind, s.Step.Name,
                     s.Step.Key, s.Step.Occurrence, s.Step.State, s.Step.Result, s.Step.ErrorCode, s.Step.ErrorMessage, s.Step.Attempts, 1, s.CreatedAt,
-                    s.CompletedAt, s.Step.ResultType))],
+                    s.CompletedAt, s.Step.ResultType) { DependsOn = s.Step.DependsOn })],
                 [.. r.Attempts.Select(x => new WorkflowAttemptRow(x.Key.Step, x.Value.Attempt, x.Value.StartedAt, x.Value.EndedAt, x.Value.Outcome,
                     x.Value.ErrorCode))],
                 [.. r.Waits.Values.Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId, w.Result, w.ErrorCode,
-                    w.ErrorMessage, w.CreatedAt ?? r.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType })],
+                    w.ErrorMessage, w.CreatedAt ?? r.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType, DependsOn = w.DependsOn })],
                 [.. r.Inbox.Select(m => new WorkflowInboxRow(m.Seq, m.EventName, m.MessageId, m.Payload, m.AcceptedAt, m.ConsumedByWait))],
                 [], [], Now));
         }

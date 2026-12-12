@@ -40,6 +40,7 @@ async page => {
     await page.getByTestId('waterfall').waitFor()
     await page.getByTestId('view-graph').click()
     await page.getByTestId('step-graph').waitFor()
+    check(await page.getByTestId('step-graph').getAttribute('data-recorded') === 'true', 'graph drawn from recorded dependencies')
     await page.getByTestId('view-table').click()
     await page.getByTestId('step-row').first().waitFor()
     check(await page.getByTestId('step-row').count() >= 1, 'step rows')
@@ -75,6 +76,11 @@ async page => {
     await page.getByTestId('json').fill('"approved"')
     await page.getByTestId('submit').click()
     await state('completed')
+    await page.getByRole('tab', { name: 'Waterfall' }).click()
+    await page.getByTestId('view-graph').click()
+    // The two parcels ran as one fan-out after the charge (the approval wait between them is followed through to it).
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="graph-node"]')]
+      .some((n) => n.dataset.after === 'charge' && n.textContent.includes('ship #') && n.querySelectorAll('a').length === 2))
     await page.getByRole('tab', { name: 'History' }).click()
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="history-row"]').length >= 2)
   })

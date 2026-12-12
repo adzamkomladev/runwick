@@ -2598,6 +2598,7 @@ The method runs again from the top on every wake-up. For the saved results to li
 - **Do not read settings that can change** and branch on them between steps, for the same reason.
 - **Do not change the order or names of steps in code that old runs still use.** A run whose history no longer matches your code stops in needs attention with the code `workflow_replay_mismatch`, before any new effect. [Change a running workflow](#changing-a-workflow-that-is-running) shows the safe ways.
 - **Do not keep a lock, a connection or a stream open across a wait.** When a run parks, the method does not finish. `finally` blocks and `using` disposals after the wait do not run in that invocation.
+- **Do not block on a `wf` call** (`.Result`, `.Wait()`) **or use `ConfigureAwait(false)` in the workflow method.** The method runs on its own context, one piece of code at a time, so Runwick can record which results each step had seen. Blocking on a call stops that context for good, and `ConfigureAwait(false)` leaves it. Inside a step body both are fine.
 - Only calls on `wf` are saved. Plain code between them is not protected.
 
 ## Waits
@@ -2711,6 +2712,8 @@ return Task.WhenAll(input.Lines.Select(line =>
 ```
 
 Up to 32 step bodies run at once in one wake-up. If one branch reaches a wait while others are still running, the others finish and are saved first, then the run parks.
+
+Runwick records which results the method already had when it called each step, wait or child. Steps started together, as above, depend on the same earlier step; the step after `Task.WhenAll` depends on all of them. The dashboard draws its graph from these records, and the "where did the time go" analysis follows them.
 
 ## Children
 
@@ -3000,7 +3003,7 @@ Add the [dashboard](/docs/dashboard) as usual. A **Workflows** group appears in 
 - **Workflows.** Counts by state with the age of the oldest run, filters, a shortcut to runs needing attention, a lookup by business ID or attribute, and start and bulk actions. A waiting run is shown as normal, not as a fault.
 - **Definitions.** Each name and version with its live, waiting and attention counts, and the workers that can run it. A version that has live runs and no capable worker is flagged.
 - **Compare.** Two versions, or two periods, of one workflow side by side: run counts, outcomes, completion rate, and median and 95th-percentile duration. Percentiles are withheld below five finished runs on a side.
-- **A run.** What it is doing next, its open waits, a waterfall and a graph of the steps it reached, a table of the same steps, where its time went, its operator history and its audit rows. The graph shows what happened, in the order reached. It does not show steps that were never reached.
+- **A run.** What it is doing next, its open waits, a waterfall and a graph of the steps it reached, a table of the same steps, where its time went, its operator history and its audit rows. The graph puts each step one column after the steps whose results it needed, as recorded when the step was called, never guessed from timing. Steps started together with a key share one box. It does not show steps that were never reached.
 - **A step.** Its tries, the records an earlier rerun replaced, and whether a retry would repeat an outside effect.
 
 Inputs, results, error texts and reasons never appear in the page. An operator reveals one on purpose, and every reveal is audited before the value is returned.

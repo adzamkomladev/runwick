@@ -442,14 +442,14 @@ internal sealed partial class RedisWorkflowStore
         }
 
         var steps = Hash(a[1]).Values.Select(v => Dec<WfStep>(v)).Select(s => new WorkflowStepRow(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence,
-            s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation, s.CreatedAt, s.CompletedAt, s.ResultType))
+            s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation, s.CreatedAt, s.CompletedAt, s.ResultType) { DependsOn = s.DependsOn })
             .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).ToList();
         var attempts = Hash(a[2]).Select(kv => (Step: kv.Key[..kv.Key.LastIndexOf('|')], Attempt: Dec<StepAttempt>(kv.Value)))
             .Select(x => new WorkflowAttemptRow(x.Step, x.Attempt.Attempt, x.Attempt.StartedAt, x.Attempt.EndedAt, x.Attempt.Outcome, x.Attempt.ErrorCode,
                 x.Attempt.Usage))
             .OrderBy(x => x.StartedAt).ThenBy(x => x.StepId, StringComparer.Ordinal).ThenBy(x => x.Attempt).ToList();
         var waits = Hash(a[3]).Values.Select(v => Dec<WfWait>(v)).Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId,
-            w.Result, w.ErrorCode, w.ErrorMessage, w.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType }).OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal)
+            w.Result, w.ErrorCode, w.ErrorMessage, w.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType, DependsOn = w.DependsOn }).OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal)
             .ToList();
         var inbox = Hash(a[4]).Where(kv => !kv.Key.StartsWith("m:", StringComparison.Ordinal)).Select(kv => Dec<WfMessage>(kv.Value))
             .Select(m => new WorkflowInboxRow(m.Seq, m.EventName, m.MessageId, m.Payload, m.AcceptedAt, m.ConsumedBy)).OrderBy(m => m.Seq).ToList();

@@ -118,11 +118,11 @@ internal sealed partial class PgWorkflowStore
             .ConfigureAwait(false)).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
         var steps = await Rows(conn, tx, """
             SELECT step_id, ordinal, kind, name, key, occurrence, state, result, error_code, error_message, attempts, generation, created_at, completed_at,
-                   result_type
+                   result_type, depends_on
             FROM runwick.wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
             """, r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), r.GetString(6),
             r.IsDBNull(7) ? null : (byte[])r[7], Text(r, 8), Text(r, 9), r.GetInt32(10), r.GetInt32(11), r.GetFieldValue<DateTimeOffset>(12),
-            r.GetFieldValue<DateTimeOffset>(13), Text(r, 14)), ct, p).ConfigureAwait(false);
+            r.GetFieldValue<DateTimeOffset>(13), Text(r, 14)) { DependsOn = WorkflowValues.SplitDepends(Text(r, 15)) }, ct, p).ConfigureAwait(false);
         var attempts = await Rows(conn, tx, """
             SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick.wf_step_attempts WHERE run_id = @run
             ORDER BY started_at, step_id, attempt
@@ -133,10 +133,12 @@ internal sealed partial class PgWorkflowStore
             """, r => new WorkflowActivationRow(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4)),
             ct, p).ConfigureAwait(false);
         var waits = await Rows(conn, tx, """
-            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id, event_type
+            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id, event_type,
+                   depends_on
             FROM runwick.wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
             """, r => new WorkflowWaitRow(r.GetString(0), r.GetString(1), Text(r, 2), Time(r, 3), r.GetString(4), Id(r, 5), r.IsDBNull(6) ? null : (byte[])r[6],
-            Text(r, 7), Text(r, 8), r.GetFieldValue<DateTimeOffset>(9), Time(r, 10), Text(r, 11)) { EventType = Text(r, 12) }, ct, p).ConfigureAwait(false);
+            Text(r, 7), Text(r, 8), r.GetFieldValue<DateTimeOffset>(9), Time(r, 10), Text(r, 11))
+            { EventType = Text(r, 12), DependsOn = WorkflowValues.SplitDepends(Text(r, 13)) }, ct, p).ConfigureAwait(false);
         var inbox = await Rows(conn, tx, """
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
             """, r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.GetFieldValue<DateTimeOffset>(4), Text(r, 5)), ct, p)

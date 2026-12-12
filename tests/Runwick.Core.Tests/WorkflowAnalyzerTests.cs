@@ -71,6 +71,36 @@ public sealed class WorkflowAnalyzerTests
     }
 
     [Fact]
+    public void Recorded_dependencies_keep_the_path_on_what_the_step_waited_for_and_timing_alone_is_flagged()
+    {
+        // d was called after the handler had b's result only; a (a sibling it never awaited) happened to end later.
+        var head = new WorkflowRunHead(Guid.NewGuid(), "w", 1, "default", "b", "completed", 1, 1, false, null, null, null, null,
+            T0, Ms(800), Ms(800), null, null, null, null, null, null, null, null, 0);
+        WorkflowStepRow Step(string id, params string[] dependsOn) => new(id, 0, "step", id, null, 0, "succeeded", null, null, null, 1, 1, T0, T0, null)
+        {
+            DependsOn = dependsOn,
+        };
+        var run = new WorkflowRunRead(head, [], null, null, null, null, new Dictionary<string, string>(), [Step("a"), Step("b"), Step("d", "b")],
+            [
+                new("a", 1, Ms(100), Ms(600), "succeeded", null),
+                new("b", 1, Ms(100), Ms(400), "succeeded", null),
+                new("d", 1, Ms(700), Ms(800), "succeeded", null),
+            ], [], [], [], [], Ms(900))
+        {
+            Activations = [new(1, T0, Ms(100), "start", null)],
+        };
+        static string[] Path(WorkflowAnalyzer.Result r) => [.. r.CriticalPath.Select(d => d.Kind + ":" + d.Label)];
+
+        var recorded = WorkflowAnalyzer.Analyze(run, _ => null);
+        Assert.Equal(["step:d", "unrecorded:unrecorded", "step:b", "queue:start"], Path(recorded));
+        Assert.DoesNotContain("dependencies_not_recorded", recorded.Gaps);
+
+        var timed = WorkflowAnalyzer.Analyze(run with { Steps = [.. run.Steps.Select(st => st with { DependsOn = null })] }, _ => null);
+        Assert.Equal(["step:d", "unrecorded:unrecorded", "step:a", "queue:start"], Path(timed));
+        Assert.Contains("dependencies_not_recorded", timed.Gaps);
+    }
+
+    [Fact]
     public void Percentiles_use_the_raw_sample_and_need_five_values()
     {
         Assert.Null(WorkflowAnalyzer.Percentile([1, 2, 3, 4], 0.5));

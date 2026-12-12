@@ -188,6 +188,61 @@ public abstract class WorkflowTelemetryTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF-EDGES")]
+    public async Task A_fan_out_and_join_records_its_dependency_edges_and_the_critical_path_follows_them()
+    {
+        await using var f = await Start("wfedges");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["fan"] = async (_, wf, _) =>
+        {
+            // Bodies take a little time, so each has an interval even at the millisecond resolution of SQLite store times.
+            static async Task<string> Work(string value, int ms)
+            {
+                await Task.Delay(ms, CancellationToken.None);
+                return value;
+            }
+
+            var charge = await wf.StepAsync("charge", () => Work("ch", 20));
+            var packed = await Task.WhenAll(new[] { "a", "b", "c" }.Select((k, i) => wf.StepAsync("pack", () => Work(k, 20 * (i + 1)), key: k)));
+            var approval = await wf.WaitForEventAsync<string>("approval");
+            var shipped = await wf.StepAsync("ship", () => Work(string.Join("", packed), 20));
+            return $"{charge}:{shipped}:{approval.Value}";
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = w.Services.GetRequiredService<IWorkflowClient>();
+        var session = w.Services.GetRequiredService<IManagementSession>();
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await client.StartAsync(new SuiteWorkflow("fan"), ct: Ct)).RunId;
+        await WorkerHost.WaitUntil(() => store.ReadRunAsync(run.Value, Ct).GetAwaiter().GetResult()!.Waits.Any(x => x.Kind == "event"),
+            TimeSpan.FromSeconds(60), "approval wait");
+        await client.SignalAsync(run, "approval", "ok", "a-1", ct: Ct); // the join after the park replays the saved edges
+        Assert.Equal("ch:abc:ok", (await client.WaitForResultAsync<string>(run, Ct).WaitAsync(TimeSpan.FromSeconds(60), Ct)).Value);
+
+        var read = (await store.ReadRunAsync(run.Value, Ct))!;
+        string Id(string name, string? key = null) => read.Steps.Single(s => s.Name == name && s.Key == key).StepId;
+        static string[] Set(IReadOnlyList<string>? ids) => [.. ids!.Order(StringComparer.Ordinal)];
+        string[] packs = [.. new[] { "a", "b", "c" }.Select(k => Id("pack", k)).Order(StringComparer.Ordinal)];
+        var approvalWait = read.Waits.Single(x => x.Kind == "event");
+        Assert.Empty(read.Steps.Single(s => s.Name == "charge").DependsOn!);
+        Assert.All(read.Steps.Where(s => s.Name == "pack"), s => Assert.Equal([Id("charge")], s.DependsOn!));
+        Assert.Equal(packs, Set(approvalWait.DependsOn));
+        Assert.Equal([approvalWait.WaitId], read.Steps.Single(s => s.Name == "ship").DependsOn!);
+
+        // The steps read follows the wait through to the steps before it; the analysis uses the edges (no timing-only flag).
+        var steps = (await session.ListWorkflowStepsAsync(Admin, run.Value, cancellationToken: Ct)).Items;
+        Assert.Equal(packs, Set(steps.Single(s => s.Name == "ship").DependsOn));
+        Assert.Equal([Id("charge")], steps.Single(s => s.StepId == Id("pack", "a")).DependsOn!);
+        var analysis = await session.AnalyzeWorkflowAsync(Admin, run.Value, cancellationToken: Ct);
+        Assert.DoesNotContain("dependencies_not_recorded", analysis.Gaps);
+        var path = analysis.CriticalPath!.Select(d => d.Kind + ":" + d.Label).ToList();
+        Assert.Contains("step:ship", path);
+        Assert.Contains("wait:event:approval", path);
+        Assert.Single(path, p => p == "step:pack");
+        Assert.Contains("step:charge", path);
+    }
+
+    [Fact]
     [Trait("Case", "WF-TEL-02")]
     public async Task Registered_but_unused_workflows_add_no_store_calls_to_ordinary_jobs()
     {

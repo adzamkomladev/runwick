@@ -18,7 +18,8 @@ internal static class WorkflowAnalyzer
     /// <summary>Waits a workflow intends: visible on the path, never ranked as a performance delay.</summary>
     static bool Intended(string kind) => kind is "wait:sleep" or "wait:event" or "wait:read" or "wait:any" or "wait:all";
 
-    internal sealed record Interval(string Kind, string Label, string? RecordId, DateTimeOffset From, DateTimeOffset To)
+    /// <summary><paramref name="Op"/>: the step or wait the interval belongs to (its recorded dependencies apply), null for activation queueing.</summary>
+    internal sealed record Interval(string Kind, string Label, string? RecordId, DateTimeOffset From, DateTimeOffset To, string? Op = null)
     {
         public double Ms => Math.Max(0, (To - From).TotalMilliseconds);
 
@@ -51,7 +52,7 @@ internal static class WorkflowAnalyzer
         }
 
         var ties = new List<string>();
-        var path = CriticalPath(intervals, h.CreatedAt, end, ties, gaps, run, child, 0);
+        var path = CriticalPath(intervals, h.CreatedAt, end, ties, gaps, run, child, 0, Edges(run, gaps));
         var complete = !gaps.Contains("activation_latency_not_recorded") && !gaps.Contains("unexplained_interval");
         var delays = complete
             ? path.Where(d => !Intended(d.Kind)).OrderByDescending(d => d.Ms).ThenBy(d => d.From).Take(10).ToList()
@@ -77,10 +78,10 @@ internal static class WorkflowAnalyzer
             var ordered = g.OrderBy(a => a.Attempt).ToList();
             for (var i = 0; i < ordered.Count; i++)
             {
-                list.Add(new Interval("step", label, g.Key, ordered[i].StartedAt, ordered[i].EndedAt));
+                list.Add(new Interval("step", label, g.Key, ordered[i].StartedAt, ordered[i].EndedAt, g.Key));
                 if (i > 0 && ordered[i].StartedAt > ordered[i - 1].EndedAt)
                 {
-                    list.Add(new Interval("backoff", label, g.Key, ordered[i - 1].EndedAt, ordered[i].StartedAt));
+                    list.Add(new Interval("backoff", label, g.Key, ordered[i - 1].EndedAt, ordered[i].StartedAt, g.Key));
                 }
             }
         }
@@ -92,15 +93,15 @@ internal static class WorkflowAnalyzer
             if (w.DueAt is { } due && due < to && w.Kind is not ("job" or "workflow"))
             {
                 // The intended part ends at the due time; the rest is a late wake (an activation's queue delay when recorded).
-                list.Add(new Interval(kind, w.EventName ?? w.Kind, w.WaitId, w.CreatedAt, due));
+                list.Add(new Interval(kind, w.EventName ?? w.Kind, w.WaitId, w.CreatedAt, due, w.WaitId));
                 if (w.State == "open")
                 {
-                    list.Add(new Interval("overdue", w.EventName ?? w.Kind, w.WaitId, due, to));
+                    list.Add(new Interval("overdue", w.EventName ?? w.Kind, w.WaitId, due, to, w.WaitId));
                 }
             }
             else
             {
-                list.Add(new Interval(kind, kind == "child" ? w.Kind : w.EventName ?? w.Kind, w.ChildId?.ToString("D") ?? w.WaitId, w.CreatedAt, to));
+                list.Add(new Interval(kind, kind == "child" ? w.Kind : w.EventName ?? w.Kind, w.ChildId?.ToString("D") ?? w.WaitId, w.CreatedAt, to, w.WaitId));
             }
         }
 
@@ -118,19 +119,49 @@ internal static class WorkflowAnalyzer
     }
 
     /// <summary>
+    /// The recorded dependencies of the run's steps and waits (24 §19.8), or null when none were recorded: the critical path then
+    /// falls back to timing alone and says so (<c>dependencies_not_recorded</c>).
+    /// </summary>
+    static Dictionary<string, IReadOnlyList<string>?>? Edges(WorkflowRunRead run, List<string> gaps)
+    {
+        var edges = new Dictionary<string, IReadOnlyList<string>?>(StringComparer.Ordinal);
+        foreach (var s in run.Steps)
+        {
+            edges[s.StepId] = s.DependsOn;
+        }
+
+        foreach (var w in run.Waits)
+        {
+            edges[w.WaitId] = w.DependsOn;
+        }
+
+        if (edges.Count > 0 && edges.Values.All(d => d is null))
+        {
+            gaps.Add("dependencies_not_recorded");
+            return null;
+        }
+
+        return edges;
+    }
+
+    /// <summary>
     /// Walks back from <paramref name="end"/>: at each point the interval that finished last (at or before it) determined what came
-    /// next, so it joins the path and the walk continues from its start. Time no interval explains is an <c>unrecorded</c> segment.
-    /// A child workflow's blocked interval is replaced by the child's own path when the child can be read (never both).
+    /// next, so it joins the path and the walk continues from its start. With recorded dependencies, once the walk is on a step or wait
+    /// only that operation and the ones it depended on qualify (activation queueing always does), so a sibling that merely finished
+    /// later is never blamed. Time no interval explains is an <c>unrecorded</c> segment. A child workflow's blocked interval is replaced
+    /// by the child's own path when the child can be read (never both).
     /// </summary>
     static List<WorkflowDelay> CriticalPath(List<Interval> intervals, DateTimeOffset start, DateTimeOffset end, List<string> ties, List<string> gaps,
-        WorkflowRunRead run, Func<Guid, WorkflowRunRead?> child, int depth)
+        WorkflowRunRead run, Func<Guid, WorkflowRunRead?> child, int depth, Dictionary<string, IReadOnlyList<string>?>? edges)
     {
         var path = new List<WorkflowDelay>();
         var t = end;
         var used = new HashSet<Interval>();
+        HashSet<string>? allowed = null; // null: any operation qualifies
         while (t > start)
         {
-            var candidates = intervals.Where(i => !used.Contains(i) && i.To <= t && i.From < t).ToList();
+            var candidates = intervals.Where(i => !used.Contains(i) && i.To <= t && i.From < t
+                && (allowed is null || i.Op is null || allowed.Contains(i.Op))).ToList();
             if (candidates.Count == 0)
             {
                 path.Add(new WorkflowDelay("unrecorded", "unrecorded", null, (t - start).TotalMilliseconds, start, t));
@@ -167,7 +198,7 @@ internal static class WorkflowAnalyzer
                 }
 
                 var subStart = Max(sub.Head.CreatedAt, pick.From);
-                path.AddRange(CriticalPath(subIntervals, subStart, subEnd, ties, subGaps, sub, child, depth + 1)
+                path.AddRange(CriticalPath(subIntervals, subStart, subEnd, ties, subGaps, sub, child, depth + 1, Edges(sub, subGaps))
                     .Select(d => d with { Label = "child:" + d.Label }));
                 if (subStart > pick.From)
                 {
@@ -183,6 +214,11 @@ internal static class WorkflowAnalyzer
                 {
                     gaps.Add("child_job_timings_not_read"); // a child job's own queueing is in the job's attempts, not in workflow records
                 }
+            }
+
+            if (edges is not null && pick.Op is { } op && edges.GetValueOrDefault(op) is { } dependsOn)
+            {
+                allowed = [op, .. dependsOn];
             }
 
             t = pick.From;

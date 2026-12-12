@@ -209,7 +209,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
                     : view === 'bars' ? <Waterfall run={run} steps={items} analysis={analysis?.delays ? analysis : null} selected={selected} />
                       : view === 'graph' ? <StepGraph run={run} steps={items} selected={selected} /> : <StepTable run={run} steps={items} />}
                   {steps.next && <p className="text-xs text-muted-foreground">Showing the first {items.length} steps. <Button variant="link" className="h-auto p-0 text-xs" onClick={more.load}>Load more</Button></p>}
-                  {view === 'graph' && <p className="text-xs text-muted-foreground">The graph is the order in which the handler reached each step; no declared dependency exists, so none is invented. Steps with a key that ran in parallel are stacked.</p>}
+                  {view === 'graph' && <p className="text-xs text-muted-foreground">Each step sits one column after the latest step whose result the handler had when it called it (recorded, never guessed from timing); a dependency through a wait or child is followed to the steps before it. Keyed steps with the same dependencies ran as one fan-out and share a box. A run without recorded dependencies shows the order the handler reached its steps.</p>}
                 </CardContent></Card>
             </TabsContent>
             <TabsContent value="bottlenecks"><Bottlenecks analysis={analysis} onShow={show} /></TabsContent>

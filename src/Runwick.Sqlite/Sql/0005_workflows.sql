@@ -73,6 +73,7 @@ CREATE TABLE runwick_wf_steps (
     created_at    INTEGER NOT NULL,
     completed_at  INTEGER NOT NULL,
     result_type   TEXT,
+    depends_on    TEXT,
     CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, step_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -105,6 +106,7 @@ CREATE TABLE runwick_wf_waits (
     created_at     INTEGER NOT NULL,
     resolved_at    INTEGER,
     event_type     TEXT,
+    depends_on     TEXT,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id)
 ) STRICT, WITHOUT ROWID;
 

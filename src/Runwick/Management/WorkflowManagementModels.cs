@@ -78,9 +78,14 @@ public sealed record WorkflowDetail(
     int FailedSteps, IReadOnlyList<WorkflowOpenWait> OpenWaits, IReadOnlyDictionary<string, string> Attributes, WorkflowLineage Lineage,
     bool HasResult, bool HasError, IReadOnlyList<string> AllowedActions, DateTimeOffset ObservedAt);
 
-/// <summary>A step without its key, result or error message (those are business data, behind a reveal).</summary>
+/// <summary>
+/// A step without its key, result or error message (those are business data, behind a reveal). <see cref="DependsOn"/> lists the step IDs
+/// whose results the handler had when it called this step (24 §19.8); a dependency through a wait, timer or child is followed to the steps
+/// before it. Null when the run recorded no dependencies.
+/// </summary>
 public sealed record WorkflowStepSummary(string StepId, int Ordinal, string Kind, string Name, bool Keyed, int Occurrence, string State,
-    string? ErrorCode, int Attempts, int Generation, bool Inherited, bool HasResult, string? ResultType, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt);
+    string? ErrorCode, int Attempts, int Generation, bool Inherited, bool HasResult, string? ResultType, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt,
+    IReadOnlyList<string>? DependsOn = null);
 
 /// <summary>One try; <see cref="Usage"/> is the worker process's usage during the try (process-wide, never the step's alone), null when not recorded.</summary>
 public sealed record WorkflowStepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode,
