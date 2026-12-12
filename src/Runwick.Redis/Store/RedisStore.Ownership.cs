@@ -470,7 +470,7 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
 
     // ------------------------------------------------------------------ Finish/1, FinishMany/1
 
-    static JsonObject FinishBody(FinishRequest request) => new()
+    internal static JsonObject FinishBody(FinishRequest request) => new()
     {
         ["lease"] = LeaseJson(request.Lease), ["outcome"] = Snake(request.Outcome),
         ["elapsed"] = (long)Math.Max(0, request.ExecutionElapsed.TotalMilliseconds),
@@ -481,7 +481,7 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
         ["usage"] = request.Usage is { } u ? Runwick.Worker.ResourceUsageJson.Write(u) : null,
     };
 
-    byte[] FinishFingerprint(Guid storeId, StoreCommand<FinishRequest> command) =>
+    internal byte[] FinishFingerprint(Guid storeId, StoreCommand<FinishRequest> command) =>
         CommandEnvelopes.Fingerprint(storeId, command.Application, Operations.Finish, command.CommandId, command.NotAfter, CommandEnvelopes.Finish(command.Body));
 
     public async Task<StoreReply<FinishedAttempt>> FinishAsync(StoreCommand<FinishRequest> command, CancellationToken ct)

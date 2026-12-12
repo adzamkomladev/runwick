@@ -355,7 +355,7 @@ internal sealed partial class RedisStore : IRunwickStore, IAsyncDisposable
     static Guid NewToken() => new(RandomNumberGenerator.GetBytes(16), bigEndian: true);
 
     /// <summary>A uniform draw in [0, 1) for the retry jitter (rw_retry_delay_v1's equal jitter).</summary>
-    static string Draw() => (RandomNumberGenerator.GetInt32(int.MaxValue) / (double)int.MaxValue).ToString("R", CultureInfo.InvariantCulture);
+    internal static string Draw() => (RandomNumberGenerator.GetInt32(int.MaxValue) / (double)int.MaxValue).ToString("R", CultureInfo.InvariantCulture);
 
     static (Dictionary<string, string> Business, Dictionary<string, string> Diagnostic) ReadHeaders(string json)
     {

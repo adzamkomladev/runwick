@@ -44,7 +44,7 @@ public sealed class RedisUpgradeTests
         await db.HashSetAsync(meta, "layout", "2");
         var wrongLayout = await c.ReserveAsync();
         Assert.Equal(("UnsupportedVersion", "schema_incompatible"), (wrongLayout.Status.ToString(), wrongLayout.Error!.Code));
-        await db.HashSetAsync(meta, [new HashEntry("layout", "3"), new HashEntry("mode", "expand")]);
+        await db.HashSetAsync(meta, [new HashEntry("layout", "4"), new HashEntry("mode", "expand")]);
         var expand = await c.ReserveAsync();
         Assert.Equal(("AdmissionClosed", "store_maintenance"), (expand.Status.ToString(), expand.Error!.Code));
         await db.HashSetAsync(meta, "mode", "normal");

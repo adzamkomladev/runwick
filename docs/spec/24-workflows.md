@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-12 (B4, Redis): the Redis store runs workflows (§15). Layout revision 4 adds the workflow keys under each application's prefix; a layout 3 store upgrades in place (22 §9.2, 23 Changes 2026-12-12). Same behaviour and codes as PostgreSQL, proven by the Redis runs of the workflow cases; the differences are listed in §15.4.
 - 2026-12-12 (B3 part 2, PostgreSQL): operator controls with command receipts and run history (§13): pause and resume, retry a failed step, supply a step result, rerun from a step with a preview, fork from a checkpoint, edit and rerun, compensation through registered undo steps, and bulk. Execution generation and the stable external idempotency key (§13.6). Start paths (§14): a staged start inside a caller's `NpgsqlTransaction`, the start-intent job used by the outbox and by schedules. Run attributes as a start option, counted across activations, and filterable (§14.4). Revision 34 is edited in place: `wf_runs` gains `generation`, `paused_at`, `source_run_id`, `source_kind`, `source_step_id`, `compensation_state`, `compensation_steps`, `compensation_error`, `prior_state`; `wf_steps` gains `generation`; new tables `wf_superseded` and `wf_history`; index `wf_attributes (name, value, run_id)` (PLAN-04 lists it as a filter index, §5).
 - 2026-12-12 (B3 review): finishing or continuing a run whose deadline has passed on the store clock latches `timed_out` first, even if the activation's watcher has not noticed yet, so a result that arrives after the deadline cannot complete the run.
 - 2026-12-12 (B3 part 1, PostgreSQL): event groups, FIFO reads and correlated waits (§7); cancellation, whole-run deadlines and cleanup (§8); child jobs, child workflows and continuation (§9); the version capability filter and patch markers (§10); the recovery pass (§11). Revision 34 is edited in place (unreleased): `wf_runs` gains deadline, abandonment, cleanup, parent, chain and current-activation columns and three states; `wf_waits` gains six kinds, the state `retired` and correlation, group and child columns; `wf_inbox` gains `correlation_id`; new table `wf_child_jobs`. The activation job's payload version is now the workflow version's capability number. `SignalAsync` takes an optional correlation ID and can answer `Retired`. `ResolveWaitAsync` takes a list; `FinishAsync` and `ContinueAsync` report whether they settled. Deviations from the plan are listed in §12.
@@ -273,4 +274,32 @@ Every step saved records the run generation that wrote it. `IStepContext.Idempot
 
 `tests/Runwick.Postgres.Tests/WorkflowControlTests.cs` covers pause/resume with a held signal and a held due timer, receipt replay and stale revisions (WF35); retry with a fresh budget and the same key, typed and void supplied results; rerun preview, rerun from a later step (inherited prefix kept, new key) and from an earlier one (fresh approval needed, old message a duplicate), the ambiguous parallel cut; fork (WF32) and edit and rerun (WF33); compensation with a fault after the undo (WF34); bulk with per-item outcomes and replay; attributes at start, in the handler, across activations and in the filter (WF44 store part). `WorkflowStartPathTests.cs` covers the staged start, the start intent and a schedule occurrence. `tests/Runwick.Outbox.Tests/WorkflowOutboxTests.cs` covers a start staged twice through each outbox source.
 
-Limits, to revisit: fork is only from the current generation; superseded rows and history are never pruned (retention arrives with B5 cleanup); preview lists are bounded only by the step limit; compensation runs one target per activation pass in list order; HTTP, CLI and dashboard surfaces are B5; SQLite and Redis stores have no workflow support yet.
+Limits, to revisit: fork is only from the current generation; superseded rows and history are never pruned (retention arrives with B5 cleanup); preview lists are bounded only by the step limit; compensation runs one target per activation pass in list order; HTTP, CLI and dashboard surfaces are B5; the SQLite store has no workflow support yet (Redis: §15).
+
+## 15. Redis store (B4)
+
+### 15.1 Keys
+
+Layout revision 4 (22 §3.1) keeps a run in `wf:<run>` (the run row as JSON in `doc`, the input bytes, a `cas` change counter and the `owner` attempt ID) and its steps, attempts, waits, inbox, attributes, superseded records and history in one hash each (`wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h`). Per application there are also `wf:bind` (business bindings), `wf:runs` (all runs, the recovery cursor), `wf:kids` (child job → parent wait) and `wf:attrs` (the attribute filter index). Every key carries the application prefix, so workflow keys share the hash slot of the application's job keys and one script can change both.
+
+### 15.2 One transition, one script
+
+Redis has no caller transaction, so the store decides each transition in C# on what one read script returned (`wf_read`, at one application revision, with the Redis server clock) and applies it with one write script (`wf_commit`). The write script first checks guards: the `cas` of every run it read, the `owner` field (the ownership fence of §2.3, checked inside the script), and every binding or child link it read. If any moved, it writes nothing and answers `workflow_conflict`; the store reads and decides again. Then, all or nothing and through the ordinary write protocol (22 §4.1: receipts, intents, recovery, publication), it finishes the current activation job with that job's own Finish receipt (so the worker sees a staged completion, 08 §8.2), creates the new activations, timers and child jobs through the dispatch core, and writes the workflow keys. Park, finish, continue, signal and wake, start, child completion, cancellation, the recovery pass's repairs and every operator control are each one such script.
+
+A signal and a park of the same run therefore serialize as under PostgreSQL's row lock (§2.2): whichever commits second finds the `cas` moved, reads the other's result and decides again. The message is consumed once and the run gets at most one wake.
+
+Operator controls (§13) carry their command receipt in the same script; a refusal decided in C# is answered by the script after the receipt check and the guards, so a replay still wins over a refusal and a refusal writes nothing.
+
+### 15.3 Start paths and limits
+
+There is no `IRedisWorkflowStarter`: nothing can join a caller's transaction (22 §8). `WorkflowStartIntent` jobs work as on PostgreSQL, so the outboxes (14) and schedules start runs on a Redis store. A transition larger than one script may write (22 §4.3: 256 keys, 1,024 after-images, 4 MiB) is refused before any write with `workflow_limit_exceeded` (a control answers `InvalidRequest` with that code).
+
+### 15.4 Differences from PostgreSQL, and tests
+
+- Optimistic check-and-retry instead of row locks. Under heavy contention on one run a transition may be decided more than once; only one decision is written.
+- Times are the Redis server clock taken when the transition was read (microseconds), not at its commit.
+- A large fork, continuation or rerun can hit the one-script limits above, where PostgreSQL has none.
+- If a commit's reply is lost (the script was interrupted, or the connection dropped), the call reports an unknown outcome; recovery finishes the stored intent, the worker resolves the activation job's finish by its receipt, and a resent signal answers `Duplicate`.
+- No caller-transaction start.
+
+`tests/Runwick.Redis.Tests/RedisWorkflowTests.cs` runs the PostgreSQL cases on Redis through the store-neutral helpers in `tests/Runwick.Harness/Workflows/` (first proof, fence, signal race, timers, replay mismatch, WF03, WF04, WF36/37 groups, WF08 cancel and deadline, WF09 children, WF10 continuation, controls with receipts, WF12 start intents) and adds: an early signal racing a park over 24 runs (one consumption each, activations = starts + parks), a signal commit interrupted after each write (recovery finishes it, the resend is a duplicate, one wake), a fork over the 4 MiB limit, and the layout 3 → 4 upgrade.

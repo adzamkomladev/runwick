@@ -56,7 +56,7 @@ public sealed class CliRedisTests
 
         var first = await RunAsync(redis.Configuration, "migrate");
         Assert.Equal(0, first.Exit);
-        Assert.Equal(3, first.Result!["layoutRevision"]!.GetValue<long>());
+        Assert.Equal(4, first.Result!["layoutRevision"]!.GetValue<long>());
         Assert.Equal(3, first.Result["appliedPhases"]!.AsArray().Count);
         var again = await RunAsync(redis.Configuration, "migrate");
         Assert.Equal(0, again.Exit);
@@ -67,11 +67,11 @@ public sealed class CliRedisTests
         var doctor = await RunAsync(redis.Configuration, "doctor");
         Assert.Equal(0, doctor.Exit);
         var checks = Checks(doctor);
-        Assert.Equal(("pass", "revision 3"), checks["store.migration"]);
+        Assert.Equal(("pass", "revision 4"), checks["store.migration"]);
         Assert.Equal("pass", checks["store.settings"].Status);
         Assert.Contains("appendfsync=always", checks["store.settings"].Detail, StringComparison.Ordinal);
         Assert.Equal("unverified", checks["api.reachable"].Status);
-        Assert.Equal(3, doctor.Result!["cliSchemaRevision"]!.GetValue<long>());
+        Assert.Equal(4, doctor.Result!["cliSchemaRevision"]!.GetValue<long>());
 
         var status = await RunAsync(redis.Configuration, "store", "status");
         Assert.Equal(0, status.Exit);
@@ -91,7 +91,7 @@ public sealed class CliRedisTests
         Assert.Contains("cannot be upgraded in place", Checks(older)["store.migration"].Detail, StringComparison.Ordinal);
         Fails(await RunAsync(redis.Configuration, "migrate"), "schema_validation_failed", 1);
 
-        await redis.CliAsync("HSET", "rw:store", "layout", "4");
+        await redis.CliAsync("HSET", "rw:store", "layout", "5");
         var ahead = await RunAsync(redis.Configuration, "doctor");
         Fails(ahead, "check_failed", 1);
         Assert.Contains("CLI older than store", Checks(ahead)["store.migration"].Detail, StringComparison.Ordinal);

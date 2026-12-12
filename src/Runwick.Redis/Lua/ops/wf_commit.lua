@@ -1,0 +1,77 @@
+-- WorkflowCommit (24 §15): one workflow transition as one script. The client decided it on what it read (wf_read.lua); the guards
+-- prove nothing it read has changed since (each run's cas field, the owner field as the ownership fence, a binding), otherwise the
+-- script answers workflow_conflict with no effect and the client reads and decides again. Then, all or nothing: the current
+-- activation job's finish (its Finish/1 receipt included, so the worker observes it as a staged completion, 08 §8.2), the new jobs
+-- (activations, timers, children) through the dispatch core, and the workflow after-images.
+-- ARGS: 1 refusal ('' or JSON {status, code, detail}: answered after the guards, writing nothing), 2 result JSON, 3 finish body JSON
+-- ('' = none), 4 retry draw, 5 finish command id, 6 finish fingerprint hex, 7 finish NotAfter ms, 8 finish retention class,
+-- 9 finish retention floor ms, 10 guard count g, then g × (key, field, expected; '' = absent), then write count w, then w × (op, key,
+-- a, b): H key field value | HD key field | Z key member (score 0, lexical index) | ZR key member | D key; then item count n and
+-- n × 16 dispatch item values as ops/dispatch.lua reads them (RedisStore.AddItemArgs).
+local ITEM_ARGS = 16
+local RECEIPT_FIELDS = { 'cls', 'code', 'decided', 'detail', 'fp', 'notafter', 'op', 'result', 'retain', 'status', 'ver' }
+local M = {}
+local function wf(k) return string.sub(k, 1, 3) == 'wf:' end
+function M.decide()
+  local at = 11
+  for _ = 1, tonumber(ARGS(10)) do
+    local k, f, v = ARGS(at), ARGS(at + 1), ARGS(at + 2)
+    at = at + 3
+    if not wf(k) then return U.noeffect('InvalidRequest', 'invalid_key') end
+    if (U.hget(k, f) or '') ~= v then return U.noeffect('VersionConflict', 'workflow_conflict') end
+  end
+  if ARGS(1) ~= '' then
+    local r = cjson.decode(ARGS(1))
+    return U.noeffect(r.status, r.code, { detail = U.nn(r.detail) })
+  end
+  local writes = {}
+  for i = 1, tonumber(ARGS(at)) do
+    local b = at + 1 + 4 * (i - 1)
+    writes[i] = { ARGS(b), ARGS(b + 1), ARGS(b + 2), ARGS(b + 3) }
+    if not wf(writes[i][2]) then return U.noeffect('InvalidRequest', 'invalid_key') end
+  end
+  at = at + 1 + 4 * #writes
+  local items = {}
+  for i = 1, tonumber(ARGS(at)) do
+    local b = at + ITEM_ARGS * (i - 1)
+    local timeout, extra = ARGS(b + 12), ARGS(b + 15)
+    local it = { jobId = ARGS(b + 1), name = ARGS(b + 2), pver = ARGS(b + 3), profile = ARGS(b + 4), profver = ARGS(b + 5), queue = ARGS(b + 6),
+      priority = ARGS(b + 7), notBefore = tonumber(ARGS(b + 8)), headers = ARGS(b + 9),
+      policy = { maxExec = ARGS(b + 10), maxUn = ARGS(b + 11), timeout = timeout ~= '' and timeout or nil, retry = ARGS(b + 13), uretry = ARGS(b + 14) },
+      scopes = {}, rates = {}, payload = ARGS(b + 16) }
+    if extra ~= '' then
+      local e = cjson.decode(extra)
+      it.akey, it.wkey, it.wms, it.biz, it.pol, it.scopes, it.rates = e.akey, e.wkey, e.wms, e.biz, e.pol, e.scopes, e.rates
+    end
+    items[i] = it
+  end
+
+  -- The activation's own job first: a stale attempt (lease lost, job finished) refuses the whole transition before any write.
+  local fin
+  if ARGS(3) ~= '' then
+    fin = U.finish_job(cjson.decode(ARGS(3)), tonumber(ARGS(4)))
+    if fin.effect ~= 'A' then return fin end
+  end
+  if #items > 0 then
+    local refused = U.dispatch_core(items, false, 'initial', nil)
+    if refused then return refused end
+  end
+  for _, x in ipairs(writes) do
+    local op, k = x[1], x[2]
+    if op == 'H' then U.hset(k, x[3], x[4])
+    elseif op == 'HD' then U.hset(k, x[3], nil)
+    elseif op == 'Z' then U.zadd(k, 0, x[3])
+    elseif op == 'ZR' then U.zrem(k, x[3])
+    elseif op == 'D' then U.del(k)
+    else return U.noeffect('InvalidRequest', 'invalid_request') end
+  end
+  if fin then
+    -- The finish's own receipt, as Finish/1 stores it (compact result, 22 §3.2): ResolveCommand/1 finds it by its command id.
+    local cmd, na, floor = ARGS(5), tonumber(ARGS(7)), tonumber(ARGS(9))
+    U.hset_sorted('rcpt:' .. cmd, RECEIPT_FIELDS, { cls = ARGS(8), op = 'Finish', ver = '1', fp = ARGS(6), notafter = U.S(na), retain = U.S(na + floor),
+      status = fin.status, code = fin.code, detail = fin.detail, decided = NOWS, result = U.cenc(fin) or fin.rtext }, true)
+    U.zadd('rcpt:exp:' .. ARGS(8), na + floor, cmd)
+  end
+  return U.applied(U.raw(ARGS(2)))
+end
+return U.run(M)

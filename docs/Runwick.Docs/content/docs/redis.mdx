@@ -265,7 +265,9 @@ Charts filtered by worker read the same summaries. Jobs that are still waiting o
 
 The summaries are written only by this version. A store holding jobs that finished under an older version has to be started fresh: Runwick keeps no upgrade path for them.
 
-The Redis store is at layout 3, which keeps a ready set per job contract. A layout 2 store is refused at startup with `schema_validation_failed`, and there is no in-place upgrade: drain it and start a fresh Redis database.
+The Redis store is at layout 4. Layout 4 adds the keys for durable workflows and changes nothing else, so a layout 3 store upgrades in place: back up, stop the old processes, run `migrate`, start the new release. A layout 2 store is refused at startup with `schema_validation_failed`, and there is no in-place upgrade from it: drain it and start a fresh Redis database.
+
+Durable workflows run on Redis with the same behaviour as on PostgreSQL. Each workflow step that also finishes or creates a job (parking, finishing, a signal that wakes a run, an operator action) is one Redis script. Redis cannot join your database transaction, so there is no way to start a workflow inside one; start it from your code, or through the outbox with a workflow start job. A single change larger than one script may write (for example forking a run with thousands of large step results) is refused with `workflow_limit_exceeded` and changes nothing.
 
 ## What Redis does not promise
 

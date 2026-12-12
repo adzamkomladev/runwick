@@ -48,7 +48,7 @@ namespace Runwick.Redis.Migrations
 {
     internal static class RedisMigrator
     {
-        public const long CurrentLayout = 3; // 3: per-contract ready sets (Stage 5 L3); a layout 2 store has no index and is refused
+        public const long CurrentLayout = 4; // 4: workflow keys (24 §15), add-only, so layout 3 upgrades in place; a layout 2 store has no contract index and is refused
         public const string StoreKey = "rw:store";
         const string LockKey = "rw:migration-lock";
         const string ManifestDomain = "runwick.manifest.v1";
@@ -265,6 +265,12 @@ namespace Runwick.Redis.Migrations
                     throw new RedisMigrationException("migration_unknown", $"rw:store holds layout revision {layout}, which this binary does not know (newer store).");
                 }
 
+                if (map.GetValueOrDefault("layout") == "3" && map.GetValueOrDefault("mode") == "normal"
+                    && map.GetValueOrDefault("digest") == Convert.ToHexStringLower(Manifest(3).Digest))
+                {
+                    return await UpgradeFrom3Async(db, primaries, map["store"], manifest, digest, ct).ConfigureAwait(false);
+                }
+
                 if (map.GetValueOrDefault("layout") != CurrentLayout.ToString(System.Globalization.CultureInfo.InvariantCulture)
                     || map.GetValueOrDefault("digest") != Convert.ToHexStringLower(digest))
                 {
@@ -293,6 +299,32 @@ namespace Runwick.Redis.Migrations
                 new("created", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
             ]).ConfigureAwait(false);
             return new RedisMigrationResult(storeId, CurrentLayout, ["expand", "validate", "activate"]);
+        }
+
+        static readonly LuaScript SetLayout = LuaScript.Prepare(
+            "local i = redis.call('HGET', @meta, 'intent') if i and i ~= '' then return 'PENDING' end " +
+            "if redis.call('HGET', @meta, 'layout') == '3' then redis.call('HSET', @meta, 'layout', '4', 'digest', @digest) end return 'OK'");
+
+        /// <summary>
+        /// Layout 3 → 4 (22 §9.2 step 5, 23): layout 4 only adds the workflow keys, so no data is rewritten. Each application's
+        /// <c>meta</c> copy is changed by one script (refused with <c>intent_pending</c> while an intent is pending), then <c>rw:store</c>.
+        /// A run stopped partway is run again: layout-3 binaries refuse each changed application, and this binary refuses the store until
+        /// <c>rw:store</c> changes.
+        /// </summary>
+        static async Task<RedisMigrationResult> UpgradeFrom3Async(IDatabase db, IServer[] primaries, string store, JsonObject manifest, byte[] digest,
+            CancellationToken ct)
+        {
+            var hex = Convert.ToHexStringLower(digest);
+            foreach (var (name, meta) in await RedisOps.ApplicationsAsync(primaries, db, null, ct).ConfigureAwait(false))
+            {
+                if ((string?)await db.ScriptEvaluateAsync(SetLayout, new { meta, digest = hex }).ConfigureAwait(false) == "PENDING")
+                {
+                    throw new RedisMigrationException("intent_pending", $"Application {name} has a pending intent; let recovery finish and rerun.");
+                }
+            }
+
+            await db.HashSetAsync(StoreKey, [new("layout", CurrentLayout), new("manifest", manifest.ToJsonString()), new("digest", hex)]).ConfigureAwait(false);
+            return new RedisMigrationResult(Guid.Parse(store), CurrentLayout, ["layout-4"]);
         }
 
         // ------------------------------------------------------------------ manifest (22 §9.3)

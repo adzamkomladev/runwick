@@ -1,0 +1,520 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Runwick.Protocol;
+using Runwick.Serialization;
+using Runwick.Workflows;
+using StackExchange.Redis;
+
+namespace Runwick.Redis.Store;
+
+/// <summary>
+/// Operator transitions (24 §13) on Redis. Each command is one commit script call carrying the command's receipt (22 §4.1 step 3):
+/// the effect, a history entry and the receipt are written together; a repeated command ID replays the recorded answer before any
+/// guard is looked at; a refusal is decided on what was read, checked by the same guards, and writes nothing.
+/// </summary>
+internal sealed partial class RedisWorkflowStore
+{
+    // A caller without its own deadline gets this one; the fingerprint then leaves it out, so a resend with the same ID replays.
+    static readonly TimeSpan DefaultCommandWindow = TimeSpan.FromMinutes(1);
+
+    public async Task<StoreReply<WorkflowControlResult>> ControlAsync(WorkflowCommand command, WorkflowAction action, CancellationToken ct)
+    {
+        if (RedisStore.ControlValidateActor(command.Actor) is { } invalid)
+        {
+            return StoreReply<WorkflowControlResult>.NoEffect(StoreStatus.InvalidRequest, new StoreError("invalid_request", Detail: invalid), time.GetUtcNow());
+        }
+
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var notAfter = DateTimeOffset.FromUnixTimeMilliseconds((command.NotAfter ?? time.GetUtcNow() + DefaultCommandWindow).ToUnixTimeMilliseconds());
+        var fp = CommandEnvelopes.Fingerprint(runtime.StoreId, App, action.Kind, command.CommandId, command.NotAfter ?? DateTimeOffset.UnixEpoch,
+            Intent(command, action));
+        for (var attempt = 0; ; attempt++)
+        {
+            var wx = new Wx(ct);
+            var decided = await DecideAsync(wx, command, action).ConfigureAwait(false);
+            var refusal = decided.Refusal is { } no
+                ? RedisStore.Json(new JsonObject { ["status"] = no.Status.ToString(), ["code"] = no.Error!.Code, ["detail"] = no.Error.Detail })
+                : null;
+            var r = await CommitAsync(wx, new RxOp(App, command.CommandId, action.Kind, notAfter, fp, RxLane.Background, 'd'), refusal,
+                decided.Result is { } result ? RedisStore.Json(WriteResult(result)) : "{}", null).ConfigureAwait(false);
+            if (r.Code == "workflow_conflict" && !r.HasValue)
+            {
+                await BackoffAsync(attempt, ct).ConfigureAwait(false);
+                continue;
+            }
+
+            if (r.HasValue)
+            {
+                return StoreReply<WorkflowControlResult>.Applied(r.Replayed ? ReadResult(r.Result!) : decided.Result!, r.Decided, r.Replayed);
+            }
+
+            if (r.Code is "intent_too_large" or "intent_too_many_keys" or "intent_too_many_mutations")
+            {
+                // Refused before any write (22 §4.3): larger than one Redis command may change.
+                return StoreReply<WorkflowControlResult>.NoEffect(StoreStatus.InvalidRequest,
+                    new StoreError(RunwickErrorCodes.WorkflowLimitExceeded, Detail: r.Code), r.Decided);
+            }
+
+            return decided.Refusal is { } refused && r.Code == refused.Error!.Code
+                ? StoreReply<WorkflowControlResult>.NoEffect(refused.Status, refused.Error, r.Decided)
+                : r.Reject<WorkflowControlResult>();
+        }
+    }
+
+    /// <summary>The command's intent: everything the caller chose, nothing generated per call (the new run's ID).</summary>
+    static CanonicalValue Intent(WorkflowCommand c, WorkflowAction a) => CanonicalValue.Object()
+        .Add("actor", CommandEnvelopes.Actor(c.Actor))
+        .Add("businessId", a.BusinessId)
+        .Add("expectedGeneration", c.ExpectedGeneration ?? 0)
+        .Add("expectedRevision", c.ExpectedRevision)
+        .Add("input", a.NewRun is { Input.Length: > 0 } run ? Convert.ToHexStringLower(run.InputDigest) : null)
+        .Add("resultType", a.ResultType)
+        .Add("run", Fingerprints.Uuid(c.RunId))
+        .Add("step", a.StepId)
+        .Add("steps", a.Steps is null ? null : string.Join(",", a.Steps))
+        .Add("value", a.Value is null ? null : Convert.ToHexStringLower(SHA256.HashData(a.Value)))
+        .Build();
+
+    static JsonObject WriteResult(WorkflowControlResult r) => new()
+    {
+        ["runId"] = r.RunId.ToString("D"), ["revision"] = r.Revision, ["generation"] = r.Generation, ["state"] = r.State, ["effect"] = r.Effect,
+        ["newRunId"] = r.NewRunId?.ToString("D"),
+    };
+
+    static WorkflowControlResult ReadResult(JsonObject o) => new(Guid.Parse((string)o["runId"]!), (long)o["revision"]!, (int)o["generation"]!,
+        (string)o["state"]!, (string)o["effect"]!, o["newRunId"] is { } n ? Guid.Parse((string)n!) : null);
+
+    sealed record Decision(WorkflowControlResult? Result, StoreReply<WorkflowControlResult>? Refusal);
+
+    static Decision No(StoreStatus status, string code, string? detail = null, long? actual = null) =>
+        new(null, StoreReply<WorkflowControlResult>.NoEffect(status, new StoreError(code, ActualRevision: actual, Detail: detail), default));
+
+    async Task<Decision> DecideAsync(Wx wx, WorkflowCommand c, WorkflowAction a)
+    {
+        var id = c.RunId;
+        if (await ReadRunAsync(wx, id, Parts.All).ConfigureAwait(false) is not { } run || run.Doc.Application != App)
+        {
+            return No(StoreStatus.NotFound, RunwickErrorCodes.WorkflowNotFound);
+        }
+
+        var d = run.Doc;
+        if (d.Revision != c.ExpectedRevision || (c.ExpectedGeneration is { } g && g != d.Generation))
+        {
+            return No(StoreStatus.VersionConflict, "revision_conflict", $"actual={d.Generation}/{d.Revision}", d.Revision);
+        }
+
+        var details = new JsonObject();
+        string effect;
+        Guid? created = null;
+        switch (a.Kind)
+        {
+            case WorkflowAction.Pause:
+                if (Closed(d) || d.PausedAt is not null)
+                {
+                    return No(StoreStatus.InvalidState, d.PausedAt is not null ? "workflow_paused" : "workflow_run_closed");
+                }
+
+                d.PausedAt = wx.Now;
+                effect = d.State == "running" ? "pause_requested" : "paused"; // an owned body runs on to its next park or finish
+                break;
+
+            case WorkflowAction.Resume:
+                if (d.PausedAt is null)
+                {
+                    return No(StoreStatus.InvalidState, "workflow_not_paused");
+                }
+
+                d.PausedAt = null;
+                if (d.State == "ready")
+                {
+                    Ready(wx, run, bump: true, force: true); // the held wake, once
+                }
+
+                effect = "resumed";
+                break;
+
+            case WorkflowAction.Cancel:
+                if (Closed(d) || d.AbandonReason is not null)
+                {
+                    return No(StoreStatus.InvalidState, Closed(d) ? "workflow_run_closed" : "workflow_abandoned");
+                }
+
+                effect = d.State == "running" ? "cancel_requested" : "cancelled";
+                Abandon(wx, run, "cancelled");
+                break;
+
+            case WorkflowAction.RetryStep or WorkflowAction.SupplyResult:
+            {
+                if (d.State != "needs_attention" || d.AbandonReason is not null || d.Compensating)
+                {
+                    return No(StoreStatus.InvalidState, "workflow_not_needs_attention");
+                }
+
+                if (!run.Steps.TryGetValue(a.StepId!, out var step) || step.Kind != "step")
+                {
+                    return No(StoreStatus.NotFound, "workflow_step_not_found");
+                }
+
+                if (step.State != "failed")
+                {
+                    return No(StoreStatus.InvalidState, "workflow_step_not_failed");
+                }
+
+                var supply = a.Kind == WorkflowAction.SupplyResult;
+                if (supply && !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType!).AsSpan().SequenceEqual(step.Digest))
+                {
+                    return No(StoreStatus.InvalidRequest, "workflow_result_type_mismatch", $"Step '{step.Name}' was not declared with {a.ResultType}.");
+                }
+
+                // The failed row moves to the superseded history; its attempts stay, and the budget counts from there (24 §13.3).
+                Supersede(wx, run, c.CommandId, [step]);
+                if (supply)
+                {
+                    PutStep(wx, run, step with
+                    {
+                        State = "succeeded", Result = a.Value, ErrorCode = null, ErrorMessage = null, Generation = d.Generation, CompletedAt = wx.Now,
+                    });
+                }
+
+                d.ErrorCode = null;
+                d.ErrorMessage = null;
+                Ready(wx, run, bump: true);
+                details["step"] = a.StepId;
+                effect = supply ? "result_supplied" : "retrying";
+                break;
+            }
+
+            case WorkflowAction.Rerun:
+            {
+                if (Plan(run, a.StepId!, rerun: true) is not { } plan)
+                {
+                    return No(StoreStatus.NotFound, "workflow_step_not_found");
+                }
+
+                if (plan.Blockers.Count > 0)
+                {
+                    return No(StoreStatus.InvalidState, "workflow_rerun_blocked", string.Join(",", plan.Blockers));
+                }
+
+                // Generation advances in place: the selected step and later work become history; one-shot messages they consumed
+                // stay consumed (their link is renamed), so a fresh delivery is needed (24 §13.4).
+                Supersede(wx, run, c.CommandId, [.. run.Steps.Values.Where(s => s.Kind == "step" && s.Ordinal >= plan.Ordinal)]);
+                foreach (var waitId in plan.Waits)
+                {
+                    var wait = run.Waits[waitId];
+                    wx.HSet(Sub(id, 'x'), c.CommandId.ToString("N") + "|wait|" + waitId,
+                        Enc(new WfSuperseded("wait", waitId, d.Generation, null, Enc(wait), wx.Now)));
+                    wx.HDel(Sub(id, 'w'), waitId);
+                    run.Waits.Remove(waitId);
+                }
+
+                foreach (var m in run.Inbox.Values.Where(m => m.ConsumedBy is { } by && plan.Waits.Contains(by)).ToList())
+                {
+                    m.ConsumedBy += "/" + d.Generation.ToString(CultureInfo.InvariantCulture);
+                    PutMessage(wx, run, m);
+                }
+
+                details["fromGeneration"] = d.Generation;
+                d.Generation++;
+                d.Result = null;
+                d.ErrorCode = null;
+                d.ErrorMessage = null;
+                d.CompletedAt = null;
+                Ready(wx, run, bump: true);
+                details["step"] = a.StepId;
+                details["invalidated"] = plan.Invalidated.Count;
+                effect = "rerun";
+                break;
+            }
+
+            case WorkflowAction.Fork:
+            {
+                if (Plan(run, a.StepId!, rerun: false) is not { } plan)
+                {
+                    return No(StoreStatus.NotFound, "workflow_step_not_found");
+                }
+
+                if (plan.Blockers.Count > 0)
+                {
+                    return No(StoreStatus.InvalidState, "workflow_fork_blocked", string.Join(",", plan.Blockers));
+                }
+
+                var next = a.NewRun! with { Name = d.Name, Version = d.Version, Input = run.Input, InputDigest = WorkflowValues.InputDigest(run.Input) };
+                if (await FieldAsync(wx, Bindings, BindField(next.Name, next.BusinessId)).ConfigureAwait(false) is not null)
+                {
+                    return No(StoreStatus.UniquenessConflict, RunwickErrorCodes.WorkflowStartConflict);
+                }
+
+                Bind(wx, next);
+                var fork = InsertRun(wx, next, null, null, null, 0, id, "fork", a.StepId);
+
+                // Results before the cut, recorded decisions and finished timers and children. Never a consumed message (an approval),
+                // a live child or a pending message: the fork waits for those afresh (24 §13.5).
+                foreach (var s in run.Steps.Values.Where(s => (s.Kind == "step" && s.Ordinal < plan.Ordinal) || (s.Kind == "patch" && s.Ordinal <= plan.Ordinal)))
+                {
+                    PutStep(wx, fork, s with { Generation = 1 });
+                }
+
+                foreach (var w in run.Waits.Values.Where(w => w.CreatedAt < plan.Completed
+                    && ((w.Kind is "sleep" or "job" or "workflow" && w.State == "resolved") || (w.Kind is "event" or "read" && w.State == "timed_out"))))
+                {
+                    PutWait(wx, fork, w with { MessageId = null, GroupId = null, ChildId = null });
+                }
+
+                SaveAttributes(wx, fork, run.Attributes);
+                details["step"] = a.StepId;
+                details["newRunId"] = next.RunId.ToString("D");
+                (effect, created) = ("forked", next.RunId);
+                break;
+            }
+
+            case WorkflowAction.EditAndRerun:
+            {
+                var next = a.NewRun!;
+                if (await FieldAsync(wx, Bindings, BindField(next.Name, next.BusinessId)).ConfigureAwait(false) is not null)
+                {
+                    return No(StoreStatus.UniquenessConflict, RunwickErrorCodes.WorkflowStartConflict);
+                }
+
+                Bind(wx, next);
+                var edit = InsertRun(wx, next, null, null, null, 0, id, "edit");
+                SaveAttributes(wx, edit, run.Attributes);
+                details["newRunId"] = next.RunId.ToString("D");
+                (effect, created) = ("edited", next.RunId);
+                break;
+            }
+
+            case WorkflowAction.Compensate:
+            {
+                if (d.Compensating || d.State is not ("needs_attention" or "failed" or "completed" or "cancelled" or "timed_out"))
+                {
+                    return No(StoreStatus.InvalidState, d.Compensating ? "workflow_compensation_in_progress" : "workflow_not_quiescent");
+                }
+
+                var targets = run.Steps.Values.Where(s => s.Kind == "step" && a.Steps!.Contains(s.StepId)).OrderByDescending(s => s.Ordinal).ToList();
+                if (targets.Count != a.Steps!.Count)
+                {
+                    return No(StoreStatus.NotFound, "workflow_step_not_found");
+                }
+
+                var undone = run.Steps.Values.Where(s => s.Kind == "undone").Select(s => s.Name + "/" + s.Occurrence.ToString(CultureInfo.InvariantCulture)).ToHashSet();
+                foreach (var target in targets)
+                {
+                    if (target.State != "succeeded")
+                    {
+                        return No(StoreStatus.InvalidState, "workflow_step_not_succeeded", target.Name);
+                    }
+
+                    if (!a.Undoable!.Contains(target.Name))
+                    {
+                        return No(StoreStatus.InvalidRequest, "workflow_compensation_unregistered", target.Name);
+                    }
+
+                    if (undone.Contains(target.StepId + "/" + target.Generation.ToString(CultureInfo.InvariantCulture)))
+                    {
+                        return No(StoreStatus.InvalidState, "workflow_step_compensated", target.Name);
+                    }
+                }
+
+                // A failed undo of an earlier request runs again with a fresh budget; finished undo steps replay.
+                Supersede(wx, run, c.CommandId, [.. run.Steps.Values.Where(s => s.Kind == "undo" && s.State == "failed")]);
+                d.CompensationState = "requested";
+                d.CompensationSteps = [.. targets.Select(x => x.StepId)];
+                d.CompensationError = null;
+                d.PriorState = d.State;
+                Ready(wx, run, bump: true);
+                details["steps"] = new JsonArray([.. targets.Select(x => JsonValue.Create(x.Name))]);
+                effect = "compensation_requested";
+                break;
+            }
+
+            default:
+                return No(StoreStatus.InvalidRequest, "invalid_request", a.Kind);
+        }
+
+        d.Revision++;
+        d.UpdatedAt = wx.Now;
+        Touch(run);
+        details["effect"] = effect;
+        wx.HSet(Sub(id, 'h'), c.CommandId.ToString("N"), RedisStore.Json(new JsonObject
+        {
+            ["operation"] = a.Kind, ["actorSubject"] = c.Actor.Subject, ["actorDisplay"] = c.Actor.Display, ["actorScheme"] = c.Actor.Scheme,
+            ["reason"] = c.Actor.Reason, ["expectedRevision"] = c.ExpectedRevision, ["resultingRevision"] = d.Revision, ["generation"] = d.Generation,
+            ["details"] = details, ["occurredAt"] = wx.Now.ToString("O", CultureInfo.InvariantCulture),
+        }));
+        return new Decision(new WorkflowControlResult(id, d.Revision, d.Generation, d.State, effect, created), null);
+    }
+
+    /// <summary>Moves step records to the superseded history (24 §13): whole records, keyed by the command that replaced them.</summary>
+    void Supersede(Wx wx, WfRun run, Guid command, IReadOnlyList<WfStep> steps)
+    {
+        foreach (var s in steps)
+        {
+            wx.HSet(Sub(run.Id, 'x'), command.ToString("N") + "|step|" + s.StepId, Enc(new WfSuperseded("step", s.StepId, s.Generation, s.Attempts, Enc(s), wx.Now)));
+            wx.HDel(Sub(run.Id, 's'), s.StepId);
+            run.Steps.Remove(s.StepId);
+            run.Bases[s.StepId] = Math.Max(run.Bases.GetValueOrDefault(s.StepId), s.Attempts);
+        }
+
+        Touch(run);
+    }
+
+    /// <summary>A cut at a step (24 §13.4): what is inherited, what is invalidated, and what blocks it.</summary>
+    sealed record CutPlan(int Ordinal, DateTimeOffset Completed, List<string> Inherited, List<string> Invalidated, List<string> Waits,
+        List<string> FreshInput, List<string> Children, List<string> Blockers);
+
+    /// <summary>As <c>PgWorkflowStore.Plan</c>: the steps before the cut are inherited, the rest invalidated, later waits superseded.</summary>
+    static CutPlan? Plan(WfRun run, string stepId, bool rerun)
+    {
+        var d = run.Doc;
+        var steps = run.Steps.Values.Where(s => s.Kind == "step").OrderBy(s => s.Ordinal).ToList();
+        if (steps.FirstOrDefault(s => s.StepId == stepId) is not { } sel)
+        {
+            return null;
+        }
+
+        var waits = run.Waits.Values.OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).ToList();
+        var blockers = new List<string>();
+        if (rerun)
+        {
+            if (d.State is "ready" or "running")
+            {
+                blockers.Add("run_not_quiescent");
+            }
+
+            if (d.State == "continued")
+            {
+                blockers.Add("superseded_chain_member");
+            }
+
+            if (d.State is "cancelled" or "timed_out")
+            {
+                blockers.Add("run_abandoned");
+            }
+            else if (d.AbandonReason is not null)
+            {
+                blockers.Add("active_cleanup");
+            }
+
+            if (d.Compensating)
+            {
+                blockers.Add("compensation_in_progress");
+            }
+
+            if (waits.Any(w => w.Kind is "job" or "workflow" && w.State == "open"))
+            {
+                blockers.Add("live_child");
+            }
+
+            if (d.ParentRun is not null && Terminal(d.State))
+            {
+                blockers.Add("result_delivered_to_parent");
+            }
+        }
+
+        if (steps.Any(s => (s.Ordinal < sel.Ordinal && s.CompletedAt > sel.CompletedAt) || (s.Ordinal > sel.Ordinal && s.CompletedAt < sel.CompletedAt)))
+        {
+            blockers.Add("ambiguous_parallel_cut");
+        }
+
+        var later = waits.Where(w => w.CreatedAt >= sel.CompletedAt).ToList();
+        return new CutPlan(sel.Ordinal, sel.CompletedAt,
+            [.. steps.Where(s => s.Ordinal < sel.Ordinal).Select(s => s.StepId)],
+            [.. steps.Where(s => s.Ordinal >= sel.Ordinal).Select(s => s.StepId)],
+            [.. later.Select(w => w.WaitId)],
+            [.. later.Where(w => w.Kind is "event" or "read" or "member").Select(w => w.EventName!).Distinct()],
+            [.. later.Where(w => w.ChildId is not null).Select(w => w.ChildId!.Value.ToString("D"))],
+            blockers);
+    }
+
+    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct) => Do<RerunPreview?>("WorkflowPreview", async wx =>
+    {
+        if (await ReadRunAsync(wx, runId, Parts.Steps | Parts.Waits).ConfigureAwait(false) is not { } run || run.Doc.Application != App)
+        {
+            return null;
+        }
+
+        var plan = Plan(run, stepId, rerun: true);
+        return plan is null
+            ? new RerunPreview(runId, run.Doc.Revision, run.Doc.Generation, stepId, [], [], [], [], ["step_not_found"])
+            : new RerunPreview(runId, run.Doc.Revision, run.Doc.Generation, stepId, plan.Inherited, plan.Invalidated, plan.FreshInput, plan.Children, plan.Blockers);
+    }, ct);
+
+    public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
+        CancellationToken ct) => Do("WorkflowEndCompensation", async wx =>
+    {
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs).ConfigureAwait(false), runId, attemptId);
+        var d = run.Doc;
+        var prior = d.PriorState ?? "failed";
+        SaveAttributes(wx, run, attributes);
+
+        // The run gets its earlier state and outcome back. A reason latched (or a deadline passed) meanwhile on a run that was not
+        // terminal wakes it for its cleanup now (24 §8).
+        var wake = !Terminal(prior) && (d.AbandonReason is not null || Due(wx, d));
+        d.State = prior;
+        d.PriorState = null;
+        d.CompensationSteps = null;
+        d.OwnerAttempt = null;
+        d.OwnerJob = null;
+        d.CompensationState = error is null ? "completed" : "failed";
+        d.CompensationError = error;
+        d.AbandonReason ??= wake ? "timed_out" : null;
+        d.Revision++;
+        d.UpdatedAt = wx.Now;
+        if (wake)
+        {
+            Ready(wx, run, bump: true, force: true);
+        }
+
+        wx.Finish = true;
+        return true;
+    }, ct, attemptScope, RxLane.Settlement);
+
+    /// <summary>Bound on the index entries one filter call examines (as the management reads, 22 §10).</summary>
+    const int MaxExamined = 5000;
+
+    public async Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        if (attributes.Count is < 1 or > WorkflowValues.MaxAttributes)
+        {
+            throw new ArgumentException($"Filter by 1 to {WorkflowValues.MaxAttributes} attributes.", nameof(attributes));
+        }
+
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+
+        // The first attribute drives the index, newest run first; the others are checked on each candidate's attribute hash.
+        var pairs = attributes.ToList();
+        var wx = new Wx(ct);
+        var prefix = AttrPrefix(pairs[0].Key, pairs[0].Value);
+        var members = (RedisResult[])(await ReadAsync(wx, [("R", AttrIndex, prefix, MaxExamined.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
+        var candidates = members.Select(m => Guid.ParseExact(((string)m!)[prefix.Length..], "N")).ToList();
+        var take = Math.Clamp(limit, 1, 200);
+        if (pairs.Count == 1)
+        {
+            return [.. candidates.Take(take)];
+        }
+
+        var found = new List<Guid>();
+        foreach (var chunk in candidates.Chunk(100))
+        {
+            var hashes = await ReadAsync(wx, [.. chunk.Select(id => ("H", Sub(id, 'a'), "", ""))]).ConfigureAwait(false);
+            for (var i = 0; i < chunk.Length && found.Count < take; i++)
+            {
+                var have = Hash(hashes[i]);
+                if (pairs.Skip(1).All(p => have.TryGetValue(p.Key, out var v) && (string?)v == p.Value))
+                {
+                    found.Add(chunk[i]);
+                }
+            }
+
+            if (found.Count >= take)
+            {
+                break;
+            }
+        }
+
+        return found;
+    }
+}

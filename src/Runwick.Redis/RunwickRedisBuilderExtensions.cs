@@ -205,5 +205,7 @@ internal sealed class RedisStoreRegistration(StackExchange.Redis.ConfigurationOp
         services.AddSingleton<IOutboxDestinationStore>(sp => sp.GetRequiredService<RedisStore>());
         services.AddSingleton<IScheduleStore>(sp => sp.GetRequiredService<RedisStore>());
         services.AddSingleton<IRetentionStore>(sp => sp.GetRequiredService<RedisStore>());
+        services.AddSingleton<Runwick.Workflows.IWorkflowStore>(sp => new RedisWorkflowStore(sp.GetRequiredService<RedisStore>(), sp.GetRequiredService<RxRunner>(),
+            sp.GetRequiredService<Hosting.RunwickRuntime>(), sp.GetRequiredService<Dispatching.DispatchPreparer>(), sp.GetRequiredService<TimeProvider>()));
     }
 }

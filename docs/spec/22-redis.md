@@ -17,6 +17,7 @@ Not in SP-025 [choice]: Redis Cluster beyond the opt-in single-slot authority of
 
 ## Changes
 
+- (2026-12-12, layout revision 4, workflows B4) The store runs durable workflows (24 §15). Layout 4 only adds keys, all under the application's prefix and so in its hash slot: `wf:<run>` and its parts, `wf:bind`, `wf:runs`, `wf:kids`, `wf:attrs` (§3.1). Two new scripts: `wf_read` (read path) and `wf_commit` (one workflow transition, with the activation job's finish and the new jobs in the same script). A layout 3 store upgrades in place (`AppliedPhases = [layout-4]`, §9.2 step 5); nothing is rewritten. Still no caller transactions (§8): there is no Redis workflow starter.
 - (2026-12-07, v0.3.0) Eligible plain dispatches use the lean Lua path in §4.1. Requests outside that path are handled by the generic script before any write. Layout 3, receipts, event rows and the selected durability profile keep their existing rules.
 - (2026-12-07, spec matches the code, Stage 7 Phase 2) No code, layout or script change. §4.1 now lists `Dispatch/1` and `DispatchMany/1` among the lean paths, with their hand-over cases, and says the Functions library holds the add script too: with `UseFunctions` on, adds are called by `FCALL` like the worker operations. Both were already so in the code (`RxScript.Lean`); the text still said the add stayed script-only. Measured again in Stage 7: Functions on gives no gain (drain 1.01×, adds 0.99 to 1.05×, bulk 0.95 to 0.97×), so it stays off by default.
 - (2026-12-03, layout revision 3, per-contract ready sets) Every ready job is also a member of `cand:<queue>:<priority>:<len>:<name>:<payload version>:<len>:<profile>:<profile version>` (sorted set, same score as `ready:<queue>:<priority>`, same application slot), written in the same script and at the same points as the ready set: dispatch, every change of state into or out of pending/retrying (cancel, claim, expiry, reclaim), and the lean claim and retry paths. A claim whose worker supports exactly one contract, on a first visit, reads that set, cut at the entry the paging loop would have stopped at (ties on the boundary score by rank), so it sees the same ids in the same order; every job is still read and checked before it is taken. Cursor continuations and workers with several contracts take the paging path unchanged. A dispatch of 100 items over 50 job types stays inside the key limits (RedisContractIndexTests). The layout revision goes from 2 to 3 and a store written at 2 is refused, not upgraded (23 Changes 2026-12-03). Cost: about twice the memory per ready job and one extra write per dispatch, claim and retry.
@@ -174,6 +175,12 @@ Every application key is `rw:{<hex>}:<suffix>`. The records are those of Postgre
 | `outbox_deliveries` | `outbox`, `outbox:exp` | hash, sorted set | field = delivery identity |
 | `retention_policies`, `cleanup_progress` | `retention` | hash | |
 | management projections (§7.2) | `idx:created`, `idx:created:q:<queue>`, `idx:created:s:<state>` | sorted set | score `created_at` ms |
+| `wf_runs` (layout 4) | `wf:<run>` | hash | `doc` = the run row as JSON, `input` = input bytes, `cas` = decimal change counter, `owner` = owning attempt ID (the fence) |
+| `wf_steps`, `wf_step_attempts`, `wf_waits`, `wf_inbox`, `wf_attributes`, `wf_superseded`, `wf_history` | `wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h` | hash | field = step ID, `<step>\|<attempt>`, wait ID, inbox sequence (plus `m:<message ID>` → sequence), attribute name, `<command>\|<kind>\|<record>`, command ID; value JSON |
+| `wf_bindings` | `wf:bind` | hash | field = `<utf8 length of name>:<name><business ID>`, value JSON {run, input digest, created} |
+| run index, recovery cursor | `wf:runs` | sorted set | score 0, member run ID (lexical order) |
+| `wf_child_jobs` | `wf:kids` | hash | field = child job ID, value `<run>\|<wait ID>` (paged with `HSCAN` by the recovery pass) |
+| attribute filter index | `wf:attrs` | sorted set | score 0, member `<len>:<name><len>:<value><run>` |
 
 Outside every application slot there is one key, `rw:store` (hash: store ID, `driver = redis`, layout revision, epoch, migration mode, manifest, digest), written only by the migration runner (§9) and read by Describe. Application scripts never touch it; RegisterApplication copies its gate fields into `meta` and the runner keeps the copies in step (§9.2).
 
@@ -368,8 +375,8 @@ Codes: `store_unavailable`, `engine_version_unsupported`, `store_profile_mismatc
 1. Connect (§5.2 settings, plus admin) and run the §2.3 check. A store is never installed on a server outside the profile.
 2. Take the migration lock: `SET rw:migration-lock <token> NX PX 60000`, retried for 60 s, then `migration_lock_timeout`; released with a compare-and-delete script.
 3. `rw:store` exists: compare its layout revision and manifest digest with the binary's. Equal → no-op returning the store ID. Other `rw:*` keys exist without `rw:store` (`SCAN MATCH rw:* COUNT 1000` to the end, at install only) → `schema_not_empty`.
-4. Write `rw:store` in one `HSET`: new store ID (`Guid.NewGuid()`), the current layout revision (3), epoch 1, `migration_mode = normal`, manifest and digest. `AppliedPhases = [expand, validate, activate]`.
-5. Later revisions change each application's `meta` copy (found by `SCAN MATCH rw:{*}:meta`), one single-`HSET` script per application, which refuses with `intent_pending` while that application has a pending intent, and then `rw:store` (layout, manifest, digest). A run stopped partway is run again: until `rw:store` changes, a binary of the new layout refuses the store and a binary of the old layout refuses each changed `meta` copy, so nothing runs on a half-changed store. A semantic change that needs drain follows 04 §8.4's drain → activate steps. Revision 1 → 2 (`AppliedPhases = [layout-2]`) rewrites no data: layout-2 readers read both forms (§3.2). The upgrade is 23 §4's: back up, drain, stop the old processes, migrate, start the new ones.
+4. Write `rw:store` in one `HSET`: new store ID (`Guid.NewGuid()`), the current layout revision (4), epoch 1, `migration_mode = normal`, manifest and digest. `AppliedPhases = [expand, validate, activate]`.
+5. Later revisions change each application's `meta` copy (found by `SCAN MATCH rw:{*}:meta`), one single-`HSET` script per application, which refuses with `intent_pending` while that application has a pending intent, and then `rw:store` (layout, manifest, digest). A run stopped partway is run again: until `rw:store` changes, a binary of the new layout refuses the store and a binary of the old layout refuses each changed `meta` copy, so nothing runs on a half-changed store. A semantic change that needs drain follows 04 §8.4's drain → activate steps. Revision 1 → 2 (`AppliedPhases = [layout-2]`) rewrites no data: layout-2 readers read both forms (§3.2). Revision 3 → 4 (`AppliedPhases = [layout-4]`, 2026-12-12) rewrites no data either: it only stamps the new layout, since layout 4 adds keys that a layout 3 store simply does not have yet. A store at 2 is still refused. The upgrade is 23 §4's: back up, drain, stop the old processes, migrate, start the new ones.
 
 ### 9.3 Manifest
 
@@ -395,7 +402,7 @@ These numbers are listed here rather than in 06, as for SQLite (06 Changes 2026-
 
 ## 11. Schema revision
 
-No PostgreSQL or SQLite schema revision. Redis layout revision 3 (2026-12-03; revision 2 from 2026-11-20, revision 1 before), its own counter.
+No PostgreSQL or SQLite schema revision. Redis layout revision 4 (2026-12-12, workflow keys; revision 3 from 2026-12-03, revision 2 from 2026-11-20, revision 1 before), its own counter.
 
 ## 12. Tests
 
