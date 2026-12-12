@@ -52,11 +52,13 @@ public sealed class WorkflowPageTests
         return (w, order, failed);
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "DASH-WF-01")]
-    public async Task Pages_carry_exact_props_and_no_business_value_reaches_html_or_props()
+    [Trait("Case", "WF14")]
+    public async Task Pages_carry_exact_props_and_no_business_value_reaches_html_or_props(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("dwf01"));
+        await using var f = await DriverFixture.StartAsync(Ns("dwf01"), kind);
         await using var h = await DashHost.StartAsync(f, workflows: true);
         var (w, order, failed) = await RunAsync(f, h);
         await using var _ = w;
@@ -101,11 +103,13 @@ public sealed class WorkflowPageTests
         Assert.Equal(HttpStatusCode.NotFound, (await admin.VisitAsync($"/runwick/workflows/{Guid.NewGuid()}")).StatusCode);
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "DASH-WF-02")]
-    public async Task Reveal_and_lookup_answer_plain_json_and_a_control_is_applied_once()
+    [Trait("Case", "WF15")]
+    public async Task Reveal_and_lookup_answer_plain_json_and_a_control_is_applied_once(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("dwf02"));
+        await using var f = await DriverFixture.StartAsync(Ns("dwf02"), kind);
         await using var h = await DashHost.StartAsync(f, workflows: true);
         var (w, order, _) = await RunAsync(f, h);
         await using var _ = w;
@@ -141,11 +145,13 @@ public sealed class WorkflowPageTests
         Assert.True((await admin.VisitJsonAsync(runUrl)).Props().GetProperty("run").GetProperty("run").GetProperty("paused").GetBoolean());
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "DASH-WF-03")]
-    public async Task Workflow_permissions_are_explicit_and_audit_hides_workflow_rows_without_read()
+    [Trait("Case", "WF14")]
+    public async Task Workflow_permissions_are_explicit_and_audit_hides_workflow_rows_without_read(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("dwf03"));
+        await using var f = await DriverFixture.StartAsync(Ns("dwf03"), kind);
         await using var h = await DashHost.StartAsync(f, workflows: true);
         var (w, order, _) = await RunAsync(f, h);
         await using var _ = w;
@@ -187,11 +193,13 @@ public sealed class WorkflowPageTests
         Assert.Equal(HttpStatusCode.Forbidden, (await PlainAsync(viewer, runUrl + "/payload:reveal", new { target = "input", reason = "x" })).StatusCode);
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "DASH-WF-04")]
-    public async Task Activation_jobs_are_labelled_hidden_by_default_and_not_pending_work_while_a_run_waits()
+    [Trait("Case", "WF14")]
+    public async Task Activation_jobs_are_labelled_hidden_by_default_and_not_pending_work_while_a_run_waits(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("dwf04"));
+        await using var f = await DriverFixture.StartAsync(Ns("dwf04"), kind);
         await using var h = await DashHost.StartAsync(f, workflows: true);
         var (w, order, _) = await RunAsync(f, h);
         await using var _ = w;
@@ -224,11 +232,13 @@ public sealed class WorkflowPageTests
         Assert.NotEqual(Guid.Empty, order);
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "DASH-WF-05")]
-    public async Task Start_goes_to_the_new_run_once_and_a_resend_returns_the_same_run()
+    [Trait("Case", "WF15")]
+    public async Task Start_goes_to_the_new_run_once_and_a_resend_returns_the_same_run(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("dwf05"));
+        await using var f = await DriverFixture.StartAsync(Ns("dwf05"), kind);
         await using var h = await DashHost.StartAsync(f, workflows: true);
         var admin = h.Browser(Users.Admin);
         await admin.LoadAsync("/runwick/workflows");
@@ -247,11 +257,13 @@ public sealed class WorkflowPageTests
         Assert.False(string.IsNullOrEmpty((await Browser.JsonAsync(unknown)).Props().GetProperty("outcome").GetProperty("code").GetString()));
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "DASH-WF-06")]
-    public async Task Start_needs_read_before_it_runs_and_workflow_audit_reasons_never_reach_a_page()
+    [Trait("Case", "WF14")]
+    public async Task Start_needs_read_before_it_runs_and_workflow_audit_reasons_never_reach_a_page(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("dwf06"));
+        await using var f = await DriverFixture.StartAsync(Ns("dwf06"), kind);
         await using var h = await DashHost.StartAsync(f, workflows: true);
         var (w, order, _) = await RunAsync(f, h);
         await using var _ = w;
@@ -283,11 +295,13 @@ public sealed class WorkflowPageTests
         }
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "DASH-WF-07")]
-    public async Task Bulk_preview_keeps_the_dashboard_cap_and_a_signal_goes_only_to_the_wait_at_its_address()
+    [Trait("Case", "WF15")]
+    public async Task Bulk_preview_keeps_the_dashboard_cap_and_a_signal_goes_only_to_the_wait_at_its_address(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("dwf07"));
+        await using var f = await DriverFixture.StartAsync(Ns("dwf07"), kind);
         await using var h = await DashHost.StartAsync(f, workflows: true);
         var (w, order, _) = await RunAsync(f, h);
         await using var _ = w;

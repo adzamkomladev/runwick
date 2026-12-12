@@ -49,7 +49,7 @@ internal sealed record CliRun(int Exit, string Out, string Error)
 }
 
 /// <summary>
-/// A standalone management host (16 MGMT-12 setup) on the real PostgreSQL store, mapped either with Basic +
+/// A standalone management host (16 MGMT-12 setup) on the fixture's real store, mapped either with Basic +
 /// antiforgery or with a bearer scheme on a <c>ForMachineClients</c> group, and the CLI wired to it in-process.
 /// </summary>
 internal sealed class CliHost : IAsyncDisposable
@@ -99,7 +99,7 @@ internal sealed class CliHost : IAsyncDisposable
         b.Services.AddSingleton<IFaultInjector>(f.Faults);
         b.Services.AddRunwick(r =>
         {
-            r.Application(f.Application).UsePostgres(f.ClientConnectionString("mgmt"));
+            f.UseStore(r.Application(f.Application), "mgmt");
             Jobs(r);
             register?.Invoke(r);
         });

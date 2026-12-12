@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Management;
@@ -7,18 +8,6 @@ using Runwick.Workflows;
 using static Runwick.AspNetCore.Tests.StandaloneHostTests;
 
 namespace Runwick.AspNetCore.Tests;
-
-[WorkflowName("test.api")]
-public sealed record ApiWorkflow(string Order) : IWorkflow<string>;
-
-internal sealed class ApiWorkflowHandler : IWorkflowHandler<ApiWorkflow, string>
-{
-    public async Task<string> RunAsync(ApiWorkflow input, IWorkflowContext wf, CancellationToken cancellationToken)
-    {
-        var charge = await wf.StepAsync("charge", () => Task.FromResult("ch-" + input.Order));
-        return charge + ":" + (await wf.WaitForEventAsync<string>("approval")).Value;
-    }
-}
 
 /// <summary>The workflow routes of the management API (24 §17.5, 16 §5): status codes, stable codes, grants, audit and limits.</summary>
 [Trait("Category", "Contract")]
@@ -39,11 +28,14 @@ public sealed class WorkflowApiTests
     static async Task WaitState(MgmtHost h, Guid run, string state) => await WorkerHost.WaitUntil(() =>
         h.GetAsync($"workflows/{run}", Users.Admin).GetAwaiter().GetResult().Body?["run"]?["state"]?.GetValue<string>() == state, Long, $"run {run} {state}");
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF-API-01")]
-    public async Task Workflow_routes_read_command_reveal_and_refuse_with_stable_codes()
+    [Trait("Case", "WF14")]
+    [Trait("Case", "WF15")]
+    public async Task Workflow_routes_read_command_reveal_and_refuse_with_stable_codes(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfapi"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfapi"), kind);
         await using var h = await MgmtHost.StartAsync(f, register: Register);
         Users.Seed(h);
         h.Grants[JobsUser] = [.. ManagementPermissions.All.Where(p => p.StartsWith("Jobs.", StringComparison.Ordinal)).Select(p => new ManagementGrant(p))];
@@ -107,7 +99,7 @@ public sealed class WorkflowApiTests
         var moved = await h.PostAsync("workflows:signal", Users.Admin,
             new { name = "test.api", businessId = "order-7", eventName = "approval", messageId = "m-0", payload = "no", waitId, expectedRevision = revision - 1 });
         Assert.Equal((HttpStatusCode.Conflict, "stale_wait"), (moved.Status, moved.Body!["code"]!.GetValue<string>()));
-        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @r", ("r", run)));
+        Assert.Empty((await h.App.Services.GetRequiredService<IWorkflowStore>().ReadRunAsync(run, TestContext.Current.CancellationToken))!.Inbox);
 
         // Signal by business ID (202), then an audited reveal of the result.
         var signal = await h.PostAsync("workflows:signal", Users.Admin, new { name = "test.api", businessId = "order-7", eventName = "approval", messageId = "m-1", payload = "yes" });

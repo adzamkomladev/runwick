@@ -41,11 +41,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     static string AttrPrefix(string name, string value) =>
         Encoding.UTF8.GetByteCount(name).ToString(CultureInfo.InvariantCulture) + ":" + name + Encoding.UTF8.GetByteCount(value).ToString(CultureInfo.InvariantCulture) + ":" + value;
 
-    static readonly JsonSerializerOptions JsonOptions = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+    // Source-generated: a host that turns reflection-based JSON off (trimming, AOT) must still store and read its runs.
+    internal static string Enc<T>(T value) => JsonSerializer.Serialize(value, typeof(T), RedisWorkflowJson.Default);
 
-    internal static string Enc<T>(T value) => JsonSerializer.Serialize(value, JsonOptions);
-
-    internal static T Dec<T>(RedisValue value) => JsonSerializer.Deserialize<T>((string)value!, JsonOptions)!;
+    internal static T Dec<T>(RedisValue value) => (T)JsonSerializer.Deserialize((string)value!, typeof(T), RedisWorkflowJson.Default)!;
 
     string App => runtime.Registry.Application;
 
@@ -1770,3 +1769,14 @@ internal sealed record WfBinding(Guid RunId, byte[] Digest, DateTimeOffset Creat
 
 /// <summary>A superseded step or wait (24 §13): the whole record as it was, keyed by the command that replaced it.</summary>
 internal sealed record WfSuperseded(string Kind, string RecordId, int Generation, int? Attempts, string Data, DateTimeOffset SupersededAt);
+
+[System.Text.Json.Serialization.JsonSourceGenerationOptions(DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+[System.Text.Json.Serialization.JsonSerializable(typeof(WfRunDoc))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(WfStep))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(WfWait))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(WfMessage))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(WfBinding))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(WfSuperseded))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(StepAttempt))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(WorkflowActivationRow))]
+internal sealed partial class RedisWorkflowJson : System.Text.Json.Serialization.JsonSerializerContext;
