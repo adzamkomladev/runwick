@@ -1203,7 +1203,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     // ------------------------------------------------------------------ signals and abandonment
 
     public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
-        string? waitId = null, long? expectedRevision = null) =>
+        string? waitId = null, long? expectedRevision = null, Func<string, bool>? accepts = null) =>
         Do<SignalDisposition?>("WorkflowSignal", async wx =>
     {
         // The inbox is not read (it holds every payload the run ever accepted): the duplicate check is one keyed field (24 §9).
@@ -1226,15 +1226,24 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
         var address = run.Waits.Values.Where(w => w.Kind is "event" or "read" or "member" && w.EventName == eventName && w.CorrelationId == correlationId).ToList();
 
-        // Bound to a wait (24 §17.4): in the guarded commit, the run is at the revision the caller saw and that wait is open at this address.
-        if (waitId is not null && ((expectedRevision is { } rev && rev != run.Doc.Revision)
+        // Bound to a wait (24 §17.4): in the guarded commit, the run is waiting (only then is the named wait resolved here; a buffered message
+        // keeps no binding), at the revision the caller saw, and that wait is open at this address.
+        if (waitId is not null && (run.Doc.State != "waiting" || (expectedRevision is { } rev && rev != run.Doc.Revision)
             || !address.Any(w => w.WaitId == waitId && w.State == "open" && (w.DueAt is null || w.DueAt > wx.Now))))
         {
-            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address.");
+            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address, or the run is not waiting.");
         }
         if (!address.Any(w => w.State == "open") && address.Any(w => w.State != "open" && (w.Kind == "member" || w.CorrelationId is not null)))
         {
             return SignalDisposition.Retired;
+        }
+
+        // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins. Its contract is checked here.
+        var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > wx.Now) && (waitId is null || w.WaitId == waitId))
+            .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
+        if (accepts is not null && wait?.EventType is { } type && !accepts(type))
+        {
+            throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
         }
 
         var seq = run.Doc.InboxSeq + 1;
@@ -1244,17 +1253,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         });
         run.MessageSeq[messageId] = seq;
         wx.HSet(Sub(runId, 'c'), "m:" + messageId, seq.ToString(CultureInfo.InvariantCulture));
-        if (run.Doc.State != "waiting")
+        if (run.Doc.State != "waiting" || wait is null)
         {
             return SignalDisposition.Accepted; // a running owner consumes it before it parks; a ready run reads it on replay
-        }
-
-        // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins.
-        var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > wx.Now) && (waitId is null || w.WaitId == waitId))
-            .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
-        if (wait is null)
-        {
-            return SignalDisposition.Accepted;
         }
 
         ResolveWait(wx, run, new WaitRecord(wait.WaitId, wait.Kind, eventName, null, "resolved", messageId, correlationId, wait.GroupId, Seq: seq));
@@ -1367,7 +1368,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     // ------------------------------------------------------------------ recovery pass (24 §11)
 
-    string _sweep = "", _kids = "0", _timers = "-";
+    // A sweep's end (the highest active run, the due-time cutoff) is fixed when it begins and kept across its pages (24 §11): runs
+    // and timers arriving during it wait for the next sweep, so a steady stream of them cannot keep a cursor from wrapping back.
+    string _sweep = "", _sweepEnd = "", _kids = "0", _timers = "-", _timersEnd = "";
 
     static bool Finished(string? state) => state is null or "succeeded" or "failed" or "cancelled";
 
@@ -1419,7 +1422,14 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         // (a run whose activation job is gone). Neither read touches parked or finished runs (24 §16.5).
         var due = (RedisResult[])(await ReadAsync(probe, [("Y", IxDeadline, Lex("-", "(" + T19(probe.Now.AddTicks(1))), page.ToString(CultureInfo.InvariantCulture))])
             .ConfigureAwait(false))[0]!;
-        var sweep = (RedisResult[])(await ReadAsync(probe, [("L", IxActive, _sweep, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
+        if (_sweep == "")
+        {
+            _sweepEnd = ((RedisResult[])(await ReadAsync(probe, [("W", IxActive, Lex("-", "+"), "1")]).ConfigureAwait(false))[0]!) is [var last] ? (string)last! : "";
+        }
+
+        var sweep = _sweepEnd == "" ? [] // no active run
+            : (RedisResult[])(await ReadAsync(probe, [("Y", IxActive, Lex(_sweep == "" ? "-" : "(" + _sweep, "[" + _sweepEnd), page.ToString(CultureInfo.InvariantCulture))])
+                .ConfigureAwait(false))[0]!;
         _sweep = sweep.Length == page ? (string)sweep[^1]! : ""; // past the last page the next pass starts again
         var ids = due.Select(m => ((string)m!)[20..]).Concat(sweep.Select(m => (string)m!)).Distinct(StringComparer.Ordinal).ToList();
         var docs = (await ReadAsync(probe, [.. ids.Select(id => ("G", "wf:" + id, "doc", ""))]).ConfigureAwait(false))
@@ -1469,7 +1479,12 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         // Lost timers (24 §11): a waiting run past its earliest due time (the overdue index, one page from a cursor) whose open, due
         // wait has no live timer job gets a new timer activation.
-        var parked = (RedisResult[])(await ReadAsync(probe, [("Y", IxDue, Lex(_timers, "(" + T19(probe.Now.AddTicks(1))), page.ToString(CultureInfo.InvariantCulture))])
+        if (_timers == "-")
+        {
+            _timersEnd = "(" + T19(probe.Now.AddTicks(1));
+        }
+
+        var parked = (RedisResult[])(await ReadAsync(probe, [("Y", IxDue, Lex(_timers, _timersEnd), page.ToString(CultureInfo.InvariantCulture))])
             .ConfigureAwait(false))[0]!;
         _timers = parked.Length == page ? "(" + (string)parked[^1]! : "-";
         foreach (var member in parked.Select(m => (string)m!))

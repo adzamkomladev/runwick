@@ -631,6 +631,91 @@ public sealed class RedisWorkflowTests
         Assert.Equal(runs.Count * 2, scripts.Count("invoke:wait"));
     }
 
+    static async Task LoseJobAsync(DriverFixture f, string job) =>
+        await (await RedisServer.AdminAsync()).GetDatabase().HashSetAsync(RedisServer.Key(f.Application, "job:" + Guid.Parse(job).ToString("N")), "state", "cancelled");
+
+    [Fact]
+    [Trait("Case", "WF-RECOVERY-TIMER")]
+    public async Task Recovery_wraps_back_to_an_earlier_lost_timer_while_later_timers_keep_falling_due()
+    {
+        await using var f = await Start("wf_recwrap");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["long"] = async (input, wf, _) => (await wf.WaitForEventAsync<string>("a", TimeSpan.FromMilliseconds(1000 + 500 * input.N))).Value ?? "-";
+        var runs = new List<WorkflowRunId>();
+        await using (var w = Host(f, scripts))
+        {
+            await w.StartAsync();
+            for (var i = 0; i < 5; i++)
+            {
+                runs.Add((await Client(w).StartAsync(new SuiteWorkflow("long", i))).RunId);
+            }
+
+            foreach (var run in runs)
+            {
+                await WaitRunState(p, run, "waiting");
+            }
+        }
+
+        // No worker from here: each timer job stays pending, so a due wait's timer is healthy until it is lost.
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        async Task<JsonObject> Wait(WorkflowRunId run) => (await db.HashGetAllAsync(RedisServer.Key(f.Application, "wf:" + run.Value.ToString("N") + ":w")))
+            .Select(e => JsonNode.Parse((string)e.Value!)!.AsObject()).Single(x => x["DueAt"] is not null);
+        async Task PastDue(WorkflowRunId run)
+        {
+            var due = DateTimeOffset.Parse((string)(await Wait(run))["DueAt"]!, System.Globalization.CultureInfo.InvariantCulture);
+            while (DateTimeOffset.UtcNow < due.AddMilliseconds(50))
+            {
+                await Task.Delay(20, Ct);
+            }
+        }
+
+        await using var producer = Host(f, scripts, "producer");
+        var store = producer.Services.GetRequiredService<IWorkflowStore>();
+
+        // r3-redis B2: a page of one passes the first due wait while its timer is healthy; then that timer is lost while one more wait
+        // falls due before every pass. A sweep whose cutoff moved with each pass would follow them and never come back.
+        await PastDue(runs[0]);
+        Assert.Equal(0, await store.RepairAsync(1, CancellationToken.None));
+        await LoseJobAsync(f, (string)(await Wait(runs[0]))["TimerJob"]!);
+        var repaired = 0;
+        foreach (var run in runs.Skip(1))
+        {
+            await PastDue(run);
+            repaired += await store.RepairAsync(1, CancellationToken.None);
+        }
+
+        Assert.Equal(1, repaired);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-RECOVERY")]
+    public async Task Recovery_wraps_back_to_an_earlier_run_without_an_activation_while_newer_runs_keep_arriving()
+    {
+        await using var f = await Start("wf_recsweep");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["wait"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go")).Value!;
+
+        // No worker: each started run is ready with a pending activation job, and run IDs grow with time.
+        await using var producer = Host(f, scripts, "producer");
+        var store = producer.Services.GetRequiredService<IWorkflowStore>();
+        var first = (await Client(producer).StartAsync(new SuiteWorkflow("wait"))).RunId;
+        Assert.Equal(0, await store.RepairAsync(1, CancellationToken.None));
+
+        // r3-redis B2: the first run's activation is lost after a page of one passed it, while a newer active run arrives before every
+        // pass. A sweep without a fixed end would follow the newer runs and never come back to it.
+        await LoseJobAsync(f, (await p.RunFieldAsync(first, "activation_job"))!);
+        var repaired = 0;
+        for (var i = 1; i <= 4; i++)
+        {
+            await Client(producer).StartAsync(new SuiteWorkflow("wait", i));
+            repaired += await store.RepairAsync(1, CancellationToken.None);
+        }
+
+        Assert.Equal(1, repaired);
+    }
+
     [Fact]
     [Trait("Case", "WF-REDIS-GATES")]
     public async Task A_signal_during_drain_keeps_its_wake_for_reopen_maintenance_refuses_reads_and_a_profile_failure_refuses_every_creation()

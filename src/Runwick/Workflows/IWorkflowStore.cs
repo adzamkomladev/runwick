@@ -275,12 +275,18 @@ internal interface IWorkflowStore
     /// <summary>
     /// Stores the message; wakes the run when it is waiting on an open wait for the address. Null when the run does not exist. A message
     /// ID already stored in the chain is <c>Duplicate</c> first, whatever the run's state. With <paramref name="waitId"/> the signal is
-    /// bound in the same transaction (24 §17.4): unless the run is at <paramref name="expectedRevision"/> (when given) and that wait is open
-    /// and not yet due at this event name and correlation, it throws <see cref="WorkflowException"/> <see cref="StaleWait"/> and stores
-    /// nothing; else that wait is the one the message resolves.
+    /// bound in the same transaction (24 §17.4): unless the run is <c>waiting</c> (only then can the wait be resolved at once), at
+    /// <paramref name="expectedRevision"/> (when given), and that wait is open and not yet due at this event name and correlation, it throws
+    /// <see cref="WorkflowException"/> <see cref="StaleWait"/> and stores nothing; else that wait is the one the message resolves. With
+    /// <paramref name="accepts"/>, the declared payload type of the wait the message is for (the named wait, else the oldest open one not
+    /// yet due at the address) is passed to it in the same transaction, after the duplicate check; false throws
+    /// <see cref="SignalTypeMismatch"/> and stores nothing.
     /// </summary>
     Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
-        string? waitId = null, long? expectedRevision = null);
+        string? waitId = null, long? expectedRevision = null, Func<string, bool>? accepts = null);
+
+    /// <summary>The refusal of a payload that does not bind to the declared type of the wait it is for (24 §17.4).</summary>
+    const string SignalTypeMismatch = "workflow_signal_type_mismatch";
 
     /// <summary>
     /// Latches an abandon reason (<c>cancelled</c>, or <c>timed_out</c> when <paramref name="whenDue"/> and the deadline is due)

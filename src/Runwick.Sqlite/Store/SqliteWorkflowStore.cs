@@ -395,11 +395,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     {
         var tx = NewTx(conn, null, Op(SqLane.Settlement, "WorkflowValues"), ct);
         // The owner with its job's lease unexpired at the store clock, as the write fence (24 §2.3): an attempt whose lease expired reads nothing more.
-        if (tx.One(Q(tx, """
-            SELECT count(*) FROM runwick_wf_runs AS r WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'
-              AND EXISTS (SELECT 1 FROM runwick_jobs AS j WHERE j.application = r.application AND j.job_id = r.owner_job AND j.state = 'running'
-                          AND j.current_attempt_id = @attempt AND j.lease_expires_at > @now)
-            """).P("run", runId).P("attempt", attemptId).P("now", tx.Now), r => r.GetInt64(0)) != 1)
+        if (tx.Count(Q(tx, LiveOwner).P("run", runId).P("attempt", attemptId).P("now", tx.Now)) != 1)
         {
             throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
         }
@@ -479,6 +475,16 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     const string LiveJob = """
         SELECT count(*) FROM runwick_jobs WHERE application = @application AND job_id = @job AND state = 'running' AND current_attempt_id = @attempt
             AND lease_expires_at > @now
+        """;
+
+    /// <summary>
+    /// This attempt owns the run and its job's lease is unexpired at the store clock (24 §2.3): the check of the write fence, of the
+    /// owner's value reads and of a commit verification.
+    /// </summary>
+    const string LiveOwner = """
+        SELECT count(*) FROM runwick_wf_runs AS r WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'
+          AND EXISTS (SELECT 1 FROM runwick_jobs AS j WHERE j.application = r.application AND j.job_id = r.owner_job AND j.state = 'running'
+                      AND j.current_attempt_id = @attempt AND j.lease_expires_at > @now)
         """;
 
     /// <summary>The ownership fence (24 §2.3): checks under the write lock that this attempt still owns the run and its job's lease.</summary>
@@ -797,7 +803,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             .P("from", from).P("to", to));
 
     public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
-        string? waitId = null, long? expectedRevision = null) =>
+        string? waitId = null, long? expectedRevision = null, Func<string, bool>? accepts = null) =>
         InTransaction<SignalDisposition?>(tx =>
     {
         if (Lock(tx, runId) is not { } run)
@@ -821,14 +827,15 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             return SignalDisposition.RunClosed;
         }
 
-        // Bound to a wait (24 §17.4): under the write lock, the run is at the revision the caller saw and that wait is open at this address.
-        if (waitId is not null && ((expectedRevision is { } rev && rev != run.Revision) || tx.Count(Q(tx, """
+        // Bound to a wait (24 §17.4): under the write lock, the run is waiting (only then is the named wait resolved here; a buffered
+        // message keeps no binding), at the revision the caller saw, and that wait is open at this address.
+        if (waitId is not null && (run.State != "waiting" || (expectedRevision is { } rev && rev != run.Revision) || tx.Count(Q(tx, """
             SELECT count(*) FROM runwick_wf_waits
             WHERE run_id = @run AND wait_id = @wait AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
               AND correlation_id IS @correlation AND (due_at IS NULL OR due_at > @now)
             """).P("run", runId).P("wait", waitId).P("event", eventName).P("correlation", correlationId).P("now", tx.Now)) == 0))
         {
-            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address.");
+            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address, or the run is not waiting.");
         }
 
         // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
@@ -842,28 +849,28 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             return SignalDisposition.Retired;
         }
 
+        // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins. Its contract is checked here.
+        var wait = tx.One(Q(tx, """
+            SELECT wait_id, kind, group_id, event_type FROM runwick_wf_waits
+            WHERE run_id = @run AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
+              AND correlation_id IS @correlation AND (due_at IS NULL OR due_at > @now) AND (@wait IS NULL OR wait_id = @wait)
+            ORDER BY created_at, wait_id LIMIT 1
+            """).P("run", runId).P("event", eventName).P("correlation", correlationId).P("now", tx.Now).P("wait", waitId),
+            r => (Id: r.GetString(0), Kind: r.GetString(1), Group: r.StrN(2), Type: r.StrN(3)));
+        if (accepts is not null && wait.Type is { } type && !accepts(type))
+        {
+            throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
+        }
+
         var seq = tx.Count(Q(tx, "SELECT coalesce(max(seq), 0) + 1 FROM runwick_wf_inbox WHERE run_id = @run").P("run", runId));
         tx.Exec(Q(tx, """
             INSERT INTO runwick_wf_inbox (run_id, seq, message_id, event_name, correlation_id, payload, accepted_at)
             VALUES (@run, @seq, @message, @event, @correlation, @payload, @now)
             """).P("run", runId).P("seq", seq).P("message", messageId).P("event", eventName).P("correlation", correlationId).P("payload", payload)
             .P("now", tx.Now));
-        if (run.State != "waiting")
+        if (run.State != "waiting" || wait.Id is null)
         {
             return SignalDisposition.Accepted; // a running owner consumes it before it parks; a ready run reads it on replay
-        }
-
-        // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins.
-        var wait = tx.One(Q(tx, """
-            SELECT wait_id, kind, group_id FROM runwick_wf_waits
-            WHERE run_id = @run AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
-              AND correlation_id IS @correlation AND (due_at IS NULL OR due_at > @now) AND (@wait IS NULL OR wait_id = @wait)
-            ORDER BY created_at, wait_id LIMIT 1
-            """).P("run", runId).P("event", eventName).P("correlation", correlationId).P("now", tx.Now).P("wait", waitId),
-            r => (Id: r.GetString(0), Kind: r.GetString(1), Group: r.StrN(2)));
-        if (wait.Id is null)
-        {
-            return SignalDisposition.Accepted;
         }
 
         ResolveWait(tx, runId, new WaitRecord(wait.Id, wait.Kind, eventName, null, "resolved", messageId, correlationId, wait.Group, Seq: seq));

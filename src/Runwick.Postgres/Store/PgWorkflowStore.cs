@@ -385,13 +385,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     {
         // The owner reads (24 §2.2): the run row is shared-locked so no transition of another party moves it while the values are read, and
         // the job lease is checked after the lock, as the write fence does: an attempt whose lease expired reads nothing more.
-        var locked = await Rows(conn, tx, "SELECT application, owner_job FROM runwick.wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running' FOR SHARE",
-            r => (App: r.GetString(0), Job: r.GetGuid(1)), ct, ("run", runId), ("attempt", attemptId)).ConfigureAwait(false);
-        if (locked is not [var owner]
-            || await Rows(conn, tx, LiveJob, r => 1, ct, ("app", owner.App), ("job", owner.Job), ("attempt", attemptId)).ConfigureAwait(false) is not [_])
-        {
-            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
-        }
+        await Own(conn, tx, runId, attemptId, "FOR SHARE", ct).ConfigureAwait(false);
 
         var sql = source switch
         {
@@ -469,18 +463,26 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     /// </remarks>
     static async Task<RunRef> Fence(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, Guid attemptId, CancellationToken ct)
     {
-        var locked = await Rows(conn, tx, """
-            SELECT application, owner_job FROM runwick.wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running' FOR UPDATE
+        await Own(conn, tx, runId, attemptId, "FOR UPDATE", ct).ConfigureAwait(false);
+        return (await Rows(conn, tx, $"""
+            UPDATE runwick.wf_runs SET revision = revision + 1, updated_at = now() WHERE run_id = @run RETURNING {RunRefColumns}
+            """, ReadRef, ct, ("run", runId)).ConfigureAwait(false)).Single();
+    }
+
+    /// <summary>
+    /// Locks the run row (<paramref name="lockClause"/>) and checks this attempt still owns it and its job's lease, else throws
+    /// <c>workflow_ownership_lost</c>: the check of the write fence, of the owner's value reads and of a commit verification (24 §2.3).
+    /// </summary>
+    static async Task Own(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, Guid attemptId, string lockClause, CancellationToken ct)
+    {
+        var locked = await Rows(conn, tx, $"""
+            SELECT application, owner_job FROM runwick.wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running' {lockClause}
             """, r => (App: r.GetString(0), Job: r.GetGuid(1)), ct, ("run", runId), ("attempt", attemptId)).ConfigureAwait(false);
         if (locked is not [var owner]
             || await Rows(conn, tx, LiveJob, r => 1, ct, ("app", owner.App), ("job", owner.Job), ("attempt", attemptId)).ConfigureAwait(false) is not [_])
         {
             throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
         }
-
-        return (await Rows(conn, tx, $"""
-            UPDATE runwick.wf_runs SET revision = revision + 1, updated_at = now() WHERE run_id = @run RETURNING {RunRefColumns}
-            """, ReadRef, ct, ("run", runId)).ConfigureAwait(false)).Single();
     }
 
     static async Task SaveAttributes(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, IReadOnlyDictionary<string, string> attributes, CancellationToken ct)
@@ -794,7 +796,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     }, ct);
 
     public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
-        string? waitId = null, long? expectedRevision = null) =>
+        string? waitId = null, long? expectedRevision = null, Func<string, bool>? accepts = null) =>
         InTransaction<SignalDisposition?>(async (conn, tx) =>
     {
         if (await Lock(conn, tx, runId, ct).ConfigureAwait(false) is not { } run)
@@ -819,14 +821,15 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             return SignalDisposition.RunClosed;
         }
 
-        // Bound to a wait (24 §17.4): under the run lock, the run is at the revision the caller saw and that wait is open at this address.
-        if (waitId is not null && ((expectedRevision is { } rev && rev != run.Revision) || await Rows(conn, tx, """
+        // Bound to a wait (24 §17.4): under the run lock, the run is waiting (only then is the named wait resolved here; a buffered message
+        // keeps no binding), at the revision the caller saw, and that wait is open at this address.
+        if (waitId is not null && (run.State != "waiting" || (expectedRevision is { } rev && rev != run.Revision) || await Rows(conn, tx, """
             SELECT 1 FROM runwick.wf_waits
             WHERE run_id = @run AND wait_id = @wait AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
               AND correlation_id IS NOT DISTINCT FROM @correlation::text AND (due_at IS NULL OR due_at > @now)
             """, r => 1, ct, ("run", runId), ("wait", waitId), ("event", eventName), ("correlation", correlationId), ("now", run.Now)).ConfigureAwait(false) is []))
         {
-            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address.");
+            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address, or the run is not waiting.");
         }
 
         // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
@@ -838,6 +841,19 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         if (retired && !open)
         {
             return SignalDisposition.Retired;
+        }
+
+        // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins. Its contract is checked here.
+        var wait = (await Rows(conn, tx, """
+            SELECT wait_id, kind, group_id, event_type FROM runwick.wf_waits
+            WHERE run_id = @run AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
+              AND correlation_id IS NOT DISTINCT FROM @correlation::text AND (due_at IS NULL OR due_at > @now) AND (@wait::text IS NULL OR wait_id = @wait::text)
+            ORDER BY created_at, wait_id LIMIT 1
+            """, r => (Id: r.GetString(0), Kind: r.GetString(1), Group: Text(r, 2), Type: Text(r, 3)), ct, ("run", runId), ("event", eventName),
+            ("correlation", correlationId), ("now", run.Now), ("wait", waitId)).ConfigureAwait(false)).SingleOrDefault();
+        if (accepts is not null && wait.Type is { } type && !accepts(type))
+        {
+            throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
         }
 
         var seq = (await Rows(conn, tx, """
@@ -853,22 +869,9 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             return SignalDisposition.Duplicate;
         }
 
-        if (run.State != "waiting")
+        if (run.State != "waiting" || wait.Id is null)
         {
             return SignalDisposition.Accepted; // a running owner consumes it before it parks; a ready run reads it on replay
-        }
-
-        // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins.
-        var wait = (await Rows(conn, tx, """
-            SELECT wait_id, kind, group_id FROM runwick.wf_waits
-            WHERE run_id = @run AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
-              AND correlation_id IS NOT DISTINCT FROM @correlation::text AND (due_at IS NULL OR due_at > @now) AND (@wait::text IS NULL OR wait_id = @wait::text)
-            ORDER BY created_at, wait_id LIMIT 1
-            """, r => (Id: r.GetString(0), Kind: r.GetString(1), Group: Text(r, 2)), ct, ("run", runId), ("event", eventName),
-            ("correlation", correlationId), ("now", run.Now), ("wait", waitId)).ConfigureAwait(false)).SingleOrDefault();
-        if (wait.Id is null)
-        {
-            return SignalDisposition.Accepted;
         }
 
         await ResolveWait(conn, tx, runId, new WaitRecord(wait.Id, wait.Kind, eventName, null, "resolved", messageId, correlationId, wait.Group, Seq: seq),
