@@ -575,11 +575,13 @@ public abstract class WorkflowAnalysisTestsBase
         await WaitState(w, second.RunId, "waiting");
         var detail = await session.GetWorkflowAsync(Admin, second.RunId, Ct);
         var pause = Command(detail);
-        Assert.True((await session.ControlWorkflowAsync(Admin, second.RunId, "pause", pause, Ct)).Succeeded);
-        Assert.True((await session.ControlWorkflowAsync(Admin, second.RunId, "pause", pause, Ct)).Succeeded);
+        Assert.True((await session.ControlWorkflowAsync(Admin, second.RunId, "pause", pause, Ct)).Succeeded, "pause refused");
+        Assert.True((await session.ControlWorkflowAsync(Admin, second.RunId, "pause", pause, Ct)).Succeeded, "pause refused");
         Assert.Single((await session.ListWorkflowHistoryAsync(Admin, second.RunId, cancellationToken: Ct)).Items, h => h.Operation.Contains("ause", StringComparison.Ordinal));
-        Assert.True(meters.Sum("runwick.workflow.interventions", ("runwick.management.operation", "pause"), ("runwick.result", "replayed")) >= 1);
-        Assert.True(meters.Sum("runwick.workflow.interventions", ("runwick.management.operation", "pause"), ("runwick.result", "applied")) >= 1);
+        Assert.True(meters.Sum("runwick.workflow.interventions", ("runwick.management.operation", "WorkflowPause"), ("runwick.result", "replayed")) >= 1,
+            "no replayed WorkflowPause intervention counted");
+        Assert.True(meters.Sum("runwick.workflow.interventions", ("runwick.management.operation", "WorkflowPause"), ("runwick.result", "applied")) >= 1,
+            "no applied WorkflowPause intervention counted");
 
         // Bounded dimensions: no run ID in any label.
         foreach (var id in new[] { created.RunId, second.RunId })
@@ -1062,7 +1064,7 @@ public abstract class WorkflowAnalysisTestsBase
 
     /// <summary>
     /// WF31: a stalled wake scanner. A run sleeping on a 10-minute timer has its wait's due time moved five minutes into the past while no
-    /// worker runs (the timer's wake is lost). The operator's views still call it "waiting", and list and stats call it overdue (more than one
+    /// worker runs and its timer job is cancelled (the wake is lost; a healthy timer would keep its own time). The operator's views still call it "waiting", and list and stats call it overdue (more than one
     /// minute past due); once a worker starts, its recovery wakes the run, it completes, and the overdue count falls back to 0.
     /// </summary>
     [Fact]
@@ -1091,6 +1093,19 @@ public abstract class WorkflowAnalysisTestsBase
 
         await using var second = Host(f, scripts);
         var session = Session(second);
+
+        // The wake is lost: the wait is due and its timer job is gone (a healthy timer would fire at its own time; recovery repairs only this case, 24 §11).
+        var control = second.Services.GetRequiredService<IJobControl>();
+        foreach (var row in await TextAsync(f, """
+            SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j
+            WHERE j.state = 'pending' AND j.job_id = (SELECT timer_job FROM runwick.wf_waits WHERE run_id = @r)
+            """, ("r", run)))
+        {
+            var parts = row.Split('|');
+            Assert.Equal("cancelled", (await control.CancelAsync(new JobTarget(new JobId(Guid.Parse(parts[0])), int.Parse(parts[1], CultureInfo.InvariantCulture),
+                long.Parse(parts[2], CultureInfo.InvariantCulture)), new ManagementActor("test", null, "test"), "test")).Effect);
+        }
+
         var stalled = Assert.Single((await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Overdue: true), Ct)).Items);
         Assert.Equal((run, "waiting"), (stalled.RunId, stalled.State));
         Assert.True(stalled.DueAt < DateTimeOffset.UtcNow.AddMinutes(-4), $"due {stalled.DueAt}");

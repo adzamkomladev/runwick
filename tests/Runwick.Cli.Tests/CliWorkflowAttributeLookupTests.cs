@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
@@ -37,7 +38,7 @@ public sealed class CliWorkflowAttributeLookupTests
         {
             var run = await h.RunAsync(["--agent", "workflows", "lookup", "--filter", "-"], stdin: filter);
             Assert.True(run.Exit == 0, $"exit {run.Exit}\n{run.Out}\n{run.Error}");
-            return [.. run.Lines.Where(l => l["stream"]?.GetValue<string>() == "item").Select(l => l["result"]!["runId"]!.GetValue<string>()).Order(StringComparer.Ordinal)];
+            return [.. run.Result!["items"]!.AsArray().Select(i => i!["runId"]!.GetValue<string>()).Order(StringComparer.Ordinal)];
         }
 
         Assert.Equal(new[] { r1, r2 }.Order(StringComparer.Ordinal), await Find("""{"attributes":{"tenant":"acme"}}"""));
