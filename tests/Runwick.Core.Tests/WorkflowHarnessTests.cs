@@ -356,6 +356,28 @@ public sealed class WorkflowHarnessTests
     }
 
     [Fact]
+    [Trait("Case", "WF12-UNKNOWN")]
+    public async Task A_step_whose_commit_outcome_is_unknown_ends_the_activation_instead_of_running_its_body_again()
+    {
+        await using var f = Start();
+        var scripts = f.Scripts;
+        scripts.Scripts["pay"] = async (_, wf, _) => await wf.StepAsync("pay", () =>
+        {
+            // A caller-transaction step whose commit reply and verification both failed (24 §15.3): the body may have committed.
+            return scripts.Hit("pay") == 1
+                ? throw new StoreOutcomeUnknownException("commit_outcome_unknown", Guid.NewGuid(), "WorkflowStep")
+                : Task.FromResult("paid");
+        });
+
+        var run = (await f.H.StartAsync(new SuiteWorkflow("pay"))).RunId;
+        Assert.Equal("paid", await Result(f, run));
+
+        // No retry inside the activation: the activation ended, the next one replayed and ran the step as its first attempt.
+        Assert.Equal((2, 2), (scripts.Count("pay"), scripts.Count("invoke:pay")));
+        Assert.Equal(["pay|1|succeeded"], await Attempts(f, run));
+    }
+
+    [Fact]
     [Trait("Case", "WF-FENCE")]
     public async Task A_stale_attempt_cannot_save_a_step_or_park_after_another_attempt_claimed_the_run()
     {

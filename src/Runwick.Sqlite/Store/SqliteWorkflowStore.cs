@@ -14,7 +14,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 {
     string App => runtime.Registry.Application;
 
-    SqOp Op(SqLane lane, string operation = "Workflow") => new(App, Guid.Empty, operation, DateTimeOffset.MaxValue, null, lane);
+    SqOp Op(SqLane lane, string operation = SqRunner.WorkflowWrite) => new(App, Guid.Empty, operation, DateTimeOffset.MaxValue, null, lane);
 
     SqTx NewTx(SqliteConnection conn, SqliteTransaction? transaction, SqOp op, CancellationToken ct)
     {
@@ -26,30 +26,65 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     Task<T> InTransaction<T>(Func<SqTx, T> body, CancellationToken ct, SqLane lane = SqLane.Settlement) =>
         InTransaction(Op(lane), tx => (body(tx), true), ct);
 
-    /// <summary>As above with the operation given; the body says whether to commit (false rolls back and still returns).</summary>
+    /// <summary>
+    /// As above with the operation given; the body says whether to commit (false rolls back and still returns). Like every store
+    /// command (20 §4–5): the lane's admission permit, the store and application gates inside the write lock, and a busy write lock
+    /// (BEGIN or COMMIT refused, everything rolled back) retried with back-off instead of surfacing a raw SQLite error.
+    /// </summary>
     async Task<T> InTransaction<T>(SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false); // the staged paths need it ready; done here, off the writer thread
-        return await executor.WriteAsync(op.Lane, conn =>
+        var lane = executor.Gate(op.Lane);
+        await lane.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            SqFile.SetBusyTimeout(conn, (long)options.WriterBusyTimeout.TotalMilliseconds);
-            using var transaction = conn.BeginTransaction(deferred: false);
-            var tx = NewTx(conn, transaction, op, ct);
-            var (result, commit) = body(tx);
-            if (!commit)
+            for (var attempt = 0; ; attempt++)
             {
-                transaction.Rollback();
-                return result;
+                try
+                {
+                    return await executor.WriteAsync(op.Lane, conn => Write(conn, op, body, ct), ct, op.Operation).ConfigureAwait(false);
+                }
+                catch (SqliteException ex) when (ex.SqliteErrorCode == 5 && attempt < 5 && !ct.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(1000, 50 << attempt) + Random.Shared.Next(25)), time, ct).ConfigureAwait(false);
+                }
             }
+        }
+        finally
+        {
+            lane.Release();
+        }
+    }
 
-            transaction.Commit();
-            foreach (var after in tx.AfterCommit)
-            {
-                after();
-            }
-
+    T Write<T>(SqliteConnection conn, SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct)
+    {
+        SqFile.SetBusyTimeout(conn, (long)options.WriterBusyTimeout.TotalMilliseconds);
+        using var transaction = conn.BeginTransaction(deferred: false);
+        var tx = NewTx(conn, transaction, op, ct);
+        Gate(tx);
+        var (result, commit) = body(tx);
+        if (!commit)
+        {
+            transaction.Rollback();
             return result;
-        }, ct, op.Operation).ConfigureAwait(false);
+        }
+
+        transaction.Commit();
+        foreach (var after in tx.AfterCommit)
+        {
+            after();
+        }
+
+        return result;
+    }
+
+    /// <summary>The store and application gates (03 §10.1) under the write lock: maintenance refuses every workflow write.</summary>
+    void Gate(SqTx tx)
+    {
+        if (runner.WorkflowGate(tx) is { } refused)
+        {
+            throw new WorkflowException(refused, $"The store refused the workflow change ({refused}).");
+        }
     }
 
     /// <summary>A read on a reader connection (one snapshot).</summary>
@@ -193,6 +228,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             return null;
         }
 
+        // Only the job's current, leased attempt claims: an attempt that stalled past its lease never takes the run back (24 §2.3).
+        if (tx.Count(Q(tx, LiveJob).P("job", jobId).P("attempt", attemptId).P("now", tx.Now)) == 0)
+        {
+            return null;
+        }
+
         // When the run became eligible (24 §19.4): a wake's store time (the ready transition's updated_at) or a timer's due time.
         var eligible = retake ? default : tx.One(Q(tx, "SELECT updated_at FROM runwick_wf_runs WHERE run_id = @run").P("run", runId), r => r.Time(0));
         if (!retake && waitId is not null)
@@ -214,6 +255,14 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 .P("run", runId).P("wait", waitId).P("now", tx.Now));
         }
 
+        // A due whole-run deadline is latched here, before the snapshot: the activation runs the cleanup, never new effects (24 §8).
+        var latch = row.AbandonReason is null && row.Due;
+        if (latch)
+        {
+            RetireWaits(tx, runId);
+            row = row with { AbandonReason = "timed_out" };
+        }
+
         if (row.Paused && row.AbandonReason is null && !retake)
         {
             // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one.
@@ -233,9 +282,10 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
 
         tx.Exec(Q(tx, """
-            UPDATE runwick_wf_runs SET state = 'running', owner_attempt = @attempt, owner_job = @job, revision = revision + 1, updated_at = @now
+            UPDATE runwick_wf_runs SET state = 'running', owner_attempt = @attempt, owner_job = @job, revision = revision + 1, updated_at = @now,
+                abandon_reason = CASE WHEN @latch THEN 'timed_out' ELSE abandon_reason END
             WHERE run_id = @run
-            """).P("run", runId).P("attempt", attemptId).P("job", jobId).P("now", tx.Now));
+            """).P("run", runId).P("attempt", attemptId).P("job", jobId).P("now", tx.Now).P("latch", latch));
         var snapshot = Load(tx, runId);
         if (retake)
         {
@@ -306,12 +356,23 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         };
     }
 
-    /// <summary>The ownership fence (24 §2.3): checks under the write lock that this attempt still owns the run.</summary>
+    /// <summary>
+    /// The backing job still belongs to this attempt (24 §2.3): running, this attempt current and its lease unexpired at the store clock.
+    /// Checked by every claim and fence, so an attempt whose lease expired can neither take the run nor write for it.
+    /// </summary>
+    const string LiveJob = """
+        SELECT count(*) FROM runwick_jobs WHERE application = @application AND job_id = @job AND state = 'running' AND current_attempt_id = @attempt
+            AND lease_expires_at > @now
+        """;
+
+    /// <summary>The ownership fence (24 §2.3): checks under the write lock that this attempt still owns the run and its job's lease.</summary>
     static RunRef Fence(SqTx tx, Guid runId, Guid attemptId)
     {
         var rows = tx.Query(Q(tx, $"""
-            UPDATE runwick_wf_runs SET revision = revision + 1, updated_at = @now
+            UPDATE runwick_wf_runs AS r SET revision = revision + 1, updated_at = @now
             WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'
+              AND EXISTS (SELECT 1 FROM runwick_jobs AS j WHERE j.application = r.application AND j.job_id = r.owner_job AND j.state = 'running'
+                          AND j.current_attempt_id = @attempt AND j.lease_expires_at > @now)
             RETURNING {RunRefColumns}
             """).P("run", runId).P("attempt", attemptId).P("now", tx.Now), ReadRef, mutation: true);
         return rows.Count == 1 ? rows[0]
@@ -336,13 +397,16 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         return true;
     }, ct);
 
-    /// <summary>A step and its attempt rows, fenced; also the checkpoint of a caller-transaction step (24 §15.3).</summary>
-    static void SaveStep(SqTx tx, StepCheckpoint c)
+    /// <summary>
+    /// A step and its attempt rows, fenced; also the checkpoint of a caller-transaction step (24 §15.3), which is
+    /// <paramref name="exclusive"/>: a step row that already exists refuses it, so the user's rows roll back with it.
+    /// </summary>
+    static void SaveStep(SqTx tx, StepCheckpoint c, bool exclusive = false)
     {
         var run = Fence(tx, c.RunId, c.AttemptId);
         if (c.Step is { } step)
         {
-            tx.Exec(Q(tx, """
+            var inserted = tx.Exec(Q(tx, """
                 INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code,
                     error_message, attempts, generation, created_at, completed_at, result_type, depends_on)
                 VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, @state, @result, @code, @message, @attempts, @generation,
@@ -353,6 +417,10 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 .P("occurrence", step.Occurrence).P("digest", step.Digest).P("state", step.State).P("result", step.Result).P("code", step.ErrorCode)
                 .P("message", step.ErrorMessage).P("attempts", step.Attempts).P("generation", run.Generation)
                 .P("created", c.Attempts.Count > 0 ? c.Attempts[0].StartedAt : null).P("now", tx.Now));
+            if (exclusive && inserted != 1)
+            {
+                throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Step {c.StepId} of workflow run {c.RunId} was already saved by another attempt.");
+            }
         }
 
         foreach (var a in c.Attempts)
@@ -398,9 +466,9 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => InTransaction(tx =>
     {
         var run = Fence(tx, runId, attemptId);
-        if (run.AbandonReason is not null && !cleanup)
+        if (!cleanup && (run.AbandonReason is not null || LatchIfDue(tx, runId, run)))
         {
-            return false; // abandoned while running: the activation reloads and runs the cleanup instead of parking (24 §8)
+            return false; // abandoned (or due) while running: the activation reloads and runs the cleanup instead of parking (24 §8)
         }
 
         SaveAttributes(tx, runId, attributes);
@@ -475,12 +543,24 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             """).P("run", runId));
         foreach (var wait in open.Where(w => w.DueAt is not null && w.Kind != "member"))
         {
-            Stage(tx, runId, run.Seq + 1, run.Queue, run.Name, run.Version, wait.WaitId, wait.DueAt);
+            StageTimer(tx, runId, run.Seq + 1, run, wait.WaitId, wait.DueAt!.Value);
         }
 
         Complete(attemptScope, tx);
         return true;
     }, ct);
+
+    /// <summary>Stages a wait's timer activation and records its job on the wait, so recovery can tell a lost timer (24 §11).</summary>
+    void StageTimer(SqTx tx, Guid runId, long seq, RunRef run, string waitId, DateTimeOffset due) =>
+        tx.Exec(Q(tx, "UPDATE runwick_wf_waits SET timer_job = @job WHERE run_id = @run AND wait_id = @wait")
+            .P("run", runId).P("wait", waitId).P("job", Stage(tx, runId, seq, run.Queue, run.Name, run.Version, waitId, due)));
+
+    /// <summary>
+    /// Retires every open wait when a run is abandoned (24 §8): its normal waits never answer again, so a later message reaches only
+    /// the cleanup's own waits, and their timers end as no-ops.
+    /// </summary>
+    static void RetireWaits(SqTx tx, Guid runId) =>
+        tx.Exec(Q(tx, "UPDATE runwick_wf_waits SET state = 'retired', resolved_at = @now WHERE run_id = @run AND state = 'open'").P("run", runId).P("now", tx.Now));
 
     static void Complete(IServiceProvider attemptScope, SqTx tx) =>
         ((ISqliteJobCompletion)attemptScope.GetService(typeof(ISqliteJobCompletion))!).CompleteInTransactionAsync(tx.Transaction!, tx.Ct)
@@ -584,7 +664,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             return SignalDisposition.RunClosed;
         }
 
-        if (tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_inbox WHERE run_id = @run AND message_id = @message").P("run", runId).P("message", messageId)) > 0)
+        // A message ID is a duplicate across the whole continuation chain (24 §9): every member keeps the business ID, and a
+        // consumed message stays in its member's inbox, so a resend after a lost reply is not delivered to the successor again.
+        if (tx.Count(Q(tx, """
+            SELECT count(*) FROM runwick_wf_inbox
+            WHERE message_id = @message AND run_id IN (SELECT run_id FROM runwick_wf_runs WHERE application = @application AND name = @name AND business_id = @business)
+            """).P("message", messageId).P("name", run.Name).P("business", run.BusinessId)) > 0)
         {
             return SignalDisposition.Duplicate;
         }
@@ -691,6 +776,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     {
         tx.Exec(Q(tx, "UPDATE runwick_wf_runs SET abandon_reason = @reason, revision = revision + 1, updated_at = @now WHERE run_id = @run")
             .P("run", runId).P("reason", reason).P("now", tx.Now));
+        RetireWaits(tx, runId);
         if (run.State is "waiting" or "needs_attention" || (run.State == "ready" && run.Paused))
         {
             Ready(tx, runId, run, bump: run.State == "ready", force: true); // a paused run is not held from its cleanup
@@ -698,69 +784,92 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     }
 
     public Task<string?> AbandonReasonAsync(Guid runId, CancellationToken ct) => InTransaction(tx =>
-        tx.Query(Q(tx, """
-            UPDATE runwick_wf_runs SET abandon_reason = coalesce(abandon_reason, CASE WHEN deadline_at <= @now THEN 'timed_out' END)
-            WHERE run_id = @run AND state = 'running' AND (abandon_reason IS NOT NULL OR deadline_at <= @now)
-            RETURNING abandon_reason
-            """).P("run", runId).P("now", tx.Now), r => r.StrN(0), mutation: true).SingleOrDefault(), ct);
+    {
+        if (Lock(tx, runId) is not { State: "running" } run)
+        {
+            return null;
+        }
 
-    Guid _sweep;
+        return LatchIfDue(tx, runId, run) ? "timed_out" : run.AbandonReason;
+    }, ct);
 
+    Guid _sweep, _kids;
+
+    (DateTimeOffset At, Guid Run)? _timers;
+
+    static bool JobEnded(string? state) => state is null or "succeeded" or "failed" or "cancelled";
+
+    /// <summary>
+    /// One bounded recovery pass (24 §11). Every read is one indexed page from its own cursor (child links by job ID, active runs by
+    /// run ID, overdue timers by due time) or the due-deadline index, so the pass never walks finished history; each repair rechecks
+    /// its condition under the write lock.
+    /// </summary>
     public async Task<int> RepairAsync(int page, CancellationToken ct)
     {
         var repaired = 0;
 
-        // Finished child jobs (24 §9): deliver the outcome to the parent once; the link row is consumed with the delivery.
-        var children = await Read(tx => tx.Query(Q(tx, """
-            SELECT c.job_id, c.run_id, c.wait_id, j.state, j.terminal_reason
-            FROM runwick_wf_child_jobs AS c LEFT JOIN runwick_jobs AS j ON j.application = c.application AND j.job_id = c.job_id
-            WHERE c.application = @application AND (j.job_id IS NULL OR j.state IN ('succeeded', 'failed', 'cancelled'))
-            LIMIT @page
-            """).P("page", page), r => (Job: r.Uuid(0), Run: r.Uuid(1), Wait: r.GetString(2), State: r.StrN(3), Reason: r.StrN(4))), ct)
+        // Child job links (24 §9): a finished or missing job's outcome goes to the parent once; the link is consumed with the delivery.
+        var kids = _kids;
+        var links = await Read(tx => tx.Query(Q(tx, """
+            SELECT c.job_id, c.run_id, c.wait_id, j.state
+            FROM (SELECT application, job_id, run_id, wait_id FROM runwick_wf_child_jobs WHERE application = @application AND job_id > @cursor
+                  ORDER BY job_id LIMIT @page) AS c
+            LEFT JOIN runwick_jobs AS j ON j.application = c.application AND j.job_id = c.job_id
+            ORDER BY c.job_id
+            """).P("page", page).P("cursor", kids), r => (Job: r.Uuid(0), Run: r.Uuid(1), Wait: r.GetString(2), State: r.StrN(3))), ct)
             .ConfigureAwait(false);
-        foreach (var c in children)
+        _kids = links.Count == page ? links[^1].Job : Guid.Empty; // past the last page the next pass starts again
+        foreach (var c in links.Where(l => JobEnded(l.State)))
         {
             repaired += await InTransaction(tx =>
             {
-                if (tx.Exec(Q(tx, "DELETE FROM runwick_wf_child_jobs WHERE application = @application AND job_id = @job").P("job", c.Job)) == 0)
+                // The outcome is read again under the write lock: a child retried since the page was read is not finished.
+                var job = tx.Query(Q(tx, "SELECT state, terminal_reason FROM runwick_jobs WHERE application = @application AND job_id = @job").P("job", c.Job),
+                    r => (State: r.GetString(0), Reason: r.StrN(1))).SingleOrDefault();
+                if (!JobEnded(job.State) || tx.Exec(Q(tx, "DELETE FROM runwick_wf_child_jobs WHERE application = @application AND job_id = @job").P("job", c.Job)) == 0)
                 {
                     return 0;
                 }
 
-                AnswerParent(tx, c.Run, c.Wait, null, c.State == "succeeded" ? null : RunwickErrorCodes.WorkflowChildFailed,
-                    c.State == "succeeded" ? null : $"Child job {c.Job} ended {c.State ?? "missing"} ({c.Reason ?? "pruned"}).");
+                AnswerParent(tx, c.Run, c.Wait, null, job.State == "succeeded" ? null : RunwickErrorCodes.WorkflowChildFailed,
+                    job.State == "succeeded" ? null : $"Child job {c.Job} ended {job.State ?? "missing"} ({job.Reason ?? "pruned"}).");
                 return 1;
             }, ct, SqLane.Background).ConfigureAwait(false);
         }
 
-        // One page of runs in key order: a due deadline nobody latched, or a ready/running run whose activation job is gone.
+        // Due deadlines nobody latched (their own index), and one page of active runs in key order: a ready/running run whose
+        // activation job is gone, finished or was never staged.
         var cursor = _sweep;
-        var (runs, last) = await Read(tx => (tx.Query(Q(tx, """
-            SELECT r.run_id,
-                   coalesce(r.abandon_reason IS NULL AND r.deadline_at <= @now, 0),
-                   (r.state IN ('ready', 'running') AND (j.job_id IS NULL OR j.state IN ('succeeded', 'failed', 'cancelled'))
+        var (due, runs) = await Read(tx => (
+            tx.Query(Q(tx, """
+                SELECT run_id FROM runwick_wf_runs
+                WHERE application = @application AND abandon_reason IS NULL AND deadline_at IS NOT NULL AND deadline_at <= @now
+                  AND state IN ('ready', 'running', 'waiting', 'needs_attention')
+                  AND NOT (coalesce(compensation_state, '') = 'requested' AND coalesce(prior_state, '') IN ('completed', 'failed', 'cancelled', 'timed_out', 'continued'))
+                ORDER BY deadline_at LIMIT @page
+                """).P("page", page).P("now", tx.Now), r => r.Uuid(0)),
+            tx.Query(Q(tx, """
+                SELECT r.run_id, (r.state IN ('ready', 'running') AND (j.job_id IS NULL OR j.state IN ('succeeded', 'failed', 'cancelled'))
                     AND NOT (r.state = 'ready' AND r.paused_at IS NOT NULL AND r.abandon_reason IS NULL))
-            FROM (SELECT run_id, application, state, abandon_reason, deadline_at, activation_job, owner_job, paused_at FROM runwick_wf_runs
-                  WHERE run_id > @cursor AND application = @application ORDER BY run_id LIMIT @page) AS r
-            LEFT JOIN runwick_jobs AS j
-              ON j.application = r.application AND j.job_id = CASE WHEN r.state = 'ready' THEN r.activation_job ELSE r.owner_job END
-            WHERE r.state IN ('ready', 'running', 'waiting', 'needs_attention')
-            ORDER BY r.run_id
-            """).P("cursor", cursor).P("page", page).P("now", tx.Now), r => (Run: r.Uuid(0), Overdue: r.Bool(1), Orphan: r.Bool(2))),
-            tx.One(Q(tx, """
-                SELECT max(run_id) FROM (SELECT run_id FROM runwick_wf_runs WHERE run_id > @cursor AND application = @application ORDER BY run_id LIMIT @page)
-                """).P("cursor", cursor).P("page", page), r => r.UuidN(0))), ct).ConfigureAwait(false);
-        _sweep = last ?? Guid.Empty; // past the last page the next pass starts again
-        foreach (var (id, _, _) in runs.Where(r => r.Overdue || r.Orphan))
+                FROM (SELECT run_id, application, state, abandon_reason, activation_job, owner_job, paused_at FROM runwick_wf_runs
+                      WHERE application = @application AND state IN ('ready', 'running', 'waiting', 'needs_attention') AND run_id > @cursor
+                      ORDER BY run_id LIMIT @page) AS r
+                LEFT JOIN runwick_jobs AS j
+                  ON j.application = r.application AND j.job_id = CASE WHEN r.state = 'ready' THEN r.activation_job ELSE r.owner_job END
+                ORDER BY r.run_id
+                """).P("cursor", cursor).P("page", page), r => (Run: r.Uuid(0), Orphan: r.Bool(1)))), ct).ConfigureAwait(false);
+        _sweep = runs.Count == page ? runs[^1].Run : Guid.Empty;
+        foreach (var id in due.Concat(runs.Where(r => r.Orphan).Select(r => r.Run)).Distinct())
         {
             repaired += await InTransaction(tx =>
             {
-                if (Lock(tx, id) is not { } run || Closed(run))
+                // A compensation of a finished run is active work (24 §13.6): only a genuinely terminal run is past repair.
+                if (Lock(tx, id) is not { } run || Terminal(run.State))
                 {
                     return 0;
                 }
 
-                if (run.AbandonReason is null && run.Due)
+                if (!Closed(run) && run.AbandonReason is null && run.Due)
                 {
                     Abandon(tx, id, run, "timed_out");
                     return 1;
@@ -779,18 +888,51 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             }, ct, SqLane.Background).ConfigureAwait(false);
         }
 
+        // Lost timers (24 §11): an open, due wait of a waiting run whose timer job is gone or finished gets a new timer activation.
+        var timers = _timers;
+        var overdue = await Read(tx => tx.Query(Q(tx, """
+            SELECT w.run_id, w.wait_id, w.due_at, (r.application = @application AND r.state = 'waiting' AND w.kind <> 'member'
+                AND (j.job_id IS NULL OR j.state IN ('succeeded', 'failed', 'cancelled')))
+            FROM (SELECT run_id, wait_id, kind, due_at, timer_job FROM runwick_wf_waits
+                  WHERE state = 'open' AND due_at IS NOT NULL AND due_at <= @now
+                    AND (@cursorAt IS NULL OR due_at > @cursorAt OR (due_at = @cursorAt AND run_id > @cursorRun))
+                  ORDER BY due_at, run_id LIMIT @page) AS w
+            JOIN runwick_wf_runs AS r ON r.run_id = w.run_id
+            LEFT JOIN runwick_jobs AS j ON j.application = r.application AND j.job_id = w.timer_job
+            ORDER BY w.due_at, w.run_id
+            """).P("page", page).P("now", tx.Now).P("cursorAt", timers?.At).P("cursorRun", timers?.Run),
+            r => (Run: r.Uuid(0), Wait: r.GetString(1), Due: r.Time(2), Lost: r.Bool(3))), ct).ConfigureAwait(false);
+        _timers = overdue.Count == page ? (overdue[^1].Due, overdue[^1].Run) : null;
+        foreach (var t in overdue.Where(t => t.Lost))
+        {
+            repaired += await InTransaction(tx =>
+            {
+                if (Lock(tx, t.Run) is not { State: "waiting" } run || tx.Count(Q(tx, """
+                    SELECT count(*) FROM runwick_wf_waits AS w LEFT JOIN runwick_jobs AS j ON j.application = @app AND j.job_id = w.timer_job
+                    WHERE w.run_id = @run AND w.wait_id = @wait AND w.state = 'open'
+                      AND (j.job_id IS NULL OR j.state IN ('succeeded', 'failed', 'cancelled'))
+                    """).P("app", run.Application).P("run", t.Run).P("wait", t.Wait)) == 0)
+                {
+                    return 0;
+                }
+
+                StageTimer(tx, t.Run, run.Seq, run, t.Wait, t.Due);
+                return 1;
+            }, ct, SqLane.Background).ConfigureAwait(false);
+        }
+
         return repaired;
     }
 
     public Task<RunRow?> GetAsync(Guid runId, CancellationToken ct) => Read(tx =>
         tx.One(Q(tx, """
             SELECT name, version, business_id, coalesce(prior_state, state), result, error_code, error_message, created_at, updated_at, completed_at,
-                   cleanup_state, successor_run_id, revision, generation, paused_at IS NOT NULL, compensation_state
+                   cleanup_state, successor_run_id, revision, generation, paused_at IS NOT NULL, compensation_state, detail_expired_at
             FROM runwick_wf_runs WHERE run_id = @run AND application = @application
             """).P("run", runId), r => new RunRow(runId, r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.Blob(4),
             r.StrN(5), r.StrN(6), r.Time(7), r.Time(8), r.TimeN(9), r.StrN(10), r.UuidN(11))
         {
-            Revision = r.GetInt64(12), Generation = r.GetInt32(13), Paused = r.Bool(14), CompensationState = r.StrN(15),
+            Revision = r.GetInt64(12), Generation = r.GetInt32(13), Paused = r.Bool(14), CompensationState = r.StrN(15), DetailExpiredAt = r.TimeN(16),
         }), ct);
 }
 

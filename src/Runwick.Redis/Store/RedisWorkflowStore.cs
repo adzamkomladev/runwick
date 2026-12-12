@@ -199,8 +199,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                 RxReply r;
                 try
                 {
-                    r = await CommitAsync(wx, new RxOp(App, Guid.CreateVersion7(), operation, DateTimeOffset.MaxValue, null, lane, 'd'), null, "{}", finish)
-                        .ConfigureAwait(false);
+                    // A transition that creates jobs (a start, a wake, a timer, a child) is new work: the creation gate, refused while
+                    // draining and checking capabilities, as every dispatch (03 §10.2); settling the run's own state is allowed.
+                    r = await CommitAsync(wx, new RxOp(App, Guid.CreateVersion7(), operation, DateTimeOffset.MaxValue, null, lane, wx.ItemCount > 0 ? 'c' : 'd'),
+                        null, "{}", finish).ConfigureAwait(false);
                 }
                 catch (StoreOutcomeUnknownException) when (finish is not null)
                 {
@@ -225,8 +227,14 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                     continue;
                 }
 
-                if (finish is not null && r.Code is { } code && JobRefusals.Contains(code))
+                if (finish is not null && r.Code is { } code && (JobRefusals.Contains(code) || code == RunwickErrorCodes.WorkflowOwnershipLost))
                 {
+                    if (code == RunwickErrorCodes.WorkflowOwnershipLost)
+                    {
+                        staging!.Release(ownershipLost: true);
+                        throw Refused(r);
+                    }
+
                     staging!.Release(ownershipLost: true);
                     throw new JobOwnershipLostException($"The attempt no longer owns its activation job ({code}).");
                 }
@@ -311,6 +319,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                     wx.HasNow = true;
                 }
 
+                store.Seen(App, (string)reply[2]!); // the history check after a failover counts workflow reads too (22 §2.4)
                 return reply[3..];
             case "CLOSED":
                 throw new StoreNotAppliedException("application_maintenance");
@@ -569,6 +578,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     void PutMessage(Wx wx, WfRun run, WfMessage message)
     {
+        run.Doc.InboxSeq = Math.Max(run.Doc.InboxSeq, message.Seq);
         run.Inbox[message.Seq] = message;
         wx.HSet(Sub(run.Id, 'i'), message.Seq.ToString(CultureInfo.InvariantCulture), Enc(message));
         Touch(run);
@@ -583,6 +593,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         }
 
         wx.Guard(RunKey(runId), "owner", Hex(attemptId));
+        wx.Guard("job:" + Hex(run.Doc.OwnerJob!.Value), "@live", Hex(attemptId)); // and its job's lease (24 §2.3)
         run.Doc.Revision++;
         run.Doc.UpdatedAt = wx.Now;
         Touch(run);
@@ -614,7 +625,20 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     static void Bind(Wx wx, NewRun run) =>
         wx.HSet(Bindings, BindField(run.Name, run.BusinessId), Enc(new WfBinding(run.RunId, run.InputDigest, wx.Now)));
 
-    public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
+    public async Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
+        Func<string, int, bool> supported, CancellationToken ct)
+    {
+        try
+        {
+            return await Claim(runId, activationSeq, waitId, jobId, attemptId, supported, ct).ConfigureAwait(false);
+        }
+        catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowOwnershipLost)
+        {
+            return null; // the job's lease moved on between the read and the commit: this attempt claims nothing
+        }
+    }
+
+    Task<RunSnapshot?> Claim(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
         Func<string, int, bool> supported, CancellationToken ct) => Do<RunSnapshot?>("WorkflowClaim", async wx =>
     {
         var run = await ReadRunAsync(wx, runId, Parts.All).ConfigureAwait(false);
@@ -629,6 +653,17 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         {
             return null;
         }
+
+        // Only the job's current, leased attempt claims: an attempt that stalled past its lease never takes the run back (24 §2.3).
+        // Decided on the job's fields and checked again by the commit (the @live guard).
+        var job = await JobFieldsAsync(wx, [(jobId, "state"), (jobId, "attempt"), (jobId, "lease")]).ConfigureAwait(false);
+        if (job[0] != "running" || job[1] != Hex(attemptId) || !long.TryParse(job[2], CultureInfo.InvariantCulture, out var lease)
+            || lease <= wx.Now.ToUnixTimeMilliseconds())
+        {
+            return null;
+        }
+
+        wx.Guard("job:" + Hex(jobId), "@live", Hex(attemptId));
 
         var eligible = d.UpdatedAt; // a wake's store time; a timer's due time below (24 §19.4)
         if (!retake && waitId is not null)
@@ -651,6 +686,14 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                 member.ResolvedAt = wx.Now;
                 PutWait(wx, run, member);
             }
+        }
+
+        // A due whole-run deadline is latched here, before the snapshot: the activation runs the cleanup, never new effects (24 §8).
+        if (d.AbandonReason is null && Due(wx, d))
+        {
+            d.AbandonReason = "timed_out";
+            RetireWaits(wx, run);
+            Touch(run);
         }
 
         if (d.PausedAt is not null && d.AbandonReason is null && !retake)
@@ -689,6 +732,20 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             Enc(new WorkflowActivationRow(activationSeq, eligible, wx.Now, reason, waitId)));
         return snapshot with { Activation = new ActivationTiming(activationSeq, eligible, wx.Now, reason) };
     }, ct, lane: RxLane.Settlement);
+
+    /// <summary>
+    /// Retires every open wait when a run is abandoned (24 §8): its normal waits never answer again, so a later message reaches only
+    /// the cleanup's own waits, and their timers end as no-ops.
+    /// </summary>
+    void RetireWaits(Wx wx, WfRun run)
+    {
+        foreach (var w in run.Waits.Values.Where(w => w.State == "open").ToList())
+        {
+            w.State = "retired";
+            w.ResolvedAt = wx.Now;
+            PutWait(wx, run, w);
+        }
+    }
 
     public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => Do("WorkflowLoad", async wx =>
         Snapshot(Fence(wx, await ReadRunAsync(wx, runId, Parts.All).ConfigureAwait(false), runId, attemptId)) with { LoadedAt = wx.Now }, ct,
@@ -776,9 +833,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => Do("WorkflowPark", async wx =>
     {
         var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Waits | Parts.Inbox | Parts.Attrs).ConfigureAwait(false), runId, attemptId);
-        if (run.Doc.AbandonReason is not null && !cleanup)
+        if (!cleanup && (run.Doc.AbandonReason is not null || LatchIfDue(wx, run)))
         {
-            return false; // abandoned while running: the activation reloads and runs the cleanup instead of parking (24 §8)
+            return false; // abandoned (or due) while running: the activation reloads and runs the cleanup instead of parking (24 §8)
         }
 
         SaveAttributes(wx, run, attributes);
@@ -845,9 +902,16 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         d.OwnerJob = null;
         foreach (var wait in open.Where(w => w.DueAt is not null && w.Kind != "member"))
         {
-            StageActivation(wx, runId, d.Seq, d, wait.WaitId, wait.DueAt);
+            // The timer's job is recorded on the wait, so recovery can tell a lost timer (24 §11).
+            var timer = StageActivation(wx, runId, d.Seq, d, wait.WaitId, wait.DueAt);
+            if (run.Waits.TryGetValue(wait.WaitId, out var stored))
+            {
+                PutWait(wx, run, stored with { TimerJob = timer });
+            }
         }
 
+        // The overdue index from every open wait, stored before or now (a replayed wait keeps its due time, 24 §19.2).
+        d.NextDueAt = run.Waits.Values.Where(w => w.State == "open" && w.DueAt is not null).Min(w => w.DueAt);
         wx.Finish = true;
         return true;
     }, ct, attemptScope, RxLane.Settlement);
@@ -883,7 +947,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct,
         string? cleanupState = null, string? cleanupError = null) => Do("WorkflowFinish", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs).ConfigureAwait(false), runId, attemptId);
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
         if (LatchIfDue(wx, run))
         {
             return false; // a due deadline wins over a result that arrives after it (24 §8)
@@ -918,7 +982,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => Do("WorkflowContinue", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Inbox | Parts.Attrs).ConfigureAwait(false), runId, attemptId);
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Inbox | Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
         var d = run.Doc;
         if (d.AbandonReason is not null || LatchIfDue(wx, run))
         {
@@ -945,6 +1009,14 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             PutMessage(wx, run, m);
         }
 
+        // Every other message ID of the chain stays a duplicate for the successor (24 §9): a resend after a lost reply is not delivered
+        // again. 0 marks an ID with no message in this member.
+        var carried = run.Inbox.Values.Where(m => m.ConsumedBy == "continued").Select(m => m.MessageId).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in run.MessageSeq.Keys.Where(id => !carried.Contains(id)))
+        {
+            wx.HSet(Sub(successor.RunId, 'i'), "m:" + id, "0");
+        }
+
         SaveAttributes(wx, run, attributes);
         SaveAttributes(wx, created, run.Attributes);
         d.State = "continued";
@@ -961,7 +1033,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct) =>
         Do<SignalDisposition?>("WorkflowSignal", async wx =>
     {
-        if (await ReadRunAsync(wx, runId, Parts.Waits | Parts.Inbox).ConfigureAwait(false) is not { } run)
+        // The inbox is not read (it holds every payload the run ever accepted): the duplicate check is one keyed field (24 §9).
+        if (await ReadRunAsync(wx, runId, Parts.Waits, (Sub(runId, 'i'), "m:" + messageId)).ConfigureAwait(false) is not { } run)
         {
             return null;
         }
@@ -971,7 +1044,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             return SignalDisposition.RunClosed;
         }
 
-        if (run.MessageSeq.ContainsKey(messageId))
+        if (!run.Fields[Sub(runId, 'i') + "\n" + "m:" + messageId].IsNull)
         {
             return SignalDisposition.Duplicate;
         }
@@ -983,7 +1056,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             return SignalDisposition.Retired;
         }
 
-        var seq = (run.Inbox.Count == 0 ? 0 : run.Inbox.Keys.Max()) + 1;
+        var seq = run.Doc.InboxSeq + 1;
         PutMessage(wx, run, new WfMessage
         {
             Seq = seq, MessageId = messageId, EventName = eventName, CorrelationId = correlationId, Payload = payload, AcceptedAt = wx.Now,
@@ -1030,7 +1103,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     public Task<bool?> AbandonAsync(Guid runId, string reason, bool whenDue, CancellationToken ct) => Do<bool?>("WorkflowAbandon", async wx =>
     {
-        if (await ReadRunAsync(wx, runId, Parts.None).ConfigureAwait(false) is not { } run)
+        if (await ReadRunAsync(wx, runId, Parts.Waits).ConfigureAwait(false) is not { } run)
         {
             return null;
         }
@@ -1076,32 +1149,39 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         d.Revision++;
         d.UpdatedAt = wx.Now;
         Touch(run);
+        RetireWaits(wx, run);
         if (state is "waiting" or "needs_attention" || (state == "ready" && paused))
         {
             Ready(wx, run, bump: state == "ready", force: true); // a paused run is not held from its cleanup
         }
     }
 
-    public Task<string?> AbandonReasonAsync(Guid runId, CancellationToken ct) => Do("WorkflowAbandonReason", async wx =>
+    public async Task<string?> AbandonReasonAsync(Guid runId, CancellationToken ct)
     {
-        if (await ReadRunAsync(wx, runId, Parts.None).ConfigureAwait(false) is not { Doc.State: "running" } run
-            || (run.Doc.AbandonReason is null && !Due(wx, run.Doc)))
+        // The poll reads the run row only; latching a due deadline (which retires the open waits) reads them in its own transition.
+        var reason = await Do("WorkflowAbandonReason", async wx => await ReadRunAsync(wx, runId, Parts.None).ConfigureAwait(false) is { Doc.State: "running" } run
+            ? run.Doc.AbandonReason ?? (Due(wx, run.Doc) ? "" : null)
+            : null, ct, lane: RxLane.Settlement).ConfigureAwait(false);
+        if (reason != "")
         {
-            return null;
+            return reason;
         }
 
-        if (run.Doc.AbandonReason is null)
+        return await Do("WorkflowAbandonReason", async wx =>
         {
-            run.Doc.AbandonReason = "timed_out";
-            Touch(run);
-        }
+            if (await ReadRunAsync(wx, runId, Parts.Waits).ConfigureAwait(false) is not { Doc.State: "running" } run)
+            {
+                return null;
+            }
 
-        return run.Doc.AbandonReason;
-    }, ct, lane: RxLane.Settlement);
+            LatchIfDue(wx, run);
+            return run.Doc.AbandonReason;
+        }, ct, lane: RxLane.Settlement).ConfigureAwait(false);
+    }
 
     // ------------------------------------------------------------------ recovery pass (24 §11)
 
-    string _sweep = "", _kids = "0";
+    string _sweep = "", _kids = "0", _timers = "-";
 
     static bool Finished(string? state) => state is null or "succeeded" or "failed" or "cancelled";
 
@@ -1115,12 +1195,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         var scan = (RedisResult[])(await ReadAsync(probe, [("S", Kids, _kids, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
         _kids = (string)scan[0]!;
         var links = Hash(scan[1]).Select(e => (Job: Guid.ParseExact(e.Key, "N"), Link: (string)e.Value!)).ToList();
-        var states = await JobFieldsAsync(probe, [.. links.SelectMany(l => new[] { (l.Job, "state"), (l.Job, "reason") })]).ConfigureAwait(false);
+        var states = await JobFieldsAsync(probe, [.. links.Select(l => (l.Job, "state"))]).ConfigureAwait(false);
         for (var i = 0; i < links.Count; i++)
         {
             var (job, link) = links[i];
-            var (state, reason) = (states[2 * i], states[(2 * i) + 1]);
-            if (!Finished(state))
+            if (!Finished(states[i]))
             {
                 continue;
             }
@@ -1134,9 +1213,18 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                     return 0;
                 }
 
+                // The outcome is read again and guarded (its revision): a child retried since the page was read is not finished, and
+                // one retried before the commit refuses it (24 §11).
+                var f = await JobFieldsAsync(wx, [(job, "state"), (job, "reason"), (job, "rev")]).ConfigureAwait(false);
+                wx.Guard("job:" + Hex(job), "rev", f[2] ?? "");
+                if (!Finished(f[0]))
+                {
+                    return 0;
+                }
+
                 wx.HDel(Kids, Hex(job));
-                await AnswerParentAsync(wx, run, wait, null, state == "succeeded" ? null : RunwickErrorCodes.WorkflowChildFailed,
-                    state == "succeeded" ? null : $"Child job {job} ended {state ?? "missing"} ({reason ?? "pruned"}).").ConfigureAwait(false);
+                await AnswerParentAsync(wx, run, wait, null, f[0] == "succeeded" ? null : RunwickErrorCodes.WorkflowChildFailed,
+                    f[0] == "succeeded" ? null : $"Child job {job} ended {f[0] ?? "missing"} ({f[1] ?? "pruned"}).").ConfigureAwait(false);
                 return 1;
             }, ct, lane: RxLane.Background).ConfigureAwait(false);
         }
@@ -1146,13 +1234,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         var due = (RedisResult[])(await ReadAsync(probe, [("Y", IxDeadline, "-\n(" + T19(probe.Now.AddTicks(1)), page.ToString(CultureInfo.InvariantCulture))])
             .ConfigureAwait(false))[0]!;
         var sweep = (RedisResult[])(await ReadAsync(probe, [("L", IxActive, _sweep, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
-        _sweep = sweep.Length > 0 ? (string)sweep[^1]! : ""; // past the last page the next pass starts again
+        _sweep = sweep.Length == page ? (string)sweep[^1]! : ""; // past the last page the next pass starts again
         var ids = due.Select(m => ((string)m!)[20..]).Concat(sweep.Select(m => (string)m!)).Distinct(StringComparer.Ordinal).ToList();
-        if (ids.Count == 0)
-        {
-            return repaired;
-        }
-
         var docs = (await ReadAsync(probe, [.. ids.Select(id => ("G", "wf:" + id, "doc", ""))]).ConfigureAwait(false))
             .Select((r, i) => (Id: Guid.ParseExact(ids[i], "N"), Doc: r.IsNull ? null : Dec<WfRunDoc>((RedisValue)r)))
             .Where(x => x.Doc is { State: "ready" or "running" or "waiting" or "needs_attention" }).ToList();
@@ -1163,7 +1246,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         {
             var d = docs[i].Doc!;
             var jobState = jobs[i] is null ? null : jobStates[k++];
-            var overdue = d.AbandonReason is null && d.DeadlineAt <= probe.Now;
+            var overdue = d.AbandonReason is null && d.DeadlineAt <= probe.Now && !Closed(d);
             var orphan = d.State is "ready" or "running" && Finished(jobState) && !(d.State == "ready" && d.PausedAt is not null && d.AbandonReason is null);
             if (!overdue && !orphan)
             {
@@ -1173,13 +1256,14 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             var id = docs[i].Id;
             repaired += await Do("WorkflowRepair", async wx =>
             {
-                if (await ReadRunAsync(wx, id, Parts.None).ConfigureAwait(false) is not { } run || Closed(run.Doc))
+                // A compensation of a finished run is active work (24 §13.6): only a genuinely terminal run is past repair.
+                if (await ReadRunAsync(wx, id, Parts.Waits).ConfigureAwait(false) is not { } run || Terminal(run.Doc.State))
                 {
                     return 0;
                 }
 
                 var r = run.Doc;
-                if (r.AbandonReason is null && Due(wx, r))
+                if (!Closed(r) && r.AbandonReason is null && Due(wx, r))
                 {
                     Abandon(wx, run, "timed_out");
                     return 1;
@@ -1197,6 +1281,37 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             }, ct, lane: RxLane.Background).ConfigureAwait(false);
         }
 
+        // Lost timers (24 §11): a waiting run past its earliest due time (the overdue index, one page from a cursor) whose open, due
+        // wait has no live timer job gets a new timer activation.
+        var parked = (RedisResult[])(await ReadAsync(probe, [("Y", IxDue, _timers + "\n(" + T19(probe.Now.AddTicks(1)), page.ToString(CultureInfo.InvariantCulture))])
+            .ConfigureAwait(false))[0]!;
+        _timers = parked.Length == page ? "(" + (string)parked[^1]! : "-";
+        foreach (var member in parked.Select(m => (string)m!))
+        {
+            var id = Guid.ParseExact(member[^32..], "N");
+            repaired += await Do("WorkflowRepair", async wx =>
+            {
+                if (await ReadRunAsync(wx, id, Parts.Waits).ConfigureAwait(false) is not { Doc.State: "waiting" } run)
+                {
+                    return 0;
+                }
+
+                var lost = run.Waits.Values.Where(w => w.State == "open" && w.Kind != "member" && w.DueAt <= wx.Now).ToList();
+                var timers = await JobFieldsAsync(wx, [.. lost.Select(w => (w.TimerJob ?? Guid.Empty, "state"))]).ConfigureAwait(false);
+                var restaged = 0;
+                for (var i = 0; i < lost.Count; i++)
+                {
+                    if (Finished(timers[i]))
+                    {
+                        PutWait(wx, run, lost[i] with { TimerJob = StageActivation(wx, id, run.Doc.Seq, run.Doc, lost[i].WaitId, lost[i].DueAt) });
+                        restaged++;
+                    }
+                }
+
+                return restaged;
+            }, ct, lane: RxLane.Background).ConfigureAwait(false);
+        }
+
         return repaired;
     }
 
@@ -1210,6 +1325,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             d.CompletedAt, d.CleanupState, d.SuccessorRun)
         {
             Revision = d.Revision, Generation = d.Generation, Paused = d.PausedAt is not null, CompensationState = d.CompensationState,
+            DetailExpiredAt = d.DetailExpiredAt,
         };
     }
 }
@@ -1249,7 +1365,7 @@ internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[] input, strin
     public Dictionary<string, RedisValue> Fields { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The index members (key, newline, member) the run had when read; empty for a run this transition creates.</summary>
-    public HashSet<string> Indexed { get; set; } = new(StringComparer.Ordinal);
+    public HashSet<(string Key, string Member)> Indexed { get; set; } = [];
 }
 
 /// <summary>The run row (24 §5 <c>wf_runs</c> columns; the input is the separate <c>input</c> field).</summary>
@@ -1334,6 +1450,9 @@ internal sealed class WfRunDoc
     /// <summary>The earliest open due time while the run is <c>waiting</c> (the overdue index, 24 §19.2); null otherwise.</summary>
     public DateTimeOffset? NextDueAt { get; set; }
 
+    /// <summary>The highest inbox sequence number used, so a signal appends without reading the inbox.</summary>
+    public long InboxSeq { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Compensating => CompensationState == "requested";
 }
@@ -1346,6 +1465,9 @@ internal sealed record WfStep(string StepId, int Ordinal, string Kind, string Na
 
     /// <summary>Recorded dependencies (24 §19.8); null when not recorded.</summary>
     public IReadOnlyList<string>? DependsOn { get; init; }
+
+    /// <summary>The run a fork copied this result from (24 §13.5): its effect is the source's, so this run never undoes it.</summary>
+    public Guid? InheritedFrom { get; init; }
 
     public static WfStep From(SavedStep s, int generation, DateTimeOffset created, DateTimeOffset completed) =>
         new(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence, s.Digest, s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, generation, created, completed)
@@ -1394,6 +1516,9 @@ internal sealed record WfWait
     public string? EventType { get; init; }
 
     public IReadOnlyList<string>? DependsOn { get; init; }
+
+    /// <summary>The job of the wait's timer activation, so recovery can tell a lost timer (24 §11).</summary>
+    public Guid? TimerJob { get; init; }
 
     public static WfWait From(WaitRecord w, DateTimeOffset now) => new()
     {

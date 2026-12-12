@@ -249,23 +249,16 @@ internal sealed partial class SqliteWorkflowStore
 
                 InsertRun(tx, next, null, null, null, 0, id, "fork", a.StepId);
 
-                // Results before the cut, recorded decisions and finished timers and children; never a consumed message (24 §13.5).
+                // Results before the cut and recorded decisions only, each marked as inherited from the source: never a wait (a timer, a
+                // child's result, a timeout, an approval) or a message, which the fork meets afresh, and never the right to undo an
+                // inherited effect, which stays the source's (24 §13.5).
                 tx.Exec(Q(tx, """
                     INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message,
-                        attempts, generation, created_at, completed_at, result_type, depends_on)
+                        attempts, generation, created_at, completed_at, result_type, depends_on, inherited_from)
                     SELECT @next, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, 1,
-                        created_at, completed_at, result_type, depends_on
+                        created_at, completed_at, result_type, depends_on, coalesce(inherited_from, @run)
                     FROM runwick_wf_steps WHERE run_id = @run AND ((kind = 'step' AND ordinal < @ordinal) OR (kind = 'patch' AND ordinal <= @ordinal))
                     """).P("run", id).P("next", next.RunId).P("ordinal", plan.Ordinal));
-                tx.Exec(Q(tx, """
-                    INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message,
-                        created_at, resolved_at, depends_on)
-                    SELECT @next, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message, created_at, resolved_at,
-                        depends_on
-                    FROM runwick_wf_waits
-                    WHERE run_id = @run AND created_at < @cut
-                      AND ((kind IN ('sleep', 'job', 'workflow') AND state = 'resolved') OR (kind IN ('event', 'read') AND state = 'timed_out'))
-                    """).P("run", id).P("next", next.RunId).P("cut", plan.Completed));
                 CopyAttributes(tx, id, next.RunId);
                 details["step"] = a.StepId;
                 details["newRunId"] = next.RunId.ToString("D");
@@ -296,11 +289,11 @@ internal sealed partial class SqliteWorkflowStore
                 }
 
                 var targets = tx.Query(Q(tx, """
-                    SELECT step_id, ordinal, name, state, generation FROM runwick_wf_steps
+                    SELECT step_id, ordinal, name, state, generation, inherited_from IS NOT NULL FROM runwick_wf_steps
                     WHERE run_id = @run AND kind = 'step' AND step_id IN (SELECT value FROM json_each(@steps))
                     ORDER BY ordinal DESC
                     """).P("run", id).Arr("steps", a.Steps!), r => (Id: r.GetString(0), Ordinal: r.GetInt32(1), Name: r.GetString(2), State: r.GetString(3),
-                    Generation: r.GetInt32(4)));
+                    Generation: r.GetInt32(4), Inherited: r.Bool(5)));
                 if (targets.Count != a.Steps!.Count)
                 {
                     return No(tx, StoreStatus.NotFound, "workflow_step_not_found");
@@ -313,6 +306,11 @@ internal sealed partial class SqliteWorkflowStore
                     if (target.State != "succeeded")
                     {
                         return No(tx, StoreStatus.InvalidState, "workflow_step_not_succeeded", target.Name);
+                    }
+
+                    if (target.Inherited)
+                    {
+                        return No(tx, StoreStatus.InvalidState, "workflow_step_inherited", target.Name); // the source's effect: only it may undo it
                     }
 
                     if (!a.Undoable!.Contains(target.Name))

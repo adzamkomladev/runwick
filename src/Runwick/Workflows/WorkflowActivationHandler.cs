@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using Runwick.Protocol;
 using Runwick.Registration;
 
 namespace Runwick.Workflows;
@@ -209,7 +210,7 @@ internal sealed class WorkflowActivationHandler(
                 // An orchestration fault retries under the activation job's own policy; the last execution fails the run
                 // (or, for a cleanup, records the cleanup as failed under the original reason).
                 if (o.Error is WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost } or OperationCanceledException
-                    || job.ExecutionNumber < job.MaxExecutions)
+                    or StoreOutcomeUnknownException || job.ExecutionNumber < job.MaxExecutions)
                 {
                     ExceptionDispatchInfo.Throw(o.Error!);
                 }

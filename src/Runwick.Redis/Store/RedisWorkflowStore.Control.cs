@@ -36,7 +36,7 @@ internal sealed partial class RedisWorkflowStore
             var refusal = decided.Refusal is { } no
                 ? RedisStore.Json(new JsonObject { ["status"] = no.Status.ToString(), ["code"] = no.Error!.Code, ["detail"] = no.Error.Detail })
                 : null;
-            var r = await CommitAsync(wx, new RxOp(App, command.CommandId, action.Kind, notAfter, fp, RxLane.Background, 'd'), refusal,
+            var r = await CommitAsync(wx, new RxOp(App, command.CommandId, action.Kind, notAfter, fp, RxLane.Background, wx.ItemCount > 0 ? 'c' : 'd'), refusal,
                 decided.Result is { } result ? RedisStore.Json(WriteResult(result)) : "{}", null).ConfigureAwait(false);
             if (r.Code == "workflow_conflict" && !r.HasValue)
             {
@@ -270,17 +270,12 @@ internal sealed partial class RedisWorkflowStore
                 Bind(wx, next);
                 var fork = InsertRun(wx, next, null, null, null, 0, id, "fork", a.StepId);
 
-                // Results before the cut, recorded decisions and finished timers and children. Never a consumed message (an approval),
-                // a live child or a pending message: the fork waits for those afresh (24 §13.5).
+                // Results before the cut and recorded decisions only, each marked as inherited from the source: never a wait (a timer, a
+                // child's result, a timeout, an approval) or a message, which the fork meets afresh, and never the right to undo an
+                // inherited effect, which stays the source's (24 §13.5).
                 foreach (var s in run.Steps.Values.Where(s => (s.Kind == "step" && s.Ordinal < plan.Ordinal) || (s.Kind == "patch" && s.Ordinal <= plan.Ordinal)))
                 {
-                    PutStep(wx, fork, s with { Generation = 1 });
-                }
-
-                foreach (var w in run.Waits.Values.Where(w => w.CreatedAt < plan.Completed
-                    && ((w.Kind is "sleep" or "job" or "workflow" && w.State == "resolved") || (w.Kind is "event" or "read" && w.State == "timed_out"))))
-                {
-                    PutWait(wx, fork, w with { MessageId = null, GroupId = null, ChildId = null });
+                    PutStep(wx, fork, s with { Generation = 1, InheritedFrom = s.InheritedFrom ?? id });
                 }
 
                 SaveAttributes(wx, fork, run.Attributes);
@@ -325,6 +320,11 @@ internal sealed partial class RedisWorkflowStore
                     if (target.State != "succeeded")
                     {
                         return No(StoreStatus.InvalidState, "workflow_step_not_succeeded", target.Name);
+                    }
+
+                    if (target.InheritedFrom is not null)
+                    {
+                        return No(StoreStatus.InvalidState, "workflow_step_inherited", target.Name); // the source's effect: only it may undo it
                     }
 
                     if (!a.Undoable!.Contains(target.Name))

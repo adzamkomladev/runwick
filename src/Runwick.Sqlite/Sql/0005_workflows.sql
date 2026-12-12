@@ -74,6 +74,7 @@ CREATE TABLE runwick_wf_steps (
     completed_at  INTEGER NOT NULL,
     result_type   TEXT,
     depends_on    TEXT,
+    inherited_from BLOB,
     CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, step_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -107,6 +108,7 @@ CREATE TABLE runwick_wf_waits (
     resolved_at    INTEGER,
     event_type     TEXT,
     depends_on     TEXT,
+    timer_job      BLOB,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -191,6 +193,13 @@ CREATE INDEX runwick_wf_runs_active ON runwick_wf_runs (application, queue, stat
 CREATE INDEX runwick_wf_waits_due ON runwick_wf_waits (due_at, run_id) WHERE state = 'open' AND due_at IS NOT NULL;
 CREATE INDEX runwick_wf_runs_expiry ON runwick_wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL AND completed_at IS NOT NULL;
 
+-- Recovery (24 §11): the sweep pages active runs by run ID and due deadlines come from their own index, so a pass never walks
+-- finished history; a chain's members are found by business ID (message deduplication across continuations, 24 §9).
+CREATE INDEX runwick_wf_runs_sweep ON runwick_wf_runs (application, run_id) WHERE state IN ('ready', 'running', 'waiting', 'needs_attention');
+CREATE INDEX runwick_wf_runs_deadline ON runwick_wf_runs (application, deadline_at)
+    WHERE abandon_reason IS NULL AND deadline_at IS NOT NULL AND state IN ('ready', 'running', 'waiting', 'needs_attention');
+CREATE INDEX runwick_wf_runs_business ON runwick_wf_runs (application, name, business_id);
+
 -- Workflow commands and disclosures are management audit rows (24 §17.3). SQLite cannot alter a CHECK, so the table is rebuilt with
 -- the new operations and the target kind 'workflow'; rows, audit IDs and the AUTOINCREMENT sequence carry over.
 CREATE TABLE runwick_management_audit_next (
@@ -216,6 +225,12 @@ CREATE TABLE runwick_management_audit_next (
 ) STRICT;
 
 INSERT INTO runwick_management_audit_next SELECT * FROM runwick_management_audit;
+-- The AUTOINCREMENT high-water mark carries over even when the newest (or every) row was deleted: audit IDs are never reused.
+UPDATE sqlite_sequence SET seq = max(seq, coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'runwick_management_audit'), 0))
+WHERE name = 'runwick_management_audit_next';
+INSERT INTO sqlite_sequence (name, seq)
+SELECT 'runwick_management_audit_next', seq FROM sqlite_sequence
+WHERE name = 'runwick_management_audit' AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'runwick_management_audit_next');
 DROP TABLE runwick_management_audit;
 ALTER TABLE runwick_management_audit_next RENAME TO runwick_management_audit;
 CREATE INDEX runwick_management_audit_target ON runwick_management_audit (application, target_kind, target_id, audit_id);

@@ -18,6 +18,13 @@ public sealed class SqliteWorkflowBasicTests : WorkflowTestsBase
 }
 
 [Trait("Category", "Fault")]
+[Trait("Item", "WF-ASTRA")]
+public sealed class SqliteWorkflowSafetyTests : WorkflowSafetyTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+[Trait("Category", "Fault")]
 [Trait("Item", "WF-B4")]
 public sealed class SqliteWorkflowLifecycleTests : WorkflowLifecycleTestsBase
 {
@@ -167,11 +174,8 @@ public sealed class SqliteWorkflowTransactionTests
         await using var f = await Start("sqwftxfence");
         await using var w = Host(f, new WorkflowScripts());
         var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
-        var job = Guid.Parse((await WorkflowSql.TextAsync(f, "SELECT job_id::text FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'")).Single());
         var store = w.Services.GetRequiredService<SqliteWorkflowStore>();
-        var (stale, current) = (Guid.NewGuid(), Guid.NewGuid());
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, stale, (_, _) => true, CancellationToken.None));
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, current, (_, _) => true, CancellationToken.None));
+        var (_, stale, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run); // a real attempt whose lease expired, then the next attempt
 
         var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
         var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
@@ -183,6 +187,17 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.False(context.Saved);
         Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM biz"));
         Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick_wf_steps"));
+
+        // The owner's checkpoint already exists (an earlier try committed): the insert refuses, so this try's rows roll back too.
+        await store.SaveStepAsync(run.Value, current, "s1", step, [], new Dictionary<string, string>(), CancellationToken.None);
+        var again = new WorkflowContext.StepContext("key", 2, CancellationToken.None)
+        {
+            Checkpoint = (_, _) => new StepCheckpoint(run.Value, current, "s1", step, [], new Dictionary<string, string>()),
+        };
+        var exists = await Assert.ThrowsAsync<WorkflowException>(() => store.StepInTransactionAsync(again, (tx, _) => Task.FromResult(Insert(tx, 2))));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, exists.Code);
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM biz"));
+        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick_wf_steps"));
     }
 
     [Fact]
@@ -199,11 +214,20 @@ public sealed class SqliteWorkflowTransactionTests
         // A row written at revision 4 stays as it was (0005 only adds tables).
         SqliteSnapshotReader.Exec(path, "INSERT INTO runwick_application_controls (application, created_at, updated_at) VALUES ('legacy', 1, 1)");
 
+        // Audit IDs are never reused (16 §3): the newest row was pruned, so the sequence is ahead of every kept row.
+        foreach (var n in new[] { 1, 2, 3 })
+        {
+            SqliteSnapshotReader.Exec(path, $"INSERT INTO runwick_management_audit (application, command_id, operation, target_kind, target_id, actor_subject, actor_scheme, occurred_at) VALUES ('legacy', randomblob(16), 'Cancel', 'job', 'j{n}', 'ops', 'test', {n})");
+        }
+
+        SqliteSnapshotReader.Exec(path, "DELETE FROM runwick_management_audit WHERE audit_id = 3");
+
         var upgrade = await RunwickSqliteMigrations.MigrateAsync(cs, Ct);
         Assert.Equal(["0005_workflows:expand", "0005_workflows:validate", "0005_workflows:activate"], upgrade.AppliedPhases);
         Assert.Equal(5, upgrade.SchemaRevision);
         Assert.Equal(baseline.StoreId, upgrade.StoreId);
         Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_application_controls WHERE application = 'legacy'"));
+        Assert.Equal(3L, SqliteSnapshotReader.Count(path, "SELECT seq FROM sqlite_sequence WHERE name = 'runwick_management_audit'"));
         Assert.Equal(11L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
         Assert.Empty((await RunwickSqliteMigrations.MigrateAsync(cs, Ct)).AppliedPhases);
     }

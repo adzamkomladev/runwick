@@ -71,36 +71,36 @@ internal sealed partial class RedisWorkflowStore
         return (parts[0]!, int.Parse(parts[1]!, CultureInfo.InvariantCulture), parts[2]!, parts[3]!, parts[4]);
     }
 
-    /// <summary>Every index member a run with this doc belongs to, as key, newline, member.</summary>
-    static HashSet<string> IndexMembers(Guid id, WfRunDoc d)
+    /// <summary>Every index member a run with this doc belongs to, as (key, member): a cell key may hold any character of an error code.</summary>
+    static HashSet<(string Key, string Member)> IndexMembers(Guid id, WfRunDoc d)
     {
         var hex = Hex(id);
         var created = Inv(d.CreatedAt) + "|" + hex;
         var cell = Cell(d);
-        var set = new HashSet<string>(StringComparer.Ordinal) { IxCreated + "\n" + created, IxCell(cell) + "\n" + created, IxCells + "\n" + cell };
+        var set = new HashSet<(string, string)> { (IxCreated, created), (IxCell(cell), created), (IxCells, cell) };
         if (d.State is "ready" or "running")
         {
-            set.Add(IxActive + "\n" + hex);
+            set.Add((IxActive, hex));
         }
 
         if (d.DeadlineAt is { } deadline && d.AbandonReason is null && !Closed(d))
         {
-            set.Add(IxDeadline + "\n" + T19(deadline) + "|" + hex);
+            set.Add((IxDeadline, T19(deadline) + "|" + hex));
         }
 
         if (d.CompletedAt is { } done && d.DetailExpiredAt is null && Terminal(d.State))
         {
-            set.Add(IxDone + "\n" + T19(done) + "|" + hex);
+            set.Add((IxDone, T19(done) + "|" + hex));
         }
 
         if (d.State is "ready" or "needs_attention")
         {
-            set.Add(IxSince(d.Queue, d.State) + "\n" + T19(d.UpdatedAt) + "|" + hex);
+            set.Add((IxSince(d.Queue, d.State), T19(d.UpdatedAt) + "|" + hex));
         }
 
         if (d.State == "waiting" && d.NextDueAt is { } due)
         {
-            set.Add(IxDue + "\n" + T19(due) + "|" + d.Queue + "|" + hex);
+            set.Add((IxDue, T19(due) + "|" + d.Queue + "|" + hex));
         }
 
         return set;
@@ -118,19 +118,14 @@ internal sealed partial class RedisWorkflowStore
         }
 
         var now = IndexMembers(run.Id, run.Doc);
-        foreach (var gone in run.Indexed.Where(m => !now.Contains(m)))
+        foreach (var (key, member) in run.Indexed.Where(m => !now.Contains(m) && m.Key != IxCells))
         {
-            var nl = gone.IndexOf('\n', StringComparison.Ordinal);
-            if (gone[..nl] != IxCells)
-            {
-                wx.ZRem(gone[..nl], gone[(nl + 1)..]);
-            }
+            wx.ZRem(key, member);
         }
 
-        foreach (var added in now.Where(m => !run.Indexed.Contains(m)))
+        foreach (var (key, member) in now.Where(m => !run.Indexed.Contains(m)))
         {
-            var nl = added.IndexOf('\n', StringComparison.Ordinal);
-            wx.ZAdd(added[..nl], added[(nl + 1)..]);
+            wx.ZAdd(key, member);
         }
 
         run.Indexed = now;
@@ -516,71 +511,137 @@ internal sealed partial class RedisWorkflowStore
     /// batch): as the SQL stores, the oldest finished runs past the class horizon lose their values and records; the run's doc,
     /// attributes and binding stay. Each run is its own guarded commit.
     /// </summary>
-    internal async Task<int> ExpireDetailAsync(bool completed, int rows, CancellationToken ct)
+    /// <summary>Where each class's expiry sweep of the done index stopped (24 §17.6): a field per class, absent at the start.</summary>
+    const string ExpirySweep = "wf:ix:sweep";
+
+    /// <summary>
+    /// One workflow detail expiry pass under the budget the jobs' batch left (17 §4.1): the oldest finished runs past the horizon, from
+    /// the class's stored cursor, so runs that stay protected (an open parent, a successor that keeps its detail) never hide later
+    /// ones. Complete only when the sweep reached the horizon; the cursor then starts over.
+    /// </summary>
+    internal async Task<(int Expired, long Bytes, bool Complete)> ExpireDetailAsync(bool completed, int rows, long bytes, bool atLeastOne,
+        CancellationToken ct)
     {
         var policy = (await store.GetRetentionAsync(App, ct).ConfigureAwait(false)).Value.Policy.Policy;
         if ((completed ? policy.CompletedDetail : policy.FailedDetail) is not { } horizon)
         {
-            return 0;
+            return (0, 0, true);
         }
 
         string[] states = completed ? ["completed", "cancelled", "continued"] : ["failed", "timed_out"];
+        var cls = completed ? "completed" : "failed";
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        await ReadAsync(wx, [("C", IxDone, "", "")]).ConfigureAwait(false); // fixes the decision time
+        var stored = (await ReadAsync(wx, [("G", ExpirySweep, cls, "")]).ConfigureAwait(false))[0]; // also fixes the decision time
+        var cursor = stored.IsNull ? null : (string?)stored;
         var cutoff = wx.Now - horizon;
-        var lo = "-";
-        var scanned = 0;
-        var expired = 0;
+        var (scanned, expired, used, end) = (0, 0, 0L, false);
+        bool Eligible(WfRunDoc d) => d.DetailExpiredAt is null && d.CompletedAt is { } at && at < cutoff && states.Contains(d.State) && d.PausedAt is null
+            && !d.Compensating;
         while (expired < rows && scanned < MaxScannedRuns)
         {
             // The oldest finished runs whose detail is kept, in completion order up to the cutoff (the done index), a page at a time.
-            var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxDone, lo + "\n(" + T19(cutoff), ScanPage.ToString(CultureInfo.InvariantCulture))])
-                .ConfigureAwait(false))[0]!;
+            var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxDone, (cursor is null ? "-" : "(" + cursor) + "\n(" + T19(cutoff),
+                ScanPage.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
             if (members.Length == 0)
             {
+                end = true;
                 break;
             }
 
             scanned += members.Length;
-            lo = "(" + (string)members[^1]!;
-            var page = await DocsAsync(wx, members.Select(m => Guid.ParseExact(((string)m!)[20..], "N"))).ConfigureAwait(false);
-            var related = (await DocsAsync(wx, page.SelectMany(x => new[] { x.Doc.ParentRun, x.Doc.SuccessorRun }).OfType<Guid>()).ConfigureAwait(false))
-                .ToDictionary(x => x.Id, x => x.Doc);
-            bool Eligible(WfRunDoc d, IReadOnlyDictionary<Guid, WfRunDoc> all) => d.DetailExpiredAt is null && d.CompletedAt is { } at && at < cutoff
-                && states.Contains(d.State) && d.PausedAt is null && !d.Compensating
-                && (d.ParentRun is not { } p || !all.TryGetValue(p, out var parent) || parent.CompletedAt is not null)
-                && (d.SuccessorRun is not { } s || (all.TryGetValue(s, out var next) && next.DetailExpiredAt is not null));
-            foreach (var (id, _) in page.Where(x => Eligible(x.Doc, related)).Take(rows - expired))
+            var docs = (await DocsAsync(wx, members.Select(m => Guid.ParseExact(((string)m!)[20..], "N"))).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.Doc);
+            var stop = false;
+            foreach (var member in members.Select(m => (string)m!))
             {
-                expired += await Do("WorkflowExpireDetail", async t =>
+                var id = Guid.ParseExact(member[20..], "N");
+                if (docs.TryGetValue(id, out var doc) && Eligible(doc))
                 {
-                    if (await ReadRunAsync(t, id, Parts.None).ConfigureAwait(false) is not { } run)
+                    if (expired >= rows)
                     {
-                        return 0;
+                        stop = true;
+                        break;
                     }
 
-                    var links = (await DocsAsync(t, new[] { run.Doc.ParentRun, run.Doc.SuccessorRun }.OfType<Guid>()).ConfigureAwait(false))
-                        .ToDictionary(x => x.Id, x => x.Doc);
-                    if (!Eligible(run.Doc, links))
+                    var left = bytes - used;
+                    var first = atLeastOne && expired == 0;
+                    var size = await Do("WorkflowExpireDetail", async t =>
                     {
-                        return 0;
+                        if (await ReadRunAsync(t, id, Parts.None).ConfigureAwait(false) is not { } run || !Eligible(run.Doc))
+                        {
+                            return 0L;
+                        }
+
+                        // The parent and successor through the guarded reader: a parent rerun before this commit refuses it (24 §16.2).
+                        var d = run.Doc;
+                        if ((d.ParentRun is { } p && await ReadRunAsync(t, p, Parts.None).ConfigureAwait(false) is { Doc.CompletedAt: null })
+                            || (d.SuccessorRun is { } n && await ReadRunAsync(t, n, Parts.None).ConfigureAwait(false) is not { Doc.DetailExpiredAt: not null }))
+                        {
+                            return 0L;
+                        }
+
+                        // shortcut: the size is the input and result only (step results and payloads are not read here); read the
+                        // record sizes if one run's history ever outgrows the detail budget on its own.
+                        var size = run.Input.Length + (d.Result?.Length ?? 0) + 1L;
+                        if (size > left && !first)
+                        {
+                            return -1L; // over the detail budget: this batch ends here, nothing written
+                        }
+
+                        (d.Result, d.ErrorMessage, d.CleanupError, d.CompensationError, d.CompensationSteps, d.DetailExpiredAt) = (null, null, null, null, null, t.Now);
+                        Touch(run);
+                        t.HSet(RunKey(id), "input", Array.Empty<byte>());
+                        foreach (var part in "stwixhv")
+                        {
+                            t.Write("D", Sub(id, part), RedisValue.EmptyString, RedisValue.EmptyString);
+                        }
+
+                        return size;
+                    }, ct, lane: RxLane.Background).ConfigureAwait(false);
+                    if (size < 0)
+                    {
+                        stop = true;
+                        break;
                     }
 
-                    var d = run.Doc;
-                    (d.Result, d.ErrorMessage, d.CleanupError, d.CompensationError, d.CompensationSteps, d.DetailExpiredAt) = (null, null, null, null, null, t.Now);
-                    Touch(run);
-                    t.HSet(RunKey(id), "input", Array.Empty<byte>());
-                    foreach (var part in "stwixhv")
+                    if (size > 0)
                     {
-                        t.Write("D", Sub(id, part), RedisValue.EmptyString, RedisValue.EmptyString);
+                        (expired, used) = (expired + 1, used + size);
                     }
+                }
 
-                    return 1;
-                }, ct, lane: RxLane.Background).ConfigureAwait(false);
+                cursor = member; // past every member decided, expired or skipped
+            }
+
+            if (stop)
+            {
+                break;
+            }
+
+            if (members.Length < ScanPage)
+            {
+                end = true;
+                break;
             }
         }
 
-        return expired;
+        var next = end ? null : cursor;
+        if (next != (stored.IsNull ? null : (string?)stored))
+        {
+            await Do("WorkflowExpirySweep", t =>
+            {
+                if (next is null)
+                {
+                    t.HDel(ExpirySweep, cls);
+                }
+                else
+                {
+                    t.HSet(ExpirySweep, cls, next);
+                }
+
+                return Task.FromResult(true);
+            }, ct, lane: RxLane.Background).ConfigureAwait(false);
+        }
+        return (expired, used, end);
     }
 }

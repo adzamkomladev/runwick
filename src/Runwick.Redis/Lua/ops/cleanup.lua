@@ -142,6 +142,7 @@ local function live(id)
   for _, sid in ipairs(U.list(j.scopes)) do
     if U.hget('permits', sid .. ':' .. id) then return true end
   end
+  if U.hget('wf:kids', id) then return true end -- a workflow child whose outcome is not delivered yet (24 §9)
   return false
 end
 
@@ -241,7 +242,16 @@ function M.decide()
       details = { batches = p.db or 0, day = ymd(p.day), failures = p.df or 0, rows = p.dr or 0 } })
   end
   local rows = math.min(tonumber(ARGS(3)), 100)
-  local deleted, complete, cs, ca, ck = sweep(p, rows)
+  -- ARGS 7/8: what the workflow phase of a detail batch already expired under the same budget (24 §17.6), counted in this batch's
+  -- progress; a budget it used up leaves this phase nothing.
+  local extra, extraDone = tonumber(ARGS(7) or '0') or 0, (ARGS(8) or '1') ~= '0'
+  local deleted, complete, cs, ca, ck
+  if rows > 0 then
+    deleted, complete, cs, ca, ck = sweep(p, rows)
+  else
+    deleted, complete, cs, ca, ck = 0, false, p.cs, p.ca, p.ck
+  end
+  deleted, complete = deleted + extra, complete and extraDone
   local caught = complete and (p.pr or 0) + deleted == 0
   if caught then p.cu = NOW end
   p.cs, p.ca, p.ck = cs, ca, ck

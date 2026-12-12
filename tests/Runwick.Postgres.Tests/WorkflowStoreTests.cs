@@ -18,6 +18,13 @@ public sealed class WorkflowTests : WorkflowTestsBase
 }
 
 [Trait("Category", "Fault")]
+[Trait("Item", "WF-ASTRA")]
+public sealed class WorkflowSafetyTests : WorkflowSafetyTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Postgres;
+}
+
+[Trait("Category", "Fault")]
 [Trait("Item", "WF-B3")]
 public sealed class WorkflowLifecycleTests : WorkflowLifecycleTestsBase
 {
@@ -105,11 +112,8 @@ public sealed class WorkflowTransactionStepTests
         await using var f = await Start("wftxfence");
         await using var w = Host(f, new WorkflowScripts());
         var run = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new ScriptedWorkflow("never"))).RunId;
-        var job = Guid.Parse((await WorkflowSql.TextAsync(f, "SELECT job_id::text FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'")).Single());
         var store = w.Services.GetRequiredService<PgWorkflowStore>();
-        var (stale, current) = (Guid.NewGuid(), Guid.NewGuid());
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, stale, (_, _) => true, CancellationToken.None));
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, current, (_, _) => true, CancellationToken.None));
+        var (_, stale, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run); // a real attempt whose lease expired, then the next attempt
 
         var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
         var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
@@ -121,6 +125,17 @@ public sealed class WorkflowTransactionStepTests
         Assert.False(context.Saved);
         Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM public.biz"));
         Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps"));
+
+        // The owner's checkpoint already exists (an earlier try committed): the insert refuses, so this try's rows roll back too.
+        await store.SaveStepAsync(run.Value, current, "s1", step, [], new Dictionary<string, string>(), CancellationToken.None);
+        var again = new WorkflowContext.StepContext("key", 2, CancellationToken.None)
+        {
+            Checkpoint = (_, _) => new StepCheckpoint(run.Value, current, "s1", step, [], new Dictionary<string, string>()),
+        };
+        var exists = await Assert.ThrowsAsync<WorkflowException>(() => store.StepInTransactionAsync(again, (tx, _) => Insert(tx, 2)));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, exists.Code);
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM public.biz"));
+        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps"));
     }
 }
 

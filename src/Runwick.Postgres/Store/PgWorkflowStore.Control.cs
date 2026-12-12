@@ -250,24 +250,16 @@ internal sealed partial class PgWorkflowStore
 
                 await InsertRun(conn, t, next, null, null, null, 0, ct, id, "fork", a.StepId).ConfigureAwait(false);
 
-                // Results before the cut, recorded decisions and finished timers and children. Never a consumed message (an approval),
-                // a live child or a pending message: the fork waits for those afresh (24 §13.5).
+                // Results before the cut and recorded decisions only, each marked as inherited from the source: never a wait (a timer, a
+                // child's result, a timeout, an approval) or a message, which the fork meets afresh, and never the right to undo an
+                // inherited effect, which stays the source's (24 §13.5).
                 await Exec(conn, t, """
                     INSERT INTO runwick.wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message,
-                        attempts, generation, created_at, completed_at, result_type, depends_on)
+                        attempts, generation, created_at, completed_at, result_type, depends_on, inherited_from)
                     SELECT @next, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, 1,
-                        created_at, completed_at, result_type, depends_on
+                        created_at, completed_at, result_type, depends_on, coalesce(inherited_from, @run)
                     FROM runwick.wf_steps WHERE run_id = @run AND ((kind = 'step' AND ordinal < @ordinal) OR (kind = 'patch' AND ordinal <= @ordinal))
                     """, ct, ("run", id), ("next", next.RunId), ("ordinal", plan.Ordinal)).ConfigureAwait(false);
-                await Exec(conn, t, """
-                    INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message,
-                        created_at, resolved_at, depends_on)
-                    SELECT @next, wait_id, kind, event_name, due_at, state, correlation_id, result, error_code, error_message, created_at, resolved_at,
-                        depends_on
-                    FROM runwick.wf_waits
-                    WHERE run_id = @run AND created_at < @cut
-                      AND ((kind IN ('sleep', 'job', 'workflow') AND state = 'resolved') OR (kind IN ('event', 'read') AND state = 'timed_out'))
-                    """, ct, ("run", id), ("next", next.RunId), ("cut", plan.Completed)).ConfigureAwait(false);
                 await CopyAttributes(conn, t, id, next.RunId, ct).ConfigureAwait(false);
                 details["step"] = a.StepId;
                 details["newRunId"] = next.RunId.ToString("D");
@@ -298,9 +290,11 @@ internal sealed partial class PgWorkflowStore
                 }
 
                 var targets = await Rows(conn, t, """
-                    SELECT step_id, ordinal, name, state, generation FROM runwick.wf_steps WHERE run_id = @run AND kind = 'step' AND step_id = ANY(@steps)
+                    SELECT step_id, ordinal, name, state, generation, inherited_from IS NOT NULL FROM runwick.wf_steps
+                    WHERE run_id = @run AND kind = 'step' AND step_id = ANY(@steps)
                     ORDER BY ordinal DESC
-                    """, r => (Id: r.GetString(0), Ordinal: r.GetInt32(1), Name: r.GetString(2), State: r.GetString(3), Generation: r.GetInt32(4)), ct,
+                    """, r => (Id: r.GetString(0), Ordinal: r.GetInt32(1), Name: r.GetString(2), State: r.GetString(3), Generation: r.GetInt32(4),
+                        Inherited: r.GetBoolean(5)), ct,
                     ("run", id), ("steps", a.Steps!.ToArray())).ConfigureAwait(false);
                 if (targets.Count != a.Steps!.Count)
                 {
@@ -314,6 +308,11 @@ internal sealed partial class PgWorkflowStore
                     if (target.State != "succeeded")
                     {
                         return No(tx, StoreStatus.InvalidState, "workflow_step_not_succeeded", target.Name);
+                    }
+
+                    if (target.Inherited)
+                    {
+                        return No(tx, StoreStatus.InvalidState, "workflow_step_inherited", target.Name); // the source's effect: only it may undo it
                     }
 
                     if (!a.Undoable!.Contains(target.Name))

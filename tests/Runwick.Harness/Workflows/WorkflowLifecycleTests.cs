@@ -575,6 +575,45 @@ public abstract class WorkflowLifecycleTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF-RECOVERY-TIMER")]
+    public async Task Recovery_restages_a_lost_timer_of_a_parked_run_and_the_timeout_then_fires()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfrectimer"), Kind);
+        var scripts = new LifeScripts();
+        scripts.Scripts["timer"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("never", TimeSpan.FromSeconds(1))).Value ?? "timed out";
+        WorkflowRunId run;
+        await using (var w = Host(f, scripts))
+        {
+            await w.StartAsync();
+            run = (await Client(w).StartAsync(new LifeWorkflow("timer"))).RunId;
+            await WaitState(f, run, "waiting");
+        }
+
+        // The timer's job is gone (an operator cancelled it): the parked run would wait forever.
+        await using var w2 = Host(f, scripts);
+        var store = w2.Services.GetRequiredService<IWorkflowStore>();
+        var control = w2.Services.GetRequiredService<IJobControl>();
+        var timers = await Text(f, """
+            SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j
+            WHERE j.state = 'pending' AND j.job_id = (SELECT timer_job FROM runwick.wf_waits WHERE run_id = @r)
+            """, run);
+        var parts = Assert.Single(timers).Split('|');
+        Assert.Equal("cancelled", (await control.CancelAsync(new JobTarget(new JobId(Guid.Parse(parts[0])), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+            long.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture)), new ManagementActor("test", null, "test"), "test")).Effect);
+
+        await Task.Delay(TimeSpan.FromSeconds(1.2));
+        var repaired = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            repaired += await store.RepairAsync(100, CancellationToken.None);
+        }
+
+        Assert.Equal(1, repaired);
+        await w2.StartAsync();
+        Assert.Equal("timed out", (await Result(w2, run)).Value);
+    }
+
+    [Fact]
     [Trait("Case", "WF-RECOVERY")]
     public async Task Recovery_repairs_a_ready_run_without_an_activation_and_an_unlatched_deadline_and_a_second_pass_finds_nothing()
     {
