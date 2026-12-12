@@ -3,9 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Workflows;
-using static Runwick.Postgres.Tests.DispatchSupport;
+using static Runwick.Harness.Store.WorkflowSql;
 
-namespace Runwick.Postgres.Tests;
+namespace Runwick.Harness.Workflows;
 
 [WorkflowName("test.scripted")]
 public sealed record ScriptedWorkflow(string Script, string Note = "") : IWorkflow<string>;
@@ -31,11 +31,12 @@ internal sealed class ScriptedWorkflowHandler(WorkflowScripts scripts) : IWorkfl
     }
 }
 
-/// <summary>Workflows on PostgreSQL (24 §6): the first proof, suspension, fence, signal races, timers, replay mismatch and WF03–WF07 parts.</summary>
-[Trait("Category", "Fault")]
-[Trait("Item", "WF-B2")]
-public sealed class WorkflowTests
+/// <summary>Workflows on every store (24 §6): the first proof, suspension, fence, signal races, timers, replay mismatch and WF03–WF07 parts.</summary>
+public abstract class WorkflowTestsBase
 {
+    /// <summary>The store this run of the shared bodies uses.</summary>
+    protected abstract StoreKind Kind { get; }
+
     static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
 
     static string Ns(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
@@ -55,10 +56,10 @@ public sealed class WorkflowTests
         WorkerHost.WaitUntil(() => RunState(f, run).GetAwaiter().GetResult() == state, Long, $"run {run} {state}");
 
     static Task<long> Activations(DriverFixture f) =>
-        f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'");
+        CountAsync(f, "SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'");
 
     static Task<long> UnfinishedActivations(DriverFixture f) =>
-        f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation' AND state <> 'succeeded'");
+        CountAsync(f, "SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation' AND state <> 'succeeded'");
 
     static Task<List<string>> Text(DriverFixture f, string sql, WorkflowRunId run) => TextAsync(f, sql, ("r", run.Value));
 
@@ -66,7 +67,7 @@ public sealed class WorkflowTests
     [Trait("Case", "WF-FIRST-PROOF")]
     public async Task First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf_first"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf_first"), Kind);
         var scripts = new WorkflowScripts();
         var block = new TaskCompletionSource();
         var killWorkerA = true;
@@ -96,7 +97,7 @@ public sealed class WorkflowTests
         var run = (await Client(a).StartAsync(new ScriptedWorkflow("order"), new WorkflowStartOptions { BusinessId = "order-42" })).RunId;
         await a.StartAsync();
         await WorkerHost.WaitUntil(() => scripts.Count("killed") == 1, Long, "worker A after the charge");
-        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r AND name = 'charge' AND state = 'succeeded'", ("r", run.Value)));
+        Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r AND name = 'charge' AND state = 'succeeded'", ("r", run.Value)));
 
         // Kill A: its attempt never finishes and stops renewing; the lease expires in storage.
         killWorkerA = false;
@@ -132,7 +133,7 @@ public sealed class WorkflowTests
             """, run));
         Assert.Equal(["event|approval|resolved|msg-1"], await Text(f,
             "SELECT kind || '|' || event_name || '|' || state || '|' || message_id FROM runwick.wf_waits WHERE run_id = @r", run));
-        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @r AND consumed_by_wait IS NOT NULL", ("r", run.Value)));
+        Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @r AND consumed_by_wait IS NOT NULL", ("r", run.Value)));
         Assert.Equal(["order-42"], await Text(f, "SELECT business_id FROM runwick.wf_bindings WHERE run_id = @r", run));
 
         // Two activations: the start (killed once, then retaken by B) and the signal wake; both finished through staged completion.
@@ -151,7 +152,7 @@ public sealed class WorkflowTests
     [Trait("Case", "WF-SUSPEND")]
     public async Task Suspension_cases_on_the_real_store_catch_all_finally_and_parallel_bodies()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf_suspend"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf_suspend"), Kind);
         var scripts = new WorkflowScripts();
         scripts.Scripts["s"] = async (wf, _) =>
         {
@@ -193,7 +194,7 @@ public sealed class WorkflowTests
         var run = (await Client(w).StartAsync(new ScriptedWorkflow("s"))).RunId;
         await WaitRunState(f, run, "waiting");
         Assert.Equal((1, 1, 0, 0), (scripts.Count("a"), scripts.Count("b"), scripts.Count("caught"), scripts.Count("finally")));
-        Assert.Equal(2L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r AND state = 'succeeded'", ("r", run.Value)));
+        Assert.Equal(2L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r AND state = 'succeeded'", ("r", run.Value)));
 
         await Client(w).SignalAsync(run, "go", "go!", "m1");
         var outcome = await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long);
@@ -205,7 +206,7 @@ public sealed class WorkflowTests
     [Trait("Case", "WF-FENCE")]
     public async Task A_stale_attempt_cannot_save_a_step_or_park_after_another_attempt_claimed_the_run()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf_fence"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf_fence"), Kind);
         await using var w = Host(f, new WorkflowScripts());
         var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
         var job = Guid.Parse((await TextAsync(f, "SELECT job_id::text FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'")).Single());
@@ -222,12 +223,12 @@ public sealed class WorkflowTests
         var park = await Assert.ThrowsAsync<WorkflowException>(() => store.ParkAsync(run.Value, stale,
             [new WaitRecord("w1", "event", "go", null, "open", null)], new Dictionary<string, string>(), w.Services, CancellationToken.None));
         Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, park.Code);
-        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
-        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_waits WHERE run_id = @r", ("r", run.Value)));
+        Assert.Equal(0L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
+        Assert.Equal(0L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_waits WHERE run_id = @r", ("r", run.Value)));
 
         await store.SaveStepAsync(run.Value, current, "s1", step, attempts, new Dictionary<string, string>(), CancellationToken.None);
         Assert.Equal(["running"], await Text(f, "SELECT state FROM runwick.wf_runs WHERE run_id = @r", run));
-        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
+        Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
 
         // Another job's activation (not the owner) does not take a running run.
         Assert.Null(await store.ClaimAsync(run.Value, 1, null, Guid.NewGuid(), Guid.NewGuid(), (_, _) => true, CancellationToken.None));
@@ -237,7 +238,7 @@ public sealed class WorkflowTests
     [Trait("Case", "WF-SIGNAL-RACE")]
     public async Task A_signal_while_running_is_consumed_in_the_same_activation_and_one_while_waiting_creates_one_activation()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf_signal"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf_signal"), Kind);
         var scripts = new WorkflowScripts();
         var gate = new TaskCompletionSource();
         scripts.Scripts["running"] = async (wf, _) =>
@@ -263,7 +264,7 @@ public sealed class WorkflowTests
         gate.SetResult();
         Assert.Equal("early", (await client.WaitForResultAsync<string>(running).WaitAsync(Long)).Value);
         Assert.Equal(1, await Activations(f));
-        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_waits WHERE run_id = @r AND state = 'open'", ("r", running.Value)));
+        Assert.Equal(0L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_waits WHERE run_id = @r AND state = 'open'", ("r", running.Value)));
 
         // (b) While waiting: exactly one activation; (c) a duplicate message ID is reported and creates nothing.
         var waiting = (await client.StartAsync(new ScriptedWorkflow("waiting"))).RunId;
@@ -277,7 +278,7 @@ public sealed class WorkflowTests
         Assert.Equal(3, await Activations(f));
         Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(waiting, "go", "changed body", "w-1")).Disposition);
         Assert.Equal(3, await Activations(f));
-        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @r", ("r", waiting.Value)));
+        Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @r", ("r", waiting.Value)));
 
         await again.StartAsync();
         Assert.Equal("first", (await Client(again).WaitForResultAsync<string>(waiting).WaitAsync(Long)).Value);
@@ -290,7 +291,7 @@ public sealed class WorkflowTests
     [Trait("Case", "WF-TIMER")]
     public async Task A_wait_times_out_and_an_early_event_leaves_a_stale_timer_that_finishes_as_a_no_op()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf_timer"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf_timer"), Kind);
         var scripts = new WorkflowScripts();
         scripts.Scripts["timeout"] = async (wf, _) =>
         {
@@ -329,7 +330,7 @@ public sealed class WorkflowTests
     [Trait("Case", "WF-MISMATCH")]
     public async Task Renaming_a_step_between_activations_parks_in_needs_attention()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf_mismatch"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf_mismatch"), Kind);
         var scripts = new WorkflowScripts();
         var stepName = "reserve";
         scripts.Scripts["m"] = async (wf, _) =>
@@ -361,15 +362,15 @@ public sealed class WorkflowTests
     [Trait("Case", "WF03")]
     public async Task Concurrent_identical_starts_make_one_run_and_a_changed_input_conflicts()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf03"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf03"), Kind);
         await using var w = Host(f, new WorkflowScripts());
         var client = Client(w);
         var starts = await Task.WhenAll(Enumerable.Range(0, 32).Select(_ =>
             Task.Run(() => client.StartAsync(new ScriptedWorkflow("idle", "same"), new WorkflowStartOptions { BusinessId = "b-1" }))));
         Assert.Single(starts.Select(s => s.RunId).Distinct());
         Assert.Single(starts, s => s.Created);
-        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs"));
-        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_bindings"));
+        Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_runs"));
+        Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_bindings"));
         Assert.Equal(1, await Activations(f));
 
         var conflict = await Assert.ThrowsAsync<WorkflowException>(() =>
@@ -386,7 +387,7 @@ public sealed class WorkflowTests
     [Trait("Case", "WF04")]
     public async Task Step_results_retries_and_failures_follow_the_attempt_budget()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf04"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf04"), Kind);
         var scripts = new WorkflowScripts();
         scripts.Scripts["mixed"] = async (wf, _) =>
         {

@@ -26,6 +26,8 @@
     <PackageReference Include="xunit.v3.extensibility.core" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Store-neutral workflow test bodies: compiled by each store's test project (they need xunit's Assert), not here. -->
+    <Compile Remove="Workflows\**" />
     <None Include="Docker\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

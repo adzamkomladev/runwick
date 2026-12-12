@@ -1,0 +1,203 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Runwick.Harness.Engine;
+using Runwick.Harness.Store;
+using Runwick.Harness.Workflows;
+using Runwick.Sqlite;
+using Runwick.Sqlite.Store;
+using Runwick.Workflows;
+
+namespace Runwick.Sqlite.Tests;
+
+/// <summary>The store-neutral workflow tests (tests/Runwick.Harness/Workflows) on SQLite (24 §15).</summary>
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B4")]
+public sealed class SqliteWorkflowBasicTests : WorkflowTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B4")]
+public sealed class SqliteWorkflowLifecycleTests : WorkflowLifecycleTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B4")]
+public sealed class SqliteWorkflowControlTests : WorkflowControlTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+/// <summary>
+/// SQLite-only workflow paths (24 §15): the staged start in the caller's transaction, caller-transaction steps (WF12) and the
+/// in-place upgrade from revision 4.
+/// </summary>
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B4")]
+public sealed class SqliteWorkflowTransactionTests
+{
+    static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
+
+    static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    static WorkerHost Host(DriverFixture f, WorkflowScripts scripts) =>
+        WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 1, services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<ScriptedWorkflow, ScriptedWorkflowHandler>());
+
+    static IWorkflowClient Client(WorkerHost w) => w.Services.GetRequiredService<IWorkflowClient>();
+
+    static async Task<DriverFixture> Start(string name)
+    {
+        var f = await DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
+        await f.ExecAsync("CREATE TABLE biz (id INTEGER PRIMARY KEY)");
+        return f;
+    }
+
+    /// <summary>A business connection with the store's profile (WAL, foreign keys, synchronous FULL).</summary>
+    static SqliteConnection Business(DriverFixture f)
+    {
+        var conn = new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;";
+        cmd.ExecuteNonQuery();
+        return conn;
+    }
+
+    static int Insert(SqliteTransaction tx, int id)
+    {
+        using var cmd = tx.Connection!.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "INSERT INTO biz VALUES ($id)";
+        cmd.Parameters.AddWithValue("$id", id);
+        return cmd.ExecuteNonQuery();
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_staged_start_commits_or_rolls_back_with_the_business_write_and_a_refusal_leaves_the_transaction_usable()
+    {
+        await using var f = await Start("sqwfstage");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["quick"] = (_, _) => Task.FromResult("q");
+        await using var w = Host(f, scripts);
+        var starter = w.Services.GetRequiredService<ISqliteWorkflowStarter>();
+        await w.StartAsync(); // the store handshake writes, so it must happen before a caller transaction holds the write lock
+        var options = new WorkflowStartOptions { BusinessId = "order-1", Attributes = new Dictionary<string, string> { ["tenant"] = "acme" } };
+
+        using (var conn = Business(f))
+        using (var tx = conn.BeginTransaction(deferred: false))
+        {
+            Insert(tx, 1);
+            Assert.True((await starter.StartAsync(new ScriptedWorkflow("quick"), tx, options, Ct)).Created);
+            tx.Rollback();
+        }
+
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick_wf_runs"));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick_jobs"));
+
+        WorkflowRunId run;
+        using (var conn = Business(f))
+        using (var tx = conn.BeginTransaction(deferred: false))
+        {
+            Insert(tx, 1);
+            run = (await starter.StartAsync(new ScriptedWorkflow("quick"), tx, options, Ct)).RunId;
+            var again = await starter.StartAsync(new ScriptedWorkflow("quick"), tx, options, Ct);
+            Assert.Equal((run, false), (again.RunId, again.Created));
+            var conflict = await Assert.ThrowsAsync<WorkflowException>(() => starter.StartAsync(new ScriptedWorkflow("quick", "other"), tx, options, Ct));
+            Assert.Equal(RunwickErrorCodes.WorkflowStartConflict, conflict.Code);
+            Insert(tx, 2);
+            tx.Commit();
+        }
+
+        Assert.Equal("q", (await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long)).Value);
+        Assert.Equal(["tenant=acme"], await WorkflowSql.TextAsync(f, "SELECT name || '=' || value FROM runwick.wf_attributes WHERE run_id = @r", ("r", run.Value)));
+        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM biz"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick_wf_runs"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_step_commits_its_business_write_with_its_checkpoint_and_a_failed_try_rolls_both_back()
+    {
+        await using var f = await Start("sqwftxstep");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["pay"] = async (wf, _) =>
+        {
+            var paid = await wf.StepInTransactionAsync("pay", (tx, s) =>
+            {
+                Insert(tx, s.Attempt);
+                if (scripts.Hit("pay") == 1)
+                {
+                    throw new InvalidOperationException("first try fails after its write"); // rolled back with the write
+                }
+
+                return Task.FromResult("paid-" + s.Attempt);
+            });
+            var again = await wf.StepInTransactionAsync("pay-again", (_, _) => Task.FromResult("never twice"));
+            return paid + "/" + again;
+        };
+
+        await using var w = Host(f, scripts);
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("pay"))).RunId;
+        await w.StartAsync();
+        Assert.Equal("paid-2/never twice", (await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long)).Value);
+        Assert.Equal(["2"], await WorkflowSql.TextAsync(f, "SELECT id FROM biz"));
+        Assert.Equal(["exception", "succeeded"], await WorkflowSql.TextAsync(f, """
+            SELECT a.outcome FROM runwick.wf_step_attempts a JOIN runwick.wf_steps s USING (run_id, step_id)
+            WHERE a.run_id = @r AND s.name = 'pay' ORDER BY a.attempt
+            """, ("r", run.Value)));
+        Assert.Equal(2, scripts.Count("pay"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_stale_owner_rolls_back_the_business_write_with_its_checkpoint()
+    {
+        await using var f = await Start("sqwftxfence");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var job = Guid.Parse((await WorkflowSql.TextAsync(f, "SELECT job_id::text FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'")).Single());
+        var store = w.Services.GetRequiredService<SqliteWorkflowStore>();
+        var (stale, current) = (Guid.NewGuid(), Guid.NewGuid());
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, stale, (_, _) => true, CancellationToken.None));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, current, (_, _) => true, CancellationToken.None));
+
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
+        {
+            Checkpoint = (_, _) => new StepCheckpoint(run.Value, stale, "s1", step, [], new Dictionary<string, string>()),
+        };
+        var lost = await Assert.ThrowsAsync<WorkflowException>(() => store.StepInTransactionAsync(context, (tx, _) => Task.FromResult(Insert(tx, 1))));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
+        Assert.False(context.Saved);
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM biz"));
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick_wf_steps"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-B4")]
+    public async Task A_revision_4_store_upgrades_in_place_and_keeps_its_jobs()
+    {
+        await using var f = await DriverFixture.StartAsync("sqwfupg_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
+        var path = Path.Combine(f.DatabaseName, "rev4.db");
+        var cs = $"Data Source={path};Pooling=False";
+        var baseline = await Task.Run(() => Runwick.Sqlite.Migrations.SqliteMigrator.Run(cs, Ct, through: 4), Ct);
+        Assert.Equal(4, baseline.SchemaRevision);
+        Assert.Equal(0L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE name LIKE 'runwick_wf%'"));
+
+        // A row written at revision 4 stays as it was (0005 only adds tables).
+        SqliteSnapshotReader.Exec(path, "INSERT INTO runwick_application_controls (application, created_at, updated_at) VALUES ('legacy', 1, 1)");
+
+        var upgrade = await RunwickSqliteMigrations.MigrateAsync(cs, Ct);
+        Assert.Equal(["0005_workflows:expand", "0005_workflows:validate", "0005_workflows:activate"], upgrade.AppliedPhases);
+        Assert.Equal(5, upgrade.SchemaRevision);
+        Assert.Equal(baseline.StoreId, upgrade.StoreId);
+        Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_application_controls WHERE application = 'legacy'"));
+        Assert.Equal(10L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
+        Assert.Empty((await RunwickSqliteMigrations.MigrateAsync(cs, Ct)).AppliedPhases);
+    }
+}

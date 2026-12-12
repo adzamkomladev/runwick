@@ -31,9 +31,9 @@ namespace Sqlite.Migrations
     internal static class SqliteMigrator
     {
         /// <summary>Migrations in apply order with the schema revision each installs; the last one's is this binary's revision.</summary>
-        static readonly (string Id, long Revision)[] Migrations = [("0001_initial", 1), ("0002_attempt_usage", 2), ("0003_worker_detail", 3), ("0004_stats_indexes", 4)];
+        static readonly (string Id, long Revision)[] Migrations = [("0001_initial", 1), ("0002_attempt_usage", 2), ("0003_worker_detail", 3), ("0004_stats_indexes", 4), ("0005_workflows", 5)];
 
-        public const long CurrentRevision = 4;
+        public const long CurrentRevision = 5;
         const string MigrationId = "0001_initial";
         const string ManifestDomain = "runwick.manifest.v1";
         static readonly string RunnerBuild = "runwick/" + (typeof(SqliteMigrator).Assembly.GetName().Version?.ToString() ?? "0");
@@ -55,7 +55,8 @@ namespace Sqlite.Migrations
 
         internal static byte[] Checksum(string sql) => SHA256.HashData(Encoding.UTF8.GetBytes(sql));
 
-        public static SqliteMigrationResult Run(string connectionString, CancellationToken ct)
+        /// <summary>Applies the migrations; <c>through</c> is a test seam (the 4 → 5 upgrade test): stop after that revision.</summary>
+        public static SqliteMigrationResult Run(string connectionString, CancellationToken ct, long through = CurrentRevision)
         {
             string cs;
             try
@@ -109,7 +110,7 @@ namespace Sqlite.Migrations
 
                 try
                 {
-                    var result = Apply(conn);
+                    var result = Apply(conn, through);
                     SqFile.Exec(conn, "COMMIT");
                     return result;
                 }
@@ -125,7 +126,7 @@ namespace Sqlite.Migrations
             }
         }
 
-        static SqliteMigrationResult Apply(SqliteConnection conn)
+        static SqliteMigrationResult Apply(SqliteConnection conn, long through)
         {
             var tables = List(conn, "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick\\_%' ESCAPE '\\'");
             var applied = new List<string>();
@@ -177,7 +178,7 @@ namespace Sqlite.Migrations
             {
                 foreach (var (id, revision) in Migrations)
                 {
-                    if (done.Contains(id))
+                    if (done.Contains(id) || revision > through)
                     {
                         continue;
                     }
@@ -216,12 +217,12 @@ namespace Sqlite.Migrations
                     }
                 }
 
-                if (applied.Count > 0)
+                if (applied.Count > 0 && through == CurrentRevision)
                 {
                     Validate(conn);
                 }
 
-                return new SqliteMigrationResult(storeId, CurrentRevision, applied);
+                return new SqliteMigrationResult(storeId, Math.Min(through, CurrentRevision), applied);
             }
             catch (SqliteException ex)
             {

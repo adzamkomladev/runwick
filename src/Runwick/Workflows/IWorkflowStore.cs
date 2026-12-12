@@ -18,6 +18,13 @@ internal sealed record SavedStep(
     public int Generation { get; init; } = 1;
 }
 
+/// <summary>
+/// A step save as one fenced unit: the step row (null for the tries before a parked retry), its attempt rows and the changed
+/// attributes. A caller-transaction step (24 §15.3) writes it inside the user's own transaction.
+/// </summary>
+internal sealed record StepCheckpoint(Guid RunId, Guid AttemptId, string StepId, SavedStep? Step, IReadOnlyList<StepAttempt> Attempts,
+    IReadOnlyDictionary<string, string> Attributes);
+
 internal sealed record StepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode);
 
 /// <summary>

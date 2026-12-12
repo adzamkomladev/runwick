@@ -21,6 +21,7 @@ Not in SP-019 [choice]: cross-process wake-up notifications (polling plus wake-u
 
 ## Changes
 
+- (2026-12-12, Workflows B4) Schema revision 5 (`0005_workflows.sql`) adds the durable workflow tables (24 §15) and nothing else; a revision-4 store upgrades in place. The workflow store runs on the writer connection with `BEGIN IMMEDIATE` and uses the staged dispatch and completion of §8 inside its own transactions. New public API: `ISqliteWorkflowStarter` (a start in the caller's transaction) and `SqliteWorkflowContextExtensions.StepInTransactionAsync` (a step whose rows and checkpoint commit together, 24 §15.3).
 - (2026-12-07) Stage 7 adds `SqliteOptions.Persistence` with opt-in `Normal` and the `SqliteWalNormal` acknowledgement. Runtime and caller-owned connections are checked against the selected setting. Single and batch dispatch receipts record the NORMAL profile when used. Untagged SQLite receipts confirm FULL. Replay and resolution return the recorded profile.
 
 - (2026-11-22, delayed pickup on every creation path) No schema change. The in-process local work hint of the 2026-11-19 entry now also follows `ReceiveOutbox/1` (first delivery only), `ManagementDispatch/1` and the schedule paths (`MaterializeOccurrences/1`, `TriggerSchedule/1`, `ResolveCatchUp/1`, sent after the write transaction commits), for due and delayed creations alike; before, these paths sent no hint at all. A staged `Dispatch/1` or `DispatchMany/1` commits with the caller's transaction, which has no commit hook, so for its created delayed jobs the store waits (20 ms checks, at most one minute) until that transaction has ended and then runs the same earliest-in-lane read; a rolled-back job is not found and wakes nothing. Staged due jobs still send no local hint (05 Changes 2026-11-22).
@@ -335,7 +336,7 @@ These numbers are listed here rather than in 06 (06 Changes 2026-11-08 points he
 
 ## 11. Schema revision
 
-No PostgreSQL schema revision. SQLite schema revision 1 (`0001_initial.sql`), its own counter.
+No PostgreSQL schema revision. SQLite schema revision 1 (`0001_initial.sql`), its own counter; revision 5 (`0005_workflows.sql`, 24 §15) is the current one.
 
 ## 12. Tests
 

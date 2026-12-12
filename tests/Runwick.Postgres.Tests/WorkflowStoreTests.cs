@@ -1,0 +1,118 @@
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Runwick.Harness.Engine;
+using Runwick.Harness.Store;
+using Runwick.Harness.Workflows;
+using Runwick.Postgres;
+using Runwick.Postgres.Store;
+using Runwick.Workflows;
+
+namespace Runwick.Postgres.Tests;
+
+/// <summary>The store-neutral workflow tests (tests/Runwick.Harness/Workflows) on PostgreSQL.</summary>
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B2")]
+public sealed class WorkflowTests : WorkflowTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Postgres;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B3")]
+public sealed class WorkflowLifecycleTests : WorkflowLifecycleTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Postgres;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B3")]
+public sealed class WorkflowControlTests : WorkflowControlTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Postgres;
+}
+
+/// <summary>Caller-transaction steps on PostgreSQL (24 §15.3, WF12): the business write and the checkpoint commit or roll back together.</summary>
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B4")]
+public sealed class WorkflowTransactionStepTests
+{
+    static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
+
+    static WorkerHost Host(DriverFixture f, WorkflowScripts scripts) =>
+        WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 1, services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<ScriptedWorkflow, ScriptedWorkflowHandler>());
+
+    static async Task<int> Insert(NpgsqlTransaction tx, int id)
+    {
+        await using var cmd = new NpgsqlCommand("INSERT INTO public.biz VALUES (@id)", tx.Connection, tx);
+        cmd.Parameters.AddWithValue("id", id);
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
+    static async Task<DriverFixture> Start(string name)
+    {
+        var f = await DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8]);
+        await f.ExecAsync("CREATE TABLE public.biz (id integer PRIMARY KEY); GRANT ALL ON public.biz TO PUBLIC");
+        return f;
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_step_commits_its_business_write_with_its_checkpoint_and_a_failed_try_rolls_both_back()
+    {
+        await using var f = await Start("wftxstep");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["pay"] = async (wf, _) =>
+        {
+            var paid = await wf.StepInTransactionAsync("pay", async (tx, s) =>
+            {
+                await Insert(tx, s.Attempt);
+                if (scripts.Hit("pay") == 1)
+                {
+                    throw new InvalidOperationException("first try fails after its write"); // rolled back with the write
+                }
+
+                return "paid-" + s.Attempt;
+            });
+            var again = await wf.StepInTransactionAsync("pay-again", (tx, _) => Task.FromResult("never twice"));
+            return paid + "/" + again;
+        };
+
+        await using var w = Host(f, scripts);
+        var run = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new ScriptedWorkflow("pay"))).RunId;
+        await w.StartAsync();
+        var outcome = await w.Services.GetRequiredService<IWorkflowClient>().WaitForResultAsync<string>(run).WaitAsync(Long);
+        Assert.Equal("paid-2/never twice", outcome.Value);
+        Assert.Equal(["2"], await WorkflowSql.TextAsync(f, "SELECT id FROM public.biz"));
+        Assert.Equal(["exception", "succeeded"], await WorkflowSql.TextAsync(f, """
+            SELECT a.outcome FROM runwick.wf_step_attempts a JOIN runwick.wf_steps s USING (run_id, step_id)
+            WHERE a.run_id = @r AND s.name = 'pay' ORDER BY a.attempt
+            """, ("r", run.Value)));
+        Assert.Equal(2, scripts.Count("pay"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_stale_owner_rolls_back_the_business_write_with_its_checkpoint()
+    {
+        await using var f = await Start("wftxfence");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var job = Guid.Parse((await WorkflowSql.TextAsync(f, "SELECT job_id::text FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'")).Single());
+        var store = w.Services.GetRequiredService<PgWorkflowStore>();
+        var (stale, current) = (Guid.NewGuid(), Guid.NewGuid());
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, stale, (_, _) => true, CancellationToken.None));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, current, (_, _) => true, CancellationToken.None));
+
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
+        {
+            Checkpoint = (_, _) => new StepCheckpoint(run.Value, stale, "s1", step, [], new Dictionary<string, string>()),
+        };
+        var lost = await Assert.ThrowsAsync<WorkflowException>(() => store.StepInTransactionAsync(context, (tx, _) => Insert(tx, 1)));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
+        Assert.False(context.Saved);
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM public.biz"));
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps"));
+    }
+}

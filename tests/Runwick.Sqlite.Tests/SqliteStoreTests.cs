@@ -324,7 +324,7 @@ public sealed class SqliteStoreTests
         var lease = Assert.Single((await c.ReserveAndBeginAsync(1)).Value!.Outcomes).Begun!.Lease.Handle;
         Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(lease, AttemptOutcome.Succeeded)).Status);
 
-        // Put the file back to revision 1 exactly as 0001_initial left it: no usage or detail column or name index, no later ledger rows, manifest 1.
+        // Put the file back to revision 1 exactly as 0001_initial left it: no usage or detail column or name index, no workflow tables, no later ledger rows, manifest 1.
         using (var conn = Raw(f))
         {
             var (manifest, digest) = SqliteMigrator.Manifest(1);
@@ -334,7 +334,17 @@ public sealed class SqliteStoreTests
                 ALTER TABLE runwick_worker_instances DROP COLUMN detail;
                 DROP INDEX runwick_jobs_name_list;
                 DROP INDEX runwick_job_attempts_errors;
-                DELETE FROM runwick_schema_migrations WHERE migration_id IN ('0002_attempt_usage', '0003_worker_detail', '0004_stats_indexes');
+                DROP TABLE runwick_wf_runs;
+                DROP TABLE runwick_wf_bindings;
+                DROP TABLE runwick_wf_steps;
+                DROP TABLE runwick_wf_step_attempts;
+                DROP TABLE runwick_wf_waits;
+                DROP TABLE runwick_wf_inbox;
+                DROP TABLE runwick_wf_attributes;
+                DROP TABLE runwick_wf_superseded;
+                DROP TABLE runwick_wf_history;
+                DROP TABLE runwick_wf_child_jobs;
+                DELETE FROM runwick_schema_migrations WHERE migration_id IN ('0002_attempt_usage', '0003_worker_detail', '0004_stats_indexes', '0005_workflows');
                 UPDATE runwick_store_metadata SET schema_revision = 1, compatibility_manifest = @m, manifest_digest = @d WHERE singleton_id = 1;
                 """;
             cmd.Parameters.AddWithValue("@m", manifest.ToJsonString());
@@ -343,10 +353,11 @@ public sealed class SqliteStoreTests
         }
 
         var up = await RunwickSqliteMigrations.MigrateAsync(f.AdminConnectionString, Ct);
-        Assert.Equal(4, up.SchemaRevision);
+        Assert.Equal(5, up.SchemaRevision);
         Assert.Equal(["0002_attempt_usage:expand", "0002_attempt_usage:validate", "0002_attempt_usage:activate",
             "0003_worker_detail:expand", "0003_worker_detail:validate", "0003_worker_detail:activate",
-            "0004_stats_indexes:expand", "0004_stats_indexes:validate", "0004_stats_indexes:activate"], up.AppliedPhases);
+            "0004_stats_indexes:expand", "0004_stats_indexes:validate", "0004_stats_indexes:activate",
+            "0005_workflows:expand", "0005_workflows:validate", "0005_workflows:activate"], up.AppliedPhases);
 
         var admin = new Runwick.Management.ManagementCaller(new Runwick.Management.ManagementActor("admin", null, "test"),
             [.. Runwick.Management.ManagementPermissions.All.Select(p => new Runwick.Management.ManagementGrant(p))]);
@@ -365,7 +376,7 @@ public sealed class SqliteStoreTests
         {
             var cs = $"Data Source={Path.Combine(dir, "a.db")}";
             var first = await RunwickSqliteMigrations.MigrateAsync(cs, Ct);
-            Assert.Equal(4, first.SchemaRevision);
+            Assert.Equal(5, first.SchemaRevision);
             Assert.NotEmpty(first.AppliedPhases);
             var again = await RunwickSqliteMigrations.MigrateAsync(cs, Ct);
             Assert.Equal(first.StoreId, again.StoreId);

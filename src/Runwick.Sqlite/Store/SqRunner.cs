@@ -52,6 +52,28 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
         CancellationToken ct) where T : class =>
         WithRetriesAsync(op, () => executor.WriteAsync(op.Lane, conn => RunOnceOutcome(conn, op, body, replay, ct), ct, op.Operation), r => r, ct);
 
+    /// <summary>
+    /// The frame and receipt protocol of <see cref="ExecuteAsync{T}"/> inside a transaction the caller already began (workflow
+    /// controls, 24 §15), with <c>tx.Clock</c> and <c>tx.Now</c> set: gates, receipt, body and finalization. The caller commits
+    /// when <c>Commit</c> is true and rolls back otherwise.
+    /// </summary>
+    internal (StoreReply<T> Reply, bool Commit) ExecuteIn<T>(SqTx tx, Func<SqTx, SqOutcome<T>> body,
+        Func<SqTx, SqReceiptRow, StoreReply<T>>? replay) where T : class
+    {
+        var outcome = OutcomeProtocol(tx, body, replay);
+        if (outcome is not SqOutcome<T>.Commit commit)
+        {
+            return (((SqOutcome<T>.Rollback)outcome).Reply, false);
+        }
+
+        if (tx.Op.HasReceipt)
+        {
+            Finalize(tx, commit.Reply.Status.ToString(), commit.Result ?? [], commit.Reply.DecidedAt);
+        }
+
+        return (commit.Reply, true);
+    }
+
     /// <summary>A read (20 §4.2): deferred BEGIN … COMMIT on a reader thread, one snapshot, interrupted at the budget (§5.3).</summary>
     public async Task<T> ReadAsync<T>(Func<SqliteConnection, T> read, TimeSpan budget, CancellationToken ct)
     {
@@ -787,6 +809,20 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
         {
             EndStage(tx, release: false);
             throw;
+        }
+    }
+
+    /// <summary>20 §8 rule 1 for a caller's transaction, as a <see cref="TransactionValidationException"/> (workflow starts and steps, 24 §15).</summary>
+    internal void ValidateTransaction(SqliteTransaction transaction)
+    {
+        try
+        {
+            ValidateCaller(transaction.Connection ?? throw new SqStagingValidationException(RunwickErrorCodes.TransactionInvalid,
+                "The transaction is completed or has no connection."), transaction);
+        }
+        catch (SqStagingValidationException ex)
+        {
+            throw new TransactionValidationException(ex.Code, ex.Message);
         }
     }
 
