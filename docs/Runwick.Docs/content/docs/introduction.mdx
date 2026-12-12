@@ -58,6 +58,7 @@ Producer, worker, scheduler and management are roles, not separate programs. One
 - **Queues and priorities.** Worker pools read named queues with high, medium and low lanes. Queues can be paused.
 - **Uniqueness, rate limits and concurrency caps.** All off until you declare them.
 - **Schedules.** Cron and one-time schedules that create at most one job per occurrence.
+- **Workflows (v0.4.0, unreleased).** Write a long process as C# that survives restarts, waits for events and timers, and can be paused, retried and rerun by an operator. See [Workflows](/docs/workflows).
 - **Same-transaction work.** On PostgreSQL and SQLite, you can create a job, or complete one, in the same transaction as your own data.
 - **Transactional outbox.** Commit a message with your business data, then deliver it to any store.
 - **Operations.** A management HTTP API, a web dashboard and the `runwick` command line. All three share the same permissions and audit trail.

@@ -12,6 +12,7 @@ const output = path.join(root, 'ClientApp', 'lib')
 const sectionOrder = [
   'Get started',
   'Jobs',
+  'Workflows',
   'Stores',
   'Operations',
   'Reference',

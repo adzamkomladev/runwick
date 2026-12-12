@@ -78,6 +78,10 @@ Proof: transcript: sample host `--dispatch 2` → "2 succeeded"; CLI-08 (`doctor
 
 Only after **every** scheduler host runs the new release, edit the schedule definitions to the new profile (a forward cutover). A host that lacks the profile skips that schedule locally and says so; it never marks it for review. After a long drain, check the schedule's misfire policy: skipped or caught-up fires follow it. See [spec 23 §9](../spec/23-upgrades.md). Proof: SCHED-11, SCHED-13 and the drain case (`UpgradeTests.A_drain_pauses_materialization_without_moving_the_cursor`).
 
+## From v0.3.0 to v0.4.0 (workflows)
+
+In place on all three stores: PostgreSQL revision 33 to 34, SQLite revision 4 to 5, Redis layout 3 to 4. The migration adds the workflow tables (or keys) and does not rewrite any job, receipt or event. Use steps 1 to 6 as written: back up, drain, wait, stop every old process, `migrate` with the v0.4.0 CLI, reopen, start workers then producers. On Redis the migrator reports the phase `layout-4` and answers `intent_pending` while an application has an unfinished write; wait and run it again. Switch workflows on afterwards, one queue at a time (see the docs page "Upgrading to workflows"). To go back, restore the pre-migration backup with the v0.3.0 CLI and binaries; no v0.3.0 binary can run on the new revision.
+
 ## PostgreSQL from v0.2.0 to v0.3.0
 
 v0.3.0 needs a fresh store at revision 33. Running `migrate` against layout 1 returns `schema_validation_failed`.

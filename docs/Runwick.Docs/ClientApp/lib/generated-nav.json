@@ -701,6 +701,326 @@
       ]
     },
     {
+      "slug": "workflows",
+      "url": "/docs/workflows",
+      "title": "Workflows",
+      "description": "Write a long-running process as ordinary C# that survives restarts, waits for people and timers, and picks up where it stopped.",
+      "section": "Workflows",
+      "order": 1,
+      "headings": [
+        {
+          "id": "the-one-rule",
+          "text": "The one rule",
+          "depth": 2
+        },
+        {
+          "id": "a-complete-example",
+          "text": "A complete example",
+          "depth": 2
+        },
+        {
+          "id": "how-it-works",
+          "text": "How it works",
+          "depth": 2
+        },
+        {
+          "id": "what-you-get-and-what-you-do-not",
+          "text": "What you get, and what you do not",
+          "depth": 2
+        },
+        {
+          "id": "workflow-or-job",
+          "text": "Workflow or job?",
+          "depth": 2
+        },
+        {
+          "id": "where-to-go-next",
+          "text": "Where to go next",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "slug": "writing-workflows",
+      "url": "/docs/writing-workflows",
+      "title": "Writing workflows",
+      "description": "Define a workflow, run steps, wait for events and timers, work in parallel, start children, handle cancellation, and change a workflow that is already running.",
+      "section": "Workflows",
+      "order": 2,
+      "headings": [
+        {
+          "id": "define-and-register-a-workflow",
+          "text": "Define and register a workflow",
+          "depth": 2
+        },
+        {
+          "id": "steps",
+          "text": "Steps",
+          "depth": 2
+        },
+        {
+          "id": "failures-and-retries",
+          "text": "Failures and retries",
+          "depth": 3
+        },
+        {
+          "id": "keep-the-code-between-steps-predictable",
+          "text": "Keep the code between steps predictable",
+          "depth": 2
+        },
+        {
+          "id": "waits",
+          "text": "Waits",
+          "depth": 2
+        },
+        {
+          "id": "wait-for-an-event",
+          "text": "Wait for an event",
+          "depth": 3
+        },
+        {
+          "id": "sleep",
+          "text": "Sleep",
+          "depth": 3
+        },
+        {
+          "id": "wait-for-the-first-of-several-or-for-all-of-them",
+          "text": "Wait for the first of several, or for all of them",
+          "depth": 3
+        },
+        {
+          "id": "several-waits-with-the-same-event-name",
+          "text": "Several waits with the same event name",
+          "depth": 3
+        },
+        {
+          "id": "read-a-stream-of-messages-in-order",
+          "text": "Read a stream of messages in order",
+          "depth": 3
+        },
+        {
+          "id": "parallel-work",
+          "text": "Parallel work",
+          "depth": 2
+        },
+        {
+          "id": "children",
+          "text": "Children",
+          "depth": 2
+        },
+        {
+          "id": "cancel-time-out-and-clean-up",
+          "text": "Cancel, time out and clean up",
+          "depth": 2
+        },
+        {
+          "id": "undo-steps-on-request",
+          "text": "Undo steps on request",
+          "depth": 3
+        },
+        {
+          "id": "changing-a-workflow-that-is-running",
+          "text": "Changing a workflow that is running",
+          "depth": 2
+        },
+        {
+          "id": "attributes",
+          "text": "Attributes",
+          "depth": 2
+        },
+        {
+          "id": "starting-runs",
+          "text": "Starting runs",
+          "depth": 2
+        },
+        {
+          "id": "starting-together-with-your-own-data",
+          "text": "Starting together with your own data",
+          "depth": 3
+        },
+        {
+          "id": "steps-in-your-own-database-transaction",
+          "text": "Steps in your own database transaction",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "slug": "operating-workflows",
+      "url": "/docs/operating-workflows",
+      "title": "Operating workflows",
+      "description": "Run states, the controls an operator has, the dashboard pages, the CLI, the HTTP API, permissions, retention and monitoring.",
+      "section": "Workflows",
+      "order": 3,
+      "headings": [
+        {
+          "id": "what-state-is-a-run-in",
+          "text": "What state is a run in?",
+          "depth": 2
+        },
+        {
+          "id": "when-a-run-needs-attention",
+          "text": "When a run needs attention",
+          "depth": 2
+        },
+        {
+          "id": "what-you-can-do-to-a-run",
+          "text": "What you can do to a run",
+          "depth": 2
+        },
+        {
+          "id": "the-dashboard",
+          "text": "The dashboard",
+          "depth": 2
+        },
+        {
+          "id": "the-command-line",
+          "text": "The command line",
+          "depth": 2
+        },
+        {
+          "id": "the-http-api",
+          "text": "The HTTP API",
+          "depth": 2
+        },
+        {
+          "id": "permissions",
+          "text": "Permissions",
+          "depth": 2
+        },
+        {
+          "id": "retention",
+          "text": "Retention",
+          "depth": 2
+        },
+        {
+          "id": "monitoring",
+          "text": "Monitoring",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "slug": "workflows-on-each-store",
+      "url": "/docs/workflows-on-each-store",
+      "title": "Workflows on each store",
+      "description": "What is the same and what differs when workflows run on PostgreSQL, SQLite and Redis.",
+      "section": "Workflows",
+      "order": 4,
+      "headings": [
+        {
+          "id": "at-a-glance",
+          "text": "At a glance",
+          "depth": 2
+        },
+        {
+          "id": "postgresql",
+          "text": "PostgreSQL",
+          "depth": 2
+        },
+        {
+          "id": "sqlite",
+          "text": "SQLite",
+          "depth": 2
+        },
+        {
+          "id": "redis",
+          "text": "Redis",
+          "depth": 2
+        },
+        {
+          "id": "choosing",
+          "text": "Choosing",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "slug": "testing-workflows",
+      "url": "/docs/testing-workflows",
+      "title": "Testing workflows",
+      "description": "Test the services a step calls, then run a real workflow against a temporary SQLite file.",
+      "section": "Workflows",
+      "order": 5,
+      "headings": [
+        {
+          "id": "keep-the-logic-in-services",
+          "text": "Keep the logic in services",
+          "depth": 2
+        },
+        {
+          "id": "run-a-workflow-end-to-end",
+          "text": "Run a workflow end to end",
+          "depth": 2
+        },
+        {
+          "id": "things-to-know",
+          "text": "Things to know",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "slug": "upgrading-to-workflows",
+      "url": "/docs/upgrading-to-workflows",
+      "title": "Upgrading to workflows",
+      "description": "Move an existing store from v0.3.0 to v0.4.0 in place, then switch workflows on for one queue at a time.",
+      "section": "Workflows",
+      "order": 6,
+      "headings": [
+        {
+          "id": "upgrade-the-store",
+          "text": "Upgrade the store",
+          "depth": 2
+        },
+        {
+          "id": "switch-workflows-on-gradually",
+          "text": "Switch workflows on gradually",
+          "depth": 2
+        },
+        {
+          "id": "deploying-new-code-to-running-workflows",
+          "text": "Deploying new code to running workflows",
+          "depth": 2
+        },
+        {
+          "id": "rolling-back",
+          "text": "Rolling back",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "slug": "workflow-limits",
+      "url": "/docs/workflow-limits",
+      "title": "Workflow limits",
+      "description": "The sizes, counts and timings you can rely on, and what is not part of workflows yet.",
+      "section": "Workflows",
+      "order": 7,
+      "headings": [
+        {
+          "id": "sizes-and-counts",
+          "text": "Sizes and counts",
+          "depth": 2
+        },
+        {
+          "id": "timings",
+          "text": "Timings",
+          "depth": 2
+        },
+        {
+          "id": "redis-only",
+          "text": "Redis only",
+          "depth": 2
+        },
+        {
+          "id": "not-part-of-this-release",
+          "text": "Not part of this release",
+          "depth": 2
+        }
+      ]
+    },
+    {
       "slug": "postgresql",
       "url": "/docs/postgresql",
       "title": "PostgreSQL",
@@ -1204,6 +1524,11 @@
           "depth": 2
         },
         {
+          "id": "workflows",
+          "text": "Workflows",
+          "depth": 2
+        },
+        {
           "id": "queues-schedules-and-capacity",
           "text": "Queues, schedules and capacity",
           "depth": 2
@@ -1422,6 +1747,11 @@
           "id": "if-it-goes-wrong",
           "text": "If it goes wrong",
           "depth": 3
+        },
+        {
+          "id": "from-v030-to-v040-workflows",
+          "text": "From v0.3.0 to v0.4.0 (workflows)",
+          "depth": 2
         },
         {
           "id": "postgresql-from-v020-to-v030",

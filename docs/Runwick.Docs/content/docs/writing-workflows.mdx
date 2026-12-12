@@ -1,0 +1,445 @@
+---
+title: Writing workflows
+description: Define a workflow, run steps, wait for events and timers, work in parallel, start children, handle cancellation, and change a workflow that is already running.
+section: Workflows
+order: 2
+---
+
+This page covers everything you write in a workflow. Read [Workflows](/docs/workflows) first for the one rule: side effects go in steps.
+
+## Define and register a workflow
+
+A workflow has an **input type** that says what to run and what it returns, and a **handler** class that does the work.
+
+- The input is a class or record that implements `IWorkflow<TResult>` and carries `[WorkflowName("name", Version = n)]`.
+- The handler implements `IWorkflowHandler<TInput, TResult>`. Runwick builds it with dependency injection for every wake-up, so you can take services in its constructor.
+
+{/* snippet: RegisterPostgres */}
+```csharp
+services.AddRunwick(runwick =>
+{
+    runwick.Application("orders").UsePostgres(postgres);
+    runwick.AddWorkflow<FulfilOrder, FulfilOrderWorkflow>();           // the workflow
+    runwick.AddJob<SendReceipt>();                                      // jobs its steps run
+    runwick.AddHandler<SendReceipt, SendReceiptHandler>();
+    runwick.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(8)));
+});
+```
+
+Call `AddWorkflow` in every process that runs the workflow. A process that only starts or signals runs calls it too, because it also registers `IWorkflowClient` and the start request job (see [Starting runs](#starting-runs)); give that process no worker pool for the queue and it will never run an activation.
+
+The input and the result are saved as JSON, so keep them to plain data. The size limits are on [Workflow limits](/docs/workflow-limits).
+
+## Steps
+
+A step has a **name**, a body and a saved result.
+
+{/* snippet: StepForms */}
+```csharp
+// A step with a value. The value is saved and comes back unchanged on every replay.
+var quote = await wf.StepAsync("quote", () => pricing.QuoteAsync(input.OrderId));
+
+// A step with no value.
+await wf.StepAsync("notify", () => emails.SendAsync(input.OrderId, "quoted", cancellationToken));
+
+// A step that asks for its context: the idempotency key, the try number and a token that stops when the run is abandoned.
+var chargeId = await wf.StepAsync("charge",
+    step => payments.ChargeAsync(input.OrderId, input.Amount, step.IdempotencyKey, step.CancellationToken));
+```
+
+- A step's identity is its name, plus its key (see [Parallel work](#parallel-work)), plus how many earlier steps had the same name and key. Use a different name for each thing you do.
+- The result must be something that saves as JSON, and must fit in the result limit.
+- `step.IdempotencyKey` is the same on every retry and every replay of that step. Send it to the payment provider or the warehouse so a second call cannot do the work twice. If an operator reruns the step from the dashboard, the key changes, because that is a new request on purpose.
+- `step.Attempt` is the try number. `step.CancellationToken` stops when the run is cancelled or times out.
+
+### Failures and retries
+
+| The body | What happens |
+|---|---|
+| returns a value | The value is saved. |
+| throws an exception | Another try, straight away, up to three tries in all. |
+| returns `StepResult<T>.Retry(reason, delay)` | Another try after the delay. A delay of one second or more parks the run on a timer, so no worker waits. |
+| returns `StepResult<T>.Failed(code, message)` | Final. Saved, never retried. |
+| throws `PermanentJobFailureException` | Same as `Failed`, with that exception's code. |
+
+When a step ends in failure, `StepAsync` parks the run in **needs attention** with the step's code. An operator can then retry the step, supply its result by hand, rerun from it or cancel the run. If you would rather decide in code, use `TryStepAsync`:
+
+{/* snippet: TryStep */}
+```csharp
+// TryStepAsync hands a failure back to your code. StepAsync would park the run in "needs attention" instead.
+var shipped = await wf.TryStepAsync("ship", async step =>
+{
+    var response = await shipping.ShipAsync(input.OrderId, step.IdempotencyKey, step.CancellationToken);
+    if (response.OutOfStock)
+    {
+        return StepResult<string>.Failed("out_of_stock", "The warehouse has no stock.");   // final: saved, never retried
+    }
+
+    if (response.RateLimited)
+    {
+        return StepResult<string>.Retry("rate_limited", response.RetryAfter);              // try again, up to 3 tries in all
+    }
+
+    return StepResult<string>.Succeeded(response.ParcelId);
+});
+
+if (!shipped.Succeeded)
+{
+    await wf.StepAsync("apologise", () => emails.SendAsync(input.OrderId, shipped.Error!.Code, cancellationToken));
+    return "backordered";
+}
+```
+
+{/* snippet: PermanentFailure */}
+```csharp
+wf.StepAsync("ship", async step =>
+{
+    var response = await shipping.ShipAsync(orderId, step.IdempotencyKey, step.CancellationToken);
+    return response.ParcelId.Length == 0
+        ? throw new PermanentJobFailureException("bad_address", "The address cannot be delivered to.")   // no further tries
+        : response.ParcelId;
+});
+```
+
+If the workflow method itself throws, that is treated as a fault in your code. Runwick retries the activation job under the job retry policy. When those tries run out, the run ends as `failed` with the code `workflow_handler_failed`.
+
+## Keep the code between steps predictable
+
+The method runs again from the top on every wake-up. For the saved results to line up, the code between steps must make the same decisions every time.
+
+- **Do not read the clock, a random number or a new GUID between steps.** Put it in a step (`await wf.StepAsync("id", () => Task.FromResult(Guid.NewGuid()))`) and use the saved value.
+- **Do not read settings that can change** and branch on them between steps, for the same reason.
+- **Do not change the order or names of steps in code that old runs still use.** A run whose history no longer matches your code stops in needs attention with the code `workflow_replay_mismatch`, before any new effect. [Change a running workflow](#changing-a-workflow-that-is-running) shows the safe ways.
+- **Do not keep a lock, a connection or a stream open across a wait.** When a run parks, the method does not finish. `finally` blocks and `using` disposals after the wait do not run in that invocation.
+- Only calls on `wf` are saved. Plain code between them is not protected.
+
+## Waits
+
+### Wait for an event
+
+An event is a named message that your application sends to a run. Waiting for one parks the run.
+
+{/* snippet: WaitForEvent */}
+```csharp
+// Park until an application sends "approval", or three days pass. Both outcomes are explicit.
+var decision = await wf.WaitForEventAsync<Approval>("approval", timeout: TimeSpan.FromDays(3));
+if (decision.TimedOut)
+{
+    return "expired";
+}
+
+var approvedBy = decision.Value!.By;
+```
+
+Send the event from anywhere that can reach the same store, for example an HTTP endpoint that has checked who may approve:
+
+{/* snippet: Signal */}
+```csharp
+// The message ID makes a resend harmless: the same ID answers Duplicate and stores nothing a second time.
+var receipt = await client.SignalAsync(run, "approval", new Approval(true, approver), messageId: requestId);
+return receipt.Disposition;   // Accepted, Duplicate, RunClosed (the run already ended) or Retired (nothing is waiting any more)
+```
+
+The message ID is required. It is how a second send of the same message becomes harmless. Runwick does not decide who may send an event. Your application does, before it calls `SignalAsync`.
+
+A message that arrives before the run reaches the wait is kept and answers it later. A message and a time-out that meet at the same instant resolve in favour of the time-out.
+
+### Sleep
+
+{/* snippet: Sleeps */}
+```csharp
+await wf.SleepAsync("cool-off", TimeSpan.FromHours(1));                       // a delay
+await wf.SleepUntilAsync("ship-date", new DateTimeOffset(2027, 1, 4, 9, 0, 0, TimeSpan.Zero));   // a moment
+```
+
+A sleep needs a name, as every wait does. The run wakes when the time is due. An operator can wake a sleeping run early (see [Operating workflows](/docs/operating-workflows)).
+
+### Wait for the first of several, or for all of them
+
+{/* snippet: WaitForAny */}
+```csharp
+// The first of several events. The others are retired: a late "cancelled" is answered Retired and stores nothing.
+var first = await wf.WaitForAnyAsync("delivery-or-cancel",
+    [EventSpec.For<Delivered>("delivered"), EventSpec.For<Cancelled>("cancelled")],
+    timeout: TimeSpan.FromDays(14));
+
+if (!first.TimedOut && first.Value!.Member.EventName == "delivered")
+{
+    var signature = first.Value.Get<Delivered>()!.Signature;
+}
+```
+
+{/* snippet: WaitForAll */}
+```csharp
+// Wait for every member. Each arrival is saved without waking the run. The run wakes once, when the last one is in.
+var both = await wf.WaitForAllAsync("sign-off",
+    [EventSpec.For<Approval>("approval", correlationId: "finance"), EventSpec.For<Approval>("approval", correlationId: "legal")]);
+
+var finance = both.Value!.Get<Approval>("approval", "finance");
+```
+
+A group has 1 to 16 members, and no member may repeat. An invalid group throws at the call, before anything is saved. If you change the members of a group in code while a run is already waiting on it, the run stops with `workflow_replay_mismatch`.
+
+### Several waits with the same event name
+
+Add a correlation ID. A message only answers a wait with exactly the same event name and correlation ID.
+
+{/* snippet: CorrelatedWait */}
+```csharp
+// A correlation ID tells apart waits that share an event name. A message only answers the wait with the same address.
+var payment = await wf.WaitForEventAsync<PaymentSettled>("payment", TimeSpan.FromDays(1), correlationId: "invoice-17");
+```
+
+{/* snippet: SignalCorrelated */}
+```csharp
+client.SignalAsync(run, "approval", new Approval(true, "dana"), messageId: requestId, correlationId: "legal");
+```
+
+### Read a stream of messages in order
+
+`ReadEventAsync` reads the next message of a stream, first in first out. A read that times out takes nothing, so the next message still goes to the next read.
+
+{/* snippet: ReadEvent */}
+```csharp
+// A stream: each call takes the oldest message nobody has read yet, in the order the messages were accepted.
+for (var i = 0; i < 3; i++)
+{
+    var next = await wf.ReadEventAsync<Comment>("comments", timeout: TimeSpan.FromHours(1));
+    if (next.TimedOut)
+    {
+        break;
+    }
+}
+```
+
+## Parallel work
+
+Start several steps and wait for all of them with `Task.WhenAll`. Give each one a **key** so Runwick can tell them apart on replay, whatever order they finish in.
+
+{/* snippet: Parallel */}
+```csharp
+// The same step name with a different key for each line. The key, not the finishing order, identifies the step on replay.
+return Task.WhenAll(input.Lines.Select(line =>
+    wf.StepAsync("ship", step => warehouse.ShipAsync(input.OrderId, line, step.IdempotencyKey, step.CancellationToken), key: line.Sku)));
+```
+
+Up to 32 step bodies run at once in one wake-up. If one branch reaches a wait while others are still running, the others finish and are saved first, then the run parks.
+
+## Children
+
+A step can hand work to another job or another workflow and wait for it. The run parks meanwhile, so a child that takes an hour holds no worker for that hour.
+
+{/* snippet: Children */}
+```csharp
+// An ordinary job through its queue. The run parks while the job runs and holds no worker slot.
+await wf.RunJobAsync("receipt", new SendReceipt(input.OrderId));
+
+// The Try form returns a failed child to your code instead of parking the run in "needs attention".
+var mail = await wf.TryRunJobAsync("welcome-pack", new SendReceipt(input.OrderId));
+
+// Another workflow, with its own run, history and result.
+var invoice = await wf.RunWorkflowAsync("invoice", new CreateInvoice(input.OrderId));
+```
+
+- A failed or cancelled child parks the run in needs attention when you use `RunJobAsync` or `RunWorkflowAsync`. The `Try` forms return the failure to your code.
+- A child workflow starts on the newest version that is registered, and its business ID is built from the parent's run ID.
+- A child is independent. Cancelling or timing out the parent does not cancel it.
+- A child job's end is found by a pass that runs about once a second, so the parent can wake up to about a second late. A child workflow wakes its parent at once.
+- Children started together in one `Task.WhenAll` are created one at a time, one wake-up each. They still run in parallel once started.
+
+## Cancel, time out and clean up
+
+Give a workflow a whole-run deadline with `[WorkflowTimeout]` on its input, or with `WorkflowStartOptions.Timeout`, which wins. Cancel a run from code, the dashboard, the CLI or the API.
+
+{/* snippet: CancelAndStatus */}
+```csharp
+var cancelled = await client.CancelAsync(run, cancellationToken);   // false when the run had already ended
+var status = await client.GetAsync(run, cancellationToken);         // null when there is no such run
+```
+
+When a run is cancelled or its deadline passes:
+
+1. The handler's `CancellationToken` is cancelled.
+2. Step bodies that are already running finish and are saved. A body that ignores its token keeps its worker until it ends.
+3. If the handler implements `IWorkflowCleanup<TInput>`, `OnAbandonedAsync` runs.
+4. The run ends as `cancelled` or `timed_out`.
+
+{/* snippet: Cleanup */}
+```csharp
+// Runs when the run is cancelled or its deadline passes. Its steps are saved like any step, so it can survive a crash.
+public Task OnAbandonedAsync(CleanupInput input, IWorkflowContext wf, AbandonReason reason, CancellationToken cancellationToken) =>
+    wf.StepAsync("release", step => inventory.ReleaseAsync(input.OrderId, step.IdempotencyKey, step.CancellationToken));
+```
+
+Cleanup steps are saved like any other step, so a crash during cleanup does not repeat the ones that finished. Cleanup may wait or retry. If a cleanup step ends in failure, the run still ends as cancelled or timed out, and the run's cleanup state says `failed`.
+
+### Undo steps on request
+
+Compensation lets an operator undo steps that already succeeded. You decide which steps can be undone, and what undoing means. Nothing runs that you did not register.
+
+{/* snippet: Compensation */}
+```csharp
+[Compensates("reserve")]
+public sealed class UndoForms(IInventory inventory) : IWorkflowHandler<UndoInput, string>, IWorkflowCompensation<UndoInput>
+{
+    public async Task<string> RunAsync(UndoInput input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        await wf.StepAsync("reserve", step => inventory.ReserveAsync(input.OrderId, step.IdempotencyKey, step.CancellationToken));
+        return "reserved";
+    }
+
+    // An operator chooses which finished steps to undo. Nothing runs that you did not register here.
+    public Task CompensateAsync(UndoInput input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken) =>
+        wf.StepAsync("release", step => inventory.ReleaseAsync(input.OrderId, target.IdempotencyKey, step.CancellationToken));
+}
+```
+
+A handler that has `[Compensates]` must implement `IWorkflowCompensation<TInput>`, and the other way round. Registration fails otherwise.
+
+## Changing a workflow that is running
+
+Runs that are waiting for days still have your old code's history. Three tools let you change code safely.
+
+**A new version, for a new shape.** Change the `Version` and keep the old class.
+
+{/* snippet: VersionTwo */}
+```csharp
+// Version 2 sits beside version 1. Runs already started stay on version 1. New runs start on version 2.
+// Keep version 1's class registered until its last run has finished.
+[WorkflowName("order.fulfil", Version = 2)]
+public sealed record FulfilOrderV2(Guid OrderId, decimal Amount, IReadOnlyList<OrderLine> Lines, TimeSpan CoolOff) : IWorkflow<OrderResult>;
+```
+
+Each run is pinned to the version it started on. A worker only takes activations for versions it has registered, so keep a version registered until its last run is over. A run whose version no worker has stays `ready` and waits. The [Workflows dashboard](/docs/operating-workflows#the-dashboard) warns when no live worker can run a version that has live runs.
+
+**A patch, for a small change inside one version.** `Patched` answers true for runs that reach the line for the first time after the deploy, and false for runs already past it. The answer is saved.
+
+{/* snippet: Patched */}
+```csharp
+// true for runs that reach this line for the first time after the deploy, false for runs already past it.
+// The answer is saved, so a run gets the same answer on every wake-up.
+if (wf.Patched("fraud-check"))
+{
+    await wf.StepAsync("fraud-check", () => emails.SendAsync(input.OrderId, "fraud-review", cancellationToken));
+}
+```
+
+**Continue as new, for runs that never end.** A run with thousands of steps gets slow to replay and runs into the step limit. End it and start a fresh run with the same business ID and a clean history.
+
+{/* snippet: ContinueAsNew */}
+```csharp
+// A run that loops for months would grow a long history. End this run and carry on in a fresh one.
+await wf.SleepUntilAsync("next-month", new DateTimeOffset(2027, input.Month % 12 + 1, 1, 0, 0, 0, TimeSpan.Zero));
+await wf.ContinueAsNewAsync(new MonthlyInput(input.Month % 12 + 1));
+```
+
+The old run ends as `continued` and points to its successor. A signal sent to the old run ID answers `RunClosed`; unread messages move to the new run. `WaitForResultAsync` follows the chain.
+
+## Attributes
+
+An attribute is a short name and value on a run, for finding runs later (for example `tenant=acme`). An operator can filter by them.
+
+{/* snippet: Attributes */}
+```csharp
+// Up to 16 per run. A name is at most 64 bytes and a value at most 256. Never put personal data in them.
+wf.SetAttribute("stage", "shipping");
+```
+
+A run can have at most 16. You can also pass them when you start the run. They are not secret and are not encrypted: do not put personal data or secrets in them.
+
+## Starting runs
+
+{/* snippet: Start */}
+```csharp
+var start = await client.StartAsync(
+    new FulfilOrder(orderId, 42.50m, lines, CoolOff: TimeSpan.FromHours(1)),
+    new WorkflowStartOptions
+    {
+        BusinessId = $"order-{orderId}",                                       // a second start with the same ID and input returns the same run
+        Timeout = TimeSpan.FromDays(7),                                        // overrides [WorkflowTimeout]
+        Attributes = new Dictionary<string, string> { ["tenant"] = "acme" },   // searchable labels, see "Attributes"
+    },
+    cancellationToken);
+// start.Created is false when the business ID already had an identical run.
+```
+
+- With a **business ID**, starting twice with the same input returns the same run. Starting with a different input under the same business ID throws `WorkflowException` with the code `workflow_start_conflict`. Without one, every call is a new run.
+- `WaitForResultAsync` waits for the run to end and follows continuation. It returns the result, or a failed, cancelled or timed-out outcome. It is meant for tests and tools. A web request should not wait on a run that takes days.
+- `GetAsync` returns a small status. It never returns the input or the result.
+
+### Starting together with your own data
+
+On PostgreSQL and SQLite a run can be created in your own transaction, so the order row and the run commit together or not at all.
+
+{/* snippet: StartInTransaction */}
+```csharp
+await using var connection = await db.OpenConnectionAsync(cancellationToken);
+await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+
+// ... insert the order row on `tx` ...
+await starter.StartAsync(order, tx, new WorkflowStartOptions { BusinessId = $"order-{order.OrderId}" }, cancellationToken);
+
+await tx.CommitAsync(cancellationToken);   // the order row and the run commit together, or neither does
+```
+
+{/* snippet: StartInSqliteTransaction */}
+```csharp
+starter.StartAsync(order, tx, new WorkflowStartOptions { BusinessId = $"order-{order.OrderId}" }, cancellationToken);
+```
+
+Redis cannot join your transaction. To start a run reliably next to your data on any store, stage a **start request** with the [outbox](/docs/outbox). It is an ordinary job that starts the run on the destination, and the business ID stops a second delivery from starting a second run.
+
+{/* snippet: StartThroughOutbox */}
+```csharp
+// For a destination that cannot join your transaction (Redis, or another database): stage a start request.
+// The business ID is how the destination refuses a second run for the same order.
+await outbox.StageAsync(WorkflowStartIntent.For(order, businessId: $"order-{order.OrderId}"), tx, cancellationToken: cancellationToken);
+```
+
+The same start request works as the job of a [schedule](/docs/schedules), so a workflow can start every month:
+
+{/* snippet: StartOnSchedule */}
+```csharp
+// Each occurrence is one job, and that job's ID is the run's business ID, so one occurrence starts one run.
+runwick.AddSchedule("monthly-close", WorkflowStartIntent.For(new MonthlyInput(Month: 1)))
+    .Cron("0 6 1 * *", timeZone: "Europe/Berlin");
+```
+
+## Steps in your own database transaction
+
+This is the one place Runwick can make a step exactly-once. A step written with `StepInTransactionAsync` writes your rows and Runwick's saved result in one local transaction. Either both commit or neither does.
+
+{/* snippet: StepInTransaction */}
+```csharp
+// The rows written on `tx` and the step's saved result commit together, or neither does.
+// A retry cannot write the row twice. Do not commit or roll back `tx` yourself.
+var entries = await wf.StepInTransactionAsync("post-to-ledger", async (tx, step) =>
+{
+    await using var command = new NpgsqlCommand("INSERT INTO ledger (order_id, amount) VALUES (@id, @amount)", tx.Connection, tx);
+    command.Parameters.AddWithValue("id", input.OrderId);
+    command.Parameters.AddWithValue("amount", input.Amount);
+    return await command.ExecuteNonQueryAsync(step.CancellationToken);
+});
+```
+
+{/* snippet: StepInSqliteTransaction */}
+```csharp
+// On SQLite the transaction holds the file's write lock while the body runs. Keep the body short.
+wf.StepInTransactionAsync("post-to-ledger", async (tx, step) =>
+{
+    await using var command = tx.Connection!.CreateCommand();
+    command.Transaction = tx;
+    command.CommandText = "INSERT INTO ledger (order_id, amount) VALUES ($id, $amount)";
+    command.Parameters.AddWithValue("$id", input.OrderId.ToString());
+    command.Parameters.AddWithValue("$amount", (double)input.Amount);
+    return await command.ExecuteNonQueryAsync(step.CancellationToken);
+});
+```
+
+Rules:
+
+- It needs a run stored in the same PostgreSQL database or SQLite file as your data. On Redis, or when your data is elsewhere, the call throws `workflows_unsupported` before writing anything.
+- Do not commit or roll back the transaction. If the body throws, your rows are rolled back and the try is retried or fails like any step.
+- Only writes on that transaction are covered. A call to another system inside the body is still at-least-once.
+- A run that lost ownership (for example, a slow worker whose lease was taken over) fails with `workflow_ownership_lost`, and its transaction rolls back with your rows.
+- On SQLite the transaction holds the file's write lock while the body runs. Keep the body short.

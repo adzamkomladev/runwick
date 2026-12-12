@@ -8,6 +8,7 @@ Runwick is a background-job library for .NET 10. Your app writes a job to a stor
 
 - **Three stores, one API.** PostgreSQL is the reference store, for many hosts. SQLite suits a single machine. Redis needs one durable primary.
 - **Honest guarantees.** Delivery is at-least-once, with idempotency keys. Cancellation is cooperative. The one exactly-once case is completing a job in the same PostgreSQL or SQLite transaction as your own work.
+- **Durable workflows** (v0.4.0, not yet released). A long process written as C# that waits for events and timers, survives restarts and can be paused, retried and rerun by an operator, on all three stores.
 - **Schedules, retries, rate limits and uniqueness** are built in. So are queues you can pause, and worker pools with fixed or automatic concurrency.
 - **Transactional outbox.** It commits a job together with your business data (PostgreSQL or SQLite source), and then delivers it to any store.
 - **Operations included.** There is a management HTTP API, a web dashboard and a `runwick` command line. All three share the same permissions and audit trail.
@@ -104,6 +105,27 @@ app.MapRunwickDashboard("/runwick");
 ```
 
 There is no anonymous mode. Every request is checked on the server, and changes are written to an audit trail. [Management, dashboard and CLI](docs/guide/management.md) explains it.
+
+## Workflows (v0.4.0, not yet released)
+
+A workflow is a C# method that can run for days. Each side effect goes in a named step, whose result is saved. If a worker dies or you deploy, the run goes on from the last finished step. While it waits for an event or a timer it holds no worker.
+
+```csharp
+[WorkflowName("order.fulfil", Version = 1)]
+public sealed record FulfilOrder(Guid OrderId, decimal Amount) : IWorkflow<string>;
+
+public sealed class FulfilOrderWorkflow(IPayments payments) : IWorkflowHandler<FulfilOrder, string>
+{
+    public async Task<string> RunAsync(FulfilOrder input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        var charge = await wf.StepAsync("charge", step => payments.ChargeAsync(input.OrderId, input.Amount, step.IdempotencyKey, step.CancellationToken));
+        var decision = await wf.WaitForEventAsync<Approval>("approval", timeout: TimeSpan.FromDays(1));   // parks the run
+        return decision.TimedOut ? "expired" : charge;
+    }
+}
+```
+
+Workflows use the packages you already have and need no account or key. They run on PostgreSQL, SQLite and Redis. A v0.3.0 store upgrades in place (PostgreSQL revision 33 to 34, SQLite 4 to 5, Redis layout 3 to 4). Run the order-fulfilment sample on SQLite with `dotnet run --project samples/Runwick.Samples.Workflows`. The [release notes](docs/release/v0.4.0-notes.md) and the docs pages Workflows, Writing workflows and Operating workflows have the rest.
 
 ## Documentation
 

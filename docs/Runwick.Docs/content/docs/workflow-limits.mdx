@@ -1,0 +1,58 @@
+---
+title: Workflow limits
+description: The sizes, counts and timings you can rely on, and what is not part of workflows yet.
+section: Workflows
+order: 7
+---
+
+Going over a limit is an error at the call that went over. Runwick never cuts a saved value short. Error code `workflow_limit_exceeded` covers most of them.
+
+## Sizes and counts
+
+| Limit | Value |
+|---|---|
+| Workflow input | 256 KiB |
+| A step's result | 256 KiB |
+| A signal's payload | 64 KiB |
+| Steps in one run | 10,000 |
+| Step bodies running at once in one wake-up | 32 |
+| Tries for a step | 3, counting the first |
+| Attributes on a run | 16 (name up to 64 bytes, value up to 256 bytes) |
+| Members of a `WaitForAny` or `WaitForAll` group | 1 to 16, none repeated |
+| Runs in a continuation chain | 10,000 |
+| Targets in one compensate command | 1 to 100 |
+| Items in one bulk command | 200 over the API, 100 from the CLI file or the dashboard |
+| Runs returned by an attribute lookup | 200, newest first |
+| Page size for run lists | 200 at most |
+| HTTP body for start, edit and rerun, supply result | 272 KiB |
+| Dashboard request body | 64 KiB |
+
+If you need more than 10,000 steps in one logical process, end the run with `ContinueAsNewAsync` and carry on in a fresh one.
+
+## Timings
+
+| What | Value |
+|---|---|
+| A retry delay that parks the run on a timer | 1 second or more. A shorter delay waits inside the same wake-up. |
+| How often a running run checks for a cancel or a deadline | About once a second. |
+| The recovery pass (finished child jobs, overdue deadlines, lost activations) | About once a second on each worker, in pages of 100. |
+| A parent waking after a child job ends | Up to about a second. A child workflow wakes its parent at once. |
+| A read in the dashboard, API or CLI | One second per statement, then `query_budget_exceeded`. |
+| Compare reads | At most the newest 1,000 runs per side. The page says how many it read. |
+
+A wake-up from a timer happens at or soon after the due time. Treat it as "not before", never as "exactly at".
+
+## Redis only
+
+One change may write at most 256 keys, 1,024 stored values and 4 MiB. A very large fork, continuation or rerun is refused before it writes anything. See [Workflows on each store](/docs/workflows-on-each-store).
+
+## Not part of this release
+
+- A declarative or graphical builder. Workflows are C# code.
+- A command that signals a run and starts it if it does not exist.
+- Progress that resumes inside one long step. A step is all or nothing.
+- Live updates in the dashboard. Pages poll every few seconds.
+- Webhook endpoints. Your application receives the webhook, checks it and calls `SignalAsync`.
+- Workflow test helpers in `Runwick.Testing`.
+- Forking from an earlier generation of a run. A fork starts from the current one.
+- A guarantee that a step's outside effect happens once. Only a step inside your own PostgreSQL or SQLite transaction can promise that.

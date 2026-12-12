@@ -68,6 +68,19 @@ echo '{"userId":"..."}' | runwick dispatch email.welcome --payload -
 
 `--payload` takes `@file` or `-` for standard input. A payload is never accepted inline.
 
+## Workflows
+
+```bash
+runwick workflows list --state needs_attention
+runwick workflows get 0193c3a1-...
+runwick workflows steps 0193c3a1-...
+runwick workflows signal --run 0193c3a1-... --event approval --message-id approve-9 --payload @approval.json
+runwick workflows retry 0193c3a1-... <stepId>
+runwick workflows cancel 0193c3a1-... --confirm
+```
+
+Bodies come from `@file` or `-`, never from the command line. Cancel, rerun, fork, edit-and-rerun, compensate and bulk need `--confirm`. The full list of commands, and what each needs, is on [Operating workflows](/docs/operating-workflows#the-command-line).
+
 ## Queues, schedules and capacity
 
 ```bash

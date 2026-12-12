@@ -1,0 +1,157 @@
+---
+title: Operating workflows
+description: Run states, the controls an operator has, the dashboard pages, the CLI, the HTTP API, permissions, retention and monitoring.
+section: Workflows
+order: 3
+---
+
+This page is for the person who keeps workflows healthy: what a run's state means, what you can do to a run, and where to do it. The dashboard, the CLI and the HTTP API do the same things with the same permissions and the same audit trail.
+
+## What state is a run in?
+
+| State | Meaning | Is it a problem? |
+|---|---|---|
+| `ready` | Work is queued. An activation job waits for a worker. | Only if it stays `ready` for a long time. Check that a worker runs this workflow and version. |
+| `running` | A worker is running the method right now. | No. |
+| `waiting` | Parked on an event, a sleep, a child or a retry delay. It holds no worker. | No. A run that sleeps for a week is healthy. |
+| `needs_attention` | It cannot go on without a person. A step failed for good, or the code no longer matches the run's history. | Yes. See [When a run needs attention](#when-a-run-needs-attention). |
+| `completed` | The method returned. | No. |
+| `failed` | The method kept throwing in a way retries could not fix (code `workflow_handler_failed`). | Yes. |
+| `cancelled` | Someone cancelled it. Its cleanup has run. | No. |
+| `timed_out` | Its deadline passed. Its cleanup has run. | Maybe. |
+| `continued` | It ended on purpose and a fresh run took over. | No. |
+
+A run can also be **paused**. Pausing is a flag, not a state: the run keeps its state and its waits, but nothing wakes it until you resume it. Signals that arrive are kept.
+
+The last five rows, plus `completed`, are final. `needs_attention` is not final: a deadline or a cancel still ends it.
+
+## When a run needs attention
+
+Open the run and read the code on its page.
+
+- **A step code, such as `card_declined` or `workflow_step_retries_exhausted`.** The step failed for good. Fix the cause, then **retry** the step. Or **supply a result** by hand if you did the work another way. Or **cancel** the run.
+- **`workflow_replay_mismatch`.** Your deployed code changed in a way an old run cannot follow (a renamed or reordered step, a changed result type or a changed wait group). Nothing new was done. Deploy the old code again, or start a new version for new runs and **rerun** or **fork** the affected ones. See [Writing workflows](/docs/writing-workflows#changing-a-workflow-that-is-running).
+- **A run stays `ready`.** No worker has registered this workflow version, or the queue is paused. Deploy a worker that has it, or resume the queue.
+
+## What you can do to a run
+
+| Control | What it does | Needs |
+|---|---|---|
+| **Start** | Starts a run from a name, a version, JSON input and an optional business ID. | `Workflows.Start` |
+| **Signal** | Sends an event to a run. | `Workflows.Signal` |
+| **Wake** | Ends an open sleep early. Any other kind of wait answers `workflow_wait_not_open`. | `Workflows.Wake` |
+| **Pause** and **resume** | Hold and release a run. A running body finishes its current stretch first. | `Workflows.Pause`, `Workflows.Resume` |
+| **Cancel** | Cancels the run and runs its cleanup. | `Workflows.Cancel` |
+| **Retry** a step | Runs a failed step again with a fresh set of tries. The idempotency key stays the same. | `Workflows.Retry` |
+| **Supply a result** | Records a value you give as the step's result. It must fit the step's result type. Needs a reason. | `Workflows.SupplyResult` |
+| **Rerun** from a step | Throws away that step and every later one, and runs them again. The idempotency keys change, because it is a new request on purpose. Shows a preview first. Needs a reason. | `Workflows.Rerun` |
+| **Fork** | Starts a new independent run that keeps the earlier steps up to a chosen point. | `Workflows.Fork` and `Workflows.Start` |
+| **Edit and rerun** | Starts a new run with a changed input. It reuses no earlier step. | `Workflows.EditAndRerun` and `Workflows.Start` |
+| **Compensate** | Runs the undo you registered for chosen finished steps. Needs a reason. | `Workflows.Compensate` |
+| **Bulk** | Pause, resume, cancel or retry up to 200 runs. Each run is its own command with its own outcome. | `Workflows.Bulk` plus each item's permission |
+
+How the commands behave:
+
+- Every command carries a **command ID** and the **revision** the operator saw. If the run moved on since, the command is refused with `stale_revision` and nothing changes. Rerun and fork also check the run's **generation** (`stale_generation`).
+- Sending the same command again replays the saved answer. Sending a different body under the same ID is a conflict.
+- Rerun, fork, edit and rerun, compensate and cancel from the CLI ask for an explicit confirmation.
+- Pause and cancel on a run that is running are requests: the answer is 202, and the body that is running has not stopped yet.
+- A rerun, fork or edit refuses when it would be unsafe. The preview says why: the run is still running, it has an open child, its cleanup is active, or its parallel steps finished in an order that makes the cut ambiguous.
+- Nothing is deleted by a retry or a rerun. The replaced records are kept as history of that run.
+
+## The dashboard
+
+Add the [dashboard](/docs/dashboard) as usual. A **Workflows** group appears in the navigation for anyone with `Workflows.Read` on some queue.
+
+- **Workflows.** Counts by state with the age of the oldest run, filters, a shortcut to runs needing attention, a lookup by business ID or attribute, and start and bulk actions. A waiting run is shown as normal, not as a fault.
+- **Definitions.** Each name and version with its live, waiting and attention counts, and the workers that can run it. A version that has live runs and no capable worker is flagged.
+- **Compare.** Two versions, or two periods, of one workflow side by side: run counts, outcomes, completion rate, and median and 95th-percentile duration. Percentiles are withheld below five finished runs on a side.
+- **A run.** What it is doing next, its open waits, a waterfall and a graph of the steps it reached, a table of the same steps, where its time went, its operator history and its audit rows. The graph shows what happened, in the order reached. It does not show steps that were never reached.
+- **A step.** Its tries, the records an earlier rerun replaced, and whether a retry would repeat an outside effect.
+
+Inputs, results, error texts and reasons never appear in the page. An operator reveals one on purpose, and every reveal is audited before the value is returned.
+
+## The command line
+
+The `runwick workflows` commands use the same management API as the rest of the [CLI](/docs/cli).
+
+```bash
+runwick workflows list --state needs_attention
+runwick workflows stats
+runwick workflows get 0193c3a1-...
+runwick workflows steps 0193c3a1-...
+runwick workflows analyze 0193c3a1-...              # where the time went
+
+runwick workflows signal --run 0193c3a1-... --event approval --message-id approve-9 --payload @approval.json
+runwick workflows retry 0193c3a1-... <stepId> --expected-revision 12
+runwick workflows supply-result 0193c3a1-... <stepId> --value @result.json --reason "charged by hand, ticket 4411"
+runwick workflows rerun-preview 0193c3a1-... <stepId>
+runwick workflows rerun 0193c3a1-... <stepId> --reason "provider fixed" --confirm
+runwick workflows cancel 0193c3a1-... --confirm
+runwick workflows bulk --file runs.jsonl --confirm   # up to 100 lines
+```
+
+Bodies (input, results, payloads) come from `@file` or `-` (standard input), never from the command line, so they stay out of shell history. `reveal` shows an input, a result, an event payload or an error text, and is audited.
+
+## The HTTP API
+
+All routes sit under your management prefix at `{prefix}/v1`. They follow the same rules as the job routes: sealed paging cursors, a one-second query budget, no payloads in reads, antiforgery on every change and no business value in any URL.
+
+| Route | What it does |
+|---|---|
+| `GET workflowtypes`, `GET workflows`, `GET workflows/stats`, `GET workflows/compare` | Definitions, run lists, counts and comparisons. |
+| `GET workflows/{id}`, `/analysis`, `/steps`, `/steps/{stepId}`, `/history` | One run. |
+| `POST workflows:lookup`, `POST workflows:preview` | Find runs by business ID or attributes, and preview an action. Read-only. |
+| `POST workflows:start`, `POST workflows/{id}/signal`, `POST workflows:signal` | Start a run and send an event. Starting and signalling are deduplicated, so a resend is safe. |
+| `POST workflows/{id}/{wake, pause, resume, cancel, edit-and-rerun, compensate}` | Run controls. |
+| `POST workflows/{id}/steps/{stepId}/{retry, supply-result, rerun, fork}` | Step controls. |
+| `POST workflows:bulk` | Bulk. |
+| `POST workflows/{id}/payload:reveal`, `/error:reveal` | Audited reveals. |
+
+Start, edit and rerun, and supply result accept bodies up to 272 KiB.
+
+## Permissions
+
+There are sixteen `Workflows.*` permissions: `Read`, `Start`, `Signal`, `Wake`, `Pause`, `Resume`, `Cancel`, `Retry`, `SupplyResult`, `Rerun`, `Fork`, `EditAndRerun`, `Compensate`, `Bulk`, `ReadPayload` and `ReadError`.
+
+- **No preset role includes any of them.** Grant them explicitly. Job permissions never apply to a workflow.
+- They can be limited to queues. A run belongs to the queue of its activation jobs.
+- A caller without `Read` is refused. A run outside the caller's queues looks like a run that does not exist.
+
+{/* snippet: Grants */}
+```csharp
+// No preset role includes a workflow permission. Grant them one by one.
+return
+[
+    .. ManagementRoles.Operator,
+    new(ManagementPermissions.WorkflowsRead),
+    new(ManagementPermissions.WorkflowsPause),
+    new(ManagementPermissions.WorkflowsResume),
+    new(ManagementPermissions.WorkflowsSignal, new HashSet<string> { "orders" }),   // only runs on the "orders" queue
+];
+```
+
+The internal activation job, `runwick.workflow.activation`, refuses the ordinary job controls (cancel, retry, rerun, reveal) with `workflow_activation_job`. Use the workflow controls. The Runs and Jobs pages hide activation jobs by default so they do not bury your own.
+
+Applying an operator command writes an audit row with the actor, the reason and the revision before and after. Start and signal are ingress and write no audit row.
+
+## Retention
+
+Workflow detail expires with the same cleanup as job detail (see [Retention](/docs/retention)).
+
+- Runs that ended `completed`, `cancelled` or `continued` use the *completed detail* age. Runs that ended `failed` or `timed_out` use the *failed detail* age. Both count from the end of the run.
+- An expired run keeps its identity, state, error code, lineage, times, attributes and business ID. It loses its input, result, error texts, steps, tries, waits, messages and history. Reading any of those answers `410 detail_expired`.
+- A run is never expired while it is open, paused or being compensated, while it is a child whose parent is still open, or while its successor's detail is still kept.
+
+## Monitoring
+
+Workflow metrics, spans, log events and alert rules are described on [Observability](/docs/observability). Four alerts matter most:
+
+| Alert | What it means |
+|---|---|
+| `RunwickWorkflowOverdue` | Waits stay more than a minute past due. Something should have woken them. |
+| `RunwickWorkflowAttentionGrowing` | More runs need a person than an hour ago. Often right after a deploy that changed step order. |
+| `RunwickWorkflowCleanupFailing` | A cleanup failed. The run's outcome stands, the cleanup's effects may be incomplete. |
+| `RunwickWorkflowNoCapableWorker` | A run has been `ready` for ten minutes and no worker claimed it. |
+
+None of them fires for a run that is sleeping on purpose. The repository's `docs/runbooks/workflows.md` says what to check for each. The gauges come from the application collector, so run one process with `CollectApplicationMetrics = true` (normally the management host).

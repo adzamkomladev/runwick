@@ -24,7 +24,7 @@ export interface Heading {
   depth: 2 | 3
 }
 
-const sectionOrder = ['Get started', 'Jobs', 'Stores', 'Operations', 'Reference']
+const sectionOrder = ['Get started', 'Jobs', 'Workflows', 'Stores', 'Operations', 'Reference']
 
 export const pages: DocPage[] = navData.pages as DocPage[]
 
