@@ -569,7 +569,7 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_storage_commands WHERE application = 'legacy' AND status = 'Applied'"));
         Assert.Equal(allAuditsDeleted ? 0L : 2L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_management_audit"));
         Assert.Equal(3L, SqliteSnapshotReader.Count(path, "SELECT seq FROM sqlite_sequence WHERE name = 'runwick_management_audit'"));
-        Assert.Equal(11L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
+        Assert.Equal(12L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
         Assert.Empty((await RunwickSqliteMigrations.MigrateAsync(cs, Ct)).AppliedPhases);
     }
 }
