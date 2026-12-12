@@ -73,7 +73,7 @@ public sealed class WorkflowSuspensionTests
         {
             if (OnResolve is { } hook)
             {
-                await hook(waits);
+                await hook(waits).ConfigureAwait(false); // as a store does: the resolution completes off the handler's context
             }
 
             Resolved.AddRange(waits.Select(w => (w, w.Seq)));
@@ -1312,5 +1312,154 @@ public sealed class WorkflowSuspensionTests
         // The handler's own replay does not count the cleanup's retry as its history.
         var handler = await Run(run, cleanup: false, async wf => await wf.StepAsync("ship", () => Task.FromResult(1)));
         Assert.Equal(InvocationKind.Completed, handler.Kind);
+    }
+
+    // ------------------------------------------------------------------ Astra round 4 blockers (engine)
+
+    [Fact]
+    public async Task A_removed_approval_stops_a_new_step_started_beside_a_saved_step_whose_result_is_handed_over_at_once()
+    {
+        var live = new MemoryStore();
+        var parked = await Invoke(Snapshot(), live, async wf =>
+        {
+            await wf.StepAsync("part", () => Task.FromResult(1));
+            await wf.WaitForEventAsync<string>("approval");
+            return "done";
+        });
+        var wait = Assert.Single(parked.Waits);
+
+        // r4 engine 1: the approval is gone; shipping and the saved part start together, in either order, and the part's value is in the
+        // claim or read at once. Shipping is judged only once the part's result counts as handed over.
+        foreach (var deferred in new[] { false, true })
+        {
+            foreach (var shipFirst in new[] { true, false })
+            {
+                for (var i = 0; i < 300; i++)
+                {
+                    var calls = 0;
+                    var store = new MemoryStore { OnRead = From(live) };
+                    var outcome = await Invoke(deferred ? Deferred(live, [wait]) : Saved(live, [wait]), store, async wf =>
+                    {
+                        Task Ship() => wf.StepAsync("ship", () => Task.FromResult(Interlocked.Increment(ref calls)));
+                        Task Part() => wf.StepAsync("part", () => Task.FromResult(1));
+                        await (shipFirst ? Task.WhenAll(Ship(), Part()) : Task.WhenAll(Part(), Ship()));
+                        return "done";
+                    }).WaitAsync(TimeSpan.FromSeconds(10));
+                    Assert.True(outcome.Code == RunwickErrorCodes.WorkflowReplayMismatch && calls == 0 && store.Saved.Count == 0,
+                        $"deferred {deferred}, ship first {shipFirst}, try {i}: {outcome.Kind} {outcome.Code}, {calls} shipping calls");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_follow_up_step_of_an_event_a_posted_callback_resolves_while_the_drain_looks_is_not_lost()
+    {
+        var inflight = typeof(WorkflowContext).GetField("_inflight", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Assert.NotNull(inflight);
+
+        // r4 engine 2: a callback starts an event resolution once the drain's check is queued behind it; the resolution queues its
+        // handover and completes while the check runs. The event's continuation still starts its follow-up step. Many finished handovers
+        // (as a long replay leaves) make the check's look at what is in flight long enough to land in, at a varying point.
+        for (var i = 0; i < 300; i++)
+        {
+            HandlerPump? pump = null;
+            var follow = 0;
+            var lag = TimeSpan.FromMicroseconds(i % 60);
+            var store = new MemoryStore
+            {
+                OnResolve = async _ => await Task.Run(() =>
+                {
+                    SpinWait.SpinUntil(() => pump!.Queued == 0, TimeSpan.FromSeconds(1)); // the check has started
+                    var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                    while (System.Diagnostics.Stopwatch.GetElapsedTime(started) < lag)
+                    {
+                    }
+                }).ConfigureAwait(false),
+            };
+            var context = new WorkflowContext(Snapshot(inbox: [new InboxMessage(1, "go", "m-1", Json("x"), null)]), store, Guid.NewGuid(), TimeProvider.System,
+                CancellationToken.None);
+            ((List<Task>)inflight.GetValue(context)!).AddRange(Enumerable.Repeat(Task.CompletedTask, 200_000));
+            var outcome = await context.RunAsync((wf, _) =>
+            {
+                pump = (HandlerPump)SynchronizationContext.Current!;
+                pump.Post(_ =>
+                {
+                    SpinWait.SpinUntil(() => pump.Queued > 0, TimeSpan.FromSeconds(5)); // the drain's check is queued behind this callback
+                    _ = FollowAsync();
+                }, null);
+                return Task.FromResult<object?>("done");
+
+                async Task FollowAsync()
+                {
+                    await wf.WaitForEventAsync<string>("go");
+                    await wf.StepAsync("follow", () => Task.FromResult(Interlocked.Increment(ref follow)));
+                }
+            }).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(outcome.Kind == InvocationKind.Completed && follow == 1, $"try {i}: {outcome.Kind} {outcome.Code}, {follow} follow-up calls");
+        }
+    }
+
+    static Task<InvocationOutcome> Compensate(RunSnapshot run, MemoryStore store, SavedStep target, Func<IWorkflowContext, Task> undo)
+    {
+        var context = new WorkflowContext(run, store, Guid.NewGuid(), TimeProvider.System, CancellationToken.None, compensate: true);
+        return context.RunAsync(async (wf, _) =>
+        {
+            await context.UndoAsync(target, _ => undo(wf)).ConfigureAwait(true);
+            return null;
+        });
+    }
+
+    [Fact]
+    public async Task A_removed_refund_whose_retry_is_saved_leaves_the_undo_marker_unsaved()
+    {
+        var target = new SavedStep("t1", 0, "step", "charge", null, 0, new byte[32], "succeeded", Json("ch-1"), null, null, 1);
+        var first = new MemoryStore();
+        var parked = await Compensate(Snapshot(steps: [target]) with { Compensation = [target] }, first, target,
+            wf => wf.TryStepAsync<string>("refund", () => Task.FromResult(StepResult<string>.Retry("busy", TimeSpan.FromSeconds(5)))));
+        Assert.Equal(InvocationKind.Park, parked.Kind);
+        var callId = first.Saved.Single(s => s.Step is null).StepId;
+        var retry = Assert.Single(first.Retries);
+
+        // r4 engine 3, stores 4: the refund's retry is open or its timer resolved it, and the new undo code no longer refunds.
+        foreach (var state in new[] { "open", "resolved" })
+        {
+            var run = Snapshot([retry with { State = state }], steps: [target]) with
+            {
+                Compensation = [target], AttemptCounts = new Dictionary<string, int> { [callId] = 1 },
+            };
+            var store = new MemoryStore();
+            var removed = await Compensate(run, store, target, _ => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowReplayMismatch), (removed.Kind, removed.Code));
+            Assert.Empty(store.Saved);
+        }
+
+        var unchanged = new MemoryStore();
+        Assert.Equal(InvocationKind.Completed, (await Compensate(Snapshot([retry with { State = "resolved" }], steps: [target]) with
+        {
+            Compensation = [target], AttemptCounts = new Dictionary<string, int> { [callId] = 1 },
+        }, unchanged, target, wf => wf.TryStepAsync<string>("refund", () => Task.FromResult(StepResult<string>.Succeeded("ok"))))).Kind);
+        Assert.Equal(["undo", "undone"], unchanged.Saved.Select(s => s.Step!.Kind));
+    }
+
+    [Fact]
+    public async Task A_retry_saved_without_an_owner_digest_is_history_of_every_phase()
+    {
+        var first = new MemoryStore();
+        Assert.Equal(InvocationKind.Park, (await Invoke(Snapshot(), first, async wf =>
+            (await wf.TryStepAsync<string>("charge", () => Task.FromResult(StepResult<string>.Retry("busy", TimeSpan.FromSeconds(5))))).Value ?? "")).Kind);
+        var callId = first.Saved.Single(s => s.Step is null).StepId;
+        var retry = Assert.Single(first.Retries) with { Digest = null }; // saved before retries carried their owner
+
+        // r4 engine 4: a renamed step does not run beside the old step's retry, open or resolved by its timer.
+        foreach (var state in new[] { "open", "resolved" })
+        {
+            var calls = 0;
+            var run = Saved(first, [retry with { State = state }]) with { AttemptCounts = new Dictionary<string, int> { [callId] = 1 } };
+            var renamed = await Invoke(run, new MemoryStore(), async wf => await wf.StepAsync("charge-renamed", () => Task.FromResult(++calls)) + "")
+                .WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowReplayMismatch), (renamed.Kind, renamed.Code));
+            Assert.Equal(0, calls);
+        }
     }
 }

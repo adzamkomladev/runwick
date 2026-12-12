@@ -15,6 +15,22 @@ namespace Runwick.Harness.Workflows;
 [WorkflowName("test.control")]
 public sealed record CtlWorkflow(string Script, int N = 0) : IWorkflow<string>;
 
+/// <summary>A signal payload whose constructor runs a hook once (a payload type whose binding runs application code).</summary>
+public sealed class ReentrantSignal
+{
+    public static Action? Hook { get; set; }
+
+    public ReentrantSignal(string value)
+    {
+        Value = value;
+        var hook = Hook;
+        Hook = null;
+        hook?.Invoke();
+    }
+
+    public string Value { get; }
+}
+
 /// <summary>Per-test bodies, undo operations, counters and seen idempotency keys shared by every host of one test.</summary>
 public sealed class CtlScripts
 {
@@ -785,6 +801,31 @@ public abstract class WorkflowManagementTestsBase
         Assert.Single((await store.ReadRunAsync(run, Ct))!.Inbox);
         Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, run, new WorkflowSignalRequest("go", "s-4", JsonNode.Parse("5")), Ct)).Disposition);
         Assert.Equal("a5", (await Client(w).WaitForResultAsync<string>(new WorkflowRunId(run), Ct).WaitAsync(Long)).Value);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-MGMT-SIGNAL")]
+    public async Task A_signal_payload_whose_constructor_writes_through_the_store_is_checked_outside_the_signal_transaction()
+    {
+        await using var f = await Start("wfmgmt_reenter");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["reenter"] = async (_, wf, _) => (await wf.WaitForEventAsync<ReentrantSignal>("go")).Value!.Value;
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+            JsonNode.Parse("""{"script":"reenter"}""")), Ct)).RunId;
+        await WaitState(w, run, "waiting");
+
+        // r4 stores 1: binding the payload runs its constructor, which writes to the same run through the same store. Inside the signal
+        // transaction that write would wait for the transaction (SQLite's one writer, PostgreSQL's row lock) and the transaction for it.
+        var nested = false;
+        ReentrantSignal.Hook = () => nested = store.SignalAsync(run, "side", null, "n-1", "1"u8.ToArray(), Ct).Wait(TimeSpan.FromSeconds(5));
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, run, new WorkflowSignalRequest("go", "r-1", JsonNode.Parse("""{"value":"x"}""")), Ct)
+            .WaitAsync(Long)).Disposition);
+        Assert.True(nested, "the constructor's write did not finish while the payload was being checked");
+        Assert.Equal("x", (await Client(w).WaitForResultAsync<string>(new WorkflowRunId(run), Ct).WaitAsync(Long)).Value);
     }
 
     [Fact]
