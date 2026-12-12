@@ -60,6 +60,13 @@ internal sealed partial class SqliteWorkflowStore
         Add("EXISTS (SELECT 1 FROM runwick_wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open' AND w.kind = @wait)", "wait", f.WaitKind);
         Add("r.state = 'waiting' AND EXISTS (SELECT 1 FROM runwick_wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open' AND w.due_at <= @due)", "due",
             f.DueBefore);
+        // Each attribute pair goes through runwick_wf_attributes_value (name, value, run_id), as lookup does (24 §14.4).
+        foreach (var (i, (name, value)) in (f.Attributes ?? new Dictionary<string, string>()).Index())
+        {
+            where += $" AND r.run_id IN (SELECT a.run_id FROM runwick_wf_attributes AS a WHERE a.name = @an{i} AND a.value = @av{i})";
+            cmd.P("an" + i, name).P("av" + i, value);
+        }
+
         return where;
     }
 

@@ -29,27 +29,33 @@ internal static partial class CliCommands
         var businessId = Opt("--business-id", V.String, "Business ID of the new run (unique per workflow name); derived from the command ID when absent.");
         var input = Opt("--input", V.String, "Workflow input JSON: @file or - (stdin); never inline.", required: true);
         HumanColumn[] runs = Cols("runId", "name", "version", "queue", "state", "revision", "generation", "createdAt");
+        var attr = Opt("--attr", V.String, "Attribute filter name=value; give it twice for two (a run must carry both). Sent in a POST body, never the URL.")
+            with { Repeatable = true };
+        // With --attr a read goes to the route's POST form (workflows:list, :stats, :compare) with the same query and the filter in the body.
+        string Route(CliInvocation inv, string get, string post) => inv.Opt("--attr") is null ? get : post;
 
         yield return Read("workflows types", "List registered and stored workflow types with run counts and the actions each supports.", P.WorkflowsRead,
             typeof(WorkflowTypesBody), _ => "workflowtypes", columns: Cols("name", "version", "queue", "registered", "activeRuns", "runs"));
         yield return Read("workflows list", "List workflow runs, newest first.", P.WorkflowsRead, typeof(ManagementPage<WorkflowSummary>),
-            inv => "workflows" + Q(inv, ("queue", "--queue"), ("name", "--name"), ("version", "--version"), ("state", "--state"), ("waitKind", "--wait-kind"),
-                ("attentionCode", "--attention-code"), ("from", "--from"), ("to", "--to")),
+            inv => Route(inv, "workflows", "workflows:list") + Q(inv, ("queue", "--queue"), ("name", "--name"), ("version", "--version"), ("state", "--state"),
+                ("waitKind", "--wait-kind"), ("attentionCode", "--attention-code"), ("from", "--from"), ("to", "--to")),
             options: [Opt("--queue", V.String, "Queue."), Opt("--name", V.String, "Workflow name."), Opt("--version", V.Integer, "Workflow version."),
                 Opt("--state", V.String, "Run state.", allowed: ["ready", "running", "waiting", "needs_attention", "completed", "failed", "cancelled", "timed_out", "continued"]),
                 Opt("--wait-kind", V.String, "Runs with an open wait of this kind."), Opt("--attention-code", V.String, "Error code of runs needing attention."),
-                Opt("--from", V.Instant, "Created from."), Opt("--to", V.Instant, "Created until.")],
-            columns: runs, list: true);
+                Opt("--from", V.Instant, "Created from."), Opt("--to", V.Instant, "Created until."), attr],
+            columns: runs, list: true, body: AttributeBody);
         yield return Read("workflows stats", "Count runs by name, version, queue, state and attention code, with the oldest's age.", P.WorkflowsRead,
-            typeof(WorkflowStats), inv => "workflows/stats" + Q(inv, ("queue", "--queue"), ("name", "--name"), ("version", "--version"), ("from", "--from"), ("to", "--to")),
+            typeof(WorkflowStats), inv => Route(inv, "workflows/stats", "workflows:stats")
+                + Q(inv, ("queue", "--queue"), ("name", "--name"), ("version", "--version"), ("from", "--from"), ("to", "--to")),
             options: [Opt("--queue", V.String, "Queue."), Opt("--name", V.String, "Workflow name."), Opt("--version", V.Integer, "Workflow version."),
-                Opt("--from", V.Instant, "Created from."), Opt("--to", V.Instant, "Created until.")]);
+                Opt("--from", V.Instant, "Created from."), Opt("--to", V.Instant, "Created until."), attr], body: AttributeBody);
         yield return Read("workflows compare", "Compare two versions or time windows of one workflow: counts, outcomes, durations and deltas.", P.WorkflowsRead,
-            typeof(WorkflowComparison), inv => "workflows/compare" + Q(inv, ("name", "--name"), ("queue", "--queue"), ("state", "--state"), ("aVersion", "--a-version"),
-                ("aFrom", "--a-from"), ("aTo", "--a-to"), ("bVersion", "--b-version"), ("bFrom", "--b-from"), ("bTo", "--b-to")),
+            typeof(WorkflowComparison), inv => Route(inv, "workflows/compare", "workflows:compare") + Q(inv, ("name", "--name"), ("queue", "--queue"), ("state", "--state"),
+                ("aVersion", "--a-version"), ("aFrom", "--a-from"), ("aTo", "--a-to"), ("bVersion", "--b-version"), ("bFrom", "--b-from"), ("bTo", "--b-to")),
             options: [Opt("--name", V.String, "Workflow name.", required: true), Opt("--queue", V.String, "Queue."), Opt("--state", V.String, "Run state."),
                 Opt("--a-version", V.Integer, "Side A version."), Opt("--a-from", V.Instant, "Side A created from."), Opt("--a-to", V.Instant, "Side A created until."),
-                Opt("--b-version", V.Integer, "Side B version."), Opt("--b-from", V.Instant, "Side B created from."), Opt("--b-to", V.Instant, "Side B created until.")]);
+                Opt("--b-version", V.Integer, "Side B version."), Opt("--b-from", V.Instant, "Side B created from."), Opt("--b-to", V.Instant, "Side B created until."), attr],
+            body: AttributeBody);
         yield return Read("workflows get", "Show a run: position, waits, lineage and the actions allowed now (no input, result or error text).", P.WorkflowsRead,
             typeof(WorkflowDetail), inv => "workflows/" + inv.Arg("id"), [id]);
         yield return Read("workflows analyze", "Where a run's time went: active, waiting, back-off and the rest; longest delays first.", P.WorkflowsRead,
@@ -199,6 +205,32 @@ internal static partial class CliCommands
         {
             throw CliErrors.Usage($"{option} is not valid JSON.");
         }
+    }
+
+    /// <summary>
+    /// The <c>--attr name=value</c> filter (one or two, split at the first <c>=</c>) as the body <c>{"attributes":{…}}</c>; null without
+    /// one. The server checks the limits (24 §14.4).
+    /// </summary>
+    static JsonObject? AttributeBody(CliInvocation inv)
+    {
+        if (inv.Opt("--attr") is not { } given)
+        {
+            return null;
+        }
+
+        var attributes = new JsonObject();
+        foreach (var pair in given.Split('\0'))
+        {
+            var eq = pair.IndexOf('=', StringComparison.Ordinal);
+            if (eq < 1 || attributes.ContainsKey(pair[..eq]))
+            {
+                throw CliErrors.Usage("--attr takes name=value, each name once.");
+            }
+
+            attributes[pair[..eq]] = pair[(eq + 1)..];
+        }
+
+        return attributes.Count > 2 ? throw CliErrors.Usage("--attr may be given at most twice.") : new JsonObject { ["attributes"] = attributes };
     }
 
     /// <summary>A read sent as POST (lookup, preview) so its selection stays out of the URL; no command ID.</summary>

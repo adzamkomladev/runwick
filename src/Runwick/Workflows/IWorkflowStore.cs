@@ -414,7 +414,7 @@ internal interface IWorkflowStore
 /// <summary>What lists, stats and compare filter by (24 §17.2). <see cref="Queues"/> null means every queue.</summary>
 internal sealed record WorkflowRunFilter(IReadOnlyList<string>? Queues, string? Queue = null, string? Name = null, int? Version = null, string? State = null,
     string? WaitKind = null, string? AttentionCode = null, DateTimeOffset? From = null, DateTimeOffset? To = null, IReadOnlyList<Guid>? RunIds = null,
-    DateTimeOffset? DueBefore = null);
+    DateTimeOffset? DueBefore = null, IReadOnlyDictionary<string, string>? Attributes = null);
 
 /// <summary>A run's row without its values (24 §5): what lists and the detail page show.</summary>
 internal sealed record WorkflowRunHead(Guid RunId, string Name, int Version, string Queue, string BusinessId, string State, long Revision, int Generation,

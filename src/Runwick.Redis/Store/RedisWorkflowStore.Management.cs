@@ -211,10 +211,23 @@ internal sealed partial class RedisWorkflowStore
     /// </summary>
     async Task<List<WorkflowRunHead>> MatchAsync(Wx wx, WorkflowRunFilter f, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit)
     {
+        if (f.Attributes is { } attributes)
+        {
+            // The attribute index names the candidates; their docs then get every other filter, the queue scope first, before the limit.
+            var ids = await AttributeRunsAsync(wx, attributes).ConfigureAwait(false);
+            if (f.RunIds is not null)
+            {
+                ids.IntersectWith(f.RunIds);
+            }
+
+            f = f with { Attributes = null, RunIds = [.. ids] };
+        }
+
         if (f.RunIds is not null)
         {
-            return [.. (await DocsAsync(wx, f.RunIds).ConfigureAwait(false)).Select(x => HeadOf(x.Id, x.Doc)).Where(h => Matches(f, h, after))
-                .OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.RunId).Take(limit)];
+            var found = (await DocsAsync(wx, f.RunIds).ConfigureAwait(false)).Select(x => HeadOf(x.Id, x.Doc)).Where(h => Matches(f, h, after)).ToList();
+            return [.. (await WithOpenWaitAsync(wx, f, found).ConfigureAwait(false)).OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.RunId)
+                .Take(limit)];
         }
 
         var (lo, hi) = Window(f, after?.CreatedAt);
@@ -284,15 +297,67 @@ internal sealed partial class RedisWorkflowStore
 
             var docs = await DocsAsync(wx, pending.Select(m => Guid.ParseExact(m[20..], "N"))).ConfigureAwait(false);
             pending.Clear();
-            var candidates = docs.Select(x => HeadOf(x.Id, x.Doc)).Where(h => Matches(f, h, after)).ToList();
-            if (f.WaitKind is { } kind && candidates.Count > 0)
+            heads.AddRange(await WithOpenWaitAsync(wx, f, [.. docs.Select(x => HeadOf(x.Id, x.Doc)).Where(h => Matches(f, h, after))]).ConfigureAwait(false));
+        }
+    }
+
+    /// <summary>Of <paramref name="candidates"/>, those with an open wait of the filter's kind (all of them when it names none).</summary>
+    async Task<List<WorkflowRunHead>> WithOpenWaitAsync(Wx wx, WorkflowRunFilter f, List<WorkflowRunHead> candidates)
+    {
+        if (f.WaitKind is not { } kind || candidates.Count == 0)
+        {
+            return candidates;
+        }
+
+        var kept = new List<WorkflowRunHead>();
+        foreach (var page in candidates.Chunk(ScanPage))
+        {
+            var waits = await ReadAsync(wx, [.. page.Select(h => ("H", Sub(h.RunId, 'w'), "", ""))]).ConfigureAwait(false);
+            kept.AddRange(page.Where((h, i) => Hash(waits[i]).Values.Select(v => Dec<WfWait>(v)).Any(w => w.State == "open" && w.Kind == kind)));
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// The runs that carry every given attribute, from <c>wf:attrs</c> (24 §14.4): each pair's members read in pages and intersected,
+    /// index only. More than <see cref="MaxScannedRuns"/> members in all answer <c>query_budget_exceeded</c>, never a partial set.
+    /// </summary>
+    async Task<HashSet<Guid>> AttributeRunsAsync(Wx wx, IReadOnlyDictionary<string, string> attributes)
+    {
+        HashSet<Guid>? found = null;
+        var walked = 0;
+        foreach (var (name, value) in attributes)
+        {
+            var prefix = AttrPrefix(name, value);
+            var (lo, hi) = ("[" + prefix, "[" + prefix + "g"); // members are the prefix and 32 lowercase hex digits, all below 'g'
+            var ids = new HashSet<Guid>();
+            while (true)
             {
-                var waits = await ReadAsync(wx, [.. candidates.Select(h => ("H", Sub(h.RunId, 'w'), "", ""))]).ConfigureAwait(false);
-                candidates = [.. candidates.Where((h, i) => Hash(waits[i]).Values.Select(v => Dec<WfWait>(v)).Any(w => w.State == "open" && w.Kind == kind))];
+                var members = (RedisResult[])(await ReadAsync(wx, [("Y", AttrIndex, Lex(lo, hi), ScanPage.ToString(CultureInfo.InvariantCulture))])
+                    .ConfigureAwait(false))[0]!;
+                if ((walked += members.Length) > MaxScannedRuns)
+                {
+                    throw new StoreNotAppliedException("statement_timeout");
+                }
+
+                ids.UnionWith(members.Select(m => Guid.ParseExact(((string)m!)[prefix.Length..], "N")));
+                if (members.Length < ScanPage)
+                {
+                    break;
+                }
+
+                lo = "(" + (string)members[^1]!;
             }
 
-            heads.AddRange(candidates);
+            found = found is null ? ids : [.. found.Where(ids.Contains)];
+            if (found.Count == 0)
+            {
+                break;
+            }
         }
+
+        return found ?? [];
     }
 
     static bool Matches(WorkflowRunFilter f, WorkflowRunHead h, (DateTimeOffset CreatedAt, Guid RunId)? after) =>
@@ -317,7 +382,7 @@ internal sealed partial class RedisWorkflowStore
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        if (filter.WaitKind is not null || filter.RunIds is not null || filter.DueBefore is not null)
+        if (filter.WaitKind is not null || filter.RunIds is not null || filter.DueBefore is not null || filter.Attributes is not null)
         {
             return [.. (await MatchAsync(wx, filter, null, MaxScannedRuns).ConfigureAwait(false)).GroupBy(h => (h.Name, h.Version, h.Queue, h.State, h.ErrorCode))
                 .Select(g => new WorkflowCountCell(g.Key.Name, g.Key.Version, g.Key.Queue, g.Key.State, g.Key.ErrorCode, g.Count(), g.Min(h => h.CreatedAt)))];
@@ -387,6 +452,13 @@ internal sealed partial class RedisWorkflowStore
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
         var (from, to) = (filter.From!.Value, filter.To!.Value);
+        if (filter.Attributes is not null)
+        {
+            // An attribute filter has no per-cell index: its runs (bounded as a list) are counted per bucket from their creation times.
+            return [.. (await MatchAsync(wx, filter with { WaitKind = null, DueBefore = null, RunIds = null }, null, MaxScannedRuns).ConfigureAwait(false))
+                .GroupBy(h => ((int)Math.Floor((h.CreatedAt - from) / bucket), h.State)).Select(g => (g.Key.Item1, g.Key.State, (long)g.Count()))];
+        }
+
         var buckets = (int)Math.Ceiling((to - from + TimeSpan.FromTicks(1)) / bucket);
         // As CountRunsAsync: the registry and every count in one read, so at one revision.
         var (cells, a) = await ConsistentCountsAsync(wx, filter, cs =>

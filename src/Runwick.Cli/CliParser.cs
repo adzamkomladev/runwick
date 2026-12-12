@@ -121,7 +121,7 @@ internal static class CliParser
                 Check(name, option.Type, option.Allowed, value);
                 if (!options.TryAdd(name, value))
                 {
-                    throw CliErrors.Usage($"Option {name} is repeated.");
+                    options[name] = option.Repeatable ? options[name] + "\0" + value : throw CliErrors.Usage($"Option {name} is repeated.");
                 }
             }
             else

@@ -33,7 +33,7 @@ public sealed class PlanGuardTests
 
     /// <summary>
     /// Growing tables with one secondary index for an operator filter: wf_attributes (name, value, run_id). Writes and reads by the
-    /// engine use the run_id primary key; only the operator filter (FindByAttributes) reads the second index, off the job path, so a
+    /// engine use the run_id primary key; only the operator filters (lookup, and list, stats and compare by attribute) read the second index, off the job path, so a
     /// misjudged plan there costs one slow operator page, never a stalled claim (24 §5).
     /// </summary>
     static readonly string[] FilterIndex = ["wf_attributes"];
