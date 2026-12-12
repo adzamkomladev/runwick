@@ -126,6 +126,9 @@ internal sealed record RunRow(
     public bool Paused { get; init; }
 
     public string? CompensationState { get; init; }
+
+    /// <summary>Set when retention removed the run's values (24 §17.6): its result is gone, never a default value.</summary>
+    public DateTimeOffset? DetailExpiredAt { get; init; }
 }
 
 /// <summary>

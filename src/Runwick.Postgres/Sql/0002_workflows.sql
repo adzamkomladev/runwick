@@ -79,6 +79,7 @@ CREATE TABLE runwick.wf_steps (
     completed_at timestamp with time zone NOT NULL,
     result_type text,
     depends_on text,
+    inherited_from uuid,
     CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, step_id),
     CONSTRAINT wf_steps_state_ck CHECK ((state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'pending'::text])))
 );
@@ -115,6 +116,7 @@ CREATE TABLE runwick.wf_waits (
     event_type text,
     depends_on text,
     digest bytea,
+    timer_job uuid,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id),
     CONSTRAINT wf_waits_kind_ck CHECK ((kind = ANY (ARRAY['event'::text, 'read'::text, 'sleep'::text, 'retry'::text, 'any'::text, 'all'::text, 'member'::text, 'job'::text, 'workflow'::text]))),
     CONSTRAINT wf_waits_state_ck CHECK ((state = ANY (ARRAY['open'::text, 'resolved'::text, 'timed_out'::text, 'retired'::text])))
@@ -206,6 +208,12 @@ CREATE INDEX wf_waits_due_ix ON runwick.wf_waits (due_at, run_id) WHERE state = 
 -- Management reads (24 §17): lists page newest first within an application; retention finds finished runs whose detail is still kept.
 CREATE INDEX wf_runs_list_ix ON runwick.wf_runs (application, created_at, run_id);
 CREATE INDEX wf_runs_expiry_ix ON runwick.wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL AND completed_at IS NOT NULL;
+
+-- Recovery (24 §11): the sweep pages active runs only and due deadlines come from their own index, so the pass never walks
+-- finished history; a chain's members are found by business ID (message deduplication across continuations, 24 §9).
+CREATE INDEX wf_runs_sweep_ix ON runwick.wf_runs (application, run_id) WHERE state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
+CREATE INDEX wf_runs_deadline_ix ON runwick.wf_runs (application, deadline_at) WHERE abandon_reason IS NULL AND deadline_at IS NOT NULL AND state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
+CREATE INDEX wf_runs_business_ix ON runwick.wf_runs (application, name, business_id);
 
 -- Workflow commands and disclosures are management audit rows (24 §17.3): new operations and the target kind 'workflow'.
 ALTER TABLE runwick.management_audit DROP CONSTRAINT management_audit_operation_v7_ck;

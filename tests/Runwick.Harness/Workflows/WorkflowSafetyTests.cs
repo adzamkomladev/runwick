@@ -1,0 +1,179 @@
+using Microsoft.Extensions.DependencyInjection;
+using Runwick.Harness.Engine;
+using Runwick.Harness.Store;
+using Runwick.Protocol;
+using Runwick.Workflows;
+using static Runwick.Harness.Workflows.WorkflowSuite;
+
+namespace Runwick.Harness.Workflows;
+
+/// <summary>
+/// Store safety on every store (Astra review, 24 §2.3, §8, §9): the activation job's lease fences claims and writes, a due deadline
+/// is latched at claim, abandonment retires open waits, message IDs stay duplicates across a continuation chain.
+/// </summary>
+public abstract class WorkflowSafetyTestsBase
+{
+    /// <summary>The store this run of the shared bodies uses.</summary>
+    protected abstract StoreKind Kind { get; }
+
+    Task<DriverFixture> Start(string name) => DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8], Kind);
+
+    static IWorkflowStore Store(WorkerHost w) => w.Services.GetRequiredService<IWorkflowStore>();
+
+    static async Task<List<string>> Waits(WorkerHost w, WorkflowRunId run) =>
+        [.. (await Store(w).ReadRunAsync(run.Value, CancellationToken.None))!.Waits.OrderBy(x => x.WaitId, StringComparer.Ordinal)
+            .Select(x => x.Kind + "|" + x.EventName + "|" + x.State)];
+
+    [Fact]
+    [Trait("Case", "WF-FENCE-LEASE")]
+    public async Task An_attempt_whose_lease_expired_can_neither_claim_nor_write_and_the_next_attempt_takes_the_run()
+    {
+        await using var f = await Start("wf_lease");
+        await using var w = Host(f, new SuiteScripts());
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
+        var c = await f.OpenClient();
+        var store = Store(w);
+        var stale = await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromSeconds(2));
+        var (job, attempt) = (stale.Handle.JobId, stale.Handle.AttemptId);
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, attempt, (_, _) => true, CancellationToken.None));
+
+        var step = new SavedStep("s1", 0, "step", "charge", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        StepAttempt[] attempts = [new(1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "succeeded", null)];
+        var none = new Dictionary<string, string>();
+
+        // The lease ran out: the run still names this attempt, but the store refuses its claim and its checkpoint.
+        await Task.Delay(stale.ExpiresAt - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(500));
+        Assert.Null(await store.ClaimAsync(run.Value, 1, null, job, attempt, (_, _) => true, CancellationToken.None));
+        var save = await Assert.ThrowsAsync<WorkflowException>(() => store.SaveStepAsync(run.Value, attempt, "s1", step, attempts, none, CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, save.Code);
+        Assert.Empty((await store.ReadRunAsync(run.Value, CancellationToken.None))!.Steps);
+
+        // Recovery retries the job; its next attempt takes the run back and writes, and the stale one still cannot.
+        Assert.Equal(StoreStatus.Applied, (await c.RecoverAsync(new ExpiredLease(job, attempt, stale.Handle.OwnershipToken, "running", stale.ExpiresAt))).Status);
+        var current = await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromSeconds(30));
+        Assert.Equal(job, current.Handle.JobId);
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, current.Handle.AttemptId, (_, _) => true, CancellationToken.None));
+        var park = await Assert.ThrowsAsync<WorkflowException>(() => store.ParkAsync(run.Value, attempt,
+            [new WaitRecord("w1", "event", "go", null, "open", null)], none, w.Services, CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, park.Code);
+        await store.SaveStepAsync(run.Value, current.Handle.AttemptId, "s1", step, attempts, none, CancellationToken.None);
+        Assert.Single((await store.ReadRunAsync(run.Value, CancellationToken.None))!.Steps);
+        Assert.Null(await store.ClaimAsync(run.Value, 1, null, Guid.NewGuid(), Guid.NewGuid(), (_, _) => true, CancellationToken.None));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-LATCH-CLAIM")]
+    public async Task A_deadline_due_before_the_claim_is_latched_by_the_claim_so_the_body_never_runs()
+    {
+        await using var f = await Start("wf_latch");
+        await using var w = Host(f, new SuiteScripts());
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"), new WorkflowStartOptions { Timeout = TimeSpan.FromSeconds(1) })).RunId;
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        var c = await f.OpenClient();
+        LeaseGrant first;
+        do
+        {
+            first = await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromSeconds(30)); // the start activation, not the deadline's
+            var snapshot = await Store(w).ClaimAsync(run.Value, 1, null, first.Handle.JobId, first.Handle.AttemptId, (_, _) => true, CancellationToken.None);
+            if (snapshot is not null)
+            {
+                Assert.Equal("timed_out", snapshot.AbandonReason);
+                Assert.Equal("timed_out", (await Store(w).AbandonReasonAsync(run.Value, CancellationToken.None)));
+                return;
+            }
+        }
+        while (true);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-ABANDON-WAITS")]
+    public async Task Cancelling_a_parked_run_retires_its_open_waits_so_a_later_message_wakes_nothing()
+    {
+        await using var f = await Start("wf_retire");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["wait"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go", TimeSpan.FromHours(1))).Value ?? "none";
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("wait"))).RunId;
+        await WorkerHost.WaitUntil(() => Client(w).GetAsync(run).GetAwaiter().GetResult()!.State == "waiting", Long, "waiting");
+        Assert.True(await Client(w).CancelAsync(run));
+        Assert.Equal(WorkflowOutcomeStatus.Cancelled, (await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long)).Status);
+        Assert.Equal(["event|go|retired"], await Waits(w, run));
+        Assert.Equal(SignalDisposition.RunClosed, (await Client(w).SignalAsync(run, "go", "late", "m-late")).Disposition);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-DEDUP-CHAIN")]
+    public async Task A_message_consumed_before_continue_as_new_stays_a_duplicate_for_the_successor()
+    {
+        await using var f = await Start("wf_dedup");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["chain"] = async (input, wf, _) =>
+        {
+            var go = await wf.WaitForEventAsync<string>("go");
+            if (input.N == 0)
+            {
+                await wf.ContinueAsNewAsync(new SuiteWorkflow("chain", 1));
+            }
+
+            return go.Value!;
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var first = (await client.StartAsync(new SuiteWorkflow("chain"), new WorkflowStartOptions { BusinessId = "chain-1" })).RunId;
+        await WorkerHost.WaitUntil(() => client.GetAsync(first).GetAwaiter().GetResult()!.State == "waiting", Long, "waiting");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(first, "go", "one", "m1")).Disposition);
+        await WorkerHost.WaitUntil(() => client.GetAsync(first).GetAwaiter().GetResult()!.SuccessorRunId is not null, Long, "continued");
+        var next = (await client.GetAsync(first))!.SuccessorRunId!.Value;
+
+        // The producer lost the first reply and resends m1 to the business ID's current run: it is a duplicate, not a new message.
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(next, "go", "one", "m1")).Disposition);
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(next, "go", "two", "m2")).Disposition);
+        Assert.Equal("two", (await client.WaitForResultAsync<string>(next).WaitAsync(Long)).Value);
+    }
+}
+
+/// <summary>Real activation attempts for the fence tests: reserved and begun as a worker would, their leases expired and recovered.</summary>
+internal static class WorkflowLeases
+{
+    /// <summary>Reserves and begins the next activation job as a worker would, with the lease given.</summary>
+    public static async Task<LeaseGrant> TakeActivationAsync(TestClient c, WorkerHost w, TimeSpan lease)
+    {
+        var until = DateTimeOffset.UtcNow + Long;
+        while (true)
+        {
+            if ((await c.ReserveAsync(lease: lease, contracts: w.Engine.Contracts).ConfigureAwait(false)).Value is { } reserved)
+            {
+                var begun = await c.BeginAsync(reserved.Lease.Handle).ConfigureAwait(false);
+                Assert.True(begun.Reply.Status == StoreStatus.Applied, begun.Reply.ToString());
+                return reserved.Lease with { ExpiresAt = begun.Reply.Value!.Lease.ExpiresAt };
+            }
+
+            Assert.True(DateTimeOffset.UtcNow < until, "no activation to reserve");
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// A run's start activation claimed by one real attempt whose lease then expired, and claimed again (the lease-loss retake) by the
+    /// job's next attempt after recovery (24 §2.3): the stale attempt still named by nothing, the current one owning the run.
+    /// </summary>
+    public static async Task<(Guid Job, Guid Stale, Guid Current)> StaleAndCurrentAsync(DriverFixture f, WorkerHost w, WorkflowRunId run)
+    {
+        var c = await f.OpenClient().ConfigureAwait(false);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var stale = await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, stale.Handle.JobId, stale.Handle.AttemptId, (_, _) => true, CancellationToken.None)
+            .ConfigureAwait(false));
+        await Task.Delay(stale.ExpiresAt - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(300)).ConfigureAwait(false);
+        var recovered = await c.RecoverAsync(new ExpiredLease(stale.Handle.JobId, stale.Handle.AttemptId, stale.Handle.OwnershipToken, "running", stale.ExpiresAt))
+            .ConfigureAwait(false);
+        Assert.True(recovered.Status == StoreStatus.Applied, recovered.ToString());
+        var current = await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+        Assert.Equal(stale.Handle.JobId, current.Handle.JobId);
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, current.Handle.JobId, current.Handle.AttemptId, (_, _) => true, CancellationToken.None)
+            .ConfigureAwait(false));
+        return (stale.Handle.JobId, stale.Handle.AttemptId, current.Handle.AttemptId);
+    }
+}

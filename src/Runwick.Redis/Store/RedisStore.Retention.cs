@@ -27,18 +27,26 @@ internal sealed partial class RedisStore : IRetentionStore
         string code;
         try
         {
-            var r = await RetCallAsync(application, limits.StatementTimeout, ct, recordClass, "batch", limits.Rows, limits.DetailBytes, "", RetDefaultHours).ConfigureAwait(false);
+            // Workflow runs expire under the same detail horizons and the same batch budget (17 §4.1, 24 §17.6): first, then the jobs
+            // get the rows and bytes they left, and the batch's stored progress counts both.
+            var (rowsLeft, bytesLeft, extra, extraDone) = (limits.Rows, (long)limits.DetailBytes, 0, true);
+            if (recordClass is RecordClasses.JobDetailCompleted or RecordClasses.JobDetailFailed && Workflows?.Invoke() is RedisWorkflowStore workflows)
+            {
+                var w = await workflows.ExpireDetailAsync(recordClass == RecordClasses.JobDetailCompleted, limits.Rows, limits.DetailBytes, true, ct)
+                    .ConfigureAwait(false);
+                (rowsLeft, bytesLeft, extra, extraDone) = (limits.Rows - w.Expired, limits.DetailBytes - w.Bytes, w.Expired, w.Complete);
+                if (w.Expired > 0 && bytesLeft <= 0)
+                {
+                    rowsLeft = 0;
+                }
+            }
+
+            var r = await RetCallAsync(application, limits.StatementTimeout, ct, recordClass, "batch", Math.Max(rowsLeft, 0), Math.Max(bytesLeft, 0), "",
+                RetDefaultHours, extra, extraDone ? "1" : "0").ConfigureAwait(false);
             if (r.HasValue)
             {
                 var o = r.Result!;
                 var (rows, complete) = (o["rows"]!.GetValue<int>(), o["complete"]!.GetValue<bool>());
-                if (recordClass is RecordClasses.JobDetailCompleted or RecordClasses.JobDetailFailed && Workflows?.Invoke() is RedisWorkflowStore workflows)
-                {
-                    // Workflow runs expire under the same detail horizons (24 §17.6), after the jobs' batch.
-                    var expired = await workflows.ExpireDetailAsync(recordClass == RecordClasses.JobDetailCompleted, limits.Rows, ct).ConfigureAwait(false);
-                    (rows, complete) = (rows + expired, complete && expired < limits.Rows);
-                }
-
                 return new CleanupBatchResult("done", rows, complete, complete && o["caughtUp"]!.GetValue<bool>(), null);
             }
 

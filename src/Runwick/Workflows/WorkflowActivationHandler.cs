@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using Runwick.Protocol;
 using Runwick.Registration;
 
 namespace Runwick.Workflows;
@@ -220,8 +221,10 @@ internal sealed class WorkflowActivationHandler(
 
             Task<bool> Fault(InvocationOutcome o)
             {
-                // Lost ownership and the worker's own cancellation end this activation as they are; the next owner carries on.
+                // Lost ownership, the worker's own cancellation and a store outcome not yet known end this activation as they are;
+                // the next owner carries on.
                 if (o.Error is WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost } or JobOwnershipLostException
+                    or StoreOutcomeUnknownException
                     || (o.Error is OperationCanceledException && cancellationToken.IsCancellationRequested))
                 {
                     ExceptionDispatchInfo.Throw(o.Error!);

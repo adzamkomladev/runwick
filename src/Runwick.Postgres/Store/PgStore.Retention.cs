@@ -20,7 +20,7 @@ internal sealed partial class PgStore : IRetentionStore
     readonly ConcurrentDictionary<(string, string), bool> _progressSeeded = new();
 
     /// <summary>One batch's deletions: rows deleted, whether the pass is complete, and the cursor to store (null at the end).</summary>
-    readonly record struct Swept(int Deleted, bool Complete, DateTimeOffset? CursorAt = null, string? CursorKey = null);
+    readonly record struct Swept(int Deleted, bool Complete, DateTimeOffset? CursorAt = null, string? CursorKey = null, long Bytes = 0);
 
     public async Task<CleanupBatchResult> RunCleanupBatchAsync(string application, string recordClass, CleanupLimits limits, CancellationToken ct)
     {
@@ -155,10 +155,8 @@ internal sealed partial class PgStore : IRetentionStore
         var rows = limits.Rows;
         var swept = horizon is null ? new Swept(0, true) : recordClass switch
         {
-            RecordClasses.JobDetailCompleted => With(await ExpireDetailAsync(tx, CompletedStates, cutoff, cursor, limits).ConfigureAwait(false),
-                await ExpireWorkflowsAsync(tx, WorkflowCompletedStates, cutoff, rows).ConfigureAwait(false), rows),
-            RecordClasses.JobDetailFailed => With(await ExpireDetailAsync(tx, FailedStates, cutoff, cursor, limits).ConfigureAwait(false),
-                await ExpireWorkflowsAsync(tx, WorkflowFailedStates, cutoff, rows).ConfigureAwait(false), rows),
+            RecordClasses.JobDetailCompleted => await ExpireBothAsync(tx, CompletedStates, WorkflowCompletedStates, cutoff, cursor, limits).ConfigureAwait(false),
+            RecordClasses.JobDetailFailed => await ExpireBothAsync(tx, FailedStates, WorkflowFailedStates, cutoff, cursor, limits).ConfigureAwait(false),
             RecordClasses.JobHistory => await PurgeJobsAsync(tx, cutoff, cursor, rows).ConfigureAwait(false),
             RecordClasses.JobEvents => Ended(await DeleteAsync(tx, "queue_events", "event_id", "occurred_at < @cutoff", "occurred_at, event_id", rows, cutoff)
                 .ConfigureAwait(false), rows),
@@ -204,9 +202,24 @@ internal sealed partial class PgStore : IRetentionStore
 
     static readonly string[] WorkflowCompletedStates = ["completed", "cancelled", "continued"], WorkflowFailedStates = ["failed", "timed_out"];
 
-    /// <summary>A detail pass with the workflow runs expired in the same batch: complete only when both are (24 §17.6).</summary>
-    static Swept With(Swept jobs, int workflows, int rows) =>
-        jobs with { Deleted = jobs.Deleted + workflows, Complete = jobs.Complete && workflows < rows };
+    /// <summary>
+    /// A detail pass with the workflow runs expired in the same batch, under one budget (17 §4.1, 24 §17.6): the runs get the rows and
+    /// detail bytes the jobs left. Complete only when both are.
+    /// </summary>
+    static async Task<Swept> ExpireBothAsync(PgTx tx, string[] jobStates, string[] runStates, DateTimeOffset cutoff, (DateTimeOffset At, Guid Id)? cursor,
+        CleanupLimits limits)
+    {
+        var jobs = await ExpireDetailAsync(tx, jobStates, cutoff, cursor, limits).ConfigureAwait(false);
+        var rows = limits.Rows - jobs.Deleted;
+        if (rows <= 0)
+        {
+            return jobs with { Complete = false };
+        }
+
+        var (runs, done) = await ExpireWorkflowsAsync(tx, runStates, cutoff, rows, limits.DetailBytes - jobs.Bytes, atLeastOne: jobs.Deleted == 0)
+            .ConfigureAwait(false);
+        return jobs with { Deleted = jobs.Deleted + runs, Complete = jobs.Complete && done };
+    }
 
     /// <summary>
     /// Workflow detail expiry (24 §17.6), in the job detail classes and under their horizons: the oldest finished runs lose their input,
@@ -214,7 +227,8 @@ internal sealed partial class PgStore : IRetentionStore
     /// business binding stay (identity, state, error code, lookup, deduplication). Never a run that is open, paused or compensating, a child whose parent
     /// is still open, or a chain member whose successor still has its detail. The scan restarts at the oldest kept run each batch.
     /// </summary>
-    static async Task<int> ExpireWorkflowsAsync(PgTx tx, string[] states, DateTimeOffset cutoff, int rows)
+    static async Task<(int Deleted, bool Complete)> ExpireWorkflowsAsync(PgTx tx, string[] states, DateTimeOffset cutoff, int rows, long bytes,
+        bool atLeastOne)
     {
         using var c = tx.Sql("""
             SELECT r.run_id FROM runwick.wf_runs AS r
@@ -228,11 +242,35 @@ internal sealed partial class PgStore : IRetentionStore
             LIMIT @rows
             FOR UPDATE OF r SKIP LOCKED
             """).Arr("states", states, NpgsqlDbType.Text).P("cutoff", cutoff).P("rows", rows);
-        var ids = (await tx.QueryAsync(c, r => r.GetGuid(0)).ConfigureAwait(false)).ToArray();
-        if (ids.Length == 0)
+        var found = (await tx.QueryAsync(c, r => r.GetGuid(0)).ConfigureAwait(false)).ToArray();
+        if (found.Length == 0)
         {
-            return 0;
+            return (0, true);
         }
+
+        // Each run's detail bytes (input, result, step results, inbox payloads), then the prefix within the bytes left.
+        // shortcut: one run larger than the whole budget still expires alone in a batch that expired nothing else; split its
+        // records across batches if a single run's history ever outgrows the statement timeout.
+        using var z = tx.Sql("""
+            SELECT r.run_id, octet_length(r.input) + coalesce(octet_length(r.result), 0)
+                + coalesce((SELECT sum(octet_length(s.result)) FROM runwick.wf_steps AS s WHERE s.run_id = r.run_id), 0)
+                + coalesce((SELECT sum(octet_length(i.payload)) FROM runwick.wf_inbox AS i WHERE i.run_id = r.run_id), 0)
+            FROM unnest(@ids) WITH ORDINALITY AS u(id, n) JOIN runwick.wf_runs AS r ON r.run_id = u.id
+            ORDER BY u.n
+            """).Arr("ids", found, NpgsqlDbType.Uuid);
+        var sizes = await tx.QueryAsync(z, r => (Id: r.GetGuid(0), Bytes: r.GetInt64(1))).ConfigureAwait(false);
+        var kept = 0;
+        for (long total = 0; kept < sizes.Count && ((kept == 0 && atLeastOne) || total + sizes[kept].Bytes <= bytes); kept++)
+        {
+            total += sizes[kept].Bytes;
+        }
+
+        if (kept == 0)
+        {
+            return (0, false);
+        }
+
+        var ids = sizes.Take(kept).Select(x => x.Id).ToArray();
 
         foreach (var table in (string[])["wf_steps", "wf_step_attempts", "wf_waits", "wf_inbox", "wf_superseded", "wf_history", "wf_activations"])
         {
@@ -246,7 +284,7 @@ internal sealed partial class PgStore : IRetentionStore
             WHERE run_id = ANY(@ids)
             """).Arr("ids", ids, NpgsqlDbType.Uuid).P("now", tx.Now);
         await tx.ExecAsync(u).ConfigureAwait(false);
-        return ids.Length;
+        return (ids.Length, kept == found.Length && found.Length < rows);
     }
 
     /// <summary>One RetentionSummary audit row for a closed UTC day (17 §4.2); its command ID is derived, so it is the same on every process.</summary>
@@ -318,7 +356,9 @@ internal sealed partial class PgStore : IRetentionStore
         }
 
         var last = candidates[kept - 1];
-        return kept == candidates.Count && candidates.Count < limits.Rows ? new Swept(kept, true) : new Swept(kept, false, last.At, last.Id.ToString("D"));
+        var bytes = candidates.Take(kept).Sum(x => x.Bytes);
+        return kept == candidates.Count && candidates.Count < limits.Rows ? new Swept(kept, true, Bytes: bytes)
+            : new Swept(kept, false, last.At, last.Id.ToString("D"), bytes);
     }
 
     /// <summary>Job history (17 §3.2): the job row and its cascade, only after detail expiry and with no live binding or permit.</summary>
@@ -337,6 +377,8 @@ internal sealed partial class PgStore : IRetentionStore
                                 AND (d.key_kind = 'active' OR d.expires_at > @now))
               AND NOT EXISTS (SELECT 1 FROM runwick.concurrency_permits AS pm
                               WHERE pm.application = j.application AND pm.job_id = j.job_id)
+              AND NOT EXISTS (SELECT 1 FROM runwick.wf_child_jobs AS wc
+                              WHERE wc.application = j.application AND wc.job_id = j.job_id) -- a workflow child whose outcome is undelivered (24 §9)
             ORDER BY j.terminal_at, j.job_id
             LIMIT @rows
             FOR UPDATE OF j SKIP LOCKED

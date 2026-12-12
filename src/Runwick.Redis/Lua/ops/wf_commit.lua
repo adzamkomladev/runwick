@@ -5,7 +5,8 @@
 -- (activations, timers, children) through the dispatch core, and the workflow after-images.
 -- ARGS: 1 refusal ('' or JSON {status, code, detail}: answered after the guards, writing nothing), 2 result JSON, 3 finish body JSON
 -- ('' = none), 4 retry draw, 5 finish command id, 6 finish fingerprint hex, 7 finish NotAfter ms, 8 finish retention class,
--- 9 finish retention floor ms, 10 guard count g, then g × (key, field, expected; '' = absent), then write count w, then w × (op, key,
+-- 9 finish retention floor ms, 10 guard count g, then g × (key, field, expected; '' = absent; a job:<id> key with field '@live' is
+-- the lease fence: the job is running under attempt <expected> with an unexpired lease, 24 §2.3), then write count w, then w × (op, key,
 -- a, b): H key field value | HD key field | Z key member (score 0, lexical index) | ZR key member | D key | A wf:audit action row-JSON
 -- (a management audit row, U.audit); then item count n and
 -- n × 16 dispatch item values as ops/dispatch.lua reads them (RedisStore.AddItemArgs).
@@ -13,13 +14,33 @@ local ITEM_ARGS = 16
 local RECEIPT_FIELDS = { 'cls', 'code', 'decided', 'detail', 'fp', 'notafter', 'op', 'result', 'retain', 'status', 'ver' }
 local M = {}
 local function wf(k) return string.sub(k, 1, 3) == 'wf:' end
+local function jobkey(k) return string.sub(k, 1, 4) == 'job:' end
+local function dashed(h) return string.sub(h, 1, 8) .. '-' .. string.sub(h, 9, 12) .. '-' .. string.sub(h, 13, 16) .. '-' .. string.sub(h, 17, 20) .. '-' .. string.sub(h, 21) end
+local function replace(text, from, to)
+  local out, i = {}, 1
+  while true do
+    local a, b = string.find(text, from, i, true)
+    if not a then break end
+    out[#out + 1] = string.sub(text, i, a - 1)
+    out[#out + 1] = to
+    i = b + 1
+  end
+  out[#out + 1] = string.sub(text, i)
+  return table.concat(out)
+end
 function M.decide()
   local at = 11
   for _ = 1, tonumber(ARGS(10)) do
     local k, f, v = ARGS(at), ARGS(at + 1), ARGS(at + 2)
     at = at + 3
-    if not wf(k) then return U.noeffect('InvalidRequest', 'invalid_key') end
-    if (U.hget(k, f) or '') ~= v then return U.noeffect('VersionConflict', 'workflow_conflict') end
+    if jobkey(k) and f == '@live' then
+      -- The activation's attempt still holds its job: an attempt whose lease expired neither claims nor writes (24 §2.3).
+      local j = U.job(string.sub(k, 5))
+      if not j or j.state ~= 'running' or j.attempt ~= v or not (tonumber(j.lease or '0') > NOW) then
+        return U.noeffect('StaleLease', 'workflow_ownership_lost')
+      end
+    elseif not wf(k) and not jobkey(k) then return U.noeffect('InvalidRequest', 'invalid_key')
+    elseif (U.hget(k, f) or '') ~= v then return U.noeffect('VersionConflict', 'workflow_conflict') end
   end
   if ARGS(1) ~= '' then
     local r = cjson.decode(ARGS(1))
@@ -50,12 +71,29 @@ function M.decide()
   -- The activation's own job first: a stale attempt (lease lost, job finished) refuses the whole transition before any write.
   local fin
   if ARGS(3) ~= '' then
+    -- The staged Finish is a command of its own: past its deadline it is not applied, whatever the outer call's deadline (08 §8.1).
+    if NOW >= tonumber(ARGS(7)) then return U.noeffect('CommandExpired', 'command_expired') end
     fin = U.finish_job(cjson.decode(ARGS(3)), tonumber(ARGS(4)))
     if fin.effect ~= 'A' then return fin end
   end
   if #items > 0 then
-    local refused = U.dispatch_core(items, false, 'initial', nil)
+    local refused, results = U.dispatch_core(items, false, 'initial', nil)
     if refused then return refused end
+    -- A child job that reused an existing job (a uniqueness selector, 24 §9) is linked under the job that exists: the client wrote
+    -- the proposed ID into the link and the wait. One job answers one wait, so a job already linked to another wait is refused.
+    for _, r in ipairs(results or {}) do
+      local proposed = items[r.ordinal + 1] and items[r.ordinal + 1].jobId
+      if r.jobId and proposed and r.jobId ~= proposed then
+        for _, x in ipairs(writes) do
+          if x[2] == 'wf:kids' and x[3] == proposed then
+            if U.hget('wf:kids', r.jobId) then return U.noeffect('InvalidState', 'workflow_child_reused') end
+            x[3] = r.jobId
+          elseif string.sub(x[2], 1, 3) == 'wf:' and string.sub(x[2], -2) == ':w' then
+            x[4] = replace(x[4], dashed(proposed), dashed(r.jobId))
+          end
+        end
+      end
+    end
   end
   for _, x in ipairs(writes) do
     local op, k = x[1], x[2]

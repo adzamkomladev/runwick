@@ -18,7 +18,7 @@ internal sealed partial class SqliteStore : IRetentionStore
     static readonly string[] CompletedStates = ["succeeded", "cancelled"], FailedStates = ["failed"];
 
     /// <summary>One batch's deletions: rows deleted, whether the pass is complete, and the cursor to store (null at the end).</summary>
-    readonly record struct Swept(int Deleted, bool Complete, DateTimeOffset? CursorAt = null, string? CursorKey = null);
+    readonly record struct Swept(int Deleted, bool Complete, DateTimeOffset? CursorAt = null, string? CursorKey = null, long Bytes = 0);
 
     public async Task<CleanupBatchResult> RunCleanupBatchAsync(string application, string recordClass, CleanupLimits limits, CancellationToken ct)
     {
@@ -121,10 +121,8 @@ internal sealed partial class SqliteStore : IRetentionStore
         var rows = limits.Rows;
         var swept = horizon is null ? new Swept(0, true) : recordClass switch
         {
-            RecordClasses.JobDetailCompleted => With(ExpireDetail(tx, CompletedStates, cutoff, cursor, limits),
-                ExpireWorkflows(tx, WorkflowCompletedStates, cutoff, rows), rows),
-            RecordClasses.JobDetailFailed => With(ExpireDetail(tx, FailedStates, cutoff, cursor, limits),
-                ExpireWorkflows(tx, WorkflowFailedStates, cutoff, rows), rows),
+            RecordClasses.JobDetailCompleted => ExpireBoth(tx, CompletedStates, WorkflowCompletedStates, cutoff, cursor, limits),
+            RecordClasses.JobDetailFailed => ExpireBoth(tx, FailedStates, WorkflowFailedStates, cutoff, cursor, limits),
             RecordClasses.JobHistory => PurgeJobs(tx, cutoff, cursor, rows),
             RecordClasses.JobEvents => Ended(Delete(tx, "queue_events", "event_id", "occurred_at < @cutoff", "occurred_at, event_id", rows, cutoff), rows),
             RecordClasses.ManagementAudit => PurgeAudit(tx, "management_audit", "occurred_at", cutoff, rows),
@@ -170,18 +168,31 @@ internal sealed partial class SqliteStore : IRetentionStore
 
     static readonly string[] WorkflowCompletedStates = ["completed", "cancelled", "continued"], WorkflowFailedStates = ["failed", "timed_out"];
 
-    /// <summary>A detail pass with the workflow runs expired in the same batch: complete only when both are (24 §17.6).</summary>
-    static Swept With(Swept jobs, int workflows, int rows) =>
-        jobs with { Deleted = jobs.Deleted + workflows, Complete = jobs.Complete && workflows < rows };
+    /// <summary>
+    /// A detail pass with the workflow runs expired in the same batch, under one budget (17 §4.1, 24 §17.6): the runs get the rows and
+    /// detail bytes the jobs left. Complete only when both are.
+    /// </summary>
+    static Swept ExpireBoth(SqTx tx, string[] jobStates, string[] runStates, DateTimeOffset cutoff, (DateTimeOffset At, Guid Id)? cursor, CleanupLimits limits)
+    {
+        var jobs = ExpireDetail(tx, jobStates, cutoff, cursor, limits);
+        var rows = limits.Rows - jobs.Deleted;
+        if (rows <= 0)
+        {
+            return jobs with { Complete = false };
+        }
+
+        var (runs, done) = ExpireWorkflows(tx, runStates, cutoff, rows, limits.DetailBytes - jobs.Bytes, atLeastOne: jobs.Deleted == 0);
+        return jobs with { Deleted = jobs.Deleted + runs, Complete = jobs.Complete && done };
+    }
 
     /// <summary>
     /// Workflow detail expiry (24 §17.6), as PgStore.Retention: the oldest finished runs past the horizon lose their values and records;
     /// the run row and its binding stay. Never a paused or compensating run, a child of an open parent, or a chain member whose
     /// successor still has its detail.
     /// </summary>
-    static int ExpireWorkflows(SqTx tx, string[] states, DateTimeOffset cutoff, int rows)
+    static (int Deleted, bool Complete) ExpireWorkflows(SqTx tx, string[] states, DateTimeOffset cutoff, int rows, long bytes, bool atLeastOne)
     {
-        var ids = tx.Query(tx.Sql("""
+        var found = tx.Query(tx.Sql("""
             SELECT r.run_id FROM runwick_wf_runs AS r
             WHERE r.application = @application AND r.detail_expired_at IS NULL AND r.completed_at IS NOT NULL AND r.completed_at < @cutoff
               AND r.state IN (SELECT value FROM json_each(@states)) AND r.paused_at IS NULL AND r.compensation_state IS NOT 'requested'
@@ -191,10 +202,34 @@ internal sealed partial class SqliteStore : IRetentionStore
             ORDER BY r.completed_at, r.run_id
             LIMIT @rows
             """).Arr("states", states).P("cutoff", cutoff).P("rows", rows), r => r.Uuid(0));
-        if (ids.Count == 0)
+        if (found.Count == 0)
         {
-            return 0;
+            return (0, true);
         }
+
+        // Each run's detail bytes (input, result, step results, inbox payloads), then the prefix within the bytes left.
+        // shortcut: one run larger than the whole budget still expires alone in a batch that expired nothing else; split its
+        // records across batches if a single run's history ever outgrows the statement timeout.
+        var size = tx.SqlUncached();
+        size.CommandText = $"""
+            SELECT r.run_id, length(r.input) + coalesce(length(r.result), 0)
+                + coalesce((SELECT sum(length(s.result)) FROM runwick_wf_steps AS s WHERE s.run_id = r.run_id), 0)
+                + coalesce((SELECT sum(length(i.payload)) FROM runwick_wf_inbox AS i WHERE i.run_id = r.run_id), 0)
+            FROM runwick_wf_runs AS r WHERE r.run_id IN {size.In("id", found)}
+            """;
+        var sizes = tx.Query(size, r => (Id: r.Uuid(0), Bytes: r.GetInt64(1))).ToDictionary(x => x.Id, x => x.Bytes);
+        var kept = 0;
+        for (long total = 0; kept < found.Count && ((kept == 0 && atLeastOne) || total + sizes[found[kept]] <= bytes); kept++)
+        {
+            total += sizes[found[kept]];
+        }
+
+        if (kept == 0)
+        {
+            return (0, false);
+        }
+
+        var ids = found.Take(kept).ToList();
 
         foreach (var sql in (string[])[
             "DELETE FROM runwick_wf_steps WHERE run_id IN {ids}", "DELETE FROM runwick_wf_step_attempts WHERE run_id IN {ids}",
@@ -212,7 +247,7 @@ internal sealed partial class SqliteStore : IRetentionStore
             tx.Exec(s.P("now", tx.Now));
         }
 
-        return ids.Count;
+        return (ids.Count, kept == found.Count && found.Count < rows);
     }
 
     /// <summary>One RetentionSummary audit row for a closed UTC day (17 §4.2); its command ID is derived, so it is the same on every process.</summary>
@@ -290,7 +325,9 @@ internal sealed partial class SqliteStore : IRetentionStore
         }
 
         var last = candidates[kept - 1];
-        return kept == candidates.Count && candidates.Count < limits.Rows ? new Swept(kept, true) : new Swept(kept, false, last.At, last.Id.ToString("D"));
+        var bytes = candidates.Take(kept).Sum(x => x.Bytes);
+        return kept == candidates.Count && candidates.Count < limits.Rows ? new Swept(kept, true, Bytes: bytes)
+            : new Swept(kept, false, last.At, last.Id.ToString("D"), bytes);
     }
 
     /// <summary>Job history (17 §3.2): the job row and its cascade, only after detail expiry and with no live binding or permit.</summary>
@@ -309,6 +346,8 @@ internal sealed partial class SqliteStore : IRetentionStore
                                 AND (d.key_kind = 'active' OR d.expires_at > @now))
               AND NOT EXISTS (SELECT 1 FROM runwick_concurrency_permits AS pm
                               WHERE pm.application = j.application AND pm.job_id = j.job_id)
+              AND NOT EXISTS (SELECT 1 FROM runwick_wf_child_jobs AS wc
+                              WHERE wc.application = j.application AND wc.job_id = j.job_id) -- a workflow child whose outcome is undelivered (24 §9)
             ORDER BY j.terminal_at, j.job_id
             LIMIT @rows
             """).P("cutoff", cutoff).P("now", tx.Now).P("cursor_at", cursor?.At).P("cursor_id", cursor?.Id).P("rows", rows),

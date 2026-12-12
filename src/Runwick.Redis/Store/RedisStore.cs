@@ -174,7 +174,7 @@ internal sealed partial class RedisStore : IRunwickStore, IAsyncDisposable
     }
 
     /// <summary>Remembers the highest application revision this process has read (22 §2.4).</summary>
-    void Seen(string application, string rev)
+    internal void Seen(string application, string rev)
     {
         var r = BigInteger.Parse(rev, CultureInfo.InvariantCulture);
         _revisions.AddOrUpdate(application, r, (_, old) => BigInteger.Max(old, r));

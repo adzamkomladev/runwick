@@ -100,11 +100,8 @@ public sealed class RedisWorkflowTests
         var p = Probe(f);
         await using var w = Host(f, new SuiteScripts());
         var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
-        var job = Guid.Parse((await p.RunFieldAsync(run, "activation_job"))!);
         var store = w.Services.GetRequiredService<IWorkflowStore>();
-        var (stale, current) = (Guid.NewGuid(), Guid.NewGuid());
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, stale, (_, _) => true, CancellationToken.None));
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, current, (_, _) => true, CancellationToken.None)); // lease-loss retake
+        var (_, stale, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run); // a real attempt whose lease expired, then the job's next attempt
 
         var step = new SavedStep("s1", 0, "step", "charge", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
         StepAttempt[] attempts = [new(1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "succeeded", null)];
@@ -639,8 +636,8 @@ public sealed class RedisWorkflowTests
         await using var w = Host(f, new SuiteScripts());
         var store = w.Services.GetRequiredService<IWorkflowStore>();
         var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
-        var job = Guid.Parse((await p.RunFieldAsync(run, "activation_job"))!);
-        var attempt = Guid.NewGuid();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2)); // a real, leased attempt
+        var (job, attempt) = (taken.Handle.JobId, taken.Handle.AttemptId);
         Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, attempt, (_, _) => true, CancellationToken.None));
         var result = new byte[4096]; // 1,100 copied steps of 4 KiB: more than the 4 MiB one Redis command may write (22 §4.3)
         for (var i = 0; i < 1100; i++)
@@ -719,6 +716,13 @@ public sealed class RedisWorkflowTests
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B5")]
 public sealed class RedisWorkflowManagementTests : WorkflowManagementTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-ASTRA")]
+public sealed class RedisWorkflowSafetyTests : WorkflowSafetyTestsBase
 {
     protected override StoreKind Kind => StoreKind.Redis;
 }

@@ -209,11 +209,8 @@ public abstract class WorkflowTestsBase
         await using var f = await DriverFixture.StartAsync(Ns("wf_fence"), Kind);
         await using var w = Host(f, new WorkflowScripts());
         var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
-        var job = Guid.Parse((await TextAsync(f, "SELECT job_id::text FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'")).Single());
         var store = w.Services.GetRequiredService<IWorkflowStore>();
-        var (stale, current) = (Guid.NewGuid(), Guid.NewGuid());
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, stale, (_, _) => true, CancellationToken.None));
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, current, (_, _) => true, CancellationToken.None)); // lease-loss retake
+        var (_, stale, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run); // a real attempt whose lease expired, then the job's next attempt
 
         var step = new SavedStep("s1", 0, "step", "charge", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
         StepAttempt[] attempts = [new(1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "succeeded", null)];

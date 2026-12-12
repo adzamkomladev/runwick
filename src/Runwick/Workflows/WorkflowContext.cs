@@ -1,3 +1,4 @@
+using Runwick.Protocol;
 using Runwick.Registration;
 using Runwick.Serialization;
 
@@ -628,6 +629,12 @@ internal sealed class WorkflowContext : IWorkflowContext
                 catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowOwnershipLost)
                 {
                     throw; // a caller-transaction step lost the fence: its transaction rolled back, and the activation ends
+                }
+                catch (StoreOutcomeUnknownException)
+                {
+                    // A caller-transaction step whose commit is unresolved: running the body again could write its rows twice
+                    // (24 §15.3). The activation ends; the next one replays and finds the checkpoint, or runs the body if none exists.
+                    throw;
                 }
                 catch (PermanentJobFailureException ex)
                 {

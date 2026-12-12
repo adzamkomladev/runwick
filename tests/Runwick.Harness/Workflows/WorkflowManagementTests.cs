@@ -411,6 +411,8 @@ public abstract class WorkflowManagementTestsBase
         var expired = await session.GetWorkflowAsync(Admin, done, Ct);
         Assert.Equal("completed", expired.Run.State);
         Assert.True(expired.Run.DetailExpired);
+        var gone = await Assert.ThrowsAsync<WorkflowException>(() => Client(w).WaitForResultAsync<string>(new WorkflowRunId(done), Ct));
+        Assert.Equal("detail_expired", gone.Code); // the result is gone: never a default value (24 §17.6)
         await Assert.ThrowsAsync<ManagementDetailExpiredException>(() => session.ListWorkflowStepsAsync(Admin, done, cancellationToken: Ct));
         await Assert.ThrowsAsync<ManagementDetailExpiredException>(() => session.RevealWorkflowAsync(Admin, done, false, new WorkflowRevealRequest("input"), Ct));
         Assert.False((await session.GetWorkflowAsync(Admin, open, Ct)).Run.DetailExpired);

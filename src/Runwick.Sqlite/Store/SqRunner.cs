@@ -620,6 +620,12 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
     /// </summary>
     internal static bool HarnessMarker { get; set; }
 
+    /// <summary>The operation of a workflow write (24 §15.2): settlement-like, so allowed while draining; staged jobs keep their own gate.</summary>
+    internal const string WorkflowWrite = "Workflow";
+
+    /// <summary>G1/G2 inside a workflow write transaction (24 §15.2): the refusal code (<c>store_maintenance</c>, ...) or null.</summary>
+    internal string? WorkflowGate(SqTx tx) => Gates(tx)?.Code;
+
     /// <summary>G1/G2 with the 03 §10.1 checks (20 §4.1 step 4); the write lock already excludes gate changes.</summary>
     SqRow? Gates(SqTx tx)
     {

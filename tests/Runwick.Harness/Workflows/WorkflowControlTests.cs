@@ -332,6 +332,9 @@ public abstract class WorkflowControlTestsBase
         Assert.Equal("ch0:forked", (await Result(w, copy)).Value);
         Assert.Equal((1, 2), (scripts.Count("charge"), scripts.Count("ship")));
 
+        // The inherited charge is the source's effect: only the source may undo it, never the fork as well.
+        Refused(await Control(w).CompensateAsync(await Cmd(w, copy), [await StepId(f, copy, "charge")]), StoreStatus.InvalidState, "workflow_step_inherited");
+
         // The source is intact: same state, steps and waits; one history row and a revision step.
         var after = (await Store(w).GetAsync(source.Value, CancellationToken.None))!;
         Assert.Equal(("needs_attention", before.Generation, before.Revision + 1), (after.State, after.Generation, after.Revision));
@@ -443,6 +446,51 @@ public abstract class WorkflowControlTestsBase
         Assert.Equal((1, 1), (scripts.Count("refund:a"), scripts.Count("refund:b")));
         Assert.Equal(2, scripts.Keys.Distinct().Count());
         Assert.Equal(2L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r AND kind = 'undo'", ("r", run.Value)));
+    }
+
+    [Fact]
+    [Trait("Case", "WF34-RECOVERY")]
+    public async Task Recovery_repairs_a_compensation_whose_activation_is_gone()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfcomprec"), Kind);
+        var scripts = new CtlScripts();
+        scripts.Scripts["paid"] = async (_, wf, _) => await wf.StepAsync("charge", () => Task.FromResult("ch-1"));
+        scripts.Undo = async (_, wf) => await wf.StepAsync("refund", () =>
+        {
+            scripts.Hit("refund");
+            return Task.CompletedTask;
+        });
+        WorkflowRunId run;
+        await using (var w = Host(f, scripts))
+        {
+            await w.StartAsync();
+            run = (await Client(w).StartAsync(new CtlWorkflow("paid"))).RunId;
+            Assert.Equal("ch-1", (await Result(w, run)).Value);
+        }
+
+        // Compensation requested while no worker runs, and its activation then cancelled by an operator.
+        await using var w2 = Host(f, scripts);
+        Applied(await Control(w2).CompensateAsync(await Cmd(w2, run), [await StepId(f, run, "charge")]), "compensation_requested");
+        var control = w2.Services.GetRequiredService<Runwick.Management.IJobControl>();
+        var parts = Assert.Single(await Text(f, """
+            SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j JOIN runwick.wf_runs r ON r.activation_job = j.job_id
+            WHERE r.run_id = @r
+            """, run)).Split('|');
+        Assert.Equal("cancelled", (await control.CancelAsync(new Runwick.Management.JobTarget(new JobId(Guid.Parse(parts[0])),
+            int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), long.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture)),
+            new Runwick.Management.ManagementActor("test", null, "test"), "test")).Effect);
+
+        var repaired = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            repaired += await Store(w2).RepairAsync(100, CancellationToken.None);
+        }
+
+        Assert.Equal(1, repaired);
+        await w2.StartAsync();
+        await WorkerHost.WaitUntil(() => Text(f, "SELECT coalesce(compensation_state, '') FROM runwick.wf_runs WHERE run_id = @r", run)
+            .GetAwaiter().GetResult() is ["completed"], Long, "compensation completed");
+        Assert.Equal(1, scripts.Count("refund"));
     }
 
     [Fact]

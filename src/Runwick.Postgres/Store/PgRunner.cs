@@ -735,6 +735,20 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
         FROM runwick.application_controls WHERE application = @application FOR SHARE
         """;
 
+    /// <summary>The operation name of a workflow transaction's gates (24 §2.2): settlement-like, so it is allowed while draining.</summary>
+    internal const string WorkflowWrite = "WorkflowWrite";
+
+    /// <summary>
+    /// G1/G2 inside a workflow transaction (24 §2.2, 03 §10.1), before any workflow lock: the refusal code (<c>store_maintenance</c>,
+    /// <c>application_maintenance</c>, ...) or null. Staged jobs keep their own creation gate (refused while draining).
+    /// </summary>
+    internal async Task<string?> WorkflowGateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string application, CancellationToken ct)
+    {
+        var tx = new PgTx(connection, transaction, new PgOp(application, Guid.Empty, WorkflowWrite, DateTimeOffset.MaxValue, null, PgLane.Producer, null),
+            faults, ct);
+        return (await CheckGatesAsync<object>(tx, null).ConfigureAwait(false))?.Error?.Code;
+    }
+
     /// <summary>
     /// G1/G2 with the checks of 03 §10.1; returns a rejection or null. The timeouts, G1 and G2 go in one round trip
     /// (04 §6.1: their inputs do not depend on prior results; G2 runs after G1's lock and no decision precedes it).

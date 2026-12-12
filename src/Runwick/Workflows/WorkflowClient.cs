@@ -74,6 +74,9 @@ internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry job
                 ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotFound, $"Workflow run {runId} does not exist.");
             switch (run.State)
             {
+                case "completed" when run.DetailExpiredAt is not null:
+                    // Retention removed the result (24 §17.6): say so rather than hand out a default value the run never produced.
+                    throw new WorkflowException("detail_expired", $"The result of workflow run {runId} expired at {run.DetailExpiredAt:O}.");
                 case "completed":
                     return new(WorkflowOutcomeStatus.Completed, run.Result is null ? default : WorkflowValues.Deserialize<TResult>(run.Result), null);
                 case "failed" or "cancelled" or "timed_out":
