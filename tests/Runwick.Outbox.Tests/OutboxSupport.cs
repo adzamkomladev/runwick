@@ -118,7 +118,8 @@ internal sealed class OutboxFixture : IAsyncDisposable
     public async Task<OutboxHost> OpenHost(string identity = "relay", Action<OutboxRelayOptions>? relay = null, OutboxDestination? destination = null,
         string? application = null, TimeProvider? time = null, bool ensureReady = true, bool start = true,
         Func<IOutboxSource, IOutboxSource>? wrapSource = null, Action<RunwickBuilder>? configure = null,
-        Func<PgStore, IOutboxDestinationStore>? wrapDestination = null)
+        Func<PgStore, IOutboxDestinationStore>? wrapDestination = null,
+        Func<IOutboxDestinationStore, IOutboxDestinationStore>? wrapAnyDestination = null)
     {
         var services = new ServiceCollection();
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
@@ -144,6 +145,13 @@ internal sealed class OutboxFixture : IAsyncDisposable
         {
             // Last registration wins: the relay sees the wrapper around the real PostgreSQL destination store.
             services.AddSingleton<IOutboxDestinationStore>(sp => wrapDestination(sp.GetRequiredService<PgStore>()));
+        }
+
+        if (wrapAnyDestination is not null)
+        {
+            // The relay sees the wrapper around whichever store kind the destination is (the registration just made).
+            var registered = services.Last(d => d.ServiceType == typeof(IOutboxDestinationStore)).ImplementationFactory!;
+            services.AddSingleton<IOutboxDestinationStore>(sp => wrapAnyDestination((IOutboxDestinationStore)registered(sp)));
         }
 
         Action<OutboxRelayOptions> options = o =>

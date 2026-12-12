@@ -106,6 +106,106 @@ public abstract class WorkflowSafetyTestsBase
         Assert.Equal(SignalDisposition.RunClosed, (await Client(w).SignalAsync(run, "go", "late", "m-late")).Disposition);
     }
 
+    /// <summary>A payment provider fixture keyed by idempotency key: charges and refunds are counted, and a lookup can be made to fail.</summary>
+    sealed class Provider(bool lookupFails)
+    {
+        readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _charges = new(StringComparer.Ordinal);
+        int _refunds;
+        int _lookups;
+
+        public int Charges => _charges.Values.Sum();
+
+        public int Refunds => Volatile.Read(ref _refunds);
+
+        public int Lookups => Volatile.Read(ref _lookups);
+
+        public void Charge(string key) => _charges.AddOrUpdate(key, 1, (_, n) => n + 1);
+
+        public bool Exists(string key)
+        {
+            Interlocked.Increment(ref _lookups);
+            return lookupFails ? throw new InvalidOperationException("provider unreachable") : _charges.ContainsKey(key);
+        }
+
+        public void Refund(string key)
+        {
+            Assert.True(_charges.ContainsKey(key));
+            Interlocked.Increment(ref _refunds);
+        }
+    }
+
+    [Theory]
+    [Trait("Case", "WF29")]
+    [InlineData("exists")]
+    [InlineData("absent")]
+    [InlineData("unknown")]
+    public async Task A_cancel_after_the_charge_but_before_its_result_is_saved_refunds_once_skips_or_leaves_the_cleanup_unresolved(string fixture)
+    {
+        await using var f = await Start("wf_refund");
+        var provider = new Provider(lookupFails: fixture == "unknown");
+        var scripts = new SuiteScripts();
+        var charged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? key = null;
+        scripts.Scripts["pay"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("charge", async s =>
+            {
+                key = s.IdempotencyKey; // stable: the same key on every try, available before the body acts
+                if (fixture != "absent")
+                {
+                    provider.Charge(key); // "absent": the provider never took the request
+                }
+
+                charged.TrySetResult();
+                await release.Task; // ignores cancellation: the body ends, and its result is saved, after the cancel
+                return 1;
+            });
+            return "paid";
+        };
+        scripts.Cleanups["pay"] = (wf, _) => wf.StepAsync("refund", () =>
+        {
+            if (provider.Exists(key!))
+            {
+                provider.Refund(key!);
+            }
+
+            return Task.CompletedTask;
+        });
+
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var run = (await client.StartAsync(new SuiteWorkflow("pay"))).RunId;
+        await charged.Task.WaitAsync(Long);
+        Assert.True(await client.CancelAsync(run));
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.Equal("running", (await client.GetAsync(run))!.State); // the slot is held until the body ends
+        release.SetResult();
+        var outcome = await client.WaitForResultAsync<string>(run).WaitAsync(Long);
+        Assert.Equal(WorkflowOutcomeStatus.Cancelled, outcome.Status);
+
+        var cleanup = (await client.GetAsync(run))!.CleanupState;
+        Assert.Equal(fixture == "absent" ? 0 : 1, provider.Charges); // no second charge, whatever the cleanup does
+        switch (fixture)
+        {
+            case "exists":
+                Assert.Equal(("completed", 1), (cleanup, provider.Refunds));
+                break;
+            case "absent":
+                Assert.Equal(("completed", 0), (cleanup, provider.Refunds));
+                break;
+            default:
+                // Unverifiable: no blind refund; the failed cleanup stays visible next to the original reason.
+                Assert.Equal(("failed", 0), (cleanup, provider.Refunds));
+                Assert.Contains("Cleanup failed", outcome.Error!.Message, StringComparison.Ordinal);
+                Assert.True(provider.Lookups >= 1);
+                break;
+        }
+
+        Assert.Equal(RunwickErrorCodes.WorkflowCancelled, outcome.Error!.Code);
+    }
+
     [Fact]
     [Trait("Case", "WF-DEDUP-CHAIN")]
     public async Task A_message_consumed_before_continue_as_new_stays_a_duplicate_for_the_successor()
