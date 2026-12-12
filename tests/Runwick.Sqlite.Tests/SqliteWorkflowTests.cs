@@ -152,12 +152,13 @@ public sealed class SqliteWorkflowTransactionTests
         await w.StartAsync();
         var dispatcher = w.Services.GetRequiredService<IJobDispatcher>();
 
+        // The job name is matched with LIKE: the fixture rewrites every "runwick." in the SQL, string literals included.
         // Two deliveries with one business ID (a producer retry): one run. Without a business ID, each job is its own start.
         await dispatcher.DispatchAsync(WorkflowStartIntent.For(new ScriptedWorkflow("quick", "1"), "same", new Dictionary<string, string> { ["src"] = "outbox" }));
         await dispatcher.DispatchAsync(WorkflowStartIntent.For(new ScriptedWorkflow("quick", "1"), "same"));
         await dispatcher.DispatchAsync(WorkflowStartIntent.For(new ScriptedWorkflow("quick", "2")));
         await dispatcher.DispatchAsync(WorkflowStartIntent.For(new ScriptedWorkflow("quick", "3"), "same")); // changed intent: refused
-        await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick_jobs WHERE job_name = 'runwick.workflow.start' AND state IN ('succeeded', 'failed')")
+        await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick_jobs WHERE job_name LIKE '%.workflow.start' AND state IN ('succeeded', 'failed')")
             .GetAwaiter().GetResult() == 4, Long, "four start jobs settled");
         await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick_wf_runs WHERE state = 'completed'").GetAwaiter().GetResult() == 2, Long, "two runs");
         await Task.Delay(500);
@@ -166,7 +167,7 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick_wf_runs WHERE business_id = 'same'"));
         Assert.Equal(["src=outbox"], await WorkflowSql.TextAsync(f,
             "SELECT a.name || '=' || a.value FROM runwick.wf_attributes a JOIN runwick.wf_runs r USING (run_id) WHERE r.business_id = 'same'"));
-        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick_jobs WHERE job_name = 'runwick.workflow.start' AND state = 'failed'"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick_jobs WHERE job_name LIKE '%.workflow.start' AND state = 'failed'"));
     }
 
     [Fact]

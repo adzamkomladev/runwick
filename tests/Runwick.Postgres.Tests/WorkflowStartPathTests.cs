@@ -216,7 +216,8 @@ public sealed class WorkflowStartPathTests
         Assert.True(first.Succeeded, first.Code);
         Assert.NotNull(first.JobId);
         var resent = await control.TriggerAsync("starts", 1, id, actor, "drill");
-        Assert.True(resent.Succeeded && resent.Replayed, resent.Code);
+        // A resend through this API is a new command with the same trigger ID (Replayed is for the same command ID): the store links the existing occurrence.
+        Assert.True(resent.Succeeded, resent.Code);
         Assert.Equal(first.JobId, resent.JobId);
         var second = await control.TriggerAsync("starts", 1, Guid.CreateVersion7(), actor, "again");
         Assert.True(second.Succeeded, second.Code);
