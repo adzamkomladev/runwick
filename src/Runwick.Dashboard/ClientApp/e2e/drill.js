@@ -19,6 +19,8 @@ async page => {
     p.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss() })
     p.on('pageerror', (e) => errors.push(e.message))
   }
+  // The previous flow's page is still open and polling a host that browser.sh restarts between flows; its failed polls are not this flow's.
+  await page.goto('about:blank')
   watch(page)
   const text = (id, p = page) => p.getByTestId(id).first().textContent()
   const runState = (want, p = page) => p.waitForFunction((s) => document.querySelector('[data-testid="run-state"]')?.textContent === s, want, { timeout: 60_000 })
@@ -250,7 +252,9 @@ async page => {
     check(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), 'focus outside the dialog')
     await page.keyboard.press('Escape')
     await page.getByTestId('dialog-pause').waitFor({ state: 'detached' })
-    check(await page.evaluate(() => document.activeElement?.dataset?.testid) === 'action-pause', 'focus not returned to Pause')
+    // Radix returns focus in a timer after the dialog unmounts, so the detach above can resolve a moment before focus lands.
+    check(await page.waitForFunction(() => document.activeElement?.dataset?.testid === 'action-pause', null, { timeout: 2000 }).then(() => true, () => false),
+      `focus not returned to Pause (on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))})`)
     check(await tabTo('role=tab', page, 60), 'Tab never reached the tabs')
     check(await page.evaluate(() => document.activeElement?.textContent) === 'Steps', 'the selected tab is not the one in the tab order')
     await page.keyboard.press('ArrowRight')

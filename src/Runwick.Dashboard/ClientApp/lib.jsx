@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react'
 import {
-  IconAlertTriangle, IconArrowDown, IconArrowRight, IconArrowUp, IconArrowsSort, IconBell, IconBolt, IconCalendarTime, IconCheck, IconChevronRight,
+  IconAlertTriangle, IconArrowDown, IconArrowRight, IconArrowUp, IconArrowsSort, IconBell, IconBolt, IconCalendarTime, IconCheck, IconChevronDown, IconChevronRight,
   IconCopy, IconDatabase, IconDeviceDesktop, IconFilter, IconGauge, IconHistory, IconLayoutDashboard, IconListDetails, IconPlayerPlay, IconLoader2, IconLogout,
   IconMoon, IconPlayerPause, IconRoute, IconSelector, IconServer2, IconSettings, IconStack2, IconStack3, IconSun, IconTrash, IconVersions, IconGitCompare, IconX,
 } from '@tabler/icons-react'
@@ -13,7 +13,7 @@ import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Card } from './components/ui/card'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuSegment, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSegment, DropdownMenuSeparator, DropdownMenuTrigger,
 } from './components/ui/dropdown-menu'
 import { useQueryNav } from './components/date-range'
 import { Combobox } from './components/ui/combobox'
@@ -32,6 +32,20 @@ export const csrf = () => document.querySelector('meta[name="runwick-csrf"]')?.c
 
 // Controls and reveals in flight on this page: polls wait so a refreshed revision cannot change under a submitted command.
 let acting = 0
+
+// Polls in flight. A command waits for them: Inertia aborts an in-flight reload of this page when a visit to another URL (the
+// command's POST) starts, and WebKit reports that abort as "XMLHttpRequest cannot load … due to access control checks".
+let polling = 0
+let idle = []
+const pollReload = (options) => {
+  polling++
+  router.reload({ ...options, async: true, onFinish: (visit) => {
+    options.onFinish?.(visit)
+    if (--polling === 0) { idle.forEach((f) => f()); idle = [] }
+  } })
+}
+// shortcut: a poll that never answers would hold a command, so wait at most 3 s and then send anyway (the abort is only a log line).
+const afterPolls = () => (polling === 0 ? Promise.resolve() : Promise.race([new Promise((r) => idle.push(r)), new Promise((r) => setTimeout(r, 3000))]))
 
 const MAX_BACKOFF = 60_000
 
@@ -58,6 +72,7 @@ export const setPollChoice = (seconds) => {
   try { localStorage.setItem(POLL_KEY, String(seconds)) } catch { /* not remembered */ }
   pollListeners.forEach((l) => l())
 }
+const pollText = (s) => (s ? `Every ${pollLabel(s)}` : 'Off (paused)')
 export const pollLabel = (seconds) => POLL_CHOICES.find(([s]) => s === seconds)?.[1] ?? `${seconds} s`
 
 /**
@@ -87,10 +102,9 @@ export function usePoll(only, floor) {
       if (acting > 0) return schedule()
       inFlight = true
       let ok = false
-      router.reload({
+      pollReload({
         only: key.split(','),
         reset: key.split(','), // a poll replaces a merge prop's first page instead of appending to it
-        async: true,
         onSuccess: () => { ok = true },
         onHttpException: () => false, // 429/5xx: no error dialog, just back off
         onNetworkError: () => false,
@@ -139,7 +153,7 @@ export function useCommand() {
     const resend = (label) => ({ label, testId: 'again', onClick: () => send(s) })
     const failed = (code) => toast({ id: RESULT_TOAST, variant: 'error', testId: 'failed', duration: Infinity, title: `${s.label}: no answer`,
       description: <>Code <code data-testid="failed-code">{code}</code>. Nothing is known to have changed.</>, action: resend('Try again') })
-    router.post(s.url, s.body, {
+    afterPolls().then(() => router.post(s.url, s.body, {
       headers: { 'X-Runwick-Csrf': csrf(), 'X-Runwick-Command-Id': s.commandId },
       preserveScroll: true,
       onSuccess: (page) => {
@@ -165,7 +179,7 @@ export function useCommand() {
       onHttpException: (response) => { settle(false); failed(response.data?.code ?? `http_${response.status}`); setState(null); return false },
       onNetworkError: () => { settle(false); failed('no_answer'); setState(null); return false },
       onFinish: () => { acting-- },
-    })
+    }))
   }
   return {
     state,
@@ -309,7 +323,7 @@ function useNotifications() {
   const choice = usePollChoice()
   useEffect(() => { // the prop is deferred and kept for a minute; refresh it while the tab is visible, at most each minute
     if (!choice) return undefined
-    const t = setInterval(() => { if (!document.hidden && acting === 0) router.reload({ only: ['notifications'], async: true, onHttpException: () => false, onNetworkError: () => false }) }, Math.max(choice, 60) * 1000)
+    const t = setInterval(() => { if (!document.hidden && acting === 0) pollReload({ only: ['notifications'], onHttpException: () => false, onNetworkError: () => false }) }, Math.max(choice, 60) * 1000)
     return () => clearInterval(t)
   }, [choice])
   const [seen, setSeen] = useState(readSeen)
@@ -513,12 +527,18 @@ function LiveIndicator({ seconds }) {
         <TooltipContent>{!seconds ? 'Polling is off; reload the page to refresh.' : hidden ? 'Polling pauses while this tab is hidden.'
           : `Refreshes every ${pollLabel(seconds)}${seconds !== choice ? ' (this page\'s shortest interval)' : ''}; this is not a push channel.`}</TooltipContent>
       </Tooltip>
-      <Select value={String(choice)} onValueChange={(v) => setPollChoice(Number(v))}>
-        <SelectTrigger aria-label="Polling interval" data-testid="poll-interval" className="h-7 gap-1 rounded-full px-2.5 text-xs"><SelectValue /></SelectTrigger>
-        <SelectContent align="end">
-          {POLL_CHOICES.map(([s, text]) => <SelectItem key={s} value={String(s)} data-testid={`poll-${s}`}>{s ? `Every ${text}` : 'Off (paused)'}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      {/* A menu, not a Select: Radix Select renders a hidden native <select> on first render, and WebKit (bug 322934) reports a
+          style-src-attr CSP violation each time a <select> is created, so a Select in the layout flagged every page. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label="Polling interval" data-testid="poll-interval" className="group/select flex h-7 items-center gap-1 whitespace-nowrap rounded-full border border-input bg-card px-2.5 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          {pollText(choice)}<IconChevronDown aria-hidden className="size-4 opacity-50 transition-transform duration-200 group-data-[state=open]/select:rotate-180" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuRadioGroup value={String(choice)} onValueChange={(v) => setPollChoice(Number(v))}>
+            {POLL_CHOICES.map(([s]) => <DropdownMenuRadioItem key={s} value={String(s)} data-testid={`poll-${s}`}>{pollText(s)}</DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

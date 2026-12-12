@@ -5,16 +5,18 @@ async page => {
   const base = 'http://127.0.0.1:5791'
   const results = [], dialogs = [], errors = []
   const step = async (name, fn) => {
-    try { await fn(); results.push(`pass  ${page.context().browser().browserType().name()}: ${name}`) } catch (e) { results.push(`FAIL  ${page.context().browser().browserType().name()}: ${name}: ${e.message.split('\n')[0]}`) }
+    try { await fn(); results.push(`pass  ${page.context().browser().browserType().name()}: ${name}`) } catch (e) { results.push(`FAIL  ${page.context().browser().browserType().name()}: ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 1).concat(e.message.split('\n').filter((l) => l.trim()).slice(1).slice(-4)).join(' | ')}`) }
   }
   const check = (ok, what) => { if (!ok) throw new Error(what) }
   const text = (id) => page.getByTestId(id).first().textContent()
   const state = (s) => page.waitForFunction((want) => document.querySelector('[data-testid="run-state"]')?.textContent === want, s, { timeout: 60_000 })
+  // The previous flow's page is still open and polling a host that browser.sh restarts between flows; its failed polls are not this flow's.
+  await page.goto('about:blank')
   page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss() })
   page.on('pageerror', (e) => errors.push(e.message))
   await page.context().addInitScript(() => {
     window.__csp = []
-    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI} at ${location.pathname} on <${e.target?.tagName?.toLowerCase?.() ?? '?'} ${e.target?.getAttribute?.('data-slot') ?? ''} ${e.target?.getAttribute?.('data-testid') ?? ''} class="${String(e.target?.getAttribute?.('class') ?? '').slice(0, 60)}"> line ${e.lineNumber}:${e.columnNumber} ${e.sourceFile ?? ''} sample=${e.sample ?? ''}`))
+    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI} at ${location.pathname} on <${e.target?.tagName?.toLowerCase?.() ?? '?'} ${e.target?.getAttribute?.('data-slot') ?? ''} ${e.target?.getAttribute?.('data-testid') ?? ''} class="${String(e.target?.getAttribute?.('class') ?? '').slice(0, 60)}"> line ${e.lineNumber}:${e.columnNumber} ${e.sourceFile ?? ''} sample=${e.sample ?? ''} html=${e.target?.outerHTML?.slice(0, 200) ?? `(${e.target?.nodeName ?? 'no target'}: the element was not connected)`} script=${document.currentScript?.src ?? 'none'} stack=${new Error().stack?.split('\n').slice(1, 6).join(' | ') ?? ''}`))
   })
   let run = ''
 
@@ -114,7 +116,8 @@ async page => {
     check(await page.getByTestId('status-page').getAttribute('data-status') === '403', 'status page')
   })
   await step('no CSP violations, dialogs or page errors', async () => {
-    check((await page.evaluate(() => window.__csp)).length === 0, 'CSP')
+    const csp = await page.evaluate(() => window.__csp)
+    check(csp.length === 0, `CSP ${csp.join(' ;; ')}`)
     check(dialogs.length === 0 && errors.length === 0, `dialogs=${dialogs} errors=${errors}`)
   })
   return results

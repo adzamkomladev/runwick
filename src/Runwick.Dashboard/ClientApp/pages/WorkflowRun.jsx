@@ -13,7 +13,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from '../compone
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { ActionDialog, isClosed, isEventWait, RevealDialog, StepGraph, StepTable, WAIT_LABEL, Waterfall } from '../components/workflow'
-import { CommandBar, Copyable, Layout, NameLink, StateBadge, TableCard, time, useCommand, usePoll } from '../lib'
+import { CommandBar, Copyable, Layout, NameLink, StateBadge, TableCard, time, useCommand, usePoll, useSkeleton } from '../lib'
 
 const Field = ({ label, children, testId }) => <div className="grid min-w-0 grid-cols-1 gap-1"><dt className="text-xs text-muted-foreground">{label}</dt><dd data-testid={testId} className="min-w-0 text-sm break-words">{children ?? '—'}</dd></div>
 
@@ -145,8 +145,10 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
   const items = steps.items ?? []
   const failed = items.filter((s) => s.state === 'failed')
   // The timeline wants the operator history; it is read once, then kept (a poll does not reload it).
-  useEffect(() => { if (history === undefined && !expired) router.reload({ only: ['history'], preserveScroll: true, preserveState: true }) }, [history, expired, r.runId])
-  useEffect(() => { if (tab !== 'overview' && tab !== 'history' && analysis === undefined && !expired) router.reload({ only: ['analysis'], preserveScroll: true, preserveState: true }) }, [tab, analysis, expired])
+  // Not from a skeleton: drawn inside another page during a slow visit, a reload would ask that page for a prop it does not have (403).
+  const skeleton = useSkeleton()
+  useEffect(() => { if (!skeleton && history === undefined && !expired) router.reload({ only: ['history'], preserveScroll: true, preserveState: true }) }, [skeleton, history, expired, r.runId])
+  useEffect(() => { if (!skeleton && tab !== 'overview' && tab !== 'history' && analysis === undefined && !expired) router.reload({ only: ['analysis'], preserveScroll: true, preserveState: true }) }, [skeleton, tab, analysis, expired])
   const now = Date.now()
   const show = (id) => { setSelected(id); setTab('waterfall') }
   const reveal = (target, title, error = false) => setDialog({ reveal: { target, title, error } })

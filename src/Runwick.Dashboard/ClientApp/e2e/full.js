@@ -5,7 +5,7 @@ async page => {
   const hostile = `</script><script>alert(1)</script>"'&<img src=x onerror=alert(2)> end`
   const results = [], dialogs = [], errors = []
   const step = async (name, fn) => {
-    try { await fn(); results.push(`pass  chromium: ${name}`) } catch (e) { results.push(`FAIL  chromium: ${name}: ${e.message.split('\n')[0]}`) }
+    try { await fn(); results.push(`pass  chromium: ${name}`) } catch (e) { results.push(`FAIL  chromium: ${name}: ${e.message.split('\n').filter((l) => l.trim()).slice(0, 1).concat(e.message.split('\n').filter((l) => l.trim()).slice(1).slice(-4)).join(' | ')}`) }
   }
   const check = (ok, what) => { if (!ok) throw new Error(what) }
   const text = (id) => page.getByTestId(id).first().textContent()
@@ -336,7 +336,11 @@ async page => {
     await page.keyboard.press('Escape')
   })
   await step('notifications open from the account menu and clear the unread count', async () => {
+    // The previous step closed the same menu with Escape; a click during its exit animation reopens it and the still-mounted
+    // closing layer dismisses it again as an outside click, so wait until it is gone, then until the reopened menu is shown.
+    await page.getByTestId('account-menu').waitFor({ state: 'detached' })
     await page.getByTestId('account').click()
+    await page.getByTestId('account-menu').waitFor()
     await page.getByTestId('notifications').click()
     await page.getByTestId('notifications-panel').waitFor()
     await page.keyboard.press('Escape')
