@@ -661,8 +661,10 @@ internal sealed partial class ManagementSession
             {
                 var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
                 var undoable = Registered.Find(head.Name, head.Version)?.Undoable ?? [];
-                var requested = request.Steps ?? [.. run.Steps.Where(s => s is { Kind: "step", State: "succeeded" } && undoable.Contains(s.Name)).Select(s => s.StepId)];
-                var targets = run.Steps.Where(s => requested.Contains(s.StepId) && s is { Kind: "step", State: "succeeded" } && undoable.Contains(s.Name))
+                // The same targets the store accepts: succeeded steps, and pending ones whose effect may have happened (24 §2.5).
+                var requested = request.Steps ?? [.. run.Steps.Where(s => s is { Kind: "step", State: "succeeded" or "pending" } && undoable.Contains(s.Name))
+                    .Select(s => s.StepId)];
+                var targets = run.Steps.Where(s => requested.Contains(s.StepId) && s is { Kind: "step", State: "succeeded" or "pending" } && undoable.Contains(s.Name))
                     .OrderByDescending(s => s.Ordinal).Select(s => s.StepId).ToList();
                 List<string> blockers = [.. requested.Except(targets).Select(s => "not_undoable:" + s)];
                 if (undoable.Count == 0)

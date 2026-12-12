@@ -289,6 +289,11 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     {
         run.AbandonReason = reason;
         Touch(run);
+        foreach (var w in run.Waits.Values.Where(w => w.State == "open").ToList())
+        {
+            run.Waits[w.WaitId] = w with { State = "retired", ResolvedAt = Now }; // as the stores: the cleanup waits afresh (24 §8)
+        }
+
         if (run.State is "waiting" or "needs_attention" || (run.State == "ready" && run.Paused))
         {
             Ready(run, bump: run.State == "ready", force: true);
@@ -454,9 +459,9 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         lock (_lock)
         {
             var run = Fence(runId, attemptId);
-            if (run.AbandonReason is not null && !cleanup)
+            if (!cleanup && (run.AbandonReason is not null || LatchIfDue(run)))
             {
-                return Task.FromResult(false);
+                return Task.FromResult(false); // abandoned (or due) while running: the activation reloads and runs the cleanup (24 §8)
             }
 
             SaveAttributes(run, attributes);
@@ -593,7 +598,8 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 return Task.FromResult<SignalDisposition?>(SignalDisposition.RunClosed);
             }
 
-            if (run.Inbox.Any(m => m.MessageId == messageId))
+            // A message ID is a duplicate across the whole continuation chain (24 §9), consumed messages included.
+            if (_runs.Values.Any(r => r.Start.Name == run.Start.Name && r.BusinessId == run.BusinessId && r.Inbox.Any(m => m.MessageId == messageId)))
             {
                 return Task.FromResult<SignalDisposition?>(SignalDisposition.Duplicate);
             }
@@ -682,7 +688,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
 
             if (run.AbandonReason is null && Due(run))
             {
-                run.AbandonReason = "timed_out";
+                Abandon(run, "timed_out");
             }
 
             return Task.FromResult(run.AbandonReason);

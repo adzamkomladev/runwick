@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
@@ -170,13 +169,21 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
     /// <summary>
     /// A new run for <paramref name="input"/> pinned to the newest registered version of its input type (a start), or with
     /// <paramref name="newestOfName"/> of its workflow name, even when an older version's input type is given (a child or continuation,
-    /// 24 §9, §10).
+    /// 24 §9, §10). <paramref name="result"/>, when given, is the result type the caller will read: a newest version that returns
+    /// another type is refused, so a parent or the original client never reads a result under the wrong contract.
     /// </summary>
     public (WorkflowDefinition Definition, NewRun Run) NewRun(object input, JobRegistry jobs, string? businessId, TimeSpan? timeout,
-        IReadOnlyDictionary<string, string>? attributes = null, WorkflowDefinition? pinned = null, bool newestOfName = false)
+        IReadOnlyDictionary<string, string>? attributes = null, WorkflowDefinition? pinned = null, bool newestOfName = false, Type? result = null)
     {
         var definition = pinned ?? (ForInput(input.GetType()) is { } own ? newestOfName ? Newest(own.Name) : own : null)
             ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotRegistered, $"No workflow is registered for {input.GetType().Name}.");
+        if (result is not null && definition.ResultType != result)
+        {
+            throw new ArgumentException(
+                $"Workflow {definition.Name} version {definition.Version} returns {definition.ResultType.Name}, not the {result.Name} the caller reads.",
+                nameof(input));
+        }
+
         if (input.GetType() != definition.InputType)
         {
             input = pinned is null ? Upgrade(input, definition)
@@ -309,14 +316,28 @@ internal static class WorkflowValues
 
     public static T? Deserialize<T>(byte[] bytes) => (T?)Deserialize(bytes, typeof(T));
 
-    public static byte[] InputDigest(byte[] input) => SHA256.HashData(input);
+    /// <summary>
+    /// The digest of a serialized workflow or child input over its canonical JSON (runwick.json v1, 02 §4): property order and
+    /// formatting do not change it, so equal values always compare equal (WF27).
+    /// </summary>
+    public static byte[] InputDigest(byte[] input)
+    {
+        try
+        {
+            return Fingerprints.Digest("runwick.workflow-input.v1", JsonPayloadScanner.Scan(input));
+        }
+        catch (Exception ex) when (ex is PayloadValidationException or CanonicalEncodingException)
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"The input is outside the runwick.json v1 bounds: {ex.Message}");
+        }
+    }
 
     /// <summary>
     /// What an identical start must repeat (plan "Start identity"): the canonical input, the pinned version, the queue and the start
     /// policy (the effective timeout). A start under the same business ID that changes any of them is <c>workflow_start_conflict</c>.
     /// </summary>
     public static byte[] StartDigest(byte[] input, int version, string queue, TimeSpan? timeout) =>
-        Fingerprints.Digest("runwick.workflow-start.v1", CanonicalValue.Object().Add("input", Convert.ToHexStringLower(SHA256.HashData(input)))
+        Fingerprints.Digest("runwick.workflow-start.v1", CanonicalValue.Object().Add("input", Convert.ToHexStringLower(InputDigest(input)))
             .Add("version", version).Add("queue", queue).Add("timeout", timeout?.Ticks ?? -1).Build());
 
     /// <summary>A wait's semantic digest (24 §2.4, WF27): its kind and declared intent; compared on replay.</summary>

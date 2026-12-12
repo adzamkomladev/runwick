@@ -67,9 +67,10 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
     /// <summary>
     /// Runs <paramref name="action"/> on the pump; the task completes there, right after it. It completes with no context set, so the
     /// engine's own continuations (no captured context) run inline and the handler's continuation is queued in this item: handler code
-    /// resumes in the order results were delivered, before anything handler code queues later (24 §19.8).
+    /// resumes in the order results were delivered, before anything handler code queues later (24 §19.8). <paramref name="after"/>, when
+    /// given, is queued right after that continuation, so it runs once the handler code the result resumed has finished.
     /// </summary>
-    public Task Run(Action action)
+    public Task Run(Action action, Action? after = null)
     {
         var done = new TaskCompletionSource();
         Post(_ =>
@@ -77,7 +78,19 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
             action();
             SetSynchronizationContext(null); // PumpAsync restores it after the item
             done.SetResult();
+            if (after is not null)
+            {
+                Post(_ => after(), null);
+            }
         }, null);
+        return done.Task;
+    }
+
+    /// <summary>Completes once every item queued before this call has run (the invocation's outcome is read after it).</summary>
+    public Task Barrier()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(_ => done.SetResult(), null);
         return done.Task;
     }
 

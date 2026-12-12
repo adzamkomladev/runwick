@@ -150,4 +150,5 @@ public static class RunwickErrorCodes
     public const string WorkflowCancelled = "workflow_cancelled";
     public const string WorkflowTimedOut = "workflow_timed_out";
     public const string WorkflowChildFailed = "workflow_child_failed";
+    public const string WorkflowEffectUnresolved = "workflow_effect_unresolved";
 }

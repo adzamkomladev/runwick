@@ -201,6 +201,37 @@ public sealed class SqliteWorkflowTransactionTests
     }
 
     [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_commit_that_rolled_back_is_not_taken_for_committed_because_a_pending_checkpoint_exists()
+    {
+        await using var f = await Start("sqwftxpend");
+        await f.ExecAsync("CREATE TABLE parent (id INTEGER PRIMARY KEY); CREATE TABLE payment (pid INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED)");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<SqliteWorkflowStore>();
+        var (_, _, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run);
+
+        // A compensatable step is saved pending before its body; the body's commit then fails at COMMIT (a deferred foreign key).
+        var pending = new SavedStep("s1", 0, "step", "charge", null, 0, new byte[32], "pending", null, null, null, 0);
+        await store.SaveStepAsync(run.Value, current, "s1", pending, [], new Dictionary<string, string>(), CancellationToken.None);
+        var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
+        {
+            Checkpoint = (_, _) => new StepCheckpoint(run.Value, current, "s1", pending with { State = "succeeded", Result = "1"u8.ToArray(), Attempts = 1 }, [],
+                new Dictionary<string, string>()),
+        };
+        await Assert.ThrowsAnyAsync<SqliteException>(() => store.StepInTransactionAsync(context, (tx, _) =>
+        {
+            using var cmd = tx.Connection!.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "INSERT INTO payment VALUES (42)";
+            return Task.FromResult(cmd.ExecuteNonQuery());
+        }));
+        Assert.False(context.Saved); // an ordinary failed try: the body may run again
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM payment"));
+        Assert.Equal(["pending"], await WorkflowSql.TextAsync(f, "SELECT state FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
+    }
+
+    [Fact]
     [Trait("Case", "WF-B4")]
     public async Task A_revision_4_store_upgrades_in_place_and_keeps_its_jobs()
     {

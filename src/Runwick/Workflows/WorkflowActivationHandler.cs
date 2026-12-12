@@ -85,7 +85,9 @@ internal sealed class WorkflowActivationHandler(
     {
         var definition = registry.Find(run.Name, run.Version)!;
         var recordUsage = (scope.GetService(typeof(Worker.JobContextHolder)) as Worker.JobContextHolder)?.Entry?.Meter is not null;
-        NewRun NewRun(object input, string? businessId) => registry.NewRun(input, jobs, businessId, null, newestOfName: true).Run;
+        // A child (its declared result type) or a successor (this run's result type): the newest version must return that type.
+        NewRun NewRun(object input, string? businessId, Type? result) =>
+            registry.NewRun(input, jobs, businessId, null, newestOfName: true, result: result ?? definition.ResultType).Run;
         while (true)
         {
             if (run.Compensation is null && run.AbandonReason is null && run.DeadlineAt <= run.LoadedAt
