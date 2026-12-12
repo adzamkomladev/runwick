@@ -189,4 +189,44 @@ public sealed class WorkflowStartPathTests
             """));
         Assert.True(await Runs(f) is >= 1 and <= 2);
     }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_manual_trigger_starts_one_run_a_resent_trigger_replays_and_a_second_trigger_for_the_same_business_id_adds_no_run()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wftrig"));
+        await ScheduleCaseTests.OpenAsync(f); // activates the scheduler capability
+        await using var w = Host(f, Quick(), r =>
+        {
+            // Leap day only: no ordinary occurrence can interfere with the manual ones.
+            r.AddSchedule("starts", WorkflowStartIntent.For(new CtlWorkflow("quick", 5), "trigger-1")).Cron("0 0 29 2 *");
+            r.AddScheduler(o =>
+            {
+                o.PollInterval = TimeSpan.FromMilliseconds(200);
+                o.IdlePollInterval = TimeSpan.FromSeconds(1);
+            });
+        });
+        await w.StartAsync();
+        await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.schedules").GetAwaiter().GetResult() == 1, Long, "schedule seeded");
+        var control = w.Services.GetRequiredService<Runwick.Management.IScheduleControl>();
+        var actor = new Runwick.Management.ManagementActor("ops@example.test", "Operator", "test");
+
+        var id = Guid.CreateVersion7();
+        var first = await control.TriggerAsync("starts", 1, id, actor, "drill");
+        Assert.True(first.Succeeded, first.Code);
+        Assert.NotNull(first.JobId);
+        var resent = await control.TriggerAsync("starts", 1, id, actor, "drill");
+        // A resend through this API is a new command with the same trigger ID (Replayed is for the same command ID): the store links the existing occurrence.
+        Assert.True(resent.Succeeded, resent.Code);
+        Assert.Equal(first.JobId, resent.JobId);
+        var second = await control.TriggerAsync("starts", 1, Guid.CreateVersion7(), actor, "again");
+        Assert.True(second.Succeeded, second.Code);
+        Assert.NotEqual(first.JobId, second.JobId);
+
+        await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.start' AND state = 'succeeded'")
+            .GetAwaiter().GetResult() == 2, Long, "both trigger jobs ran");
+        await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'").GetAwaiter().GetResult() == 1, Long, "the run");
+        Assert.Equal(1, await Runs(f)); // two manual occurrences, one business ID: one run
+        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.schedule_occurrences WHERE occurrence_kind = 'manual'"));
+    }
 }

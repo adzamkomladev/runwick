@@ -120,6 +120,76 @@ public sealed class WorkflowTransactionStepTests
     }
 
     [Fact]
+    [Trait("Case", "WF30")]
+    public async Task A_step_with_a_business_write_replays_from_its_checkpoint_on_every_redelivery_and_the_third_changes_nothing()
+    {
+        await using var f = await Start("wftx3");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["triple"] = async (wf, _) =>
+        {
+            var paid = await wf.StepInTransactionAsync("pay", async (tx, _) => {
+                await Insert(tx, 1);
+                scripts.Hit("pay-body");
+                return "paid";
+            });
+            scripts.Hit("replayed");
+            await wf.WaitForEventAsync<string>("a");
+            await wf.WaitForEventAsync<string>("b");
+            return paid;
+        };
+
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = w.Services.GetRequiredService<IWorkflowClient>();
+        var run = (await client.StartAsync(new ScriptedWorkflow("triple"))).RunId;
+
+        // Three deliveries of the same activation work: the start, then one per signal. Each replays the step from its checkpoint.
+        await WorkerHost.WaitUntil(() => scripts.Count("replayed") == 1 && client.GetAsync(run).GetAwaiter().GetResult()!.State == "waiting", Long, "first park");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "a", "x", "m-a")).Disposition);
+        await WorkerHost.WaitUntil(() => scripts.Count("replayed") == 2 && client.GetAsync(run).GetAwaiter().GetResult()!.State == "waiting", Long, "second park");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "b", "y", "m-b")).Disposition);
+        Assert.Equal("paid", (await client.WaitForResultAsync<string>(run).WaitAsync(Long)).Value);
+
+        // A resend of the last delivery (a lost reply) changes nothing: one body run, one business row, one checkpoint, one attempt.
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(run, "b", "y", "m-b")).Disposition);
+        Assert.Equal(3, scripts.Count("replayed"));
+        Assert.Equal(1, scripts.Count("pay-body"));
+        Assert.Equal(["1"], await WorkflowSql.TextAsync(f, "SELECT id FROM public.biz"));
+        Assert.Equal(["pay|succeeded"], await WorkflowSql.TextAsync(f, "SELECT name || '|' || state FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
+        Assert.Equal(["succeeded"], await WorkflowSql.TextAsync(f, "SELECT outcome FROM runwick.wf_step_attempts WHERE run_id = @r", ("r", run.Value)));
+    }
+
+    [Fact]
+    [Trait("Case", "WF30")]
+    public async Task A_void_step_leaves_its_checkpoint_and_no_business_write_and_is_not_run_again_on_replay()
+    {
+        await using var f = await Start("wftxvoid");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["void"] = async (wf, _) =>
+        {
+            await wf.StepInTransactionAsync("check", (tx, _) =>
+            {
+                scripts.Hit("check-body");
+                return Task.FromResult("ok"); // reads or writes nothing on the transaction
+            });
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = w.Services.GetRequiredService<IWorkflowClient>();
+        var run = (await client.StartAsync(new ScriptedWorkflow("void"))).RunId;
+        await WorkerHost.WaitUntil(() => client.GetAsync(run).GetAwaiter().GetResult()!.State == "waiting", Long, "parked");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "go", "now", "m-1")).Disposition);
+        Assert.Equal("now", (await client.WaitForResultAsync<string>(run).WaitAsync(Long)).Value);
+
+        Assert.Equal(1, scripts.Count("check-body")); // the replay on the signal read the checkpoint
+        Assert.Equal(2, scripts.Count("invoke:void"));
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM public.biz"));
+        Assert.Equal(["check|succeeded"], await WorkflowSql.TextAsync(f, "SELECT name || '|' || state FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
+    }
+
+    [Fact]
     [Trait("Case", "WF12")]
     public async Task A_stale_owner_rolls_back_the_business_write_with_its_checkpoint()
     {

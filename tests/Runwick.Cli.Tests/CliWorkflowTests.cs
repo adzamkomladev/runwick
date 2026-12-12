@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using Runwick.Harness.Engine;
+using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Store;
+using Runwick.Management;
 using Runwick.Workflows;
 
 namespace Runwick.Cli.Tests;
@@ -130,5 +132,96 @@ public sealed class CliWorkflowTests
         var reveal = await h.AgentAsync("workflows", "reveal", run, "--target", "result", "--reason", "support");
         Ok(reveal);
         Assert.Equal("ch-9:yes", reveal.Result!["value"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF16")]
+    [Trait("Case", "WF28")]
+    public async Task The_same_pause_resume_cancel_scenario_through_the_session_and_the_cli_leaves_the_same_history_and_a_stale_tab_changes_nothing(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfcli16"), kind);
+        await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<CliWorkflow, CliWorkflowHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+        var session = h.App.Services.GetRequiredService<IManagementSession>();
+        var admin = new ManagementCaller(new ManagementActor("seed", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+        var ct = TestContext.Current.CancellationToken;
+
+        var viaSession = (await session.StartWorkflowAsync(admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.cli",
+            JsonNode.Parse("""{"order":"1"}"""), BusinessId: "s-1"), ct)).RunId;
+        var started = await h.RunAsync(["--agent", "workflows", "start", "test.cli", "--input", "-", "--business-id", "c-1", "--command-id", Guid.CreateVersion7().ToString()],
+            stdin: """{"order":"1"}""");
+        Ok(started);
+        var viaCli = Guid.Parse(started.Result!["runId"]!.GetValue<string>());
+        foreach (var run in new[] { viaSession, viaCli })
+        {
+            await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(admin, run, ct).GetAwaiter().GetResult().Run.State == "waiting", TimeSpan.FromSeconds(120), "waiting");
+        }
+
+        async Task<(long Revision, int Generation)> PositionOf(Guid run)
+        {
+            var d = (await session.GetWorkflowAsync(admin, run, ct)).Run;
+            return (d.Revision, d.Generation);
+        }
+
+        // Each action reads the position it sends, as a tab would; "cancel" at a stale revision is the tab that read before the pause.
+        async Task<(bool Ok, string? Code)> Act(Guid run, bool cli, string action, long staleBy = 0)
+        {
+            var (revision, generation) = await PositionOf(run);
+            revision -= staleBy;
+            if (cli)
+            {
+                string[] args = ["workflows", action, run.ToString(), "--expected-revision", revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "--expected-generation", generation.ToString(System.Globalization.CultureInfo.InvariantCulture), "--command-id", Guid.CreateVersion7().ToString(),
+                    "--reason", "drill", .. action == "cancel" ? new[] { "--confirm" } : []];
+                var r = await h.AgentAsync(args);
+                return (r.Exit == 0, r.Exit == 0 ? null : r.Code);
+            }
+
+            var result = await session.ControlWorkflowAsync(admin, run, action, new WorkflowControlRequest(Guid.CreateVersion7(), revision, generation, "drill"), ct);
+            return (result.Succeeded, result.Code);
+        }
+
+        var seen = new Dictionary<bool, List<(bool Ok, string? Code)>> { [false] = [], [true] = [] };
+        foreach (var cli in new[] { false, true })
+        {
+            var run = cli ? viaCli : viaSession;
+            seen[cli].Add(await Act(run, cli, "pause"));
+            seen[cli].Add(await Act(run, cli, "cancel", staleBy: 1));
+            seen[cli].Add(await Act(run, cli, "resume"));
+            seen[cli].Add(await Act(run, cli, "cancel"));
+        }
+
+        Assert.Equal(seen[false], seen[true]);
+        Assert.Equal([true, false, true, true], seen[true].Select(x => x.Ok));
+        Assert.Equal("stale_revision", seen[true][1].Code);
+        foreach (var run in new[] { viaSession, viaCli })
+        {
+            await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(admin, run, ct).GetAwaiter().GetResult().Run.State == "cancelled", TimeSpan.FromSeconds(120), "cancelled");
+        }
+
+        static List<string> Normalize(IEnumerable<(string Operation, string? Effect, long Expected, long Resulting, int Generation)> items)
+        {
+            var rows = items.OrderBy(i => i.Resulting).ToList();
+            var origin = rows.Count == 0 ? 0 : rows[0].Expected;
+            return [.. rows.Select(i => $"{i.Operation}|{i.Effect}|g{i.Generation}|{i.Expected - origin}>{i.Resulting - origin}")];
+        }
+
+        var sessionHistory = Normalize((await session.ListWorkflowHistoryAsync(admin, viaSession, cancellationToken: ct)).Items
+            .Select(i => (i.Operation, i.Effect, i.ExpectedRevision, i.ResultingRevision, i.Generation)));
+        var history = await h.AgentAsync("workflows", "history", viaCli.ToString());
+        Ok(history);
+        var cliHistory = Normalize(history.Result!["items"]!.AsArray().Select(i => (i!["operation"]!.GetValue<string>(), i["effect"]?.GetValue<string>(),
+            i["expectedRevision"]!.GetValue<long>(), i["resultingRevision"]!.GetValue<long>(), i["generation"]!.GetValue<int>())));
+        Assert.Equal(sessionHistory, cliHistory);
+        Assert.Equal(3, cliHistory.Count); // pause, resume, cancel: the refused cancel left no entry
+        foreach (var run in new[] { viaSession, viaCli })
+        {
+            foreach (var operation in new[] { "WorkflowPause", "WorkflowResume", "WorkflowCancel" })
+            {
+                Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.management_audit WHERE operation = @o AND target_kind = 'workflow' AND target_id = @t",
+                    ("o", operation), ("t", run.ToString("D"))));
+            }
+        }
     }
 }
