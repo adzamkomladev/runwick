@@ -59,6 +59,9 @@ internal sealed class RedisInterrupt
     /// <summary>Calls that threw while armed.</summary>
     public int Interrupted;
 
+    /// <summary>The store call (<c>wf.SaveStep</c>...) the seams are armed for while it runs; the host aims them at its scripts only.</summary>
+    public string? Target { get; private set; }
+
     /// <summary>Arms the next call of <paramref name="operation"/>: stop after <paramref name="writes"/> writes, or, with 0, lose its final reply.</summary>
     public void Arm(string operation, int writes)
     {
@@ -78,6 +81,7 @@ internal sealed class RedisInterrupt
             }
 
             _operation = null;
+            Target = operation;
             if (_writes > 0)
             {
                 SetFailAfter?.Invoke(_writes);
@@ -95,6 +99,7 @@ internal sealed class RedisInterrupt
     {
         SetFailAfter?.Invoke(0);
         SetLoseReply?.Invoke(false);
+        Target = null;
     }
 }
 

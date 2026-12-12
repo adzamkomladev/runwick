@@ -44,12 +44,18 @@ public sealed class RedisWorkflowFaultTests
             overrides: WorkflowStoreFaults.Install);
         var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
         var lose = 0;
-        seam.SetFailAfter = n => client.FailAfter = n;
+        // Both seams are aimed at the target transition's own scripts: a lease renewal, a claim or the recovery script running at the
+        // same moment in this process is never cut (a cut there could refuse the target call before it ran).
+        seam.SetFailAfter = n =>
+        {
+            client.FailAfterOperation = n > 0 ? RedisOperation(seam.Target) : null;
+            client.FailAfter = n;
+        };
         seam.SetLoseReply = on => Volatile.Write(ref lose, on ? 1 : 0);
         client.Traced = (_, args, _) =>
         {
-            // A write script (it names an operation, ARGV 3) ran to the end and published; its reply is then lost on the wire.
-            if (args.Length > 2 && !string.IsNullOrEmpty(args[2]) && Interlocked.Exchange(ref lose, 0) == 1)
+            // The target's write script (its operation is ARGV 3) ran to the end and published; its reply is then lost on the wire.
+            if (args.Length > 2 && (string?)args[2] == RedisOperation(seam.Target) && Interlocked.Exchange(ref lose, 0) == 1)
             {
                 throw new RedisConnectionException(ConnectionFailureType.SocketClosed, CommandFlags.None, "reply lost (injected)", null, CommandStatus.Sent);
             }
@@ -57,15 +63,27 @@ public sealed class RedisWorkflowFaultTests
         return w;
     }
 
-    /// <summary>charge (counted per order), an approval, ship (counted per order).</summary>
+    /// <summary>The Redis store operation (script ARGV 3) of a workflow store call; the operator control here is a pause.</summary>
+    static string? RedisOperation(string? target) => target switch
+    {
+        WorkflowStoreFaults.Start => "WorkflowStart",
+        WorkflowStoreFaults.SaveStep => "WorkflowSaveStep",
+        WorkflowStoreFaults.Park => "WorkflowPark",
+        WorkflowStoreFaults.Finish => "WorkflowFinish",
+        WorkflowStoreFaults.Control => WorkflowAction.Pause,
+        _ => null,
+    };
+
+    /// <summary>charge (counted per order, and per idempotency key), an approval, ship (counted per order).</summary>
     static SuiteScripts Scripts()
     {
         var scripts = new SuiteScripts();
         scripts.Scripts["order"] = async (input, wf, _) =>
         {
-            var charge = await wf.StepAsync("charge", () =>
+            var charge = await wf.StepAsync("charge", s =>
             {
                 scripts.Hit("charge-" + input.N);
+                scripts.Hit("charge-key-" + input.N + "|" + s.IdempotencyKey); // the effect ledger: one entry per key
                 return Task.FromResult("ch-" + input.N);
             });
             var approval = await wf.WaitForEventAsync<string>("approval");
@@ -141,6 +159,22 @@ public sealed class RedisWorkflowFaultTests
         foreach (var writes in cuts)
         {
             n++;
+            var cut = writes > 0 ? $"cut after write {writes}" : "final reply lost after full publication";
+            try
+            {
+                await OneOrder(n, writes);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"{transition}, order {n}: {cut}. {ex.Message}", ex);
+            }
+        }
+
+        Assert.True(seam.Interrupted > 0, "no call was interrupted");
+        Assert.Equal(cuts.Length, (await Store(w).ListRunsAsync(new WorkflowRunFilter(null), null, 100, Ct)).Count);
+
+        async Task OneOrder(int n, int writes)
+        {
             var input = new SuiteWorkflow("order", n);
             var options = new WorkflowStartOptions { BusinessId = "order-" + n };
             WorkflowRunId run;
@@ -192,6 +226,9 @@ public sealed class RedisWorkflowFaultTests
                 new[] { SignalDisposition.Accepted, SignalDisposition.Duplicate });
             var outcome = await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct);
             Assert.Equal((WorkflowOutcomeStatus.Completed, $"ch-{n}:yes"), (outcome.Status, outcome.Value));
+            // One idempotency key for every call of the step (one effect at an idempotent service); and with the cut aimed at the
+            // transition's own script the body ran once: a cut or answerless save is finished by recovery, never lost.
+            Assert.Single(scripts.Counters.Keys, k => k.StartsWith("charge-key-" + n + "|", StringComparison.Ordinal));
             Assert.Equal((1, 1), (scripts.Count("charge-" + n), scripts.Count("ship-" + n)));
 
             var read = (await Store(w).ReadRunAsync(run.Value, Ct))!;
@@ -204,9 +241,6 @@ public sealed class RedisWorkflowFaultTests
             Assert.Equal(2, mine.Count);
             Assert.All(mine, j => Assert.Equal("succeeded", j.Job.State));
         }
-
-        Assert.True(seam.Interrupted > 0, "no call was interrupted");
-        Assert.Equal(cuts.Length, (await Store(w).ListRunsAsync(new WorkflowRunFilter(null), null, 100, Ct)).Count);
     }
 
     static IWorkflowControl Control(WorkerHost w) => w.Services.GetRequiredService<IWorkflowControl>();

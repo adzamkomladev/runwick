@@ -229,7 +229,7 @@ internal sealed class RxRunner(RxClient client, TimeProvider time, IFaultInjecto
     }
 
     async Task<RedisResult[]> RecoveryCallAsync(RedisKey meta, string expected, RxLane lane, CancellationToken ct) =>
-        await client.EvalAsync(lane, RxScript.Write("recovery"), meta, [client.FailAfter, expected, RecoveryBatch], null, ct).ConfigureAwait(false);
+        await client.EvalAsync(lane, RxScript.Write("recovery"), meta, [client.FailAfterFor("recovery"), expected, RecoveryBatch], null, ct).ConfigureAwait(false);
 
     /// <summary>Finishes whatever intent is pending (22 §4.2); false when it cannot be finished now.</summary>
     public async Task<bool> RecoverAsync(string application, string expected, RxLane lane, CancellationToken ct)
