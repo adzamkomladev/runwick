@@ -148,7 +148,7 @@ internal sealed class RedisWorkflowProbe(string application) : IWorkflowProbe
 
     public async Task<(int Total, int Consumed)> InboxAsync(WorkflowRunId run)
     {
-        var m = await Values(run, "i").ConfigureAwait(false);
+        var m = (await Values(run, "i").ConfigureAwait(false)).Concat(await Values(run, "c").ConfigureAwait(false)).ToList(); // pending, consumed
         return (m.Count, m.Count(x => x["ConsumedBy"] is not null));
     }
 

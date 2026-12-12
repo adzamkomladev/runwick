@@ -371,16 +371,19 @@ internal sealed partial class ManagementSession
 
     static WorkflowStepSummary Step(WorkflowStepRow s, int generation, Func<IReadOnlyList<string>?, IReadOnlyList<string>?> dependsOn) => new(s.StepId,
         s.Ordinal, s.Kind, s.Name, s.Key is not null, s.Occurrence, s.State, s.ErrorCode, s.Attempts, s.Generation, s.Generation < generation || s.InheritedFrom is not null,
-        s.Result is not null, s.ResultType, s.CreatedAt, s.CompletedAt, dependsOn(s.DependsOn));
+        s.HasResult || s.Result is not null, s.ResultType, s.CreatedAt, s.CompletedAt, dependsOn(s.DependsOn));
 
     /// <summary>
     /// Recorded dependencies as step IDs (24 §19.8): a dependency on a wait, timer or child is followed through that wait's own recorded
     /// dependencies to the steps before it. IDs no longer in the run (superseded) are left out.
     /// </summary>
-    static Func<IReadOnlyList<string>?, IReadOnlyList<string>?> StepDependencies(WorkflowRunRead run)
+    static Func<IReadOnlyList<string>?, IReadOnlyList<string>?> StepDependencies(WorkflowRunRead run) =>
+        StepDependencies(run.Steps.Select(s => s.StepId).ToHashSet(StringComparer.Ordinal),
+            run.Waits.ToDictionary(w => w.WaitId, w => w.DependsOn, StringComparer.Ordinal));
+
+    static Func<IReadOnlyList<string>?, IReadOnlyList<string>?> StepDependencies(HashSet<string> steps,
+        IReadOnlyDictionary<string, IReadOnlyList<string>?> waits)
     {
-        var steps = run.Steps.Select(s => s.StepId).ToHashSet(StringComparer.Ordinal);
-        var waits = run.Waits.ToDictionary(w => w.WaitId, w => w.DependsOn, StringComparer.Ordinal);
         return recorded =>
         {
             if (recorded is null)
@@ -419,24 +422,45 @@ internal sealed partial class ManagementSession
         CancellationToken cancellationToken = default)
     {
         var size = PageSize(limit);
-        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
-        var hash = ManagementCursors.QueueHash(Require(caller, P.WorkflowsRead));
-        // A page belongs to one generation: after a rerun the old cursor is refused rather than mixing generations in one list.
-        var filters = runId.ToString("D") + "|" + run.Head.Generation.ToString(CultureInfo.InvariantCulture);
-        IEnumerable<WorkflowStepRow> steps = run.Steps.OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal);
+        var queues = Require(caller, P.WorkflowsRead);
+        var hash = ManagementCursors.QueueHash(queues);
+        // A page belongs to one generation (the cursor's last key): after a rerun the old cursor is refused rather than mixing generations in one list.
+        var filters = runId.ToString("D");
+        (int, string)? after = null;
+        string? generation = null;
         if (cursor is not null)
         {
             var k = cursors.Open(cursor, "workflow-steps", App, filters, hash);
-            var (ordinal, id) = (int.Parse(k[0], CultureInfo.InvariantCulture), k[1]);
-            steps = steps.Where(s => s.Ordinal > ordinal || (s.Ordinal == ordinal && string.CompareOrdinal(s.StepId, id) > 0));
+            (after, generation) = ((int.Parse(k[0], CultureInfo.InvariantCulture), k[1]), k.Count > 2 ? k[2] : null);
         }
 
-        // shortcut: a page is cut from the run's full read (at most 10,000 steps, 24 §2.4); a keyset read in each store would bound it further.
-        var page = steps.Take(size + 1).ToList();
-        var dependsOn = StepDependencies(run);
-        return new ManagementPage<WorkflowStepSummary>([.. page.Take(size).Select(s => Step(s, run.Head.Generation, dependsOn))], run.ObservedAt, page.Count > size
-            ? cursors.Seal("workflow-steps", App, filters, hash, [page[size - 1].Ordinal.ToString(CultureInfo.InvariantCulture), page[size - 1].StepId])
+        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        // Paged in the store (24 §17.2): the page's steps without results, never the whole run.
+        var page = Visible(await Read(() => Wf.ReadStepsAsync(runId, after, size + 1, cancellationToken), cancellationToken).ConfigureAwait(false),
+            p => p.Head, queues, runId);
+        var current = page.Head.Generation.ToString(CultureInfo.InvariantCulture);
+        if (cursor is not null && generation != current)
+        {
+            throw new ManagementValidationException("invalid_cursor", "The cursor is invalid or expired.");
+        }
+
+        var dependsOn = StepDependencies(page.StepIds.ToHashSet(StringComparer.Ordinal), page.WaitDependencies);
+        return new ManagementPage<WorkflowStepSummary>([.. page.Steps.Take(size).Select(s => Step(s, page.Head.Generation, dependsOn))], page.ObservedAt,
+            page.Steps.Count > size
+            ? cursors.Seal("workflow-steps", App, filters, hash,
+                [page.Steps[size - 1].Ordinal.ToString(CultureInfo.InvariantCulture), page.Steps[size - 1].StepId, current])
             : null);
+    }
+
+    /// <summary>A paged read's run when the caller may see it (else 404) and its detail is kept (else 410).</summary>
+    static T Visible<T>(T? page, Func<T, WorkflowRunHead> head, IReadOnlyList<string>? queues, Guid runId) where T : class
+    {
+        if (page is null || (queues is not null && !queues.Contains(head(page).Queue, StringComparer.Ordinal)))
+        {
+            throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
+        }
+
+        return head(page).DetailExpiredAt is not null ? throw new ManagementDetailExpiredException(runId, workflow: true) : page;
     }
 
     public async Task<WorkflowStepDetail> GetWorkflowStepAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default)
@@ -454,24 +478,26 @@ internal sealed partial class ManagementSession
         string? cursor = null, CancellationToken cancellationToken = default)
     {
         var size = PageSize(limit);
-        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
-        var hash = ManagementCursors.QueueHash(Require(caller, P.WorkflowsRead));
+        var queues = Require(caller, P.WorkflowsRead);
+        var hash = ManagementCursors.QueueHash(queues);
         var filters = runId.ToString("D");
-        IEnumerable<WorkflowHistoryRow> rows = run.History.OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId);
+        (long, Guid)? after = null;
         if (cursor is not null)
         {
             var k = cursors.Open(cursor, "workflow-history", App, filters, hash);
-            var (revision, command) = (long.Parse(k[0], CultureInfo.InvariantCulture), Guid.Parse(k[1]));
-            rows = rows.Where(h => h.ResultingRevision > revision || (h.ResultingRevision == revision && h.CommandId.CompareTo(command) > 0));
+            after = (long.Parse(k[0], CultureInfo.InvariantCulture), Guid.Parse(k[1]));
         }
 
-        var page = rows.Take(size + 1).ToList();
+        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        var read = Visible(await Read(() => Wf.ReadHistoryAsync(runId, after, size + 1, cancellationToken), cancellationToken).ConfigureAwait(false),
+            p => p.Head, queues, runId);
+        var page = read.History;
         var entries = page.Take(size).Select(History).ToList();
         // A fork or edit's new run may be on a queue the reader cannot see: its ID is left out, never confirmed (24 §17.1).
-        var seen = await VisibleRunsAsync(Require(caller, P.WorkflowsRead), [.. entries.Select(e => e.NewRunId).OfType<Guid>().Distinct()], cancellationToken)
+        var seen = await VisibleRunsAsync(queues, [.. entries.Select(e => e.NewRunId).OfType<Guid>().Distinct()], cancellationToken)
             .ConfigureAwait(false);
         return new ManagementPage<WorkflowHistoryEntry>([.. entries.Select(e => e.NewRunId is { } n && !seen.Contains(n) ? e with { NewRunId = null } : e)],
-            run.ObservedAt, page.Count > size
+            read.ObservedAt, page.Count > size
             ? cursors.Seal("workflow-history", App, filters, hash,
                 [page[size - 1].ResultingRevision.ToString(CultureInfo.InvariantCulture), page[size - 1].CommandId.ToString("D")])
             : null);

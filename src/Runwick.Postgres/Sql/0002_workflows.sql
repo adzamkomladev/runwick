@@ -41,6 +41,8 @@ CREATE TABLE runwick.wf_runs (
     prior_state text COLLATE pg_catalog."C",
     detail_expired_at timestamp with time zone,
     trace_parent text,
+    woke_waits text COLLATE pg_catalog."C",
+    detail_purge_at timestamp with time zone,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id),
     CONSTRAINT wf_runs_state_ck CHECK ((state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'completed'::text, 'failed'::text, 'needs_attention'::text, 'cancelled'::text, 'timed_out'::text, 'continued'::text]))),
     CONSTRAINT wf_runs_abandon_ck CHECK (((abandon_reason IS NULL) OR (abandon_reason = ANY (ARRAY['cancelled'::text, 'timed_out'::text])))),
@@ -208,12 +210,68 @@ CREATE INDEX wf_waits_due_ix ON runwick.wf_waits (due_at, run_id, wait_id) WHERE
 -- Management reads (24 §17): lists page newest first within an application; retention finds finished runs whose detail is still kept.
 CREATE INDEX wf_runs_list_ix ON runwick.wf_runs (application, created_at, run_id);
 CREATE INDEX wf_runs_expiry_ix ON runwick.wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL AND completed_at IS NOT NULL;
+-- Runs whose expiry marked them and whose records are still being deleted in chunks (24 §17.6): few, oldest mark first.
+CREATE INDEX wf_runs_purge_ix ON runwick.wf_runs (application, detail_purge_at, run_id) WHERE detail_purge_at IS NOT NULL;
 
 -- Recovery (24 §11): the sweep pages active runs only and due deadlines come from their own index, so the pass never walks
 -- finished history; a chain's members are found by business ID (message deduplication across continuations, 24 §9).
 CREATE INDEX wf_runs_sweep_ix ON runwick.wf_runs (application, run_id) WHERE state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
 CREATE INDEX wf_runs_deadline_ix ON runwick.wf_runs (application, deadline_at) WHERE abandon_reason IS NULL AND deadline_at IS NOT NULL AND state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
 CREATE INDEX wf_runs_business_ix ON runwick.wf_runs (application, name, business_id);
+
+-- The plan guard (0031, 04 §Changes 2026-12-04) covers the two workflow tables that grow with run volume and have secondary
+-- indexes besides the run key: wf_runs (list, expiry, purge, recovery, gauges) and wf_waits (due timers). Every other workflow table
+-- is read by run_id only or through one operator filter (PLAN-04). Appended, so the size signature of the earlier tables keeps its places;
+-- dropped and created again so the migrator's function digests (04 §8.3) follow the new body.
+DROP FUNCTION runwick.rw_plan_guard();
+CREATE FUNCTION runwick.rw_plan_guard() RETURNS void
+    LANGUAGE plpgsql
+    AS $fn$
+BEGIN
+    IF pg_catalog.date_part('epoch', pg_catalog.clock_timestamp())
+            >= COALESCE(NULLIF(pg_catalog.current_setting('runwick.plan_next', true), '')::float8, 0) THEN
+        DECLARE
+            -- Tables that grow with job volume and have two or more indexes (PLAN-04 keeps this list complete).
+            c_tables CONSTANT text[] := ARRAY['jobs', 'job_attempts', 'queue_events', 'dispatch_keys', 'concurrency_permits',
+                'job_concurrency_requirements', 'job_rate_requirements', 'rate_grants', 'schedule_occurrences',
+                'storage_commands_durable', 'storage_commands_ownership', 'outbox_deliveries', 'scaling_events',
+                'management_audit', 'schedule_audit_ranges', 'wf_runs', 'wf_waits'];
+            v_old text := COALESCE(pg_catalog.current_setting('runwick.plan_sig', true), '');
+            v_sig text := '';
+            v_rel regclass;
+            v_size bigint;
+            v_class text;
+            v_pages integer;
+        BEGIN
+            FOR i IN 1 .. pg_catalog.cardinality(c_tables) LOOP
+                v_rel := ('runwick.' || c_tables[i])::regclass;
+                v_size := pg_catalog.pg_relation_size(v_rel);
+                -- 64 kB steps: 0 → '0', 1-3 → '1', 4-15 → '2', 16 and more → '3'.
+                v_class := pg_catalog.substr('01112222222222223', LEAST(v_size / 65536, 16)::int + 1, 1);
+                IF v_class IN ('1', '2') AND v_class > COALESCE(NULLIF(pg_catalog.substr(v_old, i, 1), ''), '0') THEN
+                    SELECT c.relpages INTO v_pages FROM pg_catalog.pg_class AS c WHERE c.oid = v_rel;
+                    IF v_pages::bigint * 4 <= v_size / 8192 THEN
+                        EXECUTE 'ANALYZE (SKIP_LOCKED) runwick.' || pg_catalog.quote_ident(c_tables[i]);
+                    END IF;
+                END IF;
+                v_sig := v_sig || v_class;
+            END LOOP;
+            IF v_sig <> v_old THEN
+                DISCARD PLANS;
+                -- Session-level so it stays with the pooled connection; a rolled-back transaction restores the old value,
+                -- which costs one more discard on the next check.
+                PERFORM pg_catalog.set_config('runwick.plan_sig', v_sig, false);
+            END IF;
+            PERFORM pg_catalog.set_config('runwick.plan_next',
+                (pg_catalog.date_part('epoch', pg_catalog.clock_timestamp()) + 0.05)::text, false);
+        END;
+    END IF;
+    PERFORM pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true);
+    PERFORM pg_catalog.set_config('enable_seqscan', 'off', true);
+    PERFORM pg_catalog.set_config('enable_hashjoin', 'off', true);
+    PERFORM pg_catalog.set_config('enable_mergejoin', 'off', true);
+END
+$fn$;
 
 -- Workflow commands and disclosures are management audit rows (24 §17.3): new operations and the target kind 'workflow'.
 ALTER TABLE runwick.management_audit DROP CONSTRAINT management_audit_operation_v7_ck;

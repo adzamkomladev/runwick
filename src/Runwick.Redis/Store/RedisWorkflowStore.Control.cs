@@ -155,6 +155,7 @@ internal sealed partial class RedisWorkflowStore
                 }
 
                 PutWait(wx, run, wait with { State = "resolved", ResolvedAt = wx.Now });
+                Woke(run, a.WaitId);
                 Ready(wx, run, bump: true);
                 details["wait"] = a.WaitId;
                 effect = d.PausedAt is not null ? "woken_paused" : "woken";
@@ -223,6 +224,7 @@ internal sealed partial class RedisWorkflowStore
                     wx.HSet(Sub(id, 'x'), c.CommandId.ToString("N") + "|wait|" + waitId,
                         Enc(new WfSuperseded("wait", waitId, d.Generation, null, Enc(wait), wx.Now)));
                     wx.HDel(Sub(id, 'w'), waitId);
+                    wx.HDel(Sub(id, 'r'), "w:" + waitId);
                     run.Waits.Remove(waitId);
                 }
 
@@ -383,8 +385,10 @@ internal sealed partial class RedisWorkflowStore
         {
             wx.HSet(Sub(run.Id, 'x'), command.ToString("N") + "|step|" + s.StepId, Enc(new WfSuperseded("step", s.StepId, s.Generation, s.Attempts, Enc(s), wx.Now)));
             wx.HDel(Sub(run.Id, 's'), s.StepId);
+            wx.HDel(Sub(run.Id, 'r'), s.StepId);
             run.Steps.Remove(s.StepId);
             run.Bases[s.StepId] = Math.Max(run.Bases.GetValueOrDefault(s.StepId), s.Attempts);
+            wx.HSet(Sub(run.Id, 'b'), s.StepId, run.Bases[s.StepId].ToString(CultureInfo.InvariantCulture)); // what a claim reads instead of x
         }
 
         Touch(run);

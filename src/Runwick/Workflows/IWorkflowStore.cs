@@ -25,6 +25,12 @@ internal sealed record SavedStep(
 
     /// <summary>Recorded dependencies (24 §19.8): the steps and waits whose results the handler had when it called this step. Null: not recorded.</summary>
     public IReadOnlyList<string>? DependsOn { get; init; }
+
+    /// <summary>
+    /// A claim or load carries no step results (24 §2.2): true when the step has a stored result that was left out, which replay reads
+    /// with <see cref="IWorkflowStore.ReadValuesAsync"/> when the handler asks for it. Patch markers keep their (one-byte) result.
+    /// </summary>
+    public bool Deferred { get; init; }
 }
 
 /// <summary>
@@ -61,12 +67,18 @@ internal sealed record WaitRecord(string WaitId, string Kind, string? EventName,
 
     /// <summary>The semantic digest of an event, read, sleep, group or child wait (24 §2.4, WF27), compared on replay. Null: none.</summary>
     public byte[]? Digest { get; init; }
+
+    /// <summary>A loaded wait carries no child result: true when it has one, read on demand like a step's (<see cref="SavedStep.Deferred"/>).</summary>
+    public bool Deferred { get; init; }
 }
 
 internal sealed record InboxMessage(long Seq, string EventName, string MessageId, byte[] Payload, string? ConsumedByWait,
     string? CorrelationId = null, DateTimeOffset AcceptedAt = default);
 
-/// <summary>What an activation sees after it claimed the run. <see cref="AbandonReason"/> set means cleanup mode (24 §8).</summary>
+/// <summary>
+/// What an activation sees after it claimed the run. <see cref="AbandonReason"/> set means cleanup mode (24 §8). Bounded metadata only
+/// (24 §2.2): steps and waits without their results (<see cref="SavedStep.Deferred"/>) and only the inbox messages not yet consumed.
+/// </summary>
 internal sealed record RunSnapshot(
     Guid RunId, string Name, int Version, byte[] Input,
     IReadOnlyList<SavedStep> Steps,
@@ -112,8 +124,15 @@ internal sealed record RunSnapshot(
     public DateTimeOffset LoadedAt { get; init; }
 }
 
-/// <summary>One activation's store times (24 §19.4): queue delay is <see cref="ClaimedAt"/> − <see cref="EligibleAt"/>.</summary>
-internal sealed record ActivationTiming(long Seq, DateTimeOffset EligibleAt, DateTimeOffset ClaimedAt, string Reason);
+/// <summary>
+/// One activation's store times (24 §19.4): queue delay is <see cref="ClaimedAt"/> − <see cref="EligibleAt"/>. <see cref="Woke"/> are the
+/// waits whose resolution outside an activation (a message, a child, a timer, a wake command) made this activation: exactly those
+/// record a wait duration.
+/// </summary>
+internal sealed record ActivationTiming(long Seq, DateTimeOffset EligibleAt, DateTimeOffset ClaimedAt, string Reason)
+{
+    public IReadOnlyList<string> Woke { get; init; } = [];
+}
 
 internal sealed record RunRow(
     Guid RunId, string Name, int Version, string BusinessId, string State, byte[]? Result, string? ErrorCode, string? ErrorMessage,
@@ -203,6 +222,13 @@ internal interface IWorkflowStore
 
     /// <summary>Reads the run's history again for an owner that continues in the same activation.</summary>
     Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct);
+
+    /// <summary>
+    /// The values replay asks for (24 §2.2), read by the run's owner (else <c>workflow_ownership_lost</c>): step results by step ID
+    /// (<paramref name="source"/> <c>step</c>), child results by wait ID (<c>wait</c>) or the payload a wait consumed by wait ID
+    /// (<c>message</c>). IDs without a stored value are absent from the answer.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids, CancellationToken ct);
 
     /// <summary>
     /// A finished step (or, with <paramref name="step"/> null, only the tries before a parked retry) and its attempt rows. A step in state
@@ -297,6 +323,30 @@ internal interface IWorkflowStore
     /// <summary>One run with its records (steps, attempts, waits, inbox, superseded, history); null when unknown here.</summary>
     Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct);
 
+    /// <summary>
+    /// One page of a run's steps (24 §17.2) in <c>(ordinal, step_id)</c> order after <paramref name="after"/>, paged in the store and
+    /// without results; null when the run is unknown here. The default cuts the page from <see cref="ReadRunAsync"/> (the test helper).
+    /// </summary>
+    async Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct)
+    {
+        var run = await ReadRunAsync(runId, ct).ConfigureAwait(false);
+        return run is null ? null : new WorkflowStepPage(run.Head,
+            [.. run.Steps.OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal)
+                .Where(s => after is not { } a || s.Ordinal > a.Ordinal || (s.Ordinal == a.Ordinal && string.CompareOrdinal(s.StepId, a.StepId) > 0))
+                .Take(limit).Select(s => s with { Result = null, HasResult = s.Result is not null })],
+            [.. run.Steps.Select(s => s.StepId)], run.Waits.ToDictionary(w => w.WaitId, w => w.DependsOn, StringComparer.Ordinal), run.ObservedAt);
+    }
+
+    /// <summary>One page of a run's operator history (24 §17.2) in <c>(resulting revision, command ID)</c> order, paged in the store.</summary>
+    async Task<WorkflowHistoryPage?> ReadHistoryAsync(Guid runId, (long Revision, Guid CommandId)? after, int limit, CancellationToken ct)
+    {
+        var run = await ReadRunAsync(runId, ct).ConfigureAwait(false);
+        return run is null ? null : new WorkflowHistoryPage(run.Head,
+            [.. run.History.OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId)
+                .Where(h => after is not { } a || h.ResultingRevision > a.Revision || (h.ResultingRevision == a.Revision && h.CommandId.CompareTo(a.CommandId) > 0))
+                .Take(limit)], run.ObservedAt);
+    }
+
     /// <summary>The run a business ID is bound to (the current member of a chain); null when none.</summary>
     Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct);
 
@@ -331,7 +381,20 @@ internal sealed record WorkflowStepRow(string StepId, int Ordinal, string Kind, 
 
     /// <summary>The run a fork copied this record from (24 §13.5): its effect is that run's, never undone here.</summary>
     public Guid? InheritedFrom { get; init; }
+
+    /// <summary>A result is stored. A steps page leaves <see cref="Result"/> out and sets this; a full read sets both.</summary>
+    public bool HasResult { get; init; }
 }
+
+/// <summary>
+/// A steps page (24 §17.2): the run's head, the page's steps without results, and for mapping recorded dependencies to steps the IDs of
+/// every step and every wait's recorded dependencies (identities only, no values).
+/// </summary>
+internal sealed record WorkflowStepPage(WorkflowRunHead Head, IReadOnlyList<WorkflowStepRow> Steps, IReadOnlyCollection<string> StepIds,
+    IReadOnlyDictionary<string, IReadOnlyList<string>?> WaitDependencies, DateTimeOffset ObservedAt);
+
+/// <summary>A history page (24 §17.2): the run's head and the page's operator commands.</summary>
+internal sealed record WorkflowHistoryPage(WorkflowRunHead Head, IReadOnlyList<WorkflowHistoryRow> History, DateTimeOffset ObservedAt);
 
 internal sealed record WorkflowAttemptRow(string StepId, int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode,
     Management.AttemptResourceUsage? Usage = null);

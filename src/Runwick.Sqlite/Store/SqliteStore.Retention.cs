@@ -188,10 +188,17 @@ internal sealed partial class SqliteStore : IRetentionStore
     /// <summary>
     /// Workflow detail expiry (24 §17.6), as PgStore.Retention: the oldest finished runs past the horizon lose their values and records;
     /// the run row and its binding stay. Never a paused or compensating run, a child of an open parent, or a chain member whose
-    /// successor still has its detail.
+    /// successor still has its detail. A run is marked first (detail refused at once), then its records go in chunks within the batch's
+    /// rows and bytes; a run larger than one batch keeps its mark and later batches finish it before anything else.
     /// </summary>
     static (int Deleted, bool Complete) ExpireWorkflows(SqTx tx, string[] states, DateTimeOffset cutoff, int rows, long bytes, bool atLeastOne)
     {
+        var budget = new PurgeBudget(rows, bytes, atLeastOne);
+        if (!PurgeMarked(tx, budget) || (budget.Rows <= 0 && !budget.First))
+        {
+            return (0, false);
+        }
+
         var found = tx.Query(tx.Sql("""
             SELECT r.run_id FROM runwick_wf_runs AS r
             WHERE r.application = @application AND r.detail_expired_at IS NULL AND r.completed_at IS NOT NULL AND r.completed_at < @cutoff
@@ -201,27 +208,35 @@ internal sealed partial class SqliteStore : IRetentionStore
                    OR EXISTS (SELECT 1 FROM runwick_wf_runs AS n WHERE n.run_id = r.successor_run_id AND n.detail_expired_at IS NOT NULL))
             ORDER BY r.completed_at, r.run_id
             LIMIT @rows
-            """).Arr("states", states).P("cutoff", cutoff).P("rows", rows), r => r.Uuid(0));
+            """).Arr("states", states).P("cutoff", cutoff).P("rows", Math.Max(1, budget.Rows)), r => r.Uuid(0));
         if (found.Count == 0)
         {
             return (0, true);
         }
 
-        // Each run's detail bytes (input, result, step results, inbox payloads), then the prefix within the bytes left.
-        // shortcut: one run larger than the whole budget still expires alone in a batch that expired nothing else; split its
-        // records across batches if a single run's history ever outgrows the statement timeout.
+        // Each run's records and detail bytes (input, result, step results, inbox payloads), then the prefix within what is left; the
+        // first run of a batch is taken whatever its size, since it is purged in chunks.
         var size = tx.SqlUncached();
         size.CommandText = $"""
-            SELECT r.run_id, length(r.input) + coalesce(length(r.result), 0)
+            SELECT r.run_id, length(r.input) + coalesce(length(r.result), 0), length(r.input) + coalesce(length(r.result), 0)
                 + coalesce((SELECT sum(length(s.result)) FROM runwick_wf_steps AS s WHERE s.run_id = r.run_id), 0)
-                + coalesce((SELECT sum(length(i.payload)) FROM runwick_wf_inbox AS i WHERE i.run_id = r.run_id), 0)
+                + coalesce((SELECT sum(length(i.payload)) FROM runwick_wf_inbox AS i WHERE i.run_id = r.run_id), 0),
+                1 + (SELECT count(*) FROM runwick_wf_steps AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick_wf_step_attempts AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick_wf_waits AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick_wf_inbox AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick_wf_superseded AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick_wf_history AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick_wf_activations AS s WHERE s.run_id = r.run_id)
             FROM runwick_wf_runs AS r WHERE r.run_id IN {size.In("id", found)}
             """;
-        var sizes = tx.Query(size, r => (Id: r.Uuid(0), Bytes: r.GetInt64(1))).ToDictionary(x => x.Id, x => x.Bytes);
+        var sizes = tx.Query(size, r => (Id: r.Uuid(0), Head: r.GetInt64(1), Bytes: r.GetInt64(2), Rows: r.GetInt64(3))).ToDictionary(x => x.Id);
         var kept = 0;
-        for (long total = 0; kept < found.Count && ((kept == 0 && atLeastOne) || total + sizes[found[kept]] <= bytes); kept++)
+        for (long total = 0, records = 0; kept < found.Count && ((kept == 0 && budget.First)
+            || (total + sizes[found[kept]].Bytes <= budget.Bytes && records + sizes[found[kept]].Rows <= budget.Rows)); kept++)
         {
-            total += sizes[found[kept]];
+            total += sizes[found[kept]].Bytes;
+            records += sizes[found[kept]].Rows;
         }
 
         if (kept == 0)
@@ -230,24 +245,92 @@ internal sealed partial class SqliteStore : IRetentionStore
         }
 
         var ids = found.Take(kept).ToList();
-
-        foreach (var sql in (string[])[
-            "DELETE FROM runwick_wf_steps WHERE run_id IN {ids}", "DELETE FROM runwick_wf_step_attempts WHERE run_id IN {ids}",
-            "DELETE FROM runwick_wf_waits WHERE run_id IN {ids}", "DELETE FROM runwick_wf_inbox WHERE run_id IN {ids}",
-            "DELETE FROM runwick_wf_superseded WHERE run_id IN {ids}",
-            "DELETE FROM runwick_wf_history WHERE run_id IN {ids}", "DELETE FROM runwick_wf_activations WHERE run_id IN {ids}",
-            """
+        var mark = tx.SqlUncached();
+        mark.CommandText = $"""
             UPDATE runwick_wf_runs SET input = x'', result = NULL, error_message = NULL, cleanup_error = NULL, compensation_error = NULL,
-                compensation_steps = NULL, detail_expired_at = @now
-            WHERE run_id IN {ids}
-            """])
+                compensation_steps = NULL, detail_expired_at = @now, detail_purge_at = @now
+            WHERE run_id IN {mark.In("id", ids)}
+            """;
+        tx.Exec(mark.P("now", tx.Now));
+        budget.Spend(ids.Count, ids.Sum(id => sizes[id].Head)); // the marked rows and the input and result they no longer hold
+        var purged = PurgeMarked(tx, budget);
+        return (ids.Count, purged && kept == found.Count && found.Count < rows);
+    }
+
+    /// <summary>What a batch may still delete: records and value bytes; the first record of a batch is taken whatever its size.</summary>
+    sealed class PurgeBudget(int rows, long bytes, bool first)
+    {
+        public int Rows { get; private set; } = rows;
+
+        public long Bytes { get; private set; } = bytes;
+
+        public bool First { get; private set; } = first;
+
+        public void Spend(int rows, long bytes)
         {
-            var s = tx.SqlUncached();
-            s.CommandText = sql.Replace("{ids}", s.In("id", ids), StringComparison.Ordinal);
-            tx.Exec(s.P("now", tx.Now));
+            Rows -= rows;
+            Bytes -= bytes;
+            First = First && rows == 0;
+        }
+    }
+
+    /// <summary>Each run's records by table: the primary key after run_id (the chunk order) and the value size counted (17 §4.1).</summary>
+    static readonly (string Table, string Key, string Size)[] WorkflowDetail =
+    [
+        ("runwick_wf_steps", "step_id", "length(result)"), ("runwick_wf_inbox", "seq", "length(payload)"), ("runwick_wf_waits", "wait_id", "length(result)"),
+        ("runwick_wf_step_attempts", "step_id, attempt", "0"), ("runwick_wf_superseded", "command_id, record_kind, record_id", "0"),
+        ("runwick_wf_history", "command_id", "0"), ("runwick_wf_activations", "seq", "0"),
+    ];
+
+    /// <summary>Deletes the records of marked runs (oldest mark first) in chunks within the budget; true when every marked run is purged.</summary>
+    static bool PurgeMarked(SqTx tx, PurgeBudget budget)
+    {
+        while (tx.Query(tx.Sql("""
+            SELECT run_id FROM runwick_wf_runs WHERE application = @application AND detail_purge_at IS NOT NULL ORDER BY detail_purge_at, run_id LIMIT 1
+            """), r => r.Uuid(0)) is [var run])
+        {
+            foreach (var (table, key, size) in WorkflowDetail)
+            {
+                while (true)
+                {
+                    if (budget.Rows <= 0 && !budget.First)
+                    {
+                        return false;
+                    }
+
+                    // A chunk: the table's next records of the run in key order, cut at the bytes left (sizes from the record headers).
+                    var chunk = tx.Query(tx.SqlUncached($"SELECT coalesce({size}, 0) FROM {table} WHERE run_id = @run ORDER BY {key} LIMIT @rows")
+                        .P("run", run).P("rows", Math.Max(1, budget.Rows)), r => r.GetInt64(0));
+                    if (chunk.Count == 0)
+                    {
+                        break;
+                    }
+
+                    var take = 0;
+                    for (long total = 0; take < chunk.Count && ((take == 0 && budget.First) || total + chunk[take] <= budget.Bytes); take++)
+                    {
+                        total += chunk[take];
+                    }
+
+                    if (take == 0)
+                    {
+                        return false;
+                    }
+
+                    tx.Exec(tx.SqlUncached($"DELETE FROM {table} WHERE run_id = @run AND ({key}) IN (SELECT {key} FROM {table} WHERE run_id = @run ORDER BY {key} LIMIT @take)")
+                        .P("run", run).P("take", take));
+                    budget.Spend(take, chunk.Take(take).Sum());
+                    if (take < chunk.Count)
+                    {
+                        return false; // the bytes ran out inside this chunk
+                    }
+                }
+            }
+
+            tx.Exec(tx.Sql("UPDATE runwick_wf_runs SET detail_purge_at = NULL WHERE run_id = @run").P("run", run));
         }
 
-        return (ids.Count, kept == found.Count && found.Count < rows);
+        return true;
     }
 
     /// <summary>One RetentionSummary audit row for a closed UTC day (17 §4.2); its command ID is derived, so it is the same on every process.</summary>

@@ -46,10 +46,11 @@ internal static class WorkflowTelemetry
 
         T.WorkflowResumed.Add(1, T.WorkflowName(run.Name), a.Reason);
         T.WorkflowWakeDelay.Record(Math.Max(0, (a.ClaimedAt - a.EligibleAt).TotalSeconds), a.Reason);
+        // Exactly the waits the store says made this activation (24 §19.4): a claim of one activation sequence happens once.
+        var woke = a.Woke.ToHashSet(StringComparer.Ordinal);
         foreach (var w in run.Waits)
         {
-            if (w.Kind != "member" && w.State is "resolved" or "timed_out" && w is { CreatedAt: { } from, ResolvedAt: { } to }
-                && (to == a.EligibleAt || to == a.ClaimedAt))
+            if (w.Kind != "member" && w.State is "resolved" or "timed_out" && w is { CreatedAt: { } from, ResolvedAt: { } to } && woke.Contains(w.WaitId))
             {
                 T.WorkflowWaitDuration.Record(Math.Max(0, (to - from).TotalSeconds), WaitKind(w.Kind), w.State);
             }

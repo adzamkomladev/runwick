@@ -17,6 +17,7 @@ Not in SP-025 [choice]: Redis Cluster beyond the opt-in single-slot authority of
 
 ## Changes
 
+- (2026-12-12, layout revision 4, bounded history) A claim reads no value that grows with the run's history: results move to `wf:<run>:r`, consumed messages and the message-ID index to `wf:<run>:c`, attempt bases to `wf:<run>:b`, and detail expiry purges in chunks through `wf:ix:purge` (§3.1, 24 §2.2, §17.6). Layout 4 is unreleased, so it is edited in place.
 - (2026-12-12, layout revision 4, workflows B7) `wf:runs` is replaced by bounded sorted indexes (`wf:ix:*`, §3.1, 24 §19.7) kept by the same workflow scripts, and each run gains `wf:<run>:v` (activation timings). Layout 4 is unreleased, so it is edited in place.
 - (2026-12-12, layout revision 4, workflows B4) The store runs durable workflows (24 §16). Layout 4 only adds keys, all under the application's prefix and so in its hash slot: `wf:<run>` and its parts, `wf:bind`, `wf:runs`, `wf:kids`, `wf:attrs` (§3.1). Two new scripts: `wf_read` (read path) and `wf_commit` (one workflow transition, with the activation job's finish and the new jobs in the same script). A layout 3 store upgrades in place (`AppliedPhases = [layout-4]`, §9.2 step 5); nothing is rewritten. Still no caller transactions (§8): there is no Redis workflow starter.
 - (2026-12-07, v0.3.0) Eligible plain dispatches use the lean Lua path in §4.1. Requests outside that path are handled by the generic script before any write. Layout 3, receipts, event rows and the selected durability profile keep their existing rules.
@@ -177,11 +178,15 @@ Every application key is `rw:{<hex>}:<suffix>`. The records are those of Postgre
 | `retention_policies`, `cleanup_progress` | `retention` | hash | |
 | management projections (§7.2) | `idx:created`, `idx:created:q:<queue>`, `idx:created:s:<state>` | sorted set | score `created_at` ms |
 | `wf_runs` (layout 4) | `wf:<run>` | hash | `doc` = the run row as JSON, `input` = input bytes, `cas` = decimal change counter, `owner` = owning attempt ID (the fence), `queue` = the run's queue (immutable; what a queue-scoped audit read checks without decoding `doc`) |
-| `wf_steps`, `wf_step_attempts`, `wf_waits`, `wf_inbox`, `wf_attributes`, `wf_superseded`, `wf_history` | `wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h` | hash | field = step ID, `<step>\|<attempt>`, wait ID, inbox sequence (plus `m:<message ID>` → sequence), attribute name, `<command>\|<kind>\|<record>`, command ID; value JSON |
+| `wf_steps`, `wf_step_attempts`, `wf_waits`, `wf_inbox`, `wf_attributes`, `wf_superseded`, `wf_history` | `wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h` | hash | field = step ID, `<step>\|<attempt>`, wait ID, inbox sequence (pending messages only), attribute name, `<command>\|<kind>\|<record>`, command ID; value JSON |
 | `wf_bindings` | `wf:bind` | hash | field = `<utf8 length of name>:<name><business ID>`, value JSON {run, input digest, created} |
 | run indexes (24 §19.7) | `wf:ix:c`, `wf:ix:k:<cell>`, `wf:ix:cells` | sorted set | score 0; member `<inverted created ticks D19>\|<run>` (newest first), per cell of (name, version, queue, state, attention code); the cell registry |
 | active, deadline, retention, age and due indexes (24 §19.7) | `wf:ix:act`, `wf:ix:dl`, `wf:ix:done`, `wf:ix:since:<queue>:<state>`, `wf:ix:due` | sorted set | score 0; members `<run>`, `<ticks D19>\|<run>` (`wf:ix:due`: `<ticks>\|<queue>\|<run>`) |
 | `wf_activations` | `wf:<run>:v` | hash | field = activation sequence, value JSON {eligible, claimed, reason, wait} |
+| step and wait results (24 §2.2) | `wf:<run>:r` | hash | field = step ID, or `w:<wait ID>`; value = the result bytes (the record in `:s`/`:w` keeps only `HasResult`; a patch marker keeps its value inline) |
+| consumed messages | `wf:<run>:c` | hash | field = inbox sequence (a message moves here from `:i` when consumed), plus `m:<message ID>` → sequence for every message ID of the chain |
+| attempt bases | `wf:<run>:b` | hash | field = step ID; value = the highest attempt of its superseded generations (what a claim needs of `:x`) |
+| detail purge | `wf:ix:purge` | sorted set | score 0; member = run ID of a run whose detail expired and whose record hashes are still being deleted in chunks (24 §17.6) |
 | `wf_child_jobs` | `wf:kids` | hash | field = child job ID, value `<run>\|<wait ID>` (paged with `HSCAN` by the recovery pass) |
 | attribute filter index | `wf:attrs` | sorted set | score 0, member `<len>:<name><len>:<value><run>` |
 

@@ -226,10 +226,21 @@ internal sealed partial class PgStore : IRetentionStore
     /// result, error text, steps, attempts, waits, inbox, superseded records and history; the run row, its attributes and its
     /// business binding stay (identity, state, error code, lookup, deduplication). Never a run that is open, paused or compensating, a child whose parent
     /// is still open, or a chain member whose successor still has its detail. The scan restarts at the oldest kept run each batch.
+    /// A run expires in two parts: its row is marked (<c>detail_expired_at</c>, values cleared, <c>detail_purge_at</c> set), so reads and
+    /// controls refuse its detail at once, then its records are deleted in chunks within the batch's rows and bytes; a run whose records
+    /// outgrow one batch keeps its mark and the next batches go on with it first, so no statement ever handles a whole oversized history.
+    /// <paramref name="rows"/> counts records deleted and runs marked; the count returned is the runs marked.
     /// </summary>
     static async Task<(int Deleted, bool Complete)> ExpireWorkflowsAsync(PgTx tx, string[] states, DateTimeOffset cutoff, int rows, long bytes,
         bool atLeastOne)
     {
+        // Runs an earlier batch marked and did not finish: their records first.
+        var budget = new PurgeBudget(rows, bytes, atLeastOne);
+        if (!await PurgeMarkedAsync(tx, budget).ConfigureAwait(false) || (budget.Rows <= 0 && !budget.First))
+        {
+            return (0, false);
+        }
+
         using var c = tx.Sql("""
             SELECT r.run_id FROM runwick.wf_runs AS r
             WHERE r.application = @application AND r.detail_expired_at IS NULL AND r.completed_at IS NOT NULL AND r.completed_at < @cutoff
@@ -241,28 +252,36 @@ internal sealed partial class PgStore : IRetentionStore
             ORDER BY r.completed_at, r.run_id
             LIMIT @rows
             FOR UPDATE OF r SKIP LOCKED
-            """).Arr("states", states, NpgsqlDbType.Text).P("cutoff", cutoff).P("rows", rows);
+            """).Arr("states", states, NpgsqlDbType.Text).P("cutoff", cutoff).P("rows", Math.Max(1, budget.Rows));
         var found = (await tx.QueryAsync(c, r => r.GetGuid(0)).ConfigureAwait(false)).ToArray();
         if (found.Length == 0)
         {
             return (0, true);
         }
 
-        // Each run's detail bytes (input, result, step results, inbox payloads), then the prefix within the bytes left.
-        // shortcut: one run larger than the whole budget still expires alone in a batch that expired nothing else; split its
-        // records across batches if a single run's history ever outgrows the statement timeout.
+        // Each run's records and detail bytes (input, result, step results, inbox payloads; sizes from the value headers, nothing
+        // detoasted), then the prefix within what is left. The first run of a batch is taken whatever its size: it is purged in chunks.
         using var z = tx.Sql("""
-            SELECT r.run_id, octet_length(r.input) + coalesce(octet_length(r.result), 0)
+            SELECT r.run_id, octet_length(r.input) + coalesce(octet_length(r.result), 0), octet_length(r.input) + coalesce(octet_length(r.result), 0)
                 + coalesce((SELECT sum(octet_length(s.result)) FROM runwick.wf_steps AS s WHERE s.run_id = r.run_id), 0)
-                + coalesce((SELECT sum(octet_length(i.payload)) FROM runwick.wf_inbox AS i WHERE i.run_id = r.run_id), 0)
+                + coalesce((SELECT sum(octet_length(i.payload)) FROM runwick.wf_inbox AS i WHERE i.run_id = r.run_id), 0),
+                1 + (SELECT count(*) FROM runwick.wf_steps AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick.wf_step_attempts AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick.wf_waits AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick.wf_inbox AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick.wf_superseded AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick.wf_history AS s WHERE s.run_id = r.run_id)
+                  + (SELECT count(*) FROM runwick.wf_activations AS s WHERE s.run_id = r.run_id)
             FROM unnest(@ids) WITH ORDINALITY AS u(id, n) JOIN runwick.wf_runs AS r ON r.run_id = u.id
             ORDER BY u.n
             """).Arr("ids", found, NpgsqlDbType.Uuid);
-        var sizes = await tx.QueryAsync(z, r => (Id: r.GetGuid(0), Bytes: r.GetInt64(1))).ConfigureAwait(false);
+        var sizes = await tx.QueryAsync(z, r => (Id: r.GetGuid(0), Head: (long)r.GetInt32(1), Bytes: r.GetInt64(2), Rows: r.GetInt64(3))).ConfigureAwait(false);
         var kept = 0;
-        for (long total = 0; kept < sizes.Count && ((kept == 0 && atLeastOne) || total + sizes[kept].Bytes <= bytes); kept++)
+        for (long total = 0, records = 0; kept < sizes.Count
+            && ((kept == 0 && budget.First) || (total + sizes[kept].Bytes <= budget.Bytes && records + sizes[kept].Rows <= budget.Rows)); kept++)
         {
             total += sizes[kept].Bytes;
+            records += sizes[kept].Rows;
         }
 
         if (kept == 0)
@@ -271,20 +290,102 @@ internal sealed partial class PgStore : IRetentionStore
         }
 
         var ids = sizes.Take(kept).Select(x => x.Id).ToArray();
-
-        foreach (var table in (string[])["wf_steps", "wf_step_attempts", "wf_waits", "wf_inbox", "wf_superseded", "wf_history", "wf_activations"])
-        {
-            using var d = tx.Sql($"DELETE FROM runwick.{table} WHERE run_id = ANY(@ids)").Arr("ids", ids, NpgsqlDbType.Uuid);
-            await tx.ExecAsync(d).ConfigureAwait(false);
-        }
-
         using var u = tx.Sql("""
             UPDATE runwick.wf_runs SET input = '\x'::bytea, result = NULL, error_message = NULL, cleanup_error = NULL, compensation_error = NULL,
-                compensation_steps = NULL, detail_expired_at = runwick.ms_floor(@now)
+                compensation_steps = NULL, detail_expired_at = runwick.ms_floor(@now), detail_purge_at = @now
             WHERE run_id = ANY(@ids)
             """).Arr("ids", ids, NpgsqlDbType.Uuid).P("now", tx.Now);
         await tx.ExecAsync(u).ConfigureAwait(false);
-        return (ids.Length, kept == found.Length && found.Length < rows);
+        budget.Spend(ids.Length, sizes.Take(kept).Sum(x => x.Head)); // the marked rows and the input and result they no longer hold
+        var purged = await PurgeMarkedAsync(tx, budget).ConfigureAwait(false);
+        return (ids.Length, purged && kept == found.Length && found.Length < rows);
+    }
+
+    /// <summary>What a batch may still delete: records and value bytes; the first record of a batch is taken whatever its size.</summary>
+    sealed class PurgeBudget(int rows, long bytes, bool first)
+    {
+        public int Rows { get; private set; } = rows;
+
+        public long Bytes { get; private set; } = bytes;
+
+        public bool First { get; private set; } = first;
+
+        public void Spend(int rows, long bytes)
+        {
+            Rows -= rows;
+            Bytes -= bytes;
+            First = First && rows == 0;
+        }
+    }
+
+    /// <summary>Each run's records by table: the value size counted against the detail bytes (17 §4.1).</summary>
+    static readonly (string Table, string Size)[] WorkflowDetail =
+    [
+        ("wf_steps", "octet_length(result)"), ("wf_inbox", "octet_length(payload)"), ("wf_waits", "octet_length(result)"), ("wf_step_attempts", "0"),
+        ("wf_superseded", "0"), ("wf_history", "0"), ("wf_activations", "0"),
+    ];
+
+    /// <summary>
+    /// Deletes the records of marked runs (oldest mark first) in chunks within <paramref name="budget"/>, and unmarks a run once none is
+    /// left. True when every marked run is purged.
+    /// </summary>
+    static async Task<bool> PurgeMarkedAsync(PgTx tx, PurgeBudget budget)
+    {
+        while (true)
+        {
+            using var m = tx.Sql("""
+                SELECT run_id FROM runwick.wf_runs WHERE application = @application AND detail_purge_at IS NOT NULL
+                ORDER BY detail_purge_at, run_id LIMIT 1 FOR UPDATE SKIP LOCKED
+                """);
+            var marked = (await tx.QueryAsync(m, r => r.GetGuid(0)).ConfigureAwait(false)).Cast<Guid?>().SingleOrDefault();
+            if (marked is not { } run)
+            {
+                return true;
+            }
+
+            foreach (var (table, size) in WorkflowDetail)
+            {
+                while (true)
+                {
+                    if (budget.Rows <= 0 && !budget.First)
+                    {
+                        return false;
+                    }
+
+                    // A chunk: the table's next records of the run (physical order, value sizes from their headers), cut at the bytes left.
+                    using var q = tx.Sql($"SELECT ctid::text, coalesce({size}, 0)::bigint FROM runwick.{table} WHERE run_id = @run LIMIT @rows")
+                        .P("run", run).P("rows", Math.Max(1, budget.Rows));
+                    var chunk = await tx.QueryAsync(q, r => (Tid: r.GetString(0), Bytes: r.GetInt64(1))).ConfigureAwait(false);
+                    if (chunk.Count == 0)
+                    {
+                        break;
+                    }
+
+                    var take = 0;
+                    for (long total = 0; take < chunk.Count && ((take == 0 && budget.First) || total + chunk[take].Bytes <= budget.Bytes); take++)
+                    {
+                        total += chunk[take].Bytes;
+                    }
+
+                    if (take == 0)
+                    {
+                        return false;
+                    }
+
+                    using var d = tx.Sql($"DELETE FROM runwick.{table} WHERE run_id = @run AND ctid = ANY(@tids::tid[])").P("run", run)
+                        .Arr("tids", [.. chunk.Take(take).Select(c => c.Tid)], NpgsqlDbType.Text);
+                    await tx.ExecAsync(d).ConfigureAwait(false);
+                    budget.Spend(take, chunk.Take(take).Sum(c => c.Bytes));
+                    if (take < chunk.Count)
+                    {
+                        return false; // the bytes ran out inside this chunk
+                    }
+                }
+            }
+
+            using var done = tx.Sql("UPDATE runwick.wf_runs SET detail_purge_at = NULL WHERE run_id = @run").P("run", run);
+            await tx.ExecAsync(done).ConfigureAwait(false);
+        }
     }
 
     /// <summary>One RetentionSummary audit row for a closed UTC day (17 §4.2); its command ID is derived, so it is the same on every process.</summary>

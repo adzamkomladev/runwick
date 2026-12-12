@@ -217,7 +217,12 @@ public sealed class MigrationTests
 
             // A job written at revision 33 (by the 0.3.0 dispatch path, which 0002 does not touch). This binary's client
             // refuses an older store, so the revision is lifted only for the dispatch.
+            // 0002 also replaces rw_plan_guard, which then sizes wf_runs and wf_waits: for the dispatch the lifted store gets that body
+            // and two empty stand-ins of those tables; afterwards it is put back exactly as revision 33 had it.
+            static string Guard(int migration, string from) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[migration].SqlFor(false),
+                from + @"FUNCTION runwick\.rw_plan_guard\(\).*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
             await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 34");
+            await StoreServer.ExecAsync(cs, Guard(1, @"DROP ") + "CREATE TABLE runwick.wf_runs (); CREATE TABLE runwick.wf_waits ();");
             Guid job;
             await using (var client = new TemplateFreeClient(server, db, ns))
             {
@@ -225,6 +230,7 @@ public sealed class MigrationTests
             }
 
             await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 33");
+            await StoreServer.ExecAsync(cs, "DROP TABLE runwick.wf_runs, runwick.wf_waits; DROP FUNCTION runwick.rw_plan_guard(); " + Guard(0, "CREATE "));
             await using (var stale = new TemplateFreeClient(server, db, ns))
             {
                 var refused = await Assert.ThrowsAsync<StoreIncompatibleException>(stale.EnsureReadyAsync);

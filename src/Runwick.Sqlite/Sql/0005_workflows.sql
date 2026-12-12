@@ -42,6 +42,8 @@ CREATE TABLE runwick_wf_runs (
     prior_state        TEXT,
     detail_expired_at  INTEGER,
     trace_parent       TEXT,
+    woke_waits         TEXT,
+    detail_purge_at    INTEGER,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -193,6 +195,7 @@ CREATE TABLE runwick_wf_activations (
 CREATE INDEX runwick_wf_runs_active ON runwick_wf_runs (application, queue, state, updated_at) WHERE state IN ('ready', 'running', 'waiting', 'needs_attention');
 CREATE INDEX runwick_wf_waits_due ON runwick_wf_waits (due_at, run_id, wait_id) WHERE state = 'open' AND due_at IS NOT NULL AND kind <> 'member';
 CREATE INDEX runwick_wf_runs_expiry ON runwick_wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL AND completed_at IS NOT NULL;
+CREATE INDEX runwick_wf_runs_purge ON runwick_wf_runs (application, detail_purge_at, run_id) WHERE detail_purge_at IS NOT NULL;
 
 -- Recovery (24 §11): the sweep pages active runs by run ID and due deadlines come from their own index, so a pass never walks
 -- finished history; a chain's members are found by business ID (message deduplication across continuations, 24 §9).
