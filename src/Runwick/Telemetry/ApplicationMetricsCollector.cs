@@ -52,14 +52,14 @@ internal sealed class ApplicationMetricsCollector(RunwickRuntime runtime, Runwic
     {
         while (!_stop.IsCancellationRequested)
         {
-            await SampleOnceAsync(store).ConfigureAwait(false);
             try
             {
+                await SampleOnceAsync(store).ConfigureAwait(false);
                 await Task.Delay(options.ApplicationSamplePeriod, time, _stop.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (Exception) when (_stop.IsCancellationRequested)
             {
-                return;
+                return; // a sample cut short by shutdown is not a failure: StopAsync must not throw it
             }
         }
     }

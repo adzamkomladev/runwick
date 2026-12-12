@@ -47,30 +47,31 @@ public sealed class CliWorkflowSecretTests
         await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<CliWorkflow, CliWorkflowHandler>()
             .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
 
-        var start = await h.RunAsync(["--agent", "workflows", "start", "test.cli", "--input", "-", "--business-id", Secret("business key")],
+        var start = await h.RunAsync(["--agent", "workflows", "start", "test.cli", "--input", "-", "--business-id", Secret("business key"), "--command-id", Guid.CreateVersion7().ToString()],
             stdin: $$"""{"order":"{{Secret("input and step result")}}"}""");
         Ok(start);
         var run = start.Result!["runId"]!.GetValue<string>();
         await WaitState(h, run, "waiting");
 
         var (revision, generation) = await Position(h, run);
-        Ok(await h.AgentAsync("workflows", "pause", run, "--expected-revision", revision, "--expected-generation", generation, "--reason", Secret("pause reason")));
-        Ok(await h.RunAsync(["workflows", "resume", run]));
+        Ok(await h.AgentAsync("workflows", "pause", run, "--expected-revision", revision, "--expected-generation", generation, "--command-id", Guid.CreateVersion7().ToString(), "--reason", Secret("pause reason")));
+        (revision, generation) = await Position(h, run);
+        Ok(await h.AgentAsync("workflows", "resume", run, "--expected-revision", revision, "--expected-generation", generation, "--command-id", Guid.CreateVersion7().ToString()));
         Ok(await h.RunAsync(["--agent", "workflows", "signal", "--name", "test.cli", "--business-id", Secret("business key"), "--event", "approval",
-            "--message-id", "m-1", "--payload", "-"], stdin: $"\"{Secret("signal payload")}\""));
+            "--message-id", "m-1", "--payload", "-", "--command-id", Guid.CreateVersion7().ToString()], stdin: $"\"{Secret("signal payload")}\""));
         await WaitState(h, run, "completed");
 
-        var second = await h.RunAsync(["--agent", "workflows", "start", "test.cli", "--input", "-", "--business-id", "plain-2"], stdin: """{"order":"plain"}""");
+        var second = await h.RunAsync(["--agent", "workflows", "start", "test.cli", "--input", "-", "--business-id", "plain-2", "--command-id", Guid.CreateVersion7().ToString()], stdin: """{"order":"plain"}""");
         Ok(second);
         var cancelled = second.Result!["runId"]!.GetValue<string>();
         await WaitState(h, cancelled, "waiting");
         (revision, generation) = await Position(h, cancelled);
         Ok(await h.AgentAsync("workflows", "cancel", cancelled, "--expected-revision", revision, "--expected-generation", generation, "--confirm",
-            "--reason", Secret("cancel reason")));
+            "--command-id", Guid.CreateVersion7().ToString(), "--reason", Secret("cancel reason")));
         await WaitState(h, cancelled, "cancelled");
 
         // The planting worked: the audited reveal returns the secret.
-        var reveal = await h.AgentAsync("workflows", "reveal", run, "--target", "result", "--reason", "support");
+        var reveal = await h.AgentAsync("workflows", "reveal", run, "--target", "result", "--command-id", Guid.CreateVersion7().ToString(), "--reason", "support");
         Ok(reveal);
         Assert.Contains(Secret("input and step result"), reveal.Out, StringComparison.Ordinal);
 
@@ -99,7 +100,7 @@ public sealed class CliWorkflowSecretTests
             }
         }
 
-        var audit = await h.AgentAsync("audit", "--target-kind", "workflow");
+        var audit = await h.AgentAsync("audit", "list", "--target-kind", "workflow");
         Ok(audit);
         Assert.Contains("WorkflowPause", audit.Out, StringComparison.Ordinal);
         Scan(leaks, "audit", audit, "pause reason", "cancel reason");

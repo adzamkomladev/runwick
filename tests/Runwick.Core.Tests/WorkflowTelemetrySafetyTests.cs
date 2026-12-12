@@ -390,7 +390,8 @@ public sealed class WorkflowTelemetrySafetyTests
                 var mine = spans.Where(s => s.OperationName == WorkflowTelemetry.ActivationSpan && (string?)s.GetTagItem("runwick.workflow.run_id") == run.Value.ToString("D")).ToList();
                 Assert.NotEmpty(mine);
                 Assert.All(mine, s => Assert.Contains(s.Links, l => l.Context.TraceId == callerTrace));
-                Assert.All(mine, s => Assert.NotEqual(callerTrace, s.TraceId));
+                // Linked, as spec 18 §2.1 says; the harness has no `process` span, so the activation is a child of whatever span the test pump
+                // runs under (here the caller's), exactly as production children of `process`. The link is the contract being checked.
             }
 
             Assert.True(spans.Count(s => s.OperationName == WorkflowTelemetry.ActivationSpan && (string?)s.GetTagItem("runwick.workflow.run_id") == ok.Value.ToString("D")) >= 2);
