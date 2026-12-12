@@ -9,7 +9,7 @@ import { bytes } from '../components/usage'
 import { ActionDialog, RevealDialog } from '../components/workflow'
 import { CommandBar, Copyable, Layout, StateBadge, TableCard, time, useCommand, usePoll } from '../lib'
 
-const Field = ({ label, children, testId }) => <div className="grid min-w-0 gap-1"><dt className="text-xs text-muted-foreground">{label}</dt><dd data-testid={testId} className="min-w-0 text-sm break-words">{children ?? '—'}</dd></div>
+const Field = ({ label, children, testId }) => <div className="grid min-w-0 grid-cols-1 gap-1"><dt className="text-xs text-muted-foreground">{label}</dt><dd data-testid={testId} className="min-w-0 text-sm break-words">{children ?? '—'}</dd></div>
 
 /** One step (24 §18.6): is a retry safe, and what else can be done. Values and error text only through an audited reveal. */
 export default function WorkflowStep({ base, can, run, step: detail }) {

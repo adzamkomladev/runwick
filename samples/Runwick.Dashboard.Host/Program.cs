@@ -1,7 +1,8 @@
 // Usage: Runwick.Dashboard.Host [--build v2]
-//   RUNWICK_DASH_PG    PostgreSQL connection string (required); the schema is migrated at start
+//   RUNWICK_DASH_PG | RUNWICK_DASH_SQLITE | RUNWICK_DASH_REDIS  the store's connection string (exactly one); the schema is migrated at start
 //   RUNWICK_DASH_PORT  port on 127.0.0.1 (default 5791)
-//   RUNWICK_DASH_WORKFLOWS  "1" registers the demo.order workflow (charge, approval wait, parallel ship, sleep); RUNWICK_DASH_DEMO also starts orders
+//   RUNWICK_DASH_WORKFLOWS  "1" registers the demo.order workflow (charge, approval wait, parallel ship, sleep) and demo.refund (a quote that
+//                      always fails, so an operator retries or supplies it; a confirmation wait; a long cool-off sleep to wake); RUNWICK_DASH_DEMO also starts orders
 //   RUNWICK_DASH_DEMO  "1" adds a steady stream of mixed jobs (imports, emails, thumbnails; some slow, some failing) so the
 //                      Overview charts have data to show. Off by default: the browser flows never set it.
 // A host with its own Inertia.Net page at /ops/ and the Runwick dashboard at /ops/runwick, mounted before the host's UseInertia().
@@ -17,25 +18,47 @@ using Runwick.Management;
 using Runwick.Postgres.Migrations;
 
 const string Hostile = "</script><script>alert(1)</script>\"'&<img src=x onerror=alert(2)>\u2028end";
-var conn = Environment.GetEnvironmentVariable("RUNWICK_DASH_PG") ?? throw new InvalidOperationException("Set RUNWICK_DASH_PG.");
+var pg = Environment.GetEnvironmentVariable("RUNWICK_DASH_PG") is { Length: > 0 } p ? p : null;
+var sqlite = Environment.GetEnvironmentVariable("RUNWICK_DASH_SQLITE") is { Length: > 0 } q ? q : null;
+var redis = Environment.GetEnvironmentVariable("RUNWICK_DASH_REDIS") is { Length: > 0 } d ? d : null;
+if (new[] { pg, sqlite, redis }.Count(c => c is not null) != 1)
+{
+    throw new InvalidOperationException("Set exactly one of RUNWICK_DASH_PG, RUNWICK_DASH_SQLITE and RUNWICK_DASH_REDIS.");
+}
+
+RunwickBuilder UseStore(RunwickBuilder r) => pg is not null ? r.UsePostgres(pg) : sqlite is not null ? r.UseSqlite(sqlite) : r.UseRedis(redis!);
 var port = Environment.GetEnvironmentVariable("RUNWICK_DASH_PORT") ?? "5791";
 var demo = Environment.GetEnvironmentVariable("RUNWICK_DASH_DEMO") == "1";
 // "1" registers the demo.order workflow (the browser flows set it; RUNWICK_DASH_DEMO implies it and also starts orders).
 var workflows = demo || Environment.GetEnvironmentVariable("RUNWICK_DASH_WORKFLOWS") == "1";
-await RunwickPostgresMigrations.MigrateAsync(conn);
+if (pg is not null)
+{
+    await RunwickPostgresMigrations.MigrateAsync(pg);
+}
+else if (sqlite is not null)
+{
+    await RunwickSqliteMigrations.MigrateAsync(sqlite);
+}
+else
+{
+    await RunwickRedisMigrations.MigrateAsync(redis!);
+}
+
 var application = "dashhost_" + Guid.NewGuid().ToString("N")[..8];
 
 // A schedule needs capability "scheduler", which an operator raises once per application after its first start registers it
 // (13 §6.1; CLI: store activate-capability). This sample does both here, with a short start of a host that runs nothing.
 var first = Host.CreateApplicationBuilder();
-first.Services.AddRunwick(r => r.Application(application).UsePostgres(conn));
+first.Services.AddRunwick(r => UseStore(r.Application(application)));
 using (var registrar = first.Build())
 {
     await registrar.StartAsync();
     await registrar.StopAsync();
 }
 
-await RunwickPostgresMigrations.ActivateCapabilityAsync(conn, application, "scheduler", "dashboard-sample");
+await (pg is not null ? RunwickPostgresMigrations.ActivateCapabilityAsync(pg, application, "scheduler", "dashboard-sample")
+    : sqlite is not null ? RunwickSqliteMigrations.ActivateCapabilityAsync(sqlite, application, "scheduler", "dashboard-sample")
+    : RunwickRedisMigrations.ActivateCapabilityAsync(redis!, application, "scheduler", "dashboard-sample"));
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
 builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
@@ -47,7 +70,7 @@ builder.Services.AddInertia(o =>
 });
 builder.Services.AddRunwick(r =>
 {
-    r.Application(application).UsePostgres(conn);
+    UseStore(r.Application(application));
     r.AddJob<Report>().Named("sample.report").ToQueue("reports");
     r.AddJob<Flaky>().Named("sample.flaky").ToQueue("default");
     r.AddHandler<Report, ReportHandler>();
@@ -55,6 +78,7 @@ builder.Services.AddRunwick(r =>
     if (workflows)
     {
         r.AddWorkflow<DemoOrder, DemoOrderHandler>();
+        r.AddWorkflow<DemoRefund, DemoRefundHandler>();
     }
 
     r.AddScheduler();
@@ -175,6 +199,22 @@ sealed class DemoOrderHandler : IWorkflowHandler<DemoOrder, string>
         await Task.WhenAll(wf.StepAsync("ship", () => Task.FromResult(1), key: "parcel-1"), wf.StepAsync("ship", () => Task.FromResult(2), key: "parcel-2"));
         await wf.SleepAsync("settle", TimeSpan.FromSeconds(5));
         return $"{charge}:{approval.Value}";
+    }
+}
+
+[WorkflowName("demo.refund")]
+sealed record DemoRefund(string OrderId) : IWorkflow<string>;
+
+/// <summary>A refund for the operator drill: the quote always fails (retry fails again; an operator supplies it), then a confirmation and a cool-off to wake.</summary>
+sealed class DemoRefundHandler : IWorkflowHandler<DemoRefund, string>
+{
+    public async Task<string> RunAsync(DemoRefund input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        var quote = await wf.StepAsync<int>("quote", () => throw new PermanentJobFailureException("pricing_unavailable", "The pricing service refused the quote."));
+        var confirm = await wf.WaitForEventAsync<string>("confirm");
+        await wf.SleepAsync("cool-off", TimeSpan.FromMinutes(10));
+        var refund = await wf.StepAsync("refund", () => Task.FromResult($"rf_{input.OrderId}_{quote}"));
+        return $"{refund}:{confirm.Value}";
     }
 }
 

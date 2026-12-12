@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <!-- SP-024: a host with its own Inertia.Net page and the Runwick dashboard at /ops/runwick, over PostgreSQL. Drives the browser runs. -->
+  <!-- SP-024: a host with its own Inertia.Net page and the Runwick dashboard at /ops/runwick, over PostgreSQL, SQLite or Redis. Drives the browser runs. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <NoWarn>$(NoWarn);CA2007</NoWarn>
@@ -7,6 +7,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Runwick.Dashboard\Runwick.Dashboard.csproj" />
     <ProjectReference Include="..\..\src\Runwick.Postgres\Runwick.Postgres.csproj" />
+    <ProjectReference Include="..\..\src\Runwick.Sqlite\Runwick.Sqlite.csproj" />
+    <ProjectReference Include="..\..\src\Runwick.Redis\Runwick.Redis.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Inertia.Net" />

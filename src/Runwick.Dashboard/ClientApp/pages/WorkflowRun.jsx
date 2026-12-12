@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { ActionDialog, isClosed, isEventWait, RevealDialog, StepGraph, StepTable, WAIT_LABEL, Waterfall } from '../components/workflow'
 import { CommandBar, Copyable, Layout, NameLink, StateBadge, TableCard, time, useCommand, usePoll } from '../lib'
 
-const Field = ({ label, children, testId }) => <div className="grid min-w-0 gap-1"><dt className="text-xs text-muted-foreground">{label}</dt><dd data-testid={testId} className="min-w-0 text-sm break-words">{children ?? '—'}</dd></div>
+const Field = ({ label, children, testId }) => <div className="grid min-w-0 grid-cols-1 gap-1"><dt className="text-xs text-muted-foreground">{label}</dt><dd data-testid={testId} className="min-w-0 text-sm break-words">{children ?? '—'}</dd></div>
 
 const GAPS = {
   activation_latency_not_recorded: 'The time between a signal or timer and the body starting again (queueing, claiming and replay) is not recorded, so it appears as “other”.',
@@ -90,7 +90,7 @@ function Bottlenecks({ analysis, onShow }) {
     { label: 'Activation queue delay', value: analysis.queueMs ?? 0, display: duration(analysis.queueMs ?? 0) },
     { label: 'Other (replay, unrecorded)', value: analysis.otherMs, display: duration(analysis.otherMs) }]
   return (
-    <div className="grid gap-6" data-testid="bottlenecks">
+    <div className="grid grid-cols-1 gap-6" data-testid="bottlenecks">
       {analysis.provisional && <p className="text-sm text-muted-foreground" data-testid="analysis-provisional">The run is not finished, so these figures are provisional and will change.</p>}
       <KpiStrip label="Where the time went">
         <Kpi label="Elapsed" value={duration(analysis.elapsedMs)} foot="Created to now or to the end" />
@@ -98,7 +98,7 @@ function Bottlenecks({ analysis, onShow }) {
         <Kpi label="Retry back-off" value={duration(analysis.backoffMs)} foot="Between attempts of a step" />
         <Kpi label="Typical for this version" value={analysis.baselineP50Ms == null ? '—' : duration(analysis.baselineP50Ms)} foot={analysis.baselineRuns ? `median of ${analysis.baselineRuns} completed runs` : 'no completed run to compare'} />
       </KpiStrip>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card><CardHeader><CardTitle className="text-base">Delays, longest first</CardTitle></CardHeader><CardContent>
           {delays.length === 0 ? <p className="text-sm text-muted-foreground">No delay recorded.</p> : <ol className="grid gap-2" data-testid="delays">{delays.map((d, i) => (
             <li key={`${d.recordId}-${d.from}`} className="grid grid-cols-[1.5rem_1fr_auto_auto] items-center gap-2 text-sm">
@@ -172,8 +172,8 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
         <CardContent><ul className="grid gap-2">{failed.map((s) => <li key={s.stepId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span><b className="font-medium">{s.name}</b> <code className="text-xs">{s.errorCode}</code> <span className="text-xs text-muted-foreground">after {s.attempts} attempts</span></span>
           <Button asChild size="sm" variant="outline"><Link href={`${url}/steps/${encodeURIComponent(s.stepId)}`} data-testid="failed-step-link">Choose a way forward</Link></Button></li>)}</ul></CardContent></Card>}
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="grid min-w-0 gap-6">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="grid min-w-0 grid-cols-1 gap-6">
           <Card><CardContent><dl className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Business ID"><Copyable value={run.businessId} label="Copy business ID"><span data-testid="business-id">{run.businessId}</span></Copyable></Field>
             <Field label="Version" testId="run-version">{r.version}</Field>
@@ -201,7 +201,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
             })}</ul>
 </CardContent></Card>}
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList data-testid="tabs"><TabsTrigger value="overview"><IconListDetails />Steps</TabsTrigger><TabsTrigger value="waterfall"><IconTimeline />Waterfall</TabsTrigger>
+            <TabsList data-testid="tabs" className="max-w-full justify-start overflow-x-auto"><TabsTrigger value="overview"><IconListDetails />Steps</TabsTrigger><TabsTrigger value="waterfall"><IconTimeline />Waterfall</TabsTrigger>
               <TabsTrigger value="bottlenecks"><IconHourglass />Bottlenecks</TabsTrigger><TabsTrigger value="history"><IconUserBolt />History</TabsTrigger></TabsList>
             <TabsContent value="overview">
               {steps.expired ? <p className="p-6 text-sm text-muted-foreground">Steps are no longer kept for this run.</p> : <TableCard empty={items.length === 0 && (isClosed(r.state) ? 'No steps were recorded.' : 'No steps yet: they appear as the handler runs.')}
@@ -213,7 +213,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
               <Card><CardHeader><CardTitle className="text-base">Waterfall</CardTitle>
                 <CardAction><div className="flex gap-1" role="group" aria-label="View">{[['bars', IconTimeline, 'Bars'], ['graph', IconSitemap, 'Graph'], ['table', IconTable, 'Table']].map(([k, Icon, label]) => (
                   <Button key={k} size="sm" variant={view === k ? 'secondary' : 'ghost'} aria-pressed={view === k} data-testid={`view-${k}`} onClick={() => setView(k)}><Icon />{label}</Button>))}</div></CardAction></CardHeader>
-                <CardContent className="grid gap-4">
+                <CardContent className="grid grid-cols-1 gap-4">
                   {steps.expired ? <p className="text-sm text-muted-foreground">Steps are no longer kept for this run.</p>
                     : view === 'bars' ? <Waterfall run={run} steps={items} analysis={analysis?.delays ? analysis : null} selected={selected} />
                       : view === 'graph' ? <StepGraph run={run} steps={items} selected={selected} /> : <StepTable run={run} steps={items} />}
@@ -231,7 +231,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
             </TabsContent>
           </Tabs>
         </div>
-        <div className="grid min-w-0 gap-6 xl:sticky xl:top-20">
+        <div className="grid min-w-0 grid-cols-1 gap-6 xl:sticky xl:top-20">
           <Card><CardHeader><CardTitle>Timeline</CardTitle></CardHeader><CardContent><Timeline key={r.runId} steps={timeline(run, items, history)} /></CardContent></Card>
           <Card data-testid="lineage"><CardHeader><CardTitle className="text-base">Related runs</CardTitle></CardHeader><CardContent>
             <ul className="grid gap-1.5 text-sm">{[['Parent', run.lineage.parentRunId], ['Previous in chain', run.lineage.predecessorRunId], ['Continued as', run.lineage.successorRunId], ['Source', run.lineage.sourceRunId]]

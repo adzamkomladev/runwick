@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# SP-024 browser runs with playwright-cli: Chromium runs every flow; Firefox and WebKit run the smoke and workflows flows.
+# SP-024 browser runs with playwright-cli: Chromium runs every flow (drill.js too); Firefox and WebKit run the smoke and workflows flows.
 # Usage, after `dotnet build samples/Runwick.Dashboard.Host`:
 #   RUNWICK_DASH_PG='Host=...;Database=...' e2e/browser.sh [chromium] [firefox] [webkit]
+#   RUNWICK_DASH_SQLITE='Data Source=/tmp/rw-dash.db' e2e/browser.sh ...   or   RUNWICK_DASH_REDIS='127.0.0.1:6379' e2e/browser.sh ...
+# Set exactly one store variable; the host reads it (each start seeds a fresh application, so one database serves every run).
 # RUNWICK_DASH_PORT sets the port (default 5791); DOTNET the dotnet executable (default: dotnet on PATH). Each *.js file is one `playwright-cli run-code` function that returns pass/FAIL lines.
 set -uo pipefail
 PLAYWRIGHT_CLI_VERSION=0.1.22 # the version these flows were written against
@@ -19,7 +21,10 @@ if [ "$have" != "$PLAYWRIGHT_CLI_VERSION" ]; then
   echo "playwright-cli $PLAYWRIGHT_CLI_VERSION required (found '${have:-none}'): npm i -g @playwright/cli@$PLAYWRIGHT_CLI_VERSION" >&2
   exit 2
 fi
-: "${RUNWICK_DASH_PG:?set RUNWICK_DASH_PG to a PostgreSQL connection string}"
+if [ -z "${RUNWICK_DASH_PG:-}${RUNWICK_DASH_SQLITE:-}${RUNWICK_DASH_REDIS:-}" ]; then
+  echo "set RUNWICK_DASH_PG, RUNWICK_DASH_SQLITE or RUNWICK_DASH_REDIS to the store's connection string" >&2
+  exit 2
+fi
 
 # The flows name port 5791; copy them with the chosen port.
 for f in "$here"/*.js; do sed "s/127\.0\.0\.1:5791/127.0.0.1:$port/g" "$f" > "$work/$(basename "$f")"; done
@@ -67,6 +72,9 @@ for browser in "${browsers[@]}"; do
     stop_host
     RUNWICK_DASH_WORKFLOWS=1 start_host # the demo.order workflow is registered only when asked for
     run chromium workflows.js
+    stop_host
+    RUNWICK_DASH_WORKFLOWS=1 start_host # fresh runs for the operator drill and the polling, keyboard and layout checks
+    run chromium drill.js
     stop_host
     start_host --build v2 # stands in for a deploy
     run chromium upgrade.js
