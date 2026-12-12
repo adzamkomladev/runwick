@@ -82,6 +82,12 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         /// <summary>Complete the current activation job in this commit (the staged completion of 08 §8).</summary>
         public bool Finish { get; set; }
 
+        /// <summary>
+        /// The application is draining: a wake makes the run ready without staging its activation, so the fact (the message, the child's
+        /// result, the reason) is kept and the recovery pass stages the activation once admission reopens (24 §11).
+        /// </summary>
+        public bool DeferWakes { get; set; }
+
         public bool HasWrites => WriteCount > 0 || ItemCount > 0 || Runs.Values.Any(r => r.Dirty);
 
         public void Guard(string key, string field, string expected)
@@ -108,6 +114,12 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         public void ZAdd(string key, string member) => Write("Z", key, member, RedisValue.EmptyString);
 
         public void ZRem(string key, string member) => Write("ZR", key, member, RedisValue.EmptyString);
+
+        /// <summary>Adds to a decimal hash field (absent = 0).</summary>
+        public void HIncr(string key, string field, long by) => Write("I", key, field, by);
+
+        /// <summary>The commit's admission gate when not the default (creation if it stages jobs, else settlement).</summary>
+        public char? Gate { get; set; }
 
         /// <summary>A management audit row (16 §3) written by the commit with the command's own ID (<c>U.audit</c>).</summary>
         public void Audit(string action, JsonObject row) => Write("A", "wf:audit", action, RedisStore.Json(row));
@@ -181,9 +193,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         var staging = attemptScope is null ? null : new Staging(attemptScope);
         try
         {
+            var deferWakes = false;
             for (var attempt = 0; ; attempt++)
             {
-                var wx = new Wx(ct);
+                var wx = new Wx(ct) { DeferWakes = deferWakes };
                 var value = await body(wx).ConfigureAwait(false);
                 if (!wx.Finish)
                 {
@@ -201,7 +214,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                 {
                     // A transition that creates jobs (a start, a wake, a timer, a child) is new work: the creation gate, refused while
                     // draining and checking capabilities, as every dispatch (03 §10.2); settling the run's own state is allowed.
-                    r = await CommitAsync(wx, new RxOp(App, Guid.CreateVersion7(), operation, DateTimeOffset.MaxValue, null, lane, wx.ItemCount > 0 ? 'c' : 'd'),
+                    r = await CommitAsync(wx, new RxOp(App, Guid.CreateVersion7(), operation, DateTimeOffset.MaxValue, null, lane, wx.Gate ?? (wx.ItemCount > 0 ? 'c' : 'd')),
                         null, "{}", finish).ConfigureAwait(false);
                 }
                 catch (StoreOutcomeUnknownException) when (finish is not null)
@@ -224,6 +237,12 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                 if (r.Code == "workflow_conflict")
                 {
                     await BackoffAsync(attempt, ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (r.Code == "application_draining" && !deferWakes && finish is null)
+                {
+                    deferWakes = true; // decide again, keeping the wake without its activation; any other new job is still refused
                     continue;
                 }
 
@@ -500,7 +519,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     {
         var d = run.Doc;
         var seq = bump ? d.Seq + 1 : d.Seq;
-        d.ActivationJob = d.PausedAt is not null && d.AbandonReason is null && !force ? null : StageActivation(wx, run.Id, seq, d, null, null);
+        d.ActivationJob = (d.PausedAt is not null && d.AbandonReason is null && !force) || wx.DeferWakes ? null : StageActivation(wx, run.Id, seq, d, null, null);
         d.State = "ready";
         d.Seq = seq;
         d.OwnerAttempt = null;
@@ -526,6 +545,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         wx.Runs[run.RunId] = created;
         wx.Guard(RunKey(run.RunId), "cas", "");
         wx.HSet(RunKey(run.RunId), "input", run.Input);
+        wx.HSet(RunKey(run.RunId), "queue", run.Queue); // immutable and small: what a queue-scoped audit read checks without the doc (24 §17.2)
         SaveAttributes(wx, created, run.Attributes ?? new Dictionary<string, string>());
         if (doc.DeadlineAt is { } deadline)
         {
@@ -600,7 +620,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         return run;
     }
 
-    static bool Due(Wx wx, WfRunDoc run) => run.DeadlineAt is { } d && d <= wx.Now;
+    static bool Due(Wx wx, WfRunDoc run) => run.DeadlineAt is { } d && d <= wx.Now && !Closed(run); // never on a closed run (24 §8, §13.5)
 
     // ------------------------------------------------------------------ start and claim
 
@@ -692,7 +712,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         if (d.AbandonReason is null && Due(wx, d))
         {
             d.AbandonReason = "timed_out";
-            RetireWaits(wx, run);
+            if (!d.Compensating)
+            {
+                RetireWaits(wx, run); // a compensation's own waits stay open: it finishes first (EndCompensation retires the rest)
+            }
+
             Touch(run);
         }
 
@@ -1156,7 +1180,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         d.Revision++;
         d.UpdatedAt = wx.Now;
         Touch(run);
-        RetireWaits(wx, run);
+        if (!d.Compensating)
+        {
+            RetireWaits(wx, run); // during a compensation EndCompensation retires them (24 §8, §13.5)
+        }
+
         if (state is "waiting" or "needs_attention" || (state == "ready" && paused))
         {
             Ready(wx, run, bump: state == "ready", force: true); // a paused run is not held from its cleanup

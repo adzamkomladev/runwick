@@ -241,7 +241,9 @@ internal sealed partial class SqliteWorkflowStore
                 }
 
                 var input = tx.One(Q(tx, "SELECT input FROM runwick_wf_runs WHERE run_id = @run").P("run", id), r => r.Blob(0))!;
-                var next = a.NewRun! with { Name = run.Name, Version = run.Version, Queue = run.Queue, Input = input, InputDigest = WorkflowValues.InputDigest(input) };
+                // As PostgreSQL: the queue is the one WorkflowControl proposed and management authorized Start on (24 §17.1), never the source's; the
+                // binding carries the start fingerprint an identical later start computes (24 §3).
+                var next = a.NewRun! with { Input = input, InputDigest = WorkflowValues.StartDigest(input, a.NewRun.Version, a.NewRun.Queue, a.NewRun.Timeout) };
                 if (!Bind(tx, next))
                 {
                     return No(tx, StoreStatus.UniquenessConflict, RunwickErrorCodes.WorkflowStartConflict);
@@ -389,8 +391,8 @@ internal sealed partial class SqliteWorkflowStore
     /// <summary>The cut at <paramref name="stepId"/>, with the in-place blockers when <paramref name="rerun"/> (as PgWorkflowStore.Plan).</summary>
     static CutPlan? Plan(SqTx tx, Guid runId, RunRef run, string stepId, bool rerun)
     {
-        var steps = tx.Query(Q(tx, "SELECT step_id, ordinal, completed_at FROM runwick_wf_steps WHERE run_id = @run AND kind = 'step' ORDER BY ordinal")
-            .P("run", runId), r => (Id: r.GetString(0), Ordinal: r.GetInt32(1), Completed: r.Time(2)));
+        var steps = tx.Query(Q(tx, "SELECT step_id, ordinal, completed_at, state FROM runwick_wf_steps WHERE run_id = @run AND kind = 'step' ORDER BY ordinal")
+            .P("run", runId), r => (Id: r.GetString(0), Ordinal: r.GetInt32(1), Completed: r.Time(2), State: r.GetString(3)));
         if (steps.FirstOrDefault(s => s.Id == stepId) is not { Id: not null } sel)
         {
             return null;
@@ -441,6 +443,11 @@ internal sealed partial class SqliteWorkflowStore
             blockers.Add("ambiguous_parallel_cut");
         }
 
+        if (steps.Any(s => s.Ordinal < sel.Ordinal && s.State == "pending"))
+        {
+            blockers.Add("pending_step_before_cut"); // as PostgreSQL: a possible effect is reconciled before a cut replays it
+        }
+
         // A fork copies no wait (24 §13.5): it meets every wait of the run again, those before the cut included.
         var later = rerun ? waits.Where(w => w.Created >= sel.Completed).ToList() : waits;
         return new CutPlan(sel.Ordinal, sel.Completed,
@@ -486,6 +493,7 @@ internal sealed partial class SqliteWorkflowStore
             """).P("run", runId).P("prior", prior).P("error", error).P("wake", wake).P("now", tx.Now));
         if (wake)
         {
+            RetireWaits(tx, runId); // the waits left open while the compensation ran
             Ready(tx, runId, run, bump: true, force: true);
         }
 

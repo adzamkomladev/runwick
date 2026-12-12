@@ -242,7 +242,9 @@ internal sealed partial class PgWorkflowStore
 
                 var input = (await Rows(conn, t, "SELECT input FROM runwick.wf_runs WHERE run_id = @run", r => (byte[])r[0], ct, ("run", id))
                     .ConfigureAwait(false)).Single();
-                var next = a.NewRun! with { Name = run.Name, Version = run.Version, Queue = run.Queue, Input = input, InputDigest = WorkflowValues.InputDigest(input) };
+                // The queue is the one WorkflowControl proposed and management authorized Start on (24 §17.1), never the source's; the
+                // binding carries the start fingerprint an identical later start computes (24 §3).
+                var next = a.NewRun! with { Input = input, InputDigest = WorkflowValues.StartDigest(input, a.NewRun.Version, a.NewRun.Queue, a.NewRun.Timeout) };
                 if (!await Bind(conn, t, next, ct).ConfigureAwait(false))
                 {
                     return No(tx, StoreStatus.UniquenessConflict, RunwickErrorCodes.WorkflowStartConflict);
@@ -398,8 +400,9 @@ internal sealed partial class PgWorkflowStore
     /// </summary>
     static async Task<CutPlan?> Plan(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, RunRef run, string stepId, bool rerun, CancellationToken ct)
     {
-        var steps = await Rows(conn, tx, "SELECT step_id, ordinal, completed_at FROM runwick.wf_steps WHERE run_id = @run AND kind = 'step' ORDER BY ordinal",
-            r => (Id: r.GetString(0), Ordinal: r.GetInt32(1), Completed: r.GetFieldValue<DateTimeOffset>(2)), ct, ("run", runId)).ConfigureAwait(false);
+        var steps = await Rows(conn, tx, "SELECT step_id, ordinal, completed_at, state FROM runwick.wf_steps WHERE run_id = @run AND kind = 'step' ORDER BY ordinal",
+            r => (Id: r.GetString(0), Ordinal: r.GetInt32(1), Completed: r.GetFieldValue<DateTimeOffset>(2), State: r.GetString(3)), ct, ("run", runId))
+            .ConfigureAwait(false);
         if (steps.FirstOrDefault(s => s.Id == stepId) is not { Id: not null } sel)
         {
             return null;
@@ -451,6 +454,13 @@ internal sealed partial class PgWorkflowStore
             blockers.Add("ambiguous_parallel_cut");
         }
 
+        // A pending step before the cut may have taken effect without its result: replayed past the cut (under a fork's new identity)
+        // it could happen twice. Its outcome is reconciled first (24 §13.4, §13.5).
+        if (steps.Any(s => s.Ordinal < sel.Ordinal && s.State == "pending"))
+        {
+            blockers.Add("pending_step_before_cut");
+        }
+
         // A fork copies no wait (24 §13.5): it meets every wait of the run again, those before the cut included.
         var later = rerun ? waits.Where(w => w.Created >= sel.Completed).ToList() : waits;
         return new CutPlan(sel.Ordinal, sel.Completed,
@@ -498,6 +508,8 @@ internal sealed partial class PgWorkflowStore
             """, ct, ("run", runId), ("prior", prior), ("error", error), ("wake", wake)).ConfigureAwait(false);
         if (wake)
         {
+            // The waits left open while the compensation ran (an abandonment never retires a compensation's waits) are retired now.
+            await RetireWaits(conn, tx, runId, ct).ConfigureAwait(false);
             await Ready(conn, tx, runId, run, bump: true, ct, force: true).ConfigureAwait(false);
         }
 

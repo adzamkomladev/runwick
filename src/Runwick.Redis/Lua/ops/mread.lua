@@ -15,10 +15,12 @@ local function set_of(json)
   return t
 end
 -- Workflow audit rows a caller may see (24 §18.1): wq nil sees all, an empty set none, else the rows whose run is in one of its queues.
+-- The run's small immutable queue field, never its doc (which holds the result): a bounded check per row (24 §17.2).
 local function sees_workflow(a, wq)
   if a.targetKind ~= 'workflow' or not wq then return true end
-  local doc = redis.call('HGET', P .. 'wf:' .. string.gsub(a.targetId, '-', ''), 'doc')
-  return doc and wq[cjson.decode(doc).Queue] or false
+  if next(wq) == nil then return false end
+  local q = redis.call('HGET', P .. 'wf:' .. string.gsub(a.targetId, '-', ''), 'queue')
+  return q and wq[q] or false
 end
 local function num(v) if v == nil or v == false then return NULL end return U.raw(v) end
 local function str(v) if v == nil or v == false then return NULL end return v end

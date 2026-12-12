@@ -190,7 +190,13 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
             return Refuse(StoreStatus.NotFound, RunwickErrorCodes.WorkflowNotFound);
         }
 
-        // The store copies the source's input; the new run keeps the pinned version and gets a fresh ID and binding.
+        // The store copies the source's input; the new run keeps the pinned version and gets a fresh ID and binding. It runs on this
+        // host's activation queue, the one management authorized Start on (24 §17.1): a host without one cannot fork.
+        if (Queue.Length == 0)
+        {
+            return Refuse(StoreStatus.InvalidRequest, RunwickErrorCodes.WorkflowNotRegistered, "This host has no workflow activation queue to fork onto.");
+        }
+
         var runId = Guid.CreateVersion7();
         if (Binding(businessId, runId) is { } invalid)
         {
@@ -287,7 +293,7 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
         return replies;
     }
 
-    // The store sets the source run's queue on a fork; a management host without workflows has no activation job registered.
+    // A management host without workflows has no activation job registered: no queue for a new run.
     string Queue => jobs.ByType(typeof(WorkflowActivation))?.Queue ?? "";
 
     StoreReply<WorkflowControlResult>? Binding(string? businessId, Guid runId) =>

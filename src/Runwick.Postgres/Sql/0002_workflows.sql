@@ -203,7 +203,7 @@ CREATE TABLE runwick.wf_activations (
 -- Workflow gauges (24 §19.2): active runs only (a terminal run leaves the index) and open waits with a due time, so the
 -- collector's one read per period never scans finished history.
 CREATE INDEX wf_runs_active_ix ON runwick.wf_runs (application, queue, state, updated_at) WHERE state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
-CREATE INDEX wf_waits_due_ix ON runwick.wf_waits (due_at, run_id) WHERE state = 'open' AND due_at IS NOT NULL;
+CREATE INDEX wf_waits_due_ix ON runwick.wf_waits (due_at, run_id, wait_id) WHERE state = 'open' AND due_at IS NOT NULL AND kind <> 'member';
 
 -- Management reads (24 §17): lists page newest first within an application; retention finds finished runs whose detail is still kept.
 CREATE INDEX wf_runs_list_ix ON runwick.wf_runs (application, created_at, run_id);

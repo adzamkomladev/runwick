@@ -4,6 +4,7 @@ using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Harness.Workflows;
 using Runwick.Sqlite;
+using Runwick.Protocol;
 using Runwick.Sqlite.Store;
 using Runwick.Workflows;
 
@@ -232,8 +233,94 @@ public sealed class SqliteWorkflowTransactionTests
     }
 
     [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_staged_start_during_maintenance_is_refused_before_the_binding_is_read_and_the_transaction_stays_usable()
+    {
+        await using var f = await Start("sqwfgate");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["quick"] = (_, _) => Task.FromResult("q");
+        await using var w = Host(f, scripts);
+        var starter = w.Services.GetRequiredService<ISqliteWorkflowStarter>();
+        await w.StartAsync();
+        var options = new WorkflowStartOptions { BusinessId = "order-1" };
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("quick"), options)).RunId;
+        await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long);
+        await f.ExecAsync($"UPDATE runwick_application_controls SET admission_mode = 'maintenance' WHERE application = '{f.Application}'");
+
+        using (var conn = Business(f))
+        using (var tx = conn.BeginTransaction(deferred: false))
+        {
+            // An identical start (which would only read the binding) and a new one are both refused by the gate (03 §10.1).
+            await Assert.ThrowsAsync<WorkflowException>(() => starter.StartAsync(new ScriptedWorkflow("quick"), tx, options, Ct));
+            await Assert.ThrowsAsync<WorkflowException>(() => starter.StartAsync(new ScriptedWorkflow("quick"), tx,
+                new WorkflowStartOptions { BusinessId = "order-2" }, Ct));
+            Insert(tx, 1);
+            tx.Commit();
+        }
+
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM biz"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick_wf_runs"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick_wf_bindings"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_step_whose_body_holds_the_writer_past_the_lease_cannot_checkpoint()
+    {
+        await using var f = await Start("sqwftxclock");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<SqliteWorkflowStore>();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromSeconds(2));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, taken.Handle.JobId, taken.Handle.AttemptId, (_, _) => true, CancellationToken.None));
+
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
+        {
+            Checkpoint = (_, _) => new StepCheckpoint(run.Value, taken.Handle.AttemptId, "s1", step, [], new Dictionary<string, string>()),
+        };
+
+        // The body starts with the lease live and ends after it expired, holding the writer all along (no renewal can land).
+        var lost = await Assert.ThrowsAsync<WorkflowException>(() => store.StepInTransactionAsync(context, async (tx, _) =>
+        {
+            Insert(tx, 1);
+            await Task.Delay(taken.ExpiresAt - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(300));
+            return 1;
+        }));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM biz"));
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick_wf_steps"));
+    }
+
+    [Fact]
     [Trait("Case", "WF-B4")]
-    public async Task A_revision_4_store_upgrades_in_place_and_keeps_its_jobs()
+    public async Task A_control_behind_a_held_write_lock_answers_command_expired_within_its_deadline()
+    {
+        await using var f = await Start("sqwfbusy");
+        await using var w = Host(f, new WorkflowScripts()); // not started: no worker polls queue behind the held lock on the one writer thread
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<SqliteWorkflowStore>();
+        var row = (await store.GetAsync(run.Value, CancellationToken.None))!;
+        var command = new WorkflowCommand(Guid.CreateVersion7(), run.Value, row.Revision, new ControlActor("ops@example.test", null, "test", "test"))
+        {
+            NotAfter = DateTimeOffset.UtcNow.AddMilliseconds(800),
+        };
+
+        using var conn = Business(f);
+        using var held = conn.BeginTransaction(deferred: false); // another process holds the write lock past the command's deadline
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var refused = await Assert.ThrowsAsync<StoreNotAppliedException>(() =>
+            store.ControlAsync(command, new WorkflowAction(WorkflowAction.Pause), CancellationToken.None));
+        Assert.Equal("command_expired", refused.Message);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"answered after {clock.Elapsed}"); // never a full busy wait per retry
+        held.Rollback();
+    }
+
+    [Theory]
+    [Trait("Case", "WF-B4")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_revision_4_store_upgrades_in_place_and_keeps_its_jobs(bool allAuditsDeleted)
     {
         await using var f = await DriverFixture.StartAsync("sqwfupg_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
         var path = Path.Combine(f.DatabaseName, "rev4.db");
@@ -242,22 +329,30 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.Equal(4, baseline.SchemaRevision);
         Assert.Equal(0L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE name LIKE 'runwick_wf%'"));
 
-        // A row written at revision 4 stays as it was (0005 only adds tables).
+        // Rows written at revision 4 stay as they were (0005 adds tables and rebuilds only the audit table): an application and a
+        // decided command receipt.
         SqliteSnapshotReader.Exec(path, "INSERT INTO runwick_application_controls (application, created_at, updated_at) VALUES ('legacy', 1, 1)");
+        SqliteSnapshotReader.Exec(path, """
+            INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_epoch, fingerprint,
+                fingerprint_version, not_after, receipt_codec_version, retain_until, status, result, decided_at)
+            VALUES ('legacy', 'durable', randomblob(16), 'Dispatch', 1, 1, randomblob(32), 1, 1, 1, 86400001, 'Applied', '{}', 1)
+            """);
 
-        // Audit IDs are never reused (16 §3): the newest row was pruned, so the sequence is ahead of every kept row.
+        // Audit IDs are never reused (16 §3): the newest row (or every row) was pruned, so the sequence is ahead of every kept row.
         foreach (var n in new[] { 1, 2, 3 })
         {
             SqliteSnapshotReader.Exec(path, $"INSERT INTO runwick_management_audit (application, command_id, operation, target_kind, target_id, actor_subject, actor_scheme, occurred_at) VALUES ('legacy', randomblob(16), 'Cancel', 'job', 'j{n}', 'ops', 'test', {n})");
         }
 
-        SqliteSnapshotReader.Exec(path, "DELETE FROM runwick_management_audit WHERE audit_id = 3");
+        SqliteSnapshotReader.Exec(path, allAuditsDeleted ? "DELETE FROM runwick_management_audit" : "DELETE FROM runwick_management_audit WHERE audit_id = 3");
 
         var upgrade = await RunwickSqliteMigrations.MigrateAsync(cs, Ct);
         Assert.Equal(["0005_workflows:expand", "0005_workflows:validate", "0005_workflows:activate"], upgrade.AppliedPhases);
         Assert.Equal(5, upgrade.SchemaRevision);
         Assert.Equal(baseline.StoreId, upgrade.StoreId);
         Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_application_controls WHERE application = 'legacy'"));
+        Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_storage_commands WHERE application = 'legacy' AND status = 'Applied'"));
+        Assert.Equal(allAuditsDeleted ? 0L : 2L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_management_audit"));
         Assert.Equal(3L, SqliteSnapshotReader.Count(path, "SELECT seq FROM sqlite_sequence WHERE name = 'runwick_management_audit'"));
         Assert.Equal(11L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
         Assert.Empty((await RunwickSqliteMigrations.MigrateAsync(cs, Ct)).AppliedPhases);

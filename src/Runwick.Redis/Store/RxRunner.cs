@@ -162,7 +162,8 @@ internal sealed class RxRunner(RxClient client, TimeProvider time, IFaultInjecto
             throw new StoreIncompatibleException(h);
         }
 
-        if (ProfileFailure is not null && op.Lane is RxLane.Admission or RxLane.Producer && op.Gate == 'c')
+        // Every creation-gated operation, whatever its lane (a fork, a park that dispatches a child, schedule materialization) (22 §2.3).
+        if (ProfileFailure is not null && op.Gate == 'c')
         {
             throw new StoreNotAppliedException("store_profile_mismatch");
         }

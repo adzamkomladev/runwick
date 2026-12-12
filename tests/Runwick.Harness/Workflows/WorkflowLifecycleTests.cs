@@ -614,6 +614,57 @@ public abstract class WorkflowLifecycleTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF-RECOVERY-TIMER")]
+    public async Task Recovery_pages_lost_timers_by_the_whole_key_so_runs_sharing_a_due_time_are_each_reached()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfrecpage"), Kind);
+        var scripts = new LifeScripts();
+        scripts.Scripts["one"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("a", TimeSpan.FromSeconds(1))).Value ?? "-";
+        WorkflowRunId first, second;
+        await using (var w = Host(f, scripts))
+        {
+            await w.StartAsync();
+            first = (await Client(w).StartAsync(new LifeWorkflow("one"))).RunId;
+            second = (await Client(w).StartAsync(new LifeWorkflow("one"))).RunId;
+            await WaitState(f, first, "waiting");
+            await WaitState(f, second, "waiting");
+        }
+
+        // Both timers are lost and both waits fall due at the same instant: keys apart only by the run ID.
+        await using var w2 = Host(f, scripts);
+        var store = w2.Services.GetRequiredService<IWorkflowStore>();
+        var control = w2.Services.GetRequiredService<IJobControl>();
+        foreach (var run in new[] { first, second })
+        {
+            foreach (var row in await Text(f, """
+                SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j
+                WHERE j.state = 'pending' AND j.job_id IN (SELECT timer_job FROM runwick.wf_waits WHERE run_id = @r)
+                """, run))
+            {
+                var parts = row.Split('|');
+                Assert.Equal("cancelled", (await control.CancelAsync(new JobTarget(new JobId(Guid.Parse(parts[0])), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+                    long.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture)), new ManagementActor("test", null, "test"), "test")).Effect);
+            }
+        }
+
+        await Text(f, "UPDATE runwick.wf_waits SET due_at = (SELECT min(due_at) FROM runwick.wf_waits WHERE due_at IS NOT NULL) WHERE due_at IS NOT NULL", first);
+        Assert.Equal(["1"], await Text(f, "SELECT count(DISTINCT due_at) FROM runwick.wf_waits WHERE due_at IS NOT NULL AND run_id <> @r", new WorkflowRunId(Guid.Empty)));
+        await Task.Delay(TimeSpan.FromSeconds(1.2));
+
+        // Pages of one: the second page continues after the first wait's full key instead of skipping the tied one.
+        var repaired = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            repaired += await store.RepairAsync(1, CancellationToken.None);
+        }
+
+        Assert.Equal(2, repaired);
+        await w2.StartAsync();
+        Assert.Equal("-", (await Result(w2, first)).Value);
+        Assert.Equal("-", (await Result(w2, second)).Value);
+    }
+
+    [Fact]
     [Trait("Case", "WF-RECOVERY")]
     public async Task Recovery_repairs_a_ready_run_without_an_activation_and_an_unlatched_deadline_and_a_second_pass_finds_nothing()
     {

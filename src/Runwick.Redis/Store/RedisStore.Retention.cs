@@ -29,12 +29,12 @@ internal sealed partial class RedisStore : IRetentionStore
         {
             // Workflow runs expire under the same detail horizons and the same batch budget (17 §4.1, 24 §17.6): first, then the jobs
             // get the rows and bytes they left, and the batch's stored progress counts both.
-            var (rowsLeft, bytesLeft, extra, extraDone) = (limits.Rows, (long)limits.DetailBytes, 0, true);
+            var (rowsLeft, bytesLeft, extraDone) = (limits.Rows, (long)limits.DetailBytes, true);
             if (recordClass is RecordClasses.JobDetailCompleted or RecordClasses.JobDetailFailed && Workflows?.Invoke() is RedisWorkflowStore workflows)
             {
                 var w = await workflows.ExpireDetailAsync(recordClass == RecordClasses.JobDetailCompleted, limits.Rows, limits.DetailBytes, true, ct)
                     .ConfigureAwait(false);
-                (rowsLeft, bytesLeft, extra, extraDone) = (limits.Rows - w.Expired, limits.DetailBytes - w.Bytes, w.Expired, w.Complete);
+                (rowsLeft, bytesLeft, extraDone) = (limits.Rows - w.Expired, limits.DetailBytes - w.Bytes, w.Complete);
                 if (w.Expired > 0 && bytesLeft <= 0)
                 {
                     rowsLeft = 0;
@@ -42,7 +42,7 @@ internal sealed partial class RedisStore : IRetentionStore
             }
 
             var r = await RetCallAsync(application, limits.StatementTimeout, ct, recordClass, "batch", Math.Max(rowsLeft, 0), Math.Max(bytesLeft, 0), "",
-                RetDefaultHours, extra, extraDone ? "1" : "0").ConfigureAwait(false);
+                RetDefaultHours, extraDone ? "1" : "0").ConfigureAwait(false);
             if (r.HasValue)
             {
                 var o = r.Result!;
@@ -52,11 +52,13 @@ internal sealed partial class RedisStore : IRetentionStore
 
             code = r.Code ?? r.Status;
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is StoreNotAppliedException or StoreOutcomeUnknownException or RedisException)
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is StoreNotAppliedException or StoreOutcomeUnknownException or RedisException
+            or WorkflowException)
         {
             code = ex switch
             {
                 StoreNotAppliedException n => n.Code,
+                WorkflowException w => w.Code,
                 StoreOutcomeUnknownException => "outcome_unknown",
                 _ => "store_unavailable",
             };

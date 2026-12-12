@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,39 @@ using Runwick.Workflows;
 using static Runwick.Harness.Workflows.WorkflowSuite;
 
 namespace Runwick.Harness.Workflows;
+
+// The control suite's workflow (WorkflowControlTests.cs), here because this file is compiled on every store.
+[WorkflowName("test.control")]
+public sealed record CtlWorkflow(string Script, int N = 0) : IWorkflow<string>;
+
+/// <summary>Per-test bodies, undo operations, counters and seen idempotency keys shared by every host of one test.</summary>
+public sealed class CtlScripts
+{
+    public ConcurrentDictionary<string, Func<CtlWorkflow, IWorkflowContext, CancellationToken, Task<string>>> Scripts { get; } = new(StringComparer.Ordinal);
+
+    public Func<CompensationTarget, IWorkflowContext, Task> Undo { get; set; } = (_, _) => Task.CompletedTask;
+
+    public ConcurrentDictionary<string, int> Counters { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentQueue<string> Keys { get; } = new();
+
+    public int Hit(string name) => Counters.AddOrUpdate(name, 1, (_, n) => n + 1);
+
+    public int Count(string name) => Counters.GetValueOrDefault(name);
+}
+
+[Compensates("charge")]
+internal sealed class CtlHandler(CtlScripts scripts) : IWorkflowHandler<CtlWorkflow, string>, IWorkflowCompensation<CtlWorkflow>
+{
+    public Task<string> RunAsync(CtlWorkflow input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        scripts.Hit("invoke:" + input.Script);
+        return scripts.Scripts[input.Script](input, wf, cancellationToken);
+    }
+
+    public Task CompensateAsync(CtlWorkflow input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken) =>
+        scripts.Undo(target, wf);
+}
 
 /// <summary>
 /// Workflows B5 on every store (24 §17): the management session's workflow reads, commands with audit, the activation-job refusal,
@@ -375,6 +409,161 @@ public abstract class WorkflowManagementTestsBase
             .Where(j => j.WorkflowRunId == boom).SelectMany(j => j.Attempts).First(a => a.ErrorCode is not null);
         var reveal = await Assert.ThrowsAsync<ManagementConflictException>(() => session.RevealErrorAsync(Admin, attempt.AttemptId, "support", Ct));
         Assert.Equal("workflow_activation_job", reveal.Code);
+    }
+
+    /// <summary>A host of the compensatable control workflow (test.control), on <paramref name="queue"/>.</summary>
+    static WorkerHost CtlHost(DriverFixture f, CtlScripts scripts, string identity = "ctl", string queue = "default") =>
+        WorkerHost.Create(f.ClientConnectionString(identity), f.Application, f.Faults, 1, queue: queue, services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<CtlWorkflow, CtlHandler>().ConfigureJob<WorkflowActivation>().ToQueue(queue)
+                .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(3));
+
+    static async Task<string> StepOf(IManagementSession s, Guid run, string name) =>
+        (await s.ListWorkflowStepsAsync(Admin, run, cancellationToken: Ct)).Items.Single(x => x.Name == name).StepId;
+
+    [Fact]
+    [Trait("Case", "WF14")]
+    [Trait("Case", "WF32")]
+    public async Task A_fork_lands_on_the_acting_hosts_queue_that_start_was_checked_on_and_binds_the_start_fingerprint()
+    {
+        await using var f = await Start("wfmgmt_forkq");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["wait"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("s", () => Task.FromResult("s"));
+            await wf.StepAsync("t", () => Task.FromResult("t"));
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        await using var wb = WorkerHost.Create(f.ClientConnectionString("other"), f.Application, f.Faults, 1, queue: "wf-b",
+            services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>().ToQueue("wf-b"));
+        await wb.StartAsync();
+        var (session, sessionB) = (Session(w), Session(wb));
+        var input = JsonNode.Parse("""{"script":"wait"}""");
+        var source = (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite", input), Ct)).RunId;
+        await WaitState(w, source, "waiting");
+        var qa = (await session.GetWorkflowAsync(Admin, source, Ct)).Run.Queue;
+        Assert.NotEqual("wf-b", qa);
+        var t = await StepOf(session, source, "t");
+
+        // Read and Fork on the source's queue, Start only on wf-b.
+        var forker = Scoped("fork-ab", (ManagementPermissions.WorkflowsRead, qa), (ManagementPermissions.WorkflowsFork, qa),
+            (ManagementPermissions.WorkflowsStart, "wf-b"), (ManagementPermissions.WorkflowsRead, "wf-b"));
+        var d = await session.GetWorkflowAsync(Admin, source, Ct);
+
+        // On the source queue's host the new run would land on that queue, where the caller may not start: refused, nothing made.
+        await Assert.ThrowsAsync<ManagementDeniedException>(() => session.ControlWorkflowAsync(forker, source, "fork",
+            Command(d) with { Acknowledge = true, StepId = t, BusinessId = "fork-1" }, Ct));
+
+        // On wf-b's host it is allowed, and the run and its activation are stored on wf-b, never the source's queue (24 §17.1).
+        var forked = await sessionB.ControlWorkflowAsync(forker, source, "fork", Command(d) with { Acknowledge = true, StepId = t, BusinessId = "fork-1" }, Ct);
+        Assert.True(forked.Succeeded, forked.Code);
+        var copy = forked.NewRunId!.Value;
+        Assert.Equal("wf-b", (await session.GetWorkflowAsync(Admin, copy, Ct)).Run.Queue);
+        await WaitState(w, copy, "waiting");
+        var jobs = await Task.WhenAll((await session.ListJobsAsync(Admin, new JobListQuery(JobName: WorkflowActivation.Name), Ct)).Items
+            .Select(j => session.GetJobAsync(Admin, j.JobId, Ct)));
+        Assert.Contains(jobs, j => j.WorkflowRunId == copy);
+        Assert.All(jobs.Where(j => j.WorkflowRunId == copy), j => Assert.Equal("wf-b", j.Job.Queue));
+
+        // The binding carries the start fingerprint (input, version, queue, timeout): an identical start under the fork's business ID
+        // on wf-b gets the fork back instead of workflow_start_conflict (24 §3).
+        var again = await sessionB.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite", input, BusinessId: "fork-1"), Ct);
+        Assert.Equal((copy, "reused"), (again.RunId, again.Disposition));
+    }
+
+    [Fact]
+    [Trait("Case", "WF32")]
+    public async Task A_fork_cut_after_a_pending_compensatable_effect_is_blocked_in_the_preview_and_the_command()
+    {
+        await using var f = await Start("wfmgmt_forkpend");
+        var scripts = new CtlScripts();
+        var release = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["par"] = async (_, wf, _) =>
+        {
+            // The charge is saved pending before its body runs (24 §2.5); the other step finishes while it is still out.
+            var charge = wf.StepAsync("charge", () => release.Task);
+            var other = wf.StepAsync("other", () => Task.FromResult("o"));
+            await Task.WhenAll(charge, other);
+            return await charge;
+        };
+        await using var w = CtlHost(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var run = (await Client(w).StartAsync(new CtlWorkflow("par"))).RunId.Value;
+        await WorkerHost.WaitUntil(() => session.ListWorkflowStepsAsync(Admin, run, cancellationToken: Ct).GetAwaiter().GetResult().Items
+            .Select(x => x.Name + "|" + x.State).Order().SequenceEqual(["charge|pending", "other|succeeded"]), Long, "charge pending, other done");
+        var other = await StepOf(session, run, "other");
+
+        // A fork at the later step would run the charge again under its own run ID: blocked until the charge settles.
+        Assert.Contains("pending_step_before_cut", (await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("fork", run, other), Ct)).Blockers);
+        var d = await session.GetWorkflowAsync(Admin, run, Ct);
+        var fork = await session.ControlWorkflowAsync(Admin, run, "fork", Command(d) with { Acknowledge = true, StepId = other, BusinessId = "fork-p" }, Ct);
+        Assert.Equal((false, "workflow_fork_blocked"), (fork.Succeeded, fork.Code));
+        Assert.Empty((await session.LookupWorkflowsAsync(Admin, new WorkflowLookupRequest("test.control", "fork-p"), Ct)).Items);
+
+        release.SetResult("c");
+        await WaitState(w, run, "completed");
+        Assert.Equal(1, scripts.Count("invoke:par"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF34")]
+    public async Task A_compensation_keeps_its_waits_across_a_former_deadline_and_a_cancel_and_ends_before_the_cleanup()
+    {
+        await using var f = await Start("wfmgmt_compwait");
+        var scripts = new CtlScripts();
+        scripts.Scripts["paid"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("charge", () => Task.FromResult("ch"));
+            return "done";
+        };
+        scripts.Scripts["stuck"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("charge", () => Task.FromResult("ch"));
+            await wf.StepAsync("ship", () => Task.FromException<string>(new PermanentJobFailureException("no_stock", "out of stock")));
+            return "never";
+        };
+        // The undo parks on a timer before its refund step.
+        scripts.Undo = async (target, wf) =>
+        {
+            await wf.SleepAsync("pause", TimeSpan.FromSeconds(2));
+            await wf.StepAsync("refund", () => Task.FromResult(scripts.Hit("refund:" + target.StepId)));
+        };
+        await using var w = CtlHost(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+
+        // 1. A run completed before its deadline: compensating it after the deadline passed is no timeout (24 §8, §13.5).
+        var paid = (await Client(w).StartAsync(new CtlWorkflow("paid"), new WorkflowStartOptions { Timeout = TimeSpan.FromSeconds(1.5) })).RunId.Value;
+        await WaitState(w, paid, "completed");
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        var charge = await StepOf(session, paid, "charge");
+        var d = await session.GetWorkflowAsync(Admin, paid, Ct);
+        Assert.True((await session.ControlWorkflowAsync(Admin, paid, "compensate", Command(d, "undo the charge") with { Acknowledge = true, Steps = [charge] }, Ct)).Succeeded);
+        await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(Admin, paid, Ct).GetAwaiter().GetResult().Run.CompensationState == "completed", Long,
+            "compensation completed");
+        var after = (await session.GetWorkflowAsync(Admin, paid, Ct)).Run;
+        Assert.Equal(("completed", (string?)null), (after.State, after.AbandonReason));
+        Assert.Equal(1, scripts.Count("refund:" + charge));
+        Assert.DoesNotContain("active_cleanup", (await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("rerun", paid, charge), Ct)).Blockers);
+
+        // 2. A needs-attention run cancelled while its compensation is parked: the compensation's waits still answer, it finishes,
+        //    then the cancellation's cleanup ends the run.
+        var stuck = (await Client(w).StartAsync(new CtlWorkflow("stuck"))).RunId.Value;
+        await WaitState(w, stuck, "needs_attention");
+        var stuckCharge = await StepOf(session, stuck, "charge");
+        var before = scripts.Count("refund:" + stuckCharge); // step IDs are per name and position, so part 1's refund may share the key
+        d = await session.GetWorkflowAsync(Admin, stuck, Ct);
+        Assert.True((await session.ControlWorkflowAsync(Admin, stuck, "compensate", Command(d, "undo the charge") with { Acknowledge = true, Steps = [stuckCharge] }, Ct)).Succeeded);
+        await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(Admin, stuck, Ct).GetAwaiter().GetResult().OpenWaits.Count == 1, Long, "undo parked");
+        d = await session.GetWorkflowAsync(Admin, stuck, Ct);
+        Assert.True((await session.ControlWorkflowAsync(Admin, stuck, "cancel", Command(d), Ct)).Succeeded);
+        await WaitState(w, stuck, "cancelled");
+        var end = (await session.GetWorkflowAsync(Admin, stuck, Ct)).Run;
+        Assert.Equal("completed", end.CompensationState);
+        Assert.Equal(before + 1, scripts.Count("refund:" + stuckCharge));
     }
 
     [Fact]

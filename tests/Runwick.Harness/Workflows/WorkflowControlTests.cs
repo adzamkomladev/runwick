@@ -9,38 +9,6 @@ using static Runwick.Harness.Store.WorkflowSql;
 
 namespace Runwick.Harness.Workflows;
 
-[WorkflowName("test.control")]
-public sealed record CtlWorkflow(string Script, int N = 0) : IWorkflow<string>;
-
-/// <summary>Per-test bodies, undo operations, counters and seen idempotency keys shared by every host of one test.</summary>
-public sealed class CtlScripts
-{
-    public ConcurrentDictionary<string, Func<CtlWorkflow, IWorkflowContext, CancellationToken, Task<string>>> Scripts { get; } = new(StringComparer.Ordinal);
-
-    public Func<CompensationTarget, IWorkflowContext, Task> Undo { get; set; } = (_, _) => Task.CompletedTask;
-
-    public ConcurrentDictionary<string, int> Counters { get; } = new(StringComparer.Ordinal);
-
-    public ConcurrentQueue<string> Keys { get; } = new();
-
-    public int Hit(string name) => Counters.AddOrUpdate(name, 1, (_, n) => n + 1);
-
-    public int Count(string name) => Counters.GetValueOrDefault(name);
-}
-
-[Compensates("charge")]
-internal sealed class CtlHandler(CtlScripts scripts) : IWorkflowHandler<CtlWorkflow, string>, IWorkflowCompensation<CtlWorkflow>
-{
-    public Task<string> RunAsync(CtlWorkflow input, IWorkflowContext wf, CancellationToken cancellationToken)
-    {
-        scripts.Hit("invoke:" + input.Script);
-        return scripts.Scripts[input.Script](input, wf, cancellationToken);
-    }
-
-    public Task CompensateAsync(CtlWorkflow input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken) =>
-        scripts.Undo(target, wf);
-}
-
 /// <summary>
 /// Workflows B3 part 2 on every store (24 §13, §14): operator transitions with command receipts and history (pause/resume, retry,
 /// supply result, rerun with preview, fork, edit and rerun, compensation, bulk), idempotency keys, run attributes and start paths.

@@ -1,7 +1,9 @@
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Harness.Workflows;
+using Runwick.Management;
 using Runwick.Protocol;
 using Runwick.Redis.Store;
 using Runwick.Workflows;
@@ -21,6 +23,8 @@ public sealed class RedisWorkflowTests
     static readonly ControlActor Operator = new("ops@example.test", "Operator", "test", "test reason");
 
     static Task<DriverFixture> Start(string name) => DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+
+    static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     static Task<WorkflowOutcome<string>> Result(WorkerHost w, WorkflowRunId run) => Client(w).WaitForResultAsync<string>(run).WaitAsync(Long);
 
@@ -625,6 +629,151 @@ public sealed class RedisWorkflowTests
         }
 
         Assert.Equal(runs.Count * 2, scripts.Count("invoke:wait"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-REDIS-GATES")]
+    public async Task A_signal_during_drain_keeps_its_wake_for_reopen_maintenance_refuses_reads_and_a_profile_failure_refuses_every_creation()
+    {
+        await using var f = await Start("wf_gates");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["wait"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go")).Value!;
+        WorkflowRunId run;
+        await using (var w = Host(f, scripts))
+        {
+            await w.StartAsync();
+            run = (await Client(w).StartAsync(new SuiteWorkflow("wait"))).RunId;
+            await WaitRunState(p, run, "waiting");
+        }
+
+        await using var producer = Host(f, scripts, "producer");
+        var store = producer.Services.GetRequiredService<IWorkflowStore>();
+        var activations = await p.ActivationsAsync();
+        Assert.Equal("waiting", (await store.GetAsync(run.Value, CancellationToken.None))!.State); // the host's handshake, before the drain
+
+        // Drain: the message and the wake are kept, the activation is not dispatched; recovery stages it once admission reopens.
+        await RunwickRedisMigrations.SetAdmissionModeAsync(RedisServer.Configuration, f.Application, "drain", "ops", Ct);
+        Assert.Equal(SignalDisposition.Accepted, (await Client(producer).SignalAsync(run, "go", "kept", "d-1")).Disposition);
+        Assert.Equal("ready", await p.RunStateAsync(run));
+        Assert.Equal((1, 1), await p.InboxAsync(run));
+        Assert.Equal(activations, await p.ActivationsAsync());
+
+        // Maintenance: workflow reads are refused as the management reads are.
+        await RunwickRedisMigrations.SetAdmissionModeAsync(RedisServer.Configuration, f.Application, "maintenance", "ops", Ct);
+        var closed = await Assert.ThrowsAsync<StoreNotAppliedException>(() => store.GetAsync(run.Value, CancellationToken.None));
+        Assert.Equal("application_maintenance", closed.Code);
+
+        await RunwickRedisMigrations.SetAdmissionModeAsync(RedisServer.Configuration, f.Application, "open", "ops", Ct);
+        Assert.True(await store.RepairAsync(100, CancellationToken.None) >= 1);
+        Assert.Equal(activations + 1, await p.ActivationsAsync());
+        await using var again = Host(f, scripts, "worker-2");
+        await again.StartAsync();
+        Assert.Equal("kept", (await Result(again, run)).Value);
+
+        // A runtime profile failure refuses creation on every lane: a resume (background lane) that would stage an activation too.
+        var paused = (await Client(producer).StartAsync(new SuiteWorkflow("wait", 1))).RunId;
+        await WaitRunState(p, paused, "waiting");
+        var control = producer.Services.GetRequiredService<IWorkflowControl>();
+        async Task<WorkflowCommand> Cmd(WorkflowRunId id)
+        {
+            var row = (await store.GetAsync(id.Value, CancellationToken.None))!;
+            return new WorkflowCommand(Guid.CreateVersion7(), id.Value, row.Revision, Operator, row.Generation);
+        }
+
+        await again.StopAsync();
+        Assert.Equal(StoreStatus.Applied, (await control.PauseAsync(await Cmd(paused))).Status);
+        Assert.Equal(SignalDisposition.Accepted, (await Client(producer).SignalAsync(paused, "go", "late", "p-1")).Disposition);
+        var runner = producer.Services.GetRequiredService<RedisStore>().Runner;
+        runner.ProfileFailure = "appendfsync=everysec";
+        try
+        {
+            var resume = await Cmd(paused);
+            var refused = await Assert.ThrowsAsync<StoreNotAppliedException>(() => control.ResumeAsync(resume));
+            Assert.Equal("store_profile_mismatch", refused.Code);
+        }
+        finally
+        {
+            runner.ProfileFailure = null;
+        }
+
+        Assert.Equal(StoreStatus.Applied, (await control.ResumeAsync(await Cmd(paused))).Status);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-REDIS-RETENTION")]
+    public async Task Workflow_detail_expiry_counts_every_record_byte_and_an_interrupted_batch_keeps_its_count()
+    {
+        await using var f = await Start("wf_retain");
+        var scripts = new SuiteScripts();
+        var big = new string('x', 40 * 1024);
+        scripts.Scripts["big"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("load", () => Task.FromResult(big));
+            return "ok";
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var runs = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            var run = (await Client(w).StartAsync(new SuiteWorkflow("big", i))).RunId;
+            Assert.Equal("ok", (await Result(w, run)).Value);
+            runs.Add(run.Value);
+        }
+
+        await AgeAsync(f, runs, TimeSpan.FromDays(30));
+        var retention = (IRetentionStore)w.Services.GetRequiredService<IRunwickStore>();
+        var workflows = (RedisWorkflowStore)w.Services.GetRequiredService<IWorkflowStore>();
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        async Task<int> Expired()
+        {
+            var n = 0;
+            foreach (var id in runs)
+            {
+                var doc = JsonNode.Parse((string)(await db.HashGetAsync(RedisServer.Key(f.Application, "wf:" + id.ToString("N")), "doc"))!)!;
+                n += doc["DetailExpiredAt"] is not null ? 1 : 0;
+            }
+
+            return n;
+        }
+
+        // A 64 KiB budget: the first run's 40 KiB step result goes, the second would pass the budget and waits for the next batch.
+        var first = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10)), Ct);
+        Assert.Equal(("done", 1), (first.Status, first.Rows));
+        Assert.Equal(1, await Expired());
+
+        // The workflow phase commits and the process dies before the cleanup script: the next batch still counts that run.
+        var lost = await workflows.ExpireDetailAsync(true, 500, 64 * 1024, true, Ct);
+        Assert.Equal(1, lost.Expired);
+        Assert.Equal(2, await Expired());
+        var next = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10)), Ct);
+        Assert.Equal(2, next.Rows); // the interrupted run's expiry and this batch's own
+        Assert.Equal(3, await Expired());
+    }
+
+    /// <summary>Moves runs' finish times (doc and retention index) into the past.</summary>
+    static async Task AgeAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by)
+    {
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var done = RedisServer.Key(f.Application, "wf:ix:done");
+        foreach (var run in runs)
+        {
+            var key = RedisServer.Key(f.Application, "wf:" + run.ToString("N"));
+            var doc = JsonNode.Parse((string)(await db.HashGetAsync(key, "doc"))!)!.AsObject();
+            foreach (var field in new[] { "CreatedAt", "CompletedAt" })
+            {
+                doc[field] = DateTimeOffset.Parse(doc[field]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture).Subtract(by);
+            }
+
+            await db.HashSetAsync(key, "doc", doc.ToJsonString());
+            foreach (var member in (await db.SortedSetRangeByValueAsync(done)).Where(m => ((string)m!).EndsWith("|" + run.ToString("N"), StringComparison.Ordinal)))
+            {
+                var ticks = long.Parse(((string)member!)[..19], System.Globalization.CultureInfo.InvariantCulture) - by.Ticks;
+                await db.SortedSetRemoveAsync(done, member);
+                await db.SortedSetAddAsync(done, ticks.ToString("D19", System.Globalization.CultureInfo.InvariantCulture) + "|" + run.ToString("N"), 0);
+            }
+        }
     }
 
     [Fact]

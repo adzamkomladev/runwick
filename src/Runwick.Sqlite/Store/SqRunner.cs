@@ -883,4 +883,8 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
 }
 
 /// <summary>The write lock was not granted within the busy timeout: not applied, transient (20 §4.1 step 2).</summary>
-internal sealed class SqBusyException(Exception inner) : Exception("database busy", inner);
+internal sealed class SqBusyException(Exception inner) : Exception("database busy", inner)
+{
+    /// <summary>The COMMIT was refused (the transaction ran): never retried by running it again.</summary>
+    public bool Committing { get; init; }
+}

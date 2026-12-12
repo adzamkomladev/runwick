@@ -344,6 +344,7 @@ public sealed class SqliteStoreTests
                 DROP TABLE runwick_wf_superseded;
                 DROP TABLE runwick_wf_history;
                 DROP TABLE runwick_wf_child_jobs;
+                DROP TABLE runwick_wf_activations;
                 DELETE FROM runwick_schema_migrations WHERE migration_id IN ('0002_attempt_usage', '0003_worker_detail', '0004_stats_indexes', '0005_workflows');
                 UPDATE runwick_store_metadata SET schema_revision = 1, compatibility_manifest = @m, manifest_digest = @d WHERE singleton_id = 1;
                 """;
