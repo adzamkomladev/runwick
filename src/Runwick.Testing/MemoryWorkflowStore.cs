@@ -857,7 +857,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 [.. r.Attempts.Select(x => new WorkflowAttemptRow(x.Key.Step, x.Value.Attempt, x.Value.StartedAt, x.Value.EndedAt, x.Value.Outcome,
                     x.Value.ErrorCode))],
                 [.. r.Waits.Values.Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId, w.Result, w.ErrorCode,
-                    w.ErrorMessage, w.CreatedAt ?? r.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType, DependsOn = w.DependsOn })],
+                    w.ErrorMessage, w.CreatedAt ?? r.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType, DependsOn = w.DependsOn, CorrelationId = w.CorrelationId })],
                 [.. r.Inbox.Select(m => new WorkflowInboxRow(m.Seq, m.EventName, m.MessageId, m.Payload, m.AcceptedAt, m.ConsumedByWait))],
                 [], [], Now));
         }
@@ -865,7 +865,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
 
     // ------------------------------------------------------------------ not in the test helper
 
-    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct) => throw Unsupported("rerun");
+    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct) => throw Unsupported("rerun");
 
     public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => throw Unsupported("compensation");

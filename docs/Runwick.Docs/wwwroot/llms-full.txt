@@ -2976,14 +2976,14 @@ Open the run and read the code on its page.
 | Control | What it does | Needs |
 |---|---|---|
 | **Start** | Starts a run from a name, a version, JSON input and an optional business ID. | `Workflows.Start` |
-| **Signal** | Sends an event to a run. | `Workflows.Signal` |
+| **Signal** | Sends an event to a run. Name the wait it is for (`waitId`) and it is refused with `stale_wait` unless that wait is still open at the same event name and correlation ID. The dashboard always does this. | `Workflows.Signal` |
 | **Wake** | Ends an open sleep early. Any other kind of wait answers `workflow_wait_not_open`. | `Workflows.Wake` |
 | **Pause** and **resume** | Hold and release a run. A running body finishes its current stretch first. | `Workflows.Pause`, `Workflows.Resume` |
 | **Cancel** | Cancels the run and runs its cleanup. | `Workflows.Cancel` |
 | **Retry** a step | Runs a failed step again with a fresh set of tries. The idempotency key stays the same. | `Workflows.Retry` |
 | **Supply a result** | Records a value you give as the step's result. It must fit the step's result type. Needs a reason. | `Workflows.SupplyResult` |
 | **Rerun** from a step | Throws away that step and every later one, and runs them again. The idempotency keys change, because it is a new request on purpose. Shows a preview first. Needs a reason. | `Workflows.Rerun` |
-| **Fork** | Starts a new independent run that keeps the earlier steps up to a chosen point. | `Workflows.Fork` and `Workflows.Start` |
+| **Fork** | Starts a new independent run that keeps the earlier steps up to a chosen point. It copies no wait, so it waits again for every event and child, even ones before that point; the preview lists them. | `Workflows.Fork` and `Workflows.Start` |
 | **Edit and rerun** | Starts a new run with a changed input. It reuses no earlier step. | `Workflows.EditAndRerun` and `Workflows.Start` |
 | **Compensate** | Runs the undo you registered for chosen finished steps. Needs a reason. | `Workflows.Compensate` |
 | **Bulk** | Pause, resume, cancel or retry up to 200 runs. Each run is its own command with its own outcome. | `Workflows.Bulk` plus each item's permission |
@@ -2994,6 +2994,7 @@ How the commands behave:
 - Sending the same command again replays the saved answer. Sending a different body under the same ID is a conflict.
 - Rerun, fork, edit and rerun, compensate and cancel from the CLI ask for an explicit confirmation.
 - Pause and cancel on a run that is running are requests: the answer is 202, and the body that is running has not stopped yet.
+- Fork and edit and rerun make the new run on the queue of the host that serves the request, and need `Workflows.Start` there. A host that runs no workflows refuses them with `workflow_not_registered`.
 - A rerun, fork or edit refuses when it would be unsafe. The preview says why: the run is still running, it has an open child, its cleanup is active, or its parallel steps finished in an order that makes the cut ambiguous.
 - Nothing is deleted by a retry or a rerun. The replaced records are kept as history of that run.
 
@@ -3054,7 +3055,7 @@ There are sixteen `Workflows.*` permissions: `Read`, `Start`, `Signal`, `Wake`, 
 
 - **No preset role includes any of them.** Grant them explicitly. Job permissions never apply to a workflow.
 - They can be limited to queues. A run belongs to the queue of its activation jobs.
-- A caller without `Read` is refused. A run outside the caller's queues looks like a run that does not exist.
+- A caller without `Read` is refused. A run outside the caller's queues looks like a run that does not exist. Its ID is also left out where another run would name it: a fork's or edit's new run in the history and the audit rows, and a child in a preview or in the analysis.
 
 {/* snippet: Grants */}
 ```csharp

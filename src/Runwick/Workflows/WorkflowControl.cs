@@ -35,7 +35,7 @@ internal interface IWorkflowControl
     /// <summary>Ends an open sleep early (24 §17.4): the wait resolves and the run wakes, as when its timer fires.</summary>
     Task<StoreReply<WorkflowControlResult>> WakeAsync(WorkflowCommand command, string waitId, CancellationToken ct = default);
 
-    Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct = default);
+    Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork = false, CancellationToken ct = default);
 
     /// <summary>Reruns from a step in place: a new generation; the step and later work are superseded (kept as history).</summary>
     Task<StoreReply<WorkflowControlResult>> RerunAsync(WorkflowCommand command, string stepId, CancellationToken ct = default);
@@ -169,7 +169,8 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
     public Task<StoreReply<WorkflowControlResult>> WakeAsync(WorkflowCommand command, string waitId, CancellationToken ct = default) =>
         Apply(command, new WorkflowAction(WorkflowAction.Wake) { WaitId = waitId }, ct);
 
-    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct = default) => Store.PreviewRerunAsync(runId, stepId, ct);
+    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork = false, CancellationToken ct = default) =>
+        Store.PreviewRerunAsync(runId, stepId, fork, ct);
 
     public Task<StoreReply<WorkflowControlResult>> RerunAsync(WorkflowCommand command, string stepId, CancellationToken ct = default) =>
         command.ExpectedGeneration is null

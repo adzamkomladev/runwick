@@ -18,8 +18,11 @@ internal static class WorkflowAnalyzer
     /// <summary>Waits a workflow intends: visible on the path, never ranked as a performance delay.</summary>
     static bool Intended(string kind) => kind is "wait:sleep" or "wait:event" or "wait:read" or "wait:any" or "wait:all";
 
-    /// <summary><paramref name="Op"/>: the step or wait the interval belongs to (its recorded dependencies apply), null for activation queueing.</summary>
-    internal sealed record Interval(string Kind, string Label, string? RecordId, DateTimeOffset From, DateTimeOffset To, string? Op = null)
+    /// <summary>
+    /// <paramref name="Op"/>: the step or wait the interval belongs to (its recorded dependencies apply), null for activation queueing.
+    /// <paramref name="Child"/>: a child workflow's run ID, whether or not <paramref name="RecordId"/> may name it.
+    /// </summary>
+    internal sealed record Interval(string Kind, string Label, string? RecordId, DateTimeOffset From, DateTimeOffset To, string? Op = null, Guid? Child = null)
     {
         public double Ms => Math.Max(0, (To - From).TotalMilliseconds);
 
@@ -30,13 +33,17 @@ internal static class WorkflowAnalyzer
         double OtherMs, IReadOnlyList<WorkflowDelay> CriticalPath, IReadOnlyList<WorkflowDelay> Delays, IReadOnlyList<string> Ties,
         IReadOnlyList<string> Gaps, bool Provisional);
 
-    public static Result Analyze(WorkflowRunRead run, Func<Guid, WorkflowRunRead?> child)
+    /// <param name="run">The run, read with its detail.</param>
+    /// <param name="child">A child run the caller may read with its detail kept, else null.</param>
+    /// <param name="visible">Whether the caller may see a child's ID (the ID and the wait kind, <c>job</c> or <c>workflow</c>); a child that is
+    /// not, or was not checked, is named by its wait ID instead.</param>
+    public static Result Analyze(WorkflowRunRead run, Func<Guid, WorkflowRunRead?> child, Func<Guid, string, bool> visible)
     {
         var h = run.Head;
         var provisional = h.CompletedAt is null;
         var end = h.CompletedAt ?? run.ObservedAt;
         var gaps = new List<string>();
-        var intervals = Intervals(run, gaps);
+        var intervals = Intervals(run, gaps, visible);
         var elapsed = Math.Max(0, (end - h.CreatedAt).TotalMilliseconds);
         double Union(Func<Interval, bool> pick) => UnionMs(intervals.Where(pick), h.CreatedAt, end);
         var active = Union(i => i.Kind == "step");
@@ -52,7 +59,7 @@ internal static class WorkflowAnalyzer
         }
 
         var ties = new List<string>();
-        var path = CriticalPath(intervals, h.CreatedAt, end, ties, gaps, run, child, 0, Edges(run, gaps));
+        var path = CriticalPath(intervals, h.CreatedAt, end, ties, gaps, run, child, visible, 0, Edges(run, gaps));
         var complete = !gaps.Contains("activation_latency_not_recorded") && !gaps.Contains("unexplained_interval");
         var delays = complete
             ? path.Where(d => !Intended(d.Kind)).OrderByDescending(d => d.Ms).ThenBy(d => d.From).Take(10).ToList()
@@ -61,7 +68,7 @@ internal static class WorkflowAnalyzer
     }
 
     /// <summary>The run's recorded intervals in its current generation, clipped to [created, end].</summary>
-    static List<Interval> Intervals(WorkflowRunRead run, List<string> gaps)
+    static List<Interval> Intervals(WorkflowRunRead run, List<string> gaps, Func<Guid, string, bool> visible)
     {
         var h = run.Head;
         var end = h.CompletedAt ?? run.ObservedAt;
@@ -101,7 +108,8 @@ internal static class WorkflowAnalyzer
             }
             else
             {
-                list.Add(new Interval(kind, kind == "child" ? w.Kind : w.EventName ?? w.Kind, w.ChildId?.ToString("D") ?? w.WaitId, w.CreatedAt, to, w.WaitId));
+                var record = w.ChildId is { } c && visible(c, w.Kind) ? c.ToString("D") : w.WaitId;
+                list.Add(new Interval(kind, kind == "child" ? w.Kind : w.EventName ?? w.Kind, record, w.CreatedAt, to, w.WaitId, w.Kind == "workflow" ? w.ChildId : null));
             }
         }
 
@@ -152,7 +160,7 @@ internal static class WorkflowAnalyzer
     /// by the child's own path when the child can be read (never both).
     /// </summary>
     static List<WorkflowDelay> CriticalPath(List<Interval> intervals, DateTimeOffset start, DateTimeOffset end, List<string> ties, List<string> gaps,
-        WorkflowRunRead run, Func<Guid, WorkflowRunRead?> child, int depth, Dictionary<string, IReadOnlyList<string>?>? edges)
+        WorkflowRunRead run, Func<Guid, WorkflowRunRead?> child, Func<Guid, string, bool> visible, int depth, Dictionary<string, IReadOnlyList<string>?>? edges)
     {
         var path = new List<WorkflowDelay>();
         var t = end;
@@ -185,11 +193,11 @@ internal static class WorkflowAnalyzer
             }
 
             used.Add(pick);
-            if (pick.Kind == "child" && depth < MaxChildDepth && Guid.TryParse(pick.RecordId, out var childId) && child(childId) is { } sub)
+            if (pick.Kind == "child" && depth < MaxChildDepth && pick.Child is { } childId && child(childId) is { } sub)
             {
                 // The child's own path inside its blocked interval; the part of the interval outside the child's lifetime stays "child".
                 var subGaps = new List<string>();
-                var subIntervals = Intervals(sub, subGaps).Select(i => i with { From = Max(i.From, pick.From), To = Min(i.To, pick.To) })
+                var subIntervals = Intervals(sub, subGaps, visible).Select(i => i with { From = Max(i.From, pick.From), To = Min(i.To, pick.To) })
                     .Where(i => i.To > i.From).ToList();
                 var subEnd = Min(sub.Head.CompletedAt ?? sub.ObservedAt, pick.To);
                 if (pick.To > subEnd)
@@ -198,7 +206,7 @@ internal static class WorkflowAnalyzer
                 }
 
                 var subStart = Max(sub.Head.CreatedAt, pick.From);
-                path.AddRange(CriticalPath(subIntervals, subStart, subEnd, ties, subGaps, sub, child, depth + 1, Edges(sub, subGaps))
+                path.AddRange(CriticalPath(subIntervals, subStart, subEnd, ties, subGaps, sub, child, visible, depth + 1, Edges(sub, subGaps))
                     .Select(d => d with { Label = "child:" + d.Label }));
                 if (subStart > pick.From)
                 {

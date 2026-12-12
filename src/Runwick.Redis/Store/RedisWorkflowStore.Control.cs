@@ -391,7 +391,7 @@ internal sealed partial class RedisWorkflowStore
 
     /// <summary>A cut at a step (24 §13.4): what is inherited, what is invalidated, and what blocks it.</summary>
     sealed record CutPlan(int Ordinal, DateTimeOffset Completed, List<string> Inherited, List<string> Invalidated, List<string> Waits,
-        List<string> FreshInput, List<string> Children, List<string> Blockers);
+        List<string> FreshInput, List<string> Children, List<string> ChildJobs, List<string> Blockers);
 
     /// <summary>As <c>PgWorkflowStore.Plan</c>: the steps before the cut are inherited, the rest invalidated, later waits superseded.</summary>
     static CutPlan? Plan(WfRun run, string stepId, bool rerun)
@@ -447,27 +447,32 @@ internal sealed partial class RedisWorkflowStore
             blockers.Add("ambiguous_parallel_cut");
         }
 
-        var later = waits.Where(w => w.CreatedAt >= sel.CompletedAt).ToList();
+        // A fork copies no wait (24 §13.5): it meets every wait of the run again, those before the cut included.
+        var later = rerun ? waits.Where(w => w.CreatedAt >= sel.CompletedAt).ToList() : waits;
         return new CutPlan(sel.Ordinal, sel.CompletedAt,
             [.. steps.Where(s => s.Ordinal < sel.Ordinal).Select(s => s.StepId)],
             [.. steps.Where(s => s.Ordinal >= sel.Ordinal).Select(s => s.StepId)],
             [.. later.Select(w => w.WaitId)],
             [.. later.Where(w => w.Kind is "event" or "read" or "member").Select(w => w.EventName!).Distinct()],
             [.. later.Where(w => w.ChildId is not null).Select(w => w.ChildId!.Value.ToString("D"))],
+            [.. later.Where(w => w.Kind == "job" && w.ChildId is not null).Select(w => w.ChildId!.Value.ToString("D"))],
             blockers);
     }
 
-    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct) => Do<RerunPreview?>("WorkflowPreview", async wx =>
+    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct) => Do<RerunPreview?>("WorkflowPreview", async wx =>
     {
         if (await ReadRunAsync(wx, runId, Parts.Steps | Parts.Waits).ConfigureAwait(false) is not { } run || run.Doc.Application != App)
         {
             return null;
         }
 
-        var plan = Plan(run, stepId, rerun: true);
+        var plan = Plan(run, stepId, rerun: !fork);
         return plan is null
             ? new RerunPreview(runId, run.Doc.Revision, run.Doc.Generation, stepId, [], [], [], [], ["step_not_found"])
-            : new RerunPreview(runId, run.Doc.Revision, run.Doc.Generation, stepId, plan.Inherited, plan.Invalidated, plan.FreshInput, plan.Children, plan.Blockers);
+            : new RerunPreview(runId, run.Doc.Revision, run.Doc.Generation, stepId, plan.Inherited, plan.Invalidated, plan.FreshInput, plan.Children, plan.Blockers)
+            {
+                ChildJobs = plan.ChildJobs,
+            };
     }, ct);
 
     public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,

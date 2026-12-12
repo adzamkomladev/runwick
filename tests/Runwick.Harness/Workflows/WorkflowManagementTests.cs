@@ -378,6 +378,75 @@ public abstract class WorkflowManagementTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF14")]
+    public async Task New_run_ids_on_hidden_queues_stay_unconfirmed_and_a_signal_is_bound_to_the_wait_it_names()
+    {
+        await using var f = await Start("wfmgmt_lineage");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["done"] = async (_, wf, _) => await wf.StepAsync("a", () => Task.FromResult("a"));
+        scripts.Scripts["corr"] = async (_, wf, _) =>
+        {
+            var go = await wf.WaitForEventAsync<string>("go", correlationId: "c-1");
+            return await wf.StepAsync("b", () => Task.FromResult(go.Value!));
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        await using var wb = WorkerHost.Create(f.ClientConnectionString("other"), f.Application, f.Faults, 1, queue: "wf-b",
+            services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>().ToQueue("wf-b"));
+        await wb.StartAsync();
+        var (session, sessionB) = (Session(w), Session(wb));
+        async Task<Guid> Run(string script) => (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+            JsonNode.Parse($$"""{"script":"{{script}}"}""")), Ct)).RunId;
+
+        // Edit and rerun through the wf-b host: the new run lands on wf-b. A reader of the source's queue only sees the source's history
+        // and audit rows, without the new run's ID; a reader of both queues sees it.
+        var source = await Run("done");
+        await WaitState(w, source, "completed");
+        var qa = (await session.GetWorkflowAsync(Admin, source, Ct)).Run.Queue;
+        var edited = await sessionB.ControlWorkflowAsync(Admin, source, "edit-and-rerun",
+            Command(await session.GetWorkflowAsync(Admin, source, Ct)) with { Acknowledge = true, Input = JsonNode.Parse("""{"script":"done"}""") }, Ct);
+        Assert.True(edited.Succeeded);
+        Assert.Equal("wf-b", (await session.GetWorkflowAsync(Admin, edited.NewRunId!.Value, Ct)).Run.Queue);
+        var readA = Scoped("read-a", (ManagementPermissions.WorkflowsRead, qa), (ManagementPermissions.AuditRead, null));
+        Assert.Null(Assert.Single((await session.ListWorkflowHistoryAsync(readA, source, cancellationToken: Ct)).Items).NewRunId);
+        Assert.Equal(edited.NewRunId, Assert.Single((await session.ListWorkflowHistoryAsync(Admin, source, cancellationToken: Ct)).Items).NewRunId);
+        var rowA = Assert.Single((await session.ListAuditAsync(readA, new AuditQuery("workflow", source.ToString("D")), Ct)).Items);
+        Assert.False(rowA.Details.ContainsKey("newRunId"));
+        Assert.Equal(edited.NewRunId.Value.ToString("D"),
+            (string?)Assert.Single((await session.ListAuditAsync(Admin, new AuditQuery("workflow", source.ToString("D")), Ct)).Items).Details["newRunId"]);
+
+        // A host that runs no workflows has no queue for a fork's or an edit's new run: refused before anything is written.
+        await using var bare = WorkerHost.Create(f.ClientConnectionString("bare"), f.Application, f.Faults, 1, queue: "plain");
+        await bare.StartAsync();
+        var step = (await session.ListWorkflowStepsAsync(Admin, source, cancellationToken: Ct)).Items.Single().StepId;
+        Assert.DoesNotContain("fork", (await Session(bare).GetWorkflowAsync(Admin, source, Ct)).AllowedActions);
+        var noQueue = await Assert.ThrowsAsync<ManagementValidationException>(() => Session(bare).PreviewWorkflowAsync(Admin,
+            new WorkflowPreviewRequest("fork", source, step), Ct));
+        Assert.Equal("workflow_not_registered", noQueue.Code);
+
+        // A signal naming the wait it was meant for: another correlation (a different address) or a closed wait is refused, not buffered.
+        var corr = await Run("corr");
+        await WaitState(w, corr, "waiting");
+        var wait = Assert.Single((await session.GetWorkflowAsync(Admin, corr, Ct)).OpenWaits).WaitId;
+        var other = await Assert.ThrowsAsync<ManagementConflictException>(() => session.SignalWorkflowAsync(Admin, corr,
+            new WorkflowSignalRequest("go", "m-0", JsonNode.Parse("\"x\""), "c-2", WaitId: wait), Ct));
+        Assert.Equal("stale_wait", other.Code);
+        var signal = new WorkflowSignalRequest("go", "m-1", JsonNode.Parse("\"yes\""), "c-1", WaitId: wait);
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, corr, signal, Ct)).Disposition);
+        await WaitState(w, corr, "completed");
+        // A resend of the stored message is answered by the store (the run has closed since), not refused as stale_wait.
+        Assert.Equal("run_closed", (await session.SignalWorkflowAsync(Admin, corr, signal, Ct)).Disposition);
+        Assert.Equal("stale_wait", (await Assert.ThrowsAsync<ManagementConflictException>(() => session.SignalWorkflowAsync(Admin, corr,
+            signal with { MessageId = "m-2" }, Ct))).Code);
+
+        // A fork copies no wait, so its preview names the event received before the cut; an in-place rerun keeps it.
+        var stepB = (await session.ListWorkflowStepsAsync(Admin, corr, cancellationToken: Ct)).Items.Single(x => x.Name == "b").StepId;
+        Assert.Equal(["go"], (await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("fork", corr, stepB), Ct)).Cut!.FreshInput);
+        Assert.Empty((await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("rerun", corr, stepB), Ct)).Cut!.FreshInput);
+    }
+
+    [Fact]
     [Trait("Case", "WF-MGMT-03")]
     public async Task Retention_expires_finished_run_detail_and_keeps_open_runs()
     {

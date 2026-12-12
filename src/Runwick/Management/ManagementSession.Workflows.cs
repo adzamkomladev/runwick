@@ -38,9 +38,17 @@ internal sealed partial class ManagementSession
     /// <summary>Fork and edit-and-rerun make their run on this host's activation queue (<see cref="WorkflowControl"/>), whatever the source's queue.</summary>
     string DestinationQueue => runtime.Registry.ByType(typeof(WorkflowActivation))?.Queue ?? "";
 
-    /// <summary><c>Workflows.Start</c> on the queue the new run of a fork or edit-and-rerun lands on (24 §17.1), else 403.</summary>
+    /// <summary>
+    /// <c>Workflows.Start</c> on the queue the new run of a fork or edit-and-rerun lands on (24 §17.1), else 403; a host without an
+    /// activation queue has nowhere to put it (400 <c>workflow_not_registered</c>).
+    /// </summary>
     void RequireStartOnDestination(ManagementCaller caller)
     {
+        if (DestinationQueue.Length == 0)
+        {
+            throw new ManagementValidationException(RunwickErrorCodes.WorkflowNotRegistered, "This host runs no workflows: the new run would have no queue.");
+        }
+
         if (!Covers(caller, P.WorkflowsStart, DestinationQueue))
         {
             throw new ManagementDeniedException(P.WorkflowsStart);
@@ -58,6 +66,11 @@ internal sealed partial class ManagementSession
     static string Ticks(DateTimeOffset t) => t.UtcTicks.ToString(CultureInfo.InvariantCulture);
 
     static DateTimeOffset FromTicks(string s) => new(long.Parse(s, CultureInfo.InvariantCulture), TimeSpan.Zero);
+
+    /// <summary>Of <paramref name="ids"/>, the runs under <paramref name="queues"/> (a caller's <c>Workflows.Read</c>), in one read.</summary>
+    async Task<HashSet<Guid>> VisibleRunsAsync(IReadOnlyList<string>? queues, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        ids.Count == 0 ? [] : (await Read(() => Wf.ListRunsAsync(Filter(queues, ids: [.. ids]), null, ids.Count, ct), ct).ConfigureAwait(false))
+            .Select(r => r.RunId).ToHashSet();
 
     static WorkflowSummary Summary(WorkflowRunHead h) => new(h.RunId, h.Name, h.Version, h.Queue, h.State, h.Revision, h.Generation, h.Paused, h.ErrorCode,
         h.AbandonReason, h.CleanupState, h.CompensationState, h.CreatedAt, h.UpdatedAt, h.CompletedAt, h.DetailExpiredAt is not null, h.DueAt);
@@ -314,8 +327,7 @@ internal sealed partial class ManagementSession
         var run = await RunAsync(caller, runId, detail: false, cancellationToken).ConfigureAwait(false);
         var h = run.Head;
         var linked = new[] { h.ParentRunId, h.PredecessorRunId, h.SuccessorRunId, h.SourceRunId }.OfType<Guid>().Distinct().ToArray();
-        var visible = linked.Length == 0 ? [] : (await Read(() => Wf.ListRunsAsync(Filter(Require(caller, P.WorkflowsRead), ids: linked), null, linked.Length,
-            cancellationToken), cancellationToken).ConfigureAwait(false)).Select(r => r.RunId).ToHashSet();
+        var visible = await VisibleRunsAsync(Require(caller, P.WorkflowsRead), linked, cancellationToken).ConfigureAwait(false);
         Guid? Seen(Guid? id) => id is { } x && visible.Contains(x) ? x : null; // a linked run outside the caller's queues stays unconfirmed
         var lineage = new WorkflowLineage(Seen(h.ParentRunId), Seen(h.PredecessorRunId), Seen(h.SuccessorRunId), Seen(h.SourceRunId),
             h.SourceRunId is null ? null : h.SourceKind, Seen(h.SourceRunId) is null ? null : h.SourceStepId, h.ChainDepth);
@@ -345,16 +357,20 @@ internal sealed partial class ManagementSession
                 "wake" => h.State == "waiting" && run.Waits.Any(w => w is { State: "open", Kind: "sleep" }),
                 "retry" or "supply-result" => h.State == "needs_attention" && run.Steps.Any(s => s.State == "failed"),
                 "rerun" => (closed || h.State == "needs_attention") && h.State != "continued" && run.Steps.Any(s => s.Kind == "step"),
-                "fork" => Covers(caller, P.WorkflowsStart, DestinationQueue) && run.Steps.Any(s => s.Kind == "step"),
-                "edit-and-rerun" => Covers(caller, P.WorkflowsStart, DestinationQueue) && registered is not null && closed,
-                "compensate" => registered is { Undoable.Count: > 0 } && closed && h.CompensationState is null,
+                "fork" => DestinationQueue.Length > 0 && Covers(caller, P.WorkflowsStart, DestinationQueue) && run.Steps.Any(s => s.Kind == "step"),
+                "edit-and-rerun" => DestinationQueue.Length > 0 && Covers(caller, P.WorkflowsStart, DestinationQueue) && registered is not null && closed,
+                // As the store admits it: a finished compensation does not stop a later one for the steps not yet undone.
+                "compensate" => registered is { Undoable.Count: > 0 } && Compensable(h.State) && h.CompensationState != "requested",
                 _ => false,
             }),
         ];
     }
 
+    /// <summary>The run states a compensation request is accepted in (the store's own check).</summary>
+    static bool Compensable(string state) => state is "needs_attention" or "failed" or "completed" or "cancelled" or "timed_out";
+
     static WorkflowStepSummary Step(WorkflowStepRow s, int generation, Func<IReadOnlyList<string>?, IReadOnlyList<string>?> dependsOn) => new(s.StepId,
-        s.Ordinal, s.Kind, s.Name, s.Key is not null, s.Occurrence, s.State, s.ErrorCode, s.Attempts, s.Generation, s.Generation < generation,
+        s.Ordinal, s.Kind, s.Name, s.Key is not null, s.Occurrence, s.State, s.ErrorCode, s.Attempts, s.Generation, s.Generation < generation || s.InheritedFrom is not null,
         s.Result is not null, s.ResultType, s.CreatedAt, s.CompletedAt, dependsOn(s.DependsOn));
 
     /// <summary>
@@ -450,7 +466,12 @@ internal sealed partial class ManagementSession
         }
 
         var page = rows.Take(size + 1).ToList();
-        return new ManagementPage<WorkflowHistoryEntry>([.. page.Take(size).Select(History)], run.ObservedAt, page.Count > size
+        var entries = page.Take(size).Select(History).ToList();
+        // A fork or edit's new run may be on a queue the reader cannot see: its ID is left out, never confirmed (24 §17.1).
+        var seen = await VisibleRunsAsync(Require(caller, P.WorkflowsRead), [.. entries.Select(e => e.NewRunId).OfType<Guid>().Distinct()], cancellationToken)
+            .ConfigureAwait(false);
+        return new ManagementPage<WorkflowHistoryEntry>([.. entries.Select(e => e.NewRunId is { } n && !seen.Contains(n) ? e with { NewRunId = null } : e)],
+            run.ObservedAt, page.Count > size
             ? cursors.Seal("workflow-history", App, filters, hash,
                 [page[size - 1].ResultingRevision.ToString(CultureInfo.InvariantCulture), page[size - 1].CommandId.ToString("D")])
             : null);
@@ -516,6 +537,7 @@ internal sealed partial class ManagementSession
         var queues = Require(caller, P.WorkflowsRead);
         var children = new Dictionary<Guid, WorkflowRunRead>();
         var tried = new HashSet<Guid>();
+        var visible = new HashSet<Guid>(); // a child ID is named only when the caller may read that run; else its wait ID stands in
         var frontier = new List<(WorkflowRunRead Run, int Depth)> { (run, 0) };
         while (frontier.Count > 0 && tried.Count < MaxAnalysisChildren)
         {
@@ -542,6 +564,7 @@ internal sealed partial class ManagementSession
                 }
 
                 var heads = await Read(() => Wf.ListRunsAsync(Filter(queues, ids: ids), null, ids.Count, cancellationToken), cancellationToken).ConfigureAwait(false);
+                visible.UnionWith(heads.Select(x => x.RunId));
                 foreach (var head in heads.Where(x => x.DetailExpiredAt is null))
                 {
                     if (await Read(() => Wf.ReadRunAsync(head.RunId, cancellationToken), cancellationToken).ConfigureAwait(false) is { Head.DetailExpiredAt: null } sub)
@@ -555,7 +578,9 @@ internal sealed partial class ManagementSession
             frontier = next;
         }
 
-        var a = WorkflowAnalyzer.Analyze(run, id => children.GetValueOrDefault(id));
+        // A child job's ID is named for a caller whose Jobs.Read covers every queue (no per-job lookup); a child run's when it was read above.
+        var jobsEverywhere = TryScope(caller, P.JobsRead, out var jobQueues) && jobQueues is null;
+        var a = WorkflowAnalyzer.Analyze(run, id => children.GetValueOrDefault(id), (id, kind) => kind == "workflow" ? visible.Contains(id) : jobsEverywhere);
         double? baselineP50 = null;
         var baselineRuns = 0;
         if (baseline)
@@ -580,10 +605,6 @@ internal sealed partial class ManagementSession
         return await CutAsync(caller, runId, stepId, fork: false, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>What blocks an in-place rerun only; a fork leaves its source as it is, so it is not blocked by them (24 §13.5).</summary>
-    static readonly string[] InPlaceBlockers =
-        ["run_not_quiescent", "superseded_chain_member", "run_abandoned", "active_cleanup", "compensation_in_progress", "live_child", "result_delivered_to_parent"];
-
     async Task<WorkflowRerunPreview> CutAsync(ManagementCaller caller, Guid runId, string? stepId, bool fork, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(stepId))
@@ -591,40 +612,45 @@ internal sealed partial class ManagementSession
             throw new ManagementValidationException("invalid_request", "stepId is required.");
         }
 
-        var p = await Read(() => Control.PreviewRerunAsync(runId, stepId, ct), ct).ConfigureAwait(false)
+        // The store plans a fork as the fork command does (every wait met again, no in-place blockers), so preview and command agree.
+        var p = await Read(() => Control.PreviewRerunAsync(runId, stepId, fork, ct), ct).ConfigureAwait(false)
             ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
         return new WorkflowRerunPreview(p.RunId, p.Revision, p.Generation, p.StepId, p.Inherited, p.Invalidated, p.FreshInput,
-            await VisibleChildrenAsync(caller, p.ImpactedChildren, ct).ConfigureAwait(false),
-            fork ? [.. p.Blockers.Where(b => !InPlaceBlockers.Contains(b))] : p.Blockers);
+            await VisibleChildrenAsync(caller, p.ImpactedChildren, p.ChildJobs, ct).ConfigureAwait(false), p.Blockers);
     }
+
+    /// <summary>Child job IDs a preview checks one by one for a caller whose <c>Jobs.Read</c> is queue-scoped; the rest are left out.</summary>
+    public const int MaxPreviewJobLookups = 100;
 
     /// <summary>
     /// The child job and workflow IDs the caller may see (24 §17.1): a run under its <c>Workflows.Read</c> queues, a job under its
     /// <c>Jobs.Read</c> queues; anything else is left out, never confirmed.
     /// </summary>
-    async Task<IReadOnlyList<string>> VisibleChildrenAsync(ManagementCaller caller, IReadOnlyList<string> children, CancellationToken ct)
+    async Task<IReadOnlyList<string>> VisibleChildrenAsync(ManagementCaller caller, IReadOnlyList<string> children, IReadOnlyList<string> childJobs,
+        CancellationToken ct)
     {
         if (children.Count == 0)
         {
             return children;
         }
 
-        var ids = children.Select(c => Guid.Parse(c)).Distinct().ToArray();
-        var runs = (await Read(() => Wf.ListRunsAsync(Filter(Require(caller, P.WorkflowsRead), ids: ids), null, ids.Length, ct), ct).ConfigureAwait(false))
-            .Select(r => r.RunId).ToHashSet();
-        var visible = new List<string>();
-        foreach (var child in children)
+        var jobs = childJobs.Select(Guid.Parse).ToHashSet();
+        var visible = await VisibleRunsAsync(Require(caller, P.WorkflowsRead), [.. children.Select(Guid.Parse).Where(id => !jobs.Contains(id)).Distinct()], ct)
+            .ConfigureAwait(false);
+        if (TryScope(caller, P.JobsRead, out var jobQueues))
         {
-            var id = Guid.Parse(child);
-            // shortcut: one queue read per child job; previews name a handful in practice, a batched read would bound a wide fan-out.
-            if (runs.Contains(id) || (TryScope(caller, P.JobsRead, out _)
-                && await Read(() => Store.QueueOfAsync(App, id, null, ct), ct).ConfigureAwait(false) is { } job && Covers(caller, P.JobsRead, job.Queue)))
+            // shortcut: no batched job-queue read exists yet, so a queue-scoped reader gets at most MaxPreviewJobLookups child jobs checked.
+            foreach (var id in jobQueues is null ? jobs : jobs.Take(MaxPreviewJobLookups))
             {
-                visible.Add(child);
+                if (jobQueues is null || (await Read(() => Store.QueueOfAsync(App, id, null, ct), ct).ConfigureAwait(false) is { } job
+                    && jobQueues.Contains(job.Queue, StringComparer.Ordinal)))
+                {
+                    visible.Add(id);
+                }
             }
         }
 
-        return visible;
+        return [.. children.Distinct(StringComparer.Ordinal).Where(c => visible.Contains(Guid.Parse(c)))];
     }
 
     public async Task<WorkflowPreview> PreviewWorkflowAsync(ManagementCaller caller, WorkflowPreviewRequest request, CancellationToken cancellationToken = default)
@@ -661,13 +687,26 @@ internal sealed partial class ManagementSession
             {
                 var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
                 var undoable = Registered.Find(head.Name, head.Version)?.Undoable ?? [];
-                var requested = request.Steps ?? [.. run.Steps.Where(s => s is { Kind: "step", State: "succeeded" } && undoable.Contains(s.Name)).Select(s => s.StepId)];
-                var targets = run.Steps.Where(s => requested.Contains(s.StepId) && s is { Kind: "step", State: "succeeded" } && undoable.Contains(s.Name))
-                    .OrderByDescending(s => s.Ordinal).Select(s => s.StepId).ToList();
+                // The store's target rules (24 §13.6): a succeeded or pending (its effect may have happened) registered step of this run,
+                // not one a fork inherited (the source's effect) and not one already undone in this generation.
+                var undone = run.Steps.Where(s => s.Kind == "undone").Select(s => s.Name + "/" + s.Occurrence).ToHashSet(StringComparer.Ordinal);
+                bool Eligible(WorkflowStepRow s) => s is { Kind: "step", State: "succeeded" or "pending", InheritedFrom: null } && undoable.Contains(s.Name)
+                    && !undone.Contains(s.StepId + "/" + s.Generation.ToString(CultureInfo.InvariantCulture));
+                var requested = request.Steps ?? [.. run.Steps.Where(Eligible).Select(s => s.StepId)];
+                var targets = run.Steps.Where(s => requested.Contains(s.StepId) && Eligible(s)).OrderByDescending(s => s.Ordinal).Select(s => s.StepId).ToList();
                 List<string> blockers = [.. requested.Except(targets).Select(s => "not_undoable:" + s)];
                 if (undoable.Count == 0)
                 {
                     blockers.Add(RunwickErrorCodes.WorkflowNotRegistered);
+                }
+
+                if (head.CompensationState == "requested")
+                {
+                    blockers.Add("compensation_in_progress");
+                }
+                else if (!Compensable(head.State))
+                {
+                    blockers.Add("run_not_quiescent");
                 }
 
                 return new WorkflowPreview(request.Action, runId, head.Revision, head.Generation, head.State, blockers, null, targets, null, now);
@@ -686,6 +725,7 @@ internal sealed partial class ManagementSession
         var ids = items!.Select(i => i.RunId).Distinct().ToArray();
         var heads = (await Read(() => Wf.ListRunsAsync(Filter(queues, ids: ids), null, ids.Length, ct), ct).ConfigureAwait(false)).ToDictionary(h => h.RunId);
         var preview = new List<WorkflowPreviewItem>(items!.Count);
+        var failedSteps = new Dictionary<Guid, List<string>?>(); // one read per run, however many items name it
         foreach (var i in items!)
         {
             if (!heads.TryGetValue(i.RunId, out var h))
@@ -703,12 +743,19 @@ internal sealed partial class ManagementSession
 
             List<string> blockers = h.Revision != i.ExpectedRevision ? ["stale_revision"] : [];
             var stepId = i.StepId;
-            if (i.Action == "retry" && stepId is null)
+            if (i.Action == "retry" && stepId is null && blockers.Count == 0)
             {
                 // A retry names its failed step; the preview picks it when the run has exactly one, else the operator chooses on the run.
-                var failed = h.State == "needs_attention" && h.DetailExpiredAt is null
-                    ? (await Read(() => Wf.ReadRunAsync(h.RunId, ct), ct).ConfigureAwait(false))?.Steps.Where(s => s.State == "failed").Select(s => s.StepId).ToList()
-                    : null;
+                // shortcut: the step comes from the run's full read (once per run); a failed-steps query per store would read less.
+                if (!failedSteps.TryGetValue(h.RunId, out var failed))
+                {
+                    failed = h.State == "needs_attention" && h.DetailExpiredAt is null
+                        ? (await Read(() => Wf.ReadRunAsync(h.RunId, ct), ct).ConfigureAwait(false))?.Steps.Where(s => s is { Kind: "step", State: "failed" })
+                            .Select(s => s.StepId).ToList()
+                        : null;
+                    failedSteps[h.RunId] = failed;
+                }
+
                 stepId = failed is [var only] ? only : null;
                 if (stepId is null)
                 {
@@ -815,6 +862,14 @@ internal sealed partial class ManagementSession
     async Task CheckSignalTypeAsync(Guid runId, WorkflowSignalRequest request, byte[] bytes, CancellationToken ct)
     {
         var run = await Read(() => Wf.ReadRunAsync(runId, ct), ct).ConfigureAwait(false);
+        // Bound to a wait the caller saw: it must still be open at the same full address (event name and correlation), else 409 stale_wait.
+        // A resend of a message already stored skips this, so the store answers it as a duplicate.
+        if (request.WaitId is { } waitId && run?.Inbox.Any(m => m.MessageId == request.MessageId) != true && run?.Waits.Any(w => w.WaitId == waitId && w.State == "open" && w.EventName == request.EventName
+            && w.CorrelationId == request.CorrelationId) != true)
+        {
+            throw new ManagementConflictException("stale_wait", "The wait is no longer open at that address.");
+        }
+
         var type = run?.Waits.FirstOrDefault(w => w is { State: "open", Kind: "event" or "read" or "member", EventType: not null }
             && w.EventName == request.EventName)?.EventType; // waits of one event name share its declared type, whatever their correlation
         if (type is null)

@@ -67,11 +67,12 @@ function useLoadMore(steps, generation) {
   const load = () => {
     setState((x) => ({ ...x, loading: true }))
     let moved = false
-    // A cursor belongs to one generation: after a rerun the server answers the first page, so the appended pages are dropped, not mixed.
-    router.reload({ only: ['steps', 'run'], data: { cursor: steps.next }, preserveUrl: true, preserveScroll: true,
+    // A cursor belongs to one generation: after a rerun the server refuses it and answers the first page (notice invalid_cursor), so
+    // the list is replaced, not mixed. The run and steps are separate reads: a rerun between them shows in either signal.
+    router.reload({ only: ['steps', 'run', 'notice'], data: { cursor: steps.next }, preserveUrl: true, preserveScroll: true,
       onSuccess: (page) => {
-        moved = page.props.run?.run?.generation !== generation
-        if (moved) router.reload({ only: ['steps'], reset: ['steps'], preserveUrl: true, preserveScroll: true })
+        moved = page.props.run?.run?.generation !== generation || page.props.notice === 'invalid_cursor'
+        if (moved) router.reload({ only: ['steps', 'notice'], reset: ['steps'], preserveUrl: true, preserveScroll: true })
       },
       onFinish: () => setState((x) => ({ ...x, more: !moved, loading: false })) })
   }

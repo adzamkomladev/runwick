@@ -322,7 +322,7 @@ public abstract class WorkflowTelemetryTestsBase
         public Task<StoreReply<WorkflowControlResult>> ControlAsync(WorkflowCommand command, WorkflowAction action, CancellationToken ct) =>
             C(inner.ControlAsync(command, action, ct));
 
-        public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct) => C(inner.PreviewRerunAsync(runId, stepId, ct));
+        public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct) => C(inner.PreviewRerunAsync(runId, stepId, fork, ct));
 
         public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
             CancellationToken ct) => C(inner.EndCompensationAsync(runId, attemptId, error, attributes, attemptScope, ct));

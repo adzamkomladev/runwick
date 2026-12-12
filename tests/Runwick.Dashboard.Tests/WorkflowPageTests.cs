@@ -282,4 +282,33 @@ public sealed class WorkflowPageTests
             Assert.DoesNotContain(Reason, text, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    [Trait("Case", "DASH-WF-07")]
+    public async Task Bulk_preview_keeps_the_dashboard_cap_and_a_signal_goes_only_to_the_wait_at_its_address()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("dwf07"));
+        await using var h = await DashHost.StartAsync(f, workflows: true);
+        var (w, order, _) = await RunAsync(f, h);
+        await using var _ = w;
+        var admin = h.Browser(Users.Admin);
+        var runUrl = $"/runwick/workflows/{order}";
+        await admin.LoadAsync(runUrl);
+
+        // The preview refuses what the dashboard's submit would refuse: more than 100 items.
+        var detail = (await admin.VisitJsonAsync(runUrl)).Props().GetProperty("run");
+        var revision = detail.GetProperty("run").GetProperty("revision").GetInt64();
+        var items = Enumerable.Range(0, 101).Select(_ => new { runId = order, action = "pause", commandId = Guid.NewGuid(), expectedRevision = revision }).ToArray();
+        Assert.Equal(HttpStatusCode.BadRequest, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items = items[..100] })).StatusCode);
+
+        // A correlation the displayed wait does not have is another address: refused as stale_wait, nothing stored, the run still waits.
+        var wait = detail.GetProperty("openWaits")[0].GetProperty("waitId").GetString();
+        var wrong = await admin.PostAsync(runUrl + "/signal",
+            new { expectedRevision = revision, waitId = wait, eventName = "approval", correlationId = "elsewhere", payload = "yes" }, Guid.NewGuid());
+        Assert.Equal("stale_wait", (await Browser.JsonAsync(wrong)).Props().GetProperty("outcome").GetProperty("code").GetString());
+        Assert.Equal("waiting", (await Session(h).GetWorkflowAsync(Admin, order, Ct)).Run.State);
+        Assert.Equal(HttpStatusCode.SeeOther, (await admin.PostAsync(runUrl + "/signal",
+            new { expectedRevision = revision, waitId = wait, eventName = "approval", payload = "yes" }, Guid.NewGuid())).StatusCode);
+    }
 }

@@ -600,14 +600,21 @@ internal sealed partial class ManagementSession(
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
         var read = await Read(() => Store.ListAuditAsync(App, new AuditFilter(query.TargetKind, query.TargetId, query.From, query.To, workflowQueues), after,
             size + 1, cancellationToken), cancellationToken).ConfigureAwait(false);
+        // A fork or edit's new run may be on a queue the reader cannot see: its ID is left out of the row, never confirmed (24 §17.1).
+        var related = read.Value.Where(a => a.TargetKind == "workflow").Select(a => NewRunId(a)).OfType<Guid>().Distinct().ToList();
+        var seen = related.Count == 0 ? [] : await VisibleRunsAsync(workflowQueues, related, cancellationToken).ConfigureAwait(false);
         var items = read.Value.Select(a => a with
         {
             // Only allowlisted detail keys leave the store.
-            Details = new([.. a.Details.Where(d => AllowedAuditDetails.Contains(d.Key)).Select(d => KeyValuePair.Create(d.Key, d.Value?.DeepClone()))]),
+            Details = new([.. a.Details.Where(d => AllowedAuditDetails.Contains(d.Key) && (d.Key != "newRunId" || a.TargetKind != "workflow"
+                    || (NewRunId(a) is { } n && seen.Contains(n))))
+                .Select(d => KeyValuePair.Create(d.Key, d.Value?.DeepClone()))]),
         }).ToList();
         return Page(new StoreRead<IReadOnlyList<AuditEntry>>(items, read.ObservedAt), size, "audit", filters, scope,
             a => [a.AuditId.ToString(CultureInfo.InvariantCulture)]);
     }
+
+    static Guid? NewRunId(AuditEntry a) => a.Details["newRunId"] is System.Text.Json.Nodes.JsonValue v && Guid.TryParse((string?)v, out var id) ? id : null;
 
     /// <summary>The queues whose workflow audit rows the caller sees: those of its <c>Workflows.Read</c> grants (null all, empty none).</summary>
     static IReadOnlyList<string>? WorkflowAuditQueues(ManagementCaller caller) =>

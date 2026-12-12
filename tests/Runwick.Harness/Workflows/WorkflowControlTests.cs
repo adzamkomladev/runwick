@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
+using Runwick.Management;
 using Runwick.Protocol;
 using Runwick.Workflows;
 using static Runwick.Harness.Store.WorkflowSql;
@@ -66,6 +67,15 @@ public abstract class WorkflowControlTestsBase
     static IWorkflowControl Control(WorkerHost w) => w.Services.GetRequiredService<IWorkflowControl>();
 
     static IWorkflowStore Store(WorkerHost w) => w.Services.GetRequiredService<IWorkflowStore>();
+
+    static IManagementSession Session(WorkerHost w) => w.Services.GetRequiredService<IManagementSession>();
+
+    static readonly ManagementCaller Admin = new(new ManagementActor("ops@example.test", "Operator", "test"),
+        [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+
+    /// <summary>The steps the management preview offers to compensate by default (24 §13.6).</summary>
+    static async Task<IReadOnlyList<string>> Offered(WorkerHost w, WorkflowRunId run) =>
+        (await Session(w).PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("compensate", run.Value), TestContext.Current.CancellationToken)).Compensation!;
 
     static async Task<WorkflowCommand> Cmd(WorkerHost w, WorkflowRunId run, Guid? id = null)
     {
@@ -314,6 +324,12 @@ public abstract class WorkflowControlTestsBase
         var ship = await StepId(f, source, "ship");
         var before = (await Store(w).GetAsync(source.Value, CancellationToken.None))!;
 
+        // A fork copies no wait: its preview names the approval received before the cut, which the fork waits for again.
+        var preview = (await Control(w).PreviewRerunAsync(source.Value, ship, fork: true))!;
+        Assert.Equal(["approval"], preview.FreshInput);
+        Assert.Empty(preview.Blockers);
+        Assert.Empty((await Control(w).PreviewRerunAsync(source.Value, ship))!.FreshInput);
+
         var fork = await Cmd(w, source);
         var forked = await Control(w).ForkAsync(fork, ship, "order-1-fork");
         Applied(forked, "forked");
@@ -332,7 +348,9 @@ public abstract class WorkflowControlTestsBase
         Assert.Equal("ch0:forked", (await Result(w, copy)).Value);
         Assert.Equal((1, 2), (scripts.Count("charge"), scripts.Count("ship")));
 
-        // The inherited charge is the source's effect: only the source may undo it, never the fork as well.
+        // The inherited charge is the source's effect: only the source may undo it, never the fork as well (nor is it offered).
+        Assert.Empty(await Offered(w, copy));
+        Assert.Equal([await StepId(f, source, "charge")], await Offered(w, source));
         Refused(await Control(w).CompensateAsync(await Cmd(w, copy), [await StepId(f, copy, "charge")]), StoreStatus.InvalidState, "workflow_step_inherited");
 
         // The source is intact: same state, steps and waits; one history row and a revision step.
@@ -400,6 +418,9 @@ public abstract class WorkflowControlTestsBase
         Assert.Equal(["refund|undo", "undone|" + charge], await Text(f,
             "SELECT CASE kind WHEN 'undone' THEN kind || '|' || name ELSE name || '|' || kind END FROM runwick.wf_steps WHERE run_id = @r AND kind IN ('undo', 'undone') ORDER BY kind", run));
         Refused(await Control(w).CompensateAsync(await Cmd(w, run), [charge]), StoreStatus.InvalidState, "workflow_step_compensated");
+        // A finished compensation leaves the action open for steps not undone yet, and the undone charge is no longer offered.
+        Assert.Contains("compensate", (await Session(w).GetWorkflowAsync(Admin, run.Value, TestContext.Current.CancellationToken)).AllowedActions);
+        Assert.Empty(await Offered(w, run));
         Assert.Equal((WorkflowOutcomeStatus.Completed, "done"), ((await Result(w, run)).Status, (await Result(w, run)).Value));
 
         // A rerun starts a new generation: the replaced generation's compensation fields do not carry over (B3 review).

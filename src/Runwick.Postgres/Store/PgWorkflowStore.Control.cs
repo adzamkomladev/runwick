@@ -388,7 +388,7 @@ internal sealed partial class PgWorkflowStore
 
     /// <summary>A cut at a step (24 §13.4): what is inherited, what is invalidated, and what blocks it.</summary>
     sealed record CutPlan(int Ordinal, DateTimeOffset Completed, List<string> Inherited, List<string> Invalidated, List<string> Waits,
-        List<string> FreshInput, List<string> Children, List<string> Blockers);
+        List<string> FreshInput, List<string> Children, List<string> ChildJobs, List<string> Blockers);
 
     /// <summary>
     /// The cut at <paramref name="stepId"/>: steps before it (call order) are inherited, it and later steps are invalidated, and waits
@@ -451,17 +451,19 @@ internal sealed partial class PgWorkflowStore
             blockers.Add("ambiguous_parallel_cut");
         }
 
-        var later = waits.Where(w => w.Created >= sel.Completed).ToList();
+        // A fork copies no wait (24 §13.5): it meets every wait of the run again, those before the cut included.
+        var later = rerun ? waits.Where(w => w.Created >= sel.Completed).ToList() : waits;
         return new CutPlan(sel.Ordinal, sel.Completed,
             [.. steps.Where(s => s.Ordinal < sel.Ordinal).Select(s => s.Id)],
             [.. steps.Where(s => s.Ordinal >= sel.Ordinal).Select(s => s.Id)],
             [.. later.Select(w => w.Id)],
             [.. later.Where(w => w.Kind is "event" or "read" or "member").Select(w => w.Event!).Distinct()],
             [.. later.Where(w => w.Child is not null).Select(w => w.Child!.Value.ToString("D"))],
+            [.. later.Where(w => w.Kind == "job" && w.Child is not null).Select(w => w.Child!.Value.ToString("D"))],
             blockers);
     }
 
-    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct) => InTransaction<RerunPreview?>(async (conn, tx) =>
+    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct) => InTransaction<RerunPreview?>(async (conn, tx) =>
     {
         if ((await Rows(conn, tx, $"SELECT {RunRefColumns} FROM runwick.wf_runs WHERE run_id = @run AND application = @app", ReadRef, ct,
             ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault() is not { } run)
@@ -469,10 +471,13 @@ internal sealed partial class PgWorkflowStore
             return null;
         }
 
-        var plan = await Plan(conn, tx, runId, run, stepId, rerun: true, ct).ConfigureAwait(false);
+        var plan = await Plan(conn, tx, runId, run, stepId, rerun: !fork, ct).ConfigureAwait(false);
         return plan is null
             ? new RerunPreview(runId, run.Revision, run.Generation, stepId, [], [], [], [], ["step_not_found"])
-            : new RerunPreview(runId, run.Revision, run.Generation, stepId, plan.Inherited, plan.Invalidated, plan.FreshInput, plan.Children, plan.Blockers);
+            : new RerunPreview(runId, run.Revision, run.Generation, stepId, plan.Inherited, plan.Invalidated, plan.FreshInput, plan.Children, plan.Blockers)
+            {
+                ChildJobs = plan.ChildJobs,
+            };
     }, ct);
 
     public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,

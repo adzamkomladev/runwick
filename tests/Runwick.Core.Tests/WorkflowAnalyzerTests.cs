@@ -33,7 +33,7 @@ public sealed class WorkflowAnalyzerTests
     [Fact]
     public void Totals_are_unions_and_the_critical_path_walks_back_through_the_join()
     {
-        var a = WorkflowAnalyzer.Analyze(Run(400, Ms(7000)), _ => null);
+        var a = WorkflowAnalyzer.Analyze(Run(400, Ms(7000)), _ => null, (_, _) => true);
 
         // Steps a and b overlap: active time counts their union once (500 ms), plus c's two tries.
         Assert.Equal((7000d, 700d, 1000d, 200d), (a.ElapsedMs, a.ActiveMs, a.BackoffMs, a.QueueMs));
@@ -55,7 +55,7 @@ public sealed class WorkflowAnalyzerTests
     [Fact]
     public void A_join_whose_branches_end_together_is_a_tie_and_an_open_run_is_provisional()
     {
-        var a = WorkflowAnalyzer.Analyze(Run(600), _ => null);
+        var a = WorkflowAnalyzer.Analyze(Run(600), _ => null, (_, _) => true);
         Assert.Equal("a,b", Assert.Single(a.Ties));
         Assert.True(a.Provisional);
         Assert.Equal(8000d, a.ElapsedMs);
@@ -64,7 +64,7 @@ public sealed class WorkflowAnalyzerTests
     [Fact]
     public void Without_activation_timings_no_delay_is_ranked()
     {
-        var a = WorkflowAnalyzer.Analyze(Run(400, Ms(7000)) with { Activations = [] }, _ => null);
+        var a = WorkflowAnalyzer.Analyze(Run(400, Ms(7000)) with { Activations = [] }, _ => null, (_, _) => true);
         Assert.Contains("activation_latency_not_recorded", a.Gaps);
         Assert.Empty(a.Delays);
         Assert.NotEmpty(a.CriticalPath);
@@ -91,11 +91,11 @@ public sealed class WorkflowAnalyzerTests
         };
         static string[] Path(WorkflowAnalyzer.Result r) => [.. r.CriticalPath.Select(d => d.Kind + ":" + d.Label)];
 
-        var recorded = WorkflowAnalyzer.Analyze(run, _ => null);
+        var recorded = WorkflowAnalyzer.Analyze(run, _ => null, (_, _) => true);
         Assert.Equal(["step:d", "unrecorded:unrecorded", "step:b", "queue:start"], Path(recorded));
         Assert.DoesNotContain("dependencies_not_recorded", recorded.Gaps);
 
-        var timed = WorkflowAnalyzer.Analyze(run with { Steps = [.. run.Steps.Select(st => st with { DependsOn = null })] }, _ => null);
+        var timed = WorkflowAnalyzer.Analyze(run with { Steps = [.. run.Steps.Select(st => st with { DependsOn = null })] }, _ => null, (_, _) => true);
         Assert.Equal(["step:d", "unrecorded:unrecorded", "step:a", "queue:start"], Path(timed));
         Assert.Contains("dependencies_not_recorded", timed.Gaps);
     }
@@ -121,9 +121,31 @@ public sealed class WorkflowAnalyzerTests
             Activations = [new(1, T0, Ms(100), "start", null)],
         };
 
-        var path = WorkflowAnalyzer.Analyze(run, _ => null).CriticalPath.Select(d => d.Kind + ":" + d.Label).ToList();
+        var path = WorkflowAnalyzer.Analyze(run, _ => null, (_, _) => true).CriticalPath.Select(d => d.Kind + ":" + d.Label).ToList();
         Assert.Contains("step:a", path);
         Assert.DoesNotContain("step:x", path);
+    }
+
+    [Fact]
+    public void A_child_the_caller_may_not_see_is_named_by_its_wait_on_the_path_and_in_ties()
+    {
+        var (seen, hidden, job) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var head = new WorkflowRunHead(Guid.NewGuid(), "w", 1, "default", "b", "completed", 1, 1, false, null, null, null, null,
+            T0, Ms(5000), Ms(5000), null, null, null, null, null, null, null, null, 0);
+        WorkflowWaitRow Child(string id, string kind, Guid child) => new(id, kind, null, null, "resolved", child, null, null, null, Ms(100), Ms(5000), null);
+        var run = new WorkflowRunRead(head, [], null, null, null, null, new Dictionary<string, string>(), [], [],
+            [Child("w-seen", "workflow", seen), Child("w-hidden", "workflow", hidden), Child("w-job", "job", job)], [], [], [], Ms(5000))
+        {
+            Activations = [new(1, T0, Ms(100), "start", null)],
+        };
+
+        // Only the first child run is visible; the hidden run and the job (no Jobs.Read everywhere) are their waits.
+        var a = WorkflowAnalyzer.Analyze(run, _ => null, (id, kind) => kind == "workflow" && id == seen);
+        var text = string.Join("|", a.CriticalPath.Concat(a.Delays).Select(d => d.RecordId).Concat(a.Ties));
+        Assert.Contains(seen.ToString("D"), text, StringComparison.Ordinal);
+        Assert.DoesNotContain(hidden.ToString("D"), text, StringComparison.Ordinal);
+        Assert.DoesNotContain(job.ToString("D"), text, StringComparison.Ordinal);
+        Assert.Contains("w-hidden", Assert.Single(a.Ties), StringComparison.Ordinal);
     }
 
     [Fact]
