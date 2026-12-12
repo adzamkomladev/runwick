@@ -481,11 +481,11 @@ public abstract class WorkflowControlTestsBase
             await Text(f, "SELECT name || '=' || value FROM runwick.wf_attributes WHERE run_id = @r ORDER BY name", run));
 
         var store = Store(w);
-        Assert.Equal([run.Value], await store.FindByAttributesAsync(new Dictionary<string, string> { ["tenant"] = "globex" }, 10, CancellationToken.None));
-        Assert.Equal([run.Value], await store.FindByAttributesAsync(new Dictionary<string, string> { ["tenant"] = "globex", ["order"] = "8841" }, 10,
+        Assert.Equal([run.Value], await store.FindByAttributesAsync(new Dictionary<string, string> { ["tenant"] = "globex" }, null, 10, CancellationToken.None));
+        Assert.Equal([run.Value], await store.FindByAttributesAsync(new Dictionary<string, string> { ["tenant"] = "globex", ["order"] = "8841" }, null, 10,
             CancellationToken.None));
-        Assert.Empty(await store.FindByAttributesAsync(new Dictionary<string, string> { ["tenant"] = "acme" }, 10, CancellationToken.None));
-        Assert.Empty(await store.FindByAttributesAsync(new Dictionary<string, string> { ["tenant"] = "globex", ["order"] = "1" }, 10, CancellationToken.None));
+        Assert.Empty(await store.FindByAttributesAsync(new Dictionary<string, string> { ["tenant"] = "acme" }, null, 10, CancellationToken.None));
+        Assert.Empty(await store.FindByAttributesAsync(new Dictionary<string, string> { ["tenant"] = "globex", ["order"] = "1" }, null, 10, CancellationToken.None));
 
         // Limits: at start (17 attributes, a long value) and across activations (15 stored, two more from the handler).
         var seventeen = Enumerable.Range(0, 17).ToDictionary(i => "a" + i, i => "v");

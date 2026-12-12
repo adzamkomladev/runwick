@@ -88,6 +88,9 @@ export function ActionDialog({ action, run, step, command, onClose }) {
   const [skipped, setSkipped] = useState([])
   const identity = useRef(null)
   const stepId = step?.stepId
+  // The position on screen when the dialog opened: a poll that moves the run never silently becomes the expected revision (24 §18.6).
+  const [seen, setSeen] = useState({ revision: head.revision, generation: head.generation })
+  const moved = !cfg.preview && (head.revision !== seen.revision || head.generation !== seen.generation)
 
   useEffect(() => {
     if (!cfg.preview) return undefined
@@ -104,14 +107,16 @@ export function ActionDialog({ action, run, step, command, onClose }) {
   const blockers = data?.blockers ?? []
   const parsed = cfg.json ? parseJson(text) : null
   const needsReason = cfg.reason === 'required' && !reason.trim()
-  const ready = (!cfg.preview || (preview?.status === 'ready' && blockers.length === 0)) && (!cfg.ack || ack) && !needsReason
+  const targets = cfg.compensate ? (data?.compensation ?? []).filter((s) => !skipped.includes(s)) : []
+  const ready = (!cfg.preview || (preview?.status === 'ready' && blockers.length === 0)) && (!cfg.ack || ack) && !needsReason && !moved
+    && (!cfg.compensate || (targets.length >= 1 && targets.length <= 100))
     && (!cfg.json || (cfg.json === 'payload' ? text.trim() === '' || parsed.ok : parsed.ok)) && (!cfg.wake || waitId) && (!cfg.newRun || businessId.trim())
     && (action !== 'signal' || waitId)
 
   const wait = events.find((w) => w.waitId === waitId)
   const body = {
-    expectedRevision: data?.revision ?? head.revision,
-    expectedGeneration: data?.generation ?? head.generation,
+    expectedRevision: cfg.preview ? data?.revision ?? head.revision : seen.revision,
+    expectedGeneration: cfg.preview ? data?.generation ?? head.generation : seen.generation,
     reason: reason.trim() || undefined,
     acknowledge: cfg.ack ? ack : undefined,
     waitId: cfg.wake || action === 'signal' ? waitId : undefined,
@@ -121,7 +126,7 @@ export function ActionDialog({ action, run, step, command, onClose }) {
     input: cfg.json === 'input' && parsed?.ok ? parsed.value : undefined,
     payload: action === 'signal' ? (text.trim() === '' ? null : parsed?.value) : undefined,
     businessId: cfg.newRun ? businessId.trim() : undefined,
-    steps: cfg.compensate && skipped.length > 0 ? (data?.compensation ?? []).filter((s) => !skipped.includes(s)) : undefined,
+    steps: cfg.compensate ? targets : undefined, // always the chosen IDs: the API has no "all" default
   }
   const url = `${base}/workflows/${head.runId}${stepId ? `/steps/${encodeURIComponent(stepId)}` : ''}/${action}`
   const submit = () => {
@@ -146,6 +151,9 @@ export function ActionDialog({ action, run, step, command, onClose }) {
         </DialogHeader>
         <div className="grid gap-4">
           <p className="text-xs text-muted-foreground">Checked against revision <span className="tabular-nums" data-testid="dialog-revision">{body.expectedRevision}</span>, generation {body.expectedGeneration}.</p>
+          {moved && <div data-testid="run-moved" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/5 p-2 text-sm">
+            <span className="flex items-center gap-2"><IconAlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />The run changed since you opened this (now revision {head.revision}, generation {head.generation}). Check it again before you go ahead.</span>
+            <Button size="sm" variant="outline" data-testid="accept-moved" onClick={() => setSeen({ revision: head.revision, generation: head.generation })}>Use the current state</Button></div>}
           {cfg.preview && <section aria-label="Impact preview" data-testid="preview" className="grid gap-3 rounded-lg border p-3">
             {preview.status === 'loading' && <p className="flex items-center gap-2 text-sm text-muted-foreground"><IconLoader2 className="size-4 animate-spin" />Reading the impact…</p>}
             {preview.status === 'error' && <p className="text-sm text-destructive" data-testid="preview-error">The impact could not be read: <code>{preview.code}</code></p>}
@@ -163,7 +171,8 @@ export function ActionDialog({ action, run, step, command, onClose }) {
                   <li key={s} className="flex items-center gap-2"><Checkbox aria-label={`Include ${s}`} checked={!skipped.includes(s)}
                     onCheckedChange={(on) => setSkipped((k) => (on ? k.filter((x) => x !== s) : [...k, s]))} /><span className="text-muted-foreground tabular-nums">{i + 1}.</span><code className="break-all text-xs">{s}</code></li>
                 ))}</ol>
-                {(data.compensation ?? []).length === 0 && <p className="text-sm text-muted-foreground">Nothing to undo.</p>}</div>}
+                {(data.compensation ?? []).length === 0 && <p className="text-sm text-muted-foreground">Nothing to undo.</p>}
+                {targets.length > 100 && <p className="text-sm text-destructive">Choose at most 100 at a time.</p>}</div>}
               {!data.cut && !cfg.compensate && blockers.length === 0 && <p className="text-sm text-muted-foreground">The run starts from its recorded input; no earlier result is reused.</p>}
             </>}
           </section>}

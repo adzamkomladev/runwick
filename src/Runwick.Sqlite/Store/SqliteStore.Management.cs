@@ -93,14 +93,14 @@ internal sealed partial class SqliteStore : IManagementQueryStore
         return read;
     }
 
-    public async Task<string?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct) =>
+    public async Task<(string Queue, string JobName)?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct) =>
         (await ManagementReadAsync(application, tx => tx.One(tx.Sql(jobId is not null
-            ? "SELECT queue FROM runwick_jobs WHERE application = @application AND job_id = @id"
+            ? "SELECT queue, job_name FROM runwick_jobs WHERE application = @application AND job_id = @id"
             : """
-              SELECT j.queue FROM runwick_job_attempts AS a
+              SELECT j.queue, j.job_name FROM runwick_job_attempts AS a
               JOIN runwick_jobs AS j ON j.application = a.application AND j.job_id = a.job_id
               WHERE a.application = @application AND a.attempt_id = @id
-              """).P("id", (jobId ?? attemptId)!.Value), r => r.GetString(0)), ct).ConfigureAwait(false)).Value;
+              """).P("id", (jobId ?? attemptId)!.Value), r => ((string, string)?)(r.GetString(0), r.GetString(1))), ct).ConfigureAwait(false)).Value;
 
     public async Task<DateTimeOffset?> CommandNotAfterAsync(string application, Guid commandId, CancellationToken ct) =>
         (await ManagementReadAsync(application, tx => tx.One(tx.Sql(
@@ -222,14 +222,29 @@ internal sealed partial class SqliteStore : IManagementQueryStore
     /// <summary>Audit ranges that record missed occurrences (13 §6): skipped by misfire, covered by a run-once, or past a catch-up bound.</summary>
     internal const string MisfireReasons = "'misfire_skip', 'run_once_covered', 'catch_up_skipped'";
 
-    public Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, bool hideWorkflows, CancellationToken ct) =>
+    /// <summary>
+    /// Workflow audit rows the caller may see (24 §18.1), as a predicate on <c>runwick_management_audit AS a</c>: null queues all, none hides
+    /// them, otherwise a row counts when its run is in one of the queues (the run ID is stored big-endian, so its text unhexes to the key).
+    /// </summary>
+    static string WorkflowAuditPredicate(IReadOnlyList<string>? queues) => queues switch
+    {
+        null => "",
+        [] => " AND a.target_kind <> 'workflow'",
+        _ => " AND (a.target_kind <> 'workflow' OR EXISTS (SELECT 1 FROM runwick_wf_runs AS w WHERE w.run_id = unhex(replace(a.target_id, '-', ''))"
+            + " AND w.application = a.application AND w.queue IN (SELECT value FROM json_each(@wf_queues))))",
+    };
+
+    static SqliteCommand WorkflowQueues(SqliteCommand cmd, IReadOnlyList<string>? queues) => queues is null or [] ? cmd : cmd.Arr("wf_queues", queues);
+
+    public Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string>? workflowQueues,
+        CancellationToken ct) =>
         ManagementReadAsync(application, tx =>
         {
-            IReadOnlyList<(string, long)> Count(string column) => tx.Query(tx.Sql($"""
-                SELECT {column}, count(*) FROM runwick_management_audit
-                WHERE application = @application AND occurred_at >= @from AND occurred_at < @to{(hideWorkflows ? " AND target_kind <> 'workflow'" : "")}
-                GROUP BY {column}
-                """).P("from", from).P("to", to), r => (r.GetString(0), r.GetInt64(1)));
+            IReadOnlyList<(string, long)> Count(string column) => tx.Query(WorkflowQueues(tx.SqlUncached($"""
+                SELECT a.{column}, count(*) FROM runwick_management_audit AS a
+                WHERE a.application = @application AND a.occurred_at >= @from AND a.occurred_at < @to{WorkflowAuditPredicate(workflowQueues)}
+                GROUP BY a.{column}
+                """), workflowQueues).P("from", from).P("to", to), r => (r.GetString(0), r.GetInt64(1)));
             var operations = Count("operation");
             return new AuditStats(from, to, operations.Sum(o => o.Item2), [.. operations.Select(o => new AuditOperationCount(o.Item1, o.Item2))],
                 [.. Count("actor_subject").Select(a => new AuditActorCount(a.Item1, a.Item2))], null);
@@ -302,15 +317,16 @@ internal sealed partial class SqliteStore : IManagementQueryStore
             var sql = new StringBuilder("""
                 SELECT audit_id, command_id, operation, target_kind, target_id, actor_subject, actor_display, actor_scheme, reason,
                        expected_revision, resulting_revision, details, occurred_at
-                FROM runwick_management_audit WHERE application = @application
+                FROM runwick_management_audit AS a WHERE application = @application
                 """)
                 .Append(filter.TargetKind is null ? "" : " AND target_kind = @kind")
                 .Append(filter.TargetId is null ? "" : " AND target_id = @target")
                 .Append(filter.From is null ? "" : " AND occurred_at >= @from")
                 .Append(filter.To is null ? "" : " AND occurred_at <= @to")
                 .Append(after is null ? "" : " AND audit_id < @after")
+                .Append(WorkflowAuditPredicate(filter.WorkflowQueues))
                 .Append(" ORDER BY audit_id DESC LIMIT @limit");
-            return tx.Query(tx.SqlUncached(sql.ToString()).P("kind", filter.TargetKind).P("target", filter.TargetId).P("from", filter.From).P("to", filter.To)
+            return tx.Query(WorkflowQueues(tx.SqlUncached(sql.ToString()), filter.WorkflowQueues).P("kind", filter.TargetKind).P("target", filter.TargetId).P("from", filter.From).P("to", filter.To)
                 .P("after", after).P("limit", limit), r => new AuditEntry(r.GetInt64(0), r.Uuid(1), r.GetString(2), r.GetString(3), r.GetString(4),
                     r.GetString(5), r.StrN(6), r.GetString(7), r.StrN(8), r.LongN(9), r.LongN(10), r.JsonN(11)!, r.Time(12)));
         }, ct);

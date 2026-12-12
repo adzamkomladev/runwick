@@ -490,7 +490,8 @@ internal sealed partial class SqliteWorkflowStore
         return true;
     }, ct);
 
-    public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct)
+    public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(attributes);
         if (attributes.Count is < 1 or > WorkflowValues.MaxAttributes)
@@ -506,9 +507,14 @@ internal sealed partial class SqliteWorkflowStore
         {
             var cmd = tx.SqlUncached($"""
                 SELECT a.run_id FROM runwick_wf_attributes AS a JOIN runwick_wf_runs AS r ON r.run_id = a.run_id AND r.application = @application
-                WHERE a.name = @n0 AND a.value = @v0{more}
+                WHERE a.name = @n0 AND a.value = @v0{more}{(queues is null ? "" : " AND r.queue IN (SELECT value FROM json_each(@queues))")}
                 ORDER BY a.run_id DESC LIMIT @limit
                 """).P("limit", Math.Clamp(limit, 1, 200));
+            if (queues is not null)
+            {
+                cmd.Arr("queues", queues);
+            }
+
             for (var i = 0; i < pairs.Count; i++)
             {
                 cmd.P("n" + i, pairs[i].Key).P("v" + i, pairs[i].Value);

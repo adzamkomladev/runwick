@@ -14,6 +14,12 @@ local function set_of(json)
   for _, q in ipairs(cjson.decode(json)) do t[q] = true end
   return t
 end
+-- Workflow audit rows a caller may see (24 §18.1): wq nil sees all, an empty set none, else the rows whose run is in one of its queues.
+local function sees_workflow(a, wq)
+  if a.targetKind ~= 'workflow' or not wq then return true end
+  local doc = redis.call('HGET', P .. 'wf:' .. string.gsub(a.targetId, '-', ''), 'doc')
+  return doc and wq[cjson.decode(doc).Queue] or false
+end
 local function num(v) if v == nil or v == false then return NULL end return U.raw(v) end
 local function str(v) if v == nil or v == false then return NULL end return v end
 
@@ -98,8 +104,8 @@ elseif SUB == 'queueof' then
   -- 2 job id, 3 attempt id ('' = none)
   local id = ARGS(2)
   if id == '' then id = redis.call('HGET', P .. 'attempts', ARGS(3)) or '' end
-  local q = id ~= '' and redis.call('HGET', P .. 'job:' .. id, 'queue') or false
-  if q then add(q) end
+  local q = id ~= '' and redis.call('HMGET', P .. 'job:' .. id, 'queue', 'name') or { false }
+  if q[1] then add(q[1]); add(q[2]) end
 elseif SUB == 'notafter' then
   local v = redis.call('HGET', P .. 'rcpt:' .. ARGS(2), 'notafter')
   if v then add(v) end
@@ -330,10 +336,10 @@ elseif SUB == 'sstats' then
   end
   add(U.enc({ total = total, paused = paused, review = review, next = nextDue, occ = occ, misfires = misfires }))
 elseif SUB == 'astats' then
-  -- 16 §2.7: 2 from ms, 3 to ms (exclusive), 4 before audit id ('' = newest), 5 '1' leaves out workflow rows. Counts by operation and
+  -- 16 §2.7: 2 from ms, 3 to ms (exclusive), 4 before audit id ('' = newest), 5 workflow queues ('' = all). Counts by operation and
   -- actor of the audit rows in the range, newest first; after BUDGET rows the reply carries the next audit id to continue from.
   local from, to, top = tonumber(ARGS(2)), tonumber(ARGS(3)), ARGS(4) ~= '' and '(' .. ARGS(4) or '+inf'
-  local hide = ARGS(5) == '1'
+  local wq = set_of(ARGS(5))
   local ops, actors, examined, offset = {}, {}, 0, 0
   while true do
     local ids = redis.call('ZRANGE', P .. 'audit', top, '-inf', 'BYSCORE', 'REV', 'LIMIT', offset, 100)
@@ -353,7 +359,7 @@ elseif SUB == 'astats' then
           add(U.enc({ ops = ops, actors = actors }))
           return out
         end
-        if a.at < to and not (hide and a.targetKind == 'workflow') then
+        if a.at < to and sees_workflow(a, wq) then
           ops[a.action] = (ops[a.action] or 0) + 1
           actors[a.subject] = (actors[a.subject] or 0) + 1
         end
@@ -394,8 +400,8 @@ elseif SUB == 'schedule' then
       state = state }))
   end
 elseif SUB == 'audit' then
-  -- 2 target kind, 3 target id, 4 from ms, 5 to ms ('' = none), 6 after audit id ('' = none), 7 limit
-  local kind, target, limit = ARGS(2), ARGS(3), tonumber(ARGS(7))
+  -- 2 target kind, 3 target id, 4 from ms, 5 to ms ('' = none), 6 after audit id ('' = none), 7 limit, 8 workflow queues ('' = all)
+  local kind, target, limit, wq = ARGS(2), ARGS(3), tonumber(ARGS(7)), set_of(ARGS(8))
   local from, to = tonumber(ARGS(4)), tonumber(ARGS(5))
   local top = ARGS(6) ~= '' and '(' .. ARGS(6) or '+inf'
   local examined, offset = 0, 0
@@ -409,7 +415,7 @@ elseif SUB == 'audit' then
       if examined > BUDGET then return { 'BUDGET' } end
       if raw then
         local a = cjson.decode(raw)
-        if (kind == '' or a.targetKind == kind) and (target == '' or a.targetId == target) and (not from or a.at >= from) and (not to or a.at <= to) then
+        if (kind == '' or a.targetKind == kind) and (target == '' or a.targetId == target) and (not from or a.at >= from) and (not to or a.at <= to) and sees_workflow(a, wq) then
           add(raw)
           if #out - 3 >= limit then break end
         end

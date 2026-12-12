@@ -246,4 +246,40 @@ public sealed class WorkflowPageTests
         Assert.NotEqual(HttpStatusCode.SeeOther, unknown.StatusCode); // refused: the page comes back with the outcome and no redirect
         Assert.False(string.IsNullOrEmpty((await Browser.JsonAsync(unknown)).Props().GetProperty("outcome").GetProperty("code").GetString()));
     }
+
+    [Fact]
+    [Trait("Case", "DASH-WF-06")]
+    public async Task Start_needs_read_before_it_runs_and_workflow_audit_reasons_never_reach_a_page()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("dwf06"));
+        await using var h = await DashHost.StartAsync(f, workflows: true);
+        var (w, order, _) = await RunAsync(f, h);
+        await using var _ = w;
+        h.Grants["starter"] = [.. ManagementRoles.Viewer, new ManagementGrant(ManagementPermissions.WorkflowsStart)];
+
+        // Start alone is refused before the run is made, not after it on the redirect (24 §18.1).
+        var starter = h.Browser("starter");
+        await starter.LoadAsync("/runwick/overview");
+        var refused = await starter.PostAsync("/runwick/workflows:start", new { name = "test.suite", version = 1, input = new { script = "order", n = 9 }, businessId = "b-9" },
+            Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        var admin = h.Browser(Users.Admin);
+        await admin.LoadAsync("/runwick/workflows");
+        Assert.Equal(2, (await admin.VisitJsonAsync("/runwick/workflows")).Props().GetProperty("stats").GetProperty("total").GetInt64());
+
+        // An operator's reason is kept in the audit row but reaches no page: the run's audit prop, the audit list or its HTML (24 §18.8).
+        const string Reason = "customer-secret-reason-5b2e";
+        var runUrl = $"/runwick/workflows/{order}";
+        var detail = (await admin.VisitJsonAsync(runUrl)).Props().GetProperty("run");
+        Assert.Equal(HttpStatusCode.SeeOther, (await admin.PostAsync(runUrl + "/pause",
+            new { expectedRevision = detail.GetProperty("run").GetProperty("revision").GetInt64(), expectedGeneration = 1, reason = Reason }, Guid.NewGuid())).StatusCode);
+        Assert.Contains((await Session(h).ListAuditAsync(Admin, new AuditQuery("workflow", order.ToString("D")), Ct)).Items, a => a.Reason == Reason);
+        var runAudit = await admin.VisitJsonAsync(runUrl, Partial("WorkflowRun", "audit"));
+        Assert.Contains("WorkflowPause", runAudit.GetRawText(), StringComparison.Ordinal);
+        var (_, auditHtml, _) = await admin.LoadAsync("/runwick/audit?targetKind=workflow");
+        foreach (var text in new[] { runAudit.GetRawText(), auditHtml, (await admin.VisitJsonAsync("/runwick/audit?limit=100")).GetRawText() })
+        {
+            Assert.DoesNotContain(Reason, text, StringComparison.Ordinal);
+        }
+    }
 }

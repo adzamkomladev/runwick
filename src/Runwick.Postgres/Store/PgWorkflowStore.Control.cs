@@ -501,7 +501,8 @@ internal sealed partial class PgWorkflowStore
         return true;
     }, ct);
 
-    public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct)
+    public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(attributes);
         if (attributes.Count is < 1 or > WorkflowValues.MaxAttributes)
@@ -513,7 +514,7 @@ internal sealed partial class PgWorkflowStore
         var pairs = attributes.ToList();
         var more = string.Concat(pairs.Skip(1).Select((_, i) =>
             $" AND EXISTS (SELECT 1 FROM runwick.wf_attributes AS b{i} WHERE b{i}.run_id = a.run_id AND b{i}.name = @n{i + 1} AND b{i}.value = @v{i + 1})"));
-        var parameters = new List<(string, object?)> { ("app", App), ("limit", Math.Clamp(limit, 1, 200)) };
+        var parameters = new List<(string, object?)> { ("app", App), ("limit", Math.Clamp(limit, 1, 200)), ("queues", queues?.ToArray()) };
         for (var i = 0; i < pairs.Count; i++)
         {
             parameters.Add(("n" + i, pairs[i].Key));
@@ -522,7 +523,7 @@ internal sealed partial class PgWorkflowStore
 
         return InTransaction<IReadOnlyList<Guid>>(async (conn, tx) => await Rows(conn, tx, $"""
             SELECT a.run_id FROM runwick.wf_attributes AS a JOIN runwick.wf_runs AS r ON r.run_id = a.run_id AND r.application = @app
-            WHERE a.name = @n0 AND a.value = @v0{more}
+            WHERE a.name = @n0 AND a.value = @v0{more}{(queues is null ? "" : " AND r.queue = ANY(@queues)")}
             ORDER BY a.run_id DESC LIMIT @limit
             """, r => r.GetGuid(0), ct, [.. parameters]).ConfigureAwait(false), ct);
     }

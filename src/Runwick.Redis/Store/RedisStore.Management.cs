@@ -88,9 +88,9 @@ internal sealed partial class RedisStore : IManagementQueryStore
         (await ManagementReadAsync(application, "actrun", [Hex(jobId)], r => r.Length > 3 && Guid.TryParse((string?)r[3], out var id) ? (Guid?)id : null, ct)
             .ConfigureAwait(false)).Value;
 
-    public async Task<string?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct) =>
+    public async Task<(string Queue, string JobName)?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct) =>
         (await ManagementReadAsync(application, "queueof", [jobId is { } j ? Hex(j) : "", attemptId is { } a ? Hex(a) : ""],
-            r => r.Length > 3 ? (string?)r[3] : null, ct).ConfigureAwait(false)).Value;
+            r => r.Length > 4 ? ((string, string)?)((string)r[3]!, (string)r[4]!) : null, ct).ConfigureAwait(false)).Value;
 
     public async Task<DateTimeOffset?> CommandNotAfterAsync(string application, Guid commandId, CancellationToken ct) =>
         (await ManagementReadAsync(application, "notafter", [Hex(commandId)], r => r.Length > 3 ? (DateTimeOffset?)At(r[3]) : null, ct).ConfigureAwait(false)).Value;
@@ -267,7 +267,8 @@ internal sealed partial class RedisStore : IManagementQueryStore
         }, ct);
 
     /// <summary>Pages of at most 5,000 audit rows, newest first, merged; bounded by <see cref="StatsBudget"/> like the job stats.</summary>
-    public async Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, bool hideWorkflows, CancellationToken ct)
+    public async Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string>? workflowQueues,
+        CancellationToken ct)
     {
         var deadline = time.GetUtcNow() + StatsBudget;
         var ops = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -280,7 +281,7 @@ internal sealed partial class RedisStore : IManagementQueryStore
                 throw new StoreNotAppliedException("statement_timeout");
             }
 
-            var read = await ManagementReadAsync(application, "astats", [FloorMs(from), FloorMs(to), before, hideWorkflows ? "1" : ""], r => Rows(r).Single(), ct).ConfigureAwait(false);
+            var read = await ManagementReadAsync(application, "astats", [FloorMs(from), FloorMs(to), before, QueuesArg(workflowQueues)], r => Rows(r).Single(), ct).ConfigureAwait(false);
             foreach (var (map, field) in ((Dictionary<string, long>, string)[])[(ops, "ops"), (actors, "actors")])
             {
                 foreach (var p in read.Value[field]!.AsObject())
@@ -356,7 +357,7 @@ internal sealed partial class RedisStore : IManagementQueryStore
     public Task<StoreRead<IReadOnlyList<AuditEntry>>> ListAuditAsync(string application, AuditFilter filter, long? after, int limit, CancellationToken ct) =>
         ManagementReadAsync<IReadOnlyList<AuditEntry>>(application, "audit",
             [filter.TargetKind ?? "", filter.TargetId ?? "", filter.From is { } f ? CeilMsOf(f) : "", filter.To is { } t ? FloorMs(t) : "",
-                after?.ToString(CultureInfo.InvariantCulture) ?? "", limit],
+                after?.ToString(CultureInfo.InvariantCulture) ?? "", limit, QueuesArg(filter.WorkflowQueues)],
             r => [.. Rows(r).Select(o => new AuditEntry(o["auditId"]!.GetValue<long>(), Guid.Parse(o["commandId"]!.GetValue<string>()), o["action"]!.GetValue<string>(),
                 o["targetKind"]!.GetValue<string>(), o["targetId"]!.GetValue<string>(), o["subject"]!.GetValue<string>(), o["display"]?.GetValue<string>(),
                 o["scheme"]!.GetValue<string>(), o["reason"]?.GetValue<string>(), o["expectedRevision"]?.GetValue<long>(), o["resultingRevision"]?.GetValue<long>(),

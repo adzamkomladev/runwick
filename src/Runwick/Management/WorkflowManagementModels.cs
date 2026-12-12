@@ -170,7 +170,11 @@ public sealed record WorkflowBulkResult(Guid RunId, string Status, string? Code,
 public sealed record WorkflowPreviewRequest(string Action, Guid? RunId = null, string? StepId = null, IReadOnlyList<string>? Steps = null,
     IReadOnlyList<WorkflowBulkTarget>? Items = null);
 
-public sealed record WorkflowPreviewItem(Guid RunId, string Status, long? Revision, int? Generation, string? State, IReadOnlyList<string> Blockers);
+/// <summary>One bulk item's preview; <see cref="StepId"/> is the failed step a retry would take (the item's own, or the run's only failed step).</summary>
+public sealed record WorkflowPreviewItem(Guid RunId, string Status, long? Revision, int? Generation, string? State, IReadOnlyList<string> Blockers)
+{
+    public string? StepId { get; init; }
+}
 
 /// <summary>
 /// What the action would touch at the run's current revision: the rerun/fork cut, the compensation targets in order, or one entry

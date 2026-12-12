@@ -858,7 +858,8 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
 
     public Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct) => throw Unsupported("workflow gauges");
 
-    public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct) =>
+    public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit,
+        CancellationToken ct) =>
         throw Unsupported("the attribute filter");
 
     public Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,

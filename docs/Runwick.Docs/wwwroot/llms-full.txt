@@ -3068,7 +3068,7 @@ return
 ];
 ```
 
-The internal activation job, `runwick.workflow.activation`, refuses the ordinary job controls (cancel, retry, rerun, reveal) with `workflow_activation_job`. Use the workflow controls. The Runs and Jobs pages hide activation jobs by default so they do not bury your own.
+The internal activation job, `runwick.workflow.activation`, and the start-intent job, `runwick.workflow.start`, refuse the ordinary job controls (cancel, retry, rerun, reveal, dispatch) with `workflow_activation_job`. Use the workflow controls. The Runs and Jobs pages hide activation jobs by default so they do not bury your own.
 
 Applying an operator command writes an audit row with the actor, the reason and the revision before and after. Start and signal are ingress and write no audit row.
 

@@ -191,7 +191,7 @@ internal sealed partial class ManagementSession(
     ManagementCursors cursors, ManagementOptions options, TimeProvider time, DispatchPreparer preparer, LocalAdmission admission, RunwickHealthService health,
     IServiceProvider? services = null) : IManagementSession
 {
-    public const int DefaultPageSize = 50, MaxPageSize = 200, MaxBulkItems = 100;
+    public const int DefaultPageSize = 50, MaxPageSize = 200, MaxBulkItems = 100, MaxWorkflowBulkItems = 200;
     static readonly TimeSpan DefaultRange = TimeSpan.FromDays(7), MaxRange = TimeSpan.FromDays(31);
     static readonly string[] JobStateNames = ["pending", "reserved", "running", "retrying", "succeeded", "failed", "cancelled"];
     static readonly string[] AllowedAuditDetails =
@@ -222,16 +222,16 @@ internal sealed partial class ManagementSession(
         TryScope(caller, permission, out var queues) && (queues is null || queues.Contains(queue, StringComparer.Ordinal));
 
     /// <summary>A job's queue must be readable (else 404, never confirming the ID), then the permission must cover it (else 403).</summary>
-    async Task<string> AuthorizeJobAsync(ManagementCaller caller, Guid? jobId, Guid? attemptId, string permission, CancellationToken ct)
+    async Task<(string Queue, string JobName)> AuthorizeJobAsync(ManagementCaller caller, Guid? jobId, Guid? attemptId, string permission, CancellationToken ct)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
-        var queue = await Read(() => Store.QueueOfAsync(App, jobId, attemptId, ct), ct).ConfigureAwait(false);
-        if (queue is null || !Covers(caller, ManagementPermissions.JobsRead, queue))
+        var job = await Read(() => Store.QueueOfAsync(App, jobId, attemptId, ct), ct).ConfigureAwait(false);
+        if (job is not { } found || !Covers(caller, ManagementPermissions.JobsRead, found.Queue))
         {
             throw new ManagementNotFoundException();
         }
 
-        return Covers(caller, permission, queue) ? queue : throw new ManagementDeniedException(permission);
+        return Covers(caller, permission, found.Queue) ? found : throw new ManagementDeniedException(permission);
     }
 
     static int PageSize(int? limit) => limit switch
@@ -543,8 +543,8 @@ internal sealed partial class ManagementSession(
         Require(caller, ManagementPermissions.AuditRead);
         var (start, end) = StatsRange(from, to);
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-        // Rows about workflows (commands and reveals alike) are left out in the store for a caller who cannot read workflows (24 §18.1).
-        var s = (await Read(() => Store.GetAuditStatsAsync(App, start, end, !SeesWorkflows(caller), cancellationToken), cancellationToken).ConfigureAwait(false)).Value;
+        // Rows about workflows (commands and reveals alike) count only for runs in the caller's Workflows.Read queues, in the store (24 §18.1).
+        var s = (await Read(() => Store.GetAuditStatsAsync(App, start, end, WorkflowAuditQueues(caller), cancellationToken), cancellationToken).ConfigureAwait(false)).Value;
         return s with
         {
             Operations = [.. s.Operations.OrderByDescending(o => o.Count).ThenBy(o => o.Operation, StringComparer.Ordinal)],
@@ -593,22 +593,25 @@ internal sealed partial class ManagementSession(
         Require(caller, ManagementPermissions.AuditRead);
         var size = PageSize(query.Limit);
         var filters = string.Join('|', query.TargetKind, query.TargetId, query.From is { } f ? Ms(f) : "", query.To is { } t ? Ms(t) : "");
-        long? after = query.Cursor is null ? null : long.Parse(cursors.Open(query.Cursor, "audit", App, filters, "*")[0], CultureInfo.InvariantCulture);
+        // Workflow rows are filtered in the store before the limit, and the cursor is sealed to that queue set (24 §18.1).
+        var workflowQueues = WorkflowAuditQueues(caller);
+        var scope = ManagementCursors.QueueHash(workflowQueues);
+        long? after = query.Cursor is null ? null : long.Parse(cursors.Open(query.Cursor, "audit", App, filters, scope)[0], CultureInfo.InvariantCulture);
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-        var read = await Read(() => Store.ListAuditAsync(App, new AuditFilter(query.TargetKind, query.TargetId, query.From, query.To), after, size + 1,
-            cancellationToken), cancellationToken).ConfigureAwait(false);
+        var read = await Read(() => Store.ListAuditAsync(App, new AuditFilter(query.TargetKind, query.TargetId, query.From, query.To, workflowQueues), after,
+            size + 1, cancellationToken), cancellationToken).ConfigureAwait(false);
         var items = read.Value.Select(a => a with
         {
             // Only allowlisted detail keys leave the store.
             Details = new([.. a.Details.Where(d => AllowedAuditDetails.Contains(d.Key)).Select(d => KeyValuePair.Create(d.Key, d.Value?.DeepClone()))]),
         }).ToList();
-        var page = Page(new StoreRead<IReadOnlyList<AuditEntry>>(items, read.ObservedAt), size, "audit", filters, "*",
+        return Page(new StoreRead<IReadOnlyList<AuditEntry>>(items, read.ObservedAt), size, "audit", filters, scope,
             a => [a.AuditId.ToString(CultureInfo.InvariantCulture)]);
-        // Workflow commands and reveals are visible to callers who can read workflows (24 §18); the page keeps its cursor.
-        return SeesWorkflows(caller) ? page : page with { Items = [.. page.Items.Where(a => a.TargetKind != "workflow")] };
     }
 
-    static bool SeesWorkflows(ManagementCaller caller) => caller.Grants.Any(g => g.Permission == ManagementPermissions.WorkflowsRead);
+    /// <summary>The queues whose workflow audit rows the caller sees: those of its <c>Workflows.Read</c> grants (null all, empty none).</summary>
+    static IReadOnlyList<string>? WorkflowAuditQueues(ManagementCaller caller) =>
+        TryScope(caller, ManagementPermissions.WorkflowsRead, out var queues) ? queues : [];
 
     public async Task<ManagementPage<ScalingEventSummary>> ListScalingEventsAsync(ManagementCaller caller, ScalingEventQuery query,
         CancellationToken cancellationToken = default)
@@ -858,10 +861,10 @@ internal sealed partial class ManagementSession(
         CancellationToken ct)
     {
         ManagementText.Reason(reason);
-        var queue = await AuthorizeJobAsync(caller, jobId, attemptId, permission, ct).ConfigureAwait(false);
-        if (jobId is { } id && await IsActivationAsync(id, ct).ConfigureAwait(false))
+        var (queue, name) = await AuthorizeJobAsync(caller, jobId, attemptId, permission, ct).ConfigureAwait(false);
+        if (IsWorkflowJob(name))
         {
-            throw ActivationJob();
+            throw ActivationJob(); // an attempt's error is its job's: an activation's carries the orchestration exception
         }
 
         var notAfter = CommandSeed.Ms(time.GetUtcNow() + TimeSpan.FromSeconds(5));
@@ -893,14 +896,15 @@ internal sealed partial class ManagementSession(
     }
 
     /// <summary>
-    /// A workflow activation job belongs to its run (24 §17.1): job grants must not cancel, retry, rerun, reveal or dispatch it
-    /// around the workflow rules, so those requests are refused with a code that points at the workflow controls.
+    /// The workflow activation job belongs to its run and the start-intent job starts one (24 §17.1): job grants must not cancel, retry,
+    /// rerun, reveal or dispatch them around the workflow rules (a dispatched or retried intent would start a run without
+    /// <c>Workflows.Start</c>), so those requests are refused with a code that points at the workflow controls. Outboxes and schedules
+    /// still produce start intents; they do not go through management.
     /// </summary>
-    async Task<bool> IsActivationAsync(Guid jobId, CancellationToken ct) =>
-        (await Read(() => Store.GetJobAsync(App, jobId, ct), ct).ConfigureAwait(false)).Value?.Job.JobName == Workflows.WorkflowActivation.Name;
+    static bool IsWorkflowJob(string? name) => name is Workflows.WorkflowActivation.Name or WorkflowStartIntent.Name;
 
     static ManagementConflictException ActivationJob() =>
-        new("workflow_activation_job", "This job is a workflow activation; use the workflow controls (workflows/{runId}/...) instead.");
+        new("workflow_activation_job", "This job belongs to workflows; use the workflow controls (workflows:start, workflows/{runId}/...) instead.");
 
     static ControlActor Actor(ManagementCaller caller, string? reason) =>
         new(caller.Actor.Subject, caller.Actor.Display, caller.Actor.Scheme, reason);
@@ -921,8 +925,7 @@ internal sealed partial class ManagementSession(
     {
         ArgumentNullException.ThrowIfNull(request);
         ManagementText.Reason(request.Reason);
-        await AuthorizeJobAsync(caller, jobId, null, permission, ct).ConfigureAwait(false);
-        if (await IsActivationAsync(jobId, ct).ConfigureAwait(false))
+        if (IsWorkflowJob((await AuthorizeJobAsync(caller, jobId, null, permission, ct).ConfigureAwait(false)).JobName))
         {
             return new JobControlResult(new JobId(jobId), false, "workflow_activation_job", null, null, null, null, false);
         }
@@ -1118,7 +1121,7 @@ internal sealed partial class ManagementSession(
             throw new ManagementValidationException("invalid_request", "commandId is required.");
         }
 
-        if (request.JobName == Workflows.WorkflowActivation.Name)
+        if (IsWorkflowJob(request.JobName))
         {
             throw ActivationJob();
         }
