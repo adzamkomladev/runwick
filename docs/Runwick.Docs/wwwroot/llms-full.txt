@@ -3041,7 +3041,7 @@ All routes sit under your management prefix at `{prefix}/v1`. They follow the sa
 | `GET workflowtypes`, `GET workflows`, `GET workflows/stats`, `GET workflows/compare` | Definitions, run lists, counts and comparisons. |
 | `GET workflows/{id}`, `/analysis`, `/steps`, `/steps/{stepId}`, `/history` | One run. |
 | `POST workflows:lookup`, `POST workflows:preview` | Find runs by business ID or attributes, and preview an action. Read-only. |
-| `POST workflows:start`, `POST workflows/{id}/signal`, `POST workflows:signal` | Start a run and send an event. Starting and signalling are deduplicated, so a resend is safe. |
+| `POST workflows:start`, `POST workflows/{id}/signal`, `POST workflows:signal` | Start a run and send an event. Starting and signalling are deduplicated, so a resend is safe. A start's command ID belongs to that one request: reused for another business ID or input it is refused with `command_conflict`. The start body takes only its documented fields; any other field is refused with `invalid_request`. |
 | `POST workflows/{id}/{wake, pause, resume, cancel, edit-and-rerun, compensate}` | Run controls. |
 | `POST workflows/{id}/steps/{stepId}/{retry, supply-result, rerun, fork}` | Step controls. |
 | `POST workflows:bulk` | Bulk. |
