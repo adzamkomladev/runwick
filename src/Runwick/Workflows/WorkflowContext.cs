@@ -1120,7 +1120,7 @@ internal sealed class WorkflowContext : IWorkflowContext
     static string RetryWaitId(string stepId, int attempt) => WorkflowValues.Id("retry", stepId, null, attempt);
 
     /// <summary>A parked retry's digest: the phase and undo target whose replay check it belongs to (24 §2.5), e.g. <c>cleanup</c>.</summary>
-    static byte[] RetryOwner(string scope) => WorkflowValues.WaitDigest("retry", CanonicalValue.Object().Add("owner", scope));
+    static byte[] RetryOwner(string scope) => WorkflowValues.WaitDigest("retry", ("owner", CanonicalValue.Str(scope)));
 
     /// <summary>Whether a parked retry belongs to one of <paramref name="owners"/>; a retry saved without an owner digest belongs to all.</summary>
     static bool Owned(WaitRecord retry, IEnumerable<byte[]> owners) =>
@@ -1159,14 +1159,15 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// A saved wait whose declared intent changed (payload types, requested timeout or duration, child input or target) is a replay
     /// mismatch (24 §2.4, WF27): the run stops before the changed wait can reuse the old outcome. Waits saved without a digest pass.
     /// </summary>
-    bool Changed(WaitRecord? existing, byte[] digest, string name)
+    bool Changed(WaitRecord? existing, byte[] digest, string name, params string[] categories)
     {
         if (existing?.Digest is not { } saved || saved.AsSpan().SequenceEqual(digest))
         {
             return false;
         }
 
-        Attention(RunwickErrorCodes.WorkflowReplayMismatch, $"The wait '{name}' does not match the saved wait: its declared types, timing or input changed.");
+        Attention(RunwickErrorCodes.WorkflowReplayMismatch,
+            $"The wait '{name}' does not match the saved wait: its {WorkflowValues.ChangedCategories(saved, digest, categories)} changed.");
         return true;
     }
 
@@ -1197,8 +1198,8 @@ internal sealed class WorkflowContext : IWorkflowContext
             }
         }
 
-        var digest = WorkflowValues.WaitDigest(kind, CanonicalValue.Object().Add("type", typeof(T).FullName).Add("timeout", Ticks(timeout)));
-        if (Changed(existing, digest, eventName))
+        var digest = WorkflowValues.WaitDigest(kind, ("payload type", CanonicalValue.OrNull(typeof(T).FullName)), ("timeout", CanonicalValue.Int(Ticks(timeout))));
+        if (Changed(existing, digest, eventName, "payload type", "timeout"))
         {
             return await Never<EventOutcome<T>>().ConfigureAwait(false);
         }
@@ -1309,11 +1310,11 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
 
         // Each member's address with its own payload type, in address order: moving a type to another member is a changed intent.
-        var digest = WorkflowValues.WaitDigest(kind, CanonicalValue.Object().Add("timeout", Ticks(timeout))
-            .Add("members", CanonicalValue.Array(members.OrderBy(m => m.EventName, StringComparer.Ordinal).ThenBy(m => m.CorrelationId, StringComparer.Ordinal)
+        var digest = WorkflowValues.WaitDigest(kind, ("timeout", CanonicalValue.Int(Ticks(timeout))),
+            ("members", CanonicalValue.Array(members.OrderBy(m => m.EventName, StringComparer.Ordinal).ThenBy(m => m.CorrelationId, StringComparer.Ordinal)
                 .Select(m => (CanonicalValue)CanonicalValue.Object().Add("event", m.EventName).Add("correlation", m.CorrelationId)
                     .Add("type", m.PayloadType.FullName).Build()))));
-        if (Changed(group, digest, name))
+        if (Changed(group, digest, name, "timeout", "members"))
         {
             return await Never<(bool, List<EventMatch>)>().ConfigureAwait(false);
         }
@@ -1395,11 +1396,11 @@ internal sealed class WorkflowContext : IWorkflowContext
     }
 
     // The requested duration or absolute instant is the sleep's intent, never the recomputed wake time (WF27).
-    public Task SleepAsync(string name, TimeSpan delay) => Sleep(name, () => Now + delay, CanonicalValue.Object().Add("delay", delay.Ticks));
+    public Task SleepAsync(string name, TimeSpan delay) => Sleep(name, () => Now + delay, CanonicalValue.Object().Add("delay", delay.Ticks).Build());
 
-    public Task SleepUntilAsync(string name, DateTimeOffset until) => Sleep(name, () => until, CanonicalValue.Object().Add("until", until.UtcTicks));
+    public Task SleepUntilAsync(string name, DateTimeOffset until) => Sleep(name, () => until, CanonicalValue.Object().Add("until", until.UtcTicks).Build());
 
-    async Task Sleep(string name, Func<DateTimeOffset> until, CanonicalObjectBuilder intent)
+    async Task Sleep(string name, Func<DateTimeOffset> until, CanonicalValue intent)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (Latched)
@@ -1418,8 +1419,8 @@ internal sealed class WorkflowContext : IWorkflowContext
             _waits.TryGetValue(id, out existing);
         }
 
-        var digest = WorkflowValues.WaitDigest("sleep", intent);
-        if (Changed(existing, digest, name))
+        var digest = WorkflowValues.WaitDigest("sleep", ("duration", intent));
+        if (Changed(existing, digest, name, "duration"))
         {
             await Never<bool>().ConfigureAwait(false);
         }
@@ -1501,10 +1502,10 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         // The child's target and canonical input are its intent (WF27): a changed input never reuses the old child's outcome. The input is
         // serialized under the limit it must meet anyway (a workflow input, or a job payload), so an oversized one fails here, bounded.
-        var digest = WorkflowValues.WaitDigest(kind, CanonicalValue.Object().Add("target", child.GetType().FullName)
-            .Add("input", Convert.ToHexStringLower(WorkflowValues.InputDigest(WorkflowValues.Serialize(child, child.GetType(),
-                kind == "workflow" ? WorkflowValues.MaxInputBytes : PayloadBounds.MaxPayloadBytes, "child input")))));
-        if (Changed(existing, digest, name))
+        var digest = WorkflowValues.WaitDigest(kind, ("target", CanonicalValue.OrNull(child.GetType().FullName)),
+            ("input", CanonicalValue.Str(Convert.ToHexStringLower(WorkflowValues.InputDigest(WorkflowValues.Serialize(child, child.GetType(),
+                kind == "workflow" ? WorkflowValues.MaxInputBytes : PayloadBounds.MaxPayloadBytes, "child input"))))));
+        if (Changed(existing, digest, name, "target", "input"))
         {
             return await Never<StepOutcome<T>>().ConfigureAwait(false);
         }

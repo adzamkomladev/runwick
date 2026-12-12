@@ -1,0 +1,257 @@
+{
+  "spec": "docs/spec/24 §2.4, §3, §10, §13.5",
+  "domains": [
+    "runwick.workflow-capability.v1",
+    "runwick.workflow-identity.v1",
+    "runwick.workflow-step.v1",
+    "runwick.workflow-wait.v1",
+    "runwick.workflow-input.v1",
+    "runwick.workflow-start.v1",
+    "runwick.workflow-effect.v1"
+  ],
+  "capabilities": [
+    {
+      "name": "test.suite",
+      "version": 1,
+      "capability": 1199900844
+    },
+    {
+      "name": "test.suite",
+      "version": 2,
+      "capability": 656614529
+    },
+    {
+      "name": "orders.checkout",
+      "version": 1,
+      "capability": 1286645523
+    },
+    {
+      "name": "test.clash",
+      "version": 3685,
+      "capability": 1932600118
+    },
+    {
+      "name": "test.clash",
+      "version": 90393,
+      "capability": 1932600118
+    }
+  ],
+  "steps": [
+    {
+      "kind": "step",
+      "name": "charge",
+      "key": null,
+      "occurrence": 0,
+      "resultType": "System.String",
+      "id": "3a07364cd47cb1ff7b78a0baae76a7bb54ecbf4bb3e01b0de1218bc69f73e545",
+      "stepDigest": "370c593e126de378ae6f853de3551bb5af334a0d1291d9de5f9c0896642f4b59"
+    },
+    {
+      "kind": "step",
+      "name": "charge",
+      "key": null,
+      "occurrence": 1,
+      "resultType": "System.String",
+      "id": "e57362e3689b2889835eefe71f2e8048e8c3988f1378f8062184c5c0eab18836",
+      "stepDigest": "a48e70fff2c1026c308b3da590282683f3e2d1674ff01e5041d1c823b7e98d64"
+    },
+    {
+      "kind": "step",
+      "name": "charge",
+      "key": "a",
+      "occurrence": 0,
+      "resultType": "System.String",
+      "id": "fc95b20a1d5fc417d6b7d9723afa0d904b2d11d8dc4e4bf37b38e00f8a6e41d6",
+      "stepDigest": "74d2b274e091d64936610c32966726ca021ac3eae3aeb4eb2f02ffd5f8c79faa"
+    },
+    {
+      "kind": "step",
+      "name": "charge",
+      "key": "a",
+      "occurrence": 0,
+      "resultType": "System.Int32",
+      "id": "fc95b20a1d5fc417d6b7d9723afa0d904b2d11d8dc4e4bf37b38e00f8a6e41d6",
+      "stepDigest": "6ccbd31bcdb95acbb4201ad693ea389bb537bee8828446ee53f79757929846bd"
+    },
+    {
+      "kind": "step",
+      "name": "ship",
+      "key": null,
+      "occurrence": 0,
+      "resultType": "void",
+      "id": "5e9c356a00a1f1c1a71042daa973b748da1b4d1ae3520909967e19099c1e52b1",
+      "stepDigest": "17c2cad945a9c90ca645ed529340229bf9571d6f4e67a898c111f6e58d80717e"
+    },
+    {
+      "kind": "cleanup",
+      "name": "refund",
+      "key": null,
+      "occurrence": 0,
+      "resultType": "void",
+      "id": "a7d44b9e3a8a0f47f9ac0674879063a6189f10b24b4c65976d39ca9669d30623",
+      "stepDigest": "e978ef047c3f709414fe494de424236235330f54deb92182c9dd6cd9fb784a31"
+    }
+  ],
+  "waits": [
+    {
+      "id": "WD-event",
+      "kind": "event",
+      "parts": [
+        {
+          "category": "payload type",
+          "str": "System.String"
+        },
+        {
+          "category": "timeout",
+          "int": -1
+        }
+      ],
+      "digest": "b64f511913627cff52e63b9ba11f01a965eb224573c559590ede7cb792d3c977"
+    },
+    {
+      "id": "WD-event-type",
+      "kind": "event",
+      "parts": [
+        {
+          "category": "payload type",
+          "str": "System.Int32"
+        },
+        {
+          "category": "timeout",
+          "int": -1
+        }
+      ],
+      "digest": "b6bf856cb9f436ca305b88b68cbbcc7065eb224573c559590ede7cb792d3c977"
+    },
+    {
+      "id": "WD-event-timeout",
+      "kind": "event",
+      "parts": [
+        {
+          "category": "payload type",
+          "str": "System.String"
+        },
+        {
+          "category": "timeout",
+          "int": 36000000000
+        }
+      ],
+      "digest": "b64f511913627cff52e63b9ba11f01a9142d6a6d0ba7897711651b87572f670f"
+    },
+    {
+      "id": "WD-read",
+      "kind": "read",
+      "parts": [
+        {
+          "category": "payload type",
+          "str": "System.String"
+        },
+        {
+          "category": "timeout",
+          "int": -1
+        }
+      ],
+      "digest": "ef67b158d2d8e5aed372a6e6a353f048dce6cf5ef9e33f78bd4b82c339cbee3f"
+    },
+    {
+      "id": "WD-sleep",
+      "kind": "sleep",
+      "parts": [
+        {
+          "category": "duration",
+          "obj": {
+            "delay": 36000000000
+          }
+        }
+      ],
+      "digest": "a1d2bdf040f13c6f8154652e792633cc53a7b8c1634a25fcdcb5485021cc1faf"
+    },
+    {
+      "id": "WD-sleep-until",
+      "kind": "sleep",
+      "parts": [
+        {
+          "category": "duration",
+          "obj": {
+            "until": 639030240000000000
+          }
+        }
+      ],
+      "digest": "3a325e8e762d28c7b5eadbcebad0be89f0e494c987edacf0ccb3de49d73425c7"
+    },
+    {
+      "id": "WD-child",
+      "kind": "workflow",
+      "parts": [
+        {
+          "category": "target",
+          "str": "Runwick.Harness.Workflows.SuiteWorkflow"
+        },
+        {
+          "category": "input",
+          "str": "bbfe54679461ac09927acc8b9660b0caa5591b1e827fdfff93387717e9c35908"
+        }
+      ],
+      "digest": "7386486277e15ae282d0f59c85ede771057d71a57219293265977f2157a6f9cb"
+    },
+    {
+      "id": "WD-retry",
+      "kind": "retry",
+      "parts": [
+        {
+          "category": "owner",
+          "str": "step"
+        }
+      ],
+      "digest": "1bf0cd5a60ed79616778df16336e31a4142283ca44c079630772154706e57566"
+    }
+  ],
+  "input": {
+    "payload": "{\"script\":\"vector\",\"n\":7,\"note\":\"café\"}",
+    "reordered": "{ \"note\": \"café\", \"n\": 7, \"script\": \"vector\" }",
+    "canonicalHex": "060000000303000000016e04000000013703000000046e6f74650300000005636166c3a903000000067363726970740300000006766563746f72",
+    "inputDigest": "e48c16d7a9c724207426c51b17f1572d8042d5e67d8f49dc218c251fd9891ebb",
+    "starts": [
+      {
+        "version": 1,
+        "queue": "default",
+        "timeout": -1,
+        "startDigest": "cbe1e802f60652b0b043a3b3ae3c8c6a8fc711d0af04cde4e89c8c2f8bf38bbd"
+      },
+      {
+        "version": 2,
+        "queue": "default",
+        "timeout": -1,
+        "startDigest": "4e9a43e9d742515b20c6b1bc0e218693ab61f3ca2717d656388ee832cdd323ff"
+      },
+      {
+        "version": 1,
+        "queue": "bulk",
+        "timeout": -1,
+        "startDigest": "e64e30134f759fdd652348bc19dbd00e5044c7a838a393541544e1bdcf1a5655"
+      },
+      {
+        "version": 1,
+        "queue": "default",
+        "timeout": 864000000000,
+        "startDigest": "69cc5df057de3e80d92071753efba46803120d77bc518e695b5ba50de3737c01"
+      }
+    ]
+  },
+  "effects": [
+    {
+      "application": "billing",
+      "run": "0192f3a1-8000-7000-8000-000000000101",
+      "step": "3a07364cd47cb1ff7b78a0baae76a7bb54ecbf4bb3e01b0de1218bc69f73e545",
+      "generation": 1,
+      "idempotencyKey": "7decdae3316b2c800d5137b76fbeeae4e6c39d3490c5c11f39584e4040e3db98"
+    },
+    {
+      "application": "billing",
+      "run": "0192f3a1-8000-7000-8000-000000000101",
+      "step": "3a07364cd47cb1ff7b78a0baae76a7bb54ecbf4bb3e01b0de1218bc69f73e545",
+      "generation": 2,
+      "idempotencyKey": "680e50921b5788941f28bd2c9d070ed46ad2a05424a56dd9ce91f53b38ec7fb1"
+    }
+  ]
+}
