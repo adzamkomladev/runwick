@@ -42,6 +42,13 @@ internal static partial class Stage2Mode
         public required ServiceProvider Provider { get; init; }
         public string? SqliteDir { get; init; }
         public Func<Task<JsonObject>>? Counters { get; init; }
+
+        /// <summary>Another provider on the same store, nothing reset (WF22: a cold resume, a second worker). The caller disposes it.</summary>
+        public required Func<ServiceProvider> Rebuild { get; init; }
+
+        /// <summary>The SQLite database file, for a child process that reuses the store (<c>--sqlite-file</c>).</summary>
+        public string? SqliteFile { get; init; }
+
         public async ValueTask DisposeAsync()
         {
             await Provider.DisposeAsync().ConfigureAwait(false);
@@ -53,32 +60,56 @@ internal static partial class Stage2Mode
         }
     }
 
-    /// <summary>Fresh store (new database, new file or flushed Redis), one application <c>bench</c>, queue <c>load</c>, no-op handler.</summary>
-    internal static async Task<Setup> BuildAsync(Args a, string store, Action<WorkerOptions>? worker = null, int slots = 16, bool withWorker = false, Metrics? timing = null)
+    /// <summary>
+    /// Fresh store (new database, new file or flushed Redis), one application <c>bench</c>, queue <c>load</c>, no-op handler.
+    /// <c>--store-reuse</c> keeps the store as it is (SQLite: <c>--sqlite-file</c>); <paramref name="services"/> and
+    /// <paramref name="configure"/> add to the registration (WF22 workflows).
+    /// </summary>
+    internal static async Task<Setup> BuildAsync(Args a, string store, Action<WorkerOptions>? worker = null, int slots = 16, bool withWorker = false, Metrics? timing = null,
+        Action<IServiceCollection>? services = null, Action<RunwickBuilder>? configure = null)
     {
+        var reuse = a.Has("store-reuse");
         Action<RunwickBuilder> use;
         string? dir = null;
         Func<Task<JsonObject>>? counters = null;
         var producerCalls = a.Int("producer-calls", 2);
+        string? file = null;
         if (store == "sqlite")
         {
-            dir = Directory.CreateDirectory(Path.Combine(a.OptStr("sqlite-dir") ?? Path.GetTempPath(), "bench-runwick-s2-" + Guid.NewGuid().ToString("N"))).FullName;
-            var cs = new SqliteConnectionStringBuilder { DataSource = Path.Combine(dir, "runwick.db"), Pooling = false }.ConnectionString;
-            await RunwickSqliteMigrations.MigrateAsync(cs).ConfigureAwait(false);
+            if (reuse)
+            {
+                file = a.Str("sqlite-file");
+            }
+            else
+            {
+                dir = Directory.CreateDirectory(Path.Combine(a.OptStr("sqlite-dir") ?? Path.GetTempPath(), "bench-runwick-s2-" + Guid.NewGuid().ToString("N"))).FullName;
+                file = Path.Combine(dir, "runwick.db");
+            }
+
+            var cs = new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ConnectionString;
+            if (!reuse)
+            {
+                await RunwickSqliteMigrations.MigrateAsync(cs).ConfigureAwait(false);
+            }
+
             use = r => r.UseSqlite(cs);
         }
         else if (store == "redis")
         {
             var cfg = a.OptStr("redis") ?? "127.0.0.1:56392";
-            using (var admin = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(cfg + ",allowAdmin=true").ConfigureAwait(false))
+            if (!reuse)
             {
-                foreach (var server in admin.GetServers().Where(s => s.IsConnected && !s.IsReplica))
+                using (var admin = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(cfg + ",allowAdmin=true").ConfigureAwait(false))
                 {
-                    await server.FlushAllDatabasesAsync().ConfigureAwait(false);
+                    foreach (var server in admin.GetServers().Where(s => s.IsConnected && !s.IsReplica))
+                    {
+                        await server.FlushAllDatabasesAsync().ConfigureAwait(false);
+                    }
                 }
+
+                await RunwickRedisMigrations.MigrateAsync(cfg, new RedisOptions { Persistence = RedisPersistence.AofAlways }).ConfigureAwait(false);
             }
 
-            await RunwickRedisMigrations.MigrateAsync(cfg, new RedisOptions { Persistence = RedisPersistence.AofAlways }).ConfigureAwait(false);
             counters = () => BenchMode.RedisCountersAsync(cfg);
             use = r => r.UseRedis(cfg, o => o.Persistence = RedisPersistence.AofAlways);
         }
@@ -87,10 +118,14 @@ internal static partial class Stage2Mode
             var adminCs = a.OptStr("conn") ?? "Host=127.0.0.1;Port=55499;Username=postgres;Password=pg;Database=postgres";
             var database = a.OptStr("db") ?? "bench_runwick_s2";
             var admin = new NpgsqlConnectionStringBuilder(adminCs) { ApplicationName = "bench:admin", Pooling = false }.ConnectionString;
-            await G2Orchestrator.ExecAsync(admin, $"DROP DATABASE IF EXISTS {database} WITH (FORCE)").ConfigureAwait(false);
-            await G2Orchestrator.ExecAsync(admin, $"CREATE DATABASE {database}").ConfigureAwait(false);
-            await RunwickPostgresMigrations.MigrateAsync(new NpgsqlConnectionStringBuilder(adminCs)
-                { Database = database, ApplicationName = "bench:migrate", Pooling = false }.ConnectionString).ConfigureAwait(false);
+            if (!reuse)
+            {
+                await G2Orchestrator.ExecAsync(admin, $"DROP DATABASE IF EXISTS {database} WITH (FORCE)").ConfigureAwait(false);
+                await G2Orchestrator.ExecAsync(admin, $"CREATE DATABASE {database}").ConfigureAwait(false);
+                await RunwickPostgresMigrations.MigrateAsync(new NpgsqlConnectionStringBuilder(adminCs)
+                    { Database = database, ApplicationName = "bench:migrate", Pooling = false }.ConnectionString).ConfigureAwait(false);
+            }
+
             var cs = new NpgsqlConnectionStringBuilder(adminCs)
             {
                 Database = database, ApplicationName = "bench-runwick", Pooling = true, MaxPoolSize = Math.Max(100, slots + 16),
@@ -101,32 +136,39 @@ internal static partial class Stage2Mode
             use = r => r.UsePostgres(cs, o => o.GroupProducerAdmission = !a.Has("no-pg-group") && a.OptStr("fast-path") != "pg-no-group");
         }
 
-        var sc = new ServiceCollection();
-        sc.AddLogging(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning));
-        sc.AddSingleton(new LoadBehaviour(TimeSpan.Zero));
-        sc.AddSingleton(new G2Behaviour(TimeSpan.Zero, Spin: false));
-        sc.AddRunwick(r =>
+        ServiceProvider Make()
         {
-            r.Application("bench");
-            use(r);
-            LoadRegistration.Register(r, typeCeiling: null);
-            r.AddHandler<LoadJob, LoadHandler>();
-            r.Producer(o => o.MaxConcurrentCalls = producerCalls);
-            if (withWorker)
+            var sc = new ServiceCollection();
+            sc.AddLogging(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning));
+            sc.AddSingleton(new LoadBehaviour(TimeSpan.Zero));
+            sc.AddSingleton(new G2Behaviour(TimeSpan.Zero, Spin: false));
+            services?.Invoke(sc);
+            sc.AddRunwick(r =>
             {
-                r.AddWorker(w => w.MaxOutstandingAttempts(slots + 2).Pool("main", p => p.Queues(LoadRegistration.Queue).FixedConcurrency(slots))
-                    .Configure(o => { o.RecordResourceUsage = true; worker?.Invoke(o); }));
+                r.Application("bench");
+                use(r);
+                LoadRegistration.Register(r, typeCeiling: null);
+                r.AddHandler<LoadJob, LoadHandler>();
+                r.Producer(o => o.MaxConcurrentCalls = producerCalls);
+                configure?.Invoke(r);
+                if (withWorker)
+                {
+                    r.AddWorker(w => w.MaxOutstandingAttempts(slots + 2).Pool("main", p => p.Queues(LoadRegistration.Queue).FixedConcurrency(slots))
+                        .Configure(o => { o.RecordResourceUsage = true; worker?.Invoke(o); }));
+                }
+            });
+            if (timing is not null)
+            {
+                // The same decoration on both worker arms: it records each claim's and finish's batch size and duration.
+                var inner = sc.Last(d => d.ServiceType == typeof(IRunwickStore));
+                sc.AddSingleton<IRunwickStore>(sp => new TimingStore(
+                    inner.ImplementationFactory is { } f ? (IRunwickStore)f(sp) : inner.ImplementationInstance as IRunwickStore ?? (IRunwickStore)ActivatorUtilities.CreateInstance(sp, inner.ImplementationType!), timing));
             }
-        });
-        if (timing is not null)
-        {
-            // The same decoration on both worker arms: it records each claim's and finish's batch size and duration.
-            var inner = sc.Last(d => d.ServiceType == typeof(IRunwickStore));
-            sc.AddSingleton<IRunwickStore>(sp => new TimingStore(
-                inner.ImplementationFactory is { } f ? (IRunwickStore)f(sp) : inner.ImplementationInstance as IRunwickStore ?? (IRunwickStore)ActivatorUtilities.CreateInstance(sp, inner.ImplementationType!), timing));
+
+            return sc.BuildServiceProvider();
         }
 
-        return new Setup { Provider = sc.BuildServiceProvider(), SqliteDir = dir, Counters = counters };
+        return new Setup { Provider = Make(), Rebuild = Make, SqliteDir = dir, SqliteFile = file, Counters = counters };
     }
 
     // ---- Part A: dispatch ----------------------------------------------------------------------------------------------------------------------

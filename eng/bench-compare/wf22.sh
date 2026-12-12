@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# WF22 workflow benchmark screens (docs/plans/durable-workflows-test-plan.md "Workload budgets"): alternating matched pairs, one fresh
+# store per run, `uptime` before and after every run, raw JSON per run, then wf22-summary.py writes summary.md and summary.json.
+#
+# usage: eng/bench-compare/wf22.sh <postgres|sqlite|redis> <a|b|c|d|e|f|g> <pairs> [--quick] [--evidence DIR]
+#
+#   a  ordinary jobs: control (v0.3.0 tag build) vs candidate with workflows unregistered vs registered but idle;
+#      20,000 x 1 KiB drain at 16 and 64 slots, plus the steady (live) profile          metric: completionsPerSec, steady p99
+#   b  1 no-op inline step vs 1 no-op job, then 10 and 100 steps with 128-byte results     metric: jobs or workflows/s, committed steps/s
+#   c  fixed-schedule starts (open loop) vs jobs at WF22_RATE, no-op and 10 ms bodies       metric: completions/s, offer->completion p99
+#   d  1,000 vs 100,000 parked runs, the same 100 due at once, random early signals        metric: wake-to-ready p99 (store times)
+#   e  resume after 1/10/100/1,000 checkpoints, cold (new host) and warm                     metric: signal->resume p99, bytes decoded
+#   f  1-step workflow drain alone vs with 20 viewers polling list + detail every 5 s        metric: throughput ratio, viewer p95/p99
+#   g  150% of WF22_RATE, then 100%, one of two worker processes SIGKILLed and replaced      metric: recovery seconds, reconcile
+#
+# Arm order alternates every round (rotates for three or more arms). Every run ends with the safety checks (stuck eligible runs, orphan
+# activations, lost committed effects, double resolutions); a failed check fails the run and shows in the summary.
+#
+# --quick: smoke sizes (seconds, not a screen). Stores: PostgreSQL in container runwick-wf22-pg (postgres:18, 127.0.0.1:56496, password
+# pg), Redis in runwick-wf22-redis (AOF always profile, 127.0.0.1:56395); either is started when missing and removed at the end if this
+# script started it. SQLite uses a fresh file per run under WF22_SQLITE_DIR (default $TMPDIR).
+#
+# Environment: WF22_DLL (candidate Runwick.Workloads.dll, default this checkout's Release build), WF22_CONTROL_DLL (scenario a; default:
+# build tag v0.3.0 in a detached git worktree at WF22_CONTROL_DIR, default ~/.cache/runwick-wf22/control-v0.3.0), WF22_RATE (c, g; default 200),
+# WF22_SLOTS (default 16), WF22_EXTRA (extra args for every run). Runs take the shared bench lock /tmp/runwick-bench.lock per round.
+set -uo pipefail
+store=${1:?store}; scenario=${2:?scenario}; pairs=${3:?pairs}; shift 3
+quick=0; evidence=""
+while (($#)); do
+  case $1 in
+    --quick) quick=1 ;;
+    --evidence) evidence=$2; shift ;;
+    *) echo "unknown argument $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+case $store in postgres|sqlite|redis) ;; *) echo "store must be postgres, sqlite or redis" >&2; exit 2 ;; esac
+here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
+export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_NOLOGO=1 DOTNET_gcServer=1
+commit=$(git -C "$root" rev-parse --short HEAD)
+evidence=${evidence:-$root/docs/reports/evidence/wf22/$commit/$store-$scenario-$(date -u +%Y%m%dT%H%M%SZ)}
+mkdir -p "$evidence"
+dll=${WF22_DLL:-$root/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll}
+[[ -f $dll ]] || (cd "$root" && dotnet build tests/Runwick.Workloads -c Release >/dev/null && dotnet build-server shutdown >/dev/null)
+rate=${WF22_RATE:-200}; slots=${WF22_SLOTS:-16}
+read -ra extra <<< "${WF22_EXTRA:-}"
+
+# ---- store
+started=""
+store_args=()
+case $store in
+  postgres)
+    pg=${WF22_PG:-"Host=127.0.0.1;Port=56496;Username=postgres;Password=pg;Database=postgres;Timeout=30;Command Timeout=300"}
+    if ! docker ps --format '{{.Names}}' | grep -qx runwick-wf22-pg; then
+      docker rm -fv runwick-wf22-pg >/dev/null 2>&1
+      docker run -d --name runwick-wf22-pg -e POSTGRES_PASSWORD=pg -p 127.0.0.1:56496:5432 postgres:18 -c max_connections=400 >/dev/null
+      started=runwick-wf22-pg
+      for _ in $(seq 120); do docker exec runwick-wf22-pg pg_isready -U postgres -q && break; sleep .5; done; sleep 2
+    fi
+    store_args=(--conn "$pg") ;;
+  redis)
+    if ! docker ps --format '{{.Names}}' | grep -qx runwick-wf22-redis; then
+      docker rm -fv runwick-wf22-redis >/dev/null 2>&1
+      docker run -d --name runwick-wf22-redis -p 127.0.0.1:56395:6379 redis:8.2-alpine redis-server --appendonly yes --appendfsync always \
+        --no-appendfsync-on-rewrite no --maxmemory-policy noeviction --aof-load-truncated no --save "" >/dev/null
+      started=runwick-wf22-redis
+      for _ in $(seq 60); do docker exec runwick-wf22-redis redis-cli ping 2>/dev/null | grep -q PONG && break; sleep .5; done
+    fi
+    store_args=(--redis "${WF22_REDIS:-127.0.0.1:56395}") ;;
+  sqlite) store_args=(--sqlite-dir "${WF22_SQLITE_DIR:-${TMPDIR:-/tmp}}") ;;
+esac
+cleanup() { [[ -n $started ]] && docker rm -fv "$started" >/dev/null 2>&1; }
+trap cleanup EXIT
+
+# ---- scenario a control: the v0.3.0 tag, built once in its own detached worktree
+control_dll() {
+  if [[ -n ${WF22_CONTROL_DLL:-} ]]; then echo "$WF22_CONTROL_DLL"; return; fi
+  local dir=${WF22_CONTROL_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/runwick-wf22/control-v0.3.0}
+  local out=$dir/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+  if [[ ! -f $out ]]; then
+    mkdir -p "$(dirname "$dir")"
+    [[ -d $dir ]] || git -C "$root" worktree add --detach "$dir" v0.3.0 >&2
+    (cd "$dir" && dotnet build tests/Runwick.Workloads -c Release >&2 && dotnet build-server shutdown >&2)
+  fi
+  echo "$out"
+}
+
+# ---- tests: "name|baseline-arm|arm=dll-kind:args ..." (dll-kind: cand or ctrl; the first arm is the pair baseline)
+tests=()
+q() { if ((quick)); then echo "$1"; else echo "$2"; fi; }
+case $scenario in
+  a)
+    ctrl=$(control_dll) || exit 1
+    n=$(q 1000 20000); secs=$(q 10 60); srate=$(q 50 "$rate")
+    for s in 16 64; do
+      d="bench --mode drain --n $n --workers $s --calls 8"
+      tests+=("drain-s$s|control|control=ctrl:$d unreg=cand:$d idle=cand:$d --wf-registered")
+    done
+    st="bench --mode steady --rate $srate --seconds $secs --workers 16 --calls 8"
+    tests+=("steady-r$srate|control|control=ctrl:$st unreg=cand:$st idle=cand:$st --wf-registered") ;;
+  b)
+    n=$(q 300 20000)
+    b="wf --scenario b --slots $slots --result-bytes 128"
+    tests+=("drain|job|job=cand:$b --arm job --n $n wf1=cand:$b --arm wf --steps 1 --n $n wf10=cand:$b --arm wf --steps 10 --n $(( n / 10 > 0 ? n / 10 : 1 )) wf100=cand:$b --arm wf --steps 100 --n $(( n / 100 > 0 ? n / 100 : 3 ))") ;;
+  c)
+    secs=$(q 8 300); warm=$(q 2 60); crate=$(q 30 "$rate")
+    for body in 0 10; do
+      c="wf --scenario c --slots $slots --rate $crate --seconds $secs --warmup-s $warm --body-ms $body --drain-s $(q 30 120)"
+      tests+=("steady-r$crate-body$body|job|job=cand:$c --arm job wf=cand:$c --arm wf --steps 1")
+    done ;;
+  d)
+    small=$(q 200 1000); big=$(q 2000 100000)
+    dd="wf --scenario d --slots $slots --due $(q 20 100) --lead-s $(q 10 30) --early-signals $(q 5 20)"
+    tests+=("parked|p$small|p$small=cand:$dd --parked $small p$big=cand:$dd --parked $big") ;;
+  e)
+    e="wf --scenario e --slots $slots --result-bytes 128"
+    if ((quick)); then
+      tests+=("resume|k1|k1=cand:$e --checkpoints 1 --runs 20 k10=cand:$e --checkpoints 10 --runs 20 k100=cand:$e --checkpoints 100 --runs 5")
+    else
+      tests+=("resume|k1|k1=cand:$e --checkpoints 1 --runs 200 k10=cand:$e --checkpoints 10 --runs 200 k100=cand:$e --checkpoints 100 --runs 100 k1000=cand:$e --checkpoints 1000 --runs 20")
+    fi ;;
+  f)
+    n=$(q 1000 20000)
+    f="wf --scenario f --arm wf --steps 1 --slots $slots --n $n --result-bytes 128"
+    tests+=("viewers|alone|alone=cand:$f viewers=cand:$f --viewers 20 --poll-s $(q 1 5)") ;;
+  g)
+    g="wf --scenario g --slots $slots --rate $(q 20 "$rate") --overload 1.5 --overload-s $(q 6 120) --recover-s $(q 12 240) --kill-at-s $(q 3 60) --restart-after-s $(q 2 5) --drain-s $(q 150 600)"
+    tests+=("overload|g|g=cand:$g") ;;
+  *) echo "scenario must be a..g" >&2; exit 2 ;;
+esac
+
+load() { echo "{\"uptime\": \"$(uptime | sed 's/"//g')\", \"loadavg\": \"$(cut -d' ' -f1-3 /proc/loadavg)\", \"cores\": $(nproc)}"; }
+runs="$evidence/runs.jsonl"
+cat > "$evidence/meta.json" <<EOF
+{"store": "$store", "scenario": "$scenario", "pairs": $pairs, "quick": $quick, "commit": "$(git -C "$root" rev-parse HEAD)",
+ "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",
+ "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots}
+EOF
+exec 9>/tmp/runwick-bench.lock
+failed=0
+for ((r = 1; r <= pairs; r++)); do
+  flock 9
+  for t in "${tests[@]}"; do
+    IFS='|' read -r test base armspec <<< "$t"
+    # split "name=kind:args name=kind:args" on the " name=" boundaries
+    mapfile -t arms < <(sed -E 's/ ([a-z0-9]+)=(cand|ctrl):/\n\1=\2:/g' <<< "$armspec")
+    k=${#arms[@]}
+    for ((i = 0; i < k; i++)); do
+      spec=${arms[$(( (i + r - 1) % k ))]}
+      arm=${spec%%=*}; rest=${spec#*=}; kind=${rest%%:*}; args=${rest#*:}
+      bin=$dll; [[ $kind == ctrl ]] && bin=$ctrl
+      name="r$r-$test-$arm"; before=$(load)
+      echo "$(date -u +%T) $store $scenario $name (load $(cut -d' ' -f1 /proc/loadavg))"
+      # shellcheck disable=SC2086
+      dotnet "$bin" $args "${store_args[@]}" --store "$store" --db "wf22_${scenario}_${arm}" "${extra[@]}" --out "$evidence/$name.json" > "$evidence/$name.log" 2>&1
+      rc=$?
+      ((rc)) && { failed=1; echo "  $name exit $rc"; }
+      echo "{\"round\": $r, \"test\": \"$test\", \"arm\": \"$arm\", \"baseline\": \"$base\", \"file\": \"$name.json\", \"rc\": $rc, \"before\": $before, \"after\": $(load)}" >> "$runs"
+    done
+  done
+  flock -u 9
+done
+python3 "$here/wf22-summary.py" "$evidence" || failed=1
+echo "evidence: $evidence"
+exit $failed

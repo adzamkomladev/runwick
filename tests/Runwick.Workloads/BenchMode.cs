@@ -39,6 +39,7 @@ namespace Runwick.Workloads;
 /// <c>--warmup-jobs</c> adds jobs on the same producer before timing an enqueue run.
 /// SQLite uses a fresh file. <c>--sqlite-keep</c> keeps it, and <c>--sqlite-seed path</c> copies a drained fixture before the run.
 /// <c>--sqlite-profile-statements</c> groups native writer time by statement prefix for diagnosis.
+/// <c>--wf-registered</c> (WF22 scenario A): registers the bench workflow, activations on the load queue, and starts none.
 /// <c>--sqlite-hold-read</c> pins a read snapshot during a traced drain and measures checkpoint progress after releasing it.
 /// <c>--store-viewers</c> enables the co-hosted management sampler and polls the cached Store snapshot every five seconds per viewer during steady mode.
 /// <c>--store-warmup-seconds</c> lets the host sample before timing steady mode and primes snapshot serialization when viewers are enabled.
@@ -466,6 +467,11 @@ internal static class BenchMode
             else
             {
                 r.AddHandler<LoadJob, LoadHandler>();
+            }
+
+            if (a.Has("wf-registered")) // WF22 scenario A: workflows registered (activations on the load queue) but never started
+            {
+                WorkflowBench.Register(r);
             }
 
             // --producer-calls n: producer slots (connections) independent of the caller count; default one per caller.
