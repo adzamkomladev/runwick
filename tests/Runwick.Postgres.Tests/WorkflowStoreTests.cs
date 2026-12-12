@@ -46,6 +46,13 @@ public sealed class WorkflowControlTests : WorkflowControlTestsBase
 }
 
 [Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class WorkflowRaceTests : WorkflowRaceTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Postgres;
+}
+
+[Trait("Category", "Fault")]
 [Trait("Item", "WF-B5")]
 public sealed class WorkflowManagementTests : WorkflowManagementTestsBase
 {

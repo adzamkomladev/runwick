@@ -6,7 +6,11 @@
     <ProjectReference Include="..\Runwick.Harness\Runwick.Harness.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The store-neutral management bodies (the SQL-reading workflow bodies stay PostgreSQL and SQLite only). -->
+    <!-- The store-neutral workflow bodies; their assertion SQL reads Redis through an in-memory copy of the keys (WorkflowSql). -->
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowTests.cs" Link="Workflows\%(Filename)%(Extension)" />
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowLifecycleTests.cs" Link="Workflows\%(Filename)%(Extension)" />
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowControlTests.cs" Link="Workflows\%(Filename)%(Extension)" />
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowRaceTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowManagementTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowTelemetryTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\BoundedReads.cs" Link="Workflows\%(Filename)%(Extension)" />
