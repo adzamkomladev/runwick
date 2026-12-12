@@ -32,13 +32,21 @@ public sealed record WorkflowCompareQuery(string Name, WorkflowCompareSide A, Wo
 
 /// <summary>
 /// One side's figures: <see cref="Runs"/> is the denominator (indexed count), <see cref="Sampled"/> the newest runs read for
-/// durations (<see cref="Coverage"/> = sampled / runs); durations are completed runs' created-to-finished times.
+/// durations (<see cref="Coverage"/> = sampled / runs); durations are completed runs' created-to-finished times, nearest-rank
+/// percentiles over the raw sample (never an average of percentiles), withheld (null) below <see cref="Durations"/> = 5.
+/// <see cref="Live"/> runs are not finished and count in no duration (24 §19.6).
 /// </summary>
 public sealed record WorkflowCompareFigures(long Runs, int Sampled, double Coverage, IReadOnlyDictionary<string, long> States,
-    IReadOnlyDictionary<string, long> AttentionCodes, double? CompletionRate, double? DurationP50Ms, double? DurationP95Ms, WorkflowListQuery DrillDown);
+    IReadOnlyDictionary<string, long> AttentionCodes, double? CompletionRate, double? DurationP50Ms, double? DurationP95Ms, WorkflowListQuery DrillDown,
+    long Live = 0, int Durations = 0);
 
+/// <summary>
+/// B − A. Percentage deltas are null for a zero or missing baseline. <see cref="Notes"/> names what limits the comparison:
+/// <c>a_insufficient_samples</c>, <c>b_insufficient_samples</c>, <c>unequal_coverage</c>; a version comparison never claims a cause.
+/// </summary>
 public sealed record WorkflowComparison(string Name, WorkflowCompareFigures A, WorkflowCompareFigures B, double? CompletionRateDelta,
-    double? DurationP50DeltaMs, double? DurationP95DeltaMs, DateTimeOffset ObservedAt);
+    double? DurationP50DeltaMs, double? DurationP95DeltaMs, DateTimeOffset ObservedAt, double? DurationP50DeltaPercent = null,
+    double? DurationP95DeltaPercent = null, IReadOnlyList<string>? Notes = null);
 
 public sealed record WorkflowLineage(Guid? ParentRunId, Guid? PredecessorRunId, Guid? SuccessorRunId, Guid? SourceRunId, string? SourceKind,
     string? SourceStepId, int ChainDepth);
@@ -55,7 +63,9 @@ public sealed record WorkflowDetail(
 public sealed record WorkflowStepSummary(string StepId, int Ordinal, string Kind, string Name, bool Keyed, int Occurrence, string State,
     string? ErrorCode, int Attempts, int Generation, bool Inherited, bool HasResult, string? ResultType, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt);
 
-public sealed record WorkflowStepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode);
+/// <summary>One try; <see cref="Usage"/> is the worker process's usage during the try (process-wide, never the step's alone), null when not recorded.</summary>
+public sealed record WorkflowStepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode,
+    AttemptResourceUsage? Usage = null);
 
 public sealed record WorkflowSupersededRecord(Guid CommandId, string Kind, string RecordId, int Generation, string? State, int? Attempts,
     DateTimeOffset SupersededAt);
@@ -74,12 +84,17 @@ public sealed record WorkflowLookupRequest(string? Name = null, string? Business
 public sealed record WorkflowDelay(string Kind, string Label, string? RecordId, double Ms, DateTimeOffset From, DateTimeOffset To);
 
 /// <summary>
-/// Where a run's time went in its current generation (24 §17.2): active step time, waiting by kind, retry back-off and the rest
-/// (scheduling or unrecorded); delays ranked longest first; <see cref="Gaps"/> names what the stored data cannot say.
+/// Where a run's time went in its current generation (24 §17.2, §19.6). Every total is an interval union (parallel work counts once):
+/// active step time, waiting by kind, retry back-off, activation queue delay and the rest. <see cref="CriticalPath"/> is the chain
+/// that determined completion, latest first, through each join (a readable child workflow contributes its own path instead of its
+/// blocked interval); <see cref="Delays"/> ranks that path's performance delays (never intended sleeps or event waits) and is empty
+/// when the evidence is incomplete. <see cref="Ties"/> names joins two branches finished at once; <see cref="Gaps"/> what the stored
+/// data cannot say. <see cref="Provisional"/> is true while the run is not finished.
 /// </summary>
 public sealed record WorkflowAnalysis(Guid RunId, int Generation, double ElapsedMs, double ActiveMs, IReadOnlyDictionary<string, double> WaitingMs,
     double BackoffMs, double OtherMs, IReadOnlyList<WorkflowDelay> Delays, IReadOnlyList<string> Gaps, double? BaselineP50Ms, int BaselineRuns,
-    DateTimeOffset ObservedAt);
+    DateTimeOffset ObservedAt, double QueueMs = 0, IReadOnlyList<WorkflowDelay>? CriticalPath = null, IReadOnlyList<string>? Ties = null,
+    bool Provisional = false);
 
 public sealed record WorkflowRerunPreview(Guid RunId, long Revision, int Generation, string StepId, IReadOnlyList<string> Inherited,
     IReadOnlyList<string> Invalidated, IReadOnlyList<string> FreshInput, IReadOnlyList<string> ImpactedChildren, IReadOnlyList<string> Blockers);

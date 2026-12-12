@@ -145,7 +145,7 @@ public sealed class TelemetryTests
     public async Task The_meter_and_source_list_exactly_the_frozen_names()
     {
         var spec = SpecInstruments();
-        Assert.Equal(33, spec.Count);
+        Assert.Equal(55, spec.Count);
         var seen = new ConcurrentDictionary<string, (string, string)>();
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(T).TypeHandle);
         using (var listener = new MeterListener
@@ -187,6 +187,15 @@ public sealed class TelemetryTests
         Assert.Contains("process default", names);
         Assert.Contains("runwick.execute", names);
         Assert.Contains("settle default", names);
+
+        // The workflow span names (24 §19.3) are rows of §2.1.
+        var table = File.ReadAllText(Path.Combine(Repo.Root, "docs", "spec", "18-telemetry.md"));
+        foreach (var span in new[] { Runwick.Workflows.WorkflowTelemetry.ActivationSpan, Runwick.Workflows.WorkflowTelemetry.StartSpan,
+            Runwick.Workflows.WorkflowTelemetry.StepSpan, Runwick.Workflows.WorkflowTelemetry.CheckpointSpan, Runwick.Workflows.WorkflowTelemetry.SignalSpan,
+            Runwick.Workflows.WorkflowTelemetry.WakeSpan })
+        {
+            Assert.Contains($"| `{span}` |", table, StringComparison.Ordinal);
+        }
     }
 
     // ------------------------------------------------------------------ OBS-01 listeners never steer ownership

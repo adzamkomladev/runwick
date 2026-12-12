@@ -81,3 +81,38 @@ groups:
         annotations:
           summary: "A Runwick role reports an incompatible store schema or persistence profile."
           description: "Requires the host-exported runwick_host_readiness_incompatible gauge."
+      # Workflows (24 §19, runbook docs/runbooks/workflows.md). Each reads a gauge that reports no series when nothing is wrong
+      # (an empty queue has no oldest age and no overdue waits) or a counter over a window, so quiet queues and long sleeps never fire.
+      - alert: RunwickWorkflowOverdue
+        expr: max by (runwick_queue) (runwick_workflow_overdue) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.runwick_queue }}: workflow waits are more than a minute past their due time and nothing woke them."
+          description: "Timers are not being fired: check the scheduler and recovery loops. Runbook: docs/runbooks/workflows.md#overdue."
+      - alert: RunwickWorkflowAttentionGrowing
+        expr: >-
+          max by (runwick_queue) (runwick_workflow_runs{runwick_workflow_state="needs_attention"}) > 0
+          and max by (runwick_queue) (delta(runwick_workflow_runs{runwick_workflow_state="needs_attention"}[1h])) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.runwick_queue }}: more workflow runs need an operator than an hour ago."
+          description: "Starting-point threshold. Runbook: docs/runbooks/workflows.md#attention."
+      - alert: RunwickWorkflowCleanupFailing
+        expr: sum by (runwick_result) (increase(runwick_workflow_cleanups_total{runwick_result="failed"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A workflow cleanup failed in the last hour."
+          description: "Runbook: docs/runbooks/workflows.md#cleanup."
+      - alert: RunwickWorkflowNoCapableWorker
+        expr: max by (runwick_queue) (runwick_workflow_oldest_age_seconds{runwick_reason="ready"}) > 600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.runwick_queue }}: a ready workflow run has waited 10 minutes for an activation."
+          description: "No worker that registers this workflow (and version) is draining the queue. Runbook: docs/runbooks/workflows.md#no-worker."

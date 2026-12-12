@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 using Runwick.Management;
 using Runwick.Protocol;
@@ -13,24 +14,140 @@ namespace Runwick.Redis.Store;
 /// </summary>
 internal sealed partial class RedisWorkflowStore
 {
-    const int ScanPage = 500;
+    const int ScanPage = 200;
 
-    // shortcut: Redis keeps no run index by time, queue or state, so lists, counts and retention scan wf:runs; past this many runs a
-    // read answers query_budget_exceeded. A sorted (created_at) index per application would bound it like the SQL stores' indexes.
+    /// <summary>
+    /// The most index members one read walks before it answers <c>query_budget_exceeded</c> (as a SQL statement timeout would): a
+    /// filter the indexes cannot answer (an open wait kind, a sparse attention code across a huge cell) is bounded, not unbounded.
+    /// </summary>
     internal const int MaxScannedRuns = 20_000;
+
+    // ------------------------------------------------------------------ bounded sorted indexes (24 §16.5), all lexical (score 0)
+    //   wf:ix:c                       every run, newest first: inverted created ticks | run
+    //   wf:ix:k:<cell>, wf:ix:cells   the same members per (name, version, queue, state, attention code) cell, and the cell registry
+    //   wf:ix:act                     ready and running runs (the recovery sweep)
+    //   wf:ix:dl                      open runs with an unlatched deadline: deadline ticks | run
+    //   wf:ix:done                    finished runs whose detail is kept: completed ticks | run (retention)
+    //   wf:ix:since:<queue>:<state>   ready and needs-attention runs: updated ticks | run (the oldest-age gauge)
+    //   wf:ix:due                     waiting runs: earliest open due ticks | queue | run (the overdue gauge)
+
+    const string IxCreated = "wf:ix:c", IxCells = "wf:ix:cells", IxActive = "wf:ix:act", IxDeadline = "wf:ix:dl", IxDone = "wf:ix:done", IxDue = "wf:ix:due";
+
+    static string IxCell(string cell) => "wf:ix:k:" + cell;
+
+    static string IxSince(string queue, string state) => "wf:ix:since:" + queue + ":" + state;
+
+    static string T19(DateTimeOffset t) => t.UtcTicks.ToString("D19", CultureInfo.InvariantCulture);
+
+    static string Inv(DateTimeOffset t) => (DateTimeOffset.MaxValue.UtcTicks - t.UtcTicks).ToString("D19", CultureInfo.InvariantCulture);
+
+    static DateTimeOffset FromT19(string member) => new(long.Parse(member.AsSpan(0, 19), CultureInfo.InvariantCulture), TimeSpan.Zero);
+
+    static string Part(string? value) => value is null ? "-" : Encoding.UTF8.GetByteCount(value).ToString(CultureInfo.InvariantCulture) + ":" + value;
+
+    static string Cell(WfRunDoc d) =>
+        Part(d.Name) + Part(d.Version.ToString(CultureInfo.InvariantCulture)) + Part(d.Queue) + Part(d.PriorState ?? d.State) + Part(d.ErrorCode);
+
+    /// <summary>The five parts of a cell: name, version, queue, state, attention code (null when none).</summary>
+    static (string Name, int Version, string Queue, string State, string? Code) ParseCell(string cell)
+    {
+        var bytes = Encoding.UTF8.GetBytes(cell);
+        var parts = new string?[5];
+        var at = 0;
+        for (var i = 0; i < 5; i++)
+        {
+            if (bytes[at] == (byte)'-')
+            {
+                at++;
+                continue;
+            }
+
+            var colon = Array.IndexOf(bytes, (byte)':', at);
+            var length = int.Parse(Encoding.UTF8.GetString(bytes, at, colon - at), CultureInfo.InvariantCulture);
+            parts[i] = Encoding.UTF8.GetString(bytes, colon + 1, length);
+            at = colon + 1 + length;
+        }
+
+        return (parts[0]!, int.Parse(parts[1]!, CultureInfo.InvariantCulture), parts[2]!, parts[3]!, parts[4]);
+    }
+
+    /// <summary>Every index member a run with this doc belongs to, as key, newline, member.</summary>
+    static HashSet<string> IndexMembers(Guid id, WfRunDoc d)
+    {
+        var hex = Hex(id);
+        var created = Inv(d.CreatedAt) + "|" + hex;
+        var cell = Cell(d);
+        var set = new HashSet<string>(StringComparer.Ordinal) { IxCreated + "\n" + created, IxCell(cell) + "\n" + created, IxCells + "\n" + cell };
+        if (d.State is "ready" or "running")
+        {
+            set.Add(IxActive + "\n" + hex);
+        }
+
+        if (d.DeadlineAt is { } deadline && d.AbandonReason is null && !Closed(d))
+        {
+            set.Add(IxDeadline + "\n" + T19(deadline) + "|" + hex);
+        }
+
+        if (d.CompletedAt is { } done && d.DetailExpiredAt is null && Terminal(d.State))
+        {
+            set.Add(IxDone + "\n" + T19(done) + "|" + hex);
+        }
+
+        if (d.State is "ready" or "needs_attention")
+        {
+            set.Add(IxSince(d.Queue, d.State) + "\n" + T19(d.UpdatedAt) + "|" + hex);
+        }
+
+        if (d.State == "waiting" && d.NextDueAt is { } due)
+        {
+            set.Add(IxDue + "\n" + T19(due) + "|" + d.Queue + "|" + hex);
+        }
+
+        return set;
+    }
+
+    /// <summary>
+    /// Moves a changed run's index members in the commit that writes its doc: removed members first, then added ones. The cell
+    /// registry only grows (other runs may share a cell; an empty cell costs one ZCARD in a read).
+    /// </summary>
+    static void Reindex(Wx wx, WfRun run)
+    {
+        if (run.Doc.State != "waiting")
+        {
+            run.Doc.NextDueAt = null;
+        }
+
+        var now = IndexMembers(run.Id, run.Doc);
+        foreach (var gone in run.Indexed.Where(m => !now.Contains(m)))
+        {
+            var nl = gone.IndexOf('\n', StringComparison.Ordinal);
+            if (gone[..nl] != IxCells)
+            {
+                wx.ZRem(gone[..nl], gone[(nl + 1)..]);
+            }
+        }
+
+        foreach (var added in now.Where(m => !run.Indexed.Contains(m)))
+        {
+            var nl = added.IndexOf('\n', StringComparison.Ordinal);
+            wx.ZAdd(added[..nl], added[(nl + 1)..]);
+        }
+
+        run.Indexed = now;
+    }
 
     static WorkflowRunHead HeadOf(Guid id, WfRunDoc d) => new(id, d.Name, d.Version, d.Queue, d.BusinessId, d.PriorState ?? d.State, d.Revision,
         d.Generation, d.PausedAt is not null, d.ErrorCode, d.AbandonReason, d.CleanupState, d.CompensationState, d.CreatedAt, d.UpdatedAt, d.CompletedAt,
         d.DeadlineAt, d.DetailExpiredAt, d.ParentRun, d.PredecessorRun, d.SuccessorRun, d.SourceRun, d.SourceKind, d.SourceStep, d.ChainDepth);
 
-    /// <summary>The docs of the given runs (or of every run of this application), in one read per page.</summary>
-    async Task<List<(Guid Id, WfRunDoc Doc)>> DocsAsync(Wx wx, IReadOnlyList<Guid>? ids)
+    /// <summary>The docs of the given runs, in one read per page; runs of other applications and unknown runs are left out.</summary>
+    async Task<List<(Guid Id, WfRunDoc Doc)>> DocsAsync(Wx wx, IEnumerable<Guid> ids)
     {
         var found = new List<(Guid, WfRunDoc)>();
-        async Task Load(IReadOnlyList<Guid> page)
+        foreach (var page in ids.Distinct().Chunk(ScanPage))
         {
             var docs = await ReadAsync(wx, [.. page.Select(id => ("G", RunKey(id), "doc", ""))]).ConfigureAwait(false);
-            for (var i = 0; i < page.Count; i++)
+            for (var i = 0; i < page.Length; i++)
             {
                 if (!docs[i].IsNull && Dec<WfRunDoc>((RedisValue)docs[i]) is { } d && d.Application == App)
                 {
@@ -39,84 +156,243 @@ internal sealed partial class RedisWorkflowStore
             }
         }
 
-        if (ids is not null)
-        {
-            foreach (var chunk in ids.Distinct().Chunk(ScanPage))
-            {
-                await Load(chunk).ConfigureAwait(false);
-            }
-
-            return found;
-        }
-
-        var from = "";
-        var scanned = 0;
-        while (true)
-        {
-            var members = (RedisResult[])(await ReadAsync(wx, [("L", Runs, from, ScanPage.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
-            if (members.Length == 0)
-            {
-                return found;
-            }
-
-            scanned += members.Length;
-            if (scanned > MaxScannedRuns)
-            {
-                throw new StoreNotAppliedException("statement_timeout");
-            }
-
-            from = (string)members[^1]!;
-            await Load([.. members.Select(m => Guid.ParseExact((string)m!, "N"))]).ConfigureAwait(false);
-        }
+        return found;
     }
 
-    async Task<List<WorkflowRunHead>> MatchAsync(WorkflowRunFilter f, CancellationToken ct)
+    /// <summary>All registered cells (bounded by <see cref="MaxScannedRuns"/>), parsed.</summary>
+    async Task<List<(string Cell, (string Name, int Version, string Queue, string State, string? Code) Parts)>> CellsAsync(Wx wx)
     {
-        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
-        var wx = new Wx(ct);
-        var heads = (await DocsAsync(wx, f.RunIds).ConfigureAwait(false)).Select(x => HeadOf(x.Id, x.Doc)).Where(h =>
-            (f.Queues is null || f.Queues.Contains(h.Queue, StringComparer.Ordinal)) && (f.Queue is null || h.Queue == f.Queue)
-            && (f.Name is null || h.Name == f.Name) && (f.Version is null || h.Version == f.Version) && (f.State is null || h.State == f.State)
-            && (f.AttentionCode is null || h.ErrorCode == f.AttentionCode) && (f.From is null || h.CreatedAt >= f.From) && (f.To is null || h.CreatedAt <= f.To))
-            .ToList();
-        if (f.WaitKind is { } kind && heads.Count > 0)
+        var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxCells, "-\n+", (MaxScannedRuns + 1).ToString(CultureInfo.InvariantCulture))])
+            .ConfigureAwait(false))[0]!;
+        if (members.Length > MaxScannedRuns)
         {
-            var open = new HashSet<Guid>();
-            foreach (var chunk in heads.Chunk(100))
+            throw new StoreNotAppliedException("statement_timeout");
+        }
+
+        return [.. members.Select(m => (string)m!).Select(c => (c, ParseCell(c)))];
+    }
+
+    static bool CellMatches(WorkflowRunFilter f, (string Name, int Version, string Queue, string State, string? Code) c) =>
+        (f.Queues is null || f.Queues.Contains(c.Queue, StringComparer.Ordinal)) && (f.Queue is null || c.Queue == f.Queue)
+        && (f.Name is null || c.Name == f.Name) && (f.Version is null || c.Version == f.Version) && (f.State is null || c.State == f.State)
+        && (f.AttentionCode is null || c.Code == f.AttentionCode);
+
+    static bool NarrowsCells(WorkflowRunFilter f) =>
+        f.Queues is not null || f.Queue is not null || f.Name is not null || f.Version is not null || f.State is not null || f.AttentionCode is not null;
+
+    /// <summary>The created-order index range of the filter's window: inverted ticks, so <c>To</c> is the low bound and <c>From</c> the high one.</summary>
+    static (string Lo, string Hi) Window(WorkflowRunFilter f, DateTimeOffset? before)
+    {
+        string? lo = null;
+        foreach (var t in new[] { f.To, before })
+        {
+            if (t is { } at && (lo is null || string.CompareOrdinal(Inv(at), lo) > 0))
             {
-                var waits = await ReadAsync(wx, [.. chunk.Select(h => ("H", Sub(h.RunId, 'w'), "", ""))]).ConfigureAwait(false);
+                lo = Inv(at);
+            }
+        }
+
+        return (lo is null ? "-" : "[" + lo, f.From is { } from ? "(" + Inv(from.AddTicks(-1)) : "+");
+    }
+
+    sealed class Source(string key, string lo)
+    {
+        public string Key { get; } = key;
+
+        public string Lo { get; set; } = lo;
+
+        public Queue<string> Buffer { get; } = new();
+
+        public bool Done { get; set; }
+    }
+
+    /// <summary>
+    /// The runs matching the filter, newest first, from the created-order indexes: one index, or a k-way merge of the matching cells,
+    /// read in pages and filtered on the docs. Stops after <paramref name="limit"/> runs (and the rest of the last created tick, so
+    /// equal times are ordered by run ID as on the SQL stores) or after <see cref="MaxScannedRuns"/> members (query_budget_exceeded).
+    /// </summary>
+    async Task<List<WorkflowRunHead>> MatchAsync(Wx wx, WorkflowRunFilter f, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit)
+    {
+        if (f.RunIds is not null)
+        {
+            return [.. (await DocsAsync(wx, f.RunIds).ConfigureAwait(false)).Select(x => HeadOf(x.Id, x.Doc)).Where(h => Matches(f, h, after))
+                .OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.RunId).Take(limit)];
+        }
+
+        var (lo, hi) = Window(f, after?.CreatedAt);
+        List<string> keys = NarrowsCells(f) ? [.. (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(f, c.Parts)).Select(c => IxCell(c.Cell))]
+            : [IxCreated];
+        var sources = keys.Select(k => new Source(k, lo)).ToList();
+        var pageSize = Math.Clamp(2_000 / Math.Max(1, sources.Count), 10, ScanPage); // many cells: smaller pages per cell
+        var heads = new List<WorkflowRunHead>();
+        var pending = new List<string>();
+        var scanned = 0;
+        string? boundary = null; // once the limit is reached, only members of the last created tick still count
+        while (true)
+        {
+            var refill = sources.Where(x => x.Buffer.Count == 0 && !x.Done).ToList();
+            foreach (var chunk in refill.Chunk(100))
+            {
+                var pages = await ReadAsync(wx, [.. chunk.Select(x => ("Y", x.Key, x.Lo + "\n" + hi, pageSize.ToString(CultureInfo.InvariantCulture)))])
+                    .ConfigureAwait(false);
                 for (var i = 0; i < chunk.Length; i++)
                 {
-                    if (Hash(waits[i]).Values.Select(v => Dec<WfWait>(v)).Any(w => w.State == "open" && w.Kind == kind))
+                    var members = (RedisResult[])pages[i]!;
+                    foreach (var m in members)
                     {
-                        open.Add(chunk[i].RunId);
+                        chunk[i].Buffer.Enqueue((string)m!);
+                    }
+
+                    chunk[i].Done = members.Length < pageSize;
+                    if (members.Length > 0)
+                    {
+                        chunk[i].Lo = "(" + (string)members[^1]!;
                     }
                 }
             }
 
-            heads.RemoveAll(h => !open.Contains(h.RunId));
+            var best = sources.Where(x => x.Buffer.Count > 0).MinBy(x => x.Buffer.Peek(), StringComparer.Ordinal);
+            if (best is null || (boundary is not null && !best.Buffer.Peek().StartsWith(boundary, StringComparison.Ordinal)))
+            {
+                break;
+            }
+
+            var member = best.Buffer.Dequeue();
+            pending.Add(member);
+            if (++scanned > MaxScannedRuns)
+            {
+                throw new StoreNotAppliedException("statement_timeout");
+            }
+
+            if (pending.Count >= Math.Clamp(2 * (limit - heads.Count), 10, ScanPage))
+            {
+                await Flush().ConfigureAwait(false);
+                if (heads.Count >= limit)
+                {
+                    boundary = member[..19];
+                }
+            }
         }
 
-        return heads;
+        await Flush().ConfigureAwait(false);
+        return [.. heads.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.RunId).Take(limit)];
+
+        async Task Flush()
+        {
+            if (pending.Count == 0)
+            {
+                return;
+            }
+
+            var docs = await DocsAsync(wx, pending.Select(m => Guid.ParseExact(m[20..], "N"))).ConfigureAwait(false);
+            pending.Clear();
+            var candidates = docs.Select(x => HeadOf(x.Id, x.Doc)).Where(h => Matches(f, h, after)).ToList();
+            if (f.WaitKind is { } kind && candidates.Count > 0)
+            {
+                var waits = await ReadAsync(wx, [.. candidates.Select(h => ("H", Sub(h.RunId, 'w'), "", ""))]).ConfigureAwait(false);
+                candidates = [.. candidates.Where((h, i) => Hash(waits[i]).Values.Select(v => Dec<WfWait>(v)).Any(w => w.State == "open" && w.Kind == kind))];
+            }
+
+            heads.AddRange(candidates);
+        }
     }
+
+    static bool Matches(WorkflowRunFilter f, WorkflowRunHead h, (DateTimeOffset CreatedAt, Guid RunId)? after) =>
+        (f.Queues is null || f.Queues.Contains(h.Queue, StringComparer.Ordinal)) && (f.Queue is null || h.Queue == f.Queue)
+        && (f.Name is null || h.Name == f.Name) && (f.Version is null || h.Version == f.Version) && (f.State is null || h.State == f.State)
+        && (f.AttentionCode is null || h.ErrorCode == f.AttentionCode) && (f.From is null || h.CreatedAt >= f.From) && (f.To is null || h.CreatedAt <= f.To)
+        && (after is not { } a || h.CreatedAt < a.CreatedAt || (h.CreatedAt == a.CreatedAt && h.RunId.CompareTo(a.RunId) < 0));
 
     public async Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,
         CancellationToken ct)
     {
-        var heads = await MatchAsync(filter, ct).ConfigureAwait(false);
-        return [.. heads.Where(h => after is not { } a || h.CreatedAt < a.CreatedAt || (h.CreatedAt == a.CreatedAt && h.RunId.CompareTo(a.RunId) < 0))
-            .OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.RunId).Take(limit)];
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        return await MatchAsync(new Wx(ct), filter, after, limit).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct) =>
-        [.. (await MatchAsync(filter, ct).ConfigureAwait(false)).GroupBy(h => (h.Name, h.Version, h.Queue, h.State, h.ErrorCode))
-            .Select(g => new WorkflowCountCell(g.Key.Name, g.Key.Version, g.Key.Queue, g.Key.State, g.Key.ErrorCode, g.Count(), g.Min(h => h.CreatedAt)))];
+    /// <summary>
+    /// Exact counts per cell from the cell indexes: a cardinality (or, with a creation window, a lexical count) and the cell's oldest
+    /// member, two commands per cell and no doc read. A wait-kind or run-ID filter counts the matching runs instead (bounded).
+    /// </summary>
+    public async Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct)
+    {
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var wx = new Wx(ct);
+        if (filter.WaitKind is not null || filter.RunIds is not null)
+        {
+            return [.. (await MatchAsync(wx, filter, null, MaxScannedRuns).ConfigureAwait(false)).GroupBy(h => (h.Name, h.Version, h.Queue, h.State, h.ErrorCode))
+                .Select(g => new WorkflowCountCell(g.Key.Name, g.Key.Version, g.Key.Queue, g.Key.State, g.Key.ErrorCode, g.Count(), g.Min(h => h.CreatedAt)))];
+        }
+
+        var (lo, hi) = Window(filter, null);
+        var cells = (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(filter, c.Parts)).ToList();
+        var counts = new List<WorkflowCountCell>();
+        foreach (var chunk in cells.Chunk(100))
+        {
+            var a = await ReadAsync(wx, [.. chunk.SelectMany(c => new[] { ("N", IxCell(c.Cell), lo + "\n" + hi, ""), ("W", IxCell(c.Cell), lo + "\n" + hi, "1") })])
+                .ConfigureAwait(false);
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                var n = (long)a[2 * i];
+                if (n > 0 && ((RedisResult[])a[(2 * i) + 1]!) is [var oldest])
+                {
+                    var (name, version, queue, state, code) = chunk[i].Parts;
+                    var created = new DateTimeOffset(DateTimeOffset.MaxValue.UtcTicks - long.Parse(((string)oldest!).AsSpan(0, 19), CultureInfo.InvariantCulture),
+                        TimeSpan.Zero);
+                    counts.Add(new WorkflowCountCell(name, version, queue, state, code, n, created));
+                }
+            }
+        }
+
+        return counts;
+    }
+
+    /// <summary>
+    /// The workflow gauges' snapshot (24 §19.2): active-state cell cardinalities, the first member of each queue's ready and
+    /// needs-attention age index, and the overdue index up to the cutoff. Index reads only.
+    /// </summary>
+    public async Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct)
+    {
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var wx = new Wx(ct);
+        var cells = (await CellsAsync(wx).ConfigureAwait(false)).Where(c => WorkflowSample.ActiveStates.Contains(c.Parts.State)).ToList();
+        var runs = new Dictionary<(string, string), long>();
+        foreach (var chunk in cells.Chunk(100))
+        {
+            var a = await ReadAsync(wx, [.. chunk.Select(c => ("C", IxCell(c.Cell), "", ""))]).ConfigureAwait(false);
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                var key = (chunk[i].Parts.Queue, chunk[i].Parts.State);
+                runs[key] = Math.Min(WorkflowSample.MaxCount, runs.GetValueOrDefault(key) + (long)a[i]);
+            }
+        }
+
+        var queues = cells.Select(c => c.Parts.Queue).Distinct(StringComparer.Ordinal).ToList();
+        string[] aged = ["ready", "needs_attention"];
+        var oldest = new List<(string, string, DateTimeOffset)>();
+        foreach (var chunk in queues.SelectMany(q => aged.Select(st => (Queue: q, State: st))).Chunk(100))
+        {
+            var a = await ReadAsync(wx, [.. chunk.Select(x => ("Y", IxSince(x.Queue, x.State), "-\n+", "1"))]).ConfigureAwait(false);
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                if ((RedisResult[])a[i]! is [var first])
+                {
+                    oldest.Add((chunk[i].Queue, chunk[i].State, FromT19((string)first!)));
+                }
+            }
+        }
+
+        var due = (RedisResult[])(await ReadAsync(wx, [("Y", IxDue, "-\n(" + T19(wx.Now - overdueAfter), WorkflowSample.MaxCount.ToString(CultureInfo.InvariantCulture))])
+            .ConfigureAwait(false))[0]!;
+        var overdue = due.Select(m => ((string)m!).Split('|')[1]).GroupBy(q => q, StringComparer.Ordinal).Select(g => (g.Key, (long)g.Count())).ToList();
+        return new WorkflowSample([.. runs.Where(r => r.Value > 0).Select(r => (r.Key.Item1, r.Key.Item2, r.Value))], oldest, overdue, wx.Now);
+    }
 
     public async Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        var a = await ReadAsync(wx, [("H", RunKey(runId), "", ""), .. "stwiaxh".Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
+        var a = await ReadAsync(wx, [("H", RunKey(runId), "", ""), .. "stwiaxhv".Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
         var head = Hash(a[0]);
         if (!head.TryGetValue("doc", out var docValue) || Dec<WfRunDoc>(docValue) is not { } d || d.Application != App)
         {
@@ -127,7 +403,8 @@ internal sealed partial class RedisWorkflowStore
             s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation, s.CreatedAt, s.CompletedAt, s.ResultType))
             .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).ToList();
         var attempts = Hash(a[2]).Select(kv => (Step: kv.Key[..kv.Key.LastIndexOf('|')], Attempt: Dec<StepAttempt>(kv.Value)))
-            .Select(x => new WorkflowAttemptRow(x.Step, x.Attempt.Attempt, x.Attempt.StartedAt, x.Attempt.EndedAt, x.Attempt.Outcome, x.Attempt.ErrorCode))
+            .Select(x => new WorkflowAttemptRow(x.Step, x.Attempt.Attempt, x.Attempt.StartedAt, x.Attempt.EndedAt, x.Attempt.Outcome, x.Attempt.ErrorCode,
+                x.Attempt.Usage))
             .OrderBy(x => x.StartedAt).ThenBy(x => x.StepId, StringComparer.Ordinal).ThenBy(x => x.Attempt).ToList();
         var waits = Hash(a[3]).Values.Select(v => Dec<WfWait>(v)).Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId,
             w.Result, w.ErrorCode, w.ErrorMessage, w.CreatedAt, w.ResolvedAt, w.GroupId)).OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal)
@@ -150,7 +427,10 @@ internal sealed partial class RedisWorkflowStore
                 o["details"]?.ToJsonString() ?? "{}", DateTimeOffset.Parse((string)o["occurredAt"]!, CultureInfo.InvariantCulture));
         }).OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId).ToList();
         return new WorkflowRunRead(HeadOf(runId, d), head.TryGetValue("input", out var input) ? (byte[])input! : [], d.Result, d.ErrorMessage, d.CleanupError,
-            d.CompensationError, attributes, steps, attempts, waits, inbox, superseded, history, wx.Now);
+            d.CompensationError, attributes, steps, attempts, waits, inbox, superseded, history, wx.Now)
+        {
+            Activations = [.. Hash(a[8]).Values.Select(v => Dec<WorkflowActivationRow>(v)).OrderBy(x => x.Seq)],
+        };
     }
 
     public async Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct)
@@ -205,32 +485,58 @@ internal sealed partial class RedisWorkflowStore
         string[] states = completed ? ["completed", "cancelled", "continued"] : ["failed", "timed_out"];
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        var all = (await DocsAsync(wx, null).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.Doc);
+        await ReadAsync(wx, [("C", IxDone, "", "")]).ConfigureAwait(false); // fixes the decision time
         var cutoff = wx.Now - horizon;
-        bool Eligible(WfRunDoc d) => d.DetailExpiredAt is null && d.CompletedAt is { } at && at < cutoff && states.Contains(d.State) && d.PausedAt is null
-            && !d.Compensating && (d.ParentRun is not { } p || !all.TryGetValue(p, out var parent) || parent.CompletedAt is not null)
-            && (d.SuccessorRun is not { } s || (all.TryGetValue(s, out var next) && next.DetailExpiredAt is not null));
+        var lo = "-";
+        var scanned = 0;
         var expired = 0;
-        foreach (var (id, _) in all.Where(x => Eligible(x.Value)).OrderBy(x => x.Value.CompletedAt).Take(rows))
+        while (expired < rows && scanned < MaxScannedRuns)
         {
-            expired += await Do("WorkflowExpireDetail", async t =>
+            // The oldest finished runs whose detail is kept, in completion order up to the cutoff (the done index), a page at a time.
+            var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxDone, lo + "\n(" + T19(cutoff), ScanPage.ToString(CultureInfo.InvariantCulture))])
+                .ConfigureAwait(false))[0]!;
+            if (members.Length == 0)
             {
-                if (await ReadRunAsync(t, id, Parts.None).ConfigureAwait(false) is not { } run || !Eligible(run.Doc))
-                {
-                    return 0;
-                }
+                break;
+            }
 
-                var d = run.Doc;
-                (d.Result, d.ErrorMessage, d.CleanupError, d.CompensationError, d.CompensationSteps, d.DetailExpiredAt) = (null, null, null, null, null, t.Now);
-                Touch(run);
-                t.HSet(RunKey(id), "input", Array.Empty<byte>());
-                foreach (var part in "stwixh")
+            scanned += members.Length;
+            lo = "(" + (string)members[^1]!;
+            var page = await DocsAsync(wx, members.Select(m => Guid.ParseExact(((string)m!)[20..], "N"))).ConfigureAwait(false);
+            var related = (await DocsAsync(wx, page.SelectMany(x => new[] { x.Doc.ParentRun, x.Doc.SuccessorRun }).OfType<Guid>()).ConfigureAwait(false))
+                .ToDictionary(x => x.Id, x => x.Doc);
+            bool Eligible(WfRunDoc d, IReadOnlyDictionary<Guid, WfRunDoc> all) => d.DetailExpiredAt is null && d.CompletedAt is { } at && at < cutoff
+                && states.Contains(d.State) && d.PausedAt is null && !d.Compensating
+                && (d.ParentRun is not { } p || !all.TryGetValue(p, out var parent) || parent.CompletedAt is not null)
+                && (d.SuccessorRun is not { } s || (all.TryGetValue(s, out var next) && next.DetailExpiredAt is not null));
+            foreach (var (id, _) in page.Where(x => Eligible(x.Doc, related)).Take(rows - expired))
+            {
+                expired += await Do("WorkflowExpireDetail", async t =>
                 {
-                    t.Write("D", Sub(id, part), RedisValue.EmptyString, RedisValue.EmptyString);
-                }
+                    if (await ReadRunAsync(t, id, Parts.None).ConfigureAwait(false) is not { } run)
+                    {
+                        return 0;
+                    }
 
-                return 1;
-            }, ct, lane: RxLane.Background).ConfigureAwait(false);
+                    var links = (await DocsAsync(t, new[] { run.Doc.ParentRun, run.Doc.SuccessorRun }.OfType<Guid>()).ConfigureAwait(false))
+                        .ToDictionary(x => x.Id, x => x.Doc);
+                    if (!Eligible(run.Doc, links))
+                    {
+                        return 0;
+                    }
+
+                    var d = run.Doc;
+                    (d.Result, d.ErrorMessage, d.CleanupError, d.CompensationError, d.CompensationSteps, d.DetailExpiredAt) = (null, null, null, null, null, t.Now);
+                    Touch(run);
+                    t.HSet(RunKey(id), "input", Array.Empty<byte>());
+                    foreach (var part in "stwixhv")
+                    {
+                        t.Write("D", Sub(id, part), RedisValue.EmptyString, RedisValue.EmptyString);
+                    }
+
+                    return 1;
+                }, ct, lane: RxLane.Background).ConfigureAwait(false);
+            }
         }
 
         return expired;

@@ -204,7 +204,14 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.Equal(5, upgrade.SchemaRevision);
         Assert.Equal(baseline.StoreId, upgrade.StoreId);
         Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_application_controls WHERE application = 'legacy'"));
-        Assert.Equal(10L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
+        Assert.Equal(11L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
         Assert.Empty((await RunwickSqliteMigrations.MigrateAsync(cs, Ct)).AppliedPhases);
     }
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B7")]
+public sealed class SqliteWorkflowTelemetryTests : WorkflowTelemetryTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
 }

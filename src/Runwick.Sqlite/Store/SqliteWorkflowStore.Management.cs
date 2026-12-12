@@ -106,8 +106,13 @@ internal sealed partial class SqliteWorkflowStore
             """).P("run", runId), r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5),
             r.GetString(6), r.IsDBNull(7) ? null : r.Blob(7), r.StrN(8), r.StrN(9), r.GetInt32(10), r.GetInt32(11), r.Time(12), r.Time(13), r.StrN(14)));
         var attempts = tx.Query(Q(tx, """
-            SELECT step_id, attempt, started_at, ended_at, outcome, error_code FROM runwick_wf_step_attempts WHERE run_id = @run ORDER BY started_at, step_id, attempt
-            """).P("run", runId), r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.Time(2), r.Time(3), r.GetString(4), r.StrN(5)));
+            SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick_wf_step_attempts WHERE run_id = @run
+            ORDER BY started_at, step_id, attempt
+            """).P("run", runId), r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.Time(2), r.Time(3), r.GetString(4), r.StrN(5),
+            Worker.ResourceUsageJson.Read(r.StrN(6))));
+        var activations = tx.Query(Q(tx, """
+            SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick_wf_activations WHERE run_id = @run ORDER BY seq
+            """).P("run", runId), r => new WorkflowActivationRow(r.GetInt64(0), r.Time(1), r.Time(2), r.GetString(3), r.StrN(4)));
         var waits = tx.Query(Q(tx, """
             SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id
             FROM runwick_wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
@@ -129,7 +134,26 @@ internal sealed partial class SqliteWorkflowStore
             """).P("run", runId), r => new WorkflowHistoryRow(r.Uuid(0), r.GetString(1), r.GetString(2), r.StrN(3), r.GetString(4), r.StrN(5), r.GetInt64(6),
             r.GetInt64(7), r.GetInt32(8), r.GetString(9), r.Time(10)));
         return new WorkflowRunRead(head.Head, head.Input, head.Result, head.Error, head.Cleanup, head.Compensation, attributes, steps, attempts, waits, inbox,
-            superseded, history, tx.Now);
+            superseded, history, tx.Now) { Activations = activations };
+    }, ct);
+
+    /// <summary>The workflow gauges' snapshot (24 §19.2) on the partial indexes <c>runwick_wf_runs_active</c> and <c>runwick_wf_waits_due</c>.</summary>
+    public Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct) => Budgeted(tx =>
+    {
+        const string Active = "r.state IN ('ready', 'running', 'waiting', 'needs_attention')";
+        var runs = tx.Query(Q(tx, $"""
+            SELECT queue, state, count(*) FROM (SELECT r.queue, r.state FROM runwick_wf_runs AS r WHERE r.application = @application AND {Active} LIMIT @cap)
+            GROUP BY 1, 2
+            """).P("cap", WorkflowSample.MaxCount), r => (r.GetString(0), r.GetString(1), r.GetInt64(2)));
+        var oldest = tx.Query(Q(tx, $"""
+            SELECT r.queue, r.state, min(r.updated_at) FROM runwick_wf_runs AS r
+            WHERE r.application = @application AND {Active} AND r.state IN ('ready', 'needs_attention') GROUP BY 1, 2
+            """), r => (r.GetString(0), r.GetString(1), r.Time(2)));
+        var overdue = tx.Query(Q(tx, """
+            SELECT r.queue, count(DISTINCT r.run_id) FROM (SELECT run_id FROM runwick_wf_waits WHERE state = 'open' AND due_at IS NOT NULL AND due_at <= @cutoff LIMIT @cap) AS w
+            JOIN runwick_wf_runs AS r ON r.run_id = w.run_id AND r.application = @application AND r.state = 'waiting' GROUP BY 1
+            """).P("cutoff", tx.Now - overdueAfter).P("cap", WorkflowSample.MaxCount), r => (r.GetString(0), r.GetInt64(1)));
+        return new WorkflowSample(runs, oldest, overdue, tx.Now);
     }, ct);
 
     public Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct) => Budgeted(tx =>

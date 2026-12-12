@@ -26,6 +26,10 @@ internal sealed class RunwickHostedService(IServiceProvider services, IEnumerabl
         Telemetry.Telemetry.RecordExceptionDetails = telemetry.RecordExceptionDetails;
         Telemetry.Telemetry.Logger ??= services.GetService<ILoggerFactory>()?.CreateLogger("Runwick.Telemetry");
         Telemetry.Telemetry.RegisterNames(registry.Queues, registry.Compiled.Select(j => j.Name));
+        if (services.GetService<Workflows.WorkflowRegistry>() is { } workflows)
+        {
+            Telemetry.Telemetry.RegisterWorkflowNames(workflows.All.Select(w => w.Name));
+        }
         await services.GetRequiredService<RunwickRuntime>().EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
         foreach (var component in components)
         {

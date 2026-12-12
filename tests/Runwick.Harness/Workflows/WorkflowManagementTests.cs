@@ -244,6 +244,15 @@ public abstract class WorkflowManagementTestsBase
                     }
 
                     await db.HashSetAsync(key, "doc", doc.ToJsonString());
+
+                    // The retention index (24 §19.7) holds the completion time too: move the run's member with it.
+                    var done = RedisServer.Key(f.Application, "wf:ix:done");
+                    foreach (var member in (await db.SortedSetRangeByValueAsync(done)).Where(m => ((string)m!).EndsWith("|" + run.ToString("N"), StringComparison.Ordinal)))
+                    {
+                        var ticks = long.Parse(((string)member!)[..19], System.Globalization.CultureInfo.InvariantCulture) - by.Ticks;
+                        await db.SortedSetRemoveAsync(done, member);
+                        await db.SortedSetAddAsync(done, ticks.ToString("D19", System.Globalization.CultureInfo.InvariantCulture) + "|" + run.ToString("N"), 0);
+                    }
                 }
 
                 break;

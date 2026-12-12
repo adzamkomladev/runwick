@@ -112,9 +112,14 @@ internal sealed partial class PgWorkflowStore
             r.IsDBNull(7) ? null : (byte[])r[7], Text(r, 8), Text(r, 9), r.GetInt32(10), r.GetInt32(11), r.GetFieldValue<DateTimeOffset>(12),
             r.GetFieldValue<DateTimeOffset>(13), Text(r, 14)), ct, p).ConfigureAwait(false);
         var attempts = await Rows(conn, tx, """
-            SELECT step_id, attempt, started_at, ended_at, outcome, error_code FROM runwick.wf_step_attempts WHERE run_id = @run ORDER BY started_at, step_id, attempt
+            SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick.wf_step_attempts WHERE run_id = @run
+            ORDER BY started_at, step_id, attempt
             """, r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.GetFieldValue<DateTimeOffset>(2), r.GetFieldValue<DateTimeOffset>(3), r.GetString(4),
-            Text(r, 5)), ct, p).ConfigureAwait(false);
+            Text(r, 5), Worker.ResourceUsageJson.Read(Text(r, 6))), ct, p).ConfigureAwait(false);
+        var activations = await Rows(conn, tx, """
+            SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick.wf_activations WHERE run_id = @run ORDER BY seq
+            """, r => new WorkflowActivationRow(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4)),
+            ct, p).ConfigureAwait(false);
         var waits = await Rows(conn, tx, """
             SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id
             FROM runwick.wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
@@ -136,7 +141,30 @@ internal sealed partial class PgWorkflowStore
             """, r => new WorkflowHistoryRow(r.GetGuid(0), r.GetString(1), r.GetString(2), Text(r, 3), r.GetString(4), Text(r, 5), r.GetInt64(6), r.GetInt64(7),
             r.GetInt32(8), r.GetString(9), r.GetFieldValue<DateTimeOffset>(10)), ct, p).ConfigureAwait(false);
         return new WorkflowRunRead(head.Head, head.Input, head.Result, head.Error, head.Cleanup, head.Compensation, attributes, steps, attempts, waits, inbox,
-            superseded, history, head.Now);
+            superseded, history, head.Now) { Activations = activations };
+    }, ct);
+
+    /// <summary>
+    /// The workflow gauges' snapshot (24 §19.2), three statements on the partial indexes <c>wf_runs_active_ix</c> and <c>wf_waits_due_ix</c>:
+    /// only active runs and open due waits are read, never finished history. Counts stop at <see cref="WorkflowSample.MaxCount"/>.
+    /// </summary>
+    public Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct) => Budgeted(async (conn, tx) =>
+    {
+        const string Active = "r.state = ANY (ARRAY['ready', 'running', 'waiting', 'needs_attention'])";
+        var now = (await Rows(conn, tx, "SELECT now()", r => r.GetFieldValue<DateTimeOffset>(0), ct).ConfigureAwait(false)).Single();
+        var runs = await Rows(conn, tx, $"""
+            SELECT queue, state, count(*) FROM (SELECT r.queue, r.state FROM runwick.wf_runs AS r WHERE r.application = @app AND {Active} LIMIT @cap) AS a
+            GROUP BY 1, 2
+            """, r => (r.GetString(0), r.GetString(1), r.GetInt64(2)), ct, ("app", App), ("cap", WorkflowSample.MaxCount)).ConfigureAwait(false);
+        var oldest = await Rows(conn, tx, $"""
+            SELECT r.queue, r.state, min(r.updated_at) FROM runwick.wf_runs AS r
+            WHERE r.application = @app AND {Active} AND r.state IN ('ready', 'needs_attention') GROUP BY 1, 2
+            """, r => (r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2)), ct, ("app", App)).ConfigureAwait(false);
+        var overdue = await Rows(conn, tx, """
+            SELECT r.queue, count(DISTINCT r.run_id) FROM (SELECT run_id FROM runwick.wf_waits WHERE state = 'open' AND due_at IS NOT NULL AND due_at <= @cutoff LIMIT @cap) AS w
+            JOIN runwick.wf_runs AS r ON r.run_id = w.run_id AND r.application = @app AND r.state = 'waiting' GROUP BY 1
+            """, r => (r.GetString(0), r.GetInt64(1)), ct, ("app", App), ("cutoff", now - overdueAfter), ("cap", WorkflowSample.MaxCount)).ConfigureAwait(false);
+        return new WorkflowSample(runs, oldest, overdue, now);
     }, ct);
 
     public Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct) => Budgeted<Guid?>(async (conn, tx) =>

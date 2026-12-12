@@ -7,10 +7,21 @@ internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry job
     IWorkflowStore Store => (IWorkflowStore?)services.GetService(typeof(IWorkflowStore))
         ?? throw new WorkflowException(RunwickErrorCodes.WorkflowsUnsupported, "No workflow store is registered: configure a PostgreSQL, SQLite or Redis store.");
 
-    public Task<WorkflowStart> StartAsync<TResult>(IWorkflow<TResult> input, WorkflowStartOptions? options = null, CancellationToken ct = default)
+    public async Task<WorkflowStart> StartAsync<TResult>(IWorkflow<TResult> input, WorkflowStartOptions? options = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return Store.StartAsync(workflows.NewRun(input, jobs, options?.BusinessId, options?.Timeout, options?.Attributes).Run, ct);
+        using var span = WorkflowTelemetry.Scope(WorkflowTelemetry.StartSpan); // the run stores this span's context (24 §19.3)
+        var run = workflows.NewRun(input, jobs, options?.BusinessId, options?.Timeout, options?.Attributes).Run;
+        span.Activity?.SetTag("runwick.workflow.name", Telemetry.Telemetry.WorkflowName(run.Name));
+        var start = await Store.StartAsync(run, ct).ConfigureAwait(false);
+        span.Activity?.SetTag("runwick.workflow.run_id", start.RunId.Value.ToString("D"));
+        span.Activity?.SetTag("runwick.result", start.Created ? "created" : "reused");
+        if (start.Created)
+        {
+            WorkflowTelemetry.Started(run.Name, "start");
+        }
+
+        return start;
     }
 
     public async Task<SignalReceipt> SignalAsync<T>(WorkflowRunId runId, string eventName, T payload, string messageId, string? correlationId = null,
@@ -32,9 +43,16 @@ internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry job
         }
 
         var bytes = WorkflowValues.Serialize(payload, typeof(T), WorkflowValues.MaxSignalBytes, "signal payload");
-        var disposition = await Store.SignalAsync(runId.Value, eventName, correlationId, messageId, bytes, ct).ConfigureAwait(false)
-            ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotFound, $"Workflow run {runId} does not exist.");
-        return new SignalReceipt(runId, messageId, disposition);
+        SignalDisposition? disposition;
+        using (var span = WorkflowTelemetry.Scope(WorkflowTelemetry.SignalSpan, runId: runId.Value))
+        {
+            disposition = await Store.SignalAsync(runId.Value, eventName, correlationId, messageId, bytes, ct).ConfigureAwait(false);
+            span.Activity?.SetTag("runwick.result", disposition?.ToString() ?? "not_found");
+        }
+
+        WorkflowTelemetry.Signal(disposition);
+        return new SignalReceipt(runId, messageId, disposition
+            ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotFound, $"Workflow run {runId} does not exist."));
     }
 
     public async Task<bool> CancelAsync(WorkflowRunId runId, CancellationToken ct = default) =>

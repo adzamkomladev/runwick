@@ -8,6 +8,9 @@ internal sealed record NewRun(Guid RunId, string Application, string Name, int V
 {
     /// <summary>Attributes set at start (decision 13), validated against the limits of 24 §2.4.</summary>
     public IReadOnlyDictionary<string, string>? Attributes { get; init; }
+
+    /// <summary>The W3C <c>traceparent</c> of the start (18 §2.2, 24 §19.3): every activation of the run links to it. Null when none.</summary>
+    public string? TraceParent { get; init; }
 }
 
 internal sealed record SavedStep(
@@ -28,7 +31,9 @@ internal sealed record SavedStep(
 internal sealed record StepCheckpoint(Guid RunId, Guid AttemptId, string StepId, SavedStep? Step, IReadOnlyList<StepAttempt> Attempts,
     IReadOnlyDictionary<string, string> Attributes);
 
-internal sealed record StepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode);
+/// <summary>One try of a step. <see cref="Usage"/> is the process-wide resource window of the try (24 §19.4), null when not recorded.</summary>
+internal sealed record StepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode,
+    Management.AttemptResourceUsage? Usage = null);
 
 /// <summary>
 /// A durable wait (24 §2.2, §7): kind <c>event</c>, <c>read</c>, <c>sleep</c>, <c>retry</c>, <c>any</c>, <c>all</c>, <c>member</c>
@@ -38,7 +43,13 @@ internal sealed record StepAttempt(int Attempt, DateTimeOffset StartedAt, DateTi
 /// </summary>
 internal sealed record WaitRecord(string WaitId, string Kind, string? EventName, DateTimeOffset? DueAt, string State, string? MessageId,
     string? CorrelationId = null, string? GroupId = null, Guid? ChildId = null, byte[]? Result = null, string? ErrorCode = null,
-    string? ErrorMessage = null, long? Seq = null, object? Child = null);
+    string? ErrorMessage = null, long? Seq = null, object? Child = null)
+{
+    /// <summary>Store times of the wait (24 §19.4), filled when a run is loaded; null on a wait not yet stored.</summary>
+    public DateTimeOffset? CreatedAt { get; init; }
+
+    public DateTimeOffset? ResolvedAt { get; init; }
+}
 
 internal sealed record InboxMessage(long Seq, string EventName, string MessageId, byte[] Payload, string? ConsumedByWait,
     string? CorrelationId = null, DateTimeOffset AcceptedAt = default);
@@ -71,7 +82,26 @@ internal sealed record RunSnapshot(
 
     /// <summary>The application: part of every idempotency key.</summary>
     public string Application { get; init; } = "";
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public string? Queue { get; init; }
+
+    /// <summary>The start's stored <c>traceparent</c> (24 §19.3); null when none was stored.</summary>
+    public string? TraceParent { get; init; }
+
+    /// <summary>
+    /// Set by a fresh claim (not a retake, not a reload): when the run became eligible (a wake's store time or a timer's due time)
+    /// and when the claim committed, both store times, and the reason (<c>start</c>, <c>wake</c>, <c>timer</c>). 24 §19.4.
+    /// </summary>
+    public ActivationTiming? Activation { get; init; }
+
+    /// <summary>The store time the snapshot was read at (the claim's commit time for a claim).</summary>
+    public DateTimeOffset LoadedAt { get; init; }
 }
+
+/// <summary>One activation's store times (24 §19.4): queue delay is <see cref="ClaimedAt"/> − <see cref="EligibleAt"/>.</summary>
+internal sealed record ActivationTiming(long Seq, DateTimeOffset EligibleAt, DateTimeOffset ClaimedAt, string Reason);
 
 internal sealed record RunRow(
     Guid RunId, string Name, int Version, string BusinessId, string State, byte[]? Result, string? ErrorCode, string? ErrorMessage,
@@ -211,6 +241,13 @@ internal interface IWorkflowStore
     Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct);
 
+    /// <summary>
+    /// The workflow gauges' bounded snapshot (24 §19.2): active runs by queue and state, the oldest ready and needs-attention run by
+    /// queue (by the time it entered that state), and open waits due more than <paramref name="overdueAfter"/> ago by queue. Indexed
+    /// reads only; counts stop at <see cref="WorkflowSample.MaxCount"/>.
+    /// </summary>
+    Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct);
+
     /// <summary>Runs carrying every given attribute (decision 13), newest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct);
 
@@ -250,7 +287,21 @@ internal sealed record WorkflowCountCell(string Name, int Version, string Queue,
 internal sealed record WorkflowStepRow(string StepId, int Ordinal, string Kind, string Name, string? Key, int Occurrence, string State, byte[]? Result,
     string? ErrorCode, string? ErrorMessage, int Attempts, int Generation, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt, string? ResultType);
 
-internal sealed record WorkflowAttemptRow(string StepId, int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode);
+internal sealed record WorkflowAttemptRow(string StepId, int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode,
+    Management.AttemptResourceUsage? Usage = null);
+
+/// <summary>One claimed activation (24 §19.4): eligible and claimed store times; <see cref="WaitId"/> is the timer's wait.</summary>
+internal sealed record WorkflowActivationRow(long Seq, DateTimeOffset EligibleAt, DateTimeOffset ClaimedAt, string Reason, string? WaitId);
+
+/// <summary>The gauges' snapshot (24 §19.2). Every list is per queue; a queue with nothing to report is absent.</summary>
+internal sealed record WorkflowSample(IReadOnlyList<(string Queue, string State, long Runs)> Runs,
+    IReadOnlyList<(string Queue, string State, DateTimeOffset Since)> Oldest, IReadOnlyList<(string Queue, long Runs)> Overdue, DateTimeOffset ObservedAt)
+{
+    public const int MaxCount = 10_000;
+
+    /// <summary>The states <see cref="Runs"/> counts: every state that is not terminal.</summary>
+    public static readonly string[] ActiveStates = ["ready", "running", "waiting", "needs_attention"];
+}
 
 internal sealed record WorkflowWaitRow(string WaitId, string Kind, string? EventName, DateTimeOffset? DueAt, string State, Guid? ChildId, byte[]? Result,
     string? ErrorCode, string? ErrorMessage, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt, string? GroupId);
@@ -268,4 +319,8 @@ internal sealed record WorkflowHistoryRow(Guid CommandId, string Operation, stri
 internal sealed record WorkflowRunRead(WorkflowRunHead Head, byte[] Input, byte[]? Result, string? ErrorMessage, string? CleanupError, string? CompensationError,
     IReadOnlyDictionary<string, string> Attributes, IReadOnlyList<WorkflowStepRow> Steps, IReadOnlyList<WorkflowAttemptRow> Attempts,
     IReadOnlyList<WorkflowWaitRow> Waits, IReadOnlyList<WorkflowInboxRow> Inbox, IReadOnlyList<WorkflowSupersededRow> Superseded,
-    IReadOnlyList<WorkflowHistoryRow> History, DateTimeOffset ObservedAt);
+    IReadOnlyList<WorkflowHistoryRow> History, DateTimeOffset ObservedAt)
+{
+    /// <summary>Claimed activations in order (24 §19.4); empty for a run whose detail expired.</summary>
+    public IReadOnlyList<WorkflowActivationRow> Activations { get; init; } = [];
+}

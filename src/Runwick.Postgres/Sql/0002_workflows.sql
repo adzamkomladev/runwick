@@ -40,6 +40,7 @@ CREATE TABLE runwick.wf_runs (
     compensation_error text,
     prior_state text COLLATE pg_catalog."C",
     detail_expired_at timestamp with time zone,
+    trace_parent text,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id),
     CONSTRAINT wf_runs_state_ck CHECK ((state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'completed'::text, 'failed'::text, 'needs_attention'::text, 'cancelled'::text, 'timed_out'::text, 'continued'::text]))),
     CONSTRAINT wf_runs_abandon_ck CHECK (((abandon_reason IS NULL) OR (abandon_reason = ANY (ARRAY['cancelled'::text, 'timed_out'::text])))),
@@ -89,6 +90,7 @@ CREATE TABLE runwick.wf_step_attempts (
     ended_at timestamp with time zone NOT NULL,
     outcome text NOT NULL COLLATE pg_catalog."C",
     error_code text,
+    usage text,
     CONSTRAINT wf_step_attempts_pk PRIMARY KEY (run_id, step_id, attempt),
     CONSTRAINT wf_step_attempts_outcome_ck CHECK ((outcome = ANY (ARRAY['succeeded'::text, 'failed'::text, 'retry'::text, 'exception'::text])))
 );
@@ -178,6 +180,24 @@ CREATE TABLE runwick.wf_child_jobs (
     created_at timestamp with time zone NOT NULL,
     CONSTRAINT wf_child_jobs_pk PRIMARY KEY (application, job_id)
 );
+
+-- Claimed activations (24 §19.4): when the run became eligible and when an activation claimed it, so queue delay is stored, not
+-- inferred. One row per activation sequence, written by the claim; expired with the run's detail.
+CREATE TABLE runwick.wf_activations (
+    run_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    eligible_at timestamp with time zone NOT NULL,
+    claimed_at timestamp with time zone NOT NULL,
+    reason text NOT NULL COLLATE pg_catalog."C",
+    wait_id text COLLATE pg_catalog."C",
+    CONSTRAINT wf_activations_pk PRIMARY KEY (run_id, seq),
+    CONSTRAINT wf_activations_reason_ck CHECK ((reason = ANY (ARRAY['start'::text, 'wake'::text, 'timer'::text])))
+);
+
+-- Workflow gauges (24 §19.2): active runs only (a terminal run leaves the index) and open waits with a due time, so the
+-- collector's one read per period never scans finished history.
+CREATE INDEX wf_runs_active_ix ON runwick.wf_runs (application, queue, state, updated_at) WHERE state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
+CREATE INDEX wf_waits_due_ix ON runwick.wf_waits (due_at, run_id) WHERE state = 'open' AND due_at IS NOT NULL;
 
 -- Management reads (24 §17): lists page newest first within an application; retention finds finished runs whose detail is still kept.
 CREATE INDEX wf_runs_list_ix ON runwick.wf_runs (application, created_at, run_id);

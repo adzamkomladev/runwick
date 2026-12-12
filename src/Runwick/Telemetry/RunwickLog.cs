@@ -269,6 +269,80 @@ internal static partial class RunwickLog
     [LoggerMessage(EventId = 1603, EventName = "LogsSuppressed", Level = LogLevel.Warning, Message = "{Suppressed} events {EventId} suppressed in the last minute.")]
     public static partial void LogsSuppressed(ILogger logger, int eventId, long suppressed);
 
+    // ---- 1801–1806 workflows (24 §19.5): run IDs only, never names of events, keys, reasons, payloads or exception text.
+
+    [LoggerMessage(EventId = 1801, EventName = "WorkflowReplayMismatch", Level = LogLevel.Warning,
+        Message = "Workflow run {RunId} ({WorkflowName}) stopped for attention: its code no longer matches the saved history.")]
+    static partial void WorkflowReplayMismatchCore(ILogger logger, Guid runId, string workflowName);
+
+    public static void WorkflowReplayMismatch(ILogger logger, Guid runId, string workflowName)
+    {
+        if (Limiter.Allow(logger, 1801))
+        {
+            WorkflowReplayMismatchCore(logger, runId, workflowName);
+        }
+    }
+
+    [LoggerMessage(EventId = 1802, EventName = "WorkflowWakeStalled", Level = LogLevel.Warning,
+        Message = "{Runs} waiting workflow runs on queue {Queue} have a wait due for more than {GraceSeconds} s and not yet woken.")]
+    static partial void WorkflowWakeStalledCore(ILogger logger, string queue, long runs, int graceSeconds);
+
+    public static void WorkflowWakeStalled(ILogger logger, string queue, long runs, int graceSeconds)
+    {
+        if (Limiter.Allow(logger, 1802))
+        {
+            WorkflowWakeStalledCore(logger, queue, runs, graceSeconds);
+        }
+    }
+
+    [LoggerMessage(EventId = 1803, EventName = "WorkflowOwnershipLost", Level = LogLevel.Warning,
+        Message = "Activation attempt {AttemptId} lost ownership of workflow run {RunId}; its writes were refused.")]
+    static partial void WorkflowOwnershipLostCore(ILogger logger, Guid runId, Guid attemptId);
+
+    public static void WorkflowOwnershipLost(ILogger logger, Guid runId, Guid attemptId)
+    {
+        if (Limiter.Allow(logger, 1803))
+        {
+            WorkflowOwnershipLostCore(logger, runId, attemptId);
+        }
+    }
+
+    [LoggerMessage(EventId = 1804, EventName = "WorkflowCleanupFailed", Level = LogLevel.Warning,
+        Message = "Cleanup of workflow run {RunId} ({WorkflowName}) failed after its tries; the run ended {Outcome}.")]
+    static partial void WorkflowCleanupFailedCore(ILogger logger, Guid runId, string workflowName, string outcome);
+
+    public static void WorkflowCleanupFailed(ILogger logger, Guid runId, string workflowName, string outcome)
+    {
+        if (Limiter.Allow(logger, 1804))
+        {
+            WorkflowCleanupFailedCore(logger, runId, workflowName, outcome);
+        }
+    }
+
+    [LoggerMessage(EventId = 1805, EventName = "WorkflowControlRejected", Level = LogLevel.Information,
+        Message = "Operator command {Operation} on workflow run {RunId} was refused: {ErrorCode}.")]
+    static partial void WorkflowControlRejectedCore(ILogger logger, Guid runId, string operation, string errorCode);
+
+    public static void WorkflowControlRejected(ILogger logger, Guid runId, string operation, string errorCode)
+    {
+        if (Limiter.Allow(logger, 1805))
+        {
+            WorkflowControlRejectedCore(logger, runId, operation, errorCode);
+        }
+    }
+
+    [LoggerMessage(EventId = 1806, EventName = "WorkflowRecovered", Level = LogLevel.Information,
+        Message = "Workflow recovery pass repaired {Repairs} runs.")]
+    static partial void WorkflowRecoveredCore(ILogger logger, int repairs);
+
+    public static void WorkflowRecovered(ILogger logger, int repairs)
+    {
+        if (Limiter.Allow(logger, 1806))
+        {
+            WorkflowRecoveredCore(logger, repairs);
+        }
+    }
+
     [LoggerMessage(EventId = 1701, EventName = "StoreUnavailable", Level = LogLevel.Warning, Message = "Store unavailable for role {Role}: {ErrorCode}.")]
     static partial void StoreUnavailableCore(ILogger logger, string role, string errorCode);
 

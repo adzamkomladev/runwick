@@ -722,3 +722,60 @@ public sealed class RedisWorkflowManagementTests : WorkflowManagementTestsBase
 {
     protected override StoreKind Kind => StoreKind.Redis;
 }
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B7")]
+public sealed class RedisWorkflowTelemetryTests : WorkflowTelemetryTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+/// <summary>
+/// The Redis run indexes (24 §19.7): past the old 20,000-run scan limit, lists, counts and the gauges' sample are index reads
+/// and stay exact; filters are answered by the cell indexes, newest first, with stable paging.
+/// </summary>
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B7")]
+public sealed class RedisWorkflowIndexTests
+{
+    [Fact]
+    [Trait("Case", "WF-TEL-REDIS-INDEX")]
+    public async Task Lists_counts_and_samples_stay_exact_past_twenty_thousand_runs()
+    {
+        await using var f = await DriverFixture.StartAsync("wfix_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        await using var w = Host(f, new SuiteScripts()); // not started: the runs stay ready
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var ct = TestContext.Current.CancellationToken;
+        const int Runs = 20_050;
+        byte[] input = """{"script":"x"}"""u8.ToArray();
+        var queue = (await store.StartAsync(new NewRun(Guid.CreateVersion7(), f.Application, "test.suite", 1, "default", "b-first", input,
+            WorkflowValues.InputDigest(input)), ct)).RunId.Value;
+        foreach (var chunk in Enumerable.Range(1, Runs - 1).Chunk(500))
+        {
+            await Task.WhenAll(chunk.Select(i => store.StartAsync(new NewRun(Guid.CreateVersion7(), f.Application, i % 2 == 0 ? "test.suite" : "test.other",
+                1, "default", "b-" + i, input, WorkflowValues.InputDigest(input)), ct)));
+        }
+
+        // Counts per cell are exact at any size (the old scan failed past 20,000 runs).
+        var cells = await store.CountRunsAsync(new WorkflowRunFilter(null), ct);
+        Assert.Equal(Runs, cells.Sum(c => c.Runs));
+        Assert.Equal(Runs / 2, (await store.CountRunsAsync(new WorkflowRunFilter(null, Name: "test.other"), ct)).Sum(c => c.Runs));
+
+        // Lists: newest first, a filtered page and the next page continue without gaps or repeats.
+        var first = await store.ListRunsAsync(new WorkflowRunFilter(null, Name: "test.suite", State: "ready"), null, 50, ct);
+        Assert.Equal(50, first.Count);
+        Assert.All(first, h => Assert.Equal(("test.suite", "ready"), (h.Name, h.State)));
+        var next = await store.ListRunsAsync(new WorkflowRunFilter(null, Name: "test.suite", State: "ready"), (first[^1].CreatedAt, first[^1].RunId), 50, ct);
+        Assert.Empty(first.Select(h => h.RunId).Intersect(next.Select(h => h.RunId)));
+        var both = first.Concat(next).ToList();
+        Assert.Equal(both.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.RunId).Select(h => h.RunId), both.Select(h => h.RunId));
+        Assert.Equal(50, (await store.ListRunsAsync(new WorkflowRunFilter(null), null, 50, ct)).Count);
+
+        // The sample is index reads, capped at 10,000 per (queue, state); the oldest ready run is the first one started.
+        var sample = await store.SampleAsync(TimeSpan.FromMinutes(1), ct);
+        Assert.Equal(WorkflowSample.MaxCount, Assert.Single(sample.Runs).Runs);
+        var oldest = Assert.Single(sample.Oldest);
+        Assert.Equal(("default", "ready"), (oldest.Queue, oldest.State));
+        Assert.Equal((await store.GetAsync(queue, ct))!.UpdatedAt, oldest.Since);
+    }
+}

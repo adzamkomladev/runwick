@@ -57,6 +57,9 @@ internal sealed class WorkflowContext : IWorkflowContext
     bool _abandoned;
     NewRun? _continue;
 
+    /// <summary>Measure each step try's process-wide resource window (the worker's <c>RecordResourceUsage</c>, 24 §19.4).</summary>
+    public bool RecordUsage { get; init; }
+
     // cleanup: runs OnAbandonedAsync, whose steps and waits have identities of their own (24 §8).
     // newRun: builds a child or successor run from a workflow input and an optional business ID.
     // compensate: runs operator undo operations, whose steps and waits have identities of their own too (24 §13.6).
@@ -414,6 +417,12 @@ internal sealed class WorkflowContext : IWorkflowContext
                             [.. tries, new StepAttempt(n1, started, Now, "succeeded", null)], attributes);
                     },
                 };
+                // One short span and one resource window per try; neither stays open across a save or a wait (24 §19.3).
+                var span = WorkflowTelemetry.Scope(WorkflowTelemetry.StepSpan);
+                span.Activity?.SetTag("runwick.workflow.step", Telemetry.Telemetry.StepName(shape.Name));
+                span.Activity?.SetTag("runwick.workflow.attempt", n);
+                var meter = RecordUsage ? Worker.ResourceMeter.StartNested() : null;
+                Management.AttemptResourceUsage? usage = null;
                 try
                 {
                     result = await body(context).ConfigureAwait(false)
@@ -437,8 +446,14 @@ internal sealed class WorkflowContext : IWorkflowContext
                 {
                     result = StepResult<T>.Retry(ex.GetType().Name + ": " + ex.Message, TimeSpan.Zero);
                 }
+                finally
+                {
+                    usage = meter?.Stop();
+                    span.Activity?.SetTag("runwick.outcome", outcome);
+                    span.Dispose();
+                }
 
-                attempts.Add(new StepAttempt(n, started, Now, outcome, outcome == "succeeded" ? null : Truncate(result.Code)));
+                attempts.Add(new StepAttempt(n, started, Now, outcome, outcome == "succeeded" ? null : Truncate(result.Code), usage));
                 if (result.Kind == StepResultKind.Succeeded)
                 {
                     byte[] bytes;
@@ -453,7 +468,11 @@ internal sealed class WorkflowContext : IWorkflowContext
 
                     if (!context.Saved)
                     {
-                        await SaveAsync(id, shape with { State = "succeeded", Result = bytes, Attempts = n }, attempts).ConfigureAwait(false);
+                        await SaveTriesAsync(id, shape.Name, shape with { State = "succeeded", Result = bytes, Attempts = n }, attempts).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        WorkflowTelemetry.StepSaved(shape.Name, _stepKind, attempts, shape with { State = "succeeded", Result = bytes });
                     }
 
                     return new StepOutcome<T>(result.Value, null);
@@ -466,7 +485,7 @@ internal sealed class WorkflowContext : IWorkflowContext
 
                 if (_abandoned)
                 {
-                    await SaveAsync(id, null, attempts).ConfigureAwait(false); // no further tries once the run is abandoned
+                    await SaveTriesAsync(id, shape.Name, null, attempts).ConfigureAwait(false); // no further tries once the run is abandoned
                     return null;
                 }
 
@@ -477,7 +496,7 @@ internal sealed class WorkflowContext : IWorkflowContext
 
                 if (result.Delay >= WorkflowValues.ParkedRetryDelay)
                 {
-                    await SaveAsync(id, null, attempts).ConfigureAwait(false);
+                    await SaveTriesAsync(id, shape.Name, null, attempts).ConfigureAwait(false);
                     Suspend(new WaitRecord(RetryWaitId(id, n), "retry", null, WorkflowValues.CeilMs(Now + result.Delay), "open", null));
                     return null;
                 }
@@ -504,8 +523,20 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     async Task<StepOutcome<T>> SaveFailedAsync<T>(string id, SavedStep shape, List<StepAttempt> attempts, string code, string message)
     {
-        await SaveAsync(id, shape with { State = "failed", ErrorCode = code, ErrorMessage = message, Attempts = attempts[^1].Attempt }, attempts).ConfigureAwait(false);
+        await SaveTriesAsync(id, shape.Name, shape with { State = "failed", ErrorCode = code, ErrorMessage = message, Attempts = attempts[^1].Attempt }, attempts)
+            .ConfigureAwait(false);
         return new StepOutcome<T>(default, new StepError(code, message));
+    }
+
+    /// <summary>A step's tries (and result) under a checkpoint span; the metrics follow once the save committed.</summary>
+    async Task SaveTriesAsync(string id, string name, SavedStep? step, List<StepAttempt> attempts)
+    {
+        using (WorkflowTelemetry.Scope(WorkflowTelemetry.CheckpointSpan))
+        {
+            await SaveAsync(id, step, attempts).ConfigureAwait(false);
+        }
+
+        WorkflowTelemetry.StepSaved(name, _stepKind, attempts, step);
     }
 
     Task SaveAsync(string id, SavedStep? step, List<StepAttempt> attempts)

@@ -234,7 +234,7 @@ internal sealed partial class PgStore : IRetentionStore
             return 0;
         }
 
-        foreach (var table in (string[])["wf_steps", "wf_step_attempts", "wf_waits", "wf_inbox", "wf_superseded", "wf_history"])
+        foreach (var table in (string[])["wf_steps", "wf_step_attempts", "wf_waits", "wf_inbox", "wf_superseded", "wf_history", "wf_activations"])
         {
             using var d = tx.Sql($"DELETE FROM runwick.{table} WHERE run_id = ANY(@ids)").Arr("ids", ids, NpgsqlDbType.Uuid);
             await tx.ExecAsync(d).ConfigureAwait(false);

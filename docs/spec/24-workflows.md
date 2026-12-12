@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-12 (B7, telemetry): new §19 — the workflow instruments, spans and logs (frozen in 18), stored observations (activation timings, wait and attempt times, per-try resource usage), the run analysis rules, and the Redis run indexes that replace the `wf:runs` scan (no 20,000-run limit).
 - 2026-12-12 (B5): workflow management on all three stores (§17): sixteen explicit `Workflows.*` permissions, session reads and commands, the HTTP routes of the plan's table under `{prefix}/v1`, `runwick workflows …`, management audit rows for every operator command and reveal, and workflow detail retention (410 once expired). B3 review fixes: supply-result binds the JSON to the step's recorded result type with the run serializer profile (§17.4); bulk returns the outcomes already applied when cancelled part-way (§17.3); rerun clears the replaced generation's compensation fields. In-place schema edits (unreleased revisions): `wf_runs.detail_expired_at`, `wf_steps.result_type`, a list index and an expiry index on each SQL store; the `management_audit` operation and target-kind checks admit the workflow operations and `workflow` (PostgreSQL `management_audit_operation_v8_ck`, `management_audit_target_kind_v6_ck`; SQLite rebuilds the table in `0005_workflows`; Redis has no check). The Redis run document gains `DetailExpiredAt` and each step `ResultType`.
 - 2026-12-12 (B4, SQLite): workflows on SQLite (§15). Migration `0005_workflows` (schema revision 5) adds the PostgreSQL tables with the `runwick_wf_` prefix and changes nothing else, so a revision-4 (v0.3.0) store upgrades in place. `ISqliteWorkflowStarter` starts a run inside a caller's `SqliteTransaction`. Caller-transaction steps on PostgreSQL and SQLite (§15.3): `wf.StepInTransactionAsync(name, (tx, step) => …)` commits the step's business writes and its checkpoint in one local transaction, fenced by ownership, with an ambiguous commit resolved by reading the step row. The PostgreSQL workflow test bodies moved to `tests/Runwick.Harness/Workflows` and run on both stores. Store start-up no longer refuses `AddWorkflow` on SQLite.
 - 2026-12-12 (B4, Redis): the Redis store runs workflows (§16). Layout revision 4 adds the workflow keys under each application's prefix; a layout 3 store upgrades in place (22 §9.2, 23 Changes 2026-12-12). Same behaviour and codes as PostgreSQL, proven by the Redis runs of the workflow cases; the differences are listed in §16.4.
@@ -317,7 +318,7 @@ Limits, to revisit: the ambiguous-commit branch has no fault-injected test; the 
 
 ### 16.1 Keys
 
-Layout revision 4 (22 §3.1) keeps a run in `wf:<run>` (the run row as JSON in `doc`, the input bytes, a `cas` change counter and the `owner` attempt ID) and its steps, attempts, waits, inbox, attributes, superseded records and history in one hash each (`wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h`). Per application there are also `wf:bind` (business bindings), `wf:runs` (all runs, the recovery cursor), `wf:kids` (child job → parent wait) and `wf:attrs` (the attribute filter index). Every key carries the application prefix, so workflow keys share the hash slot of the application's job keys and one script can change both.
+Layout revision 4 (22 §3.1) keeps a run in `wf:<run>` (the run row as JSON in `doc`, the input bytes, a `cas` change counter and the `owner` attempt ID) and its steps, attempts, waits, inbox, attributes, superseded records and history in one hash each (`wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h`, and `:v` for activation timings, §19.4). Per application there are also `wf:bind` (business bindings), the run indexes `wf:ix:*` (§19.7), `wf:kids` (child job → parent wait) and `wf:attrs` (the attribute filter index). Every key carries the application prefix, so workflow keys share the hash slot of the application's job keys and one script can change both.
 
 ### 16.2 One transition, one script
 
@@ -395,3 +396,43 @@ The CLI's `runwick workflows` commands are listed in 19 §2.
 
 Workflow detail expires with the job detail classes (17): `job_detail_completed` covers runs that ended `completed`, `cancelled` or `continued`, `job_detail_failed` those that ended `failed` or `timed_out`, with the same horizons, counted after `completed_at`. An expired run keeps its row (identity, state, error code, lineage, times), its attributes and its business binding; it loses its input, result, error texts, steps, attempts, waits, inbox, superseded records and history, and gets `detail_expired_at`. Never expired: an open, paused or compensating run, a child whose parent is still open, and a chain member whose successor's detail has not expired yet. On Redis the expiry runs in the same cleanup call after the job batch, one guarded script per run.
 
+## 19. Telemetry and operations (B7)
+
+The names, units, attributes, buckets and event IDs are frozen in 18 (§2.1 spans, §3.1 instruments, §5 logs 1801–1806, §9 alerts); this section says when each is emitted and what the stores keep.
+
+### 19.1 Metrics
+
+- Emitted by the engine after the store call returns (after commit), outside every lock and store transaction; a listener that throws or blocks never changes a decision (18 §3.4). A replayed start, signal or command is not counted again; a commit whose outcome is unknown counts `runwick.workflow.settlement{unresolved}` and nothing else.
+- `runwick.workflow.name` is a registered workflow name or `_other`. `runwick.workflow.step` is the step's code name for the first 256 distinct well-formed names in the process, then `_other`. Run, wait, step, business and attribute values never become labels.
+- `started` counts a run when its creating transaction commits (client, management, start intent, child, continuation, fork, edit and rerun); `ended` and `duration` count the activation that committed the terminal state; `resumed` and `wake.delay` count each fresh claim (a retake by the same activation job is not counted); `wait.duration` is recorded once per resolved or timed-out wait, by the claim whose eligibility that resolution caused (wait members are not counted separately).
+
+### 19.2 Application-wide gauges
+
+The application collector (18 §4) samples `IWorkflowStore.SampleAsync` within its 1 s budget, only when workflows are registered. The sample holds runs per (queue, active state) up to 10,000, the oldest `updated_at` of `ready` and `needs_attention` runs per queue, and per queue the `waiting` runs with an open wait due more than 60 s before the snapshot. PostgreSQL and SQLite read them through partial indexes (`wf_runs_active_ix`, `wf_waits_due_ix` and their SQLite twins); Redis reads its indexes (§19.7). Stale snapshots report nothing (absent, not zero). A queue with overdue waits logs 1802 once per sample (rate limited). A waiting run is never "late" by itself: a week-long sleep shows only in `runwick.workflow.runs{state=waiting}`.
+
+### 19.3 Spans and trace context
+
+A new run stores the W3C `traceparent` of the span that started it (`trace_parent`; Redis: the run doc). Each activation gets a short `runwick.workflow.activation` span under the activation job's `process` span, **linked** to that stored context (an unparsable value is ignored). Step tries, checkpoints, signals, starts and claims are short spans (18 §2.1). No span stays open across a wait; no baggage is read or written.
+
+### 19.4 Stored observations
+
+- **Activations** (`wf_activations`; Redis `wf:<run>:v`): one row per fresh claim — sequence, eligible time (when the run became ready: the start, the wake's commit, or a timer's due time), claim time and reason (`start`/`wake`/`timer`). Their difference is the activation's queue delay. Store times only.
+- **Waits** keep their creation and resolution times; **attempts** keep begin and end times. Detail retention removes all of these with the run's other records (§17.6).
+- **Resource usage** per step try (`usage`, JSON) is recorded when the worker records attempt resource usage (`RecordResourceUsage`). It is the worker process's usage over the try and is labelled process-wide: it includes concurrent work and is never the step's own cost. Absent otherwise.
+
+### 19.5 Logs
+
+1801 replay mismatch (run parked in `needs_attention`), 1802 stalled wake (collector), 1803 lost ownership of an activation, 1804 cleanup failed, 1805 operator command refused, 1806 recovery pass repaired runs. All are rate limited per 18 §5 and carry no payloads or reasons.
+
+### 19.6 Analysis and comparison
+
+From stored facts only (`AnalyzeWorkflowAsync`, `CompareWorkflowsAsync`):
+
+- Totals are interval unions: parallel steps and overlapping waits count once. Categories: active (step tries), waiting by kind (intended part, up to the due time), `overdue` (an open wait past its due time), back-off between tries, activation queue delay, and the rest.
+- The critical path is walked back from the run's end: at each point the interval that ended last determined what came next. At a join, two branches that ended within 1 ms of each other are reported in `Ties`, never silently picked. A readable child workflow (up to depth 3 and 50 children, within the caller's queue grants) contributes its own path in place of the parent's blocked interval, never both; a child job contributes its blocked interval.
+- `Delays` ranks the path's performance delays (never intended sleeps or event waits) and is empty when the evidence is incomplete (no activation timings recorded, or time no record explains); `Gaps` says why.
+- An unfinished run's analysis is `Provisional`. Comparisons use raw durations (nearest rank, never averaged percentiles), withhold percentiles below 5 completed runs per side, give no percentage against a zero baseline, report unfinished runs separately, and never claim a cause.
+
+### 19.7 Redis run indexes
+
+The `wf:runs` scan (and its 20,000-run limit) is gone. Every workflow script that changes a run's doc moves that run's members in these lexical sorted sets in the same script: `wf:ix:c` (all runs, newest first), `wf:ix:k:<cell>` per (name, version, queue, state, attention code) with the registry `wf:ix:cells`, `wf:ix:act` (ready and running), `wf:ix:dl` (open runs with an unlatched deadline), `wf:ix:done` (finished runs whose detail is kept), `wf:ix:since:<queue>:<state>` (ready and needs-attention runs by `updated_at`) and `wf:ix:due` (waiting runs by their earliest open due time). List reads merge the matching cells newest first in pages; counts are per-cell cardinalities; retention reads `wf:ix:done` up to the horizon; recovery reads due deadlines from `wf:ix:dl` and sweeps `wf:ix:act`; the gauges read cardinalities and first members. A filter the indexes cannot answer (open wait kind, run IDs) reads docs, bounded to 20,000 index members per call (`statement_timeout`, as SQL does).

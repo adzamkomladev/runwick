@@ -123,3 +123,10 @@ public sealed class WorkflowTransactionStepTests
         Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps"));
     }
 }
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B7")]
+public sealed class WorkflowTelemetryTests : WorkflowTelemetryTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Postgres;
+}
