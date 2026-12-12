@@ -57,6 +57,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     readonly Lock _lock = new();
     readonly Dictionary<Guid, Run> _runs = [];
     readonly Dictionary<(string Name, string BusinessId), (Guid Run, byte[] Digest)> _bindings = [];
+    readonly Dictionary<Guid, (string Name, string BusinessId, byte[] Digest)> _startCommands = [];
     readonly List<MemoryJob> _jobs = [];
     readonly Dictionary<Guid, (Guid Run, string Wait)> _children = [];
     readonly HashSet<Guid> _dead = [];
@@ -338,17 +339,36 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     {
         lock (_lock)
         {
+            if (run.CommandId is { } command && _startCommands.TryGetValue(command, out var receipt))
+            {
+                StartCommand.Check(run, receipt.Name, receipt.BusinessId, receipt.Digest);
+            }
+
             if (_bindings.TryGetValue((run.Name, run.BusinessId), out var bound))
             {
-                return bound.Digest.AsSpan().SequenceEqual(run.InputDigest)
-                    ? Task.FromResult(new WorkflowStart(new WorkflowRunId(bound.Run), false))
-                    : throw new WorkflowException(RunwickErrorCodes.WorkflowStartConflict,
+                if (!bound.Digest.AsSpan().SequenceEqual(run.InputDigest))
+                {
+                    throw new WorkflowException(RunwickErrorCodes.WorkflowStartConflict,
                         $"Business ID '{run.BusinessId}' of workflow {run.Name} is bound to run {bound.Run} with a different input.");
+                }
+
+                Receipt(run);
+                return Task.FromResult(new WorkflowStart(new WorkflowRunId(bound.Run), false));
             }
+
+            Receipt(run);
 
             _bindings[(run.Name, run.BusinessId)] = (run.RunId, run.InputDigest);
             Insert(run, null, null, null, 0);
             return Task.FromResult(new WorkflowStart(new WorkflowRunId(run.RunId), true));
+        }
+    }
+
+    void Receipt(NewRun run)
+    {
+        if (run.CommandId is { } command)
+        {
+            _startCommands.TryAdd(command, (run.Name, run.BusinessId, run.InputDigest));
         }
     }
 

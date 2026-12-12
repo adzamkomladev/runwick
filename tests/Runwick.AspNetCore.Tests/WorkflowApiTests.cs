@@ -127,10 +127,21 @@ public sealed class WorkflowApiTests
             handler = "Evil.Handler, Evil", assembly = Convert.ToBase64String("MZ"u8.ToArray()),
         };
 
-        // A definition under a name no host registered, or with no name at all, is refused and stores nothing.
-        foreach (var name in (string?[])["test.submitted", null])
+        // A submitted definition is an unknown field of the strict start body (24 §17.3): 400 invalid_request under any name, a registered one
+        // too, before the name is looked up; nothing is stored.
+        foreach (var name in (string?[])["test.submitted", "test.api", null])
         {
             var refused = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name, definition, input = new { order = "1" } });
+            Assert.Equal((HttpStatusCode.BadRequest, "invalid_request"), (refused.Status, refused.Body!["code"]!.GetValue<string>()));
+        }
+
+        var handler = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "1" }, handler = "Evil.Handler, Evil" });
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid_request"), (handler.Status, handler.Body!["code"]!.GetValue<string>()));
+
+        // A name no host registered, or no name at all, is refused and stores nothing.
+        foreach (var name in (string?[])["test.submitted", null])
+        {
+            var refused = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name, input = new { order = "1" } });
             Assert.True(refused.Status is HttpStatusCode.BadRequest or HttpStatusCode.NotFound, refused.Status.ToString());
             Assert.Equal(RunwickErrorCodes.WorkflowNotRegistered, refused.Body!["code"]!.GetValue<string>());
         }
@@ -140,9 +151,9 @@ public sealed class WorkflowApiTests
         Assert.Equal(RunwickErrorCodes.WorkflowNotRegistered, version.Body!["code"]!.GetValue<string>());
         Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs"));
 
-        // Extra definition fields beside a registered name never become code: the run is the registered handler's, with its own steps.
+        // The registered name alone starts the registered handler's run, with its own steps.
         var started = await h.PostAsync("workflows:start", Users.Admin,
-            new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "8" }, definition, businessId = "order-8" });
+            new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "8" }, businessId = "order-8" });
         Assert.Equal(HttpStatusCode.Created, started.Status);
         var run = Guid.Parse(started.Body!["runId"]!.GetValue<string>());
         await WaitState(h, run, "waiting");

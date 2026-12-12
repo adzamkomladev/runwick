@@ -52,6 +52,13 @@ public sealed class WorkflowManagementTests : WorkflowManagementTestsBase
     protected override StoreKind Kind => StoreKind.Postgres;
 }
 
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class WorkflowRaceTests : WorkflowRaceTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Postgres;
+}
+
 /// <summary>Caller-transaction steps on PostgreSQL (24 §15.3, WF12): the business write and the checkpoint commit or roll back together.</summary>
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B4")]

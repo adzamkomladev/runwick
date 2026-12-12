@@ -254,6 +254,18 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
     WorkflowStart Start(SqTx tx, NewRun run)
     {
+        if (run.CommandId is { } command && tx.Exec(Q(tx, """
+            INSERT INTO runwick_wf_start_commands (application, command_id, name, business_id, input_digest, created_at)
+            VALUES (@app, @command, @name, @business, @digest, @now) ON CONFLICT DO NOTHING
+            """).P("app", run.Application).P("command", command).P("name", run.Name).P("business", run.BusinessId).P("digest", run.InputDigest)
+            .P("now", tx.Now)) == 0)
+        {
+            var (name, business, digest) = tx.One(Q(tx, """
+                SELECT name, business_id, input_digest FROM runwick_wf_start_commands WHERE application = @app AND command_id = @command
+                """).P("app", run.Application).P("command", command), r => (r.GetString(0), r.GetString(1), r.Blob(2)));
+            StartCommand.Check(run, name, business, digest);
+        }
+
         if (!Bind(tx, run))
         {
             var (existing, digest) = tx.One(Q(tx, """

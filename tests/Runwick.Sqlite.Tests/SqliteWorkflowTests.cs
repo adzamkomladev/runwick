@@ -53,6 +53,13 @@ public sealed class SqliteWorkflowManagementTests : WorkflowManagementTestsBase
     protected override StoreKind Kind => StoreKind.Sqlite;
 }
 
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class SqliteWorkflowRaceTests : WorkflowRaceTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
 /// <summary>
 /// SQLite-only workflow paths (24 §15): the staged start in the caller's transaction, caller-transaction steps (WF12) and the
 /// in-place upgrade from revision 4.

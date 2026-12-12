@@ -180,6 +180,7 @@ Every application key is `rw:{<hex>}:<suffix>`. The records are those of Postgre
 | `wf_runs` (layout 4) | `wf:<run>` | hash | `doc` = the run row as JSON, `input` = input bytes, `cas` = decimal change counter, `owner` = owning attempt ID (the fence), `queue` = the run's queue (immutable; what a queue-scoped audit read checks without decoding `doc`) |
 | `wf_steps`, `wf_step_attempts`, `wf_waits`, `wf_inbox`, `wf_attributes`, `wf_superseded`, `wf_history` | `wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h` | hash | field = step ID, `<step>\|<attempt>`, wait ID, inbox sequence (pending messages only), attribute name, `<command>\|<kind>\|<record>`, command ID; value JSON |
 | `wf_bindings` | `wf:bind` | hash | field = `<utf8 length of name>:<name><business ID>`, value JSON {run, input digest, created} |
+| `wf_start_commands` | `wf:startcmd` | hash | field = command ID (hex), value JSON {name, business ID, start fingerprint, created} (24 §14.1) |
 | run indexes (24 §19.7) | `wf:ix:c`, `wf:ix:k:<cell>`, `wf:ix:cells` | sorted set | score 0; member `<inverted created ticks D19>\|<run>` (newest first), per cell of (name, version, queue, state, attention code); the cell registry |
 | active, deadline, retention, age and due indexes (24 §19.7) | `wf:ix:act`, `wf:ix:dl`, `wf:ix:done`, `wf:ix:since:<queue>:<state>`, `wf:ix:due` | sorted set | score 0; members `<run>`, `<ticks D19>\|<run>` (`wf:ix:due`: `<ticks>\|<queue>\|<run>`) |
 | `wf_activations` | `wf:<run>:v` | hash | field = activation sequence, value JSON {eligible, claimed, reason, wait} |

@@ -22,12 +22,21 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
 
     public Task<WorkflowStart> StartAsync(NewRun run, CancellationToken ct) => C(inner.StartAsync(run, ct));
 
-    public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId, Func<string, int, bool> supported,
-        CancellationToken ct) => C(Claim(inner.ClaimAsync(runId, activationSeq, waitId, jobId, attemptId, supported, ct), attemptId));
+    /// <summary>Awaited before every claim is forwarded, with the claim's wait ID (a timer's): lets a test hold a timer until it is ready.</summary>
+    public Func<string?, Task>? BeforeClaim { get; set; }
 
-    async Task<RunSnapshot?> Claim(Task<RunSnapshot?> claim, Guid attempt)
+    public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId, Func<string, int, bool> supported,
+        CancellationToken ct) => C(Claim(runId, activationSeq, waitId, jobId, attemptId, supported, ct));
+
+    async Task<RunSnapshot?> Claim(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attempt, Func<string, int, bool> supported,
+        CancellationToken ct)
     {
-        if (await claim.ConfigureAwait(false) is not { } snapshot)
+        if (BeforeClaim is { } gate)
+        {
+            await gate(waitId).ConfigureAwait(false);
+        }
+
+        if (await inner.ClaimAsync(runId, activationSeq, waitId, jobId, attempt, supported, ct).ConfigureAwait(false) is not { } snapshot)
         {
             return null;
         }

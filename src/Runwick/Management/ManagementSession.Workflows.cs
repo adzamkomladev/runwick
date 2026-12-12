@@ -855,7 +855,8 @@ internal sealed partial class ManagementSession
         {
             var input = Bind(request.Input, definition.InputType);
             // Without a business ID the command ID stands in, so a resent start finds its run instead of making a second.
-            run = Registered.NewRun(input, runtime.Registry, request.BusinessId ?? "cmd:" + request.CommandId.ToString("D"), null, request.Attributes, definition).Run;
+            run = Registered.NewRun(input, runtime.Registry, request.BusinessId ?? "cmd:" + request.CommandId.ToString("D"), null, request.Attributes, definition).Run
+                with { CommandId = request.CommandId };
         }
         catch (Exception ex) when (ex is ArgumentException or WorkflowException)
         {
@@ -876,6 +877,10 @@ internal sealed partial class ManagementSession
         catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowStartConflict)
         {
             throw new ManagementConflictException(ex.Code, "The business ID is bound to a run with different input.");
+        }
+        catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.CommandConflict)
+        {
+            throw new ManagementConflictException(ex.Code, "This command ID was used with another body.");
         }
         catch (StoreNotAppliedException ex)
         {
