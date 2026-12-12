@@ -14,7 +14,7 @@ async page => {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.context().addInitScript(() => {
     window.__csp = []
-    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI} at ${location.pathname} on <${e.target?.tagName?.toLowerCase?.() ?? '?'} ${e.target?.getAttribute?.('data-slot') ?? ''} ${e.target?.getAttribute?.('data-testid') ?? ''} class="${String(e.target?.getAttribute?.('class') ?? '').slice(0, 60)}"> line ${e.lineNumber}:${e.columnNumber} ${e.sourceFile ?? ''} sample=${e.sample ?? ''}`))
+    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI} at ${location.pathname} on <${e.target?.tagName?.toLowerCase?.() ?? '?'} ${e.target?.getAttribute?.('data-slot') ?? ''} ${e.target?.getAttribute?.('data-testid') ?? ''} class="${String(e.target?.getAttribute?.('class') ?? '').slice(0, 60)}"> line ${e.lineNumber}:${e.columnNumber} ${e.sourceFile ?? ''} sample=${e.sample ?? ''} html=${e.target?.outerHTML?.slice(0, 200) ?? `(${e.target?.nodeName ?? 'no target'}: the element was not connected)`} script=${document.currentScript?.src ?? 'none'} stack=${new Error().stack?.split('\n').slice(1, 6).join(' | ') ?? ''}`))
   })
   let run = ''
 
@@ -114,7 +114,8 @@ async page => {
     check(await page.getByTestId('status-page').getAttribute('data-status') === '403', 'status page')
   })
   await step('no CSP violations, dialogs or page errors', async () => {
-    check((await page.evaluate(() => window.__csp)).length === 0, 'CSP')
+    const csp = await page.evaluate(() => window.__csp)
+    check(csp.length === 0, `CSP ${csp.join(' ;; ')}`)
     check(dialogs.length === 0 && errors.length === 0, `dialogs=${dialogs} errors=${errors}`)
   })
   return results

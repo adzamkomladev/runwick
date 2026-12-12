@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react'
 import {
-  IconAlertTriangle, IconArrowDown, IconArrowRight, IconArrowUp, IconArrowsSort, IconBell, IconBolt, IconCalendarTime, IconCheck, IconChevronRight,
+  IconAlertTriangle, IconArrowDown, IconArrowRight, IconArrowUp, IconArrowsSort, IconBell, IconBolt, IconCalendarTime, IconCheck, IconChevronDown, IconChevronRight,
   IconCopy, IconDatabase, IconDeviceDesktop, IconFilter, IconGauge, IconHistory, IconLayoutDashboard, IconListDetails, IconPlayerPlay, IconLoader2, IconLogout,
   IconMoon, IconPlayerPause, IconRoute, IconSelector, IconServer2, IconSettings, IconStack2, IconStack3, IconSun, IconTrash, IconVersions, IconGitCompare, IconX,
 } from '@tabler/icons-react'
@@ -13,7 +13,7 @@ import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Card } from './components/ui/card'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuSegment, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSegment, DropdownMenuSeparator, DropdownMenuTrigger,
 } from './components/ui/dropdown-menu'
 import { useQueryNav } from './components/date-range'
 import { Combobox } from './components/ui/combobox'
@@ -58,6 +58,7 @@ export const setPollChoice = (seconds) => {
   try { localStorage.setItem(POLL_KEY, String(seconds)) } catch { /* not remembered */ }
   pollListeners.forEach((l) => l())
 }
+const pollText = (s) => (s ? `Every ${pollLabel(s)}` : 'Off (paused)')
 export const pollLabel = (seconds) => POLL_CHOICES.find(([s]) => s === seconds)?.[1] ?? `${seconds} s`
 
 /**
@@ -513,12 +514,18 @@ function LiveIndicator({ seconds }) {
         <TooltipContent>{!seconds ? 'Polling is off; reload the page to refresh.' : hidden ? 'Polling pauses while this tab is hidden.'
           : `Refreshes every ${pollLabel(seconds)}${seconds !== choice ? ' (this page\'s shortest interval)' : ''}; this is not a push channel.`}</TooltipContent>
       </Tooltip>
-      <Select value={String(choice)} onValueChange={(v) => setPollChoice(Number(v))}>
-        <SelectTrigger aria-label="Polling interval" data-testid="poll-interval" className="h-7 gap-1 rounded-full px-2.5 text-xs"><SelectValue /></SelectTrigger>
-        <SelectContent align="end">
-          {POLL_CHOICES.map(([s, text]) => <SelectItem key={s} value={String(s)} data-testid={`poll-${s}`}>{s ? `Every ${text}` : 'Off (paused)'}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      {/* A menu, not a Select: Radix Select renders a hidden native <select> on first render, and WebKit (bug 322934) reports a
+          style-src-attr CSP violation each time a <select> is created, so a Select in the layout flagged every page. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label="Polling interval" data-testid="poll-interval" className="group/select flex h-7 items-center gap-1 whitespace-nowrap rounded-full border border-input bg-card px-2.5 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          {pollText(choice)}<IconChevronDown aria-hidden className="size-4 opacity-50 transition-transform duration-200 group-data-[state=open]/select:rotate-180" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuRadioGroup value={String(choice)} onValueChange={(v) => setPollChoice(Number(v))}>
+            {POLL_CHOICES.map(([s]) => <DropdownMenuRadioItem key={s} value={String(s)} data-testid={`poll-${s}`}>{pollText(s)}</DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
