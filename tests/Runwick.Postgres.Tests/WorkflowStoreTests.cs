@@ -304,3 +304,10 @@ public sealed class WorkflowStoreDataTests : WorkflowStoreDataTestsBase
 {
     protected override StoreKind Kind => StoreKind.Postgres;
 }
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class WorkflowTelemetrySafetyTests : WorkflowTelemetrySafetyTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Postgres;
+}
