@@ -5,6 +5,7 @@ import { duration } from '../components/timeline'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
+import { bytes } from '../components/usage'
 import { ActionDialog, RevealDialog } from '../components/workflow'
 import { CommandBar, Copyable, Layout, StateBadge, TableCard, time, useCommand, usePoll } from '../lib'
 
@@ -49,13 +50,14 @@ export default function WorkflowStep({ base, can, run, step: detail }) {
         <Field label="Started">{time(s.createdAt)}</Field>
         <Field label="Ended">{time(s.completedAt)}</Field>
       </dl>
-        <p className="mt-4 text-xs text-muted-foreground">Retry policy, process usage and overlap are not recorded for steps, so they are not shown. The attempts below are what the store keeps.</p></CardContent></Card>
+        <p className="mt-4 text-xs text-muted-foreground">The retry policy is not recorded for steps, so it is not shown. Usage, where recorded, is the whole worker process's during the try (other work overlapping it counts too), never the step's alone.</p></CardContent></Card>
       <TableCard title="Attempts" empty={detail.attempts.length === 0 && 'No attempt recorded.'}>
-        {detail.attempts.length > 0 && <Table data-testid="step-attempts"><TableHeader><TableRow className="hover:bg-transparent"><TableHead>#</TableHead><TableHead>Started</TableHead><TableHead>Ran for</TableHead><TableHead>Wait before</TableHead><TableHead>Outcome</TableHead><TableHead>Error code</TableHead></TableRow></TableHeader>
+        {detail.attempts.length > 0 && <Table data-testid="step-attempts"><TableHeader><TableRow className="hover:bg-transparent"><TableHead>#</TableHead><TableHead>Started</TableHead><TableHead>Ran for</TableHead><TableHead>Wait before</TableHead><TableHead>Outcome</TableHead><TableHead>Error code</TableHead><TableHead>Process usage</TableHead></TableRow></TableHeader>
           <TableBody>{detail.attempts.map((a, i) => <TableRow key={a.attempt} data-testid="attempt-row"><TableCell className="tabular-nums">{a.attempt}</TableCell>
             <TableCell className="whitespace-nowrap text-muted-foreground">{time(a.startedAt)}</TableCell><TableCell className="tabular-nums">{duration(Date.parse(a.endedAt) - Date.parse(a.startedAt))}</TableCell>
             <TableCell className="tabular-nums">{i === 0 ? '—' : duration(Date.parse(a.startedAt) - Date.parse(detail.attempts[i - 1].endedAt))}</TableCell>
-            <TableCell><StateBadge state={a.outcome} /></TableCell><TableCell>{a.errorCode ? <code className="text-xs">{a.errorCode}</code> : '—'}</TableCell></TableRow>)}</TableBody></Table>}
+            <TableCell><StateBadge state={a.outcome} /></TableCell><TableCell>{a.errorCode ? <code className="text-xs">{a.errorCode}</code> : '—'}</TableCell>
+            <TableCell className="whitespace-nowrap text-xs text-muted-foreground" data-testid="attempt-usage">{a.usage ? <>CPU {duration(a.usage.processCpuMicroseconds / 1000)} · alloc {bytes(a.usage.processAllocatedBytes)} · peak {bytes(a.usage.workingSetPeakBytes)}{a.usage.overlappingAttempts > 0 && <> · {a.usage.overlappingAttempts} overlapping</>}</> : '—'}</TableCell></TableRow>)}</TableBody></Table>}
       </TableCard>
       <TableCard title="Earlier generations" description="Records an earlier generation replaced" empty={detail.superseded.length === 0 && 'Nothing was replaced.'}>
         {detail.superseded.length > 0 && <Table data-testid="superseded"><TableHeader><TableRow className="hover:bg-transparent"><TableHead>Generation</TableHead><TableHead>Record</TableHead><TableHead>State</TableHead><TableHead>Attempts</TableHead><TableHead>Replaced</TableHead></TableRow></TableHeader>

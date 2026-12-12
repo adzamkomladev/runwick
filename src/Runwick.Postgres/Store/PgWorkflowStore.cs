@@ -477,10 +477,10 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             }
 
             var inserted = await Exec(conn, tx, """
-                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, group_id, created_at)
-                VALUES (@run, @wait, @kind, @event, @due::timestamptz, 'open', @correlation::text, @group::text, now()) ON CONFLICT DO NOTHING
+                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, group_id, created_at, event_type)
+                VALUES (@run, @wait, @kind, @event, @due::timestamptz, 'open', @correlation::text, @group::text, now(), @type::text) ON CONFLICT DO NOTHING
                 """, ct, ("run", runId), ("wait", wait.WaitId), ("kind", wait.Kind), ("event", wait.EventName), ("due", wait.DueAt),
-                ("correlation", wait.CorrelationId), ("group", wait.GroupId)).ConfigureAwait(false);
+                ("correlation", wait.CorrelationId), ("group", wait.GroupId), ("type", wait.EventType)).ConfigureAwait(false);
             if (inserted == 0 || wait.Child is null)
             {
                 continue;

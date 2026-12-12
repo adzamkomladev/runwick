@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react'
 import { Button } from '../components/ui/button'
-import { IconDatabase, IconGauge } from '@tabler/icons-react'
+import { IconDatabase, IconGauge, IconKey } from '@tabler/icons-react'
 import { StatusBadge } from '../components/status'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
@@ -16,7 +16,7 @@ const Row = ({ name, children, testId }) => (
 const words = (key) => key.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
 
 /** GetSettings (16), read only: the application, its store, this process's roles and the management limits in force. */
-export default function Settings({ base, can, settings }) {
+export default function Settings({ base, can, settings, grants }) {
   return (
     <Layout heading="Settings" actions={can.store && <Button asChild variant="outline" size="sm"><Link href={`${base}/store`}>Store status</Link></Button>}>
       <div className="grid items-start gap-6 lg:grid-cols-2" data-testid="settings">
@@ -40,6 +40,15 @@ export default function Settings({ base, can, settings }) {
             ))}</dl>
           </CardContent>
         </Card>
+        {grants && <Card className="lg:col-span-2">
+          <CardHeader><CardTitle className="flex items-center gap-2"><IconKey className="size-4 text-muted-foreground" />Your access</CardTitle></CardHeader>
+          <CardContent>
+            <dl data-testid="grants">{grants.map((g) => (
+              <Row key={g.permission} name={<code className="text-xs">{g.permission}</code>}>{g.queues ? <span className="flex flex-wrap gap-1.5">{g.queues.map((q) => <Badge key={q} variant="outline">{q}</Badge>)}</span>
+                : <span className="text-muted-foreground">every queue</span>}</Row>
+            ))}</dl>
+          </CardContent>
+        </Card>}
       </div>
     </Layout>
   )

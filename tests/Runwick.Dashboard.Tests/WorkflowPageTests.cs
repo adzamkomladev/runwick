@@ -202,6 +202,16 @@ public sealed class WorkflowPageTests
         var shown = (await admin.VisitJsonAsync("/runwick/runs?limit=100&activations=show")).Props().GetProperty("jobs").GetProperty("items").EnumerateArray().ToList();
         var activation = shown.First(j => j.GetProperty("jobName").GetString() == "runwick.workflow.activation");
 
+        // The job read links an activation to its run; the Overview series and overdue tile, and the caller's grants on Settings (24 §18.7).
+        var job = (await admin.VisitJsonAsync($"/runwick/runs/{activation.GetProperty("jobId").GetGuid()}")).Props().GetProperty("job");
+        Assert.Equal(JsonValueKind.String, job.GetProperty("workflowRunId").ValueKind);
+        var overview = (await admin.VisitJsonAsync("/runwick/overview", Partial("Overview", "workflows,workflowOutcomes"))).Props();
+        Assert.Equal(2, overview.GetProperty("workflowOutcomes").GetProperty("total").GetInt64());
+        Assert.Equal(2, overview.GetProperty("workflowOutcomes").GetProperty("series").EnumerateArray().Sum(b => b.GetProperty("runs").GetInt64()));
+        Assert.Equal(0, overview.GetProperty("workflows").GetProperty("overdue").GetInt64());
+        var grants = (await admin.VisitJsonAsync("/runwick/settings")).Props().GetProperty("grants").EnumerateArray();
+        Assert.Contains(grants, g => g.GetProperty("permission").GetString() == ManagementPermissions.WorkflowsRead);
+
         // The generic job controls refuse an activation job and name the workflow controls.
         var retry = await admin.PostAsync($"/runwick/runs/{activation.GetProperty("jobId").GetGuid()}/retry",
             new { expectedGeneration = activation.GetProperty("generation").GetInt32(), expectedRevision = activation.GetProperty("revision").GetInt64() }, Guid.NewGuid());

@@ -50,12 +50,21 @@ internal sealed partial class SqliteStore : IManagementQueryStore
                 .Append(filter.Queue is null ? "" : " AND queue = @queue")
                 .Append(filter.State is null ? "" : " AND state = @state")
                 .Append(filter.JobName is null ? "" : " AND job_name = @job_name")
+                .Append(filter.ExcludeJobName is null ? "" : " AND job_name <> @exclude_name")
                 .Append(" AND created_at >= @from AND created_at <= @to")
                 .Append(after is null ? "" : " AND (created_at, job_id) < (@after_at, @after_id)")
                 .Append(" ORDER BY created_at DESC, job_id DESC LIMIT @limit");
             return tx.Query(Queues(tx.SqlUncached(sql.ToString()), queues).P("queue", filter.Queue).P("state", filter.State).P("job_name", filter.JobName)
-                .P("from", filter.From).P("to", filter.To).P("after_at", after?.CreatedAt).P("after_id", after?.JobId).P("limit", limit), ReadSummary);
+                .P("exclude_name", filter.ExcludeJobName).P("from", filter.From).P("to", filter.To).P("after_at", after?.CreatedAt).P("after_id", after?.JobId).P("limit", limit), ReadSummary);
         }, ct);
+
+    public async Task<Guid?> ActivationRunAsync(string application, Guid jobId, CancellationToken ct) =>
+        (await ManagementReadAsync(application, tx => tx.One(tx.Sql("""
+            SELECT json_extract(CAST(p.payload_utf8 AS TEXT), '$.runId')
+            FROM runwick_jobs AS j JOIN runwick_job_payloads AS p ON p.application = j.application AND p.job_id = j.job_id
+            WHERE j.application = @application AND j.job_id = @job_id AND j.job_name = @activation
+            """).P("job_id", jobId).P("activation", Workflows.WorkflowActivation.Name), r => r.IsDBNull(0) ? null : (Guid?)Guid.Parse(r.GetString(0))), ct)
+            .ConfigureAwait(false)).Value;
 
     public async Task<StoreRead<JobDetail?>> GetJobAsync(string application, Guid jobId, CancellationToken ct)
     {
@@ -213,12 +222,13 @@ internal sealed partial class SqliteStore : IManagementQueryStore
     /// <summary>Audit ranges that record missed occurrences (13 §6): skipped by misfire, covered by a run-once, or past a catch-up bound.</summary>
     internal const string MisfireReasons = "'misfire_skip', 'run_once_covered', 'catch_up_skipped'";
 
-    public Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, CancellationToken ct) =>
+    public Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, bool hideWorkflows, CancellationToken ct) =>
         ManagementReadAsync(application, tx =>
         {
             IReadOnlyList<(string, long)> Count(string column) => tx.Query(tx.Sql($"""
                 SELECT {column}, count(*) FROM runwick_management_audit
-                WHERE application = @application AND occurred_at >= @from AND occurred_at < @to GROUP BY {column}
+                WHERE application = @application AND occurred_at >= @from AND occurred_at < @to{(hideWorkflows ? " AND target_kind <> 'workflow'" : "")}
+                GROUP BY {column}
                 """).P("from", from).P("to", to), r => (r.GetString(0), r.GetInt64(1)));
             var operations = Count("operation");
             return new AuditStats(from, to, operations.Sum(o => o.Item2), [.. operations.Select(o => new AuditOperationCount(o.Item1, o.Item2))],
@@ -233,15 +243,19 @@ internal sealed partial class SqliteStore : IManagementQueryStore
                        (SELECT max(o.materialized_at) FROM runwick_schedule_occurrences AS o
                         WHERE o.application = s.application AND o.schedule_id = s.schedule_id),
                        d.kind, d.cron_text, d.cron_dialect, d.zone_id, d.due_at, d.job_name, json_extract(d.template, '$.queue'), d.misfire_policy,
-                       d.misfire_grace_ms, d.overlap_policy, d.gap_policy, d.fold_policy, d.max_batch, d.max_episode_jobs, d.max_catchup_age_ms
+                       d.misfire_grace_ms, d.overlap_policy, d.gap_policy, d.fold_policy, d.max_batch, d.max_episode_jobs, d.max_catchup_age_ms,
+                       CASE WHEN d.job_name = @start THEN json_extract(CAST(d.payload_template AS TEXT), '$.workflow') END
                 FROM runwick_schedules AS s
                 JOIN runwick_schedule_definitions AS d
                   ON d.application = s.application AND d.schedule_id = s.schedule_id AND d.revision = s.definition_revision
                 WHERE s.application = @application AND s.schedule_key = @key
-                """).P("key", key), r => Tuple.Create(r.Uuid(0),
+                """).P("key", key).P("start", WorkflowStartIntent.Name), r => Tuple.Create(r.Uuid(0),
                 new ScheduleSummary(r.GetString(1), r.Bool(2), r.Bool(3), r.GetInt64(4), r.GetInt64(5), r.TimeN(6), r.TimeN(7)),
                 new ScheduleDefinitionInfo(r.GetInt64(4), r.GetString(8), r.StrN(9), r.StrN(10), r.StrN(11), r.TimeN(12), r.GetString(13), r.GetString(14),
-                    r.GetString(15), r.GetInt64(16), r.GetString(17), r.GetString(18), r.GetString(19), r.GetInt32(20), r.GetInt32(21), r.GetInt64(22))));
+                    r.GetString(15), r.GetInt64(16), r.GetString(17), r.GetString(18), r.GetString(19), r.GetInt32(20), r.GetInt32(21), r.GetInt64(22))
+                {
+                    Workflow = r.StrN(23),
+                }));
             if (row is null)
             {
                 return null;

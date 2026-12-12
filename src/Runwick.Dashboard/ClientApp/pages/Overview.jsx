@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react'
 import { DateRangePicker, presetMs } from '../components/date-range'
 import {
-  IconAlertTriangle, IconArrowDownRight, IconArrowRight, IconArrowUpRight, IconCircleCheck, IconHourglass, IconListDetails, IconLoader, IconMinus, IconRoute,
+  IconAlertTriangle, IconArrowDownRight, IconClockExclamation, IconArrowRight, IconArrowUpRight, IconCircleCheck, IconHourglass, IconListDetails, IconLoader, IconMinus, IconRoute,
 } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { Bar, BarList, Chart, Legend, Spark } from '../components/charts'
@@ -82,20 +82,37 @@ function Kpi({ title, value, more, suffix, delta, foot, spark, color, href, test
   )
 }
 
-/** Workflow runs now, and how the newest ones in the range ended (a sample of up to 200, so it says so). */
+const WF_OUTCOMES = [
+  { key: 'completed', label: 'Completed', color: 'text-chart-2' }, { key: 'failed', label: 'Failed', color: 'text-chart-3' },
+  { key: 'timed_out', label: 'Timed out', color: 'text-chart-4' }, { key: 'cancelled', label: 'Cancelled', color: 'text-chart-5' },
+  { key: 'open', label: 'Still open', color: 'text-chart-1' },
+]
+
+/** Workflow runs now, and the runs created in the range per bucket by how they stand now (an exact, indexed count). */
 function WorkflowTiles({ base, workflows, outcomes, range }) {
   const count = (pick) => workflows.cells.filter(pick).reduce((t, c) => t + c.runs, 0)
-  const ended = {}
-  for (const w of outcomes?.items ?? []) if (['completed', 'failed', 'cancelled', 'timed_out', 'continued'].includes(w.state)) ended[w.state] = (ended[w.state] ?? 0) + 1
+  const from = outcomes ? Date.parse(outcomes.from) : 0
+  const n = outcomes ? Math.max(1, Math.ceil((Date.parse(outcomes.to) - from + 1) / outcomes.bucketMs)) : 0
+  const data = Array.from({ length: n }, (_, i) => {
+    const at = new Date(from + i * outcomes.bucketMs)
+    return { label: at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), title: at.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }
+  })
+  for (const b of outcomes?.series ?? []) {
+    const i = Math.round((Date.parse(b.at) - from) / outcomes.bucketMs), key = WF_OUTCOMES.some((o) => o.key === b.state) ? b.state : 'open'
+    if (data[i]) data[i][key] = (data[i][key] ?? 0) + b.runs
+  }
   return (
     <>
-      <section aria-label="Workflow figures" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <section aria-label="Workflow figures" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi testId="kpi-wf-active" icon={IconRoute} title="Workflows in progress" href={`${base}/workflows?state=running`} color="text-chart-1" value={count((c) => ['ready', 'running'].includes(c.state))} foot="Live: ready or running" />
         <Kpi testId="kpi-wf-waiting" icon={IconHourglass} title="Workflows waiting" href={`${base}/workflows?state=waiting`} color="text-chart-4" value={count((c) => c.state === 'waiting')} foot="Waiting for an event or a timer" />
         <Kpi testId="kpi-wf-attention" icon={IconAlertTriangle} title="Workflows needing attention" href={`${base}/workflows?state=needs_attention`} color="text-chart-3" value={count((c) => c.state === 'needs_attention')} foot="An operator can fix these" />
+        <Kpi testId="kpi-wf-overdue" icon={IconClockExclamation} title="Overdue wakes" href={`${base}/workflows?overdue=1`} color="text-chart-3" value={workflows.overdue ?? 0} foot="Waiting more than a minute past due" />
       </section>
-      {outcomes && <Panel title="Workflow outcomes" testId="chart-wf-outcomes" description={`The newest ${outcomes.items.length.toLocaleString()} runs created in ${range.label}`}>
-        <BarList items={top(Object.entries(ended), 6).map((x) => ({ ...x, label: x.label.replaceAll('_', ' ') }))} color="text-chart-2" empty="No workflow run has ended in this range." />
+      {outcomes && <Panel title="Workflow outcomes" testId="chart-wf-outcomes" description={`${outcomes.total.toLocaleString()} runs created in ${range.label}, by how they stand now`}
+        action={<Legend series={WF_OUTCOMES} />}>
+        {outcomes.total === 0 ? <p className="grid h-[200px] place-items-center text-sm text-muted-foreground">No workflow run was created in this range.</p>
+          : <Chart type="bar" stacked height={200} label="Workflow runs created over time by outcome" data={data} series={WF_OUTCOMES} />}
       </Panel>}
     </>
   )

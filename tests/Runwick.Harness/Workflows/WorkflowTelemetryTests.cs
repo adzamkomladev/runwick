@@ -281,6 +281,9 @@ public abstract class WorkflowTelemetryTestsBase
 
         public Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct) => C(inner.CountRunsAsync(filter, ct));
 
+        public Task<IReadOnlyList<(int Bucket, string State, long Runs)>> CountBucketsAsync(WorkflowRunFilter filter, TimeSpan bucket, CancellationToken ct) =>
+            C(inner.CountBucketsAsync(filter, bucket, ct));
+
         public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => C(inner.ReadRunAsync(runId, ct));
 
         public Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct) => C(inner.FindByBusinessIdAsync(name, businessId, ct));

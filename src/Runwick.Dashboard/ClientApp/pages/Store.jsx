@@ -35,9 +35,9 @@ function State({ value, urgent = false }) {
   return <StatusBadge state={urgent && value === 'Unavailable' ? 'failed' : tone}>{label}</StatusBadge>
 }
 
-function Row({ label, children }) {
+function Row({ label, children, testId }) {
   return (
-    <div className="grid gap-1 border-b py-3 last:border-0 sm:grid-cols-[minmax(8rem,0.85fr)_minmax(0,1.15fr)] sm:items-baseline sm:gap-4">
+    <div data-testid={testId} className="grid gap-1 border-b py-3 last:border-0 sm:grid-cols-[minmax(8rem,0.85fr)_minmax(0,1.15fr)] sm:items-baseline sm:gap-4">
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words text-sm">{children}</dd>
     </div>
@@ -96,6 +96,7 @@ function PostgresDetails({ stats }) {
             <Row label="Sessions waiting on locks"><Fact fact={lockWaits}>{lockWaits.value?.sessionsWaiting.toLocaleString()}</Fact></Row>
             <Row label="Database size"><Fact fact={databaseSize}>{databaseSize.value && storageSize(databaseSize.value.bytes)}</Fact></Row>
             <Row label="Runwick jobs table and indexes"><Fact fact={jobsTable}>{jobsTable.value && storageSize(jobsTable.value.totalBytes)}</Fact></Row>
+            {facts.workflowTables && <Row label="Runwick workflow tables and indexes"><Fact fact={facts.workflowTables}>{facts.workflowTables.value && storageSize(facts.workflowTables.value.bytes)}</Fact></Row>}
             <Row label="Estimated dead tuples in jobs table"><Fact fact={jobsTable}>{jobsTable.value?.estimatedDeadTuples.toLocaleString()}</Fact></Row>
             <Row label="Autovacuum runs on jobs table"><Fact fact={jobsTable}>{jobsTable.value?.autovacuumCount.toLocaleString()}</Fact></Row>
           </dl>
@@ -261,7 +262,7 @@ export default function Store({ snapshot, workflows }) {
     <Layout heading="Store" live={live}>
       <div className="grid min-w-0 gap-6" data-testid="store-snapshot">
         {workflows && <Card data-testid="store-workflows"><CardHeader><CardTitle className="text-base">Workflow runs in the store</CardTitle>
-          <CardDescription>Counts by state. The provider diagnostics do not size the workflow tables, so no byte figure is given.</CardDescription></CardHeader>
+          <CardDescription>Counts by state. On PostgreSQL the diagnostics below size the workflow tables; SQLite and Redis report only whole-store sizes.</CardDescription></CardHeader>
           <CardContent><p className="text-sm"><b className="font-medium tabular-nums">{workflows.total.toLocaleString()}</b> runs{Object.entries(workflows.cells.reduce((m, c) => ({ ...m, [c.state]: (m[c.state] ?? 0) + c.runs }), {}))
             .map(([k, n]) => <span key={k} className="ml-3 text-muted-foreground">{k.replaceAll('_', ' ')} <span className="tabular-nums text-foreground">{n.toLocaleString()}</span></span>)}</p></CardContent></Card>}
         <Card>
@@ -305,7 +306,7 @@ export default function Store({ snapshot, workflows }) {
                     <Fact fact={snapshot.serverVersion}><span className="mr-2 tabular-nums">{snapshot.serverVersion.value}</span></Fact>
                     {snapshot.serverVersion.status === 'Stale' && <State value="Stale" />}
                   </Row>
-                  <Row label="Topology"><Fact fact={snapshot.topology}>{snapshot.topology.value}</Fact></Row>
+                  <Row label="Topology" testId="fact-topology"><Fact fact={snapshot.topology}>{snapshot.topology.value}</Fact></Row>
                 </dl>
               </CardContent>
             </Card>

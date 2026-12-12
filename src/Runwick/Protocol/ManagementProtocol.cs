@@ -8,7 +8,8 @@ namespace Runwick.Protocol;
 
 internal sealed record StoreRead<T>(T Value, DateTimeOffset ObservedAt);
 
-internal sealed record JobListFilter(string? Queue, string? State, string? JobName, DateTimeOffset From, DateTimeOffset To);
+/// <summary><see cref="ExcludeJobName"/> leaves one job name out in the store query (the hidden workflow activations, 24 §18.7).</summary>
+internal sealed record JobListFilter(string? Queue, string? State, string? JobName, DateTimeOffset From, DateTimeOffset To, string? ExcludeJobName = null);
 
 internal sealed record ScalingEventFilter(Guid? InstanceId, string? Pool, DateTimeOffset From, DateTimeOffset To);
 
@@ -60,8 +61,14 @@ internal interface IManagementQueryStore
     /// <summary>Schedules now, and occurrences and misfire ranges recorded in [from, to) (16 §2.7).</summary>
     Task<StoreRead<ScheduleStats>> GetScheduleStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, CancellationToken ct);
 
-    /// <summary>Audit rows that occurred in [from, to): total, every operation's count and every actor's (16 §2.7).</summary>
-    Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, CancellationToken ct);
+    /// <summary>
+    /// Audit rows that occurred in [from, to): total, every operation's count and every actor's (16 §2.7); <paramref name="hideWorkflows"/>
+    /// leaves out rows whose target is a workflow (a caller without <c>Workflows.Read</c>, 24 §18.1).
+    /// </summary>
+    Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, bool hideWorkflows, CancellationToken ct);
+
+    /// <summary>The run ID of a workflow activation job, decoded from its payload in the store; nothing else of the payload leaves it.</summary>
+    Task<Guid?> ActivationRunAsync(string application, Guid jobId, CancellationToken ct);
 
     /// <summary>Null for an unknown key. Occurrences newest materialized first, at most <paramref name="limit"/>, each with its job's state.</summary>
     Task<StoreRead<ScheduleDetail?>> GetScheduleAsync(string application, string key, int limit, CancellationToken ct);

@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react'
-import { IconAlertTriangle, IconBan, IconHourglass, IconLoader2, IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconRoute, IconSearch } from '@tabler/icons-react'
+import { IconAlertTriangle, IconBan, IconClockExclamation, IconHourglass, IconLoader2, IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconRoute, IconSearch } from '@tabler/icons-react'
 import { useState } from 'react'
 import { DateRangePicker } from '../components/date-range'
 import { Kpi, KpiStrip } from '../components/kpis'
@@ -18,6 +18,10 @@ import { cn } from '../components/ui/utils'
 import { parseJson, postJson, RUN_STATES, WAIT_KINDS } from '../components/workflow'
 import { CommandBar, Copyable, FilterSheet, flash, Layout, NameLink, OpenButton, Pager, StateBadge, TableCard, time, useChanged, useCommand, usePoll, useSort } from '../lib'
 
+// A wake more than a minute late, as the overdue gauge counts it (24 §19.2): a long sleep that is not yet due is normal.
+const GRACE_MS = 60_000
+export const overdue = (w, now) => w.state === 'waiting' && !!w.dueAt && Date.parse(w.dueAt) < now - GRACE_MS
+
 const count = (stats, pick) => (stats?.cells ?? []).filter(pick).reduce((t, c) => t + c.runs, 0)
 const oldest = (stats, pick) => Math.max(0, ...(stats?.cells ?? []).filter(pick).map((c) => c.oldestAgeSeconds))
 
@@ -26,13 +30,22 @@ function StateChips({ query }) {
   const href = (state) => {
     const u = new URL(url, window.location.href)
     u.searchParams.delete('cursor')
+    u.searchParams.delete('overdue')
     if (state) u.searchParams.set('state', state); else u.searchParams.delete('state')
     return u.pathname + u.search
   }
+  const late = (() => {
+    const u = new URL(url, window.location.href)
+    u.searchParams.delete('cursor')
+    u.searchParams.delete('state')
+    u.searchParams.set('overdue', '1')
+    return u.pathname + u.search
+  })()
+  const lateOn = query.overdue === '1' || query.overdue === 'true'
   return (
     <nav aria-label="Filter by state" className="flex flex-wrap gap-1.5">
       {[null, ...RUN_STATES].map((st) => {
-        const on = (query.state ?? null) === st
+        const on = !lateOn && (query.state ?? null) === st
         return (
           <Link key={st ?? 'all'} href={href(st)} aria-current={on ? 'true' : undefined} data-testid={`state-${st ?? 'all'}`}
             className={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium press outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
@@ -41,6 +54,10 @@ function StateChips({ query }) {
           </Link>
         )
       })}
+      <Link href={late} aria-current={lateOn ? 'true' : undefined} data-testid="state-overdue"
+        className={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium press outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+          lateOn ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'bg-card text-muted-foreground hover:border-foreground/20 hover:text-foreground')}>
+        <IconClockExclamation className="size-3.5" aria-hidden />overdue wake</Link>
     </nav>
   )
 }
@@ -201,7 +218,8 @@ export default function Workflows({ base, can, workflows, stats, types, query })
         <Kpi testId="kpi-active" icon={IconRoute} label="In progress" value={active} foot={`oldest ${duration(oldest(stats, (c) => ['ready', 'running'].includes(c.state)) * 1000)}`} />
         <Kpi testId="kpi-waiting" icon={IconHourglass} label="Waiting" value={waiting} foot={`oldest ${duration(oldest(stats, (c) => c.state === 'waiting') * 1000)}, a long wait is normal`} />
         <Kpi testId="kpi-attention" icon={IconAlertTriangle} label="Needs attention" value={needs} foot="An operator can fix these" color="text-chart-3" />
-        <Kpi testId="kpi-total" icon={IconRoute} label="Runs in view" value={stats?.total ?? 0} foot={`as of ${new Date(stats?.observedAt ?? Date.now()).toLocaleTimeString()}`} />
+        {stats?.overdue != null ? <Kpi testId="kpi-overdue" icon={IconClockExclamation} label="Overdue wakes" value={stats.overdue} foot="Waiting more than a minute past due" color={stats.overdue > 0 ? 'text-chart-3' : undefined} />
+          : <Kpi testId="kpi-total" icon={IconRoute} label="Runs in view" value={stats?.total ?? 0} foot={`as of ${new Date(stats?.observedAt ?? Date.now()).toLocaleTimeString()}`} />}
       </KpiStrip>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3"><StateChips query={query} />
@@ -225,7 +243,8 @@ export default function Workflows({ base, can, workflows, stats, types, query })
               <TableCell className="hidden text-muted-foreground md:table-cell"><Copyable value={w.queue} label="Copy queue name" /></TableCell>
               <TableCell data-testid="workflow-state"><span className="inline-flex flex-wrap items-center gap-1.5"><StateBadge state={w.state} />
                 {w.paused && <StateBadge state="paused" />}{w.abandonReason && <span className="text-xs text-warning">{w.abandonReason}</span>}
-                {w.attentionCode && <code className="text-xs">{w.attentionCode}</code>}{w.cleanupState === 'failed' && <span className="text-xs text-destructive">cleanup failed</span>}</span></TableCell>
+                {w.attentionCode && <code className="text-xs">{w.attentionCode}</code>}
+                {overdue(w, Date.parse(workflows.observedAt)) && <span className="text-xs text-warning" data-testid="workflow-overdue">overdue since {relative(w.dueAt)}</span>}{w.cleanupState === 'failed' && <span className="text-xs text-destructive">cleanup failed</span>}</span></TableCell>
               <TableCell className="hidden whitespace-nowrap text-muted-foreground md:table-cell"><Tooltip><TooltipTrigger asChild><time dateTime={w.createdAt} className="cursor-default">{relative(w.createdAt)}</time></TooltipTrigger><TooltipContent>{time(w.createdAt)}</TooltipContent></Tooltip></TableCell>
               <TableCell className="text-right"><OpenButton href={`${base}/workflows/${w.runId}`} label={`Open run of ${w.name}`} testId="workflow-open" /></TableCell>
             </TableRow>))}</TableBody>

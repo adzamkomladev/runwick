@@ -48,6 +48,9 @@ internal sealed record WaitRecord(string WaitId, string Kind, string? EventName,
     /// <summary>Store times of the wait (24 §19.4), filled when a run is loaded; null on a wait not yet stored.</summary>
     public DateTimeOffset? CreatedAt { get; init; }
 
+    /// <summary>The declared payload type's full name of an event, read or member wait, stored with the open wait (24 §17.4).</summary>
+    public string? EventType { get; init; }
+
     public DateTimeOffset? ResolvedAt { get; init; }
 }
 
@@ -259,6 +262,12 @@ internal interface IWorkflowStore
     /// <summary>Run counts per name, version, queue and state for the filter (24 §17.2).</summary>
     Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct);
 
+    /// <summary>
+    /// Runs created in [<c>From</c>, <c>To</c>] (both set) per bucket of <paramref name="bucket"/> from <c>From</c> and current state,
+    /// from the created-order index (24 §18.7); the filter's wait kind, due time and run IDs are not applied.
+    /// </summary>
+    Task<IReadOnlyList<(int Bucket, string State, long Runs)>> CountBucketsAsync(WorkflowRunFilter filter, TimeSpan bucket, CancellationToken ct);
+
     /// <summary>One run with its records (steps, attempts, waits, inbox, superseded, history); null when unknown here.</summary>
     Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct);
 
@@ -274,13 +283,18 @@ internal interface IWorkflowStore
 
 /// <summary>What lists, stats and compare filter by (24 §17.2). <see cref="Queues"/> null means every queue.</summary>
 internal sealed record WorkflowRunFilter(IReadOnlyList<string>? Queues, string? Queue = null, string? Name = null, int? Version = null, string? State = null,
-    string? WaitKind = null, string? AttentionCode = null, DateTimeOffset? From = null, DateTimeOffset? To = null, IReadOnlyList<Guid>? RunIds = null);
+    string? WaitKind = null, string? AttentionCode = null, DateTimeOffset? From = null, DateTimeOffset? To = null, IReadOnlyList<Guid>? RunIds = null,
+    DateTimeOffset? DueBefore = null);
 
 /// <summary>A run's row without its values (24 §5): what lists and the detail page show.</summary>
 internal sealed record WorkflowRunHead(Guid RunId, string Name, int Version, string Queue, string BusinessId, string State, long Revision, int Generation,
     bool Paused, string? ErrorCode, string? AbandonReason, string? CleanupState, string? CompensationState, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     DateTimeOffset? CompletedAt, DateTimeOffset? DeadlineAt, DateTimeOffset? DetailExpiredAt, Guid? ParentRunId, Guid? PredecessorRunId,
-    Guid? SuccessorRunId, Guid? SourceRunId, string? SourceKind, string? SourceStepId, int ChainDepth);
+    Guid? SuccessorRunId, Guid? SourceRunId, string? SourceKind, string? SourceStepId, int ChainDepth)
+{
+    /// <summary>The earliest due time of the run's open waits while it is waiting; null otherwise.</summary>
+    public DateTimeOffset? DueAt { get; init; }
+}
 
 internal sealed record WorkflowCountCell(string Name, int Version, string Queue, string State, string? ErrorCode, long Runs, DateTimeOffset OldestCreatedAt);
 
@@ -304,7 +318,10 @@ internal sealed record WorkflowSample(IReadOnlyList<(string Queue, string State,
 }
 
 internal sealed record WorkflowWaitRow(string WaitId, string Kind, string? EventName, DateTimeOffset? DueAt, string State, Guid? ChildId, byte[]? Result,
-    string? ErrorCode, string? ErrorMessage, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt, string? GroupId);
+    string? ErrorCode, string? ErrorMessage, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt, string? GroupId)
+{
+    public string? EventType { get; init; }
+}
 
 internal sealed record WorkflowInboxRow(long Seq, string EventName, string MessageId, byte[] Payload, DateTimeOffset AcceptedAt, string? ConsumedByWait);
 

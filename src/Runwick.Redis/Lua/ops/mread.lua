@@ -26,8 +26,9 @@ local function job_summary(id, v)
 end
 
 if SUB == 'jobs' then
-  -- 2 allowed queues ('' = all), 3 queue, 4 state, 5 job name, 6 from ms, 7 to ms, 8 after created ms ('' = none), 9 after id, 10 limit
-  local allowed, fq, fs, fn = set_of(ARGS(2)), ARGS(3), ARGS(4), ARGS(5)
+  -- 2 allowed queues ('' = all), 3 queue, 4 state, 5 job name, 6 from ms, 7 to ms, 8 after created ms ('' = none), 9 after id, 10 limit,
+  -- 11 job name to leave out ('' = none)
+  local allowed, fq, fs, fn, xn = set_of(ARGS(2)), ARGS(3), ARGS(4), ARGS(5), ARGS(11)
   local from, to, limit = tonumber(ARGS(6)), tonumber(ARGS(7)), tonumber(ARGS(10))
   local afterAt, afterId = ARGS(8), ARGS(9)
   local key = 'idx:created'
@@ -46,7 +47,7 @@ if SUB == 'jobs' then
       if examined > BUDGET then return { 'BUDGET' } end
       if not (afterAt ~= '' and score == afterAt and not U.blt(id, afterId)) then
         local v = redis.call('HMGET', P .. 'job:' .. id, unpack(JOB_FIELDS))
-        if v[1] and (fq == '' or v[3] == fq) and (fs == '' or v[5] == fs) and (fn == '' or v[1] == fn) and (not allowed or allowed[v[3]]) then
+        if v[1] and (fq == '' or v[3] == fq) and (fs == '' or v[5] == fs) and (fn == '' or v[1] == fn) and (xn == '' or v[1] ~= xn) and (not allowed or allowed[v[3]]) then
           add(U.enc(job_summary(id, v)))
           rows = rows + 1
           if rows >= limit then break end
@@ -85,6 +86,13 @@ elseif SUB == 'job' then
     for _, x in ipairs(gens) do ga[#ga + 1] = x.row end
     for _, x in ipairs(atts) do aa[#aa + 1] = x.row end
     add(U.enc({ job = summary, generations = ga, attempts = aa }))
+  end
+elseif SUB == 'actrun' then
+  -- 2 job id: the run ID of a workflow activation, decoded here so no other payload field leaves the store (24 §18.7)
+  if redis.call('HGET', P .. 'job:' .. ARGS(2), 'name') == 'runwick.workflow.activation' then
+    local text = redis.call('GET', P .. 'pay:' .. ARGS(2))
+    local ok, p = pcall(cjson.decode, text or '')
+    if ok and type(p) == 'table' and type(p.runId) == 'string' then add(p.runId) end
   end
 elseif SUB == 'queueof' then
   -- 2 job id, 3 attempt id ('' = none)
@@ -322,9 +330,10 @@ elseif SUB == 'sstats' then
   end
   add(U.enc({ total = total, paused = paused, review = review, next = nextDue, occ = occ, misfires = misfires }))
 elseif SUB == 'astats' then
-  -- 16 §2.7: 2 from ms, 3 to ms (exclusive), 4 before audit id ('' = newest). Counts by operation and actor of the audit rows
-  -- in the range, newest first; after BUDGET rows the reply carries the next audit id to continue from.
+  -- 16 §2.7: 2 from ms, 3 to ms (exclusive), 4 before audit id ('' = newest), 5 '1' leaves out workflow rows. Counts by operation and
+  -- actor of the audit rows in the range, newest first; after BUDGET rows the reply carries the next audit id to continue from.
   local from, to, top = tonumber(ARGS(2)), tonumber(ARGS(3)), ARGS(4) ~= '' and '(' .. ARGS(4) or '+inf'
+  local hide = ARGS(5) == '1'
   local ops, actors, examined, offset = {}, {}, 0, 0
   while true do
     local ids = redis.call('ZRANGE', P .. 'audit', top, '-inf', 'BYSCORE', 'REV', 'LIMIT', offset, 100)
@@ -344,7 +353,7 @@ elseif SUB == 'astats' then
           add(U.enc({ ops = ops, actors = actors }))
           return out
         end
-        if a.at < to then
+        if a.at < to and not (hide and a.targetKind == 'workflow') then
           ops[a.action] = (ops[a.action] or 0) + 1
           actors[a.subject] = (actors[a.subject] or 0) + 1
         end

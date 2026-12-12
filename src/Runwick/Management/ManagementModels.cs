@@ -149,7 +149,7 @@ public sealed record ManagementPage<T>(IReadOnlyList<T> Items, DateTimeOffset Ob
 
 public sealed record JobListQuery(
     string? Queue = null, string? State = null, string? JobName = null, DateTimeOffset? From = null, DateTimeOffset? To = null,
-    int? Limit = null, string? Cursor = null);
+    int? Limit = null, string? Cursor = null, bool HideActivations = false);
 
 public sealed record AuditQuery(
     string? TargetKind = null, string? TargetId = null, DateTimeOffset? From = null, DateTimeOffset? To = null, int? Limit = null, string? Cursor = null);
@@ -188,7 +188,9 @@ public sealed record AttemptResourceUsage(
     long ProcessCpuMicroseconds, long ProcessAllocatedBytes, long WorkingSetStartBytes, long WorkingSetEndBytes, long WorkingSetPeakBytes,
     int OverlappingAttempts);
 
-public sealed record JobDetail(JobSummary Job, IReadOnlyList<JobGenerationInfo> Generations, IReadOnlyList<JobAttemptInfo> Attempts);
+/// <summary><see cref="WorkflowRunId"/>: the run a workflow activation job belongs to, shown only with <c>Workflows.Read</c> on its queue (24 §18.7).</summary>
+public sealed record JobDetail(JobSummary Job, IReadOnlyList<JobGenerationInfo> Generations, IReadOnlyList<JobAttemptInfo> Attempts,
+    Guid? WorkflowRunId = null);
 
 public sealed record QueueSummary(string Name, bool Paused, long Revision);
 
@@ -271,7 +273,11 @@ public sealed record AuditStats(
 public sealed record ScheduleDefinitionInfo(
     long Revision, string Kind, string? CronText, string? CronDialect, string? ZoneId, DateTimeOffset? DueAt, string JobName, string Queue,
     string MisfirePolicy, long MisfireGraceMs, string OverlapPolicy, string GapPolicy, string FoldPolicy, int MaxBatch, int MaxEpisodeJobs,
-    long MaxCatchUpAgeMs);
+    long MaxCatchUpAgeMs)
+{
+    /// <summary>The workflow a start-intent schedule starts (24 §14), from its payload template; null for any other job.</summary>
+    public string? Workflow { get; init; }
+}
 
 /// <summary>
 /// One materialized occurrence. <see cref="JobState"/> is the job's current state, null when the job is gone or the caller may

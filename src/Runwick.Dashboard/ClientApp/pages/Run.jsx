@@ -37,7 +37,8 @@ export default function Run({ base, can: can0, job: detail, audit }) {
       </>}>
       <CommandBar command={command} />
       {activation && <p data-testid="activation-banner" className="rounded-lg border bg-card p-3 text-sm">This job wakes a workflow run. The engine owns it, so cancel, retry, rerun and payload reveal are off here.
-        {can0.workflows ? <> Manage the run from <Link href={`${base}/workflows`} className="underline underline-offset-4">Workflows</Link>.</> : ' Managing runs needs the Workflows.Read permission.'}</p>}
+        {detail.workflowRunId ? <> Manage <Link href={`${base}/workflows/${detail.workflowRunId}`} data-testid="activation-run" className="underline underline-offset-4">its workflow run</Link>.</>
+          : can0.workflows ? <> Manage the run from <Link href={`${base}/workflows`} className="underline underline-offset-4">Workflows</Link>.</> : ' Managing runs needs the Workflows.Read permission.'}</p>}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="grid min-w-0 gap-6">
           <Card>

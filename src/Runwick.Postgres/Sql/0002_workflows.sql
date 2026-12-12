@@ -111,6 +111,7 @@ CREATE TABLE runwick.wf_waits (
     error_message text,
     created_at timestamp with time zone NOT NULL,
     resolved_at timestamp with time zone,
+    event_type text,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id),
     CONSTRAINT wf_waits_kind_ck CHECK ((kind = ANY (ARRAY['event'::text, 'read'::text, 'sleep'::text, 'retry'::text, 'any'::text, 'all'::text, 'member'::text, 'job'::text, 'workflow'::text]))),
     CONSTRAINT wf_waits_state_ck CHECK ((state = ANY (ARRAY['open'::text, 'resolved'::text, 'timed_out'::text, 'retired'::text])))

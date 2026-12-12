@@ -227,12 +227,16 @@ internal sealed class SettingsPage : DashboardPage
 
     public override string Permission => P.SettingsRead;
 
-    public override IReadOnlyDictionary<string, string> Props { get; } = Pages.Props.Of(("settings", P.SettingsRead));
+    public override IReadOnlyDictionary<string, string> Props { get; } = Pages.Props.Of(("settings", P.SettingsRead), ("grants", P.SettingsRead));
 
     protected override InertiaProp Wrap(string prop, Func<CancellationToken, Task<JsonElement>> load) =>
         Inertia.Net.Inertia.Once(load).Until(TimeSpan.FromMinutes(5));
 
-    protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => await r.Session.GetSettingsAsync(r.Caller, r.Ct);
+    protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop == "grants"
+        // The caller's own grants, workflow ones with the others (a queue list, or every queue when unscoped).
+        ? r.Caller.Grants.OrderBy(g => g.Permission, StringComparer.Ordinal).Select(g => new { g.Permission, queues = g.Queues?.Order(StringComparer.Ordinal).ToList() })
+            .ToList()
+        : await r.Session.GetSettingsAsync(r.Caller, r.Ct);
 }
 
 /// <summary>Retention (21 §4): <c>/retention</c>; policy (whole hours, null = forever) and progress; edit the policy.</summary>

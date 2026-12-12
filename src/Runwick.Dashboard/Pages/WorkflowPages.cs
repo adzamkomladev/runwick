@@ -33,12 +33,12 @@ internal sealed class WorkflowsPage : DashboardPage
         {
             var (from, to) = r.Range();
             return r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(r.Q("queue"), r.Q("name"), r.QInt("version"), r.Q("state"), r.Q("waitKind"),
-                r.Q("attentionCode"), from, to, r.QInt("limit"), cursor), r.Ct);
+                r.Q("attentionCode"), from, to, r.QInt("limit"), cursor, r.Q("overdue") is "1" or "true"), r.Ct);
         }),
         "stats" => await Stats(r),
         "types" => await r.Session.ListWorkflowTypesAsync(r.Caller, r.Ct),
         _ => new { queue = r.Q("queue"), name = r.Q("name"), version = r.Q("version"), state = r.Q("state"), waitKind = r.Q("waitKind"),
-            attentionCode = r.Q("attentionCode"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
+            attentionCode = r.Q("attentionCode"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to"), overdue = r.Q("overdue") },
     };
 
     /// <summary>Exact counts by name, version, queue, state and attention code over the page's filters (24 §17.2).</summary>

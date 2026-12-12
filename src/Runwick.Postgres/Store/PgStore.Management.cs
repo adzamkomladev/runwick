@@ -65,11 +65,12 @@ internal sealed partial class PgStore : IManagementQueryStore
                 .Append(filter.Queue is null ? "" : " AND queue = @queue")
                 .Append(filter.State is null ? "" : " AND state = @state")
                 .Append(filter.JobName is null ? "" : " AND job_name = @job_name")
+                .Append(filter.ExcludeJobName is null ? "" : " AND job_name <> @exclude_name")
                 .Append(" AND created_at >= @from AND created_at <= @to")
                 .Append(after is null ? "" : " AND (created_at, job_id) < (@after_at, @after_id)")
                 .Append(" ORDER BY created_at DESC, job_id DESC LIMIT @limit");
             using var q = Queues(tx.Sql(sql.ToString()), queues).P("queue", filter.Queue).P("state", filter.State).P("job_name", filter.JobName)
-                .P("from", filter.From).P("to", filter.To).P("after_at", after?.CreatedAt).P("after_id", after?.JobId, NpgsqlDbType.Uuid).P("limit", limit);
+                .P("exclude_name", filter.ExcludeJobName).P("from", filter.From).P("to", filter.To).P("after_at", after?.CreatedAt).P("after_id", after?.JobId, NpgsqlDbType.Uuid).P("limit", limit);
             return await tx.QueryAsync(q, ReadJob).ConfigureAwait(false);
         }, ct);
 
@@ -103,6 +104,17 @@ internal sealed partial class PgStore : IManagementQueryStore
         }, ct).ConfigureAwait(false);
         return new StoreRead<JobDetail?>(read.Value.FirstOrDefault(), read.ObservedAt);
     }
+
+    public async Task<Guid?> ActivationRunAsync(string application, Guid jobId, CancellationToken ct) =>
+        (await ReadAsync<Guid?>(application, async tx =>
+        {
+            using var q = tx.Sql("""
+                SELECT (pg_catalog.convert_from(p.payload_utf8, 'UTF8')::jsonb ->> 'runId')::uuid
+                FROM runwick.jobs AS j JOIN runwick.job_payloads AS p ON p.application = j.application AND p.job_id = j.job_id
+                WHERE j.application = @application AND j.job_id = @job_id AND j.job_name = @activation
+                """).P("job_id", jobId).P("activation", Workflows.WorkflowActivation.Name);
+            return (await tx.QueryAsync(q, r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0)).ConfigureAwait(false)).FirstOrDefault();
+        }, ct).ConfigureAwait(false)).Value;
 
     public async Task<string?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct)
     {
@@ -339,14 +351,15 @@ internal sealed partial class PgStore : IManagementQueryStore
                 occurrences.ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal), misfires);
         }, ct, StatsBudget);
 
-    public Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, CancellationToken ct) =>
+    public Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, bool hideWorkflows, CancellationToken ct) =>
         ReadAsync(application, async tx =>
         {
             async Task<List<(string, long)>> Count(string column)
             {
                 using var c = tx.Sql($"""
                     SELECT {column}, count(*) FROM runwick.management_audit
-                    WHERE application = @application AND occurred_at >= @from AND occurred_at < @to GROUP BY {column}
+                    WHERE application = @application AND occurred_at >= @from AND occurred_at < @to{(hideWorkflows ? " AND target_kind <> 'workflow'" : "")}
+                    GROUP BY {column}
                     """).P("from", from).P("to", to);
                 return await tx.QueryAsync(c, r => (r.GetString(0), r.GetInt64(1))).ConfigureAwait(false);
             }
@@ -366,18 +379,19 @@ internal sealed partial class PgStore : IManagementQueryStore
                        (SELECT max(o.materialized_at) FROM runwick.schedule_occurrences AS o
                         WHERE o.application = s.application AND o.schedule_id = s.schedule_id),
                        d.kind, d.cron_text, d.cron_dialect, d.zone_id, d.due_at, d.job_name, d.template ->> 'queue', d.misfire_policy,
-                       d.misfire_grace_ms, d.overlap_policy, d.gap_policy, d.fold_policy, d.max_batch, d.max_episode_jobs, d.max_catchup_age_ms
+                       d.misfire_grace_ms, d.overlap_policy, d.gap_policy, d.fold_policy, d.max_batch, d.max_episode_jobs, d.max_catchup_age_ms,
+                       CASE WHEN d.job_name = @start THEN pg_catalog.convert_from(d.payload_template, 'UTF8')::jsonb ->> 'workflow' END
                 FROM runwick.schedules AS s
                 JOIN runwick.schedule_definitions AS d
                   ON d.application = s.application AND d.schedule_id = s.schedule_id AND d.revision = s.definition_revision
                 WHERE s.application = @application AND s.schedule_key = @key
-                """).P("key", key);
+                """).P("key", key).P("start", WorkflowStartIntent.Name);
             var rows = await tx.QueryAsync(s, r => (Id: r.GetGuid(0),
                 Summary: new ScheduleSummary(r.GetString(1), r.GetBoolean(2), r.GetBoolean(3), r.GetInt64(4), r.GetInt64(5), PgTime.ReadNullable(r, 6),
                     PgTime.ReadNullable(r, 7)),
                 Definition: new ScheduleDefinitionInfo(r.GetInt64(4), r.GetString(8), Str(r, 9), Str(r, 10), Str(r, 11), PgTime.ReadNullable(r, 12),
                     r.GetString(13), r.GetString(14), r.GetString(15), r.GetInt64(16), r.GetString(17), r.GetString(18), r.GetString(19),
-                    r.GetInt32(20), r.GetInt32(21), r.GetInt64(22)))).ConfigureAwait(false);
+                    r.GetInt32(20), r.GetInt32(21), r.GetInt64(22)) { Workflow = Str(r, 23) })).ConfigureAwait(false);
             if (rows.Count == 0)
             {
                 return [];

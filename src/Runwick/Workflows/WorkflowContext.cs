@@ -616,7 +616,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             return new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(message!.Payload));
         }
 
-        var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId);
+        var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId) { EventType = typeof(T).FullName };
         if (message is not null)
         {
             // Already answered: complete in this invocation without parking.
@@ -720,7 +720,10 @@ internal sealed class WorkflowContext : IWorkflowContext
             for (var i = 0; i < ids.Length; i++)
             {
                 records[i] = saved.GetValueOrDefault(ids[i])
-                    ?? new WaitRecord(ids[i], "member", members[i].EventName, due, "open", null, members[i].CorrelationId, groupId);
+                    ?? new WaitRecord(ids[i], "member", members[i].EventName, due, "open", null, members[i].CorrelationId, groupId)
+                    {
+                        EventType = members[i].PayloadType.FullName,
+                    };
                 payloads[i] = records[i].State == "resolved" ? Consumed(ids[i]) : null;
             }
 

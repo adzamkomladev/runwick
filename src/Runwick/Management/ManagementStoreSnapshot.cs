@@ -104,6 +104,9 @@ public sealed record PostgresStoreDiagnostics(
     StoreSnapshotFact<PostgresRecoveryState> Recovery,
     StoreSnapshotFact<PostgresReplicationStats> Replication)
 {
+    /// <summary>The workflow tables' total size (<c>wf_*</c> with indexes and TOAST); unavailable where they do not exist.</summary>
+    public StoreSnapshotFact<StoreByteCount> WorkflowTables { get; init; } = new(StoreSnapshotScope.Store, StoreSnapshotStatus.Unavailable, null);
+
     public DateTimeOffset? SampledAt { get; init; }
 }
 

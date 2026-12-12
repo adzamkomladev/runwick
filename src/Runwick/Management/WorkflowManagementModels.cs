@@ -11,19 +11,29 @@ public sealed record WorkflowTypeSummary(string Name, int Version, string? Queue
 
 public sealed record WorkflowListQuery(
     string? Queue = null, string? Name = null, int? Version = null, string? State = null, string? WaitKind = null, string? AttentionCode = null,
-    DateTimeOffset? From = null, DateTimeOffset? To = null, int? Limit = null, string? Cursor = null);
+    DateTimeOffset? From = null, DateTimeOffset? To = null, int? Limit = null, string? Cursor = null, bool Overdue = false);
 
 public sealed record WorkflowSummary(
     Guid RunId, string Name, int Version, string Queue, string State, long Revision, int Generation, bool Paused, string? AttentionCode,
     string? AbandonReason, string? CleanupState, string? CompensationState, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? CompletedAt,
-    bool DetailExpired);
+    bool DetailExpired, DateTimeOffset? DueAt = null);
 
-public sealed record WorkflowStatsQuery(string? Queue = null, string? Name = null, int? Version = null, DateTimeOffset? From = null, DateTimeOffset? To = null);
+/// <summary><see cref="Bucket"/> (with <see cref="From"/> and <see cref="To"/>, at most 200 buckets) adds <see cref="WorkflowStats.Series"/>.</summary>
+public sealed record WorkflowStatsQuery(string? Queue = null, string? Name = null, int? Version = null, DateTimeOffset? From = null, DateTimeOffset? To = null,
+    TimeSpan? Bucket = null);
 
 /// <summary>Runs per name, version, queue, state and attention code, with the age of the oldest.</summary>
 public sealed record WorkflowStatsCell(string Name, int Version, string Queue, string State, string? AttentionCode, long Runs, double OldestAgeSeconds);
 
-public sealed record WorkflowStats(IReadOnlyList<WorkflowStatsCell> Cells, long Total, DateTimeOffset ObservedAt);
+/// <summary>Runs created in the bucket starting at <see cref="At"/> that are now in <see cref="State"/>.</summary>
+public sealed record WorkflowStatsBucket(DateTimeOffset At, string State, long Runs);
+
+/// <summary>
+/// <see cref="Overdue"/>: waiting runs whose earliest open wait is more than a minute past due, from the gauges' indexed sample
+/// (24 §19.2); null when the query filters by name, version or window (the sample cannot). <see cref="Series"/>: per bucket, when asked.
+/// </summary>
+public sealed record WorkflowStats(IReadOnlyList<WorkflowStatsCell> Cells, long Total, DateTimeOffset ObservedAt, long? Overdue = null,
+    IReadOnlyList<WorkflowStatsBucket>? Series = null);
 
 /// <summary>One side of a comparison: a pinned version and/or a creation window.</summary>
 public sealed record WorkflowCompareSide(int? Version = null, DateTimeOffset? From = null, DateTimeOffset? To = null);
@@ -46,12 +56,21 @@ public sealed record WorkflowCompareFigures(long Runs, int Sampled, double Cover
 /// </summary>
 public sealed record WorkflowComparison(string Name, WorkflowCompareFigures A, WorkflowCompareFigures B, double? CompletionRateDelta,
     double? DurationP50DeltaMs, double? DurationP95DeltaMs, DateTimeOffset ObservedAt, double? DurationP50DeltaPercent = null,
-    double? DurationP95DeltaPercent = null, IReadOnlyList<string>? Notes = null);
+    double? DurationP95DeltaPercent = null, IReadOnlyList<string>? Notes = null, IReadOnlyList<WorkflowStepAlignment>? Steps = null);
+
+/// <summary>
+/// One step aligned by its stable logical path (kind and name; repeated keys grouped, never shown) across the newest completed runs
+/// read on each side: in how many it appears, the median duration, and <see cref="Change"/> <c>same</c>, <c>new</c> (only in B),
+/// <c>removed</c> (only in A) or <c>contract_changed</c> (its result type differs).
+/// </summary>
+public sealed record WorkflowStepAlignment(string Kind, string Name, int ARuns, int BRuns, double? AP50Ms, double? BP50Ms, string Change);
 
 public sealed record WorkflowLineage(Guid? ParentRunId, Guid? PredecessorRunId, Guid? SuccessorRunId, Guid? SourceRunId, string? SourceKind,
     string? SourceStepId, int ChainDepth);
 
-public sealed record WorkflowOpenWait(string WaitId, string Kind, string? EventName, DateTimeOffset? DueAt, DateTimeOffset CreatedAt);
+/// <summary>An open wait; for an <c>any</c> or <c>all</c> group, how many members it has and how many have received their message.</summary>
+public sealed record WorkflowOpenWait(string WaitId, string Kind, string? EventName, DateTimeOffset? DueAt, DateTimeOffset CreatedAt, int? Members = null,
+    int? Received = null);
 
 /// <summary>A run as an operator sees it (24 §17.2): identity, position, lineage the caller may read, and the actions it may try.</summary>
 public sealed record WorkflowDetail(

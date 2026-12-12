@@ -27,9 +27,10 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
             Ok(new { items = await Session(ctx).ListWorkflowTypesAsync(Caller(ctx), ctx.RequestAborted) }));
         g.MapGet("workflows", async (HttpContext ctx, CancellationToken _) => Ok(await Session(ctx).ListWorkflowsAsync(Caller(ctx),
             new WorkflowListQuery(Q(ctx, "queue"), Q(ctx, "name"), QInt(ctx, "version"), Q(ctx, "state"), Q(ctx, "waitKind"), Q(ctx, "attentionCode"),
-                QTime(ctx, "from"), QTime(ctx, "to"), QInt(ctx, "limit"), Q(ctx, "cursor")), ctx.RequestAborted)));
+                QTime(ctx, "from"), QTime(ctx, "to"), QInt(ctx, "limit"), Q(ctx, "cursor"), Q(ctx, "overdue") is "true" or "1"), ctx.RequestAborted)));
         g.MapGet("workflows/stats", async (HttpContext ctx, CancellationToken _) => Ok(await Session(ctx).GetWorkflowStatsAsync(Caller(ctx),
-            new WorkflowStatsQuery(Q(ctx, "queue"), Q(ctx, "name"), QInt(ctx, "version"), QTime(ctx, "from"), QTime(ctx, "to")), ctx.RequestAborted)));
+            new WorkflowStatsQuery(Q(ctx, "queue"), Q(ctx, "name"), QInt(ctx, "version"), QTime(ctx, "from"), QTime(ctx, "to"),
+                QInt(ctx, "bucketSeconds") is { } b ? TimeSpan.FromSeconds(b) : null), ctx.RequestAborted)));
         g.MapGet("workflows/compare", async (HttpContext ctx, CancellationToken _) => Ok(await Session(ctx).CompareWorkflowsAsync(Caller(ctx),
             new WorkflowCompareQuery(Q(ctx, "name") ?? "",
                 new WorkflowCompareSide(QInt(ctx, "aVersion"), QTime(ctx, "aFrom"), QTime(ctx, "aTo")),

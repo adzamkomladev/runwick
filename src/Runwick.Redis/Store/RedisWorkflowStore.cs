@@ -1384,10 +1384,13 @@ internal sealed record WfWait
 
     public DateTimeOffset? ResolvedAt { get; set; }
 
+    public string? EventType { get; init; }
+
     public static WfWait From(WaitRecord w, DateTimeOffset now) => new()
     {
         WaitId = w.WaitId, Kind = w.Kind, EventName = w.EventName, DueAt = w.DueAt, State = w.State, MessageId = w.MessageId, CorrelationId = w.CorrelationId,
         GroupId = w.GroupId, ChildId = w.ChildId, Result = w.Result, ErrorCode = w.ErrorCode, ErrorMessage = w.ErrorMessage, CreatedAt = now,
+        EventType = w.EventType,
     };
 
     public WaitRecord ToRecord() => new(WaitId, Kind, EventName, DueAt, State, MessageId, CorrelationId, GroupId, ChildId, Result, ErrorCode, ErrorMessage)

@@ -31,7 +31,7 @@ function runs(occurrences) {
   return { data, span: to - from }
 }
 
-export default function Schedule({ base, can, schedule: detail }) {
+export default function Schedule({ base, can, schedule: detail, workflowRuns }) {
   const live = usePoll(['schedule'], 10)
   const command = useCommand()
   const [policy, setPolicy] = useState('skipPaused')
@@ -89,7 +89,8 @@ export default function Schedule({ base, can, schedule: detail }) {
                 <TableRow key={`${o.kind}/${o.key}`} data-testid="occurrence-row" className={flash(changed[`${o.kind}/${o.key}`])}>
                   <TableCell className="whitespace-nowrap">{o.jobId ? <NameLink href={`${base}/runs/${o.jobId}`}>{time(o.scheduledAt ?? o.materializedAt)}</NameLink> : time(o.scheduledAt ?? o.materializedAt)}</TableCell>
                   <TableCell>{o.disposition === 'skipped' ? <StateBadge state="skipped" /> : o.jobState ? <StateBadge state={o.jobState} /> : <StateBadge state={o.disposition} />}
-                    {o.coalesced && <span className="ml-1.5 text-xs text-muted-foreground">coalesced</span>}</TableCell>
+                    {o.coalesced && <span className="ml-1.5 text-xs text-muted-foreground">coalesced</span>}
+                    {o.jobId && workflowRuns?.[o.jobId] && <NameLink href={`${base}/workflows/${workflowRuns[o.jobId]}`} testId="occurrence-run" className="ml-2 text-xs">workflow run</NameLink>}</TableCell>
                   <TableCell className="hidden whitespace-nowrap text-muted-foreground md:table-cell">{relative(o.materializedAt)}</TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">{o.kind}</TableCell>
                   <TableCell className="text-right">{o.jobId && <OpenButton href={`${base}/runs/${o.jobId}`} label="Open this occurrence's job" />}</TableCell>
@@ -107,6 +108,8 @@ export default function Schedule({ base, can, schedule: detail }) {
                   <span className="block text-xs text-muted-foreground">{[d.cronDialect, d.zoneId].filter(Boolean).join(' · ')}</span></Field>
                 : <Field label="Runs once at">{time(d.dueAt)}</Field>}
               <Field label="Job"><code>{d.jobName}</code></Field>
+              {d.workflow && <Field label="Starts workflow">{can.workflows
+                ? <NameLink href={`${base}/workflows?name=${encodeURIComponent(d.workflow)}`} testId="schedule-workflow">{d.workflow}</NameLink> : <code>{d.workflow}</code>}</Field>}
               <Field label="Queue"><NameLink href={`${base}/queues/${encodeURIComponent(d.queue)}`}>{d.queue}</NameLink></Field>
               <Field label="Misfire">{d.misfirePolicy}, grace {ms(d.misfireGraceMs)}</Field>
               <Field label="Overlap">{d.overlapPolicy}</Field>

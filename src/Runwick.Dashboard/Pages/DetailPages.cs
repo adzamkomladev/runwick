@@ -124,10 +124,34 @@ internal sealed class SchedulePage(string key) : DashboardPage
 
     public override string Permission => P.SchedulesRead;
 
-    public override IReadOnlyDictionary<string, string> Props { get; } = Pages.Props.Of(("schedule", P.SchedulesRead));
+    const int LinkedRuns = 20;
 
-    protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) =>
-        await r.Session.GetScheduleAsync(r.Caller, key, 100, r.Ct);
+    public override IReadOnlyDictionary<string, string> Props { get; } = Pages.Props.Of(("schedule", P.SchedulesRead), ("workflowRuns", P.WorkflowsRead));
+
+    protected override async Task<object?> LoadAsync(DashboardRequest r, string prop)
+    {
+        var schedule = await r.Session.GetScheduleAsync(r.Caller, key, 100, r.Ct);
+        return prop == "schedule" ? schedule : r.Has(P.WorkflowsRead) && schedule.Definition.Workflow is { } name ? await RunsAsync(r, name, schedule) : null;
+    }
+
+    /// <summary>
+    /// The runs a start-intent schedule started (24 §14): each occurrence's job ID is its run's business ID unless the template sets
+    /// one, so a lookup per occurrence finds it. shortcut: the newest 20 occurrences only (20 bounded reads); a run index by source job would cover all.
+    /// </summary>
+    static async Task<Dictionary<Guid, Guid>> RunsAsync(DashboardRequest r, string name, ScheduleDetail schedule)
+    {
+        var runs = new Dictionary<Guid, Guid>();
+        foreach (var job in schedule.Occurrences.Select(o => o.JobId).OfType<Guid>().Distinct().Take(LinkedRuns))
+        {
+            var found = await r.Session.LookupWorkflowsAsync(r.Caller, new WorkflowLookupRequest(name, job.ToString("D")), r.Ct);
+            if (found.Items is [var run, ..])
+            {
+                runs[job] = run.RunId;
+            }
+        }
+
+        return runs;
+    }
 }
 
 /// <summary>

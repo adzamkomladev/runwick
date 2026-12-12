@@ -147,7 +147,7 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
     }
 
     /// <summary>A recorded type name (<see cref="Type.FullName"/>) among the loaded assemblies; null when none has it.</summary>
-    static Type? ResolveType(string? name) => name is null ? null
+    internal static Type? ResolveType(string? name) => name is null ? null
         : Type.GetType(name, throwOnError: false) ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, throwOnError: false))
             .FirstOrDefault(t => t is not null);
 

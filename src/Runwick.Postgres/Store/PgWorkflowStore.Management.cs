@@ -13,7 +13,8 @@ internal sealed partial class PgWorkflowStore
     const string HeadColumns = """
         run_id, name, version, queue, business_id, coalesce(prior_state, state), revision, generation, paused_at IS NOT NULL, error_code,
         abandon_reason, cleanup_state, compensation_state, created_at, updated_at, completed_at, deadline_at, detail_expired_at, parent_run_id,
-        predecessor_run_id, successor_run_id, source_run_id, source_kind, source_step_id, chain_depth
+        predecessor_run_id, successor_run_id, source_run_id, source_kind, source_step_id, chain_depth,
+        CASE WHEN r.state = 'waiting' THEN (SELECT min(w.due_at) FROM runwick.wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open') END
         """;
 
     static Guid? Id(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetGuid(i);
@@ -21,7 +22,7 @@ internal sealed partial class PgWorkflowStore
     static WorkflowRunHead Head(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetString(5),
         r.GetInt64(6), r.GetInt32(7), r.GetBoolean(8), Text(r, 9), Text(r, 10), Text(r, 11), Text(r, 12), r.GetFieldValue<DateTimeOffset>(13),
         r.GetFieldValue<DateTimeOffset>(14), Time(r, 15), Time(r, 16), Time(r, 17), Id(r, 18), Id(r, 19), Id(r, 20), Id(r, 21), Text(r, 22), Text(r, 23),
-        r.GetInt32(24));
+        r.GetInt32(24)) { DueAt = Time(r, 25) };
 
     async Task<T> Budgeted<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct)
     {
@@ -66,6 +67,8 @@ internal sealed partial class PgWorkflowStore
         Add("r.created_at <= @to", "to", f.To);
         Add("r.run_id = ANY(@ids)", "ids", f.RunIds?.ToArray());
         Add("EXISTS (SELECT 1 FROM runwick.wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open' AND w.kind = @wait)", "wait", f.WaitKind);
+        Add("""r.state = 'waiting' AND EXISTS (SELECT 1 FROM runwick.wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open' AND w.due_at <= @due)""",
+            "due", f.DueBefore);
         return (string.Join(" AND ", where), [.. p]);
     }
 
@@ -89,13 +92,22 @@ internal sealed partial class PgWorkflowStore
             r.GetFieldValue<DateTimeOffset>(6)), ct, p).ConfigureAwait(false), ct);
     }
 
+    public Task<IReadOnlyList<(int Bucket, string State, long Runs)>> CountBucketsAsync(WorkflowRunFilter filter, TimeSpan bucket, CancellationToken ct)
+    {
+        var (where, p) = Filter(filter with { WaitKind = null, DueBefore = null, RunIds = null });
+        return Budgeted<IReadOnlyList<(int, string, long)>>(async (conn, tx) => await Rows(conn, tx, $"""
+            SELECT floor(extract(epoch FROM r.created_at - @from) * 1000 / @step)::integer, coalesce(r.prior_state, r.state), count(*)
+            FROM runwick.wf_runs AS r WHERE {where} GROUP BY 1, 2
+            """, r => (r.GetInt32(0), r.GetString(1), r.GetInt64(2)), ct, [.. p, ("step", (long)bucket.TotalMilliseconds)]).ConfigureAwait(false), ct);
+    }
+
     public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => Budgeted<WorkflowRunRead?>(async (conn, tx) =>
     {
         var head = (await Rows(conn, tx, $"""
             SELECT {HeadColumns}, input, result, error_message, cleanup_error, compensation_error, now()
             FROM runwick.wf_runs AS r WHERE r.run_id = @run AND r.application = @app
-            """, r => (Head: Head(r), Input: (byte[])r[25], Result: r.IsDBNull(26) ? null : (byte[])r[26], Error: Text(r, 27), Cleanup: Text(r, 28),
-            Compensation: Text(r, 29), Now: r.GetFieldValue<DateTimeOffset>(30)), ct, ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault();
+            """, r => (Head: Head(r), Input: (byte[])r[26], Result: r.IsDBNull(27) ? null : (byte[])r[27], Error: Text(r, 28), Cleanup: Text(r, 29),
+            Compensation: Text(r, 30), Now: r.GetFieldValue<DateTimeOffset>(31)), ct, ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault();
         if (head.Head is null)
         {
             return null;
@@ -121,10 +133,10 @@ internal sealed partial class PgWorkflowStore
             """, r => new WorkflowActivationRow(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4)),
             ct, p).ConfigureAwait(false);
         var waits = await Rows(conn, tx, """
-            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id
+            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id, event_type
             FROM runwick.wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
             """, r => new WorkflowWaitRow(r.GetString(0), r.GetString(1), Text(r, 2), Time(r, 3), r.GetString(4), Id(r, 5), r.IsDBNull(6) ? null : (byte[])r[6],
-            Text(r, 7), Text(r, 8), r.GetFieldValue<DateTimeOffset>(9), Time(r, 10), Text(r, 11)), ct, p).ConfigureAwait(false);
+            Text(r, 7), Text(r, 8), r.GetFieldValue<DateTimeOffset>(9), Time(r, 10), Text(r, 11)) { EventType = Text(r, 12) }, ct, p).ConfigureAwait(false);
         var inbox = await Rows(conn, tx, """
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
             """, r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.GetFieldValue<DateTimeOffset>(4), Text(r, 5)), ct, p)

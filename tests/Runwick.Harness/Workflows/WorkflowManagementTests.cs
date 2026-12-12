@@ -182,6 +182,85 @@ public abstract class WorkflowManagementTestsBase
         Assert.All(applied, r => Assert.Equal("applied", r.Status));
     }
 
+    [Fact]
+    [Trait("Case", "WF-MGMT-04")]
+    public async Task Dashboard_reads_carry_due_times_group_counts_signal_types_series_step_alignment_and_activation_links()
+    {
+        await using var f = await Start("wfmgmt_dash");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["pair"] = async (_, wf, _) =>
+        {
+            var both = await wf.WaitForAllAsync("pair", [EventSpec.For<string>("left"), EventSpec.For<string>("right")]);
+            var count = await wf.WaitForEventAsync<int>("count", TimeSpan.FromDays(1));
+            return both.Value!.Get<string>("left") + count.Value;
+        };
+        scripts.Scripts["quick"] = async (input, wf, _) => await wf.StepAsync("work", () => Task.FromResult("done-" + input.N));
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var run = (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+            JsonNode.Parse("""{"script":"pair"}""")), Ct)).RunId;
+        await WaitState(w, run, "waiting");
+
+        // A group wait says how many members it has and how many have their message (24 §18.5).
+        var group = Assert.Single((await session.GetWorkflowAsync(Admin, run, Ct)).OpenWaits, x => x.Kind == "all");
+        Assert.Equal((2, 0), (group.Members, group.Received));
+        await session.SignalWorkflowAsync(Admin, run, new WorkflowSignalRequest("left", "m-left", JsonValue.Create("L")), Ct);
+        await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(Admin, run, Ct).GetAwaiter().GetResult().OpenWaits
+            .Any(x => x is { Kind: "all", Received: 1 }), Long, "one member received");
+
+        // The next wait declares int: a payload that does not bind is refused before it is stored, as supply-result is (24 §17.4).
+        await session.SignalWorkflowAsync(Admin, run, new WorkflowSignalRequest("right", "m-right", JsonValue.Create("R")), Ct);
+        await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(Admin, run, Ct).GetAwaiter().GetResult().OpenWaits.Any(x => x.EventName == "count"),
+            Long, "count wait open");
+        var mismatch = await Assert.ThrowsAsync<ManagementValidationException>(() =>
+            session.SignalWorkflowAsync(Admin, run, new WorkflowSignalRequest("count", "m-bad", JsonValue.Create("seven")), Ct));
+        Assert.Equal("workflow_signal_type_mismatch", mismatch.Code);
+
+        // The waiting run carries its earliest due time; the overdue filter is the store's, by that time (24 §18.2).
+        var summary = Assert.Single((await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(State: "waiting"), Ct)).Items);
+        Assert.True(summary.DueAt > DateTimeOffset.UtcNow.AddHours(23));
+        Assert.Empty((await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Overdue: true), Ct)).Items);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        Assert.Equal([run], (await store.ListRunsAsync(new WorkflowRunFilter(null, DueBefore: DateTimeOffset.UtcNow.AddDays(2)), null, 10, Ct)).Select(h => h.RunId));
+        Assert.Equal(0, (await session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(), Ct)).Overdue);
+        await session.SignalWorkflowAsync(Admin, run, new WorkflowSignalRequest("count", "m-good", JsonValue.Create(7)), Ct);
+        await WaitState(w, run, "completed");
+
+        // Completed runs for the outcome series and the step alignment.
+        for (var i = 0; i < 5; i++)
+        {
+            var quick = (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+                JsonNode.Parse($$"""{"script":"quick","n":{{i}}}""")), Ct)).RunId;
+            await WaitState(w, quick, "completed");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var series = (await session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(From: now.AddHours(-1), To: now.AddMinutes(1),
+            Bucket: TimeSpan.FromMinutes(10)), Ct)).Series!;
+        Assert.Equal(6, series.Where(b => b.State == "completed").Sum(b => b.Runs));
+        Assert.All(series, b => Assert.InRange(b.At, now.AddHours(-1), now.AddMinutes(1)));
+        await Assert.ThrowsAsync<ManagementValidationException>(() => session.GetWorkflowStatsAsync(Admin,
+            new WorkflowStatsQuery(From: now.AddDays(-30), To: now, Bucket: TimeSpan.FromMinutes(1)), Ct));
+        var compare = await session.CompareWorkflowsAsync(Admin, new WorkflowCompareQuery("test.suite", new WorkflowCompareSide(), new WorkflowCompareSide()), Ct);
+        var work = Assert.Single(compare.Steps!, s => s.Name == "work");
+        Assert.Equal(("same", 5, 5), (work.Change, work.ARuns, work.BRuns));
+
+        // An activation job links to its run for a caller who can read workflows, and the default job list leaves activations out in the store.
+        var activation = (await session.ListJobsAsync(Admin, new JobListQuery(JobName: WorkflowActivation.Name), Ct)).Items[^1];
+        Assert.NotNull((await session.GetJobAsync(Admin, activation.JobId, Ct)).WorkflowRunId);
+        Assert.Null((await session.GetJobAsync(JobsOnly, activation.JobId, Ct)).WorkflowRunId);
+        Assert.DoesNotContain((await session.ListJobsAsync(Admin, new JobListQuery(HideActivations: true), Ct)).Items, j => j.JobName == WorkflowActivation.Name);
+
+        // Audit figures leave workflow rows out (commands and reveals alike) for a caller without Workflows.Read (24 §18.1).
+        await session.RevealWorkflowAsync(Admin, run, false, new WorkflowRevealRequest("result", Reason: "check"), Ct);
+        var auditor = new ManagementCaller(new ManagementActor("audit@example.test", null, "test"), [new ManagementGrant(ManagementPermissions.AuditRead)]);
+        Assert.Contains((await session.GetAuditStatsAsync(Admin, cancellationToken: Ct)).Operations, o => o.Operation == "RevealPayload");
+        var hidden = await session.GetAuditStatsAsync(auditor, cancellationToken: Ct);
+        Assert.Equal(0, hidden.Total);
+        Assert.Empty(hidden.Actors);
+    }
+
     static WorkflowControl Registered(WorkerHost w) => (WorkflowControl)w.Services.GetRequiredService<IWorkflowControl>();
 
     [Fact]

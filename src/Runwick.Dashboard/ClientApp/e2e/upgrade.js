@@ -5,6 +5,8 @@ async page => {
   const entry = () => page.evaluate(() => document.querySelector('script[type="module"]').getAttribute('src'))
   try {
     const before = await entry()
+    // Mark this document: only a full load of the new entry clears the mark (earlier flows may have reloaded the tab already).
+    await page.evaluate(() => { window.__sameDocument = true })
     await page.getByTestId('nav-queues').click()
     await page.waitForFunction(() => window.__sameDocument !== true && document.querySelector('[data-testid="queues"]'))
     const after = await entry()

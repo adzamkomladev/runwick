@@ -46,7 +46,14 @@ internal sealed partial class PgStore : IPostgresStoreDiagnosticsSource
                               FROM pg_catalog.pg_stat_replication) AS replication
                         WHERE pg_catalog.pg_has_role('pg_read_all_stats', 'USAGE')
                         """, r => new PostgresReplicationStats(r.GetInt64(0), r.IsDBNull(1) ? null : r.GetDecimal(1)),
-                        PermissionDenied).ConfigureAwait(false));
+                        PermissionDenied).ConfigureAwait(false))
+                {
+                    WorkflowTables = await ReadAsync(StoreSnapshotScope.Store, """
+                        SELECT sum(pg_catalog.pg_total_relation_size(c.oid))::bigint FROM pg_catalog.pg_class AS c
+                        JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'runwick' AND c.relkind = 'r' AND c.relname LIKE 'wf\_%'
+                        """, r => new StoreByteCount(r.GetInt64(0))).ConfigureAwait(false),
+                };
             }
 
             async Task<StoreSnapshotFact<T>> ReadAsync<T>(StoreSnapshotScope scope, string sql, Func<NpgsqlDataReader, T> map,

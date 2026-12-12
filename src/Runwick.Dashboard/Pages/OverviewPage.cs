@@ -41,9 +41,16 @@ internal sealed class OverviewPage : DashboardPage
             "workers" => await QueuePage.Live(r),
             // Counts now, whatever the range: runs in progress, waiting and needing attention (24 §18.7).
             "workflows" => await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(), r.Ct),
-            // shortcut: the newest 200 runs created in the range (a sample, not a series); a bucketed read would make the chart exact.
-            "workflowOutcomes" => await r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(From: from, To: to, Limit: Max), r.Ct),
+            "workflowOutcomes" => await Outcomes(r, from ?? (to ?? DateTimeOffset.UtcNow).AddDays(-1), to ?? DateTimeOffset.UtcNow),
             _ => await r.Session.ListScalingEventsAsync(r.Caller, new ScalingEventQuery(From: from, To: to, Limit: Max), r.Ct),
         };
+    }
+
+    /// <summary>Runs created in the range by their state now, in 24 buckets (an exact count from the created-order index, 24 §18.7).</summary>
+    static async Task<object> Outcomes(DashboardRequest r, DateTimeOffset from, DateTimeOffset to)
+    {
+        var bucket = TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling((to - from).TotalSeconds / 24)));
+        var stats = await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(From: from, To: to, Bucket: bucket), r.Ct);
+        return new { from, to, bucketMs = (long)bucket.TotalMilliseconds, series = stats.Series, total = stats.Total };
     }
 }

@@ -104,6 +104,7 @@ CREATE TABLE runwick_wf_waits (
     error_message  TEXT,
     created_at     INTEGER NOT NULL,
     resolved_at    INTEGER,
+    event_type     TEXT,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id)
 ) STRICT, WITHOUT ROWID;
 

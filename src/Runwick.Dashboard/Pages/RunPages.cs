@@ -33,9 +33,9 @@ internal sealed class RunsPage : DashboardPage
         "jobs" => await r.ListAsync(async cursor =>
         {
             var (from, to) = r.Range();
-            var page = await r.Session.ListJobsAsync(r.Caller, new JobListQuery(r.Q("queue"), r.Q("state"), r.Q("jobName"), from, to, r.QInt("limit"), cursor), r.Ct);
-            // shortcut: the default view drops activation rows from each page after the read, so a page can be short; a store-side exclusion would fill it.
-            return r.Q("activations") != "show" && r.Q("jobName") != WorkflowActivationJob ? page with { Items = [.. page.Items.Where(j => j.JobName != WorkflowActivationJob)] } : page;
+            // The default view leaves activations out in the store query, so every page is full (24 §18.7).
+            return await r.Session.ListJobsAsync(r.Caller, new JobListQuery(r.Q("queue"), r.Q("state"), r.Q("jobName"), from, to, r.QInt("limit"), cursor,
+                HideActivations: r.Q("activations") != "show" && r.Q("jobName") is null), r.Ct);
         }),
         // Grouped by job name (when no name is chosen) so the totals can show how many runs are workflow activations.
         "stats" => await JobTypesPage.Stats(r, r.Q("jobName"), queue: r.Q("queue"), byJobName: r.Q("jobName") is null, fallbackDays: 7), // the list's default range (16 §2)

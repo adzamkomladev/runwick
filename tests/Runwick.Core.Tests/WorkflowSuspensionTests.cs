@@ -85,6 +85,9 @@ public sealed class WorkflowSuspensionTests
 
         public Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct) => throw new NotSupportedException();
 
+        public Task<IReadOnlyList<(int Bucket, string State, long Runs)>> CountBucketsAsync(WorkflowRunFilter filter, TimeSpan bucket, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct) => throw new NotSupportedException();

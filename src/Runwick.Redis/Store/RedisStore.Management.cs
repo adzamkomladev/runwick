@@ -63,7 +63,7 @@ internal sealed partial class RedisStore : IManagementQueryStore
         (DateTimeOffset CreatedAt, Guid JobId)? after, int limit, CancellationToken ct) =>
         ManagementReadAsync<IReadOnlyList<JobSummary>>(application, "jobs",
             [QueuesArg(queues), filter.Queue ?? "", filter.State ?? "", filter.JobName ?? "", CeilMsOf(filter.From), FloorMs(filter.To),
-                after is { } a ? FloorMs(a.CreatedAt) : "", after is { } b ? Hex(b.JobId) : "", limit],
+                after is { } a ? FloorMs(a.CreatedAt) : "", after is { } b ? Hex(b.JobId) : "", limit, filter.ExcludeJobName ?? ""],
             r => [.. Rows(r).Select(ReadSummary)], ct);
 
     public async Task<StoreRead<JobDetail?>> GetJobAsync(string application, Guid jobId, CancellationToken ct) =>
@@ -83,6 +83,10 @@ internal sealed partial class RedisStore : IManagementQueryStore
                 x["reason"]?.GetValue<string>(), x["errorCode"]?.GetValue<string>(), Runwick.Worker.ResourceUsageJson.Read(x["usage"]?.GetValue<string>()))).ToList();
             return new JobDetail(ReadSummary(o["job"]!), generations, attempts);
         }, ct).ConfigureAwait(false);
+
+    public async Task<Guid?> ActivationRunAsync(string application, Guid jobId, CancellationToken ct) =>
+        (await ManagementReadAsync(application, "actrun", [Hex(jobId)], r => r.Length > 3 && Guid.TryParse((string?)r[3], out var id) ? (Guid?)id : null, ct)
+            .ConfigureAwait(false)).Value;
 
     public async Task<string?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct) =>
         (await ManagementReadAsync(application, "queueof", [jobId is { } j ? Hex(j) : "", attemptId is { } a ? Hex(a) : ""],
@@ -263,7 +267,7 @@ internal sealed partial class RedisStore : IManagementQueryStore
         }, ct);
 
     /// <summary>Pages of at most 5,000 audit rows, newest first, merged; bounded by <see cref="StatsBudget"/> like the job stats.</summary>
-    public async Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    public async Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, bool hideWorkflows, CancellationToken ct)
     {
         var deadline = time.GetUtcNow() + StatsBudget;
         var ops = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -276,7 +280,7 @@ internal sealed partial class RedisStore : IManagementQueryStore
                 throw new StoreNotAppliedException("statement_timeout");
             }
 
-            var read = await ManagementReadAsync(application, "astats", [FloorMs(from), FloorMs(to), before], r => Rows(r).Single(), ct).ConfigureAwait(false);
+            var read = await ManagementReadAsync(application, "astats", [FloorMs(from), FloorMs(to), before, hideWorkflows ? "1" : ""], r => Rows(r).Single(), ct).ConfigureAwait(false);
             foreach (var (map, field) in ((Dictionary<string, long>, string)[])[(ops, "ops"), (actors, "actors")])
             {
                 foreach (var p in read.Value[field]!.AsObject())
@@ -311,11 +315,27 @@ internal sealed partial class RedisStore : IManagementQueryStore
                 new ScheduleSummary(s["key"]!.GetValue<string>(), s["paused"]!.GetValue<bool>(), s["review"]!.GetValue<bool>(), revision,
                     s["crev"]!.GetValue<long>(), MsTimeN(s["next"]), MsTimeN(s["mat"])),
                 new ScheduleDefinitionInfo(revision, d.Kind, d.CronText, d.CronDialect, d.ZoneId, d.DueAt, d.Template.JobName, d.Template.Queue,
-                    d.MisfirePolicy, d.MisfireGraceMs, d.OverlapPolicy, d.GapPolicy, d.FoldPolicy, d.MaxBatch, d.MaxEpisodeJobs, d.MaxCatchUpAgeMs),
+                    d.MisfirePolicy, d.MisfireGraceMs, d.OverlapPolicy, d.GapPolicy, d.FoldPolicy, d.MaxBatch, d.MaxEpisodeJobs, d.MaxCatchUpAgeMs)
+                {
+                    Workflow = d.Template.JobName == WorkflowStartIntent.Name ? StartedWorkflow(d.Template.PayloadUtf8) : null,
+                },
                 [.. r.Skip(5).Select(x => JsonNode.Parse((string)x!)!).Select(o => new ScheduleOccurrenceInfo(o["kind"]!.GetValue<string>(),
                     o["key"]!.GetValue<string>(), MsTimeN(o["at"]), MsTime(o["mat"]), o["disp"]!.GetValue<string>(), o["coal"]!.GetValue<bool>(),
                     o["job"] is { } job ? Guid.Parse(job.GetValue<string>()) : null, o["state"]?.GetValue<string>()))]);
         }, ct);
+
+    /// <summary>The workflow name of a start intent's payload; nothing else of it is read.</summary>
+    static string? StartedWorkflow(byte[] payload)
+    {
+        try
+        {
+            return JsonNode.Parse(payload)?["workflow"]?.GetValue<string>();
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     public Task<StoreRead<IReadOnlyList<ScopeSummary>>> ListScopesAsync(string application, string? kind, (string Kind, string Key)? after, int limit,
         CancellationToken ct) =>

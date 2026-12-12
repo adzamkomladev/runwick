@@ -48,10 +48,11 @@ internal sealed partial class ManagementSession
     static DateTimeOffset FromTicks(string s) => new(long.Parse(s, CultureInfo.InvariantCulture), TimeSpan.Zero);
 
     static WorkflowSummary Summary(WorkflowRunHead h) => new(h.RunId, h.Name, h.Version, h.Queue, h.State, h.Revision, h.Generation, h.Paused, h.ErrorCode,
-        h.AbandonReason, h.CleanupState, h.CompensationState, h.CreatedAt, h.UpdatedAt, h.CompletedAt, h.DetailExpiredAt is not null);
+        h.AbandonReason, h.CleanupState, h.CompensationState, h.CreatedAt, h.UpdatedAt, h.CompletedAt, h.DetailExpiredAt is not null, h.DueAt);
 
     static WorkflowRunFilter Filter(IReadOnlyList<string>? queues, string? queue = null, string? name = null, int? version = null, string? state = null,
-        string? waitKind = null, string? code = null, DateTimeOffset? from = null, DateTimeOffset? to = null, IReadOnlyList<Guid>? ids = null)
+        string? waitKind = null, string? code = null, DateTimeOffset? from = null, DateTimeOffset? to = null, IReadOnlyList<Guid>? ids = null,
+        DateTimeOffset? dueBefore = null)
     {
         if (state is not null && !RunStates.Contains(state))
         {
@@ -60,7 +61,7 @@ internal sealed partial class ManagementSession
 
         return waitKind is not null && !WaitKinds.Contains(waitKind)
             ? throw new ManagementValidationException("invalid_request", "Unknown wait kind.")
-            : new WorkflowRunFilter(queues, queue, name, version, state, waitKind, code, from, to, ids);
+            : new WorkflowRunFilter(queues, queue, name, version, state, waitKind, code, from, to, ids, dueBefore);
     }
 
     /// <summary>The run's row if <c>Workflows.Read</c> covers its queue (else 404), and <paramref name="permission"/> too (else 403).</summary>
@@ -138,9 +139,11 @@ internal sealed partial class ManagementSession
         ArgumentNullException.ThrowIfNull(query);
         var queues = Require(caller, P.WorkflowsRead);
         var limit = PageSize(query.Limit);
-        var filter = Filter(queues, query.Queue, query.Name, query.Version, query.State, query.WaitKind, query.AttentionCode, query.From, query.To);
+        // Overdue: waiting with an open wait more than the gauges' grace past due (24 §19.2), so a wake on its way is not reported.
+        var filter = Filter(queues, query.Queue, query.Name, query.Version, query.State, query.WaitKind, query.AttentionCode, query.From, query.To,
+            dueBefore: query.Overdue ? time.GetUtcNow() - WorkflowTelemetry.OverdueGrace : null);
         var filters = string.Join('|', query.Queue, query.Name, query.Version, query.State, query.WaitKind, query.AttentionCode,
-            query.From is { } f ? Ticks(f) : "", query.To is { } t ? Ticks(t) : "");
+            query.From is { } f ? Ticks(f) : "", query.To is { } t ? Ticks(t) : "", query.Overdue ? "overdue" : "");
         var hash = ManagementCursors.QueueHash(queues);
         (DateTimeOffset, Guid)? after = null;
         if (query.Cursor is { } cursor)
@@ -161,13 +164,34 @@ internal sealed partial class ManagementSession
         ArgumentNullException.ThrowIfNull(query);
         var queues = Require(caller, P.WorkflowsRead);
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-        var cells = await Read(() => Wf.CountRunsAsync(Filter(queues, query.Queue, query.Name, query.Version, from: query.From, to: query.To),
-            cancellationToken), cancellationToken).ConfigureAwait(false);
+        var filter = Filter(queues, query.Queue, query.Name, query.Version, from: query.From, to: query.To);
+        var cells = await Read(() => Wf.CountRunsAsync(filter, cancellationToken), cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
+        long? overdue = null;
+        if (query is { Name: null, Version: null, From: null, To: null })
+        {
+            // The gauges' indexed sample (24 §19.2): application-wide per queue, narrowed here to the caller's queues.
+            var sample = await Read(() => Wf.SampleAsync(WorkflowTelemetry.OverdueGrace, cancellationToken), cancellationToken).ConfigureAwait(false);
+            overdue = sample.Overdue.Where(o => (queues is null || queues.Contains(o.Queue, StringComparer.Ordinal)) && (query.Queue is null || o.Queue == query.Queue))
+                .Sum(o => o.Runs);
+        }
+
+        List<WorkflowStatsBucket>? series = null;
+        if (query.Bucket is { } bucket)
+        {
+            if (query.From is not { } from || query.To is not { } to || bucket <= TimeSpan.Zero || to < from || (to - from) / bucket > 200)
+            {
+                throw new ManagementValidationException("invalid_request", "A bucketed series needs from, to and at most 200 buckets.");
+            }
+
+            var counts = await Read(() => Wf.CountBucketsAsync(filter, bucket, cancellationToken), cancellationToken).ConfigureAwait(false);
+            series = [.. counts.OrderBy(c => c.Bucket).ThenBy(c => c.State, StringComparer.Ordinal).Select(c => new WorkflowStatsBucket(from + (bucket * c.Bucket), c.State, c.Runs))];
+        }
+
         return new WorkflowStats([.. cells.OrderBy(c => c.Name, StringComparer.Ordinal).ThenBy(c => c.Version).ThenBy(c => c.Queue, StringComparer.Ordinal)
             .ThenBy(c => c.State, StringComparer.Ordinal).ThenBy(c => c.ErrorCode, StringComparer.Ordinal)
             .Select(c => new WorkflowStatsCell(c.Name, c.Version, c.Queue, c.State, c.ErrorCode, c.Runs, Math.Max(0, (now - c.OldestCreatedAt).TotalSeconds)))],
-            cells.Sum(c => c.Runs), now);
+            cells.Sum(c => c.Runs), now, overdue, series);
     }
 
     public async Task<WorkflowComparison> CompareWorkflowsAsync(ManagementCaller caller, WorkflowCompareQuery query, CancellationToken cancellationToken = default)
@@ -199,8 +223,59 @@ internal sealed partial class ManagementSession
         }
 
         static double? Percent(double? from, double? to) => from is { } f && to is { } t && f > 0 ? (t - f) / f * 100 : null;
+        var steps = Align(await StepSampleAsync(queues, query, query.A, cancellationToken).ConfigureAwait(false),
+            await StepSampleAsync(queues, query, query.B, cancellationToken).ConfigureAwait(false));
         return new WorkflowComparison(query.Name, a, b, b.CompletionRate - a.CompletionRate, b.DurationP50Ms - a.DurationP50Ms,
-            b.DurationP95Ms - a.DurationP95Ms, time.GetUtcNow(), Percent(a.DurationP50Ms, b.DurationP50Ms), Percent(a.DurationP95Ms, b.DurationP95Ms), notes);
+            b.DurationP95Ms - a.DurationP95Ms, time.GetUtcNow(), Percent(a.DurationP50Ms, b.DurationP50Ms), Percent(a.DurationP95Ms, b.DurationP95Ms), notes,
+            steps);
+    }
+
+    /// <summary>Completed runs per side whose steps a comparison reads to align them (24 §18.4): each is one full run read.</summary>
+    public const int MaxAlignRuns = 20;
+
+    /// <summary>The steps of the side's newest completed runs that still keep their detail, at most <see cref="MaxAlignRuns"/>.</summary>
+    async Task<List<WorkflowRunRead>> StepSampleAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side,
+        CancellationToken ct)
+    {
+        var heads = await Read(() => Wf.ListRunsAsync(Filter(queues, q.Queue, q.Name, side.Version, "completed", from: side.From, to: side.To), null,
+            MaxAlignRuns, ct), ct).ConfigureAwait(false);
+        var runs = new List<WorkflowRunRead>();
+        foreach (var h in heads.Where(h => h.DetailExpiredAt is null))
+        {
+            if (await Read(() => Wf.ReadRunAsync(h.RunId, ct), ct).ConfigureAwait(false) is { Head.DetailExpiredAt: null } run)
+            {
+                runs.Add(run);
+            }
+        }
+
+        return runs;
+    }
+
+    /// <summary>
+    /// Aligns steps by stable logical path, kind and name (a keyed step's key is business data: its occurrences are grouped, never
+    /// shown): how many sampled runs have it, the median of each run's summed try time in it, and whether it is new, removed or changed contract.
+    /// </summary>
+    internal static IReadOnlyList<WorkflowStepAlignment> Align(List<WorkflowRunRead> a, List<WorkflowRunRead> b)
+    {
+        static double Tries(WorkflowRunRead run, WorkflowStepRow step) =>
+            run.Attempts.Where(t => t.StepId == step.StepId).Sum(t => Math.Max(0, (t.EndedAt - t.StartedAt).TotalMilliseconds));
+        static Dictionary<(string Kind, string Name), (int Runs, double[] Ms, HashSet<string> Types)> Side(List<WorkflowRunRead> runs) =>
+            runs.SelectMany(run => run.Steps.GroupBy(s => (s.Kind, s.Name)).Select(g => (g.Key, Ms: g.Sum(s => Tries(run, s)),
+                    Types: g.Select(s => s.ResultType).OfType<string>())))
+                .GroupBy(x => x.Key)
+                .ToDictionary(g => g.Key, g => (g.Count(), g.Select(x => x.Ms).Order().ToArray(), g.SelectMany(x => x.Types).ToHashSet(StringComparer.Ordinal)));
+        var (sa, sb) = (Side(a), Side(b));
+        return
+        [
+            .. sa.Keys.Union(sb.Keys).OrderBy(k => k.Name, StringComparer.Ordinal).ThenBy(k => k.Kind, StringComparer.Ordinal).Select(k =>
+            {
+                var (inA, inB) = (sa.TryGetValue(k, out var x), sb.TryGetValue(k, out var y));
+                var change = !inA ? "new" : !inB ? "removed"
+                    : x.Types.Count > 0 && y.Types.Count > 0 && !x.Types.SetEquals(y.Types) ? "contract_changed" : "same";
+                return new WorkflowStepAlignment(k.Kind, k.Name, inA ? x.Runs : 0, inB ? y.Runs : 0, inA ? WorkflowAnalyzer.Percentile(x.Ms, 0.5) : null,
+                    inB ? WorkflowAnalyzer.Percentile(y.Ms, 0.5) : null, change);
+            }),
+        ];
     }
 
     async Task<WorkflowCompareFigures> FiguresAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side, CancellationToken ct)
@@ -235,7 +310,10 @@ internal sealed partial class ManagementSession
         var end = h.CompletedAt ?? run.ObservedAt;
         return new WorkflowDetail(Summary(h), h.BusinessId, h.DeadlineAt, h.DetailExpiredAt, Math.Max(0, (end - h.CreatedAt).TotalMilliseconds),
             run.Attempts.Sum(a => Math.Max(0, (a.EndedAt - a.StartedAt).TotalMilliseconds)), run.Steps.Count, run.Steps.Count(s => s.State == "failed"),
-            [.. run.Waits.Where(w => w.State == "open").Select(w => new WorkflowOpenWait(w.WaitId, w.Kind, w.EventName, w.DueAt, w.CreatedAt))],
+            [.. run.Waits.Where(w => w.State == "open").Select(w => w.Kind is "any" or "all"
+                ? new WorkflowOpenWait(w.WaitId, w.Kind, w.EventName, w.DueAt, w.CreatedAt, run.Waits.Count(m => m.GroupId == w.WaitId),
+                    run.Waits.Count(m => m.GroupId == w.WaitId && m.State == "resolved"))
+                : new WorkflowOpenWait(w.WaitId, w.Kind, w.EventName, w.DueAt, w.CreatedAt))],
             run.Attributes, lineage, run.Result is not null, run.ErrorMessage is not null, Allowed(caller, run), run.ObservedAt);
     }
 
@@ -591,6 +669,32 @@ internal sealed partial class ManagementSession
         }
     }
 
+    /// <summary>
+    /// An open wait for the address records its declared payload type (24 §17.4): the payload must bind to it with the run serializer
+    /// profile, as a supplied result must, else 400 <c>workflow_signal_type_mismatch</c>. A signal for an address with no open wait
+    /// (an early message) has no contract to check yet.
+    /// </summary>
+    async Task CheckSignalTypeAsync(Guid runId, WorkflowSignalRequest request, byte[] bytes, CancellationToken ct)
+    {
+        var run = await Read(() => Wf.ReadRunAsync(runId, ct), ct).ConfigureAwait(false);
+        var type = run?.Waits.FirstOrDefault(w => w is { State: "open", Kind: "event" or "read" or "member", EventType: not null }
+            && w.EventName == request.EventName)?.EventType; // waits of one event name share its declared type, whatever their correlation
+        if (type is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = JsonSerializer.Deserialize(bytes, WorkflowControl.ResolveType(type) ?? throw new JsonException($"{type} is not loaded here."),
+                RunwickJsonProfile.V1.Options);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException)
+        {
+            throw new ManagementValidationException("workflow_signal_type_mismatch", $"The payload does not bind to the declared type of event '{request.EventName}'.");
+        }
+    }
+
     public async Task<WorkflowSignalResult> SignalWorkflowAsync(ManagementCaller caller, Guid? runId, WorkflowSignalRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -622,6 +726,7 @@ internal sealed partial class ManagementSession
         }
 
         await HeadAsync(caller, id.Value, cancellationToken, P.WorkflowsSignal).ConfigureAwait(false);
+        await CheckSignalTypeAsync(id.Value, request, bytes, cancellationToken).ConfigureAwait(false);
         SignalDisposition? disposition;
         try
         {

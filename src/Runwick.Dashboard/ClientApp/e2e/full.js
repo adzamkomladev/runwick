@@ -42,7 +42,8 @@ async page => {
       await page.getByRole('link', { name: 'Store status' }).click()
       const snapshot = page.getByTestId('store-snapshot')
       await snapshot.getByText('Showing the last known observation from this host.').waitFor()
-      await snapshot.getByText('Permission denied', { exact: true }).waitFor()
+      // Other facts (lock waits, replication) can be denied on the test server too: look in the topology row only.
+      await snapshot.getByTestId('fact-topology').getByText('Permission denied', { exact: true }).waitFor()
       const viewport = page.viewportSize()
       await page.setViewportSize({ width: 375, height: 812 })
       try {

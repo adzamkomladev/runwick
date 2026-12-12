@@ -78,9 +78,11 @@ function Bottlenecks({ analysis, onShow }) {
   const delays = analysis.delays.filter((d) => d.kind === 'step' || d.kind === 'backoff').sort((a, b) => b.ms - a.ms).slice(0, 10)
   const waitList = analysis.delays.filter((d) => d.kind.startsWith('wait:')).sort((a, b) => b.ms - a.ms).slice(0, 5)
   const parts = [{ label: 'Active (attempts)', value: analysis.activeMs, display: duration(analysis.activeMs) }, { label: 'Retry back-off', value: analysis.backoffMs, display: duration(analysis.backoffMs) },
-    { label: 'Other (queueing, replay, unrecorded)', value: analysis.otherMs, display: duration(analysis.otherMs) }]
+    { label: 'Activation queue delay', value: analysis.queueMs ?? 0, display: duration(analysis.queueMs ?? 0) },
+    { label: 'Other (replay, unrecorded)', value: analysis.otherMs, display: duration(analysis.otherMs) }]
   return (
     <div className="grid gap-6" data-testid="bottlenecks">
+      {analysis.provisional && <p className="text-sm text-muted-foreground" data-testid="analysis-provisional">The run is not finished, so these figures are provisional and will change.</p>}
       <KpiStrip label="Where the time went">
         <Kpi label="Elapsed" value={duration(analysis.elapsedMs)} foot="Created to now or to the end" />
         <Kpi label="Active" value={duration(analysis.activeMs)} foot="Sum of step attempts" />
@@ -104,6 +106,15 @@ function Bottlenecks({ analysis, onShow }) {
             {waitList.length > 0 && <ul className="text-xs text-muted-foreground">{waitList.map((w) => <li key={w.recordId}>{w.label}: {duration(w.ms)} <Button size="sm" variant="link" className="h-auto p-0 text-xs" onClick={() => onShow(w.recordId)}>show</Button></li>)}</ul>}</div>
         </CardContent></Card>
       </div>
+      {analysis.criticalPath?.length > 0 && <Card><CardHeader><CardTitle className="text-base">Critical path, latest first</CardTitle></CardHeader><CardContent>
+        <ol className="grid gap-2" data-testid="critical-path">{analysis.criticalPath.map((d, i) => (
+          <li key={`${d.recordId}-${d.from}-${i}`} className="grid grid-cols-[1.5rem_1fr_auto_auto] items-center gap-2 text-sm">
+            <span className="text-muted-foreground tabular-nums">{i + 1}.</span>
+            <span className="min-w-0 truncate">{d.label} <span className="text-xs text-muted-foreground">{d.kind}</span></span>
+            <span className="font-medium tabular-nums">{duration(d.ms)}</span>
+            {d.recordId ? <Button size="sm" variant="ghost" onClick={() => onShow(d.recordId)}>Show</Button> : <span />}</li>))}</ol>
+        {analysis.ties?.length > 0 && <p className="mt-4 text-xs text-muted-foreground" data-testid="critical-ties">Branches finished at the same moment at {analysis.ties.join(', ')}; either could be on the path.</p>}
+      </CardContent></Card>}
       {analysis.gaps.length > 0 && <Card><CardHeader><CardTitle className="text-base">What the data cannot say</CardTitle></CardHeader><CardContent>
         <ul className="grid gap-2 text-sm" data-testid="gaps">{analysis.gaps.map((g) => <li key={g}><code className="text-xs">{g}</code> <span className="text-muted-foreground">{GAPS[g]}</span></li>)}</ul></CardContent></Card>}
     </div>
@@ -173,12 +184,13 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
             <CardContent><ul className="grid gap-2">{run.openWaits.map((w) => {
               const late = w.kind === 'sleep' && w.dueAt && Date.parse(w.dueAt) < now - 5000
               return <li key={w.waitId} data-testid="wait" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-sm">
-                <span className="grid gap-0.5"><span><b className="font-medium">{WAIT_LABEL[w.kind] ?? w.kind}</b>{w.eventName && <> · contract <code className="text-xs">{w.eventName}</code></>}</span>
+                <span className="grid gap-0.5"><span><b className="font-medium">{WAIT_LABEL[w.kind] ?? w.kind}</b>{w.eventName && <> · contract <code className="text-xs">{w.eventName}</code></>}
+                  {w.members != null && <span className="text-muted-foreground" data-testid="wait-members"> · {w.received} of {w.members} received{w.kind === 'any' ? ' (one is enough)' : ''}</span>}</span>
                   <span className="text-xs text-muted-foreground">since {time(w.createdAt)}{w.dueAt ? ` · ${w.kind === 'sleep' ? 'due' : 'deadline'} ${time(w.dueAt)}` : ' · no deadline'}{late && <> · <StateBadge state="overdue" /></>}</span></span>
                 {can.wfSignal && isEventWait(w) && !r.paused && <Button size="sm" variant="outline" data-testid="send-signal" onClick={() => setDialog({ action: 'signal' })}><IconSend />Send signal</Button>}
               </li>
             })}</ul>
-              {run.openWaits.length > 1 && <p className="mt-3 text-xs text-muted-foreground">{run.openWaits.length} members are open. The page does not show how many were already received.</p>}</CardContent></Card>}
+</CardContent></Card>}
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList data-testid="tabs"><TabsTrigger value="overview"><IconListDetails />Steps</TabsTrigger><TabsTrigger value="waterfall"><IconTimeline />Waterfall</TabsTrigger>
               <TabsTrigger value="bottlenecks"><IconHourglass />Bottlenecks</TabsTrigger><TabsTrigger value="history"><IconUserBolt />History</TabsTrigger></TabsList>

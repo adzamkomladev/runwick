@@ -138,7 +138,10 @@ internal sealed partial class RedisWorkflowStore
 
     static WorkflowRunHead HeadOf(Guid id, WfRunDoc d) => new(id, d.Name, d.Version, d.Queue, d.BusinessId, d.PriorState ?? d.State, d.Revision,
         d.Generation, d.PausedAt is not null, d.ErrorCode, d.AbandonReason, d.CleanupState, d.CompensationState, d.CreatedAt, d.UpdatedAt, d.CompletedAt,
-        d.DeadlineAt, d.DetailExpiredAt, d.ParentRun, d.PredecessorRun, d.SuccessorRun, d.SourceRun, d.SourceKind, d.SourceStep, d.ChainDepth);
+        d.DeadlineAt, d.DetailExpiredAt, d.ParentRun, d.PredecessorRun, d.SuccessorRun, d.SourceRun, d.SourceKind, d.SourceStep, d.ChainDepth)
+    {
+        DueAt = d.State == "waiting" ? d.NextDueAt : null,
+    };
 
     /// <summary>The docs of the given runs, in one read per page; runs of other applications and unknown runs are left out.</summary>
     async Task<List<(Guid Id, WfRunDoc Doc)>> DocsAsync(Wx wx, IEnumerable<Guid> ids)
@@ -301,6 +304,7 @@ internal sealed partial class RedisWorkflowStore
         (f.Queues is null || f.Queues.Contains(h.Queue, StringComparer.Ordinal)) && (f.Queue is null || h.Queue == f.Queue)
         && (f.Name is null || h.Name == f.Name) && (f.Version is null || h.Version == f.Version) && (f.State is null || h.State == f.State)
         && (f.AttentionCode is null || h.ErrorCode == f.AttentionCode) && (f.From is null || h.CreatedAt >= f.From) && (f.To is null || h.CreatedAt <= f.To)
+        && (f.DueBefore is null || (h.State == "waiting" && h.DueAt <= f.DueBefore))
         && (after is not { } a || h.CreatedAt < a.CreatedAt || (h.CreatedAt == a.CreatedAt && h.RunId.CompareTo(a.RunId) < 0));
 
     public async Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,
@@ -318,7 +322,7 @@ internal sealed partial class RedisWorkflowStore
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        if (filter.WaitKind is not null || filter.RunIds is not null)
+        if (filter.WaitKind is not null || filter.RunIds is not null || filter.DueBefore is not null)
         {
             return [.. (await MatchAsync(wx, filter, null, MaxScannedRuns).ConfigureAwait(false)).GroupBy(h => (h.Name, h.Version, h.Queue, h.State, h.ErrorCode))
                 .Select(g => new WorkflowCountCell(g.Key.Name, g.Key.Version, g.Key.Queue, g.Key.State, g.Key.ErrorCode, g.Count(), g.Min(h => h.CreatedAt)))];
@@ -345,6 +349,44 @@ internal sealed partial class RedisWorkflowStore
         }
 
         return counts;
+    }
+
+    /// <summary>
+    /// Runs per creation bucket and state: one lexical count per matching cell and bucket on the cell indexes, no doc read. More
+    /// than <see cref="MaxScannedRuns"/> counts answer <c>query_budget_exceeded</c>.
+    /// </summary>
+    public async Task<IReadOnlyList<(int Bucket, string State, long Runs)>> CountBucketsAsync(WorkflowRunFilter filter, TimeSpan bucket, CancellationToken ct)
+    {
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var wx = new Wx(ct);
+        var (from, to) = (filter.From!.Value, filter.To!.Value);
+        var buckets = (int)Math.Ceiling((to - from + TimeSpan.FromTicks(1)) / bucket);
+        var cells = (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(filter, c.Parts)).ToList();
+        if ((long)cells.Count * buckets > MaxScannedRuns)
+        {
+            throw new StoreNotAppliedException("statement_timeout");
+        }
+
+        var counts = new Dictionary<(int, string), long>();
+        foreach (var chunk in cells.SelectMany(c => Enumerable.Range(0, buckets).Select(i => (c.Cell, c.Parts.State, Bucket: i))).Chunk(500))
+        {
+            var a = await ReadAsync(wx, [.. chunk.Select(x =>
+            {
+                var start = from + (bucket * x.Bucket);
+                var end = start + bucket - TimeSpan.FromTicks(1);
+                var (lo, hi) = Window(filter with { From = start, To = end < to ? end : to }, null);
+                return ("N", IxCell(x.Cell), lo + "\n" + hi, "");
+            })]).ConfigureAwait(false);
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                if ((long)a[i] is var n and > 0)
+                {
+                    counts[(chunk[i].Bucket, chunk[i].State)] = counts.GetValueOrDefault((chunk[i].Bucket, chunk[i].State)) + n;
+                }
+            }
+        }
+
+        return [.. counts.Select(c => (c.Key.Item1, c.Key.Item2, c.Value))];
     }
 
     /// <summary>
@@ -407,7 +449,7 @@ internal sealed partial class RedisWorkflowStore
                 x.Attempt.Usage))
             .OrderBy(x => x.StartedAt).ThenBy(x => x.StepId, StringComparer.Ordinal).ThenBy(x => x.Attempt).ToList();
         var waits = Hash(a[3]).Values.Select(v => Dec<WfWait>(v)).Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId,
-            w.Result, w.ErrorCode, w.ErrorMessage, w.CreatedAt, w.ResolvedAt, w.GroupId)).OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal)
+            w.Result, w.ErrorCode, w.ErrorMessage, w.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType }).OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal)
             .ToList();
         var inbox = Hash(a[4]).Where(kv => !kv.Key.StartsWith("m:", StringComparison.Ordinal)).Select(kv => Dec<WfMessage>(kv.Value))
             .Select(m => new WorkflowInboxRow(m.Seq, m.EventName, m.MessageId, m.Payload, m.AcceptedAt, m.ConsumedBy)).OrderBy(m => m.Seq).ToList();

@@ -16,12 +16,13 @@ internal sealed partial class SqliteWorkflowStore
     const string HeadColumns = """
         r.run_id, r.name, r.version, r.queue, r.business_id, coalesce(r.prior_state, r.state), r.revision, r.generation, r.paused_at IS NOT NULL,
         r.error_code, r.abandon_reason, r.cleanup_state, r.compensation_state, r.created_at, r.updated_at, r.completed_at, r.deadline_at,
-        r.detail_expired_at, r.parent_run_id, r.predecessor_run_id, r.successor_run_id, r.source_run_id, r.source_kind, r.source_step_id, r.chain_depth
+        r.detail_expired_at, r.parent_run_id, r.predecessor_run_id, r.successor_run_id, r.source_run_id, r.source_kind, r.source_step_id, r.chain_depth,
+        CASE WHEN r.state = 'waiting' THEN (SELECT min(w.due_at) FROM runwick_wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open') END
         """;
 
     static WorkflowRunHead Head(SqliteDataReader r) => new(r.Uuid(0), r.GetString(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetString(5),
         r.GetInt64(6), r.GetInt32(7), r.Bool(8), r.StrN(9), r.StrN(10), r.StrN(11), r.StrN(12), r.Time(13), r.Time(14), r.TimeN(15), r.TimeN(16),
-        r.TimeN(17), r.UuidN(18), r.UuidN(19), r.UuidN(20), r.UuidN(21), r.StrN(22), r.StrN(23), r.GetInt32(24));
+        r.TimeN(17), r.UuidN(18), r.UuidN(19), r.UuidN(20), r.UuidN(21), r.StrN(22), r.StrN(23), r.GetInt32(24)) { DueAt = r.TimeN(25) };
 
     Task<T> Budgeted<T>(Func<SqTx, T> body, CancellationToken ct) =>
         runner.ReadAsync(conn => body(NewTx(conn, null, Op(SqLane.Background, "WorkflowManagement"), ct)), ManagementBudget, ct);
@@ -57,6 +58,8 @@ internal sealed partial class SqliteWorkflowStore
         Add("r.created_at >= @from", "from", f.From);
         Add("r.created_at <= @to", "to", f.To);
         Add("EXISTS (SELECT 1 FROM runwick_wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open' AND w.kind = @wait)", "wait", f.WaitKind);
+        Add("r.state = 'waiting' AND EXISTS (SELECT 1 FROM runwick_wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open' AND w.due_at <= @due)", "due",
+            f.DueBefore);
         return where;
     }
 
@@ -85,13 +88,24 @@ internal sealed partial class SqliteWorkflowStore
         return tx.Query(cmd, r => new WorkflowCountCell(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt64(5), r.Time(6)));
     }, ct);
 
+    public Task<IReadOnlyList<(int Bucket, string State, long Runs)>> CountBucketsAsync(WorkflowRunFilter filter, TimeSpan bucket, CancellationToken ct) =>
+        Budgeted<IReadOnlyList<(int, string, long)>>(tx =>
+        {
+            var cmd = tx.SqlUncached("");
+            cmd.CommandText = $"""
+                SELECT (r.created_at - @from) / @step, coalesce(r.prior_state, r.state), count(*)
+                FROM runwick_wf_runs AS r WHERE {Filter(cmd, filter with { WaitKind = null, DueBefore = null, RunIds = null })} GROUP BY 1, 2
+                """;
+            return tx.Query(cmd.P("step", (long)bucket.TotalMilliseconds), r => (r.GetInt32(0), r.GetString(1), r.GetInt64(2)));
+        }, ct);
+
     public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => Budgeted(tx =>
     {
         var head = tx.One(Q(tx, $"""
             SELECT {HeadColumns}, r.input, r.result, r.error_message, r.cleanup_error, r.compensation_error
             FROM runwick_wf_runs AS r WHERE r.run_id = @run AND r.application = @application
-            """).P("run", runId), r => (Head: Head(r), Input: r.Blob(25), Result: r.IsDBNull(26) ? null : r.Blob(26), Error: r.StrN(27), Cleanup: r.StrN(28),
-            Compensation: r.StrN(29)));
+            """).P("run", runId), r => (Head: Head(r), Input: r.Blob(26), Result: r.IsDBNull(27) ? null : r.Blob(27), Error: r.StrN(28), Cleanup: r.StrN(29),
+            Compensation: r.StrN(30)));
         if (head.Head is null)
         {
             return null;
@@ -114,10 +128,10 @@ internal sealed partial class SqliteWorkflowStore
             SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick_wf_activations WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowActivationRow(r.GetInt64(0), r.Time(1), r.Time(2), r.GetString(3), r.StrN(4)));
         var waits = tx.Query(Q(tx, """
-            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id
+            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id, event_type
             FROM runwick_wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
             """).P("run", runId), r => new WorkflowWaitRow(r.GetString(0), r.GetString(1), r.StrN(2), r.TimeN(3), r.GetString(4), r.UuidN(5),
-            r.IsDBNull(6) ? null : r.Blob(6), r.StrN(7), r.StrN(8), r.Time(9), r.TimeN(10), r.StrN(11)));
+            r.IsDBNull(6) ? null : r.Blob(6), r.StrN(7), r.StrN(8), r.Time(9), r.TimeN(10), r.StrN(11)) { EventType = r.StrN(12) });
         var inbox = tx.Query(Q(tx, """
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick_wf_inbox WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.Time(4), r.StrN(5)));

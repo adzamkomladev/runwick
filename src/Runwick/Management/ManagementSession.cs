@@ -285,7 +285,8 @@ internal sealed partial class ManagementSession(
             throw new ManagementValidationException("invalid_request", "Unknown job state.");
         }
 
-        var filters = string.Join('|', query.Queue, query.State, query.JobName, query.From is { } f ? Ms(f) : "", query.To is { } t ? Ms(t) : "");
+        var filters = string.Join('|', query.Queue, query.State, query.JobName, query.From is { } f ? Ms(f) : "", query.To is { } t ? Ms(t) : "",
+            query.HideActivations ? "hide" : "");
         var hash = ManagementCursors.QueueHash(queues);
         DateTimeOffset from, to;
         (DateTimeOffset, Guid)? after = null;
@@ -307,7 +308,8 @@ internal sealed partial class ManagementSession(
             return new ManagementPage<JobSummary>([], time.GetUtcNow(), null);
         }
 
-        var read = await Read(() => Store.ListJobsAsync(App, queues, new JobListFilter(query.Queue, query.State, query.JobName, from, to), after, limit + 1,
+        var read = await Read(() => Store.ListJobsAsync(App, queues, new JobListFilter(query.Queue, query.State, query.JobName, from, to,
+            query.HideActivations ? Workflows.WorkflowActivation.Name : null), after, limit + 1,
             cancellationToken), cancellationToken).ConfigureAwait(false);
         return Page(read, limit, "jobs", filters, hash, j => [Ms(from), Ms(to), Ms(j.CreatedAt), j.JobId.ToString("D")]);
     }
@@ -317,7 +319,15 @@ internal sealed partial class ManagementSession(
         Require(caller, ManagementPermissions.JobsRead);
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
         var read = await Read(() => Store.GetJobAsync(App, jobId, cancellationToken), cancellationToken).ConfigureAwait(false);
-        return read.Value is { } detail && Covers(caller, ManagementPermissions.JobsRead, detail.Job.Queue) ? detail : throw new ManagementNotFoundException();
+        if (read.Value is not { } detail || !Covers(caller, ManagementPermissions.JobsRead, detail.Job.Queue))
+        {
+            throw new ManagementNotFoundException();
+        }
+
+        // An activation links to its run only for a caller who may read that run (its queue is the activation's queue).
+        return detail.Job.JobName == Workflows.WorkflowActivation.Name && Covers(caller, ManagementPermissions.WorkflowsRead, detail.Job.Queue)
+            ? detail with { WorkflowRunId = await Read(() => Store.ActivationRunAsync(App, jobId, cancellationToken), cancellationToken).ConfigureAwait(false) }
+            : detail;
     }
 
     public async Task<ManagementPage<QueueSummary>> ListQueuesAsync(ManagementCaller caller, int? limit = null, string? cursor = null,
@@ -533,9 +543,8 @@ internal sealed partial class ManagementSession(
         Require(caller, ManagementPermissions.AuditRead);
         var (start, end) = StatsRange(from, to);
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-        var s = (await Read(() => Store.GetAuditStatsAsync(App, start, end, cancellationToken), cancellationToken).ConfigureAwait(false)).Value;
-        var hidden = SeesWorkflows(caller) ? new List<AuditOperationCount>() : s.Operations.Where(o => o.Operation.StartsWith("Workflow", StringComparison.Ordinal)).ToList();
-        s = s with { Total = s.Total - hidden.Sum(o => o.Count), Operations = [.. s.Operations.Except(hidden)] };
+        // Rows about workflows (commands and reveals alike) are left out in the store for a caller who cannot read workflows (24 §18.1).
+        var s = (await Read(() => Store.GetAuditStatsAsync(App, start, end, !SeesWorkflows(caller), cancellationToken), cancellationToken).ConfigureAwait(false)).Value;
         return s with
         {
             Operations = [.. s.Operations.OrderByDescending(o => o.Count).ThenBy(o => o.Operation, StringComparer.Ordinal)],
