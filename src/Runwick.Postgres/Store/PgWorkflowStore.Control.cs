@@ -134,6 +134,7 @@ internal sealed partial class PgWorkflowStore
 
                 await Exec(conn, t, "UPDATE runwick.wf_waits SET state = 'resolved', resolved_at = now() WHERE run_id = @run AND wait_id = @wait", ct,
                     ("run", id), ("wait", a.WaitId)).ConfigureAwait(false);
+                await Woke(conn, t, id, a.WaitId!, ct).ConfigureAwait(false);
                 await Ready(conn, t, id, run, bump: true, ct).ConfigureAwait(false);
                 details["wait"] = a.WaitId;
                 effect = run.Paused ? "woken_paused" : "woken";

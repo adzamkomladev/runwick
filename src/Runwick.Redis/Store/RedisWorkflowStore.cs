@@ -53,8 +53,13 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     // ------------------------------------------------------------------ one transition: read, decide, commit (retry on a changed read)
 
+    /// <summary>
+    /// A run's parts. <see cref="Meta"/> is what a claim reads (24 §2.2): records without their values, the pending messages, the attempt
+    /// bases. <see cref="Results"/> (hash <c>r</c>: step results, and wait results under <c>w:</c>) and <see cref="Consumed"/> (hash
+    /// <c>c</c>: consumed messages and the message-ID index under <c>m:</c>) grow with the run's history and are read only where needed.
+    /// </summary>
     [Flags]
-    internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, All = 63 }
+    internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, Meta = 63, Results = 64, Consumed = 128, All = 255 }
 
     /// <summary>What one transition read and will write. Writes to a run's keys mark the run, whose <c>cas</c> then moves by one.</summary>
     internal sealed class Wx(CancellationToken ct)
@@ -372,7 +377,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         var commands = new List<(string, string, string, string)> { ("H", RunKey(id), "", "") };
         var order = new List<char>();
-        foreach (var (flag, part) in new[] { (Parts.Steps, 's'), (Parts.Attempts, 't'), (Parts.Waits, 'w'), (Parts.Inbox, 'i'), (Parts.Attrs, 'a'), (Parts.Superseded, 'x') })
+        foreach (var (flag, part) in new[]
+        {
+            (Parts.Steps, 's'), (Parts.Attempts, 't'), (Parts.Waits, 'w'), (Parts.Inbox, 'i'), (Parts.Attrs, 'a'), (Parts.Superseded, 'b'),
+            (Parts.Results, 'r'), (Parts.Consumed, 'c'),
+        })
         {
             if (parts.HasFlag(flag))
             {
@@ -426,7 +435,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                     }
 
                     break;
-                case 'i':
+                case 'i' or 'c':
                     foreach (var (k, v) in map)
                     {
                         if (k.StartsWith("m:", StringComparison.Ordinal))
@@ -448,13 +457,26 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                     }
 
                     break;
-                case 'x':
-                    foreach (var v in map.Values)
+                case 'b':
+                    foreach (var (k, v) in map)
                     {
-                        var x = Dec<WfSuperseded>(v);
-                        if (x.Kind == "step" && x.Attempts is { } n)
+                        run.Bases[k] = int.Parse((string)v!, CultureInfo.InvariantCulture);
+                    }
+
+                    break;
+                case 'r':
+                    foreach (var (k, v) in map)
+                    {
+                        if (k.StartsWith("w:", StringComparison.Ordinal))
                         {
-                            run.Bases[x.RecordId] = Math.Max(run.Bases.GetValueOrDefault(x.RecordId), n);
+                            if (run.Waits.TryGetValue(k[2..], out var w))
+                            {
+                                w.Result = v;
+                            }
+                        }
+                        else if (run.Steps.TryGetValue(k, out var st))
+                        {
+                            run.Steps[k] = st with { Result = v };
                         }
                     }
 
@@ -578,8 +600,15 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     void PutStep(Wx wx, WfRun run, WfStep step)
     {
+        // A result lives in r (a patch marker's stays inline: replay reads it with the records); the record keeps only that it has one.
+        if (step.Kind != "patch" && step.Result is { } result)
+        {
+            wx.HSet(Sub(run.Id, 'r'), step.StepId, result);
+            step = step with { HasResult = true };
+        }
+
         run.Steps[step.StepId] = step;
-        wx.HSet(Sub(run.Id, 's'), step.StepId, Enc(step));
+        wx.HSet(Sub(run.Id, 's'), step.StepId, Enc(step.Kind == "patch" ? step : step with { Result = null }));
         Touch(run);
     }
 
@@ -591,16 +620,40 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             run.Doc.NextDueAt = due;
         }
 
+        if (wait.Result is { } result)
+        {
+            wx.HSet(Sub(run.Id, 'r'), "w:" + wait.WaitId, result);
+            wait = wait with { HasResult = true };
+        }
+
         run.Waits[wait.WaitId] = wait;
-        wx.HSet(Sub(run.Id, 'w'), wait.WaitId, Enc(wait));
+        wx.HSet(Sub(run.Id, 'w'), wait.WaitId, Enc(wait with { Result = null }));
         Touch(run);
     }
 
+    /// <summary>A pending message lives in i, which a claim reads; once consumed it moves to c, which only history reads.</summary>
     void PutMessage(Wx wx, WfRun run, WfMessage message)
     {
         run.Doc.InboxSeq = Math.Max(run.Doc.InboxSeq, message.Seq);
         run.Inbox[message.Seq] = message;
-        wx.HSet(Sub(run.Id, 'i'), message.Seq.ToString(CultureInfo.InvariantCulture), Enc(message));
+        var seq = message.Seq.ToString(CultureInfo.InvariantCulture);
+        if (message.ConsumedBy is null)
+        {
+            wx.HSet(Sub(run.Id, 'i'), seq, Enc(message));
+        }
+        else
+        {
+            wx.HSet(Sub(run.Id, 'c'), seq, Enc(message));
+            wx.HDel(Sub(run.Id, 'i'), seq);
+        }
+
+        Touch(run);
+    }
+
+    /// <summary>A wait resolved outside an activation: the next fresh claim reports it once as one that woke the run (24 §19.4).</summary>
+    static void Woke(WfRun run, string waitId)
+    {
+        (run.Doc.Woke ??= []).Add(waitId);
         Touch(run);
     }
 
@@ -661,7 +714,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     Task<RunSnapshot?> Claim(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
         Func<string, int, bool> supported, CancellationToken ct) => Do<RunSnapshot?>("WorkflowClaim", async wx =>
     {
-        var run = await ReadRunAsync(wx, runId, Parts.All).ConfigureAwait(false);
+        var run = await ReadRunAsync(wx, runId, Parts.Meta).ConfigureAwait(false);
         if (run is null || run.Doc.Seq != activationSeq)
         {
             return null;
@@ -754,7 +807,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         var reason = waitId is not null ? "timer" : activationSeq == 1 ? "start" : "wake";
         wx.HSet(Sub(runId, 'v'), activationSeq.ToString(CultureInfo.InvariantCulture),
             Enc(new WorkflowActivationRow(activationSeq, eligible, wx.Now, reason, waitId)));
-        return snapshot with { Activation = new ActivationTiming(activationSeq, eligible, wx.Now, reason) };
+        string[] woke = [.. (d.Woke ?? []).Concat(waitId is null ? [] : [waitId]).Distinct(StringComparer.Ordinal)];
+        d.Woke = null; // reported by this claim only (24 §19.4)
+        return snapshot with { Activation = new ActivationTiming(activationSeq, eligible, wx.Now, reason) { Woke = woke } };
     }, ct, lane: RxLane.Settlement);
 
     /// <summary>
@@ -772,8 +827,63 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     }
 
     public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => Do("WorkflowLoad", async wx =>
-        Snapshot(Fence(wx, await ReadRunAsync(wx, runId, Parts.All).ConfigureAwait(false), runId, attemptId)) with { LoadedAt = wx.Now }, ct,
+        Snapshot(Fence(wx, await ReadRunAsync(wx, runId, Parts.Meta).ConfigureAwait(false), runId, attemptId)) with { LoadedAt = wx.Now }, ct,
         lane: RxLane.Settlement);
+
+    /// <summary>Values replay asks for (24 §2.2), in one read with the ownership fence: the owner field still names this attempt.</summary>
+    public async Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids,
+        CancellationToken ct)
+    {
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var wx = new Wx(ct);
+        var list = ids.ToList();
+        var (key, prefix) = source switch
+        {
+            "step" => (Sub(runId, 'r'), ""),
+            "wait" => (Sub(runId, 'r'), "w:"),
+            "message" => (Sub(runId, 'w'), ""),
+            _ => throw new ArgumentOutOfRangeException(nameof(source)),
+        };
+        var a = await ReadAsync(wx, [("G", RunKey(runId), "owner", ""), .. list.Select(id => ("G", key, prefix + id, ""))]).ConfigureAwait(false);
+        if (a[0].IsNull || (string)a[0]! != Hex(attemptId))
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
+        }
+
+        var found = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (source != "message")
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (!a[i + 1].IsNull)
+                {
+                    found[list[i]] = (byte[])a[i + 1]!;
+                }
+            }
+
+            return found;
+        }
+
+        // A consumed message: the wait names its message ID, the index its sequence number, c the message (both are immutable once consumed).
+        var waits = list.Select((id, i) => (Id: id, Wait: a[i + 1].IsNull ? null : Dec<WfWait>((RedisValue)a[i + 1]))).Where(x => x.Wait?.MessageId is not null).ToList();
+        var seqs = await ReadAsync(wx, [.. waits.Select(x => ("G", Sub(runId, 'c'), "m:" + x.Wait!.MessageId, ""))]).ConfigureAwait(false);
+        var docs = await ReadAsync(wx, [("G", RunKey(runId), "owner", ""), .. seqs.Select(q => ("G", Sub(runId, 'c'), q.IsNull ? "-" : (string)q!, ""))])
+            .ConfigureAwait(false);
+        if (docs[0].IsNull || (string)docs[0]! != Hex(attemptId))
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
+        }
+
+        for (var i = 0; i < waits.Count; i++)
+        {
+            if (!docs[i + 1].IsNull && Dec<WfMessage>((RedisValue)docs[i + 1]) is { } m && m.ConsumedBy == waits[i].Id)
+            {
+                found[waits[i].Id] = m.Payload;
+            }
+        }
+
+        return found;
+    }
 
     static RunSnapshot Snapshot(WfRun run)
     {
@@ -781,7 +891,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         var steps = run.Steps.Values.Select(s => s.ToSaved()).ToList();
         return new RunSnapshot(run.Id, d.Name, d.Version, run.Input, steps, new Dictionary<string, int>(run.AttemptMax, StringComparer.Ordinal),
             [.. run.Waits.Values.Select(w => w.ToRecord())],
-            [.. run.Inbox.Values.Select(m => new InboxMessage(m.Seq, m.EventName, m.MessageId, m.Payload, m.ConsumedBy, m.CorrelationId, m.AcceptedAt))])
+            [.. run.Inbox.Values.Where(m => m.ConsumedBy is null)
+                .Select(m => new InboxMessage(m.Seq, m.EventName, m.MessageId, m.Payload, m.ConsumedBy, m.CorrelationId, m.AcceptedAt))])
         {
             AbandonReason = d.AbandonReason,
             DeadlineAt = d.DeadlineAt,
@@ -968,6 +1079,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         wait.ErrorMessage = message;
         wait.ResolvedAt = wx.Now;
         PutWait(wx, parent, wait);
+        Woke(parent, waitId);
         if (parent.Doc.State == "waiting")
         {
             Ready(wx, parent, bump: false);
@@ -1013,7 +1125,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => Do("WorkflowContinue", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Inbox | Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Inbox | Parts.Consumed | Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
         var d = run.Doc;
         if (d.AbandonReason is not null || LatchIfDue(wx, run))
         {
@@ -1035,7 +1147,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             seq++;
             var moved = m with { Seq = seq, ConsumedBy = null };
             PutMessage(wx, created, moved);
-            wx.HSet(Sub(successor.RunId, 'i'), "m:" + m.MessageId, seq.ToString(CultureInfo.InvariantCulture));
+            wx.HSet(Sub(successor.RunId, 'c'), "m:" + m.MessageId, seq.ToString(CultureInfo.InvariantCulture));
             m.ConsumedBy = "continued";
             PutMessage(wx, run, m);
         }
@@ -1045,7 +1157,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         var carried = run.Inbox.Values.Where(m => m.ConsumedBy == "continued").Select(m => m.MessageId).ToHashSet(StringComparer.Ordinal);
         foreach (var id in run.MessageSeq.Keys.Where(id => !carried.Contains(id)))
         {
-            wx.HSet(Sub(successor.RunId, 'i'), "m:" + id, "0");
+            wx.HSet(Sub(successor.RunId, 'c'), "m:" + id, "0");
         }
 
         SaveAttributes(wx, run, attributes);
@@ -1065,7 +1177,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         Do<SignalDisposition?>("WorkflowSignal", async wx =>
     {
         // The inbox is not read (it holds every payload the run ever accepted): the duplicate check is one keyed field (24 §9).
-        if (await ReadRunAsync(wx, runId, Parts.Waits, (Sub(runId, 'i'), "m:" + messageId)).ConfigureAwait(false) is not { } run)
+        if (await ReadRunAsync(wx, runId, Parts.Waits, (Sub(runId, 'c'), "m:" + messageId)).ConfigureAwait(false) is not { } run)
         {
             return null;
         }
@@ -1075,7 +1187,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             return SignalDisposition.RunClosed;
         }
 
-        if (!run.Fields[Sub(runId, 'i') + "\n" + "m:" + messageId].IsNull)
+        if (!run.Fields[Sub(runId, 'c') + "\n" + "m:" + messageId].IsNull)
         {
             return SignalDisposition.Duplicate;
         }
@@ -1093,7 +1205,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             Seq = seq, MessageId = messageId, EventName = eventName, CorrelationId = correlationId, Payload = payload, AcceptedAt = wx.Now,
         });
         run.MessageSeq[messageId] = seq;
-        wx.HSet(Sub(runId, 'i'), "m:" + messageId, seq.ToString(CultureInfo.InvariantCulture));
+        wx.HSet(Sub(runId, 'c'), "m:" + messageId, seq.ToString(CultureInfo.InvariantCulture));
         if (run.Doc.State != "waiting")
         {
             return SignalDisposition.Accepted; // a running owner consumes it before it parks; a ready run reads it on replay
@@ -1128,6 +1240,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             }
         }
 
+        Woke(run, wait.GroupId ?? wait.WaitId);
         Ready(wx, run, bump: false);
         return SignalDisposition.Accepted;
     }, ct);
@@ -1488,6 +1601,9 @@ internal sealed class WfRunDoc
     /// <summary>The highest inbox sequence number used, so a signal appends without reading the inbox.</summary>
     public long InboxSeq { get; set; }
 
+    /// <summary>Waits resolved outside an activation since the last fresh claim, which reports them (24 §19.4).</summary>
+    public List<string>? Woke { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Compensating => CompensationState == "requested";
 }
@@ -1504,6 +1620,9 @@ internal sealed record WfStep(string StepId, int Ordinal, string Kind, string Na
     /// <summary>The run a fork copied this result from (24 §13.5): its effect is the source's, so this run never undoes it.</summary>
     public Guid? InheritedFrom { get; init; }
 
+    /// <summary>The result is stored in the run's <c>r</c> hash (24 §2.2); <see cref="Result"/> is null until that is read.</summary>
+    public bool HasResult { get; init; }
+
     public static WfStep From(SavedStep s, int generation, DateTimeOffset created, DateTimeOffset completed) =>
         new(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence, s.Digest, s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, generation, created, completed)
         {
@@ -1514,7 +1633,7 @@ internal sealed record WfStep(string StepId, int Ordinal, string Kind, string Na
     public SavedStep ToSaved() =>
         new(StepId, Ordinal, Kind, Name, Key, Occurrence, Digest, State, Result, ErrorCode, ErrorMessage, Attempts)
         {
-            Generation = Generation, ResultType = ResultType, DependsOn = DependsOn,
+            Generation = Generation, ResultType = ResultType, DependsOn = DependsOn, Deferred = Result is null && HasResult,
         };
 }
 
@@ -1557,6 +1676,9 @@ internal sealed record WfWait
     /// <summary>The job of the wait's timer activation, so recovery can tell a lost timer (24 §11).</summary>
     public Guid? TimerJob { get; init; }
 
+    /// <summary>The result is stored in the run's <c>r</c> hash under <c>w:</c> (24 §2.2); <see cref="Result"/> is null until that is read.</summary>
+    public bool HasResult { get; init; }
+
     public static WfWait From(WaitRecord w, DateTimeOffset now) => new()
     {
         WaitId = w.WaitId, Kind = w.Kind, EventName = w.EventName, DueAt = w.DueAt, State = w.State, MessageId = w.MessageId, CorrelationId = w.CorrelationId,
@@ -1570,6 +1692,7 @@ internal sealed record WfWait
         ResolvedAt = ResolvedAt,
         DependsOn = DependsOn,
         Digest = Digest,
+        Deferred = Result is null && HasResult,
     };
 }
 

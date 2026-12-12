@@ -677,6 +677,58 @@ public abstract class WorkflowManagementTestsBase
         await session.ListWorkflowHistoryAsync(Admin, open, cancellationToken: Ct);
     }
 
+    [Fact]
+    [Trait("Case", "WF-MGMT-03b")]
+    public async Task Retention_purges_an_oversized_run_in_chunks_within_each_batch_budget()
+    {
+        await using var f = await Start("wfmgmt_chunk");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["big"] = async (_, wf, _) =>
+        {
+            for (var i = 0; i < 30; i++)
+            {
+                await wf.StepAsync("big", () => Task.FromResult(new string('b', 32 * 1024)), key: i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            return "ok";
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var done = (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+            JsonNode.Parse("""{"script":"big"}""")), Ct)).RunId;
+        await WaitState(w, done, "completed");
+        await AgeRunsAsync(f, [done], TimeSpan.FromDays(30));
+
+        // About 1 MiB of step results under a 100 KiB, 10-record batch: the run is marked by the first batch (its detail is refused at
+        // once) and its records go a chunk per batch, never all in one.
+        var retention = (IRetentionStore)w.Services.GetRequiredService<IRunwickStore>();
+        var limits = new CleanupLimits(10, 100 * 1024, TimeSpan.FromSeconds(10));
+        var first = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct);
+        Assert.Equal("done", first.Status);
+        Assert.False(first.PassComplete);
+        Assert.True((await session.GetWorkflowAsync(Admin, done, Ct)).Run.DetailExpired);
+        var left = (await store.ReadRunAsync(done, Ct))!.Steps.Count;
+        Assert.InRange(left, 1, 29);
+        var batches = 1;
+        for (; batches < 100; batches++)
+        {
+            var r = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct);
+            Assert.Equal("done", r.Status);
+            if (r.PassComplete)
+            {
+                break;
+            }
+        }
+
+        Assert.True(batches >= 4, $"{batches} batches"); // 30 results of 32 KiB under 100 KiB each
+        var read = (await store.ReadRunAsync(done, Ct))!;
+        Assert.Empty(read.Steps);
+        Assert.Empty(read.Attempts);
+        Assert.Equal("completed", read.Head.State);
+    }
+
     /// <summary>Moves runs' creation and finish times into the past, as a store would see them after that long.</summary>
     static async Task AgeRunsAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by)
     {

@@ -55,6 +55,8 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly List<SavedStep> _markers = [];
     readonly List<string> _frontier = []; // results the handler has been given that no later result already depended on (24 §19.8)
     readonly HandlerPump _pump;
+    readonly Dictionary<string, byte[]?> _values = new(StringComparer.Ordinal); // step results read ahead, dropped once handed over
+    List<SavedStep>? _readAhead;
     Task _markerSave = Task.CompletedTask;
     string _scope = ""; // an undo's target: its steps and waits have identities of their own per target (24 §13.5)
     int _ordinal;
@@ -500,9 +502,9 @@ internal sealed class WorkflowContext : IWorkflowContext
                 return Never<StepOutcome<T>>();
             }
 
-            return Replayed(id, saved.DependsOn ?? observed, saved.State == "succeeded"
-                ? new StepOutcome<T>(saved.Result is null ? default : WorkflowValues.Deserialize<T>(saved.Result), null)
-                : new StepOutcome<T>(default, new StepError(saved.ErrorCode ?? "", saved.ErrorMessage ?? "")));
+            return saved.State == "succeeded"
+                ? ReplayedValue<T>(id, saved.DependsOn ?? observed, saved)
+                : Replayed(id, saved.DependsOn ?? observed, new StepOutcome<T>(default, new StepError(saved.ErrorCode ?? "", saved.ErrorMessage ?? "")));
         }
 
         // A parked retry keeps the dependencies of the first call (24 §19.8); a pending row (a compensatable effect) keeps its own.
@@ -573,6 +575,81 @@ internal sealed class WorkflowContext : IWorkflowContext
     {
         await Deliver(id, dependsOn).ConfigureAwait(false);
         return outcome;
+    }
+
+    /// <summary>A saved result read from the store when the claim left it out (24 §2.2), then handed over as <see cref="Replayed{T}"/> does.</summary>
+    async Task<StepOutcome<T>> ReplayedValue<T>(string id, IReadOnlyList<string> dependsOn, SavedStep saved)
+    {
+        var (ok, bytes) = await ValueAsync("step", id, saved.Result, saved.Deferred).ConfigureAwait(false);
+        if (!ok)
+        {
+            return await Never<StepOutcome<T>>().ConfigureAwait(false);
+        }
+
+        await Deliver(id, dependsOn).ConfigureAwait(false);
+        return new StepOutcome<T>(bytes is null ? default : WorkflowValues.Deserialize<T>(bytes), null);
+    }
+
+    /// <summary>Step results read ahead with the one asked for, in call order: replay of a long history reads a page per round trip.</summary>
+    const int ReadAheadSteps = 16;
+
+    /// <summary>
+    /// A value replay needs (24 §2.2): <paramref name="loaded"/> unless the claim left it out (<paramref name="deferred"/>), else read from
+    /// the store by the owner, a step result together with the next ones in call order. A failed read (lost ownership, a store error) ends
+    /// the activation; a deferred value the store no longer has is a store fault too. Not ok: the caller stops (the latch is set).
+    /// </summary>
+    async Task<(bool Ok, byte[]? Bytes)> ValueAsync(string source, string id, byte[]? loaded, bool deferred)
+    {
+        if (!deferred)
+        {
+            return (true, loaded);
+        }
+
+        IReadOnlyCollection<string> ids;
+        lock (_lock)
+        {
+            if (_values.Remove(source + ":" + id, out var known))
+            {
+                return (true, known);
+            }
+
+            ids = source == "step" ? ReadAhead(id) : [id];
+        }
+
+        try
+        {
+            var got = await _store.ReadValuesAsync(_run.RunId, _attempt, source, ids, _ct).ConfigureAwait(false);
+            if (!got.TryGetValue(id, out var bytes))
+            {
+                throw new InvalidOperationException($"The stored value of {source} '{id}' of run {_run.RunId} was not found.");
+            }
+
+            lock (_lock)
+            {
+                foreach (var other in ids.Where(i => i != id && got.ContainsKey(i)))
+                {
+                    _values[source + ":" + other] = got[other];
+                }
+            }
+
+            return (true, bytes);
+        }
+        catch (Exception ex)
+        {
+            Fatal(ex);
+            return (false, null);
+        }
+    }
+
+    /// <summary>The step asked for and the next deferred results of its kind not yet called, in call order. Call under the lock.</summary>
+    IReadOnlyCollection<string> ReadAhead(string id)
+    {
+        _readAhead ??= [.. _run.Steps.Where(s => s.Deferred && s.Kind == _stepKind).OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal)];
+        var at = _readAhead.FindIndex(s => s.StepId == id);
+        return at < 0
+            ? [id]
+            : [id, .. _readAhead.Skip(at + 1).Where(s => !_seen.Contains(s.StepId) && !_values.ContainsKey("step:" + s.StepId)).Take(ReadAheadSteps - 1)
+                .Select(s => s.StepId)];
     }
 
     /// <summary>Runs the body under the step's attempt budget and saves the result. Null when the run must park or stop.</summary>
@@ -871,9 +948,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             Visit(id);
             _waits.TryGetValue(id, out existing);
             due = existing is not null ? existing.DueAt : timeout is { } t ? WorkflowValues.CeilMs(Now + t) : null;
-            message = existing is { State: "resolved" }
-                ? _run.Inbox.FirstOrDefault(m => m.ConsumedByWait == id)
-                : existing is null or { State: "open" } ? NextMessage(eventName, correlationId, due) : null;
+            message = existing is { State: "resolved" } ? null : existing is null or { State: "open" } ? NextMessage(eventName, correlationId, due) : null;
             if (existing is not { State: "resolved" } && message is not null)
             {
                 _consumed.Add(message.Seq);
@@ -894,8 +969,16 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         if (existing is { State: "resolved" })
         {
+            // The consumed message is not in the claim (24 §2.2): its payload is read by the wait that consumed it.
+            var consumed = _run.Inbox.FirstOrDefault(m => m.ConsumedByWait == id)?.Payload;
+            var (ok, payload) = await ValueAsync("message", id, consumed, consumed is null).ConfigureAwait(false);
+            if (!ok)
+            {
+                return await Never<EventOutcome<T>>().ConfigureAwait(false);
+            }
+
             await Deliver(id, existing.DependsOn ?? observed).ConfigureAwait(false);
-            return new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(message!.Payload));
+            return new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(payload!));
         }
 
         var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId)
@@ -1003,7 +1086,33 @@ internal sealed class WorkflowContext : IWorkflowContext
         List<EventMatch> Matches(IEnumerable<(int Index, byte[] Payload)> found) =>
             [.. found.Select(f => new EventMatch(members[f.Index], WorkflowValues.Deserialize(f.Payload, members[f.Index].PayloadType)))];
 
-        byte[] Consumed(string memberId) => _run.Inbox.First(m => m.ConsumedByWait == memberId).Payload;
+        // The payloads the resolved members consumed, in one read (the claim carries no consumed message, 24 §2.2).
+        var consumed = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var unread = ids.Where(i => saved.TryGetValue(i, out var w) && w.State == "resolved").ToList();
+        foreach (var m in _run.Inbox.Where(m => m.ConsumedByWait is { } by && unread.Contains(by)))
+        {
+            consumed[m.ConsumedByWait!] = m.Payload;
+        }
+
+        if (unread.Where(i => !consumed.ContainsKey(i)).ToList() is { Count: > 0 } missing)
+        {
+            try
+            {
+                var got = await _store.ReadValuesAsync(_run.RunId, _attempt, "message", missing, _ct).ConfigureAwait(false);
+                foreach (var i in missing)
+                {
+                    consumed[i] = got.TryGetValue(i, out var bytes) ? bytes
+                        : throw new InvalidOperationException($"The message consumed by wait '{i}' of run {_run.RunId} was not found.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Fatal(ex);
+                return await Never<(bool, List<EventMatch>)>().ConfigureAwait(false);
+            }
+        }
+
+        byte[] Consumed(string memberId) => consumed[memberId];
 
         if (group is { State: not "open" })
         {
@@ -1183,10 +1292,16 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
         else if (existing is { State: "resolved" })
         {
+            var (ok, result) = await ValueAsync("wait", id, existing.Result, existing.Deferred).ConfigureAwait(false);
+            if (!ok)
+            {
+                return await Never<StepOutcome<T>>().ConfigureAwait(false);
+            }
+
             await Deliver(id, existing.DependsOn ?? observed).ConfigureAwait(false);
             return existing.ErrorCode is { } code
                 ? new StepOutcome<T>(default, new StepError(code, existing.ErrorMessage ?? ""))
-                : new StepOutcome<T>(kind == "job" ? (T)(object)true : existing.Result is null ? default : WorkflowValues.Deserialize<T>(existing.Result), null);
+                : new StepOutcome<T>(kind == "job" ? (T)(object)true : result is null ? default : WorkflowValues.Deserialize<T>(result), null);
         }
         else if (existing is not null)
         {
@@ -1225,8 +1340,14 @@ internal sealed class WorkflowContext : IWorkflowContext
             _occurrences.Clear();
         }
 
+        var (ok, result) = await ValueAsync("step", target.StepId, target.Result, target.Deferred).ConfigureAwait(true);
+        if (!ok)
+        {
+            return;
+        }
+
         await Deliver(id, null, reset: true).ConfigureAwait(true);
-        await undo(new CompensationTarget(target.Name, target.Key, target.StepId, target.Result,
+        await undo(new CompensationTarget(target.Name, target.Key, target.StepId, result,
             WorkflowValues.IdempotencyKey(_run.Application, _run.RunId, "undo/" + target.StepId, target.Generation))).ConfigureAwait(false);
 
         // An undo that returned with its steps still queued or running is not finished: they finish (and are saved) before the marker,

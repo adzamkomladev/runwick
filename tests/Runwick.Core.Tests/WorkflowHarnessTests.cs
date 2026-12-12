@@ -205,6 +205,29 @@ public sealed class WorkflowHarnessTests
     }
 
     [Fact]
+    [Trait("Case", "WF-BOUNDED-CLAIM")]
+    public async Task A_claim_reads_metadata_only_and_replay_reads_each_value_it_needs_once_in_memory()
+    {
+        var scripts = new SuiteScripts();
+        BoundedReads.Script(scripts);
+        CountingStore? counting = null;
+        var services = new ServiceCollection();
+        services.AddSingleton(scripts);
+        services.AddRunwick(r => r.UseWorkflowHarness().AddWorkflow<SuiteWorkflow, HarnessSuiteHandler>());
+        services.AddSingleton<IWorkflowStore>(sp => counting = new CountingStore(sp.GetRequiredService<MemoryWorkflowStore>(),
+            new ConcurrentDictionary<string, int>(StringComparer.Ordinal)));
+        await using var provider = services.BuildServiceProvider();
+        var h = provider.GetRequiredService<WorkflowHarness>();
+        var run = (await h.StartAsync(new SuiteWorkflow("bounded"))).RunId;
+        await h.WaitUntilWaitingAsync(run, "go");
+        await h.SendEventAsync(run, "go", BoundedReads.GoPayload, "m-go");
+        await h.WaitUntilWaitingAsync(run, "again");
+        await h.SendEventAsync(run, "again", "x", "m-again");
+        Assert.Equal(BoundedReads.Expected, (await h.ResultAsync<string>(run)).Value);
+        BoundedReads.Check(counting!, run.Value, (await h.Store.ReadRunAsync(run.Value, CancellationToken.None))!);
+    }
+
+    [Fact]
     [Trait("Case", "WF-TESTING-API")]
     public async Task Waits_explain_themselves_and_controls_retry_supply_pause_and_cancel_through_the_production_service()
     {

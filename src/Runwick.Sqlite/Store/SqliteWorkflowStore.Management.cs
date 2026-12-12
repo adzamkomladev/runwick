@@ -99,6 +99,51 @@ internal sealed partial class SqliteWorkflowStore
             return tx.Query(cmd.P("step", (long)bucket.TotalMilliseconds), r => (r.GetInt32(0), r.GetString(1), r.GetInt64(2)));
         }, ct);
 
+    static WorkflowRunHead? PageHead(SqTx tx, Guid runId) =>
+        tx.One(Q(tx, $"SELECT {HeadColumns} FROM runwick_wf_runs AS r WHERE r.run_id = @run AND r.application = @application").P("run", runId), Head);
+
+    /// <summary>A steps page (24 §17.2) in SQL, as PgWorkflowStore: the page's rows without results, identities only for dependencies.</summary>
+    public Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct) => Budgeted(tx =>
+    {
+        if (PageHead(tx, runId) is not { } head)
+        {
+            return null;
+        }
+
+        var steps = tx.Query(Q(tx, """
+            SELECT step_id, ordinal, kind, name, key, occurrence, state, result IS NOT NULL, error_code, error_message, attempts, generation, created_at,
+                   completed_at, result_type, depends_on, inherited_from
+            FROM runwick_wf_steps WHERE run_id = @run AND (@after_id IS NULL OR (ordinal, step_id) > (@after_ordinal, @after_id))
+            ORDER BY ordinal, step_id LIMIT @limit
+            """).P("run", runId).P("after_ordinal", after?.Ordinal ?? 0).P("after_id", after?.StepId).P("limit", limit),
+            r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5), r.GetString(6), null, r.StrN(8),
+                r.StrN(9), r.GetInt32(10), r.GetInt32(11), r.Time(12), r.Time(13), r.StrN(14))
+            { DependsOn = WorkflowValues.SplitDepends(r.StrN(15)), InheritedFrom = r.UuidN(16), HasResult = r.GetInt64(7) != 0 });
+        var ids = tx.Query(Q(tx, "SELECT step_id FROM runwick_wf_steps WHERE run_id = @run").P("run", runId), r => r.GetString(0));
+        var waits = tx.Query(Q(tx, "SELECT wait_id, depends_on FROM runwick_wf_waits WHERE run_id = @run").P("run", runId),
+            r => (r.GetString(0), WorkflowValues.SplitDepends(r.StrN(1))));
+        return (WorkflowStepPage?)new WorkflowStepPage(head, steps, ids, waits.ToDictionary(w => w.Item1, w => w.Item2, StringComparer.Ordinal), tx.Now);
+    }, ct);
+
+    /// <summary>A history page (24 §17.2) in SQL.</summary>
+    public Task<WorkflowHistoryPage?> ReadHistoryAsync(Guid runId, (long Revision, Guid CommandId)? after, int limit, CancellationToken ct) => Budgeted(tx =>
+    {
+        if (PageHead(tx, runId) is not { } head)
+        {
+            return null;
+        }
+
+        var history = tx.Query(Q(tx, """
+            SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details,
+                   occurred_at
+            FROM runwick_wf_history WHERE run_id = @run AND (@after_id IS NULL OR (resulting_revision, command_id) > (@after_revision, @after_id))
+            ORDER BY resulting_revision, command_id LIMIT @limit
+            """).P("run", runId).P("after_revision", after?.Revision ?? 0L).P("after_id", after?.CommandId).P("limit", limit),
+            r => new WorkflowHistoryRow(r.Uuid(0), r.GetString(1), r.GetString(2), r.StrN(3), r.GetString(4), r.StrN(5), r.GetInt64(6),
+                r.GetInt64(7), r.GetInt32(8), r.GetString(9), r.Time(10)));
+        return (WorkflowHistoryPage?)new WorkflowHistoryPage(head, history, tx.Now);
+    }, ct);
+
     public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => Budgeted(tx =>
     {
         var head = tx.One(Q(tx, $"""

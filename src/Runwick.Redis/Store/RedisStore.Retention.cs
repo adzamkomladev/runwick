@@ -34,8 +34,8 @@ internal sealed partial class RedisStore : IRetentionStore
             {
                 var w = await workflows.ExpireDetailAsync(recordClass == RecordClasses.JobDetailCompleted, limits.Rows, limits.DetailBytes, true, ct)
                     .ConfigureAwait(false);
-                (rowsLeft, bytesLeft, extraDone) = (limits.Rows - w.Expired, limits.DetailBytes - w.Bytes, w.Complete);
-                if (w.Expired > 0 && bytesLeft <= 0)
+                (rowsLeft, bytesLeft, extraDone) = (limits.Rows - w.Rows, limits.DetailBytes - w.Bytes, w.Complete);
+                if (w.Rows > 0 && bytesLeft <= 0)
                 {
                     rowsLeft = 0;
                 }

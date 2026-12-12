@@ -458,28 +458,83 @@ internal sealed partial class RedisWorkflowStore
         return new WorkflowSample([.. runs.Where(r => r.Value > 0).Select(r => (r.Key.Item1, r.Key.Item2, r.Value))], oldest, overdue, wx.Now);
     }
 
+    /// <summary>The run's head and read time for a paged read: the doc field only, never the input; null when unknown here.</summary>
+    async Task<(Wx Wx, WorkflowRunHead Head)?> PageHeadAsync(Guid runId, CancellationToken ct)
+    {
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var wx = new Wx(ct);
+        var a = await ReadAsync(wx, [("G", RunKey(runId), "doc", "")]).ConfigureAwait(false);
+        return a[0].IsNull || Dec<WfRunDoc>((RedisValue)a[0]) is not { } d || d.Application != App ? null : (wx, HeadOf(runId, d));
+    }
+
+    /// <summary>
+    /// A steps page (24 §17.2): the step and wait records without their values (r is not read), ordered and cut here.
+    /// shortcut: the records of the whole run are read (no ordered index per run); add one if a run's record count outgrows a read.
+    /// </summary>
+    public async Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct)
+    {
+        if (await PageHeadAsync(runId, ct).ConfigureAwait(false) is not { } h)
+        {
+            return null;
+        }
+
+        var a = await ReadAsync(h.Wx, [("H", Sub(runId, 's'), "", ""), ("H", Sub(runId, 'w'), "", "")]).ConfigureAwait(false);
+        var all = Hash(a[0]).Values.Select(v => Dec<WfStep>(v)).ToList();
+        var page = all.Where(s => after is not { } x || s.Ordinal > x.Ordinal || (s.Ordinal == x.Ordinal && string.CompareOrdinal(s.StepId, x.StepId) > 0))
+            .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).Take(limit)
+            .Select(s => new WorkflowStepRow(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence, s.State, null, s.ErrorCode, s.ErrorMessage, s.Attempts,
+                s.Generation, s.CreatedAt, s.CompletedAt, s.ResultType)
+            { DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom, HasResult = s.HasResult || s.Result is not null }).ToList();
+        var waits = Hash(a[1]).Values.Select(v => Dec<WfWait>(v)).ToDictionary(w => w.WaitId, w => w.DependsOn, StringComparer.Ordinal);
+        return new WorkflowStepPage(h.Head, page, [.. all.Select(s => s.StepId)], waits, h.Wx.Now);
+    }
+
+    /// <summary>A history page (24 §17.2): only the history hash is read. shortcut: as <see cref="ReadStepsAsync"/>, ordered here.</summary>
+    public async Task<WorkflowHistoryPage?> ReadHistoryAsync(Guid runId, (long Revision, Guid CommandId)? after, int limit, CancellationToken ct)
+    {
+        if (await PageHeadAsync(runId, ct).ConfigureAwait(false) is not { } h)
+        {
+            return null;
+        }
+
+        var a = await ReadAsync(h.Wx, [("H", Sub(runId, 'h'), "", "")]).ConfigureAwait(false);
+        var rows = Hash(a[0]).Select(kv => HistoryRow(kv.Key, kv.Value))
+            .Where(x => after is not { } p || x.ResultingRevision > p.Revision || (x.ResultingRevision == p.Revision && x.CommandId.CompareTo(p.CommandId) > 0))
+            .OrderBy(x => x.ResultingRevision).ThenBy(x => x.CommandId).Take(limit).ToList();
+        return new WorkflowHistoryPage(h.Head, rows, h.Wx.Now);
+    }
+
+    static WorkflowHistoryRow HistoryRow(string key, RedisValue value)
+    {
+        var o = JsonNode.Parse((string)value!)!.AsObject();
+        return new WorkflowHistoryRow(Guid.ParseExact(key, "N"), (string)o["operation"]!, (string)o["actorSubject"]!, (string?)o["actorDisplay"],
+            (string)o["actorScheme"]!, (string?)o["reason"], (long)o["expectedRevision"]!, (long)o["resultingRevision"]!, (int)o["generation"]!,
+            o["details"]?.ToJsonString() ?? "{}", DateTimeOffset.Parse((string)o["occurredAt"]!, CultureInfo.InvariantCulture));
+    }
+
     public async Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        var a = await ReadAsync(wx, [("H", RunKey(runId), "", ""), .. "stwiaxhv".Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
+        var a = await ReadAsync(wx, [("H", RunKey(runId), "", ""), .. "stwiaxhvrc".Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
         var head = Hash(a[0]);
         if (!head.TryGetValue("doc", out var docValue) || Dec<WfRunDoc>(docValue) is not { } d || d.Application != App)
         {
             return null;
         }
 
+        var results = Hash(a[9]);
         var steps = Hash(a[1]).Values.Select(v => Dec<WfStep>(v)).Select(s => new WorkflowStepRow(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence,
-            s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation, s.CreatedAt, s.CompletedAt, s.ResultType) { DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom })
+            s.State, s.Result ?? (results.TryGetValue(s.StepId, out var r) ? (byte[])r! : null), s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation, s.CreatedAt, s.CompletedAt, s.ResultType) { DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom })
             .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).ToList();
         var attempts = Hash(a[2]).Select(kv => (Step: kv.Key[..kv.Key.LastIndexOf('|')], Attempt: Dec<StepAttempt>(kv.Value)))
             .Select(x => new WorkflowAttemptRow(x.Step, x.Attempt.Attempt, x.Attempt.StartedAt, x.Attempt.EndedAt, x.Attempt.Outcome, x.Attempt.ErrorCode,
                 x.Attempt.Usage))
             .OrderBy(x => x.StartedAt).ThenBy(x => x.StepId, StringComparer.Ordinal).ThenBy(x => x.Attempt).ToList();
         var waits = Hash(a[3]).Values.Select(v => Dec<WfWait>(v)).Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId,
-            w.Result, w.ErrorCode, w.ErrorMessage, w.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType, DependsOn = w.DependsOn, CorrelationId = w.CorrelationId }).OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal)
+            results.TryGetValue("w:" + w.WaitId, out var r) ? (byte[])r! : null, w.ErrorCode, w.ErrorMessage, w.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType, DependsOn = w.DependsOn, CorrelationId = w.CorrelationId }).OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal)
             .ToList();
-        var inbox = Hash(a[4]).Where(kv => !kv.Key.StartsWith("m:", StringComparison.Ordinal)).Select(kv => Dec<WfMessage>(kv.Value))
+        var inbox = Hash(a[4]).Concat(Hash(a[10])).Where(kv => !kv.Key.StartsWith("m:", StringComparison.Ordinal)).Select(kv => Dec<WfMessage>(kv.Value))
             .Select(m => new WorkflowInboxRow(m.Seq, m.EventName, m.MessageId, m.Payload, m.AcceptedAt, m.ConsumedBy)).OrderBy(m => m.Seq).ToList();
         var attributes = Hash(a[5]).ToDictionary(kv => kv.Key, kv => (string)kv.Value!, StringComparer.Ordinal);
         var superseded = Hash(a[6]).Select(kv =>
@@ -489,13 +544,7 @@ internal sealed partial class RedisWorkflowStore
             return new WorkflowSupersededRow(Guid.ParseExact(kv.Key[..32], "N"), x.Kind, x.RecordId, x.Generation, (string?)data?["Name"], (string?)data?["State"],
                 x.Attempts, x.SupersededAt);
         }).OrderBy(x => x.SupersededAt).ThenBy(x => x.Kind, StringComparer.Ordinal).ThenBy(x => x.RecordId, StringComparer.Ordinal).ToList();
-        var history = Hash(a[7]).Select(kv =>
-        {
-            var o = JsonNode.Parse((string)kv.Value!)!.AsObject();
-            return new WorkflowHistoryRow(Guid.ParseExact(kv.Key, "N"), (string)o["operation"]!, (string)o["actorSubject"]!, (string?)o["actorDisplay"],
-                (string)o["actorScheme"]!, (string?)o["reason"], (long)o["expectedRevision"]!, (long)o["resultingRevision"]!, (int)o["generation"]!,
-                o["details"]?.ToJsonString() ?? "{}", DateTimeOffset.Parse((string)o["occurredAt"]!, CultureInfo.InvariantCulture));
-        }).OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId).ToList();
+        var history = Hash(a[7]).Select(kv => HistoryRow(kv.Key, kv.Value)).OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId).ToList();
         return new WorkflowRunRead(HeadOf(runId, d), head.TryGetValue("input", out var input) ? (byte[])input! : [], d.Result, d.ErrorMessage, d.CleanupError,
             d.CompensationError, attributes, steps, attempts, waits, inbox, superseded, history, wx.Now)
         {
@@ -552,13 +601,20 @@ internal sealed partial class RedisWorkflowStore
     /// the class's stored cursor, so runs that stay protected (an open parent, a successor that keeps its detail) never hide later
     /// ones. Complete only when the sweep reached the horizon; the cursor then starts over.
     /// </summary>
-    internal async Task<(int Expired, long Bytes, bool Complete)> ExpireDetailAsync(bool completed, int rows, long bytes, bool atLeastOne,
+    internal async Task<(int Expired, int Rows, long Bytes, bool Complete)> ExpireDetailAsync(bool completed, int rows, long bytes, bool atLeastOne,
         CancellationToken ct)
     {
         var policy = (await store.GetRetentionAsync(App, ct).ConfigureAwait(false)).Value.Policy.Policy;
         if ((completed ? policy.CompletedDetail : policy.FailedDetail) is not { } horizon)
         {
-            return (0, 0, true);
+            return (0, 0, 0, true);
+        }
+
+        // Runs an earlier batch marked and did not finish: their records first (24 §17.6).
+        var budget = new PurgeBudget(rows, bytes, atLeastOne);
+        if (!await PurgeMarkedAsync(budget, ct).ConfigureAwait(false) || (budget.Rows <= 0 && !budget.First))
+        {
+            return (0, rows - budget.Rows, bytes - budget.Bytes, false);
         }
 
         string[] states = completed ? ["completed", "cancelled", "continued"] : ["failed", "timed_out"];
@@ -568,10 +624,10 @@ internal sealed partial class RedisWorkflowStore
         var stored = (await ReadAsync(wx, [("G", ExpirySweep, cls, "")]).ConfigureAwait(false))[0]; // also fixes the decision time
         var cursor = stored.IsNull ? null : (string?)stored;
         var cutoff = wx.Now - horizon;
-        var (scanned, expired, used, end) = (0, 0, 0L, false);
+        var (scanned, expired, end) = (0, 0, false);
         bool Eligible(WfRunDoc d) => d.DetailExpiredAt is null && d.CompletedAt is { } at && at < cutoff && states.Contains(d.State) && d.PausedAt is null
             && !d.Compensating;
-        while (expired < rows && scanned < MaxScannedRuns)
+        while ((budget.Rows > 0 || budget.First) && scanned < MaxScannedRuns)
         {
             // The oldest finished runs whose detail is kept, in completion order up to the cutoff (the done index), a page at a time.
             var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxDone, (cursor is null ? "-" : "(" + cursor) + "\n(" + T19(cutoff),
@@ -590,14 +646,13 @@ internal sealed partial class RedisWorkflowStore
                 var id = Guid.ParseExact(member[20..], "N");
                 if (docs.TryGetValue(id, out var doc) && Eligible(doc))
                 {
-                    if (expired >= rows)
+                    if (budget.Rows <= 0 && !budget.First)
                     {
                         stop = true;
                         break;
                     }
 
-                    var left = bytes - used;
-                    var first = atLeastOne && expired == 0;
+                    var (left, first) = (budget.Bytes, budget.First);
                     var size = await Do("WorkflowExpireDetail", async t =>
                     {
                         if (await ReadRunAsync(t, id, Parts.None).ConfigureAwait(false) is not { } run || !Eligible(run.Doc))
@@ -613,12 +668,11 @@ internal sealed partial class RedisWorkflowStore
                             return 0L;
                         }
 
-                        // The detail bytes this expiry removes: the input, the result and every record the run keeps (step results,
-                        // inbox payloads, history), as the jobs' batch counts payloads and error texts (17 §4.1).
-                        var parts = await ReadAsync(t, [.. "stwixhv".Select(part => ("H", Sub(id, part), "", ""))]).ConfigureAwait(false);
-                        var size = run.Input.Length + (d.Result?.Length ?? 0) + 1L
-                            + parts.Sum(h => ((RedisResult[])h!).Sum(v => (long)((byte[]?)v)!.Length));
-                        if (size > left && !first)
+                        // Marked here (values cleared, detail refused from now on, 24 §17.6); its records are deleted in chunks by
+                        // PurgeMarkedAsync, which counts their bytes. This commit counts the input and result it clears.
+                        // A run after the first is taken only if all its records fit in what is left, as the SQL stores decide.
+                        var size = run.Input.Length + (d.Result?.Length ?? 0) + 1L;
+                        if (!first && (size > left || !await FitsAsync(t, id, left - size).ConfigureAwait(false)))
                         {
                             return -1L; // over the detail budget: this batch ends here, nothing written
                         }
@@ -626,10 +680,7 @@ internal sealed partial class RedisWorkflowStore
                         (d.Result, d.ErrorMessage, d.CleanupError, d.CompensationError, d.CompensationSteps, d.DetailExpiredAt) = (null, null, null, null, null, t.Now);
                         Touch(run);
                         t.HSet(RunKey(id), "input", Array.Empty<byte>());
-                        foreach (var part in "stwixhv")
-                        {
-                            t.Write("D", Sub(id, part), RedisValue.EmptyString, RedisValue.EmptyString);
-                        }
+                        t.ZAdd(PurgeSet, Hex(id));
 
                         // Counted in the class's progress by the cleanup script that consumes it, so an interruption before that
                         // script loses no count; under the cleanup gate, so drain and maintenance stop it as they stop the jobs' batch.
@@ -645,7 +696,13 @@ internal sealed partial class RedisWorkflowStore
 
                     if (size > 0)
                     {
-                        (expired, used) = (expired + 1, used + size);
+                        expired++;
+                        budget.Spend(1, size);
+                        if (!await PurgeMarkedAsync(budget, ct).ConfigureAwait(false))
+                        {
+                            stop = true;
+                            break;
+                        }
                     }
                 }
 
@@ -681,6 +738,140 @@ internal sealed partial class RedisWorkflowStore
                 return Task.FromResult(true);
             }, ct, lane: RxLane.Background).ConfigureAwait(false);
         }
-        return (expired, used, end);
+        return (expired, rows - budget.Rows, bytes - budget.Bytes, end);
+    }
+
+    /// <summary>Runs whose detail expired and whose records are still being deleted (24 §17.6), by hex ID.</summary>
+    const string PurgeSet = "wf:ix:purge";
+
+    /// <summary>A run's record hashes a detail expiry deletes.</summary>
+    const string DetailParts = "stwiaxhvrcb";
+
+    /// <summary>What a batch may still delete: records and value bytes; the first record of a batch is taken whatever its size.</summary>
+    sealed class PurgeBudget(int rows, long bytes, bool first)
+    {
+        public int Rows { get; private set; } = rows;
+
+        public long Bytes { get; private set; } = bytes;
+
+        public bool First { get; private set; } = first;
+
+        public void Spend(int rows, long bytes)
+        {
+            Rows -= rows;
+            Bytes -= bytes;
+            First = First && rows == 0;
+        }
+    }
+
+    /// <summary>Whether a run's record hashes hold at most <paramref name="bytes"/> of values, read a page at a time and no further.</summary>
+    async Task<bool> FitsAsync(Wx wx, Guid id, long bytes)
+    {
+        foreach (var part in DetailParts)
+        {
+            var cursor = "0";
+            do
+            {
+                var page = (RedisResult[])(await ReadAsync(wx, [("S", Sub(id, part), cursor, ScanPage.ToString(CultureInfo.InvariantCulture))])
+                    .ConfigureAwait(false))[0]!;
+                var items = (RedisResult[])page[1]!;
+                for (var i = 1; i < items.Length; i += 2)
+                {
+                    bytes -= ((byte[])items[i]!).Length;
+                }
+
+                if (bytes < 0)
+                {
+                    return false;
+                }
+
+                cursor = (string)page[0]!;
+            }
+            while (cursor != "0");
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Deletes the records of marked runs in chunks (an HSCAN page at a time, cut at the bytes left), each chunk its own commit under the
+    /// cleanup gate, and unmarks a run once its hashes are empty: no command ever handles a whole oversized history. True when no
+    /// marked run is left.
+    /// </summary>
+    async Task<bool> PurgeMarkedAsync(PurgeBudget budget, CancellationToken ct)
+    {
+        var wx = new Wx(ct);
+        while (true)
+        {
+            var marked = (RedisResult[])(await ReadAsync(wx, [("L", PurgeSet, "", "1")]).ConfigureAwait(false))[0]!;
+            if (marked.Length == 0)
+            {
+                return true;
+            }
+
+            var hex = (string)marked[0]!;
+            var id = Guid.ParseExact(hex, "N");
+            foreach (var part in DetailParts)
+            {
+                while (true)
+                {
+                    if (budget.Rows <= 0 && !budget.First)
+                    {
+                        return false;
+                    }
+
+                    // Taken fields are deleted before the next page, so every page starts over at cursor 0.
+                    var page = (RedisResult[])(await ReadAsync(wx, [("S", Sub(id, part), "0", Math.Clamp(budget.Rows, 1, ScanPage).ToString(CultureInfo.InvariantCulture))])
+                        .ConfigureAwait(false))[0]!;
+                    var items = (RedisResult[])page[1]!;
+                    if (items.Length == 0)
+                    {
+                        break;
+                    }
+
+                    var taken = new List<string>();
+                    long used = 0;
+                    for (var i = 0; i < items.Length && taken.Count < Math.Max(budget.Rows, 1); i += 2)
+                    {
+                        var size = ((byte[])items[i + 1]!).Length;
+                        if (!(taken.Count == 0 && budget.First) && used + size > budget.Bytes)
+                        {
+                            break;
+                        }
+
+                        taken.Add((string)items[i]!);
+                        used += size;
+                    }
+
+                    if (taken.Count == 0)
+                    {
+                        return false;
+                    }
+
+                    await Do("WorkflowPurgeDetail", t =>
+                    {
+                        foreach (var field in taken)
+                        {
+                            t.HDel(Sub(id, part), field);
+                        }
+
+                        t.Gate = 'n';
+                        return Task.FromResult(true);
+                    }, ct, lane: RxLane.Background).ConfigureAwait(false);
+                    budget.Spend(taken.Count, used);
+                    if (taken.Count < items.Length / 2)
+                    {
+                        return false; // the budget ran out inside this page
+                    }
+                }
+            }
+
+            await Do("WorkflowPurgeDone", t =>
+            {
+                t.ZRem(PurgeSet, hex);
+                t.Gate = 'n';
+                return Task.FromResult(true);
+            }, ct, lane: RxLane.Background).ConfigureAwait(false);
+        }
     }
 }

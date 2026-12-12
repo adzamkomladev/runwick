@@ -158,6 +158,58 @@ internal sealed partial class PgWorkflowStore
             superseded, history, head.Now) { Activations = activations };
     }, ct);
 
+    /// <summary>A run's head for a paged read, with the read time; null when the run is unknown here.</summary>
+    async Task<(WorkflowRunHead Head, DateTimeOffset Now)?> PageHeadAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, CancellationToken ct) =>
+        (await Rows(conn, tx, $"SELECT {HeadColumns}, now() FROM runwick.wf_runs AS r WHERE r.run_id = @run AND r.application = @app",
+            r => ((WorkflowRunHead, DateTimeOffset)?)(Head(r), r.GetFieldValue<DateTimeOffset>(26)), ct, ("run", runId), ("app", App)).ConfigureAwait(false))
+            .SingleOrDefault();
+
+    /// <summary>A steps page (24 §17.2) in SQL: the page's rows without results, and identities only for mapping dependencies.</summary>
+    public Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct) =>
+        Budgeted<WorkflowStepPage?>(async (conn, tx) =>
+        {
+            if (await PageHeadAsync(conn, tx, runId, ct).ConfigureAwait(false) is not { } head)
+            {
+                return null;
+            }
+
+            var p = ("run", (object?)runId);
+            var steps = await Rows(conn, tx, """
+                SELECT step_id, ordinal, kind, name, key, occurrence, state, result IS NOT NULL, error_code, error_message, attempts, generation, created_at,
+                       completed_at, result_type, depends_on, inherited_from
+                FROM runwick.wf_steps WHERE run_id = @run AND (@after_id::text IS NULL OR (ordinal, step_id) > (@after_ordinal, @after_id::text))
+                ORDER BY ordinal, step_id LIMIT @limit
+                """, r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), r.GetString(6),
+                null, Text(r, 8), Text(r, 9), r.GetInt32(10), r.GetInt32(11), r.GetFieldValue<DateTimeOffset>(12), r.GetFieldValue<DateTimeOffset>(13), Text(r, 14))
+                {
+                    DependsOn = WorkflowValues.SplitDepends(Text(r, 15)), InheritedFrom = Id(r, 16), HasResult = r.GetBoolean(7),
+                }, ct, p, ("after_ordinal", after?.Ordinal ?? 0), ("after_id", after?.StepId), ("limit", limit)).ConfigureAwait(false);
+            var ids = await Rows(conn, tx, "SELECT step_id FROM runwick.wf_steps WHERE run_id = @run", r => r.GetString(0), ct, p).ConfigureAwait(false);
+            var waits = await Rows(conn, tx, "SELECT wait_id, depends_on FROM runwick.wf_waits WHERE run_id = @run",
+                r => (r.GetString(0), WorkflowValues.SplitDepends(Text(r, 1))), ct, p).ConfigureAwait(false);
+            return new WorkflowStepPage(head.Head, steps, ids, waits.ToDictionary(w => w.Item1, w => w.Item2, StringComparer.Ordinal), head.Now);
+        }, ct);
+
+    /// <summary>A history page (24 §17.2) in SQL.</summary>
+    public Task<WorkflowHistoryPage?> ReadHistoryAsync(Guid runId, (long Revision, Guid CommandId)? after, int limit, CancellationToken ct) =>
+        Budgeted<WorkflowHistoryPage?>(async (conn, tx) =>
+        {
+            if (await PageHeadAsync(conn, tx, runId, ct).ConfigureAwait(false) is not { } head)
+            {
+                return null;
+            }
+
+            var history = await Rows(conn, tx, """
+                SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details::text,
+                       occurred_at
+                FROM runwick.wf_history WHERE run_id = @run AND (@after_id::uuid IS NULL OR (resulting_revision, command_id) > (@after_revision, @after_id::uuid))
+                ORDER BY resulting_revision, command_id LIMIT @limit
+                """, r => new WorkflowHistoryRow(r.GetGuid(0), r.GetString(1), r.GetString(2), Text(r, 3), r.GetString(4), Text(r, 5), r.GetInt64(6), r.GetInt64(7),
+                r.GetInt32(8), r.GetString(9), r.GetFieldValue<DateTimeOffset>(10)), ct, ("run", runId), ("after_revision", after?.Revision ?? 0L),
+                ("after_id", after?.CommandId), ("limit", limit)).ConfigureAwait(false);
+            return new WorkflowHistoryPage(head.Head, history, head.Now);
+        }, ct);
+
     /// <summary>
     /// The workflow gauges' snapshot (24 §19.2), three statements on the partial indexes <c>wf_runs_active_ix</c> and <c>wf_waits_due_ix</c>:
     /// only active runs and open due waits are read, never finished history. Counts stop at <see cref="WorkflowSample.MaxCount"/>.

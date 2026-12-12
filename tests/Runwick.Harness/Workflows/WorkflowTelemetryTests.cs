@@ -242,6 +242,36 @@ public abstract class WorkflowTelemetryTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF-BOUNDED-CLAIM")]
+    public async Task A_claim_reads_metadata_only_and_replay_reads_each_value_it_needs_once()
+    {
+        await using var f = await Start("wfbound");
+        var calls = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        CountingStore? counting = null;
+        var scripts = new SuiteScripts();
+        BoundedReads.Script(scripts);
+        await using var w = WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 1,
+            services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>(),
+            overrides: s =>
+            {
+                var inner = s.Last(d => d.ServiceType == typeof(IWorkflowStore));
+                s.Add(ServiceDescriptor.Singleton<IWorkflowStore>(sp => counting = new CountingStore(
+                    inner.ImplementationFactory is { } make ? (IWorkflowStore)make(sp) : (IWorkflowStore)inner.ImplementationInstance!, calls)));
+            });
+        await w.StartAsync();
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("bounded"), ct: Ct)).RunId;
+        bool Waiting(string name) => store.ReadRunAsync(run.Value, Ct).GetAwaiter().GetResult()!.Waits.Any(x => x.EventName == name && x.State == "open");
+        await WorkerHost.WaitUntil(() => Waiting("go"), Long, "go wait");
+        await Client(w).SignalAsync(run, "go", BoundedReads.GoPayload, "m-go", ct: Ct);
+        await WorkerHost.WaitUntil(() => Waiting("again"), Long, "again wait");
+        await Client(w).SignalAsync(run, "again", "x", "m-again", ct: Ct);
+        Assert.Equal(BoundedReads.Expected, (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        BoundedReads.Check(counting!, run.Value, (await store.ReadRunAsync(run.Value, Ct))!);
+    }
+
+    [Fact]
     [Trait("Case", "WF-TEL-02")]
     public async Task Registered_but_unused_workflows_add_no_store_calls_to_ordinary_jobs()
     {
@@ -273,78 +303,4 @@ public abstract class WorkflowTelemetryTestsBase
         Assert.True(calls.GetValueOrDefault("RepairAsync") <= (seconds * 1.2) + 2, $"{calls.GetValueOrDefault("RepairAsync")} repair passes in {seconds:F1} s");
     }
 
-    /// <summary>Counts every workflow store call by method, then forwards it.</summary>
-    sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<string, int> calls) : IWorkflowStore
-    {
-        T C<T>(T value, [System.Runtime.CompilerServices.CallerMemberName] string name = "")
-        {
-            calls.AddOrUpdate(name, 1, (_, n) => n + 1);
-            return value;
-        }
-
-        public Task<WorkflowStart> StartAsync(NewRun run, CancellationToken ct) => C(inner.StartAsync(run, ct));
-
-        public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId, Func<string, int, bool> supported,
-            CancellationToken ct) => C(inner.ClaimAsync(runId, activationSeq, waitId, jobId, attemptId, supported, ct));
-
-        public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => C(inner.LoadAsync(runId, attemptId, ct));
-
-        public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-            IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) =>
-            C(inner.SaveStepAsync(runId, attemptId, stepId, step, attempts, attributes, ct, retry));
-
-        public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct) =>
-            C(inner.ResolveWaitAsync(runId, attemptId, waits, ct));
-
-        public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-            IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => C(inner.ParkAsync(runId, attemptId, waits, attributes, attemptScope, ct, cleanup));
-
-        public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
-            IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct, string? cleanupState = null,
-            string? cleanupError = null) =>
-            C(inner.FinishAsync(runId, attemptId, state, result, errorCode, errorMessage, attributes, attemptScope, ct, cleanupState, cleanupError));
-
-        public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
-            CancellationToken ct) => C(inner.ContinueAsync(runId, attemptId, next, attributes, attemptScope, ct));
-
-        public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct) =>
-            C(inner.SignalAsync(runId, eventName, correlationId, messageId, payload, ct));
-
-        public Task<bool?> AbandonAsync(Guid runId, string reason, bool whenDue, CancellationToken ct) => C(inner.AbandonAsync(runId, reason, whenDue, ct));
-
-        public Task<string?> AbandonReasonAsync(Guid runId, CancellationToken ct) => C(inner.AbandonReasonAsync(runId, ct));
-
-        public Task<int> RepairAsync(int page, CancellationToken ct) => C(inner.RepairAsync(page, ct));
-
-        public Task<RunRow?> GetAsync(Guid runId, CancellationToken ct) => C(inner.GetAsync(runId, ct));
-
-        public Task<StoreReply<WorkflowControlResult>> ControlAsync(WorkflowCommand command, WorkflowAction action, CancellationToken ct) =>
-            C(inner.ControlAsync(command, action, ct));
-
-        public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct) => C(inner.PreviewRerunAsync(runId, stepId, fork, ct));
-
-        public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
-            CancellationToken ct) => C(inner.EndCompensationAsync(runId, attemptId, error, attributes, attemptScope, ct));
-
-        public Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct) => C(inner.SampleAsync(overdueAfter, ct));
-
-        public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit,
-            CancellationToken ct) =>
-            C(inner.FindByAttributesAsync(attributes, queues, limit, ct));
-
-        public Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,
-            CancellationToken ct) => C(inner.ListRunsAsync(filter, after, limit, ct));
-
-        public Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct) => C(inner.CountRunsAsync(filter, ct));
-
-        public Task<IReadOnlyList<(int Bucket, string State, long Runs)>> CountBucketsAsync(WorkflowRunFilter filter, TimeSpan bucket, CancellationToken ct) =>
-            C(inner.CountBucketsAsync(filter, bucket, ct));
-
-        public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => C(inner.ReadRunAsync(runId, ct));
-
-        public Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct) => C(inner.FindByBusinessIdAsync(name, businessId, ct));
-
-        public Task<string> AuditDisclosureAsync(Guid commandId, Guid runId, string operation, string target, ControlActor actor, CancellationToken ct) =>
-            C(inner.AuditDisclosureAsync(commandId, runId, operation, target, actor, ct));
-    }
 }

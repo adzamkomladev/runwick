@@ -129,6 +129,7 @@ internal sealed partial class SqliteWorkflowStore
 
                 tx.Exec(Q(tx, "UPDATE runwick_wf_waits SET state = 'resolved', resolved_at = @now WHERE run_id = @run AND wait_id = @wait")
                     .P("run", id).P("wait", a.WaitId).P("now", tx.Now));
+                Woke(tx, id, a.WaitId!);
                 Ready(tx, id, run, bump: true);
                 details["wait"] = a.WaitId;
                 effect = run.Paused ? "woken_paused" : "woken";

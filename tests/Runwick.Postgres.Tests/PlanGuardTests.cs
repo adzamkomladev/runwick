@@ -144,7 +144,7 @@ public sealed class PlanGuardTests
         var tuples = await f.CountAsync(Tuples);
         var (rows1, sig1) = await GuardedEstimateAsync();
         var otherRows1 = await OtherEstimateAsync();
-        Assert.Equal(new string('0', 15), sig1);
+        Assert.Equal(new string('0', 17), sig1); // 17 guarded tables, scaling_events the 13th
 
         for (var i = 0; await f.CountAsync("SELECT pg_relation_size('runwick.scaling_events'::regclass)") < 1048576; i++)
         {
@@ -158,7 +158,7 @@ public sealed class PlanGuardTests
         // The guarded connection sees the new class, drops its plans and plans again with the real size; the other
         // connection, which never ran the guard, keeps the plan it built on the empty table.
         var (rows2, sig2) = await GuardedEstimateAsync();
-        Assert.Equal(new string('0', 12) + "300", sig2);
+        Assert.Equal(new string('0', 12) + "30000", sig2);
         Assert.True(rows2 > rows1, $"guarded estimate {rows1} -> {rows2}: the cached plan was not rebuilt");
         Assert.Equal(otherRows1, await OtherEstimateAsync());
         Assert.Equal(tuples, await f.CountAsync(Tuples));
@@ -241,7 +241,7 @@ public sealed class PlanGuardTests
                     await tx.CommitAsync(Ct);
                 }
 
-                Assert.Equal(new string('0', 12) + "100", await ScalarAsync(conn, "SELECT current_setting('runwick.plan_sig', true)"));
+                Assert.Equal(new string('0', 12) + "10000", await ScalarAsync(conn, "SELECT current_setting('runwick.plan_sig', true)"));
                 Assert.Single(warnings);
                 Assert.Equal(tuples, await f.CountAsync(Tuples));
 
@@ -332,7 +332,7 @@ public sealed class PlanGuardTests
 
             var p = c.Prepared.Prepare(new PingJob("call"));
             Assert.Equal(StoreStatus.Applied, (await store.DispatchAsync(Command(p, application: c.Application), Ct)).Status);
-            Assert.Equal(15, (await SignatureAsync(sources))?.Length);
+            Assert.Equal(17, (await SignatureAsync(sources))?.Length);
         }
 
         // A staged call runs on the caller's transaction and never runs it.
@@ -369,7 +369,7 @@ public sealed class PlanGuardTests
         Assert.True(unknown.Count == 0, "guarded but not a table with two indexes: " + string.Join(", ", unknown));
         var both = SmallByDesign.Where(guarded.Contains).ToList();
         Assert.True(both.Count == 0, "both guarded and small by design: " + string.Join(", ", both));
-        Assert.Equal(15, guarded.Count);
+        Assert.Equal(17, guarded.Count);
     }
 
     [Theory]

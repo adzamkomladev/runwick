@@ -340,11 +340,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 $"This worker has no handler for workflow {row.Name} version {row.Version}.");
         }
 
+        // A fresh claim takes the waits resolved outside an activation since the last one (24 §19.4); a retake leaves them for none.
+        var woke = tx.One(Q(tx, "SELECT woke_waits FROM runwick_wf_runs WHERE run_id = @run").P("run", runId), r => r.StrN(0));
         tx.Exec(Q(tx, """
             UPDATE runwick_wf_runs SET state = 'running', owner_attempt = @attempt, owner_job = @job, revision = revision + 1, updated_at = @now,
-                abandon_reason = CASE WHEN @latch THEN 'timed_out' ELSE abandon_reason END
+                abandon_reason = CASE WHEN @latch THEN 'timed_out' ELSE abandon_reason END, woke_waits = CASE WHEN @retake THEN woke_waits END
             WHERE run_id = @run
-            """).P("run", runId).P("attempt", attemptId).P("job", jobId).P("now", tx.Now).P("latch", latch));
+            """).P("run", runId).P("attempt", attemptId).P("job", jobId).P("now", tx.Now).P("latch", latch).P("retake", retake));
         var snapshot = Load(tx, runId);
         if (retake)
         {
@@ -356,13 +358,42 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             INSERT INTO runwick_wf_activations (run_id, seq, eligible_at, claimed_at, reason, wait_id) VALUES (@run, @seq, @eligible, @now, @reason, @wait)
             ON CONFLICT DO NOTHING
             """).P("run", runId).P("seq", activationSeq).P("eligible", eligible).P("now", tx.Now).P("reason", reason).P("wait", waitId));
-        return snapshot with { Activation = new ActivationTiming(activationSeq, eligible, tx.Now, reason) };
+        return snapshot with
+        {
+            Activation = new ActivationTiming(activationSeq, eligible, tx.Now, reason)
+            {
+                Woke = [.. (WorkflowValues.SplitDepends(woke) ?? []).Concat(waitId is null ? [] : [waitId]).Distinct(StringComparer.Ordinal)],
+            },
+        };
     }, ct);
 
     public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => InTransaction(tx =>
     {
         Fence(tx, runId, attemptId);
         return Load(tx, runId);
+    }, ct);
+
+    /// <summary>Values replay asks for (24 §2.2), as PgWorkflowStore: read on a reader snapshot, off the writer, with the owner checked in it.</summary>
+    public Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids,
+        CancellationToken ct) => runner.ReadAsync<IReadOnlyDictionary<string, byte[]>>(conn =>
+    {
+        var tx = NewTx(conn, null, Op(SqLane.Settlement, "WorkflowValues"), ct);
+        if (tx.One(Q(tx, "SELECT count(*) FROM runwick_wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'")
+            .P("run", runId).P("attempt", attemptId), r => r.GetInt64(0)) != 1)
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
+        }
+
+        var (table, key, value) = source switch
+        {
+            "step" => ("runwick_wf_steps", "step_id", "result"),
+            "wait" => ("runwick_wf_waits", "wait_id", "result"),
+            "message" => ("runwick_wf_inbox", "consumed_by_wait", "payload"),
+            _ => throw new ArgumentOutOfRangeException(nameof(source)),
+        };
+        var cmd = tx.SqlUncached();
+        cmd.CommandText = $"SELECT {key}, {value} FROM {table} WHERE run_id = @run AND {key} IN {cmd.In("id", [.. ids])} AND {value} IS NOT NULL";
+        return tx.Query(cmd.P("run", runId), r => (r.GetString(0), r.Blob(1))).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
     }, ct);
 
     static RunSnapshot Load(SqTx tx, Guid runId)
@@ -373,12 +404,14 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             FROM runwick_wf_runs WHERE run_id = @run
             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1), r.Blob(2), r.StrN(3), r.TimeN(4), r.GetInt32(5), r.GetInt32(6), r.GetString(7),
             r.StrN(8), (r.Time(9), r.GetString(10), r.StrN(11))));
+        // Bounded metadata (24 §2.2), as PgWorkflowStore.Load: no result but a patch marker's, no consumed message.
         var steps = tx.Query(Q(tx, """
-            SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, generation, depends_on
+            SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, CASE WHEN kind = 'patch' THEN result END, error_code, error_message,
+                   attempts, generation, depends_on, result IS NOT NULL AND kind <> 'patch'
             FROM runwick_wf_steps WHERE run_id = @run
             """).P("run", runId), r => new SavedStep(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5), r.Blob(6),
             r.GetString(7), r.IsDBNull(8) ? null : r.Blob(8), r.StrN(9), r.StrN(10), r.GetInt32(11))
-            { Generation = r.GetInt32(12), DependsOn = WorkflowValues.SplitDepends(r.StrN(13)) });
+            { Generation = r.GetInt32(12), DependsOn = WorkflowValues.SplitDepends(r.StrN(13)), Deferred = r.GetInt64(14) != 0 });
         var bases = tx.Query(Q(tx, """
             SELECT record_id, max(data ->> 'attempts') FROM runwick_wf_superseded WHERE run_id = @run AND record_kind = 'step' GROUP BY record_id
             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1)));
@@ -387,16 +420,18 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         var attempts = tx.Query(Q(tx, "SELECT step_id, max(attempt) FROM runwick_wf_step_attempts WHERE run_id = @run GROUP BY step_id").P("run", runId),
             r => (r.GetString(0), r.GetInt32(1)));
         var waits = tx.Query(Q(tx, """
-            SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result, error_code, error_message,
+            SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result IS NOT NULL, error_code, error_message,
                    created_at, resolved_at, depends_on, digest
             FROM runwick_wf_waits WHERE run_id = @run
             """).P("run", runId), r => new WaitRecord(r.GetString(0), r.GetString(1), r.StrN(2), r.TimeN(3), r.GetString(4), r.StrN(5), r.StrN(6),
-            r.StrN(7), r.UuidN(8), r.IsDBNull(9) ? null : r.Blob(9), r.StrN(10), r.StrN(11))
+            r.StrN(7), r.UuidN(8), null, r.StrN(10), r.StrN(11))
             {
                 CreatedAt = r.Time(12), ResolvedAt = r.TimeN(13), DependsOn = WorkflowValues.SplitDepends(r.StrN(14)), Digest = r.IsDBNull(15) ? null : r.Blob(15),
+                Deferred = r.GetInt64(9) != 0,
             });
         var inbox = tx.Query(Q(tx, """
-            SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick_wf_inbox WHERE run_id = @run ORDER BY seq
+            SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick_wf_inbox
+            WHERE run_id = @run AND consumed_by_wait IS NULL ORDER BY seq
             """).P("run", runId), r => new InboxMessage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.StrN(4), r.StrN(5), r.Time(6)));
         return new RunSnapshot(runId, name, version, input, steps, attempts.ToDictionary(a => a.Item1, a => a.Item2, StringComparer.Ordinal), waits, inbox)
         {
@@ -639,6 +674,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         ((ISqliteJobCompletion)attemptScope.GetService(typeof(ISqliteJobCompletion))!).CompleteInTransactionAsync(tx.Transaction!, tx.Ct)
             .GetAwaiter().GetResult();
 
+    /// <summary>A wait resolved outside an activation: the next fresh claim reports it once as one that woke the run (24 §19.4).</summary>
+    static void Woke(SqTx tx, Guid runId, string waitId) =>
+        tx.Exec(Q(tx, "UPDATE runwick_wf_runs SET woke_waits = CASE WHEN woke_waits IS NULL THEN @wait ELSE woke_waits || ',' || @wait END WHERE run_id = @run")
+            .P("run", runId).P("wait", waitId));
+
     /// <summary>Answers a parent's child wait and wakes the parent when it is parked (24 §9).</summary>
     void AnswerParent(SqTx tx, Guid parentRun, string waitId, byte[]? result, string? code, string? message)
     {
@@ -651,6 +691,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             UPDATE runwick_wf_waits SET state = 'resolved', result = @result, error_code = @code, error_message = @message, resolved_at = @now
             WHERE run_id = @run AND wait_id = @wait AND state = 'open'
             """).P("run", parentRun).P("wait", waitId).P("result", result).P("code", code).P("message", message).P("now", tx.Now));
+        if (answered == 1)
+        {
+            Woke(tx, parentRun, waitId);
+        }
+
         if (answered == 1 && parent.State == "waiting")
         {
             Ready(tx, parentRun, parent, bump: false);
@@ -801,6 +846,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 .P("run", runId).P("group", group).P("now", tx.Now));
         }
 
+        Woke(tx, runId, wait.Group ?? wait.Id);
         Ready(tx, runId, run, bump: false);
         return SignalDisposition.Accepted;
     }, ct, SqLane.Producer);

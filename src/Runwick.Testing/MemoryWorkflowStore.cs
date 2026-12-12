@@ -47,6 +47,9 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         public Dictionary<string, string> Attributes { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, int> AttemptBase { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>Waits resolved outside an activation since the last fresh claim, which reports them (24 §19.4).</summary>
+        public List<string> Woke { get; } = [];
+
         /// <summary>Step and wait records in the order they were first written: <c>s:</c> step ID or <c>w:</c> wait ID.</summary>
         public List<string> Recorded { get; } = [];
     }
@@ -267,9 +270,11 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         }
     }
 
-    RunSnapshot Load(Run run) => new(run.Id, run.Start.Name, run.Start.Version, run.Start.Input, [.. run.Steps.Values.Select(s => s.Step)],
+    // Bounded metadata as the stores load it (24 §2.2): no result but a patch marker's, no consumed message; replay reads the rest.
+    RunSnapshot Load(Run run) => new(run.Id, run.Start.Name, run.Start.Version, run.Start.Input,
+        [.. run.Steps.Values.Select(s => s.Step.Kind == "patch" ? s.Step : s.Step with { Result = null, Deferred = s.Step.Result is not null })],
         run.Attempts.Keys.GroupBy(k => k.Step).ToDictionary(g => g.Key, g => g.Max(k => k.Attempt), StringComparer.Ordinal),
-        [.. run.Waits.Values], [.. run.Inbox])
+        [.. run.Waits.Values.Select(w => w with { Result = null, Deferred = w.Result is not null })], [.. run.Inbox.Where(m => m.ConsumedByWait is null)])
     {
         AbandonReason = run.AbandonReason,
         DeadlineAt = run.DeadlineAt,
@@ -319,6 +324,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         }
 
         parent.Waits[waitId] = wait with { State = "resolved", Result = result, ErrorCode = code, ErrorMessage = message, ResolvedAt = Now };
+        parent.Woke.Add(waitId);
         if (parent.State == "waiting")
         {
             Ready(parent, bump: false);
@@ -394,10 +400,47 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
             (run.State, run.OwnerAttempt, run.OwnerJob) = ("running", attemptId, jobId);
             Touch(run);
             var snapshot = Load(run);
-            return Task.FromResult<RunSnapshot?>(retake ? snapshot : snapshot with
+            if (retake)
             {
-                Activation = new ActivationTiming(activationSeq, eligible, Now, waitId is not null ? "timer" : activationSeq == 1 ? "start" : "wake"),
+                return Task.FromResult<RunSnapshot?>(snapshot);
+            }
+
+            string[] woke = [.. run.Woke.Concat(waitId is null ? [] : [waitId]).Distinct(StringComparer.Ordinal)];
+            run.Woke.Clear();
+            return Task.FromResult<RunSnapshot?>(snapshot with
+            {
+                Activation = new ActivationTiming(activationSeq, eligible, Now, waitId is not null ? "timer" : activationSeq == 1 ? "start" : "wake") { Woke = woke },
             });
+        }
+    }
+
+    public Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids,
+        CancellationToken ct)
+    {
+        lock (_lock)
+        {
+            if (!_runs.TryGetValue(runId, out var run) || run.State != "running" || run.OwnerAttempt != attemptId)
+            {
+                throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
+            }
+
+            var found = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (var id in ids)
+            {
+                var value = source switch
+                {
+                    "step" => run.Steps.TryGetValue(id, out var s) ? s.Step.Result : null,
+                    "wait" => run.Waits.TryGetValue(id, out var w) ? w.Result : null,
+                    "message" => run.Inbox.FirstOrDefault(m => m.ConsumedByWait == id)?.Payload,
+                    _ => throw new ArgumentOutOfRangeException(nameof(source)),
+                };
+                if (value is not null)
+                {
+                    found[id] = value;
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<string, byte[]>>(found);
         }
     }
 
@@ -644,6 +687,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 }
             }
 
+            run.Woke.Add(wait.GroupId ?? wait.WaitId);
             Ready(run, bump: false);
             return Task.FromResult<SignalDisposition?>(SignalDisposition.Accepted);
         }
@@ -792,6 +836,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 }
 
                 run.Waits[a.WaitId] = sleep with { State = "resolved", ResolvedAt = Now };
+                run.Woke.Add(a.WaitId);
                 Ready(run, bump: true);
                 effect = run.Paused ? "woken_paused" : "woken";
                 break;

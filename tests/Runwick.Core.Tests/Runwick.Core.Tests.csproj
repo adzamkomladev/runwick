@@ -19,6 +19,9 @@
     <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Runwick.Harness\Workflows\BoundedReads.cs" Link="Workflows\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

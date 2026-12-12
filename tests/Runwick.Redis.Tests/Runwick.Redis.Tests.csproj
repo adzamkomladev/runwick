@@ -9,6 +9,7 @@
     <!-- The store-neutral management bodies (the SQL-reading workflow bodies stay PostgreSQL and SQLite only). -->
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowManagementTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowTelemetryTests.cs" Link="Workflows\%(Filename)%(Extension)" />
+    <Compile Include="..\Runwick.Harness\Workflows\BoundedReads.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowStoreDataTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowSafetyTests.cs" Link="Workflows\%(Filename)%(Extension)" />
   </ItemGroup>

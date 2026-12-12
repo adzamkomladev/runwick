@@ -304,7 +304,9 @@ public sealed class WorkflowHarness : IAsyncDisposable
                 _crash = crash;
             }
 
-            var handler = new WorkflowActivationHandler(_services.GetRequiredService<WorkflowRegistry>(), jobs, Store, context, scope.ServiceProvider, Clock);
+            // The registered store (the memory store, or a test's decorator of it).
+            var handler = new WorkflowActivationHandler(_services.GetRequiredService<WorkflowRegistry>(), jobs, _services.GetRequiredService<IWorkflowStore>(),
+                context, scope.ServiceProvider, Clock);
             var work = handler.HandleAsync(activation, cancel.Token);
             if (await Task.WhenAny(work, crash.Task).ConfigureAwait(false) == crash.Task)
             {

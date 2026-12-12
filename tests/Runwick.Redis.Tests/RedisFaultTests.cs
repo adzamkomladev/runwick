@@ -41,8 +41,10 @@ public sealed class RedisFaultTests
             {
                 return await call();
             }
+            // store_recovering: the call found the restarted node's intent pending and its own deadline already past (a slow restart
+            // under load), so it left the recovery to the background pass; the next try finds it recovered.
             catch (Exception ex) when (DateTime.UtcNow < until && ex is StoreNotAppliedException or StoreUnavailableException or RedisException
-                or TimeoutException or StoreOutcomeUnknownException { Code: "commit_outcome_unknown" })
+                or TimeoutException or StoreOutcomeUnknownException { Code: "commit_outcome_unknown" or "store_recovering" })
             {
                 await Task.Delay(200, Ct);
             }

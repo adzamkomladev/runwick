@@ -60,6 +60,9 @@ public sealed class WorkflowSuspensionTests
 
         public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => throw new NotSupportedException();
 
+        public Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids,
+            CancellationToken ct) => throw new NotSupportedException();
+
         public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
             IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => throw new NotSupportedException();
 
