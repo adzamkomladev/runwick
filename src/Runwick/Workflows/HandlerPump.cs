@@ -5,46 +5,103 @@ namespace Runwick.Workflows;
 /// <summary>
 /// The handler's own synchronization context for one invocation (24 §19.8): the handler and every continuation it awaits run one at
 /// a time, and an operation's result is handed over as its own item. A run of handler code between two awaits therefore never sees a
-/// result arrive half-way, so the dependencies an operation records are the same live and on replay. Step bodies run off it.
+/// result arrive half-way. Step bodies run off it. A throwing item is reported to <paramref name="faulted"/> and the pump goes on.
 /// </summary>
-internal sealed class HandlerPump : SynchronizationContext
+internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationContext
 {
     readonly Channel<(SendOrPostCallback Callback, object? State)> _items =
         Channel.CreateUnbounded<(SendOrPostCallback, object?)>(new UnboundedChannelOptions { SingleReader = true });
 
+    [ThreadStatic]
+    static HandlerPump? _running;
+
     /// <summary>Queues an item; after <see cref="Complete"/> it is dropped (the invocation is over, as for a parked handler).</summary>
     public override void Post(SendOrPostCallback d, object? state) => _items.Writer.TryWrite((d, state));
 
-    public override void Send(SendOrPostCallback d, object? state) =>
-        throw new NotSupportedException("A workflow handler cannot block on its own context.");
+    /// <summary>
+    /// Runs <paramref name="d"/> on the pump and waits for it: inline when already on the pump or when the pump has ended, otherwise as
+    /// the next items allow. A cancellation callback registered with the handler's context arrives here when the run is abandoned.
+    /// </summary>
+    public override void Send(SendOrPostCallback d, object? state)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        if (_running == this)
+        {
+            d(state);
+            return;
+        }
+
+        using var done = new ManualResetEventSlim();
+        Exception? error = null;
+        if (!_items.Writer.TryWrite((_ =>
+            {
+                try
+                {
+                    d(state);
+                }
+#pragma warning disable CA1031 // rethrown on the sending thread below
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    error = ex;
+                }
+                finally
+                {
+                    done.Set();
+                }
+            }, null)))
+        {
+            d(state); // the pump has ended: nothing else runs on it any more
+            return;
+        }
+
+        done.Wait();
+        if (error is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+        }
+    }
 
     public override SynchronizationContext CreateCopy() => this;
 
-    /// <summary>Runs <paramref name="action"/> on the pump; the task completes there, right after it.</summary>
+    /// <summary>
+    /// Runs <paramref name="action"/> on the pump; the task completes there, right after it. It completes with no context set, so the
+    /// engine's own continuations (no captured context) run inline and the handler's continuation is queued in this item: handler code
+    /// resumes in the order results were delivered, before anything handler code queues later (24 §19.8).
+    /// </summary>
     public Task Run(Action action)
     {
         var done = new TaskCompletionSource();
         Post(_ =>
         {
             action();
+            SetSynchronizationContext(null); // PumpAsync restores it after the item
             done.SetResult();
         }, null);
         return done.Task;
     }
 
-    /// <summary>Runs queued items until <see cref="Complete"/>.</summary>
+    /// <summary>Runs queued items until <see cref="Complete"/>, then the items queued before it.</summary>
     public async Task PumpAsync()
     {
         await foreach (var (callback, state) in _items.Reader.ReadAllAsync().ConfigureAwait(false))
         {
             var previous = Current;
             SetSynchronizationContext(this);
+            _running = this;
             try
             {
                 callback(state);
             }
+#pragma warning disable CA1031 // an item that throws (a callback posted by user code) faults the invocation, not the pump
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                faulted(ex);
+            }
             finally
             {
+                _running = null;
                 SetSynchronizationContext(previous);
             }
         }

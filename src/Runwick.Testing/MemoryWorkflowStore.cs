@@ -117,6 +117,15 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         }
     }
 
+    /// <summary>The earliest deadline after now of a run whose handler is running (not yet abandoned); null when none.</summary>
+    public DateTimeOffset? RunningDeadline()
+    {
+        lock (_lock)
+        {
+            return _runs.Values.Where(r => r.State == "running" && r.AbandonReason is null && r.DeadlineAt > Now).Select(r => r.DeadlineAt).Min();
+        }
+    }
+
     /// <summary>A crashed attempt: every later write of it is refused, as for a worker whose lease was lost.</summary>
     public void Kill(Guid attempt)
     {
@@ -396,12 +405,17 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     }
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct)
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null)
     {
         lock (_lock)
         {
             var run = Fence(runId, attemptId);
-            if (step is not null && !run.Steps.ContainsKey(stepId))
+            if (retry is not null && !run.Waits.ContainsKey(retry.WaitId))
+            {
+                run.Waits[retry.WaitId] = retry with { CreatedAt = Now };
+            }
+
+            if (step is not null && (!run.Steps.TryGetValue(stepId, out var had) || had.Step.State == "pending"))
             {
                 run.Steps[stepId] = (step with { Generation = 1 }, attempts.Count > 0 ? attempts[0].StartedAt : Now, Now);
                 if (!run.Recorded.Contains("s:" + stepId))

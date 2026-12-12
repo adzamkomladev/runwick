@@ -779,3 +779,10 @@ public sealed class RedisWorkflowIndexTests
         Assert.Equal((await store.GetAsync(queue, ct))!.UpdatedAt, oldest.Since);
     }
 }
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class RedisWorkflowStoreDataTests : WorkflowStoreDataTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}

@@ -56,8 +56,11 @@ internal sealed record WaitRecord(string WaitId, string Kind, string? EventName,
 
     public DateTimeOffset? ResolvedAt { get; init; }
 
-    /// <summary>Recorded dependencies (24 §19.8) of an event, read, sleep, group or child wait. Null: not recorded.</summary>
+    /// <summary>Recorded dependencies (24 §19.8) of an event, read, sleep, group, child or retry wait. Null: not recorded.</summary>
     public IReadOnlyList<string>? DependsOn { get; init; }
+
+    /// <summary>The semantic digest of an event, read, sleep, group or child wait (24 §2.4, WF27), compared on replay. Null: none.</summary>
+    public byte[]? Digest { get; init; }
 }
 
 internal sealed record InboxMessage(long Seq, string EventName, string MessageId, byte[] Payload, string? ConsumedByWait,
@@ -194,9 +197,13 @@ internal interface IWorkflowStore
     /// <summary>Reads the run's history again for an owner that continues in the same activation.</summary>
     Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct);
 
-    /// <summary>A finished step (or, with <paramref name="step"/> null, only the tries before a parked retry) and its attempt rows.</summary>
+    /// <summary>
+    /// A finished step (or, with <paramref name="step"/> null, only the tries before a parked retry) and its attempt rows. A step in state
+    /// <c>pending</c> (a compensatable effect about to run, 24 §2.5) is replaced by its final save; no other saved step is ever replaced.
+    /// <paramref name="retry"/>, when set, is the open retry wait of a parked retry, saved with the tries so its due time survives a crash.
+    /// </summary>
     Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct);
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null);
 
     /// <summary>Records waits answered inside the activation (a group with its members), consuming each record's inbox <c>Seq</c>.</summary>
     Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct);

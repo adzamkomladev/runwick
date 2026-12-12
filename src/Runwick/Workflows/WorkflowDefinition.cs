@@ -148,15 +148,39 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
     /// <summary>The newest registered version of a workflow name (a start intent pins to it).</summary>
     public WorkflowDefinition? Newest(string name) => workflows.Where(w => w.Name == name).MaxBy(w => w.Version);
 
-    /// <summary>A new run for <paramref name="input"/> pinned to the newest registered version (a start, child or continuation).</summary>
-    public (WorkflowDefinition Definition, NewRun Run) NewRun(object input, JobRegistry jobs, string? businessId, TimeSpan? timeout,
-        IReadOnlyDictionary<string, string>? attributes = null, WorkflowDefinition? pinned = null)
+    /// <summary>
+    /// An older version's input given for the newest version: its JSON must bind to the newest input type (runwick.json v1), or the call
+    /// is refused, so a successor or child never runs an old version by accident and never gets an input its handler cannot read.
+    /// </summary>
+    static object Upgrade(object input, WorkflowDefinition definition)
     {
-        var definition = pinned ?? ForInput(input.GetType())
+        try
+        {
+            return WorkflowValues.Deserialize(WorkflowValues.Serialize(input, input.GetType(), WorkflowValues.MaxInputBytes, "workflow input"), definition.InputType)
+                ?? throw new JsonException("null input");
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            throw new ArgumentException(
+                $"Workflow {definition.Name} version {definition.Version} takes {definition.InputType.Name}; the given {input.GetType().Name} does not bind to it.",
+                nameof(input), ex);
+        }
+    }
+
+    /// <summary>
+    /// A new run for <paramref name="input"/> pinned to the newest registered version of its input type (a start), or with
+    /// <paramref name="newestOfName"/> of its workflow name, even when an older version's input type is given (a child or continuation,
+    /// 24 §9, §10).
+    /// </summary>
+    public (WorkflowDefinition Definition, NewRun Run) NewRun(object input, JobRegistry jobs, string? businessId, TimeSpan? timeout,
+        IReadOnlyDictionary<string, string>? attributes = null, WorkflowDefinition? pinned = null, bool newestOfName = false)
+    {
+        var definition = pinned ?? (ForInput(input.GetType()) is { } own ? newestOfName ? Newest(own.Name) : own : null)
             ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotRegistered, $"No workflow is registered for {input.GetType().Name}.");
         if (input.GetType() != definition.InputType)
         {
-            throw new ArgumentException($"Workflow {definition.Name} version {definition.Version} takes {definition.InputType.Name}.", nameof(input));
+            input = pinned is null ? Upgrade(input, definition)
+                : throw new ArgumentException($"Workflow {definition.Name} version {definition.Version} takes {definition.InputType.Name}.", nameof(input));
         }
 
         WorkflowValues.CheckAttributes(attributes);
@@ -174,8 +198,9 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
         }
 
         var bytes = WorkflowValues.Serialize(input, definition.InputType, WorkflowValues.MaxInputBytes, "workflow input");
-        return (definition, new NewRun(runId, jobs.Application, definition.Name, definition.Version, jobs.ByType(typeof(WorkflowActivation))!.Queue,
-            businessId, bytes, WorkflowValues.InputDigest(bytes), timeout) { Attributes = attributes, TraceParent = WorkflowTelemetry.CurrentTraceParent() });
+        var queue = jobs.ByType(typeof(WorkflowActivation))!.Queue;
+        return (definition, new NewRun(runId, jobs.Application, definition.Name, definition.Version, queue,
+            businessId, bytes, WorkflowValues.StartDigest(bytes, definition.Version, queue, timeout), timeout) { Attributes = attributes, TraceParent = WorkflowTelemetry.CurrentTraceParent() });
     }
 }
 
@@ -218,6 +243,9 @@ internal static class WorkflowValues
     public const int MaxGroupMembers = 16;
     public const int MaxChainLength = 10_000;
 
+    /// <summary>Recorded dependencies kept per operation (24 §19.8): the most recently delivered ones, so a wide join stays bounded.</summary>
+    public const int MaxDependencies = 16;
+
     /// <summary>A retry delay at or above this parks the run with a timer; a shorter one retries inside the activation (24 §4).</summary>
     public static readonly TimeSpan ParkedRetryDelay = TimeSpan.FromSeconds(1);
 
@@ -254,11 +282,27 @@ internal static class WorkflowValues
         }
     }
 
+    /// <summary>Serializes into a buffer bounded by <paramref name="limit"/>, so an oversized value fails before it is all in memory.</summary>
     public static byte[] Serialize(object? value, Type type, int limit, string what)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, type, RunwickJsonProfile.V1.Options);
-        return bytes.Length <= limit ? bytes
-            : throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"The {what} is {bytes.Length} bytes; the limit is {limit}.");
+        using var buffer = new BoundedBufferWriter(limit);
+        var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = RunwickJsonProfile.V1.Options.Encoder });
+        try
+        {
+            JsonSerializer.Serialize(writer, value, type, RunwickJsonProfile.V1.Options);
+            writer.Flush();
+        }
+        catch (BoundedBufferWriter.LimitExceededException)
+        {
+            writer.Reset(); // drops the pending bytes, so disposing does not flush them past the limit again
+            throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"The {what} is over the limit of {limit} bytes.");
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+
+        return buffer.ToArray();
     }
 
     public static object? Deserialize(byte[] bytes, Type type) => JsonSerializer.Deserialize(bytes, type, RunwickJsonProfile.V1.Options);
@@ -266,6 +310,18 @@ internal static class WorkflowValues
     public static T? Deserialize<T>(byte[] bytes) => (T?)Deserialize(bytes, typeof(T));
 
     public static byte[] InputDigest(byte[] input) => SHA256.HashData(input);
+
+    /// <summary>
+    /// What an identical start must repeat (plan "Start identity"): the canonical input, the pinned version, the queue and the start
+    /// policy (the effective timeout). A start under the same business ID that changes any of them is <c>workflow_start_conflict</c>.
+    /// </summary>
+    public static byte[] StartDigest(byte[] input, int version, string queue, TimeSpan? timeout) =>
+        Fingerprints.Digest("runwick.workflow-start.v1", CanonicalValue.Object().Add("input", Convert.ToHexStringLower(SHA256.HashData(input)))
+            .Add("version", version).Add("queue", queue).Add("timeout", timeout?.Ticks ?? -1).Build());
+
+    /// <summary>A wait's semantic digest (24 §2.4, WF27): its kind and declared intent; compared on replay.</summary>
+    public static byte[] WaitDigest(string kind, CanonicalObjectBuilder intent) =>
+        Fingerprints.Digest("runwick.workflow-wait.v1", intent.Add("kind", kind).Build());
 
     static CanonicalObjectBuilder Identity(string kind, string name, string? key, int occurrence) =>
         CanonicalValue.Object().Add("kind", kind).Add("name", name).Add("key", key).Add("occurrence", occurrence);

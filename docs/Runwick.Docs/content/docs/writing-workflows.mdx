@@ -109,9 +109,10 @@ The method runs again from the top on every wake-up. For the saved results to li
 
 - **Do not read the clock, a random number or a new GUID between steps.** Put it in a step (`await wf.StepAsync("id", () => Task.FromResult(Guid.NewGuid()))`) and use the saved value.
 - **Do not read settings that can change** and branch on them between steps, for the same reason.
-- **Do not change the order or names of steps in code that old runs still use.** A run whose history no longer matches your code stops in needs attention with the code `workflow_replay_mismatch`, before any new effect. [Change a running workflow](#changing-a-workflow-that-is-running) shows the safe ways.
+- **Do not change the order or names of steps in code that old runs still use.** A run whose history no longer matches your code stops in needs attention with the code `workflow_replay_mismatch`, before any new effect. That includes a removed or renamed step or wait, and a wait whose type, timeout, delay or child input changed. [Change a running workflow](#changing-a-workflow-that-is-running) shows the safe ways.
 - **Do not keep a lock, a connection or a stream open across a wait.** When a run parks, the method does not finish. `finally` blocks and `using` disposals after the wait do not run in that invocation.
 - **Do not block on a `wf` call** (`.Result`, `.Wait()`) **or use `ConfigureAwait(false)` in the workflow method.** The method runs on its own context, one piece of code at a time, so Runwick can record which results each step had seen. Blocking on a call stops that context for good, and `ConfigureAwait(false)` leaves it. Inside a step body both are fine.
+- **Do not await `Task.Delay` or `Task.Yield` between `wf` calls.** Use `wf.SleepAsync` for a pause. A plain await there can make a replay think a saved step was skipped.
 - Only calls on `wf` are saved. Plain code between them is not protected.
 
 ## Waits
@@ -226,7 +227,7 @@ return Task.WhenAll(input.Lines.Select(line =>
 
 Up to 32 step bodies run at once in one wake-up. If one branch reaches a wait while others are still running, the others finish and are saved first, then the run parks.
 
-Runwick records which results the method already had when it called each step, wait or child. Steps started together, as above, depend on the same earlier step; the step after `Task.WhenAll` depends on all of them. The dashboard draws its graph from these records, and the "where did the time go" analysis follows them.
+Runwick records which results the method already had when it called each step, wait or child. Steps started together, as above, depend on the same earlier step; the step after `Task.WhenAll` depends on all of them. The dashboard draws its graph from these records, and the "where did the time go" analysis follows them. Each call keeps at most the 16 most recent results it had seen.
 
 ## Children
 
@@ -245,7 +246,7 @@ var invoice = await wf.RunWorkflowAsync("invoice", new CreateInvoice(input.Order
 ```
 
 - A failed or cancelled child parks the run in needs attention when you use `RunJobAsync` or `RunWorkflowAsync`. The `Try` forms return the failure to your code.
-- A child workflow starts on the newest version that is registered, and its business ID is built from the parent's run ID.
+- A child workflow starts on the newest version that is registered, and its business ID is built from the parent's run ID. That holds even if you pass an older version's input type; its fields must fit the newest input type. `ContinueAsNewAsync` works the same way.
 - A child is independent. Cancelling or timing out the parent does not cancel it.
 - A child job's end is found by a pass that runs about once a second, so the parent can wake up to about a second late. A child workflow wakes its parent at once.
 - Children started together in one `Task.WhenAll` are created one at a time, one wake-up each. They still run in parallel once started.
@@ -274,7 +275,7 @@ public Task OnAbandonedAsync(CleanupInput input, IWorkflowContext wf, AbandonRea
     wf.StepAsync("release", step => inventory.ReleaseAsync(input.OrderId, step.IdempotencyKey, step.CancellationToken));
 ```
 
-Cleanup steps are saved like any other step, so a crash during cleanup does not repeat the ones that finished. Cleanup may wait or retry. If a cleanup step ends in failure, the run still ends as cancelled or timed out, and the run's cleanup state says `failed`.
+Cleanup steps are saved like any other step, so a crash during cleanup does not repeat the ones that finished. Cleanup may wait or retry, but it cannot continue as new. If a cleanup step ends in failure, the run still ends as cancelled or timed out, and the run's cleanup state says `failed`.
 
 ### Undo steps on request
 
@@ -366,7 +367,7 @@ var start = await client.StartAsync(
 // start.Created is false when the business ID already had an identical run.
 ```
 
-- With a **business ID**, starting twice with the same input returns the same run. Starting with a different input under the same business ID throws `WorkflowException` with the code `workflow_start_conflict`. Without one, every call is a new run.
+- With a **business ID**, starting twice with the same input returns the same run. Starting with a different input, or with another version, queue or timeout, under the same business ID throws `WorkflowException` with the code `workflow_start_conflict`. Without one, every call is a new run.
 - `WaitForResultAsync` waits for the run to end and follows continuation. It returns the result, or a failed, cancelled or timed-out outcome. It is meant for tests and tools. A web request should not wait on a run that takes days.
 - `GetAsync` returns a small status. It never returns the input or the result.
 

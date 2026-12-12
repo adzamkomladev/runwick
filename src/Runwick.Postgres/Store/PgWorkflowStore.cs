@@ -323,11 +323,14 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             r => (r.GetString(0), r.GetInt32(1)), ct, ("run", runId)).ConfigureAwait(false);
         var waits = await Rows(conn, tx, """
             SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result, error_code, error_message,
-                   created_at, resolved_at, depends_on
+                   created_at, resolved_at, depends_on, digest
             FROM runwick.wf_waits WHERE run_id = @run
             """, r => new WaitRecord(r.GetString(0), r.GetString(1), Text(r, 2), Time(r, 3), r.GetString(4), Text(r, 5), Text(r, 6), Text(r, 7),
             r.IsDBNull(8) ? null : r.GetGuid(8), r.IsDBNull(9) ? null : (byte[])r[9], Text(r, 10), Text(r, 11))
-            { CreatedAt = r.GetFieldValue<DateTimeOffset>(12), ResolvedAt = Time(r, 13), DependsOn = WorkflowValues.SplitDepends(Text(r, 14)) }, ct, ("run", runId)).ConfigureAwait(false);
+            {
+                CreatedAt = r.GetFieldValue<DateTimeOffset>(12), ResolvedAt = Time(r, 13), DependsOn = WorkflowValues.SplitDepends(Text(r, 14)),
+                Digest = r.IsDBNull(15) ? null : (byte[])r[15],
+            }, ct, ("run", runId)).ConfigureAwait(false);
         var inbox = await Rows(conn, tx, """
             SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
             """, r => new InboxMessage(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], Text(r, 4), Text(r, 5), r.GetFieldValue<DateTimeOffset>(6)),
@@ -373,9 +376,19 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     }
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct) => InTransaction(async (conn, tx) =>
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) => InTransaction(async (conn, tx) =>
     {
         await SaveStep(conn, tx, new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes), ct).ConfigureAwait(false);
+        if (retry is not null)
+        {
+            // The parked retry's due time, with its tries (24 §2.5); the park stages its timer.
+            await Exec(conn, tx, """
+                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, due_at, state, created_at, depends_on)
+                VALUES (@run, @wait, 'retry', @due, 'open', now(), @depends::text) ON CONFLICT DO NOTHING
+                """, ct, ("run", runId), ("wait", retry.WaitId), ("due", retry.DueAt!.Value), ("depends", WorkflowValues.JoinDepends(retry.DependsOn)))
+                .ConfigureAwait(false);
+        }
+
         return true;
     }, ct);
 
@@ -391,7 +404,9 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
                     error_message, attempts, generation, created_at, completed_at, result_type, depends_on)
                 VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, @state, @result, @code, @message, @attempts, @generation,
                     coalesce(@created::timestamptz, now()), now(), @type::text, @depends::text)
-                ON CONFLICT DO NOTHING
+                ON CONFLICT (run_id, step_id) DO UPDATE SET state = EXCLUDED.state, result = EXCLUDED.result, error_code = EXCLUDED.error_code,
+                    error_message = EXCLUDED.error_message, attempts = EXCLUDED.attempts, completed_at = now()
+                WHERE runwick.wf_steps.state = 'pending'
                 """, ct, ("run", runId), ("step", stepId), ("ordinal", step.Ordinal), ("kind", step.Kind), ("name", step.Name), ("key", step.Key),
                 ("occurrence", step.Occurrence), ("digest", step.Digest), ("state", step.State),
                 ("result", step.Result), ("type", step.ResultType), ("depends", WorkflowValues.JoinDepends(step.DependsOn)),
@@ -416,14 +431,15 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         Exec(conn, tx, """
             WITH w AS (
                 INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, created_at, resolved_at,
-                    depends_on)
-                VALUES (@run, @wait, @kind, @event, @due::timestamptz, @state, @message, @correlation::text, @group::text, now(), now(), @depends::text)
+                    depends_on, digest)
+                VALUES (@run, @wait, @kind, @event, @due::timestamptz, @state, @message, @correlation::text, @group::text, now(), now(), @depends::text,
+                    @digest::bytea)
                 ON CONFLICT (run_id, wait_id) DO UPDATE SET state = EXCLUDED.state, message_id = EXCLUDED.message_id, resolved_at = now()
                 WHERE runwick.wf_waits.state = 'open')
             UPDATE runwick.wf_inbox SET consumed_by_wait = @wait WHERE run_id = @run AND seq = @seq AND consumed_by_wait IS NULL
             """, ct, ("run", runId), ("wait", wait.WaitId), ("kind", wait.Kind), ("event", wait.EventName), ("due", wait.DueAt), ("state", wait.State),
             ("message", wait.MessageId), ("correlation", wait.CorrelationId), ("group", wait.GroupId), ("seq", wait.Seq ?? -1L),
-            ("depends", WorkflowValues.JoinDepends(wait.DependsOn)));
+            ("depends", WorkflowValues.JoinDepends(wait.DependsOn)), ("digest", wait.Digest));
 
     public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct) => InTransaction(async (conn, tx) =>
     {
@@ -480,12 +496,14 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             }
 
             var inserted = await Exec(conn, tx, """
-                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, group_id, created_at, event_type, depends_on)
-                VALUES (@run, @wait, @kind, @event, @due::timestamptz, 'open', @correlation::text, @group::text, now(), @type::text, @depends::text)
+                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, group_id, created_at, event_type, depends_on,
+                    digest)
+                VALUES (@run, @wait, @kind, @event, @due::timestamptz, 'open', @correlation::text, @group::text, now(), @type::text, @depends::text,
+                    @digest::bytea)
                 ON CONFLICT DO NOTHING
                 """, ct, ("run", runId), ("wait", wait.WaitId), ("kind", wait.Kind), ("event", wait.EventName), ("due", wait.DueAt),
                 ("correlation", wait.CorrelationId), ("group", wait.GroupId), ("type", wait.EventType),
-                ("depends", WorkflowValues.JoinDepends(wait.DependsOn))).ConfigureAwait(false);
+                ("depends", WorkflowValues.JoinDepends(wait.DependsOn)), ("digest", wait.Digest)).ConfigureAwait(false);
             if (inserted == 0 || wait.Child is null)
             {
                 continue;

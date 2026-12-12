@@ -84,14 +84,26 @@ internal sealed class WorkflowActivationHandler(
     {
         var definition = registry.Find(run.Name, run.Version)!;
         var recordUsage = (scope.GetService(typeof(Worker.JobContextHolder)) as Worker.JobContextHolder)?.Entry?.Meter is not null;
-        NewRun NewRun(object input, string? businessId) => registry.NewRun(input, jobs, businessId, null).Run;
+        NewRun NewRun(object input, string? businessId) => registry.NewRun(input, jobs, businessId, null, newestOfName: true).Run;
         while (true)
         {
+            if (run.Compensation is null && run.AbandonReason is null && run.DeadlineAt <= run.LoadedAt
+                && await store.AbandonReasonAsync(run.RunId, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                // The deadline passed before this activation was claimed (queued behind it): latch it before the handler can start a
+                // new effect, and run the cleanup instead (24 §8).
+                run = await store.LoadAsync(run.RunId, attempt, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             // An operator compensation runs before anything else (24 §13.6); the run's own reason, if any, is handled after it.
             var compensating = run.Compensation is not null;
             var reason = compensating ? null : run.AbandonReason;
             var cleanup = reason is not null;
-            var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun, compensating) { RecordUsage = recordUsage };
+            var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun, compensating, definition.Undoable)
+            {
+                RecordUsage = recordUsage,
+            };
             var input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
             InvocationOutcome outcome;
             string? finished = null, finishedCode = null, finishedCleanup = null;
@@ -104,7 +116,8 @@ internal sealed class WorkflowActivationHandler(
                     {
                         foreach (var target in run.Compensation!)
                         {
-                            await context.UndoAsync(target, t => undo(scope, input, t, wf, ct)).ConfigureAwait(false);
+                            // On the handler's context, so every undo runs on it, not only the first (24 §19.8).
+                            await context.UndoAsync(target, t => undo(scope, input, t, wf, ct)).ConfigureAwait(true);
                         }
 
                         return null;
@@ -144,6 +157,7 @@ internal sealed class WorkflowActivationHandler(
                 InvocationKind.Completed when cleanup => Abandoned(definition.Cleanup is null ? null : "completed", null, outcome.Attributes),
                 InvocationKind.Completed => Complete(outcome),
                 InvocationKind.NeedsAttention when cleanup => Abandoned("failed", outcome.Code + ": " + outcome.Message, outcome.Attributes),
+                InvocationKind.ContinueAsNew when cleanup => Abandoned("failed", "A cleanup cannot continue as new.", outcome.Attributes),
                 InvocationKind.NeedsAttention => Finish("needs_attention", null, outcome.Code, outcome.Message, outcome.Attributes),
                 InvocationKind.ContinueAsNew => store.ContinueAsync(run.RunId, attempt, outcome.Next!, outcome.Attributes, scope, cancellationToken),
                 InvocationKind.Park => store.ParkAsync(run.RunId, attempt, outcome.Waits, outcome.Attributes, scope, cancellationToken, cleanup),
@@ -206,19 +220,28 @@ internal sealed class WorkflowActivationHandler(
 
             Task<bool> Fault(InvocationOutcome o)
             {
-                // An orchestration fault retries under the activation job's own policy; the last execution fails the run
-                // (or, for a cleanup, records the cleanup as failed under the original reason).
-                if (o.Error is WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost } or OperationCanceledException
-                    || job.ExecutionNumber < job.MaxExecutions)
+                // Lost ownership and the worker's own cancellation end this activation as they are; the next owner carries on.
+                if (o.Error is WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost } or JobOwnershipLostException
+                    || (o.Error is OperationCanceledException && cancellationToken.IsCancellationRequested))
                 {
                     ExceptionDispatchInfo.Throw(o.Error!);
                 }
 
-                var message = o.Error!.GetType().Name + ": " + o.Error.Message;
-                return compensating ? Compensated(RunwickErrorCodes.WorkflowHandlerFailed + ": " + message, o.Attributes)
+                // A handler's PermanentJobFailureException settles at once with its code, as for a step (no further executions). Any
+                // other orchestration fault retries under the activation job's own policy and settles on the last execution, so the
+                // backing job never ends while the run stays running (24 §4).
+                var permanent = o.Error as PermanentJobFailureException;
+                if (permanent is null && job.ExecutionNumber < job.MaxExecutions)
+                {
+                    ExceptionDispatchInfo.Throw(o.Error!);
+                }
+
+                var message = permanent is not null ? permanent.Message : o.Error!.GetType().Name + ": " + o.Error.Message;
+                var code = permanent?.Code ?? RunwickErrorCodes.WorkflowHandlerFailed;
+                return compensating ? Compensated(code + ": " + message, o.Attributes)
                     : cleanup
-                    ? Abandoned("failed", RunwickErrorCodes.WorkflowHandlerFailed + ": " + message, o.Attributes)
-                    : Finish("failed", null, RunwickErrorCodes.WorkflowHandlerFailed, message, o.Attributes);
+                    ? Abandoned("failed", code + ": " + message, o.Attributes)
+                    : Finish("failed", null, code, message, o.Attributes);
             }
 
             async Task<bool> Finish(string state, byte[]? value, string? code, string? message, IReadOnlyDictionary<string, string> attributes)

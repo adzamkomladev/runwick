@@ -311,7 +311,7 @@ internal sealed partial class PgWorkflowStore
                     r => r.GetString(0), ct, ("run", id)).ConfigureAwait(false);
                 foreach (var target in targets)
                 {
-                    if (target.State != "succeeded")
+                    if (target.State is not ("succeeded" or "pending")) // a pending effect may have happened: it can be undone (24 §2.5)
                     {
                         return No(tx, StoreStatus.InvalidState, "workflow_step_not_succeeded", target.Name);
                     }
