@@ -225,6 +225,13 @@ internal sealed partial class WorkerEngine : IRunwickComponent, IAsyncDisposable
         Logger.LogDebug("Runwick worker: {Diagnostic}", message);
     }
 
+    /// <summary>
+    /// The store refused new work because an operator set drain or maintenance (23 §3.1). That lasts only until the operator reopens,
+    /// so a claim refused this way cools its queue and the pool polls again; it never closes admission for good (05 §8.6).
+    /// </summary>
+    public static bool OperatorClosed(StoreStatus status, StoreError? error) =>
+        status == StoreStatus.AdmissionClosed && error?.Code is "application_draining" or "application_maintenance" or "store_maintenance";
+
     /// <summary>Critical fault / incompatibility (05 §2 rule 3, §15.2): admission closes; renewal and settlement continue.</summary>
     public void CloseAdmission(string reason)
     {

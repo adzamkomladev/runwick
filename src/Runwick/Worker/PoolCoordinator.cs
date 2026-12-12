@@ -398,6 +398,7 @@ internal sealed class PoolCoordinator
 
                 break;
             case StoreStatus.QueuePaused:
+            case StoreStatus.AdmissionClosed when WorkerEngine.OperatorClosed(reply.Status, reply.Error):
                 Selector.CoolQueue(choice.Queue, now);
                 break;
             case StoreStatus.CapacityBlocked:
@@ -586,6 +587,9 @@ internal sealed class PoolCoordinator
                     }
 
                     continue;
+                case StoreStatus.AdmissionClosed when WorkerEngine.OperatorClosed(reply.Status, reply.Error):
+                    Selector.CoolQueue(choice.Queue, now);
+                    return false;
                 case StoreStatus.AdmissionClosed or StoreStatus.UnsupportedVersion:
                     _engine.CloseAdmission($"Reserve returned {reply.Status} ({reply.Error?.Code})");
                     return false;
@@ -697,7 +701,8 @@ internal sealed class PoolCoordinator
                 extra.Return();
             }
 
-            if (reply.Status is StoreStatus.NoWork or StoreStatus.QueuePaused or StoreStatus.CapacityBlocked or StoreStatus.CommandExpired)
+            if (reply.Status is StoreStatus.NoWork or StoreStatus.QueuePaused or StoreStatus.CapacityBlocked or StoreStatus.CommandExpired
+                || WorkerEngine.OperatorClosed(reply.Status, reply.Error))
             {
                 return BatchResult.AsReserve;
             }
