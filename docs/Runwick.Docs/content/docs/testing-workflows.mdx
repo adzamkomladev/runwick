@@ -52,11 +52,11 @@ What the harness gives you:
 | Call | What it does |
 | --- | --- |
 | `StartAsync(input)` | Starts a run. The harness runs it in the background, one activation at a time. |
-| `FakeStep("name", key => result)` | Replaces the body of every step with that name. The fake's result is saved like a real one, so later activations replay it. The argument is the step's key. |
+| `FakeStep("name", key => result)` | Replaces the body of every step with that name, in the workflow and in its cleanup. The fake's result is saved like a real one, so later activations replay it. The argument is the step's key. |
 | `CrashAfter("name")` | Set before the start. The first activation stops right after that step is saved, as if the worker died, and a fresh activation picks the run up. Use it to show a saved step does not run again. |
 | `WaitUntilWaitingAsync(run, "name")` | Returns once the run is parked on that wait (an event, a sleep, a group, a child). Fails at once with the run's state if the run finished or got stuck instead. |
 | `SendEventAsync(run, "name", payload)` | Signals the run, the same as `IWorkflowClient.SignalAsync`. |
-| `AdvanceTimeAsync(duration)` | Moves the clock forward and runs every timer that falls due on the way: sleeps, time-outs, retry delays and run deadlines. |
+| `AdvanceTimeAsync(duration)` | Moves the clock forward and runs every timer that falls due on the way: sleeps, time-outs, retry delays and run deadlines, also the deadline of a workflow that is still running. |
 | `ResultAsync<T>(run)` | Runs until the run (or the last run of a continue-as-new chain) finishes and returns its outcome. |
 | `Steps(run)` | The names of the steps, waits and child jobs or workflows the run went through, in order. |
 | `PauseAsync`, `ResumeAsync`, `CancelAsync`, `RetryStepAsync`, `SupplyResultAsync` | The operator controls, through the same service the dashboard uses. |

@@ -218,13 +218,36 @@ internal static class WorkflowAnalyzer
 
             if (edges is not null && pick.Op is { } op && edges.GetValueOrDefault(op) is { } dependsOn)
             {
-                allowed = [op, .. dependsOn];
+                allowed = [op, .. Through(dependsOn, edges, intervals)];
             }
 
             t = pick.From;
         }
 
         return path;
+    }
+
+    /// <summary>
+    /// The dependencies to follow from an operation: each recorded one, and through one without a surviving interval (an instant wait,
+    /// such as an event already in the inbox) the ones it recorded in turn, so the path never loses an earlier step behind it.
+    /// </summary>
+    static HashSet<string> Through(IReadOnlyList<string> dependsOn, Dictionary<string, IReadOnlyList<string>?> edges, List<Interval> intervals)
+    {
+        var timed = intervals.Where(i => i.Op is not null).Select(i => i.Op!).ToHashSet(StringComparer.Ordinal);
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var todo = new Stack<string>(dependsOn);
+        while (todo.TryPop(out var id))
+        {
+            if (found.Add(id) && !timed.Contains(id) && edges.GetValueOrDefault(id) is { } further)
+            {
+                foreach (var next in further)
+                {
+                    todo.Push(next);
+                }
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Total length of the union of the intervals clipped to [from, to]: overlapping time counts once.</summary>

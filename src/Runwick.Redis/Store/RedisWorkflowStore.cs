@@ -719,10 +719,12 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     // ------------------------------------------------------------------ steps, waits, park
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct) => Do("WorkflowSaveStep", async wx =>
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) => Do("WorkflowSaveStep", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs, (Sub(runId, 's'), stepId)).ConfigureAwait(false), runId, attemptId);
-        if (step is not null && run.Fields[Sub(runId, 's') + "\n" + stepId].IsNull)
+        var run = Fence(wx, await ReadRunAsync(wx, runId, retry is null ? Parts.Attrs : Parts.Attrs | Parts.Waits, (Sub(runId, 's'), stepId))
+            .ConfigureAwait(false), runId, attemptId);
+        var had = run.Fields[Sub(runId, 's') + "\n" + stepId];
+        if (step is not null && (had.IsNull || Dec<WfStep>(had).State == "pending")) // a pending effect is replaced by its final save (24 §2.5)
         {
             PutStep(wx, run, WfStep.From(step, run.Doc.Generation, attempts.Count > 0 ? attempts[0].StartedAt : wx.Now, wx.Now));
         }
@@ -730,6 +732,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         foreach (var a in attempts)
         {
             wx.HSet(Sub(runId, 't'), stepId + "|" + a.Attempt.ToString(CultureInfo.InvariantCulture), Enc(a)); // immutable rows: rewriting one is harmless
+        }
+
+        if (retry is not null && !run.Waits.ContainsKey(retry.WaitId))
+        {
+            PutWait(wx, run, WfWait.From(retry, wx.Now)); // the parked retry's due time, with its tries (24 §2.5); the park stages its timer
         }
 
         SaveAttributes(wx, run, attributes);
@@ -1395,11 +1402,14 @@ internal sealed record WfWait
 
     public IReadOnlyList<string>? DependsOn { get; init; }
 
+    /// <summary>The semantic digest compared on replay (24 §2.4); null when none was recorded.</summary>
+    public byte[]? Digest { get; init; }
+
     public static WfWait From(WaitRecord w, DateTimeOffset now) => new()
     {
         WaitId = w.WaitId, Kind = w.Kind, EventName = w.EventName, DueAt = w.DueAt, State = w.State, MessageId = w.MessageId, CorrelationId = w.CorrelationId,
         GroupId = w.GroupId, ChildId = w.ChildId, Result = w.Result, ErrorCode = w.ErrorCode, ErrorMessage = w.ErrorMessage, CreatedAt = now,
-        EventType = w.EventType, DependsOn = w.DependsOn,
+        EventType = w.EventType, DependsOn = w.DependsOn, Digest = w.Digest,
     };
 
     public WaitRecord ToRecord() => new(WaitId, Kind, EventName, DueAt, State, MessageId, CorrelationId, GroupId, ChildId, Result, ErrorCode, ErrorMessage)
@@ -1407,6 +1417,7 @@ internal sealed record WfWait
         CreatedAt = CreatedAt,
         ResolvedAt = ResolvedAt,
         DependsOn = DependsOn,
+        Digest = Digest,
     };
 }
 

@@ -49,7 +49,8 @@ public sealed class WorkflowHarness : IAsyncDisposable
     /// <summary>Built by dependency injection after <see cref="WorkflowHarnessBuilderExtensions.UseWorkflowHarness"/>.</summary>
     public WorkflowHarness(IServiceProvider services) => _services = services;
 
-    internal MemoryWorkflowStore Store => _services.GetRequiredService<MemoryWorkflowStore>();
+    // Resolved once: the pump still reads it while the service provider disposes the harness.
+    internal MemoryWorkflowStore Store => field ??= _services.GetRequiredService<MemoryWorkflowStore>();
 
     internal HarnessClock Clock => (HarnessClock)_services.GetRequiredService<TimeProvider>();
 
@@ -120,7 +121,8 @@ public sealed class WorkflowHarness : IAsyncDisposable
         var target = Now + by;
         while (true)
         {
-            await IdleAsync().ConfigureAwait(false);
+            // A running handler may be waiting for its run's deadline (a cooperative cancellation): the clock moves to it without idling.
+            await IdleAsync(() => Store.RunningDeadline() <= target).ConfigureAwait(false);
             if (Store.NextDue() is not { } next || next > target)
             {
                 break;
@@ -355,8 +357,10 @@ public sealed class WorkflowHarness : IAsyncDisposable
                 try
                 {
                     var handler = scope.ServiceProvider.GetRequiredService(type);
+                    // DoNotWrapExceptions: a handler that throws before returning its task is classified like one that fails it.
                     await ((Task)typeof(IJobHandler<>).MakeGenericType(compiled.PayloadType).GetMethod(nameof(IJobHandler<IQueueJob>.HandleAsync))!
-                        .Invoke(handler, [job.Payload, CancellationToken.None])!).ConfigureAwait(false);
+                        .Invoke(handler, System.Reflection.BindingFlags.DoNotWrapExceptions, null, [job.Payload, CancellationToken.None], null)!)
+                        .ConfigureAwait(false);
                     error = null;
                     break;
                 }
@@ -378,10 +382,10 @@ public sealed class WorkflowHarness : IAsyncDisposable
             error is null ? null : $"Child job {job.JobId} ended failed ({error}).");
     }
 
-    async Task IdleAsync()
+    async Task IdleAsync(Func<bool>? orElse = null)
     {
         var until = DateTime.UtcNow + Patience;
-        while (!Store.Idle)
+        while (!Store.Idle && orElse?.Invoke() != true)
         {
             if (DateTime.UtcNow > until)
             {
@@ -483,10 +487,15 @@ internal sealed class HarnessRegistration(RunwickBuilder builder) : IStoreProvid
         services.TryAddScoped<IJobContext>(sp => sp.GetRequiredService<HarnessJobScope>().Context
             ?? throw new InvalidOperationException("IJobContext is available only inside a job the harness runs."));
 
-        // The production registry, with each handler given the harness's view of its context (fakes, crash points, wait names).
+        // The production registry, with each handler, cleanup and undo given the harness's view of its context (fakes, crash points,
+        // wait names); a cleanup's waits are named in its own identity namespace (24 §8).
         services.AddSingleton(sp => new WorkflowRegistry([.. builder.Workflows.Select(d => d with
         {
             Invoke = (scope, input, wf, ct) => d.Invoke(scope, input, new HarnessWorkflowContext(wf, sp.GetRequiredService<WorkflowHarness>(), ct), ct),
+            Cleanup = d.Cleanup is not { } clean ? null : (scope, input, wf, reason, ct) =>
+                clean(scope, input, new HarnessWorkflowContext(wf, sp.GetRequiredService<WorkflowHarness>(), ct, "cleanup."), reason, ct),
+            Compensate = d.Compensate is not { } undo ? null : (scope, input, target, wf, ct) =>
+                undo(scope, input, target, new HarnessWorkflowContext(wf, sp.GetRequiredService<WorkflowHarness>(), ct, null), ct),
         })]));
     }
 }
@@ -559,7 +568,9 @@ internal sealed class HarnessJobContext(string application, MemoryJob job, Guid 
 /// The harness's view of the production <see cref="IWorkflowContext"/>: it swaps faked step bodies, stops at an armed crash point,
 /// and records the names of sleeps, groups and children, which the store keeps only as IDs. Everything else is the engine's.
 /// </summary>
-internal sealed class HarnessWorkflowContext(IWorkflowContext inner, WorkflowHarness harness, CancellationToken ct) : IWorkflowContext
+/// <remarks><paramref name="prefix"/> is the identity namespace of the context's waits: empty for the handler, <c>cleanup.</c> for a cleanup,
+/// null for an undo (whose waits are scoped to their target, so they are not named).</remarks>
+internal sealed class HarnessWorkflowContext(IWorkflowContext inner, WorkflowHarness harness, CancellationToken ct, string? prefix = "") : IWorkflowContext
 {
     readonly Dictionary<(string Kind, string Name), int> _occurrences = [];
 
@@ -572,7 +583,10 @@ internal sealed class HarnessWorkflowContext(IWorkflowContext inner, WorkflowHar
         {
             var n = _occurrences.GetValueOrDefault((kind, name));
             _occurrences[(kind, name)] = n + 1;
-            harness.NameWait(WorkflowValues.Id(kind, name, null, n), name);
+            if (prefix is not null)
+            {
+                harness.NameWait(WorkflowValues.Id(prefix + kind, name, null, n), name);
+            }
         }
     }
 

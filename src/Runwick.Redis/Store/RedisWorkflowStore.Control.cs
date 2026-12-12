@@ -322,7 +322,7 @@ internal sealed partial class RedisWorkflowStore
                 var undone = run.Steps.Values.Where(s => s.Kind == "undone").Select(s => s.Name + "/" + s.Occurrence.ToString(CultureInfo.InvariantCulture)).ToHashSet();
                 foreach (var target in targets)
                 {
-                    if (target.State != "succeeded")
+                    if (target.State is not ("succeeded" or "pending")) // a pending effect may have happened: it can be undone (24 §2.5)
                     {
                         return No(StoreStatus.InvalidState, "workflow_step_not_succeeded", target.Name);
                     }

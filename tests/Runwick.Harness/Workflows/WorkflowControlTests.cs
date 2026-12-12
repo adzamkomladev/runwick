@@ -407,6 +407,45 @@ public abstract class WorkflowControlTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF34")]
+    public async Task Compensating_two_targets_runs_each_undo_on_the_handler_context_under_its_own_identity()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfcomp2"), Kind);
+        var scripts = new CtlScripts();
+        scripts.Scripts["two"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("charge", () => Task.FromResult("a"), key: "a");
+            await wf.StepAsync("charge", () => Task.FromResult("b"), key: "b");
+            return "done";
+        };
+        scripts.Undo = async (target, wf) =>
+        {
+            Assert.Equal("HandlerPump", SynchronizationContext.Current?.GetType().Name); // every undo, not only the first (24 §19.8)
+            await wf.StepAsync("refund", s =>
+            {
+                scripts.Hit("refund:" + target.StepKey);
+                scripts.Keys.Enqueue(s.IdempotencyKey);
+                return Task.CompletedTask;
+            });
+            await Task.Yield();
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new CtlWorkflow("two"))).RunId;
+        Assert.Equal("done", (await Result(w, run)).Value);
+        var charges = await Text(f, "SELECT step_id FROM runwick.wf_steps WHERE run_id = @r AND name = 'charge' ORDER BY key", run);
+
+        Applied(await Control(w).CompensateAsync(await Cmd(w, run), charges), "compensation_requested");
+        await WorkerHost.WaitUntil(() => Text(f, "SELECT coalesce(compensation_state, '') FROM runwick.wf_runs WHERE run_id = @r", run)
+            .GetAwaiter().GetResult() is ["completed"], Long, "compensation completed");
+
+        // The second target's undo step is its own, not a replay of the first's: both refunds ran, under two keys.
+        Assert.Equal((1, 1), (scripts.Count("refund:a"), scripts.Count("refund:b")));
+        Assert.Equal(2, scripts.Keys.Distinct().Count());
+        Assert.Equal(2L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r AND kind = 'undo'", ("r", run.Value)));
+    }
+
+    [Fact]
     [Trait("Case", "WF35")]
     public async Task Bulk_applies_each_item_with_its_own_receipt_and_reports_outcomes_in_order()
     {

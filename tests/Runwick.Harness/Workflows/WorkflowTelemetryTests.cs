@@ -291,7 +291,8 @@ public abstract class WorkflowTelemetryTestsBase
         public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => C(inner.LoadAsync(runId, attemptId, ct));
 
         public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-            IReadOnlyDictionary<string, string> attributes, CancellationToken ct) => C(inner.SaveStepAsync(runId, attemptId, stepId, step, attempts, attributes, ct));
+            IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) =>
+            C(inner.SaveStepAsync(runId, attemptId, stepId, step, attempts, attributes, ct, retry));
 
         public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct) =>
             C(inner.ResolveWaitAsync(runId, attemptId, waits, ct));

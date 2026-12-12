@@ -74,13 +74,28 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
                 case WorkflowAction.EditAndRerun:
                     WorkflowTelemetry.Started(action.NewRun!.Name, "edit");
                     break;
-                case WorkflowAction.Rerun when (await Store.GetAsync(command.RunId, ct).ConfigureAwait(false)) is { } run:
-                    WorkflowTelemetry.Rerun(run.Name);
+                case WorkflowAction.Rerun when await RunNameAsync(command.RunId).ConfigureAwait(false) is { } name:
+                    WorkflowTelemetry.Rerun(name);
                     break;
             }
         }
 
         return reply;
+    }
+
+    /// <summary>The run's name for a metric label, best effort: the command has committed, so a failed read only loses the count.</summary>
+    async Task<string?> RunNameAsync(Guid runId)
+    {
+        try
+        {
+            return (await Store.GetAsync(runId, CancellationToken.None).ConfigureAwait(false))?.Name;
+        }
+#pragma warning disable CA1031 // telemetry never replaces a committed command's reply (24 §19)
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
     }
 
     StoreReply<WorkflowControlResult> Refuse(StoreStatus status, string code, string? detail = null) =>

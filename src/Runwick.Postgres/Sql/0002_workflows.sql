@@ -80,7 +80,7 @@ CREATE TABLE runwick.wf_steps (
     result_type text,
     depends_on text,
     CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, step_id),
-    CONSTRAINT wf_steps_state_ck CHECK ((state = ANY (ARRAY['succeeded'::text, 'failed'::text])))
+    CONSTRAINT wf_steps_state_ck CHECK ((state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'pending'::text])))
 );
 
 CREATE TABLE runwick.wf_step_attempts (
@@ -114,6 +114,7 @@ CREATE TABLE runwick.wf_waits (
     resolved_at timestamp with time zone,
     event_type text,
     depends_on text,
+    digest bytea,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id),
     CONSTRAINT wf_waits_kind_ck CHECK ((kind = ANY (ARRAY['event'::text, 'read'::text, 'sleep'::text, 'retry'::text, 'any'::text, 'all'::text, 'member'::text, 'job'::text, 'workflow'::text]))),
     CONSTRAINT wf_waits_state_ck CHECK ((state = ANY (ARRAY['open'::text, 'resolved'::text, 'timed_out'::text, 'retired'::text])))

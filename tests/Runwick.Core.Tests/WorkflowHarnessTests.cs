@@ -51,6 +51,19 @@ public sealed class HarnessReceiptHandler(SuiteScripts scripts) : IJobHandler<Ha
     }
 }
 
+[WorkflowName("test.harness-versioned", Version = 1)]
+public sealed record HarnessVersionedV1(string Note) : IWorkflow<string>;
+
+[WorkflowName("test.harness-versioned", Version = 2)]
+public sealed record HarnessVersionedV2(string Note) : IWorkflow<string>;
+
+public sealed class HarnessVersionedHandler : IWorkflowHandler<HarnessVersionedV1, string>, IWorkflowHandler<HarnessVersionedV2, string>
+{
+    public Task<string> RunAsync(HarnessVersionedV1 input, IWorkflowContext wf, CancellationToken cancellationToken) => Task.FromResult("v1:" + input.Note);
+
+    public Task<string> RunAsync(HarnessVersionedV2 input, IWorkflowContext wf, CancellationToken cancellationToken) => Task.FromResult("v2:" + input.Note);
+}
+
 public sealed class HarnessChildJobHandler(SuiteScripts scripts) : IJobHandler<HarnessChildJob>
 {
     public Task HandleAsync(HarnessChildJob job, CancellationToken cancellationToken)
@@ -817,8 +830,8 @@ public sealed class WorkflowHarnessTests
         var running = (await f.H.StartAsync(new SuiteWorkflow("running"), options)).RunId;
         await WaitState(f, running, "running");
 
-        // The running activation holds the harness's one slot, so move the clock under it: its watcher latches the deadline.
-        f.H.Clock.Set(f.H.Now + TimeSpan.FromSeconds(1.5));
+        // The running activation holds the harness's one slot: the clock still moves to its deadline, and its watcher latches it.
+        await f.H.AdvanceTimeAsync(TimeSpan.FromSeconds(1.5));
         foreach (var run in new[] { parked, running, attention })
         {
             var outcome = await f.H.ResultAsync<string>(run);
@@ -860,6 +873,7 @@ public sealed class WorkflowHarnessTests
         Assert.Equal((WorkflowOutcomeStatus.Completed, $"{RunwickErrorCodes.WorkflowChildFailed}|42|{RunwickErrorCodes.WorkflowHandlerFailed}"),
             (outcome.Status, outcome.Value));
         Assert.Equal((1, 1), (scripts.Count("job:ok"), scripts.Count("invoke:child")));
+        Assert.Equal(1, scripts.Count("job:bad")); // a permanent failure thrown before the handler returns its task is not retried
         Assert.Equal(["job|resolved", "job|resolved", "workflow|resolved", "workflow|resolved"],
             [.. (await Read(f, parent)).Waits.Where(w => w.ChildId is not null).Select(w => $"{w.Kind}|{w.State}").Order(StringComparer.Ordinal)]);
         Assert.Equal(["receipt", "label", "invoice", "broken"], f.H.Steps(parent));
@@ -1042,5 +1056,96 @@ public sealed class WorkflowHarnessTests
         Assert.Equal("quote 42", await Result(f, other));
         Assert.Equal(["notify|succeeded|null", "quote|succeeded|42"], [.. (await Read(f, other)).Steps
             .Select(s => $"{s.Name}|{s.State}|{System.Text.Encoding.UTF8.GetString(s.Result!)}").Order(StringComparer.Ordinal)]);
+    }
+
+    // ------------------------------------------------------------------ Astra review fixes (2026-12-12)
+
+    [Fact]
+    [Trait("Case", "WF08")]
+    public async Task Cleanup_steps_use_the_harness_fakes_and_a_cleanup_that_continues_as_new_fails_once()
+    {
+        await using var f = Start();
+        var scripts = f.Scripts;
+        scripts.Scripts["wait"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("never")).Value!;
+        scripts.Cleanups["wait"] = async (wf, _) =>
+        {
+            await wf.StepAsync("refund", () => Task.FromResult(scripts.Hit("real refund")));
+            await wf.WaitForEventAsync<string>("refund-confirmed");
+        };
+        f.H.FakeStep("refund", _ => scripts.Hit("fake refund"));
+        var run = (await f.H.StartAsync(new SuiteWorkflow("wait"))).RunId;
+        await f.H.WaitUntilWaitingAsync(run, "never");
+        await f.H.CancelAsync(run);
+        await f.H.WaitUntilWaitingAsync(run, "refund-confirmed"); // the cleanup's wait is named in the harness too
+        Assert.Equal((1, 0), (scripts.Count("fake refund"), scripts.Count("real refund")));
+
+        scripts.Scripts["loop"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("never")).Value!;
+        scripts.Cleanups["loop"] = (wf, _) => wf.ContinueAsNewAsync(new SuiteWorkflow("loop"));
+        var loop = (await f.H.StartAsync(new SuiteWorkflow("loop"))).RunId;
+        await f.H.WaitUntilWaitingAsync(loop, "never");
+        await f.H.CancelAsync(loop);
+        Assert.Equal(WorkflowOutcomeStatus.Cancelled, (await f.H.ResultAsync<string>(loop)).Status);
+        Assert.Equal(("failed", 1), ((await f.Client.GetAsync(loop))!.CleanupState, scripts.Count("cleanup:loop")));
+    }
+
+    [Fact]
+    [Trait("Case", "WF04")]
+    public async Task A_permanent_failure_thrown_by_the_handler_fails_the_run_without_more_executions()
+    {
+        await using var f = Start(maxExecutions: 3);
+        f.Scripts.Scripts["broken"] = (_, _, _) => throw new PermanentJobFailureException("bad_input", "The order is malformed.");
+        var run = (await f.H.StartAsync(new SuiteWorkflow("broken"))).RunId;
+        var outcome = await f.H.ResultAsync<string>(run);
+        Assert.Equal((WorkflowOutcomeStatus.Failed, "bad_input"), (outcome.Status, outcome.Error!.Code));
+        Assert.Equal(1, f.Scripts.Count("invoke:broken"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF03")]
+    public async Task A_start_under_the_same_business_id_with_another_timeout_conflicts()
+    {
+        await using var f = Start();
+        await f.Client.StartAsync(new SuiteWorkflow("idle"), new WorkflowStartOptions { BusinessId = "t-1", Timeout = TimeSpan.FromHours(1) });
+        Assert.False((await f.Client.StartAsync(new SuiteWorkflow("idle"), new WorkflowStartOptions { BusinessId = "t-1", Timeout = TimeSpan.FromHours(1) })).Created);
+        var conflict = await Assert.ThrowsAsync<WorkflowException>(() =>
+            f.Client.StartAsync(new SuiteWorkflow("idle"), new WorkflowStartOptions { BusinessId = "t-1", Timeout = TimeSpan.FromHours(2) }));
+        Assert.Equal(RunwickErrorCodes.WorkflowStartConflict, conflict.Code);
+    }
+
+    [Fact]
+    [Trait("Case", "WF09")]
+    public async Task A_child_given_an_older_versions_input_runs_the_newest_version()
+    {
+        await using var f = Start(more: r =>
+        {
+            r.AddWorkflow<HarnessVersionedV1, HarnessVersionedHandler>();
+            r.AddWorkflow<HarnessVersionedV2, HarnessVersionedHandler>();
+        });
+        f.Scripts.Scripts["parent"] = (_, wf, _) => wf.RunWorkflowAsync("child", new HarnessVersionedV1("x"));
+        var run = (await f.H.StartAsync(new SuiteWorkflow("parent"))).RunId;
+        Assert.Equal("v2:x", await Result(f, run));
+    }
+
+    [Fact]
+    [Trait("Case", "WF08-DEADLINE")]
+    public async Task An_activation_claimed_after_the_deadline_runs_the_cleanup_and_no_new_effect()
+    {
+        await using var f = Start();
+        var scripts = f.Scripts;
+        scripts.Scripts["late"] = async (_, wf, _) =>
+        {
+            var go = await wf.WaitForEventAsync<string>("go");
+            await wf.StepAsync("ship", () => Task.FromResult(scripts.Hit("ship")));
+            return go.Value!;
+        };
+        var run = (await f.H.StartAsync(new SuiteWorkflow("late"), new WorkflowStartOptions { Timeout = TimeSpan.FromHours(1) })).RunId;
+        await f.H.WaitUntilWaitingAsync(run, "go");
+
+        // The deadline passes with no timer run yet; the signal's activation is the first to see the run past it.
+        f.H.Clock.Set(f.H.Now + TimeSpan.FromHours(2));
+        await f.Client.SignalAsync(run, "go", "now", "g-1");
+        var outcome = await f.H.ResultAsync<string>(run);
+        Assert.Equal(WorkflowOutcomeStatus.TimedOut, outcome.Status);
+        Assert.Equal((0, 1), (scripts.Count("ship"), scripts.Count("cleanup:late")));
     }
 }

@@ -30,7 +30,7 @@ The last five rows, plus `completed`, are final. `needs_attention` is not final:
 Open the run and read the code on its page.
 
 - **A step code, such as `card_declined` or `workflow_step_retries_exhausted`.** The step failed for good. Fix the cause, then **retry** the step. Or **supply a result** by hand if you did the work another way. Or **cancel** the run.
-- **`workflow_replay_mismatch`.** Your deployed code changed in a way an old run cannot follow (a renamed or reordered step, a changed result type or a changed wait group). Nothing new was done. Deploy the old code again, or start a new version for new runs and **rerun** or **fork** the affected ones. See [Writing workflows](/docs/writing-workflows#changing-a-workflow-that-is-running).
+- **`workflow_replay_mismatch`.** Your deployed code changed in a way an old run cannot follow (a removed or renamed step or wait, a changed result type, or a wait whose type, timeout, delay, group or child input changed). Nothing new was done. Deploy the old code again, or start a new version for new runs and **rerun** or **fork** the affected ones. See [Writing workflows](/docs/writing-workflows#changing-a-workflow-that-is-running).
 - **A run stays `ready`.** No worker has registered this workflow version, or the queue is paused. Deploy a worker that has it, or resume the queue.
 
 ## What you can do to a run

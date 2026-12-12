@@ -64,7 +64,7 @@ CREATE TABLE runwick_wf_steps (
     key           TEXT,
     occurrence    INTEGER NOT NULL,
     digest        BLOB    NOT NULL CHECK (length(digest) = 32),
-    state         TEXT    NOT NULL CHECK (state IN ('succeeded', 'failed')),
+    state         TEXT    NOT NULL CHECK (state IN ('succeeded', 'failed', 'pending')),
     result        BLOB,
     error_code    TEXT,
     error_message TEXT,
@@ -107,6 +107,7 @@ CREATE TABLE runwick_wf_waits (
     resolved_at    INTEGER,
     event_type     TEXT,
     depends_on     TEXT,
+    digest         BLOB,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id)
 ) STRICT, WITHOUT ROWID;
 
