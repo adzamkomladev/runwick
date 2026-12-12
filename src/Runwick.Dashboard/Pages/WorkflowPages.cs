@@ -409,6 +409,9 @@ internal static class WorkflowControls
         var run = "/workflows/" + runId.ToString("D");
         var path = stepId is null || action == "fork" ? run : run + "/steps/" + DashboardControls.Escape(stepId);
         DashboardPage page = stepId is null || action == "fork" ? new WorkflowRunPage(runId) : new WorkflowStepPage(runId, stepId);
+        // An applied retry moves the step's record to the replaced ones until it runs again (24 §13.3): its step page has nothing to show
+        // then, so the 303 goes to the run. A refusal still renders the step page.
+        var done = action == "retry" ? run : path;
         Guid? created = null;
         await DashboardControls.RunAsync(r, read.CommandId, async () =>
         {
@@ -418,7 +421,7 @@ internal static class WorkflowControls
             }, r.Ct);
             created = result.NewRunId;
             return (result.Succeeded, result.Code, result.Revision);
-        }, path, page, path, () => WorkflowsPage.ReadableAsync(r, created));
+        }, done, page, path, () => WorkflowsPage.ReadableAsync(r, created));
     }
 
     internal sealed class ControlBody

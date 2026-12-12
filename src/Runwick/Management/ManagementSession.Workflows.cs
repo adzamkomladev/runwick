@@ -480,8 +480,11 @@ internal sealed partial class ManagementSession
     {
         var run = await RunAsync(caller, runId, detail: true, cancellationToken, values: false).ConfigureAwait(false);
         var step = run.Steps.FirstOrDefault(s => s.StepId == stepId) ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
+        // Only the step's own generation's tries (24 §18): try numbers carry on across generations, so a record an earlier generation
+        // replaced marks where they end; its tries stay counted on that record.
+        var earlier = run.Superseded.Where(s => s.RecordId == stepId && s.Generation < step.Generation).Max(s => s.Attempts) ?? 0;
         return new WorkflowStepDetail(Step(step, run.Head.Generation, StepDependencies(run)),
-            [.. run.Attempts.Where(a => a.StepId == stepId).OrderBy(a => a.Attempt).Select(a => new WorkflowStepAttempt(a.Attempt, a.StartedAt, a.EndedAt, a.Outcome, a.ErrorCode, a.Usage))],
+            [.. run.Attempts.Where(a => a.StepId == stepId && a.Attempt > earlier).OrderBy(a => a.Attempt).Select(a => new WorkflowStepAttempt(a.Attempt, a.StartedAt, a.EndedAt, a.Outcome, a.ErrorCode, a.Usage))],
             [.. run.Superseded.Where(s => s.RecordId == stepId).Select(s => new WorkflowSupersededRecord(s.CommandId, s.Kind, s.RecordId, s.Generation, s.State,
                 s.Attempts, s.SupersededAt))],
             run.ObservedAt);

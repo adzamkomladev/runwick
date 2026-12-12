@@ -7,7 +7,11 @@ async page => {
   const base = 'http://127.0.0.1:5791'
   const results = [], dialogs = [], errors = []
   const step = async (name, fn) => {
-    try { await fn(); results.push(`pass  chromium: drill: ${name}`) } catch (e) { results.push(`FAIL  chromium: drill: ${name}: ${e.message.split('\n')[0]}`) }
+    // A timeout names the locator it waited for (the call log's "waiting for" line), not only "Timeout exceeded".
+    try { await fn(); results.push(`pass  chromium: drill: ${name}`) } catch (e) {
+      const lines = e.message.split('\n'), waited = lines.find((l) => /waiting for/.test(l))?.trim()
+      results.push(`FAIL  chromium: drill: ${name}: ${lines[0]}${waited ? ` (${waited})` : ''}`)
+    }
   }
   const check = (ok, what) => { if (!ok) throw new Error(what) }
   const ctx = page.context()
@@ -87,20 +91,28 @@ async page => {
     await tabB.getByTestId('json').fill('7')
     await tabB.getByTestId('reason').fill('drill: from the older tab')
     await hide(tabB, true) // a background tab: no poll moves its revision
-    await page.getByTestId('action-retry').click()
-    await page.getByTestId('dialog-retry').waitFor()
-    await page.getByTestId('submit').click()
-    await page.getByTestId('done').waitFor()
-    await tabB.getByTestId('submit').click()
-    await tabB.getByTestId('rejected').waitFor()
-    check((await text('rejected', tabB)).includes('stale_revision'), `older tab: ${await text('rejected', tabB)}`)
-    await tabB.close()
-    tabB = null
+    try {
+      await page.getByTestId('action-retry').click()
+      await page.getByTestId('dialog-retry').waitFor()
+      await page.getByTestId('submit').click()
+      await page.getByTestId('done').waitFor()
+      await page.waitForURL(refund) // an applied retry returns to the run: the step has no record until it runs again
+      await tabB.getByTestId('submit').click()
+      await tabB.getByTestId('rejected').waitFor()
+      check((await text('rejected', tabB)).includes('stale_revision'), `older tab: ${await text('rejected', tabB)}`)
+    } finally {
+      await tabB.close()
+      tabB = null
+      await page.bringToFront()
+    }
   })
   await step('the retry fails again; an invalid result is refused, a valid one is applied once', async () => {
-    await page.getByTestId('superseded').waitFor({ timeout: 60_000 }) // the first failure, replaced by the retry
-    await page.getByTestId('action-supply-result').waitFor({ timeout: 60_000 })
+    if (page.url() !== refund) await page.goto(refund)
+    await page.getByTestId('failed-step-link').click({ timeout: 60_000 }) // offered again once the retried step has failed
+    await page.waitForURL(quote)
+    await page.getByTestId('superseded').waitFor() // the first failure, replaced by the retry
     await page.getByTestId('action-supply-result').click()
+    await page.getByTestId('dialog-supply-result').waitFor()
     await page.getByTestId('json').fill('"not a number"')
     await page.getByTestId('reason').fill('drill: wrong type')
     await page.getByTestId('submit').click()
@@ -113,6 +125,8 @@ async page => {
     await runState('waiting')
   })
   await step('pause during the wait, resume, send the confirmation, wake the cool-off: the run completes', async () => {
+    if (page.url() !== refund) await page.goto(refund)
+    await runState('waiting')
     await page.getByTestId('action-pause').click()
     await page.getByTestId('submit').click()
     await page.getByTestId('action-resume').waitFor()
@@ -249,6 +263,9 @@ async page => {
     await page.getByTestId('step-row').first().waitFor()
   })
   await step('screen reader: every control has a name, states are words, and waterfall bars describe themselves', async () => {
+    await page.goto(order)
+    await runState('waiting')
+    await page.getByRole('tab', { name: 'Waterfall' }).click()
     await page.getByTestId('view-bars').click()
     await page.getByTestId('waterfall').waitFor()
     const unnamed = await page.evaluate(() => {

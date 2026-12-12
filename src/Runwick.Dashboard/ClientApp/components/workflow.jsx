@@ -305,7 +305,7 @@ function Row({ row, t0, span, depth = 0, selected, base, runId, open, onToggle }
     : label
   const on = selected && selected === row.id
   return (
-    <li data-testid="wf-row" data-state={row.state} className={cn('grid grid-cols-[minmax(7rem,16rem)_1fr] items-center gap-3 rounded-md px-1 py-0.5', on && 'bg-accent ring-2 ring-primary')}>
+    <li data-testid="wf-row" data-state={row.state} className={cn('grid grid-cols-[minmax(7rem,16rem)_minmax(0,1fr)] items-center gap-3 rounded-md px-1 py-0.5', on && 'bg-accent ring-2 ring-primary')}>
       <span className={cn('flex min-w-0 items-center gap-1.5 text-sm', depth > 0 && 'pl-4')}>
         {row.group ? <button type="button" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${row.label}`} onClick={onToggle} className="rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           {open ? <IconChevronDown className="size-4" /> : <IconChevronRight className="size-4" />}</button> : null}
@@ -336,8 +336,8 @@ export function Waterfall({ run, steps, analysis, selected }) {
   }
   const ticks = [0, 0.25, 0.5, 0.75, 1]
   return (
-    <div className="grid gap-2" data-testid="waterfall">
-      <div className="grid grid-cols-[minmax(7rem,16rem)_1fr] gap-3 text-xs text-muted-foreground" aria-hidden>
+    <div className="grid grid-cols-1 gap-2" data-testid="waterfall">
+      <div className="grid grid-cols-[minmax(7rem,16rem)_minmax(0,1fr)] gap-3 text-xs text-muted-foreground" aria-hidden>
         <span />
         <span className="flex justify-between tabular-nums">{ticks.map((t) => <span key={t}>+{duration(span * t)}</span>)}</span>
       </div>

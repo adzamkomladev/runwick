@@ -293,7 +293,9 @@ public sealed class WorkflowDashboardCoverageTests
         var (seenA, genA) = await Position(tabA, runUrl);
         var (seenB, genB) = await Position(tabB, runUrl);
         Assert.Equal((seenA, genA), (seenB, genB));
-        Assert.Equal((true, (string?)null), await Answer(await tabA.PostAsync($"{stepUrl}/retry", new { expectedRevision = seenA, expectedGeneration = genA }, Guid.NewGuid())));
+        var retried = await tabA.PostAsync($"{stepUrl}/retry", new { expectedRevision = seenA, expectedGeneration = genA }, Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.SeeOther, retried.StatusCode);
+        Assert.Equal(runUrl, retried.Headers.Location!.OriginalString); // the step has no record until it runs again
         Assert.Equal((false, "stale_revision"), await Answer(await tabB.PostAsync($"{stepUrl}/supply-result",
             new { expectedRevision = seenB, expectedGeneration = genB, value = 5, reason = "drill" }, Guid.NewGuid())));
         Assert.Equal((1L, 0L), (await Audits(f, "WorkflowRetryStep", run), await Audits(f, "WorkflowSupplyResult", run)));
