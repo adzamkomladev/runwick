@@ -10,6 +10,8 @@ async page => {
   const check = (ok, what) => { if (!ok) throw new Error(what) }
   const text = (id) => page.getByTestId(id).first().textContent()
   const state = (s) => page.waitForFunction((want) => document.querySelector('[data-testid="run-state"]')?.textContent === want, s, { timeout: 60_000 })
+  // The previous flow's page is still open and polling a host that browser.sh restarts between flows; its failed polls are not this flow's.
+  await page.goto('about:blank')
   page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss() })
   page.on('pageerror', (e) => errors.push(e.message))
   await page.context().addInitScript(() => {
