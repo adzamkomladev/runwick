@@ -48,7 +48,7 @@ internal static class WorkflowModelReader
             [.. read.Steps.Select(s => (s.Kind, s.Name, s.State, s.Generation))],
             [.. read.Attempts.Select(a => (names.GetValueOrDefault(a.StepId, a.StepId), a.Attempt, a.Outcome == "succeeded"))],
             waits,
-            [.. read.Inbox.Select(m => (m.MessageId, m.EventName, m.ConsumedByWait is not null))],
+            [.. read.Inbox.OrderBy(m => m.Seq).Select(m => (m.MessageId, m.EventName, m.ConsumedByWait is not null))], // acceptance order
             [.. read.Superseded.Select(s => s.Kind + " " + (s.Name ?? s.RecordId))],
             [.. read.History.OrderBy(x => x.ResultingRevision).ThenBy(x => x.CommandId).Select(x => x.Operation)]);
     }
@@ -56,5 +56,7 @@ internal static class WorkflowModelReader
     /// <summary>Activation jobs of the application in any state (PostgreSQL and SQLite: the jobs table; Redis: the job hashes).</summary>
     public static async Task<long> ActivationJobsAsync(DriverFixture f) => f.Kind == StoreKind.Redis
         ? await new RedisWorkflowProbe(f.Application).ActivationsAsync().ConfigureAwait(false)
-        : await WorkflowSql.CountAsync(f, "SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'").ConfigureAwait(false);
+        // The job name is a parameter: a literal 'runwick.…' must never meet the SQLite table-name rewrite.
+        : await WorkflowSql.CountAsync(f, "SELECT count(*) FROM runwick.jobs WHERE job_name = @name", ("name", "runwick.workflow.activation"))
+            .ConfigureAwait(false);
 }

@@ -35,7 +35,11 @@ public sealed record WfScript(IReadOnlyList<WfInstr> Body, IReadOnlyList<string>
 public abstract record WfCmd;
 
 /// <summary>A client start under the sweep's business ID with the input labelled <paramref name="Input"/>.</summary>
-public sealed record WfStart(string Input) : WfCmd;
+/// <summary>
+/// A start of the run's business ID with the labelled input. With <paramref name="Command"/>, a management start under that command ID
+/// (24 §14.1); <paramref name="OtherBusiness"/> sends it under another business ID (only modelled for a command whose receipt exists).
+/// </summary>
+public sealed record WfStart(string Input, string? Command = null, bool OtherBusiness = false) : WfCmd;
 
 public sealed record WfSignal(string Event, string MessageId) : WfCmd;
 
@@ -92,7 +96,8 @@ public sealed record WfObserved(
         lines.AddRange(Attempts.Where(a => maskedAttempts is null || !maskedAttempts.Contains(a.Step))
             .Select(a => string.Create(CultureInfo.InvariantCulture, $"attempt {a.Step} #{a.Attempt} {(a.Succeeded ? "ok" : "fail")}")).Order(StringComparer.Ordinal));
         lines.AddRange(Waits.Select(w => $"wait {w.Label} {w.State}").Order(StringComparer.Ordinal));
-        lines.AddRange(Inbox.Select(m => $"msg {m.MessageId} {m.Event} {(m.Consumed ? "consumed" : "unconsumed")}").Order(StringComparer.Ordinal));
+        // In acceptance order, not sorted: which member of an any-group wins depends on it (24 §7.2), so the order is part of the state.
+        lines.AddRange(Inbox.Select(m => $"msg {m.MessageId} {m.Event} {(m.Consumed ? "consumed" : "unconsumed")}"));
         lines.AddRange(Superseded.Select(s => "superseded " + s).Order(StringComparer.Ordinal));
         lines.AddRange(History.Select(h => "history " + h)); // in revision order
         return string.Join('\n', lines);
@@ -146,6 +151,7 @@ public sealed class WfModelRun
     internal int Epoch;
     internal Dictionary<string, int> ReadEpoch = [];
     internal Dictionary<string, string> Receipts = [];
+    internal Dictionary<string, string> StartReceipts = [];
 
     static readonly HashSet<string> TerminalStates = ["completed", "failed", "cancelled", "timed_out", "continued"];
 
@@ -157,7 +163,7 @@ public sealed class WfModelRun
         Generation = Generation, Steps = [.. Steps], Attempts = [.. Attempts], Waits = [.. Waits], Inbox = [.. Inbox], Superseded = [.. Superseded],
         History = [.. History], Jobs = [.. Jobs], JobsCreated = JobsCreated, Active = Active, Invocations = Invocations, GateReleased = GateReleased,
         BodyReleased = BodyReleased, Tries = new(Tries), BodyCalls = new(BodyCalls), DuePassed = [.. DuePassed], Masked = [.. Masked], Epoch = Epoch,
-        ReadEpoch = new(ReadEpoch), Receipts = new(Receipts),
+        ReadEpoch = new(ReadEpoch), Receipts = new(Receipts), StartReceipts = new(StartReceipts),
     };
 
     /// <summary>Everything, visible or not, for deduplicating explored states.</summary>
@@ -169,7 +175,8 @@ public sealed class WfModelRun
         b.Append(string.Join(',', BodyCalls.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key + "=" + t.Value))).Append('|');
         b.Append(string.Join(',', DuePassed.Order(StringComparer.Ordinal))).Append('|').Append(string.Join(',', Masked.Order(StringComparer.Ordinal))).Append('|');
         b.Append(Epoch).Append('|').Append(string.Join(',', ReadEpoch.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key + "=" + t.Value))).Append('|');
-        b.Append(string.Join(',', Receipts.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key + "=" + t.Value)));
+        b.Append(string.Join(',', Receipts.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key + "=" + t.Value))).Append('|');
+        b.Append(string.Join(',', StartReceipts.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key + "=" + t.Value)));
         return b.ToString();
     }
 
@@ -566,11 +573,41 @@ public sealed class WfModelRun
         return true;
     }
 
-    internal string Start(string input)
+    internal string Start(string input, string? command = null, bool otherBusiness = false)
     {
+        // A management start checks its command's start receipt first (24 §14.1): another name, business ID or fingerprint under the
+        // command ID is command_conflict and writes nothing; the same request goes on to the binding.
+        var request = (otherBusiness ? "other/" : "own/") + input;
+        if (command is not null && StartReceipts.TryGetValue(command, out var held))
+        {
+            if (held != request)
+            {
+                return "command_conflict";
+            }
+        }
+        else if (otherBusiness)
+        {
+            throw new InvalidOperationException("model: a first start under another business ID makes another run (not modelled)");
+        }
+
         if (Exists)
         {
-            return Input == input ? "existing" : "conflict"; // the start fingerprint covers the input (24 §3)
+            if (Input != input)
+            {
+                return "conflict"; // the start fingerprint covers the input (24 §3); a refused start writes no receipt (24 §14.1)
+            }
+
+            if (command is not null)
+            {
+                StartReceipts.TryAdd(command, request);
+            }
+
+            return "existing";
+        }
+
+        if (command is not null)
+        {
+            StartReceipts.TryAdd(command, request);
         }
 
         Exists = true;
@@ -743,7 +780,7 @@ public sealed class WfWorld
         switch (cmd)
         {
             case WfStart s:
-                return run.Start(s.Input);
+                return run.Start(s.Input, s.Command, s.OtherBusiness);
             case WfSignal s:
                 return run.Signal(s.Event, s.MessageId);
             case WfClientCancel:

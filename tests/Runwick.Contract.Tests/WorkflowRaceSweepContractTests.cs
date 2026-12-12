@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Harness.Workflows;
+using Runwick.Management;
 using Runwick.Protocol;
 using Runwick.ReferenceModel;
 using Runwick.Workflows;
@@ -195,6 +197,43 @@ public sealed class WorkflowRaceSweepContractTests
         });
 
         /// <summary>Starts the seed's run of <paramref name="script"/>; with <paramref name="waitFor"/>, until the handler holds that gate.</summary>
+        readonly Dictionary<string, Guid> _startCommands = new(StringComparer.Ordinal);
+
+        static readonly ManagementCaller Starter = new(new ManagementActor("sweep@example.test", "Sweep", "test"),
+            [new ManagementGrant(ManagementPermissions.WorkflowsStart)]);
+
+        /// <summary>
+        /// A management start (24 §14.1) of the labelled input under the command ID named <paramref name="command"/> (one GUID per name and
+        /// seed), with the seed's business ID or, with <paramref name="otherBusiness"/>, another one.
+        /// </summary>
+        public Op ManagedStart(string label, string command, bool otherBusiness, int delay)
+        {
+            if (!_startCommands.TryGetValue(command, out var id))
+            {
+                _startCommands[command] = id = Guid.CreateVersion7();
+            }
+
+            return new(new WfStart(label, command, otherBusiness), async () =>
+            {
+                await Task.Delay(delay);
+                var input = new JsonObject { ["script"] = "start", ["n"] = Number, ["note"] = label == "A" ? "alpha" : "bravo" };
+                try
+                {
+                    var started = await w.Services.GetRequiredService<IManagementSession>().StartWorkflowAsync(Starter,
+                        new WorkflowStartRequest(id, "test.suite", input, BusinessId: otherBusiness ? BusinessId + "-other" : BusinessId));
+                    return started.Disposition == "created" ? "created" : "existing";
+                }
+                catch (ManagementConflictException ex) when (ex.Code == RunwickErrorCodes.WorkflowStartConflict)
+                {
+                    return "conflict";
+                }
+                catch (ManagementConflictException ex) when (ex.Code == RunwickErrorCodes.CommandConflict)
+                {
+                    return "command_conflict";
+                }
+            });
+        }
+
         public Op StartRun(string script, TaskCompletionSource? waitFor = null) => new(new WfStart("-"), async () => // "-": input not compared
         {
             var started = await Client.StartAsync(new SuiteWorkflow(script, Number));
@@ -329,7 +368,7 @@ public sealed class WorkflowRaceSweepContractTests
         TestContext.Current.SendDiagnosticMessage($"{name} on {kind}: {count} seeds in {clock.Elapsed}");
     }
 
-    static string[] Shuffled(Random rng, params string[] items) => [.. items.OrderBy(_ => rng.Next())];
+    static T[] Shuffled<T>(Random rng, params T[] items) => [.. items.OrderBy(_ => rng.Next())];
 
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -552,9 +591,26 @@ public sealed class WorkflowRaceSweepContractTests
                 starts.Insert(s.Rng.Next(starts.Count + 1), "B");
             }
 
-            await s.StepAsync("racing starts", [.. starts.Select(label => s.Start(label, s.Delay(20)))]);
-            await s.StepAsync("resend", s.Start("A", 0), s.Start(s.Rng.Next(2) == 0 ? "A" : "B", s.Delay(10)));
+            if (s.Rng.Next(2) == 0)
+            {
+                // Client and management starts race; management starts of one input share a command ID (the same request each time).
+                await s.StepAsync("racing starts", [.. starts.Select(label => s.Rng.Next(2) == 0
+                    ? s.Start(label, s.Delay(20))
+                    : s.ManagedStart(label, "cmd-" + label, false, s.Delay(20)))]);
+                await s.StepAsync("resend", s.Start("A", 0), s.Start(s.Rng.Next(2) == 0 ? "A" : "B", s.Delay(10)),
+                    s.ManagedStart("A", "cmd-A", false, s.Delay(10)));
+            }
+            else
+            {
+                // One management start makes the run and its receipt; then its command ID comes back with the same request (reused), with
+                // another input or under another business ID (command_conflict, nothing written), racing plain starts (24 §14.1).
+                await s.StepAsync("command start", s.ManagedStart("A", "cmd", false, 0));
+                Op[] choices = [s.ManagedStart("A", "cmd", false, s.Delay(20)), s.ManagedStart("B", "cmd", false, s.Delay(20)),
+                    s.ManagedStart("A", "cmd", true, s.Delay(20)), s.Start("A", s.Delay(20)), s.Start("B", s.Delay(20))];
+                await s.StepAsync("command resends", [.. Shuffled(s.Rng, choices).Take(s.Rng.Next(2, 6))]);
+            }
+
             await s.StepAsync("finish", s.Signal("finish", "f1"));
-            await s.StepAsync("start after the end", s.Start("A", 0));
+            await s.StepAsync("start after the end", s.Start("A", 0), s.ManagedStart("A", "cmd-end", false, s.Delay(10)));
         });
 }
