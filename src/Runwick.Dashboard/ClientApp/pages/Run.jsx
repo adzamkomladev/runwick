@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react'
+import { Link, router } from '@inertiajs/react'
 import { IconBan, IconEye, IconLoader2, IconPlayerPlay, IconRefresh } from '@tabler/icons-react'
 import { Fragment } from 'react'
 import { buildSteps, duration, Timeline } from '../components/timeline'
@@ -12,11 +12,13 @@ const Field = ({ label, children }) => <div className="grid min-w-0 gap-1"><dt c
 
 const ran = (a) => a.authorizedAt && a.finishedAt ? duration(Date.parse(a.finishedAt) - Date.parse(a.authorizedAt)) : '—'
 
-export default function Run({ base, can, job: detail, audit }) {
+export default function Run({ base, can: can0, job: detail, audit }) {
   const live = usePoll(['job'], 5)
   const command = useCommand()
   const { value, reveal, loading, clear } = useReveal()
   const job = detail.job
+  const activation = job.jobName === 'runwick.workflow.activation'
+  const can = activation ? { ...can0, cancel: false, retry: false, rerun: false, revealPayload: false, revealError: false } : can0
   const url = `${base}/runs/${job.jobId}`
   const position = { expectedGeneration: job.generation, expectedRevision: job.revision }
   const control = (op, label) =>
@@ -34,6 +36,8 @@ export default function Run({ base, can, job: detail, audit }) {
           onClick={() => reveal('payload', `${url}/payload:reveal`)}>{loading === 'payload' ? <IconLoader2 className="animate-spin" /> : <IconEye />}Reveal payload</Button>}
       </>}>
       <CommandBar command={command} />
+      {activation && <p data-testid="activation-banner" className="rounded-lg border bg-card p-3 text-sm">This job wakes a workflow run. The engine owns it, so cancel, retry, rerun and payload reveal are off here.
+        {can0.workflows ? <> Manage the run from <Link href={`${base}/workflows`} className="underline underline-offset-4">Workflows</Link>.</> : ' Managing runs needs the Workflows.Read permission.'}</p>}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="grid min-w-0 gap-6">
           <Card>

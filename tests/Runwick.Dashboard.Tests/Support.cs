@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Runwick.AspNetCore;
 using Runwick.Harness.Jobs;
+using Runwick.Harness.Workflows;
 using Runwick.Harness.Store;
 using Runwick.Management;
 using Runwick.Protocol;
@@ -60,6 +61,9 @@ internal sealed class DashHost : IAsyncDisposable
 
     public DriverFixture? Fixture { get; }
 
+    /// <summary>The workflow bodies of this test; give them to the worker host that runs the runs.</summary>
+    public SuiteScripts Scripts { get; private init; } = new();
+
     /// <summary>User name → grants, read on every request (a removed grant applies at once).</summary>
     public ConcurrentDictionary<string, IReadOnlyList<ManagementGrant>> Grants { get; }
 
@@ -74,19 +78,25 @@ internal sealed class DashHost : IAsyncDisposable
 
     public static async Task<DashHost> StartAsync(DriverFixture? f, Action<WebApplicationBuilder>? services = null, Action<WebApplication>? before = null,
         Action<WebApplication>? routes = null, bool api = false, Action<ManagementOptions>? limits = null, Action<DashboardOptions>? mount = null,
-        string path = "/runwick", bool map = true, string? contentRoot = null, bool dashboard = true)
+        string path = "/runwick", bool map = true, string? contentRoot = null, bool dashboard = true, bool workflows = false)
     {
         var grants = Users.Seeded();
+        var scripts = new SuiteScripts();
         var b = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Production", ContentRootPath = contentRoot ?? AppContext.BaseDirectory });
         b.WebHost.UseTestServer();
         b.Logging.ClearProviders();
         if (f is not null)
         {
             b.Services.AddSingleton<IFaultInjector>(f.Faults);
+            b.Services.AddSingleton(scripts);
             b.Services.AddRunwick(r =>
             {
                 f.UseStore(r.Application(f.Application), "dash");
                 Jobs(r);
+                if (workflows)
+                {
+                    r.AddWorkflow<SuiteWorkflow, SuiteHandler>(); // registered so the page can start it; a worker host runs it
+                }
             });
         }
 
@@ -125,7 +135,7 @@ internal sealed class DashHost : IAsyncDisposable
         }
 
         await app.StartAsync(TestContext.Current.CancellationToken);
-        return new DashHost(app, grants, f);
+        return new DashHost(app, grants, f) { Scripts = scripts };
     }
 
     public Browser Browser(string? user = null, bool https = true)

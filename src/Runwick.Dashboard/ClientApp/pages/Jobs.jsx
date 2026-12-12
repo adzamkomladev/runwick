@@ -49,7 +49,8 @@ export default function Jobs({ base, can, types, stats, workers, query }) {
             const href = `${base}/jobs/${encodeURIComponent(t.name)}`, g = t.g, r = successRate(g?.states)
             return (
               <TableRow key={t.name} data-testid="job-row">
-                <TableCell className="max-w-72 truncate"><NameLink href={href} testId="job-link">{t.name}</NameLink>{!t.registered && <span className="ml-1.5 text-xs text-muted-foreground">not registered here</span>}</TableCell>
+                <TableCell className="max-w-72 truncate"><NameLink href={href} testId="job-link">{t.name}</NameLink>{t.name === 'runwick.workflow.activation' ? <span className="ml-1.5 text-xs text-muted-foreground" data-testid="activation-type">engine job that wakes workflow runs</span>
+                  : !t.registered && <span className="ml-1.5 text-xs text-muted-foreground">not registered here</span>}</TableCell>
                 <TableCell className="hidden text-muted-foreground lg:table-cell">{t.queue ? <NameLink href={`${base}/queues/${encodeURIComponent(t.queue)}`} className="font-normal">{t.queue}</NameLink> : '—'}</TableCell>
                 <TableCell className="tabular-nums">{sum(g?.states).toLocaleString()}</TableCell>
                 <TableCell className="hidden tabular-nums sm:table-cell">{r == null ? '—' : `${r} %`}</TableCell>

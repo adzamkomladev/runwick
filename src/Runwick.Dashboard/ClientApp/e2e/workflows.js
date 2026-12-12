@@ -1,0 +1,114 @@
+// Chromium, the operator drill of 24 §18 on the sample host's demo.order workflow (RUNWICK_DASH_WORKFLOWS=1): start, watch it wait,
+// the waterfall, graph and table, an audited reveal, pause and resume, a signal to finish it, the business-ID lookup, and a user
+// without Workflows.Read. Run by browser.sh through `playwright-cli run-code`; browser.sh replaces the port.
+async page => {
+  const base = 'http://127.0.0.1:5791'
+  const results = [], dialogs = [], errors = []
+  const step = async (name, fn) => {
+    try { await fn(); results.push(`pass  ${page.context().browser().browserType().name()}: ${name}`) } catch (e) { results.push(`FAIL  ${page.context().browser().browserType().name()}: ${name}: ${e.message.split('\n')[0]}`) }
+  }
+  const check = (ok, what) => { if (!ok) throw new Error(what) }
+  const text = (id) => page.getByTestId(id).first().textContent()
+  const state = (s) => page.waitForFunction((want) => document.querySelector('[data-testid="run-state"]')?.textContent === want, s, { timeout: 60_000 })
+  page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss() })
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.context().addInitScript(() => {
+    window.__csp = []
+    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`))
+  })
+  let run = ''
+
+  await step('admin: the Workflows nav, the list and its start action', async () => {
+    await page.goto(`${base}/ops/login/admin?returnUrl=/ops/runwick/workflows`)
+    await page.getByTestId('start').waitFor()
+    for (const nav of ['workflows', 'workflowDefinitions', 'workflowCompare']) check(await page.getByTestId(`nav-${nav}`).count() === 1, `nav-${nav}`)
+  })
+  await step('start a demo.order: the page goes to the new run and it waits for approval', async () => {
+    await page.getByTestId('start').click()
+    await page.getByTestId('start-input').fill('{"orderId":"o-1","amount":42}')
+    await page.getByTestId('start-business').fill('e2e-order-1')
+    await page.getByTestId('submit').click()
+    await page.waitForURL(/\/ops\/runwick\/workflows\/[0-9a-f-]{36}$/)
+    run = page.url()
+    check(await text('run-name') === 'demo.order', 'name')
+    await state('waiting')
+    check(/approval/.test(await text('next')), `next: ${await text('next')}`)
+    check(await page.getByTestId('wait').count() === 1, 'open wait card')
+  })
+  await step('steps: waterfall bars, the graph and the keyboard table alternative', async () => {
+    await page.getByRole('tab', { name: 'Waterfall' }).click()
+    await page.getByTestId('waterfall').waitFor()
+    await page.getByTestId('view-graph').click()
+    await page.getByTestId('step-graph').waitFor()
+    await page.getByTestId('view-table').click()
+    await page.getByTestId('step-row').first().waitFor()
+    check(await page.getByTestId('step-row').count() >= 1, 'step rows')
+    await page.getByRole('tab', { name: 'Bottlenecks' }).click()
+    await page.getByTestId('bottlenecks').waitFor()
+  })
+  await step('reveal the input: a reason is required, the value shows only in the dialog and is gone after it closes', async () => {
+    await page.getByTestId('reveal-input').click()
+    await page.getByTestId('reveal-dialog').waitFor()
+    check(await page.getByTestId('reveal-go').isDisabled(), 'go is enabled without a reason')
+    await page.getByTestId('reveal-reason').fill('support case 12')
+    await page.getByTestId('reveal-go').click()
+    await page.getByTestId('revealed').waitFor()
+    check((await text('revealed')).includes('o-1'), 'value')
+    await page.keyboard.press('Escape')
+    await page.getByTestId('reveal-dialog').waitFor({ state: 'detached' })
+    check(!(await page.content()).includes('"orderId"'), 'input left in the page')
+    check(!JSON.stringify(await page.evaluate(() => window.history.state ?? null)).includes('o-1'), 'input in history state')
+  })
+  await step('pause with a preview, then resume', async () => {
+    await page.getByTestId('action-pause').click()
+    await page.getByTestId('dialog-pause').waitFor()
+    await page.getByTestId('submit').click()
+    await page.getByTestId('done').waitFor()
+    await page.getByTestId('action-resume').waitFor()
+    check(/paused/.test(await text('next')), `next while paused: ${await text('next')}`)
+    await page.getByTestId('action-resume').click()
+    await page.getByTestId('submit').click()
+    await page.getByTestId('action-pause').waitFor()
+  })
+  await step('send the approval signal: the run sleeps, then completes; the history lists both commands', async () => {
+    await page.getByTestId('send-signal').click()
+    await page.getByTestId('json').fill('"approved"')
+    await page.getByTestId('submit').click()
+    await state('completed')
+    await page.getByRole('tab', { name: 'History' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="history-row"]').length >= 2)
+  })
+  await step('list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row', async () => {
+    await page.goto(`${base}/ops/runwick/workflows`)
+    await page.getByTestId('lookup-business').fill('e2e-order-1')
+    await page.getByTestId('lookup-go').click()
+    await page.getByTestId('lookup-link').first().waitFor()
+    check(await page.getByTestId('lookup-link').count() === 1, 'lookup result')
+    check(!page.url().includes('e2e-order-1'), 'business ID in the URL')
+    await page.getByTestId('state-completed').click()
+    await page.waitForURL(/state=completed/)
+    await page.getByTestId('workflow-row').first().waitFor()
+    await page.getByTestId('workflow-link').first().click()
+    await page.waitForURL(run)
+  })
+  await step('definitions and compare pages load with the sample worker listed', async () => {
+    await page.getByTestId('nav-workflowDefinitions').click()
+    await page.getByTestId('definition-row').first().waitFor()
+    await page.getByTestId('nav-workflowCompare').click()
+    await page.getByTestId('compare-go').waitFor()
+  })
+  await step('viewer: no Workflows nav and the page is a 403 in the shell', async () => {
+    await page.context().clearCookies()
+    await page.goto(`${base}/ops/login/viewer?returnUrl=/ops/runwick/queues`)
+    await page.getByTestId('nav-queues').waitFor()
+    check(await page.getByTestId('nav-workflows').count() === 0, 'viewer sees nav-workflows')
+    const visit = await page.goto(`${base}/ops/runwick/workflows`)
+    check(visit.status() === 403, `status ${visit.status()}`)
+    check(await page.getByTestId('status-page').getAttribute('data-status') === '403', 'status page')
+  })
+  await step('no CSP violations, dialogs or page errors', async () => {
+    check((await page.evaluate(() => window.__csp)).length === 0, 'CSP')
+    check(dialogs.length === 0 && errors.length === 0, `dialogs=${dialogs} errors=${errors}`)
+  })
+  return results
+}

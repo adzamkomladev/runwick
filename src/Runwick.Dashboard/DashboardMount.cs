@@ -167,6 +167,8 @@ internal sealed class DashboardMount : IInertiaRootView
             var post = HttpMethods.IsPost(context.Request.Method);
             var kind = !post ? ManagementLimiter.Kind.Read
                 : context.Request.Path.Value!.EndsWith(":reveal", StringComparison.Ordinal) ? ManagementLimiter.Kind.Reveal
+                // A lookup by business ID and an impact preview change nothing: rated as reads (24 §17.5).
+                : context.Request.Path.Value!.EndsWith(":lookup", StringComparison.Ordinal) || context.Request.Path.Value!.EndsWith(":preview", StringComparison.Ordinal) ? ManagementLimiter.Kind.Read
                 : ManagementLimiter.Kind.Mutation;
             if (limiter.TryTake(actor.Scheme + "\n" + actor.Subject, kind) is { } retryAfter)
             {

@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { cn } from '../components/ui/utils'
 import { CommandBar, CommandButton, Copyable, FilterSheet, flash, Layout, NameLink, OpenButton, StateBadge, TableCard, time, useChanged, useCommand, usePoll, useSort } from '../lib'
 
+export const ACTIVATION = 'runwick.workflow.activation'
 const STATES = ['pending', 'reserved', 'running', 'retrying', 'succeeded', 'failed', 'cancelled']
 
 /** Quick state filters: links that keep the other filters. */
@@ -70,16 +71,20 @@ function useLoadMore(jobs) {
 }
 
 export default function Runs({ base, can, jobs, stats, query, queueNames }) {
+  const { url } = usePage()
   const more = useLoadMore(jobs)
   const live = usePoll(['jobs', 'stats'], more.more ? 0 : 5)
   const command = useCommand()
   const [selected, setSelected] = useState({})
   const [rows, head] = useSort(jobs.items)
   const changed = useChanged(jobs.items, (j) => j.jobId, (j) => j.state + j.cancelRequested)
-  const chosen = jobs.items.filter((j) => selected[j.jobId])
+  const chosen = jobs.items.filter((j) => selected[j.jobId] && j.jobName !== ACTIVATION)
+  const hidden = (stats.jobNames ?? []).find((g) => g.key === ACTIVATION)
+  const hiddenCount = query.activations === 'show' ? 0 : sum(hidden?.states)
+  const toggleHref = () => { const u = new URL(url, window.location.href); u.searchParams.delete('cursor'); if (query.activations === 'show') u.searchParams.delete('activations'); else u.searchParams.set('activations', 'show'); return u.pathname + u.search }
   const toggle = (id) => setSelected((s) => ({ ...s, [id]: !s[id] }))
-  const all = jobs.items.length > 0 && chosen.length === jobs.items.length
-  const toggleAll = () => setSelected(all ? {} : Object.fromEntries(jobs.items.map((j) => [j.jobId, true])))
+  const all = chosen.length > 0 && chosen.length === jobs.items.filter((j) => j.jobName !== ACTIVATION).length
+  const toggleAll = () => setSelected(all ? {} : Object.fromEntries(jobs.items.filter((j) => j.jobName !== ACTIVATION).map((j) => [j.jobId, true])))
   const bulkUrl = `${base}/runs:cancel`
   const cancelSelected = () => command.bulk(`Cancel ${chosen.length} job(s)`, bulkUrl,
     chosen.map((j) => ({ jobId: j.jobId, expectedGeneration: j.generation, expectedRevision: j.revision })))
@@ -92,7 +97,9 @@ export default function Runs({ base, can, jobs, stats, query, queueNames }) {
       <CommandBar command={command} />
       <RunStats stats={stats} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <StateChips query={query} />
+        <div className="flex flex-wrap items-center gap-3"><StateChips query={query} />
+          <Link href={toggleHref()} data-testid="toggle-activations" className="text-xs text-muted-foreground underline-offset-4 hover:underline">
+            {query.activations === 'show' ? 'Hide workflow activations' : `Show workflow activations${hiddenCount ? ` (${hiddenCount.toLocaleString()} hidden)` : ''}`}</Link></div>
         <div className="flex items-center gap-2">
           <DateRangePicker query={query} />
           <FilterSheet values={query} fields={[{ name: 'queue', label: 'Queue', options: queueNames ?? [], free: true }, { name: 'jobName', label: 'Job name' }]} />
@@ -120,11 +127,11 @@ export default function Runs({ base, can, jobs, stats, query, queueNames }) {
             {rows.map((j) => (
               <TableRow key={j.jobId} data-testid="run-row" data-state={selected[j.jobId] ? 'selected' : undefined}
                 className={flash(changed[j.jobId])}>
-                {can.cancel && <TableCell><Checkbox aria-label="select" checked={!!selected[j.jobId]} onCheckedChange={() => toggle(j.jobId)} /></TableCell>}
+                {can.cancel && <TableCell><Checkbox aria-label="select" disabled={j.jobName === ACTIVATION} checked={!!selected[j.jobId]} onCheckedChange={() => toggle(j.jobId)} /></TableCell>}
                 <TableCell className="max-w-80 font-medium">
                   <Copyable value={j.jobName} label="Copy job name">
                     <NameLink href={`${base}/runs/${j.jobId}`} testId="run-link">{j.jobName}</NameLink>
-                  </Copyable>
+                  </Copyable>{j.jobName === ACTIVATION && <span className="ml-1.5 text-xs text-muted-foreground" data-testid="activation-label">workflow activation · {can.workflows ? <Link href={`${base}/workflows`} className="underline underline-offset-4">Workflows</Link> : 'managed by the engine'}</span>}
                 </TableCell>
                 <TableCell data-testid="run-queue" className="hidden text-muted-foreground sm:table-cell"><Copyable value={j.queue} label="Copy queue name" /></TableCell>
                 <TableCell data-testid="run-state"><StateBadge state={j.state} />{j.cancelRequested && <span className="ml-1.5 text-xs text-warning">cancel requested</span>}</TableCell>

@@ -253,13 +253,17 @@ function StoreHistory({ checks = [], trend, trendStatus }) {
   )
 }
 
-export default function Store({ snapshot }) {
+export default function Store({ snapshot, workflows }) {
   const live = usePoll(['snapshot'], 10)
   const { connection, identity, admission, persistence, capabilities } = snapshot
   const stale = identity.status === 'Stale'
   return (
     <Layout heading="Store" live={live}>
       <div className="grid min-w-0 gap-6" data-testid="store-snapshot">
+        {workflows && <Card data-testid="store-workflows"><CardHeader><CardTitle className="text-base">Workflow runs in the store</CardTitle>
+          <CardDescription>Counts by state. The provider diagnostics do not size the workflow tables, so no byte figure is given.</CardDescription></CardHeader>
+          <CardContent><p className="text-sm"><b className="font-medium tabular-nums">{workflows.total.toLocaleString()}</b> runs{Object.entries(workflows.cells.reduce((m, c) => ({ ...m, [c.state]: (m[c.state] ?? 0) + c.runs }), {}))
+            .map(([k, n]) => <span key={k} className="ml-3 text-muted-foreground">{k.replaceAll('_', ' ')} <span className="tabular-nums text-foreground">{n.toLocaleString()}</span></span>)}</p></CardContent></Card>}
         <Card>
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2"><IconDatabase className="size-4 text-muted-foreground" aria-hidden /><h2>{PROVIDERS[snapshot.provider] ?? 'Unknown provider'}</h2><State value={connection.status} urgent /></CardTitle>

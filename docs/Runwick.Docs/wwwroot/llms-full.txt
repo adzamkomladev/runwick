@@ -3755,6 +3755,7 @@ Each page needs the permission behind the data it shows, and each button needs t
 | Settings | `Settings.Read` |
 | Retention | `Settings.Read` (edit: `Retention.Manage`) |
 | Audit | `Audit.Read` |
+| Workflows, Definitions, Compare, a run | `Workflows.Read` (each action has its own `Workflows.*` permission) |
 
 A payload or an error detail is hidden until someone with `Jobs.ReadPayload` or `Jobs.ReadError` clicks reveal, and every reveal writes an audit row. Errors show only their code until revealed.
 
@@ -3766,6 +3767,7 @@ Hiding a button is a convenience, not security: the server checks every request 
 - **Jobs and Runs:** each job type with its numbers, then the individual runs with filters by queue, state, name and time range. Cancel, retry and rerun from the list or the run page.
 - **Run:** a job's status history, its attempts and the resources each attempt used.
 - **Queues, Workers, Pools, Schedules:** each with a detail page. Pause and resume queues and schedules, trigger a schedule, set a concurrency limit.
+- **Workflows:** every workflow run with its state, a business-ID lookup, the versions each worker can run, a run's steps as a waterfall, graph and table, where its time went, and operator actions (retry, supply a result, rerun, fork, edit and rerun, compensate, pause, resume, cancel, wake, send a signal), each as a dialog with its preview. Workflow permissions are separate from job permissions and never implied by them. The internal activation job is hidden from Runs by default and cannot be cancelled or retried by hand.
 - **Retention and Audit:** the cleanup policy with its progress, and the trail of who did what.
 
 Lists show 50 rows a page with a "Next" link. There are no page counts or grand totals. Each list says when it was read ("as of 12:04:31").

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SP-024 browser runs with playwright-cli: Chromium runs every flow; Firefox and WebKit run the smoke flow.
+# SP-024 browser runs with playwright-cli: Chromium runs every flow; Firefox and WebKit run the smoke and workflows flows.
 # Usage, after `dotnet build samples/Runwick.Dashboard.Host`:
 #   RUNWICK_DASH_PG='Host=...;Database=...' e2e/browser.sh [chromium] [firefox] [webkit]
 # RUNWICK_DASH_PORT sets the port (default 5791); DOTNET the dotnet executable (default: dotnet on PATH). Each *.js file is one `playwright-cli run-code` function that returns pass/FAIL lines.
@@ -65,6 +65,9 @@ for browser in "${browsers[@]}"; do
   if [ "$browser" = chromium ]; then
     run chromium full.js
     stop_host
+    RUNWICK_DASH_WORKFLOWS=1 start_host # the demo.order workflow is registered only when asked for
+    run chromium workflows.js
+    stop_host
     start_host --build v2 # stands in for a deploy
     run chromium upgrade.js
     open_session viewer chromium && run viewer viewer.js
@@ -72,6 +75,11 @@ for browser in "${browsers[@]}"; do
     start_host # fresh data for the smoke runs
   else
     run "$browser" smoke.js
+    stop_host
+    RUNWICK_DASH_WORKFLOWS=1 start_host
+    run "$browser" workflows.js
+    stop_host
+    start_host
   fi
 done
 

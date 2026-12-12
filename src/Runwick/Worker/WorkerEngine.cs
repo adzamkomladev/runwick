@@ -56,10 +56,15 @@ internal sealed partial class WorkerEngine : IRunwickComponent, IAsyncDisposable
     bool _stopped;
     readonly Workflows.IWorkflowStore? _workflows;
 
+    /// <summary>The workflows this process can run (null without any); published with the presence detail.</summary>
+    internal Workflows.WorkflowRegistry? WorkflowRegistry { get; }
+
     public WorkerEngine(RunwickRuntime runtime, WorkerSettings settings, IServiceScopeFactory scopes, TimeProvider time,
-        ILogger<WorkerEngine> logger, IHostApplicationLifetime? lifetime = null, Workflows.IWorkflowStore? workflows = null)
+        ILogger<WorkerEngine> logger, IHostApplicationLifetime? lifetime = null, Workflows.IWorkflowStore? workflows = null,
+        Workflows.WorkflowRegistry? workflowRegistry = null)
     {
         _runtime = runtime;
+        WorkflowRegistry = workflowRegistry;
         _workflows = workflows;
         Settings = settings;
         _scopes = scopes;

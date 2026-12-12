@@ -85,7 +85,9 @@ const snippets = (type) => ({
 const show = (v) => (v == null ? '—' : typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v))
 const label = (k) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
 
-export default function Job({ base, can, type, stats, runs, workers, query }) {
+export default function Job({ base, can: can0, type, stats, runs, workers, query }) {
+  // The engine's own activation job is not operated by hand.
+  const can = type.name === 'runwick.workflow.activation' ? { ...can0, retry: false, cancel: false, dispatch: false } : can0
   const live = usePoll(['stats', 'runs', ...(can.workers ? ['workers'] : [])], 10)
   const command = useCommand()
   const [triggering, setTriggering] = useState(false)

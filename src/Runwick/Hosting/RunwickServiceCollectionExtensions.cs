@@ -136,7 +136,8 @@ public static class RunwickServiceCollectionExtensions
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetService<ILogger<WorkerEngine>>() ?? NullLogger<WorkerEngine>.Instance,
                 sp.GetService<IHostApplicationLifetime>(),
-                builder.Workflows.Count > 0 ? sp.GetService<global::Runwick.Workflows.IWorkflowStore>() : null));
+                builder.Workflows.Count > 0 ? sp.GetService<global::Runwick.Workflows.IWorkflowStore>() : null,
+                builder.Workflows.Count > 0 ? sp.GetService<global::Runwick.Workflows.WorkflowRegistry>() : null));
             services.AddSingleton<IRunwickComponent>(sp => sp.GetRequiredService<WorkerEngine>());
             services.AddScoped<JobContextHolder>();
             services.AddScoped<IJobContext>(sp => sp.GetRequiredService<JobContextHolder>().Context

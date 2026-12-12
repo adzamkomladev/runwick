@@ -51,6 +51,8 @@ internal sealed class WorkerDetail(WorkerEngine engine)
         var o = new JsonObject { ["v"] = 2 };
         Part(o, "host", Host);
         Part(o, "handlers", () => new JsonArray([.. engine.Pipelines.Keys.Order(StringComparer.Ordinal).Select(n => (JsonNode?)n)]));
+        Part(o, "workflows", () => new JsonArray([.. (engine.WorkflowRegistry?.All ?? []).OrderBy(w => w.Name, StringComparer.Ordinal).ThenBy(w => w.Version)
+            .Select(w => (JsonNode?)new JsonObject { ["name"] = w.Name, ["version"] = w.Version })]));
         Part(o, "pools", () => new JsonArray([.. engine.Pools.Select(p => (JsonNode?)Pool(p))]));
         Part(o, "settings", Settings);
         Part(o, "running", () =>

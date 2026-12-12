@@ -19,6 +19,11 @@ internal static class DashboardRouter
                 ["runs", var id] when Guid.TryParse(id, out var job) => Get(r, new RunPage(job)),
                 ["jobs", var id] when Guid.TryParse(id, out var job) => MovedToRun(r, job), // links from before runs had their own name
                 ["jobs", var name] => Get(r, new JobTypePage(name)),
+                ["workflows"] => Get(r, WorkflowsPage.Instance),
+                ["workflows", "definitions"] => Get(r, WorkflowDefinitionsPage.Instance),
+                ["workflows", "compare"] => Get(r, WorkflowComparePage.Instance),
+                ["workflows", var id] when Guid.TryParse(id, out var run) => Get(r, new WorkflowRunPage(run)),
+                ["workflows", var id, "steps", var step] when Guid.TryParse(id, out var run) => Get(r, new WorkflowStepPage(run, step)),
                 ["queues"] => Get(r, QueuesPage.Instance),
                 ["queues", var name] => Get(r, new QueuePage(name)),
                 ["workers"] => Get(r, WorkersPage.Instance),
@@ -32,6 +37,17 @@ internal static class DashboardRouter
                 ["settings"] => Get(r, SettingsPage.Instance),
                 ["retention"] => Get(r, RetentionPage.Instance),
                 ["audit"] => Get(r, AuditPage.Instance),
+                ["workflows:lookup"] => Post(r, () => WorkflowsPage.LookupAsync(r)),
+                ["workflows:preview"] => Post(r, () => WorkflowsPage.PreviewAsync(r)),
+                ["workflows:start"] => Post(r, () => WorkflowsPage.StartAsync(r)),
+                ["workflows:bulk"] => Post(r, () => WorkflowsPage.BulkAsync(r)),
+                ["workflows", var id, ("wake" or "pause" or "resume" or "cancel" or "edit-and-rerun" or "compensate") and var op] => Post(r, () =>
+                    Guid.TryParse(id, out var run) ? WorkflowRunPage.ControlAsync(r, run, op) : NotFound(r)),
+                ["workflows", var id, "signal"] => Post(r, () => Guid.TryParse(id, out var run) ? WorkflowRunPage.SignalAsync(r, run) : NotFound(r)),
+                ["workflows", var id, "payload:reveal"] => Post(r, () => Guid.TryParse(id, out var run) ? WorkflowRunPage.RevealAsync(r, run, error: false) : NotFound(r)),
+                ["workflows", var id, "error:reveal"] => Post(r, () => Guid.TryParse(id, out var run) ? WorkflowRunPage.RevealAsync(r, run, error: true) : NotFound(r)),
+                ["workflows", var id, "steps", var step, ("retry" or "supply-result" or "rerun" or "fork") and var op] => Post(r, () =>
+                    Guid.TryParse(id, out var run) ? WorkflowStepPage.ControlAsync(r, run, step, op) : NotFound(r)),
                 ["runs:cancel"] => Post(r, () => RunsPage.BulkCancelAsync(r)),
                 ["runs", var id, ("cancel" or "retry" or "rerun") and var op] => Post(r, () => Guid.TryParse(id, out var job)
                     ? RunPage.ControlAsync(r, job, op) : NotFound(r)),
@@ -106,6 +122,7 @@ internal static class DashboardRouter
         ManagementDeniedException => new(403, "forbidden", "The caller lacks the permission for this operation."),
         ManagementNotFoundException n => new(404, n.Code, n.Message),
         ManagementDetailExpiredException d => new(410, d.Code, d.Message, new { code = d.Code, message = d.Message, jobId = d.JobId }),
+        ManagementConflictException c => new(409, c.Code, c.Message),
         ManagementValidationException v => new(400, v.Code, v.Message),
         ManagementQueryBudgetException q => new(503, q.Code, "The query did not finish within its budget."),
         RunwickConfigurationException => null,

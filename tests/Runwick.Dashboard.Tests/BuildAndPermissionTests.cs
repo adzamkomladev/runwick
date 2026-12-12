@@ -92,6 +92,12 @@ public sealed class BuildAndPermissionTests
             ["queueControl"] = ManagementPermissions.QueuesControl, ["capacityEdit"] = ManagementPermissions.CapacityEdit,
             ["scheduleControl"] = ManagementPermissions.SchedulesControl, ["scheduleTrigger"] = ManagementPermissions.SchedulesTrigger,
             ["scheduleEdit"] = ManagementPermissions.SchedulesEdit, ["retentionManage"] = ManagementPermissions.RetentionManage, ["dispatch"] = ManagementPermissions.JobsDispatch,
+            ["workflows"] = ManagementPermissions.WorkflowsRead, ["workflowDefinitions"] = ManagementPermissions.WorkflowsRead, ["workflowCompare"] = ManagementPermissions.WorkflowsRead,
+            ["wfStart"] = ManagementPermissions.WorkflowsStart, ["wfSignal"] = ManagementPermissions.WorkflowsSignal, ["wfWake"] = ManagementPermissions.WorkflowsWake,
+            ["wfPause"] = ManagementPermissions.WorkflowsPause, ["wfResume"] = ManagementPermissions.WorkflowsResume, ["wfCancel"] = ManagementPermissions.WorkflowsCancel,
+            ["wfRetry"] = ManagementPermissions.WorkflowsRetry, ["wfSupplyResult"] = ManagementPermissions.WorkflowsSupplyResult, ["wfRerun"] = ManagementPermissions.WorkflowsRerun,
+            ["wfFork"] = ManagementPermissions.WorkflowsFork, ["wfEditAndRerun"] = ManagementPermissions.WorkflowsEditAndRerun, ["wfCompensate"] = ManagementPermissions.WorkflowsCompensate,
+            ["wfBulk"] = ManagementPermissions.WorkflowsBulk, ["wfRevealPayload"] = ManagementPermissions.WorkflowsReadPayload, ["wfRevealError"] = ManagementPermissions.WorkflowsReadError,
         };
         Assert.Equal(expected.Keys.Order(), can.EnumerateObject().Select(p => p.Name).Order());
         foreach (var (name, permission) in expected)
@@ -102,7 +108,8 @@ public sealed class BuildAndPermissionTests
         // Each page the nav would list is 200; each it would hide is 403. The server checks; the map is a hint.
         foreach (var (name, route) in new[] { ("overview", "/runwick/overview"), ("runs", "/runwick/runs"), ("jobs", "/runwick/jobs"), ("pools", "/runwick/pools"), ("queues", "/runwick/queues"), ("workers", "/runwick/workers"),
                      ("schedules", "/runwick/schedules"), ("scaling", "/runwick/scaling"), ("settings", "/runwick/settings"), ("store", "/runwick/store"),
-                     ("retention", "/runwick/retention"), ("audit", "/runwick/audit") })
+                     ("retention", "/runwick/retention"), ("audit", "/runwick/audit"), ("workflows", "/runwick/workflows"),
+                     ("workflowDefinitions", "/runwick/workflows/definitions"), ("workflowCompare", "/runwick/workflows/compare") })
         {
             var visit = await browser.VisitAsync(route);
             Assert.True((can.GetProperty(name).GetBoolean() ? HttpStatusCode.OK : HttpStatusCode.Forbidden) == visit.StatusCode,

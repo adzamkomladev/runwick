@@ -23,6 +23,12 @@ internal abstract class DashboardPage
         ["revealError"] = P.JobsReadError, ["queueControl"] = P.QueuesControl, ["capacityEdit"] = P.CapacityEdit,
         ["scheduleControl"] = P.SchedulesControl, ["scheduleTrigger"] = P.SchedulesTrigger, ["scheduleEdit"] = P.SchedulesEdit,
         ["retentionManage"] = P.RetentionManage, ["dispatch"] = P.JobsDispatch,
+        // Workflows (24 §18): the pages need Read; each control its own grant. A display hint; the session decides.
+        ["workflows"] = P.WorkflowsRead, ["workflowDefinitions"] = P.WorkflowsRead, ["workflowCompare"] = P.WorkflowsRead,
+        ["wfStart"] = P.WorkflowsStart, ["wfSignal"] = P.WorkflowsSignal, ["wfWake"] = P.WorkflowsWake, ["wfPause"] = P.WorkflowsPause,
+        ["wfResume"] = P.WorkflowsResume, ["wfCancel"] = P.WorkflowsCancel, ["wfRetry"] = P.WorkflowsRetry, ["wfSupplyResult"] = P.WorkflowsSupplyResult,
+        ["wfRerun"] = P.WorkflowsRerun, ["wfFork"] = P.WorkflowsFork, ["wfEditAndRerun"] = P.WorkflowsEditAndRerun, ["wfCompensate"] = P.WorkflowsCompensate,
+        ["wfBulk"] = P.WorkflowsBulk, ["wfRevealPayload"] = P.WorkflowsReadPayload, ["wfRevealError"] = P.WorkflowsReadError,
     };
 
     protected virtual bool SupportsNotifications => true;
@@ -99,7 +105,7 @@ internal static class Notifications
     public static async Task<object> LoadAsync(DashboardRequest r)
     {
         var since = DateTimeOffset.UtcNow.AddHours(-24);
-        object? failed = null, scaling = null, paused = null;
+        object? failed = null, scaling = null, paused = null, attention = null;
         if (r.Has(P.JobsRead))
         {
             var page = await r.Session.ListJobsAsync(r.Caller, new JobListQuery(State: "failed", From: since, Limit: Newest), r.Ct);
@@ -118,7 +124,14 @@ internal static class Notifications
             paused = page.Items.Where(q => q.Paused).Select(q => new { q.Name, q.Revision });
         }
 
-        return new { failed, scaling, paused };
+        if (r.Has(P.WorkflowsRead))
+        {
+            // Runs that need an operator (a failed step, an abandoned cleanup), newest first.
+            var page = await r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(State: "needs_attention", From: since, Limit: Newest), r.Ct);
+            attention = page.Items.Select(w => new { w.RunId, w.Name, w.Queue, w.AttentionCode, w.CleanupState, At = w.CompletedAt ?? w.UpdatedAt });
+        }
+
+        return new { failed, scaling, paused, attention };
     }
 }
 

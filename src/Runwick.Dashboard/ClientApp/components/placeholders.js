@@ -26,7 +26,20 @@ const stats = (groups) => ({
 const jobType = (i) => ({ name: `sample.job.${i}`, registered: true, queue: 'default', priority: 'medium', payloadVersion: 1, definition: {}, schedules: [], seenInStore: true })
 const usage = { processCpuMicroseconds: 100000, processAllocatedBytes: 400000, workingSetStartBytes: 1.5e8, workingSetEndBytes: 1.5e8, workingSetPeakBytes: 1.5e8, overlappingAttempts: 0 }
 
+const wfRun = (i) => ({ runId: `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`, name: 'sample.workflow.name', version: 1, queue: 'default', state: 'waiting', revision: 6, generation: 1,
+  paused: false, attentionCode: null, abandonReason: null, cleanupState: null, compensationState: null, createdAt: at, updatedAt: at, completedAt: null, detailExpired: false })
+const wfStats = { cells: [{ name: 'sample.workflow.name', version: 1, queue: 'default', state: 'waiting', attentionCode: null, runs: 12, oldestAgeSeconds: 600 }], total: 12, observedAt: at }
+const wfType = (i) => ({ name: `sample.workflow.${i}`, version: 1, queue: 'default', registered: true, newestRegistered: true, activeRuns: 3, runs: 20, actions: [], undoable: [] })
+const wfDetail = { run: wfRun(0), businessId: 'order-0000', deadlineAt: null, detailExpiredAt: null, elapsedMs: 60000, activeMs: 2000, steps: 3, failedSteps: 0, openWaits: [], attributes: {},
+  lineage: { parentRunId: null, predecessorRunId: null, successorRunId: null, sourceRunId: null, sourceKind: null, sourceStepId: null, chainDepth: 0 }, hasResult: false, hasError: false, allowedActions: [], observedAt: at }
+const wfStep = (i) => ({ stepId: `step-${i}`, ordinal: i, kind: 'step', name: `step.${i}`, keyed: false, occurrence: 1, state: 'succeeded', errorCode: null, attempts: 1, generation: 1, inherited: false, hasResult: true, resultType: 'System.String', createdAt: at, completedAt: at })
+
 export const PLACEHOLDERS = {
+  Workflows: () => ({ workflows: page(ROWS, wfRun), stats: wfStats, types: [wfType(0)], query: {} }),
+  WorkflowDefinitions: () => ({ types: [wfType(0), wfType(1), wfType(2)], stats: wfStats, workers: [] }),
+  WorkflowCompare: () => ({ comparison: null, types: [wfType(0)], query: {} }),
+  WorkflowRun: () => ({ run: wfDetail, steps: page(4, wfStep), analysis: undefined, history: undefined, audit: undefined }),
+  WorkflowStep: () => ({ run: wfDetail, step: { step: wfStep(1), attempts: [{ attempt: 1, startedAt: at, endedAt: at, outcome: 'succeeded', errorCode: null }], superseded: [], observedAt: at } }),
   Overview: () => ({
     stats: stats({ states: { succeeded: 30, failed: 6, pending: 4 }, queues: [{ key: 'default', states: {}, now: { pending: 4 } }], jobNames: [{ key: 'sample.job.name', states: { failed: 6 } }] }),
     failed: page(6, (i) => ({ ...job(i), state: 'failed' })),
