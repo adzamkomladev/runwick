@@ -24,7 +24,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 {
     // ------------------------------------------------------------------ keys (22 §3.1, layout 4): all under the application's prefix
 
-    const string Bindings = "wf:bind", Kids = "wf:kids", AttrIndex = "wf:attrs";
+    const string Bindings = "wf:bind", StartCommands = "wf:startcmd", Kids = "wf:kids", AttrIndex = "wf:attrs";
 
     static string Hex(Guid g) => RxClient.Hex(g);
 
@@ -687,6 +687,19 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     async Task<WorkflowStart> Start(Wx wx, NewRun run)
     {
+        if (run.CommandId is { } command)
+        {
+            if (await FieldAsync(wx, StartCommands, Hex(command)).ConfigureAwait(false) is { } stored)
+            {
+                var receipt = Dec<WfStartCommand>(stored);
+                StartCommand.Check(run, receipt.Name, receipt.BusinessId, receipt.Digest);
+            }
+            else
+            {
+                wx.HSet(StartCommands, Hex(command), Enc(new WfStartCommand(run.Name, run.BusinessId, run.InputDigest, wx.Now)));
+            }
+        }
+
         if (await FieldAsync(wx, Bindings, BindField(run.Name, run.BusinessId)).ConfigureAwait(false) is { } bound)
         {
             var binding = Dec<WfBinding>(bound);
@@ -1767,6 +1780,9 @@ internal sealed record WfMessage
 
 internal sealed record WfBinding(Guid RunId, byte[] Digest, DateTimeOffset CreatedAt);
 
+/// <summary>A management start's command ID bound to the request it named (24 §14.1).</summary>
+internal sealed record WfStartCommand(string Name, string BusinessId, byte[] Digest, DateTimeOffset CreatedAt);
+
 /// <summary>A superseded step or wait (24 §13): the whole record as it was, keyed by the command that replaced it.</summary>
 internal sealed record WfSuperseded(string Kind, string RecordId, int Generation, int? Attempts, string Data, DateTimeOffset SupersededAt);
 
@@ -1776,6 +1792,7 @@ internal sealed record WfSuperseded(string Kind, string RecordId, int Generation
 [System.Text.Json.Serialization.JsonSerializable(typeof(WfWait))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(WfMessage))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(WfBinding))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(WfStartCommand))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(WfSuperseded))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(StepAttempt))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(WorkflowActivationRow))]

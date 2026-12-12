@@ -336,6 +336,7 @@ public sealed class SqliteStoreTests
                 DROP INDEX runwick_job_attempts_errors;
                 DROP TABLE runwick_wf_runs;
                 DROP TABLE runwick_wf_bindings;
+                DROP TABLE runwick_wf_start_commands;
                 DROP TABLE runwick_wf_steps;
                 DROP TABLE runwick_wf_step_attempts;
                 DROP TABLE runwick_wf_waits;

@@ -129,6 +129,8 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         public int? Limit { get; set; }
     }
 
+    // The start body is strict (24 §17.3): an unknown field, such as a submitted definition, is 400 invalid_request, never ignored.
+    [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
     sealed class StartBody
     {
         public Guid CommandId { get; set; }

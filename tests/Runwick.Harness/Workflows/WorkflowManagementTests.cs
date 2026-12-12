@@ -995,7 +995,7 @@ public abstract class WorkflowManagementTestsBase
     }
 
     /// <summary>A run's detail records still stored, and 1 while it is still marked for purge; physical, so a record no read reaches counts.</summary>
-    static async Task<long> RecordsLeftAsync(DriverFixture f, Guid run)
+    internal static async Task<long> RecordsLeftAsync(DriverFixture f, Guid run)
     {
         if (f.Kind == StoreKind.Redis)
         {
@@ -1016,7 +1016,7 @@ public abstract class WorkflowManagementTestsBase
     }
 
     /// <summary>Moves runs' creation and finish times into the past, as a store would see them after that long.</summary>
-    static async Task AgeRunsAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by)
+    internal static async Task AgeRunsAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by)
     {
         switch (f.Kind)
         {

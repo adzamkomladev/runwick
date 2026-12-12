@@ -62,6 +62,17 @@ CREATE TABLE runwick.wf_bindings (
     CONSTRAINT wf_bindings_pk PRIMARY KEY (application, name, business_id)
 );
 
+-- Start receipts (24 §14.1): a management start's command ID, bound to the request it named. Kept like the bindings.
+CREATE TABLE runwick.wf_start_commands (
+    application runwick.rw_identifier NOT NULL,
+    command_id uuid NOT NULL,
+    name runwick.rw_identifier NOT NULL,
+    business_id runwick.rw_key NOT NULL,
+    input_digest runwick.rw_digest NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT wf_start_commands_pk PRIMARY KEY (application, command_id)
+);
+
 CREATE TABLE runwick.wf_steps (
     run_id uuid NOT NULL,
     step_id text NOT NULL COLLATE pg_catalog."C",
