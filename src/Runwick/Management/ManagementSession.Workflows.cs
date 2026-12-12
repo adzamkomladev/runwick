@@ -916,6 +916,9 @@ internal sealed partial class ManagementSession
         }
     }
 
+    /// <summary>The store asked about a payload type the session has not bound the payload to yet (never leaves the session).</summary>
+    const string UnboundContract = "signal_contract_unbound";
+
     public async Task<WorkflowSignalResult> SignalWorkflowAsync(ManagementCaller caller, Guid? runId, WorkflowSignalRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -953,9 +956,25 @@ internal sealed partial class ManagementSession
             using (WorkflowTelemetry.Scope(WorkflowTelemetry.SignalSpan, runId: id.Value))
             {
                 // The wait binding (and the revision the caller saw) and the payload contract are decided in the store's signal
-                // transaction (24 §17.4): a resend of a stored message is a duplicate before either is checked.
-                disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken,
-                    request.WaitId, request.WaitId is null ? null : request.ExpectedRevision, type => Binds(bytes, type)).ConfigureAwait(false);
+                // transaction (24 §17.4): a resend of a stored message is a duplicate before either is checked. Binding runs application
+                // code (a payload constructor), so it never runs inside that transaction: the store reads the answer for the type it picks,
+                // and for a type not bound yet the attempt stores nothing; the payload is bound to it here and the signal sent again.
+                var binds = new Dictionary<string, bool>(StringComparer.Ordinal);
+                while (true)
+                {
+                    string? unbound = null;
+                    try
+                    {
+                        disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken,
+                            request.WaitId, request.WaitId is null ? null : request.ExpectedRevision,
+                            type => binds.TryGetValue(type, out var ok) ? ok : throw new WorkflowException(UnboundContract, unbound = type)).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (WorkflowException ex) when (ex.Code == UnboundContract && unbound is not null)
+                    {
+                        binds[unbound] = Binds(bytes, unbound); // each pass binds a new type: the loop ends once the store picks a known one
+                    }
+                }
             }
 
             WorkflowTelemetry.Signal(disposition);

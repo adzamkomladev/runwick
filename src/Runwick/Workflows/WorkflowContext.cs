@@ -59,7 +59,7 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly Dictionary<string, Task<IReadOnlyDictionary<string, byte[]>?>> _reading = new(StringComparer.Ordinal); // values a read is fetching
     readonly HashSet<string> _taken = new(StringComparer.Ordinal); // values already asked for: never read ahead into the cache again
     readonly SemaphoreSlim _reads = new(MaxParallelReads, MaxParallelReads);
-    readonly List<Task> _replays = []; // handovers of saved results and resolved waits (not new bodies), for the cut-list judgement
+    readonly List<Task> _replays = []; // replay reads and resolutions, and every handover until it counts as delivered: the cut-list judgement waits for them
     List<SavedStep>? _readAhead;
     long _valueBytes; // bytes held in _values
     bool _closed; // the outcome is being read: no body is admitted any more
@@ -110,13 +110,14 @@ internal sealed class WorkflowContext : IWorkflowContext
         _unvisited.UnionWith(run.Steps.Where(s => s.Kind == _stepKind).Select(s => s.StepId));
 
         // A step's latest retry stands for it while the step has saved tries and no row yet, open or already resolved by its timer: the
-        // step is called again, or the code no longer makes it (24 §2.5). A retry's digest names the phase (and undo target) that owns it.
+        // step is called again, or the code no longer makes it (24 §2.5). A retry's digest names the phase (and undo target) that owns it;
+        // one saved without that digest is owned by every phase, so it is never ignored.
         var latest = run.AttemptCounts.Where(a => !_saved.ContainsKey(a.Key)).Select(a => RetryWaitId(a.Key, a.Value)).ToHashSet(StringComparer.Ordinal);
         List<byte[]> owners = compensate
             ? [.. (run.Compensation ?? []).Select(t => RetryOwner(_stepKind + "/" + WorkflowValues.Id("undone", t.StepId, null, t.Generation)))]
             : [RetryOwner(_stepKind)];
         _unvisited.UnionWith(run.Waits.Where(w => w.Kind == "retry" && (w.State == "open" || latest.Contains(w.WaitId))
-            && owners.Any(o => o.AsSpan().SequenceEqual(w.Digest))).Select(w => w.WaitId));
+            && Owned(w, owners)).Select(w => w.WaitId));
         if (!cleanup && !compensate)
         {
             // Cleanup and undo waits cannot be told apart from the handler's by their rows, so only the handler checks its other waits.
@@ -157,9 +158,30 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// An operation's result reaches the handler as its own item on the handler's pump, never in the middle of handler code: it replaces
     /// the results it depended on in the frontier. The returned task completes on the pump right after, so the handler resumes there.
     /// <paramref name="reset"/> starts a new frontier (an undo target's scope). The result counts as delivered for the replay check only
-    /// once the handler code it resumed has run: until then that code may still be about to call what depended on it (24 §2.4).
+    /// once the handler code it resumed has run: until then that code may still be about to call what depended on it (24 §2.4), so the
+    /// handover is outstanding replay work until then. <paramref name="delivered"/>: the task the caller already waits on (24 §2.1).
     /// </summary>
-    Task Deliver(string id, IReadOnlyList<string>? dependsOn, bool reset = false) => _pump.Run(() =>
+    Task Deliver(string id, IReadOnlyList<string>? dependsOn, bool reset = false, TaskCompletionSource<bool>? delivered = null)
+    {
+        var counted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_lock)
+        {
+            _replays.Add(counted.Task);
+        }
+
+        return _pump.Run(() => Handed(id, dependsOn, reset), delivered ?? new(), () =>
+        {
+            lock (_lock)
+            {
+                _delivered.Add(id);
+            }
+
+            counted.SetResult();
+        });
+    }
+
+    /// <summary>The result <paramref name="id"/> replaces the results it depended on in the frontier. Call on the pump.</summary>
+    void Handed(string id, IReadOnlyList<string>? dependsOn, bool reset)
     {
         lock (_lock)
         {
@@ -176,13 +198,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             _frontier.Remove(id);
             _frontier.Add(id);
         }
-    }, () =>
-    {
-        lock (_lock)
-        {
-            _delivered.Add(id);
-        }
-    });
+    }
 
     /// <summary>
     /// Replay check before a new effect (24 §2.4): a saved operation this invocation has not called although every result it recorded as a
@@ -348,7 +364,9 @@ internal sealed class WorkflowContext : IWorkflowContext
             {
                 lock (_lock)
                 {
-                    var done = _pump.Queued == 0 && _inflight.All(t => t.IsCompleted);
+                    // In flight first: a handover queues its result before it stops counting as in flight, so one that finishes while
+                    // this looks is seen either still in flight or queued.
+                    var done = _inflight.All(t => t.IsCompleted) && _pump.Queued == 0;
                     _closed |= done && close;
                     quiet.SetResult(done);
                 }
@@ -653,11 +671,15 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// <summary>
     /// Store work a call waits on before its result is handed over (a body, a replay read, a wait's resolution), then the handover queued
     /// (24 §2.1): tracked by the drain until the handover is queued or the work gave up (it then set the latch, or stopped), so the outcome
-    /// is never read while it is outstanding. Null: no handover. Every handover but a new body's (<paramref name="body"/>) is also replay
-    /// work the cut-list judgement waits for.
+    /// is never read while it is outstanding. The store work of every handover but a new body's (<paramref name="body"/>) is also replay
+    /// work the cut-list judgement waits for (a body's handover itself is, through <see cref="Deliver"/>). The returned task (false: the
+    /// work gave up) exists before the work starts and the pump completes it, so the caller's continuation is attached before the handover
+    /// can run and is resumed inside it: a delivery never finishes, nor counts as delivered, before the handler code it resumes is queued
+    /// (24 §19.8).
     /// </summary>
-    Task<Task?> Handover(Func<Task<bool>> work, string id, IReadOnlyList<string>? dependsOn, bool reset = false, bool body = false)
+    Task<bool> Handover(Func<Task<bool>> work, string id, IReadOnlyList<string>? dependsOn, bool reset = false, bool body = false)
     {
+        var delivered = new TaskCompletionSource<bool>();
         var done = Core();
         lock (_lock)
         {
@@ -668,38 +690,38 @@ internal sealed class WorkflowContext : IWorkflowContext
             }
         }
 
-        return done;
+        return delivered.Task;
 
-        async Task<Task?> Core()
+        async Task Core()
         {
+            bool ok;
             try
             {
-                if (!await work().ConfigureAwait(false))
-                {
-                    return null;
-                }
+                ok = await work().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Fatal(ex);
-                return null;
+                ok = false;
             }
 
-            return Deliver(id, dependsOn, reset);
+            if (!ok)
+            {
+                delivered.SetResult(false);
+                return;
+            }
+
+            _ = Deliver(id, dependsOn, reset, delivered); // the caller waits on delivered
+            Published?.Invoke();
         }
     }
+
+    /// <summary>Test hook: runs right after a handover is queued, on the thread that finished its store work.</summary>
+    internal Action? Published { get; init; }
 
     /// <summary>The value once its handover ran on the pump; a call whose work gave up never returns.</summary>
-    static async Task<T> After<T>(Task<Task?> handover, Func<T> value)
-    {
-        if (await handover.ConfigureAwait(false) is not { } delivered)
-        {
-            return await Never<T>().ConfigureAwait(false);
-        }
-
-        await delivered.ConfigureAwait(false);
-        return value();
-    }
+    static async Task<T> After<T>(Task<bool> delivered, Func<T> value) =>
+        await delivered.ConfigureAwait(false) ? value() : await Never<T>().ConfigureAwait(false);
 
     /// <summary>A saved result, handed over like a fresh one: as its own item on the pump, never inside the handler's current code.</summary>
     async Task<StepOutcome<T>> Replayed<T>(string id, IReadOnlyList<string> dependsOn, StepOutcome<T> outcome)
@@ -1099,6 +1121,10 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     /// <summary>A parked retry's digest: the phase and undo target whose replay check it belongs to (24 §2.5), e.g. <c>cleanup</c>.</summary>
     static byte[] RetryOwner(string scope) => WorkflowValues.WaitDigest("retry", CanonicalValue.Object().Add("owner", scope));
+
+    /// <summary>Whether a parked retry belongs to one of <paramref name="owners"/>; a retry saved without an owner digest belongs to all.</summary>
+    static bool Owned(WaitRecord retry, IEnumerable<byte[]> owners) =>
+        retry.Digest is not { Length: > 0 } digest || owners.Any(o => o.AsSpan().SequenceEqual(digest));
 
     static string? Truncate(string? text) => text is { Length: > 256 } ? text[..256] : text;
 
@@ -1539,17 +1565,16 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
 
         byte[]? result = null;
-        if (await Handover(async () =>
+        if (!await Handover(async () =>
         {
             bool ok;
             (ok, result) = await ValueAsync("step", target.StepId, target.Result, target.Deferred, required: target.State == "succeeded").ConfigureAwait(false);
             return ok;
-        }, id, null, reset: true).ConfigureAwait(true) is not { } delivered)
+        }, id, null, reset: true).ConfigureAwait(true))
         {
             return;
         }
 
-        await delivered.ConfigureAwait(true);
         await undo(new CompensationTarget(target.Name, target.Key, target.StepId, result,
             WorkflowValues.IdempotencyKey(_run.Application, _run.RunId, "undo/" + target.StepId, target.Generation))).ConfigureAwait(false);
 
@@ -1559,6 +1584,21 @@ internal sealed class WorkflowContext : IWorkflowContext
         await QuiesceAsync(close: false).ConfigureAwait(false);
         if (Latched)
         {
+            return;
+        }
+
+        // A parked retry of this target that the undo did not call again is skipped history (a removed refund): the marker would close
+        // a target whose refund never finished (24 §2.4).
+        bool skipped;
+        lock (_lock)
+        {
+            byte[][] owner = [RetryOwner(_stepKind + _scope)];
+            skipped = _unvisited.Any(w => _waits.TryGetValue(w, out var r) && r.Kind == "retry" && Owned(r, owner));
+        }
+
+        if (skipped)
+        {
+            Attention(RunwickErrorCodes.WorkflowReplayMismatch, "A step of the undo with a parked retry was not called again before the undo returned.");
             return;
         }
 

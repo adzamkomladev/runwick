@@ -280,7 +280,8 @@ internal interface IWorkflowStore
     /// <see cref="WorkflowException"/> <see cref="StaleWait"/> and stores nothing; else that wait is the one the message resolves. With
     /// <paramref name="accepts"/>, the declared payload type of the wait the message is for (the named wait, else the oldest open one not
     /// yet due at the address) is passed to it in the same transaction, after the duplicate check; false throws
-    /// <see cref="SignalTypeMismatch"/> and stores nothing.
+    /// <see cref="SignalTypeMismatch"/> and stores nothing, and an exception it throws stores nothing and reaches the caller. It answers
+    /// from what the caller already knows: it runs under the store's lock, so it never binds the payload or calls the store itself.
     /// </summary>
     Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
         string? waitId = null, long? expectedRevision = null, Func<string, bool>? accepts = null);

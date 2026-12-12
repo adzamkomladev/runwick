@@ -85,19 +85,19 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
     public override SynchronizationContext CreateCopy() => this;
 
     /// <summary>
-    /// Runs <paramref name="action"/> on the pump; the task completes there, right after it. It completes with no context set, so the
-    /// engine's own continuations (no captured context) run inline and the handler's continuation is queued in this item: handler code
-    /// resumes in the order results were delivered, before anything handler code queues later (24 §19.8). <paramref name="after"/>, when
-    /// given, is queued right after that continuation, so it runs once the handler code the result resumed has finished.
+    /// Runs <paramref name="action"/> on the pump; <paramref name="done"/> completes there, right after it. It completes with no context
+    /// set, so the engine's own continuations (no captured context) run inline and the handler's continuation is queued in this item:
+    /// handler code resumes in the order results were delivered, before anything handler code queues later (24 §19.8). A caller that
+    /// attached to <paramref name="done"/> before this was queued is therefore always resumed in this item. <paramref name="after"/>,
+    /// when given, is queued right after that continuation, so it runs once the handler code the result resumed has finished.
     /// </summary>
-    public Task Run(Action action, Action? after = null)
+    public Task Run(Action action, TaskCompletionSource<bool> done, Action? after = null)
     {
-        var done = new TaskCompletionSource();
         Post(_ =>
         {
             action();
             SetSynchronizationContext(null); // PumpAsync restores it after the item
-            done.SetResult();
+            done.SetResult(true);
             if (after is not null)
             {
                 Post(_ => after(), null);
