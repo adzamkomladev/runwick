@@ -23,6 +23,16 @@ Full documentation as one file: https://runwick.temtem.dev/llms-full.txt. Agent 
 - [Cancellation](https://runwick.temtem.dev/docs/cancellation): Cancelling a job is a request, not a kill. How the token works, how long Runwick waits, and how to write handlers that stop cleanly.
 - [Job context](https://runwick.temtem.dev/docs/job-context): Read facts about the current run with IJobContext, log with them, and wrap runs in middleware.
 
+## Workflows
+
+- [Workflows](https://runwick.temtem.dev/docs/workflows): Write a long-running process as ordinary C# that survives restarts, waits for people and timers, and picks up where it stopped.
+- [Writing workflows](https://runwick.temtem.dev/docs/writing-workflows): Define a workflow, run steps, wait for events and timers, work in parallel, start children, handle cancellation, and change a workflow that is already running.
+- [Operating workflows](https://runwick.temtem.dev/docs/operating-workflows): Run states, the controls an operator has, the dashboard pages, the CLI, the HTTP API, permissions, retention and monitoring.
+- [Workflows on each store](https://runwick.temtem.dev/docs/workflows-on-each-store): What is the same and what differs when workflows run on PostgreSQL, SQLite and Redis.
+- [Testing workflows](https://runwick.temtem.dev/docs/testing-workflows): Test the services a step calls, then run a real workflow against a temporary SQLite file.
+- [Upgrading to workflows](https://runwick.temtem.dev/docs/upgrading-to-workflows): Move an existing store from v0.3.0 to v0.4.0 in place, then switch workflows on for one queue at a time.
+- [Workflow limits](https://runwick.temtem.dev/docs/workflow-limits): The sizes, counts and timings you can rely on, and what is not part of workflows yet.
+
 ## Stores
 
 - [PostgreSQL](https://runwick.temtem.dev/docs/postgresql): Run Runwick on PostgreSQL 16, 17 or 18, create its schema with a migration role, and stage jobs in your own transactions.

@@ -36,7 +36,7 @@ order: 2
 ---
 ```
 
-`section` must be one of the sections in `scripts/generate-docs.mjs` and `ClientApp/lib/content.ts` (`Get started`, `Jobs`, `Stores`, `Operations`, `Reference`); `order` controls the position inside the section. The prebuild script writes the navigation manifest, the lazy search index, and `wwwroot/llms.txt` and `wwwroot/llms-full.txt` for coding agents, so adding a page only requires the MDX file. Commit the regenerated files with the content change.
+`section` must be one of the sections in `scripts/generate-docs.mjs` and `ClientApp/lib/content.ts` (`Get started`, `Jobs`, `Workflows`, `Stores`, `Operations`, `Reference`); `order` controls the position inside the section. The prebuild script writes the navigation manifest, the lazy search index, and `wwwroot/llms.txt` and `wwwroot/llms-full.txt` for coding agents, so adding a page only requires the MDX file. Commit the regenerated files with the content change.
 
 MDX components available in content:
 
@@ -108,3 +108,15 @@ docker run --rm -p 8080:8080 runwick-docs
 # client-only, without restarting the Bun renderer
 docker run --rm -p 8080:8080 -e INERTIA_SSR=0 runwick-docs
 ```
+
+## Code blocks on the Workflows pages
+
+Every `csharp` block on a page in the `Workflows` section is copied from compiled code. The code lives in `samples/Runwick.Docs.Snippets` (and the order sample) between `#region Name` and `#endregion`. A page asks for it with an MDX comment right above the fence:
+
+```mdx
+{/* snippet: StepForms */}
+```csharp
+```
+```
+
+Run `bun scripts/sync-snippets.mjs` after changing a region to rewrite the pages, and `bun scripts/sync-snippets.mjs --check` to see whether they match. The check also fails for a `csharp` block on a Workflows page with no marker. Prove the code compiles with `dotnet build samples/Runwick.Docs.Snippets`.

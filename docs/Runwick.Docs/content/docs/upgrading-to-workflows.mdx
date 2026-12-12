@@ -1,0 +1,90 @@
+---
+title: Upgrading to workflows
+description: Move an existing store from v0.3.0 to v0.4.0 in place, then switch workflows on for one queue at a time.
+section: Workflows
+order: 6
+---
+
+Workflows arrive in Runwick v0.4.0. You upgrade your existing store **in place**. You do not need a new database. The migration only adds workflow tables (or keys), and it does not rewrite a single job, receipt or event.
+
+| Store | v0.3.0 | v0.4.0 | What the migration adds |
+|---|---|---|---|
+| PostgreSQL | schema revision 33 | revision 34 | The workflow tables in the `runwick` schema. |
+| SQLite | schema revision 4 | revision 5 | Tables with the `runwick_wf_` prefix. |
+| Redis | layout 3 | layout 4 | The workflow keys under each application's prefix. |
+
+<Callout type="warning" title="One binary, one store revision">
+
+As with every Runwick upgrade, v0.3.0 cannot run once the store is at the new revision, and there are no down migrations. The way back is the backup you take first. Read [Upgrades and restores](/docs/upgrades) once before your first upgrade.
+
+</Callout>
+
+## Upgrade the store
+
+This is the usual sequence: drain, stop, migrate, reopen, start. The examples use PostgreSQL. For SQLite give `--provider sqlite` and the file, and for Redis `--provider redis` and your Redis configuration string.
+
+<Steps>
+<Step title="Back up">
+
+PostgreSQL: `pg_dump -Fc mydb > before-0.4.0.dump`. SQLite: stop every process on the file, then copy it with its `-wal` and `-shm` files. Redis: copy the AOF or RDB files.
+
+</Step>
+<Step title="Drain, with the v0.3.0 CLI">
+
+```bash
+runwick store status    --provider postgres --connection-env RUNWICK_STORE
+runwick store admission --provider postgres --connection-env RUNWICK_STORE --mode drain
+```
+
+Draining stops new work and lets running work finish. Run `store status` until no leases are owned, or decide to abandon what remains. An abandoned lease expires and the new version recovers it.
+
+</Step>
+<Step title="Stop every old process">
+
+Workers, producers, schedulers, dashboards and CLI hosts. Runwick cannot stop them for you.
+
+</Step>
+<Step title="Migrate, with the v0.4.0 CLI">
+
+```bash
+runwick migrate --provider postgres --connection-env RUNWICK_STORE
+```
+
+It prints the new revision and what it applied. On Redis it reports the phase `layout-4`. If it answers `intent_pending` on Redis, wait a few seconds for recovery to finish and run it again.
+
+</Step>
+<Step title="Reopen, then start v0.4.0">
+
+```bash
+runwick store admission --provider postgres --connection-env RUNWICK_STORE --mode open
+```
+
+Reopen before starting the new processes, or they are refused at startup with `AdmissionClosedException`. Start workers, then producers, then dashboards. Check with `runwick doctor` and `store status`.
+
+</Step>
+</Steps>
+
+Parked runs and in-flight jobs are not touched by an upgrade. Your existing jobs keep working exactly as before. Nothing in v0.4.0 changes the behaviour of an ordinary job.
+
+## Switch workflows on gradually
+
+Having the new schema does nothing by itself. Workflows start only when your code calls `AddWorkflow` and starts a run. Use that to go slowly.
+
+1. **Deploy v0.4.0 with no workflows registered.** Watch your jobs for a day.
+2. **Add one workflow on one queue**, with a worker pool for that queue, and start a few runs by hand or with a schedule.
+3. **Watch the signals that matter:** the age of the oldest `ready` and `needs_attention` runs, the number of unsupported versions, lease margins and your ordinary jobs' latency. The [workflow alerts](/docs/operating-workflows#monitoring) cover most of them.
+4. **Widen** to more starts and more queues.
+5. **If something looks wrong**, stop starting new runs (stop the callers, or pause the schedule). Existing runs keep going, because workers still run them. Pausing the queue also pauses their activations, so use it only if you mean to stop everything.
+
+## Deploying new code to running workflows
+
+Once workflows are running, every deploy has two groups of runs: ones started by the old code and ones started by the new. Plan for both.
+
+- **Do not rename or reorder steps** of a version that has live runs. Add a [new version](/docs/writing-workflows#changing-a-workflow-that-is-running) or use `Patched`.
+- **Keep the old version's class registered** until its last run ends. A worker only takes activations for versions it knows.
+- **Roll out to every worker that serves the queue** before you rely on a new version. A run of a version that no worker has just waits as `ready`. The dashboard's Definitions page and the `RunwickWorkflowNoCapableWorker` alert tell you.
+- **Drain before a schema change**, as above. Runs that are parked do not hold anything open, so they do not slow a drain.
+
+## Rolling back
+
+Stop all v0.4.0 processes and restore the pre-migration backup, with the v0.3.0 CLI and binaries. Anything written after the backup is gone, including workflow runs. Before you retry anything, compare external effects (payments, emails), signals and outbox messages with what the restored store believes, because a step that already ran outside Runwick will not be remembered. A feature switch cannot make a v0.3.0 binary work with a v0.4.0 store.

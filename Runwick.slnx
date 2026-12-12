@@ -33,6 +33,8 @@
   <Folder Name="/samples/">
     <Project Path="samples/Runwick.Samples.Contracts/Runwick.Samples.Contracts.csproj" />
     <Project Path="samples/Runwick.Samples.Host/Runwick.Samples.Host.csproj" />
+    <Project Path="samples/Runwick.Samples.Workflows/Runwick.Samples.Workflows.csproj" />
+    <Project Path="samples/Runwick.Docs.Snippets/Runwick.Docs.Snippets.csproj" />
     <Project Path="samples/Runwick.Dashboard.Host/Runwick.Dashboard.Host.csproj" />
     <Project Path="samples/Runwick.Scenarios/Runwick.Scenarios.csproj" />
   </Folder>

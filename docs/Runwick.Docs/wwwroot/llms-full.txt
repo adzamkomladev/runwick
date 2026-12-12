@@ -63,6 +63,7 @@ Producer, worker, scheduler and management are roles, not separate programs. One
 - **Queues and priorities.** Worker pools read named queues with high, medium and low lanes. Queues can be paused.
 - **Uniqueness, rate limits and concurrency caps.** All off until you declare them.
 - **Schedules.** Cron and one-time schedules that create at most one job per occurrence.
+- **Workflows (v0.4.0, unreleased).** Write a long process as C# that survives restarts, waits for events and timers, and can be paused, retried and rerun by an operator. See [Workflows](/docs/workflows).
 - **Same-transaction work.** On PostgreSQL and SQLite, you can create a job, or complete one, in the same transaction as your own data.
 - **Transactional outbox.** Commit a message with your business data, then deliver it to any store.
 - **Operations.** A management HTTP API, a web dashboard and the `runwick` command line. All three share the same permissions and audit trail.
@@ -2335,6 +2336,1078 @@ Middleware cannot extend leases, reset budgets or finish a job itself. Those are
 
 ---
 
+# Workflows
+
+URL: https://runwick.temtem.dev/docs/workflows
+
+> Write a long-running process as ordinary C# that survives restarts, waits for people and timers, and picks up where it stopped.
+
+A workflow is a C# method that can take days. It charges a card, waits for a person to approve, ships parcels, sleeps for an hour and sends a receipt. If a worker dies in the middle, or you deploy new code, the run carries on from the last thing it finished. While it waits, it holds no worker and no memory.
+
+Workflows are part of Runwick. There is no new package, no account and no licence key. You use them with the same store (PostgreSQL, SQLite or Redis) and the same workers you already run for jobs.
+
+## The one rule
+
+<Callout type="warning" title="Side effects go in steps">
+
+Your workflow method runs again from the top every time the run wakes up. Anything that changes the outside world (sending an email, charging a card, writing a row) must sit inside a **step**. A step runs its body, saves the result, and on every later wake-up hands back the saved result without running the body again.
+
+</Callout>
+
+{/* snippet: SideEffectWrong */}
+```csharp
+// Wrong: the handler runs again from the top every time the run wakes up, so this email goes out again each time.
+await emails.SendAsync(input.OrderId, "confirmation", cancellationToken);
+```
+
+{/* snippet: SideEffectRight */}
+```csharp
+// Right: the step saves its result. On every later wake-up the saved result comes back and the body does not run.
+await wf.StepAsync("send-confirmation", step => emails.SendAsync(input.OrderId, "confirmation", step.CancellationToken));
+```
+
+Code between steps may read values, branch and loop. It must not do anything you would mind seeing twice, and it must make the same choices each time. [Writing workflows](/docs/writing-workflows) lists the details.
+
+## A complete example
+
+An order is charged, held until someone approves it, shipped line by line in parallel, left for a short cool-off, and then a receipt job is sent.
+
+{/* snippet: FulfilOrderWorkflow */}
+```csharp
+// The stored name and version. CLR type names are never stored, so you can rename the type later.
+[WorkflowName("order.fulfil", Version = 1)]
+[WorkflowTimeout(Days = 7)]
+public sealed record FulfilOrder(Guid OrderId, decimal Amount, IReadOnlyList<OrderLine> Lines, TimeSpan CoolOff) : IWorkflow<OrderResult>;
+
+// Charge, wait for a person, ship every line in parallel, sleep, then hand the receipt to an ordinary job.
+public sealed class FulfilOrderWorkflow(IPayments payments, IWarehouse warehouse) : IWorkflowHandler<FulfilOrder, OrderResult>
+{
+    public async Task<OrderResult> RunAsync(FulfilOrder input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        // A step saves its result. If the worker dies before the save, the body runs again, so pass the idempotency key to the provider.
+        // The key stays the same on every retry and replay.
+        var chargeId = await wf.StepAsync("charge",
+            step => payments.ChargeAsync(input.OrderId, input.Amount, step.IdempotencyKey, step.CancellationToken));
+
+        // The run parks here. It holds no worker slot and no memory until the event arrives or the time runs out.
+        var decision = await wf.WaitForEventAsync<Approval>("approval", timeout: TimeSpan.FromDays(1));
+        if (decision.TimedOut || decision.Value is not { Approved: true })
+        {
+            await wf.StepAsync("refund", step => payments.RefundAsync(chargeId, step.IdempotencyKey, step.CancellationToken));
+            return new OrderResult(decision.TimedOut ? "expired" : "rejected", []);
+        }
+
+        // One step per line. The key names each one, so completion order does not matter.
+        var parcels = await Task.WhenAll(input.Lines.Select(line =>
+            wf.StepAsync("ship", step => warehouse.ShipAsync(input.OrderId, line, step.IdempotencyKey, step.CancellationToken), key: line.Sku)));
+
+        await wf.SleepAsync("cool-off", input.CoolOff);
+        await wf.RunJobAsync("receipt", new SendReceipt(input.OrderId));
+
+        return new OrderResult("shipped", parcels);
+    }
+}
+```
+
+A few things are worth noticing:
+
+- `[WorkflowName]` is the stored name and version. Runwick never stores the C# type name, so you can rename the type later.
+- `WaitForEventAsync` parks the run. Nothing is running while it waits. A time-out is an explicit result, not an exception.
+- The `Task.WhenAll` over keyed steps runs the shipments side by side. The key (`line.Sku`) names each one.
+- `RunJobAsync` hands work to an ordinary job and waits for it to finish. It also holds no worker.
+
+Start it and send the approval from anywhere in your application:
+
+{/* snippet: StartAndSignal */}
+```csharp
+var order = new FulfilOrder(Guid.NewGuid(), 42.50m, [new("book", 1), new("pen", 3)], CoolOff: TimeSpan.FromSeconds(2));
+var start = await client.StartAsync(order, new WorkflowStartOptions { BusinessId = $"order-{order.OrderId}" });
+Console.WriteLine($"started run {start.RunId} (new: {start.Created})");
+
+await WaitForStateAsync(client, start.RunId, "waiting");
+Console.WriteLine("charged; the run is parked and waiting for approval");
+
+// In a real app this is an HTTP endpoint or a job that checks who may approve. The message ID makes a resend harmless.
+var receipt = await client.SignalAsync(start.RunId, "approval", new Approval(true, "alice"), messageId: $"approve-{order.OrderId}");
+Console.WriteLine($"approval signal: {receipt.Disposition}");
+
+var outcome = await client.WaitForResultAsync<OrderResult>(start.RunId).WaitAsync(TimeSpan.FromSeconds(60));
+```
+
+The complete, runnable version is in `samples/Runwick.Samples.Workflows` in the repository. It uses SQLite, so it needs no server: `dotnet run --project samples/Runwick.Samples.Workflows`.
+
+## How it works
+
+You do not need this to use workflows, but it explains the rules.
+
+1. Starting a run writes one record and one ordinary job, called an **activation**.
+2. A worker takes the activation job and calls your method from the top. Steps that already finished return their saved result. New steps run and are saved.
+3. When the method reaches a wait that cannot be answered yet (an event that has not arrived, a sleep that has not ended), Runwick saves the wait and finishes the activation job in the same store transaction. The run is now **parked**.
+4. When the event arrives or the timer is due, Runwick creates a new activation job. Go back to step 2.
+
+Because activations are ordinary jobs, they use the queues, leases, concurrency limits and middleware you already have.
+
+## What you get, and what you do not
+
+You get:
+
+- **Saved progress.** A finished step is never run again for that run (unless an operator reruns it).
+- **Waits that cost nothing.** Sleep for a month or wait three days for an approval.
+- **Safe concurrency.** A signal and a park of the same run cannot both win. The message is consumed once.
+- **Controls for people.** Pause, retry a step, supply a result by hand, rerun from a step, fork, cancel, undo steps. All are audited. See [Operating workflows](/docs/operating-workflows).
+- **The same behaviour on all three stores.** The few differences are on [Workflows on each store](/docs/workflows-on-each-store).
+
+You do not get:
+
+- **Exactly-once effects outside Runwick.** A worker can die after your step body finished and before its result was saved, so the body can run twice. Pass the step's idempotency key to the provider. The one exact case is a [step inside your own database transaction](/docs/writing-workflows#steps-in-your-own-database-transaction) on PostgreSQL or SQLite.
+- **A drawing tool.** Workflows are C# code. The dashboard draws the steps a run actually reached. It does not edit anything.
+- **Hosted services.** Everything here runs in your processes against your store. See [Delivery guarantees](/docs/delivery-guarantees) for the job-level promises these build on.
+
+## Workflow or job?
+
+| Use a job when | Use a workflow when |
+|---|---|
+| One piece of work, done in one go | Several pieces of work that depend on each other |
+| A retry of the whole thing is fine | Finished parts must not be repeated |
+| It never has to wait for a person or a date | It waits for an event, a sleep or another run |
+
+You can mix them. A step can run a job (`RunJobAsync`), and a job can start a workflow.
+
+## Where to go next
+
+<Cards>
+  <Card title="Writing workflows" icon="code" href="/docs/writing-workflows">Steps, waits, parallel work, versions and cleanup.</Card>
+  <Card title="Operating workflows" icon="gauge" href="/docs/operating-workflows">States, controls, the dashboard, the CLI and the HTTP API.</Card>
+  <Card title="Workflows on each store" icon="server" href="/docs/workflows-on-each-store">What differs on PostgreSQL, SQLite and Redis.</Card>
+  <Card title="Testing workflows" icon="shield" href="/docs/testing-workflows">Run a real workflow in a test.</Card>
+  <Card title="Upgrading to workflows" icon="rocket" href="/docs/upgrading-to-workflows">Move from v0.3.0 to v0.4.0.</Card>
+  <Card title="Workflow limits" icon="book" href="/docs/workflow-limits">Sizes and counts you can rely on.</Card>
+</Cards>
+
+---
+
+# Writing workflows
+
+URL: https://runwick.temtem.dev/docs/writing-workflows
+
+> Define a workflow, run steps, wait for events and timers, work in parallel, start children, handle cancellation, and change a workflow that is already running.
+
+This page covers everything you write in a workflow. Read [Workflows](/docs/workflows) first for the one rule: side effects go in steps.
+
+## Define and register a workflow
+
+A workflow has an **input type** that says what to run and what it returns, and a **handler** class that does the work.
+
+- The input is a class or record that implements `IWorkflow<TResult>` and carries `[WorkflowName("name", Version = n)]`.
+- The handler implements `IWorkflowHandler<TInput, TResult>`. Runwick builds it with dependency injection for every wake-up, so you can take services in its constructor.
+
+{/* snippet: RegisterPostgres */}
+```csharp
+services.AddRunwick(runwick =>
+{
+    runwick.Application("orders").UsePostgres(postgres);
+    runwick.AddWorkflow<FulfilOrder, FulfilOrderWorkflow>();           // the workflow
+    runwick.AddJob<SendReceipt>();                                      // jobs its steps run
+    runwick.AddHandler<SendReceipt, SendReceiptHandler>();
+    runwick.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(8)));
+});
+```
+
+Call `AddWorkflow` in every process that runs the workflow. A process that only starts or signals runs calls it too, because it also registers `IWorkflowClient` and the start request job (see [Starting runs](#starting-runs)); give that process no worker pool for the queue and it will never run an activation.
+
+The input and the result are saved as JSON, so keep them to plain data. The size limits are on [Workflow limits](/docs/workflow-limits).
+
+## Steps
+
+A step has a **name**, a body and a saved result.
+
+{/* snippet: StepForms */}
+```csharp
+// A step with a value. The value is saved and comes back unchanged on every replay.
+var quote = await wf.StepAsync("quote", () => pricing.QuoteAsync(input.OrderId));
+
+// A step with no value.
+await wf.StepAsync("notify", () => emails.SendAsync(input.OrderId, "quoted", cancellationToken));
+
+// A step that asks for its context: the idempotency key, the try number and a token that stops when the run is abandoned.
+var chargeId = await wf.StepAsync("charge",
+    step => payments.ChargeAsync(input.OrderId, input.Amount, step.IdempotencyKey, step.CancellationToken));
+```
+
+- A step's identity is its name, plus its key (see [Parallel work](#parallel-work)), plus how many earlier steps had the same name and key. Use a different name for each thing you do.
+- The result must be something that saves as JSON, and must fit in the result limit.
+- `step.IdempotencyKey` is the same on every retry and every replay of that step. Send it to the payment provider or the warehouse so a second call cannot do the work twice. If an operator reruns the step from the dashboard, the key changes, because that is a new request on purpose.
+- `step.Attempt` is the try number. `step.CancellationToken` stops when the run is cancelled or times out.
+
+### Failures and retries
+
+| The body | What happens |
+|---|---|
+| returns a value | The value is saved. |
+| throws an exception | Another try, straight away, up to three tries in all. |
+| returns `StepResult<T>.Retry(reason, delay)` | Another try after the delay. A delay of one second or more parks the run on a timer, so no worker waits. |
+| returns `StepResult<T>.Failed(code, message)` | Final. Saved, never retried. |
+| throws `PermanentJobFailureException` | Same as `Failed`, with that exception's code. |
+
+When a step ends in failure, `StepAsync` parks the run in **needs attention** with the step's code. An operator can then retry the step, supply its result by hand, rerun from it or cancel the run. If you would rather decide in code, use `TryStepAsync`:
+
+{/* snippet: TryStep */}
+```csharp
+// TryStepAsync hands a failure back to your code. StepAsync would park the run in "needs attention" instead.
+var shipped = await wf.TryStepAsync("ship", async step =>
+{
+    var response = await shipping.ShipAsync(input.OrderId, step.IdempotencyKey, step.CancellationToken);
+    if (response.OutOfStock)
+    {
+        return StepResult<string>.Failed("out_of_stock", "The warehouse has no stock.");   // final: saved, never retried
+    }
+
+    if (response.RateLimited)
+    {
+        return StepResult<string>.Retry("rate_limited", response.RetryAfter);              // try again, up to 3 tries in all
+    }
+
+    return StepResult<string>.Succeeded(response.ParcelId);
+});
+
+if (!shipped.Succeeded)
+{
+    await wf.StepAsync("apologise", () => emails.SendAsync(input.OrderId, shipped.Error!.Code, cancellationToken));
+    return "backordered";
+}
+```
+
+{/* snippet: PermanentFailure */}
+```csharp
+wf.StepAsync("ship", async step =>
+{
+    var response = await shipping.ShipAsync(orderId, step.IdempotencyKey, step.CancellationToken);
+    return response.ParcelId.Length == 0
+        ? throw new PermanentJobFailureException("bad_address", "The address cannot be delivered to.")   // no further tries
+        : response.ParcelId;
+});
+```
+
+If the workflow method itself throws, that is treated as a fault in your code. Runwick retries the activation job under the job retry policy. When those tries run out, the run ends as `failed` with the code `workflow_handler_failed`.
+
+## Keep the code between steps predictable
+
+The method runs again from the top on every wake-up. For the saved results to line up, the code between steps must make the same decisions every time.
+
+- **Do not read the clock, a random number or a new GUID between steps.** Put it in a step (`await wf.StepAsync("id", () => Task.FromResult(Guid.NewGuid()))`) and use the saved value.
+- **Do not read settings that can change** and branch on them between steps, for the same reason.
+- **Do not change the order or names of steps in code that old runs still use.** A run whose history no longer matches your code stops in needs attention with the code `workflow_replay_mismatch`, before any new effect. [Change a running workflow](#changing-a-workflow-that-is-running) shows the safe ways.
+- **Do not keep a lock, a connection or a stream open across a wait.** When a run parks, the method does not finish. `finally` blocks and `using` disposals after the wait do not run in that invocation.
+- Only calls on `wf` are saved. Plain code between them is not protected.
+
+## Waits
+
+### Wait for an event
+
+An event is a named message that your application sends to a run. Waiting for one parks the run.
+
+{/* snippet: WaitForEvent */}
+```csharp
+// Park until an application sends "approval", or three days pass. Both outcomes are explicit.
+var decision = await wf.WaitForEventAsync<Approval>("approval", timeout: TimeSpan.FromDays(3));
+if (decision.TimedOut)
+{
+    return "expired";
+}
+
+var approvedBy = decision.Value!.By;
+```
+
+Send the event from anywhere that can reach the same store, for example an HTTP endpoint that has checked who may approve:
+
+{/* snippet: Signal */}
+```csharp
+// The message ID makes a resend harmless: the same ID answers Duplicate and stores nothing a second time.
+var receipt = await client.SignalAsync(run, "approval", new Approval(true, approver), messageId: requestId);
+return receipt.Disposition;   // Accepted, Duplicate, RunClosed (the run already ended) or Retired (nothing is waiting any more)
+```
+
+The message ID is required. It is how a second send of the same message becomes harmless. Runwick does not decide who may send an event. Your application does, before it calls `SignalAsync`.
+
+A message that arrives before the run reaches the wait is kept and answers it later. A message and a time-out that meet at the same instant resolve in favour of the time-out.
+
+### Sleep
+
+{/* snippet: Sleeps */}
+```csharp
+await wf.SleepAsync("cool-off", TimeSpan.FromHours(1));                       // a delay
+await wf.SleepUntilAsync("ship-date", new DateTimeOffset(2027, 1, 4, 9, 0, 0, TimeSpan.Zero));   // a moment
+```
+
+A sleep needs a name, as every wait does. The run wakes when the time is due. An operator can wake a sleeping run early (see [Operating workflows](/docs/operating-workflows)).
+
+### Wait for the first of several, or for all of them
+
+{/* snippet: WaitForAny */}
+```csharp
+// The first of several events. The others are retired: a late "cancelled" is answered Retired and stores nothing.
+var first = await wf.WaitForAnyAsync("delivery-or-cancel",
+    [EventSpec.For<Delivered>("delivered"), EventSpec.For<Cancelled>("cancelled")],
+    timeout: TimeSpan.FromDays(14));
+
+if (!first.TimedOut && first.Value!.Member.EventName == "delivered")
+{
+    var signature = first.Value.Get<Delivered>()!.Signature;
+}
+```
+
+{/* snippet: WaitForAll */}
+```csharp
+// Wait for every member. Each arrival is saved without waking the run. The run wakes once, when the last one is in.
+var both = await wf.WaitForAllAsync("sign-off",
+    [EventSpec.For<Approval>("approval", correlationId: "finance"), EventSpec.For<Approval>("approval", correlationId: "legal")]);
+
+var finance = both.Value!.Get<Approval>("approval", "finance");
+```
+
+A group has 1 to 16 members, and no member may repeat. An invalid group throws at the call, before anything is saved. If you change the members of a group in code while a run is already waiting on it, the run stops with `workflow_replay_mismatch`.
+
+### Several waits with the same event name
+
+Add a correlation ID. A message only answers a wait with exactly the same event name and correlation ID.
+
+{/* snippet: CorrelatedWait */}
+```csharp
+// A correlation ID tells apart waits that share an event name. A message only answers the wait with the same address.
+var payment = await wf.WaitForEventAsync<PaymentSettled>("payment", TimeSpan.FromDays(1), correlationId: "invoice-17");
+```
+
+{/* snippet: SignalCorrelated */}
+```csharp
+client.SignalAsync(run, "approval", new Approval(true, "dana"), messageId: requestId, correlationId: "legal");
+```
+
+### Read a stream of messages in order
+
+`ReadEventAsync` reads the next message of a stream, first in first out. A read that times out takes nothing, so the next message still goes to the next read.
+
+{/* snippet: ReadEvent */}
+```csharp
+// A stream: each call takes the oldest message nobody has read yet, in the order the messages were accepted.
+for (var i = 0; i < 3; i++)
+{
+    var next = await wf.ReadEventAsync<Comment>("comments", timeout: TimeSpan.FromHours(1));
+    if (next.TimedOut)
+    {
+        break;
+    }
+}
+```
+
+## Parallel work
+
+Start several steps and wait for all of them with `Task.WhenAll`. Give each one a **key** so Runwick can tell them apart on replay, whatever order they finish in.
+
+{/* snippet: Parallel */}
+```csharp
+// The same step name with a different key for each line. The key, not the finishing order, identifies the step on replay.
+return Task.WhenAll(input.Lines.Select(line =>
+    wf.StepAsync("ship", step => warehouse.ShipAsync(input.OrderId, line, step.IdempotencyKey, step.CancellationToken), key: line.Sku)));
+```
+
+Up to 32 step bodies run at once in one wake-up. If one branch reaches a wait while others are still running, the others finish and are saved first, then the run parks.
+
+## Children
+
+A step can hand work to another job or another workflow and wait for it. The run parks meanwhile, so a child that takes an hour holds no worker for that hour.
+
+{/* snippet: Children */}
+```csharp
+// An ordinary job through its queue. The run parks while the job runs and holds no worker slot.
+await wf.RunJobAsync("receipt", new SendReceipt(input.OrderId));
+
+// The Try form returns a failed child to your code instead of parking the run in "needs attention".
+var mail = await wf.TryRunJobAsync("welcome-pack", new SendReceipt(input.OrderId));
+
+// Another workflow, with its own run, history and result.
+var invoice = await wf.RunWorkflowAsync("invoice", new CreateInvoice(input.OrderId));
+```
+
+- A failed or cancelled child parks the run in needs attention when you use `RunJobAsync` or `RunWorkflowAsync`. The `Try` forms return the failure to your code.
+- A child workflow starts on the newest version that is registered, and its business ID is built from the parent's run ID.
+- A child is independent. Cancelling or timing out the parent does not cancel it.
+- A child job's end is found by a pass that runs about once a second, so the parent can wake up to about a second late. A child workflow wakes its parent at once.
+- Children started together in one `Task.WhenAll` are created one at a time, one wake-up each. They still run in parallel once started.
+
+## Cancel, time out and clean up
+
+Give a workflow a whole-run deadline with `[WorkflowTimeout]` on its input, or with `WorkflowStartOptions.Timeout`, which wins. Cancel a run from code, the dashboard, the CLI or the API.
+
+{/* snippet: CancelAndStatus */}
+```csharp
+var cancelled = await client.CancelAsync(run, cancellationToken);   // false when the run had already ended
+var status = await client.GetAsync(run, cancellationToken);         // null when there is no such run
+```
+
+When a run is cancelled or its deadline passes:
+
+1. The handler's `CancellationToken` is cancelled.
+2. Step bodies that are already running finish and are saved. A body that ignores its token keeps its worker until it ends.
+3. If the handler implements `IWorkflowCleanup<TInput>`, `OnAbandonedAsync` runs.
+4. The run ends as `cancelled` or `timed_out`.
+
+{/* snippet: Cleanup */}
+```csharp
+// Runs when the run is cancelled or its deadline passes. Its steps are saved like any step, so it can survive a crash.
+public Task OnAbandonedAsync(CleanupInput input, IWorkflowContext wf, AbandonReason reason, CancellationToken cancellationToken) =>
+    wf.StepAsync("release", step => inventory.ReleaseAsync(input.OrderId, step.IdempotencyKey, step.CancellationToken));
+```
+
+Cleanup steps are saved like any other step, so a crash during cleanup does not repeat the ones that finished. Cleanup may wait or retry. If a cleanup step ends in failure, the run still ends as cancelled or timed out, and the run's cleanup state says `failed`.
+
+### Undo steps on request
+
+Compensation lets an operator undo steps that already succeeded. You decide which steps can be undone, and what undoing means. Nothing runs that you did not register.
+
+{/* snippet: Compensation */}
+```csharp
+[Compensates("reserve")]
+public sealed class UndoForms(IInventory inventory) : IWorkflowHandler<UndoInput, string>, IWorkflowCompensation<UndoInput>
+{
+    public async Task<string> RunAsync(UndoInput input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        await wf.StepAsync("reserve", step => inventory.ReserveAsync(input.OrderId, step.IdempotencyKey, step.CancellationToken));
+        return "reserved";
+    }
+
+    // An operator chooses which finished steps to undo. Nothing runs that you did not register here.
+    public Task CompensateAsync(UndoInput input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken) =>
+        wf.StepAsync("release", step => inventory.ReleaseAsync(input.OrderId, target.IdempotencyKey, step.CancellationToken));
+}
+```
+
+A handler that has `[Compensates]` must implement `IWorkflowCompensation<TInput>`, and the other way round. Registration fails otherwise.
+
+## Changing a workflow that is running
+
+Runs that are waiting for days still have your old code's history. Three tools let you change code safely.
+
+**A new version, for a new shape.** Change the `Version` and keep the old class.
+
+{/* snippet: VersionTwo */}
+```csharp
+// Version 2 sits beside version 1. Runs already started stay on version 1. New runs start on version 2.
+// Keep version 1's class registered until its last run has finished.
+[WorkflowName("order.fulfil", Version = 2)]
+public sealed record FulfilOrderV2(Guid OrderId, decimal Amount, IReadOnlyList<OrderLine> Lines, TimeSpan CoolOff) : IWorkflow<OrderResult>;
+```
+
+Each run is pinned to the version it started on. A worker only takes activations for versions it has registered, so keep a version registered until its last run is over. A run whose version no worker has stays `ready` and waits. The [Workflows dashboard](/docs/operating-workflows#the-dashboard) warns when no live worker can run a version that has live runs.
+
+**A patch, for a small change inside one version.** `Patched` answers true for runs that reach the line for the first time after the deploy, and false for runs already past it. The answer is saved.
+
+{/* snippet: Patched */}
+```csharp
+// true for runs that reach this line for the first time after the deploy, false for runs already past it.
+// The answer is saved, so a run gets the same answer on every wake-up.
+if (wf.Patched("fraud-check"))
+{
+    await wf.StepAsync("fraud-check", () => emails.SendAsync(input.OrderId, "fraud-review", cancellationToken));
+}
+```
+
+**Continue as new, for runs that never end.** A run with thousands of steps gets slow to replay and runs into the step limit. End it and start a fresh run with the same business ID and a clean history.
+
+{/* snippet: ContinueAsNew */}
+```csharp
+// A run that loops for months would grow a long history. End this run and carry on in a fresh one.
+await wf.SleepUntilAsync("next-month", new DateTimeOffset(2027, input.Month % 12 + 1, 1, 0, 0, 0, TimeSpan.Zero));
+await wf.ContinueAsNewAsync(new MonthlyInput(input.Month % 12 + 1));
+```
+
+The old run ends as `continued` and points to its successor. A signal sent to the old run ID answers `RunClosed`; unread messages move to the new run. `WaitForResultAsync` follows the chain.
+
+## Attributes
+
+An attribute is a short name and value on a run, for finding runs later (for example `tenant=acme`). An operator can filter by them.
+
+{/* snippet: Attributes */}
+```csharp
+// Up to 16 per run. A name is at most 64 bytes and a value at most 256. Never put personal data in them.
+wf.SetAttribute("stage", "shipping");
+```
+
+A run can have at most 16. You can also pass them when you start the run. They are not secret and are not encrypted: do not put personal data or secrets in them.
+
+## Starting runs
+
+{/* snippet: Start */}
+```csharp
+var start = await client.StartAsync(
+    new FulfilOrder(orderId, 42.50m, lines, CoolOff: TimeSpan.FromHours(1)),
+    new WorkflowStartOptions
+    {
+        BusinessId = $"order-{orderId}",                                       // a second start with the same ID and input returns the same run
+        Timeout = TimeSpan.FromDays(7),                                        // overrides [WorkflowTimeout]
+        Attributes = new Dictionary<string, string> { ["tenant"] = "acme" },   // searchable labels, see "Attributes"
+    },
+    cancellationToken);
+// start.Created is false when the business ID already had an identical run.
+```
+
+- With a **business ID**, starting twice with the same input returns the same run. Starting with a different input under the same business ID throws `WorkflowException` with the code `workflow_start_conflict`. Without one, every call is a new run.
+- `WaitForResultAsync` waits for the run to end and follows continuation. It returns the result, or a failed, cancelled or timed-out outcome. It is meant for tests and tools. A web request should not wait on a run that takes days.
+- `GetAsync` returns a small status. It never returns the input or the result.
+
+### Starting together with your own data
+
+On PostgreSQL and SQLite a run can be created in your own transaction, so the order row and the run commit together or not at all.
+
+{/* snippet: StartInTransaction */}
+```csharp
+await using var connection = await db.OpenConnectionAsync(cancellationToken);
+await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+
+// ... insert the order row on `tx` ...
+await starter.StartAsync(order, tx, new WorkflowStartOptions { BusinessId = $"order-{order.OrderId}" }, cancellationToken);
+
+await tx.CommitAsync(cancellationToken);   // the order row and the run commit together, or neither does
+```
+
+{/* snippet: StartInSqliteTransaction */}
+```csharp
+starter.StartAsync(order, tx, new WorkflowStartOptions { BusinessId = $"order-{order.OrderId}" }, cancellationToken);
+```
+
+Redis cannot join your transaction. To start a run reliably next to your data on any store, stage a **start request** with the [outbox](/docs/outbox). It is an ordinary job that starts the run on the destination, and the business ID stops a second delivery from starting a second run.
+
+{/* snippet: StartThroughOutbox */}
+```csharp
+// For a destination that cannot join your transaction (Redis, or another database): stage a start request.
+// The business ID is how the destination refuses a second run for the same order.
+await outbox.StageAsync(WorkflowStartIntent.For(order, businessId: $"order-{order.OrderId}"), tx, cancellationToken: cancellationToken);
+```
+
+The same start request works as the job of a [schedule](/docs/schedules), so a workflow can start every month:
+
+{/* snippet: StartOnSchedule */}
+```csharp
+// Each occurrence is one job, and that job's ID is the run's business ID, so one occurrence starts one run.
+runwick.AddSchedule("monthly-close", WorkflowStartIntent.For(new MonthlyInput(Month: 1)))
+    .Cron("0 6 1 * *", timeZone: "Europe/Berlin");
+```
+
+## Steps in your own database transaction
+
+This is the one place Runwick can make a step exactly-once. A step written with `StepInTransactionAsync` writes your rows and Runwick's saved result in one local transaction. Either both commit or neither does.
+
+{/* snippet: StepInTransaction */}
+```csharp
+// The rows written on `tx` and the step's saved result commit together, or neither does.
+// A retry cannot write the row twice. Do not commit or roll back `tx` yourself.
+var entries = await wf.StepInTransactionAsync("post-to-ledger", async (tx, step) =>
+{
+    await using var command = new NpgsqlCommand("INSERT INTO ledger (order_id, amount) VALUES (@id, @amount)", tx.Connection, tx);
+    command.Parameters.AddWithValue("id", input.OrderId);
+    command.Parameters.AddWithValue("amount", input.Amount);
+    return await command.ExecuteNonQueryAsync(step.CancellationToken);
+});
+```
+
+{/* snippet: StepInSqliteTransaction */}
+```csharp
+// On SQLite the transaction holds the file's write lock while the body runs. Keep the body short.
+wf.StepInTransactionAsync("post-to-ledger", async (tx, step) =>
+{
+    await using var command = tx.Connection!.CreateCommand();
+    command.Transaction = tx;
+    command.CommandText = "INSERT INTO ledger (order_id, amount) VALUES ($id, $amount)";
+    command.Parameters.AddWithValue("$id", input.OrderId.ToString());
+    command.Parameters.AddWithValue("$amount", (double)input.Amount);
+    return await command.ExecuteNonQueryAsync(step.CancellationToken);
+});
+```
+
+Rules:
+
+- It needs a run stored in the same PostgreSQL database or SQLite file as your data. On Redis, or when your data is elsewhere, the call throws `workflows_unsupported` before writing anything.
+- Do not commit or roll back the transaction. If the body throws, your rows are rolled back and the try is retried or fails like any step.
+- Only writes on that transaction are covered. A call to another system inside the body is still at-least-once.
+- A run that lost ownership (for example, a slow worker whose lease was taken over) fails with `workflow_ownership_lost`, and its transaction rolls back with your rows.
+- On SQLite the transaction holds the file's write lock while the body runs. Keep the body short.
+
+---
+
+# Operating workflows
+
+URL: https://runwick.temtem.dev/docs/operating-workflows
+
+> Run states, the controls an operator has, the dashboard pages, the CLI, the HTTP API, permissions, retention and monitoring.
+
+This page is for the person who keeps workflows healthy: what a run's state means, what you can do to a run, and where to do it. The dashboard, the CLI and the HTTP API do the same things with the same permissions and the same audit trail.
+
+## What state is a run in?
+
+| State | Meaning | Is it a problem? |
+|---|---|---|
+| `ready` | Work is queued. An activation job waits for a worker. | Only if it stays `ready` for a long time. Check that a worker runs this workflow and version. |
+| `running` | A worker is running the method right now. | No. |
+| `waiting` | Parked on an event, a sleep, a child or a retry delay. It holds no worker. | No. A run that sleeps for a week is healthy. |
+| `needs_attention` | It cannot go on without a person. A step failed for good, or the code no longer matches the run's history. | Yes. See [When a run needs attention](#when-a-run-needs-attention). |
+| `completed` | The method returned. | No. |
+| `failed` | The method kept throwing in a way retries could not fix (code `workflow_handler_failed`). | Yes. |
+| `cancelled` | Someone cancelled it. Its cleanup has run. | No. |
+| `timed_out` | Its deadline passed. Its cleanup has run. | Maybe. |
+| `continued` | It ended on purpose and a fresh run took over. | No. |
+
+A run can also be **paused**. Pausing is a flag, not a state: the run keeps its state and its waits, but nothing wakes it until you resume it. Signals that arrive are kept.
+
+The last five rows, plus `completed`, are final. `needs_attention` is not final: a deadline or a cancel still ends it.
+
+## When a run needs attention
+
+Open the run and read the code on its page.
+
+- **A step code, such as `card_declined` or `workflow_step_retries_exhausted`.** The step failed for good. Fix the cause, then **retry** the step. Or **supply a result** by hand if you did the work another way. Or **cancel** the run.
+- **`workflow_replay_mismatch`.** Your deployed code changed in a way an old run cannot follow (a renamed or reordered step, a changed result type or a changed wait group). Nothing new was done. Deploy the old code again, or start a new version for new runs and **rerun** or **fork** the affected ones. See [Writing workflows](/docs/writing-workflows#changing-a-workflow-that-is-running).
+- **A run stays `ready`.** No worker has registered this workflow version, or the queue is paused. Deploy a worker that has it, or resume the queue.
+
+## What you can do to a run
+
+| Control | What it does | Needs |
+|---|---|---|
+| **Start** | Starts a run from a name, a version, JSON input and an optional business ID. | `Workflows.Start` |
+| **Signal** | Sends an event to a run. | `Workflows.Signal` |
+| **Wake** | Ends an open sleep early. Any other kind of wait answers `workflow_wait_not_open`. | `Workflows.Wake` |
+| **Pause** and **resume** | Hold and release a run. A running body finishes its current stretch first. | `Workflows.Pause`, `Workflows.Resume` |
+| **Cancel** | Cancels the run and runs its cleanup. | `Workflows.Cancel` |
+| **Retry** a step | Runs a failed step again with a fresh set of tries. The idempotency key stays the same. | `Workflows.Retry` |
+| **Supply a result** | Records a value you give as the step's result. It must fit the step's result type. Needs a reason. | `Workflows.SupplyResult` |
+| **Rerun** from a step | Throws away that step and every later one, and runs them again. The idempotency keys change, because it is a new request on purpose. Shows a preview first. Needs a reason. | `Workflows.Rerun` |
+| **Fork** | Starts a new independent run that keeps the earlier steps up to a chosen point. | `Workflows.Fork` and `Workflows.Start` |
+| **Edit and rerun** | Starts a new run with a changed input. It reuses no earlier step. | `Workflows.EditAndRerun` and `Workflows.Start` |
+| **Compensate** | Runs the undo you registered for chosen finished steps. Needs a reason. | `Workflows.Compensate` |
+| **Bulk** | Pause, resume, cancel or retry up to 200 runs. Each run is its own command with its own outcome. | `Workflows.Bulk` plus each item's permission |
+
+How the commands behave:
+
+- Every command carries a **command ID** and the **revision** the operator saw. If the run moved on since, the command is refused with `stale_revision` and nothing changes. Rerun and fork also check the run's **generation** (`stale_generation`).
+- Sending the same command again replays the saved answer. Sending a different body under the same ID is a conflict.
+- Rerun, fork, edit and rerun, compensate and cancel from the CLI ask for an explicit confirmation.
+- Pause and cancel on a run that is running are requests: the answer is 202, and the body that is running has not stopped yet.
+- A rerun, fork or edit refuses when it would be unsafe. The preview says why: the run is still running, it has an open child, its cleanup is active, or its parallel steps finished in an order that makes the cut ambiguous.
+- Nothing is deleted by a retry or a rerun. The replaced records are kept as history of that run.
+
+## The dashboard
+
+Add the [dashboard](/docs/dashboard) as usual. A **Workflows** group appears in the navigation for anyone with `Workflows.Read` on some queue.
+
+- **Workflows.** Counts by state with the age of the oldest run, filters, a shortcut to runs needing attention, a lookup by business ID or attribute, and start and bulk actions. A waiting run is shown as normal, not as a fault.
+- **Definitions.** Each name and version with its live, waiting and attention counts, and the workers that can run it. A version that has live runs and no capable worker is flagged.
+- **Compare.** Two versions, or two periods, of one workflow side by side: run counts, outcomes, completion rate, and median and 95th-percentile duration. Percentiles are withheld below five finished runs on a side.
+- **A run.** What it is doing next, its open waits, a waterfall and a graph of the steps it reached, a table of the same steps, where its time went, its operator history and its audit rows. The graph shows what happened, in the order reached. It does not show steps that were never reached.
+- **A step.** Its tries, the records an earlier rerun replaced, and whether a retry would repeat an outside effect.
+
+Inputs, results, error texts and reasons never appear in the page. An operator reveals one on purpose, and every reveal is audited before the value is returned.
+
+## The command line
+
+The `runwick workflows` commands use the same management API as the rest of the [CLI](/docs/cli).
+
+```bash
+runwick workflows list --state needs_attention
+runwick workflows stats
+runwick workflows get 0193c3a1-...
+runwick workflows steps 0193c3a1-...
+runwick workflows analyze 0193c3a1-...              # where the time went
+
+runwick workflows signal --run 0193c3a1-... --event approval --message-id approve-9 --payload @approval.json
+runwick workflows retry 0193c3a1-... <stepId> --expected-revision 12
+runwick workflows supply-result 0193c3a1-... <stepId> --value @result.json --reason "charged by hand, ticket 4411"
+runwick workflows rerun-preview 0193c3a1-... <stepId>
+runwick workflows rerun 0193c3a1-... <stepId> --reason "provider fixed" --confirm
+runwick workflows cancel 0193c3a1-... --confirm
+runwick workflows bulk --file runs.jsonl --confirm   # up to 100 lines
+```
+
+Bodies (input, results, payloads) come from `@file` or `-` (standard input), never from the command line, so they stay out of shell history. `reveal` shows an input, a result, an event payload or an error text, and is audited.
+
+## The HTTP API
+
+All routes sit under your management prefix at `{prefix}/v1`. They follow the same rules as the job routes: sealed paging cursors, a one-second query budget, no payloads in reads, antiforgery on every change and no business value in any URL.
+
+| Route | What it does |
+|---|---|
+| `GET workflowtypes`, `GET workflows`, `GET workflows/stats`, `GET workflows/compare` | Definitions, run lists, counts and comparisons. |
+| `GET workflows/{id}`, `/analysis`, `/steps`, `/steps/{stepId}`, `/history` | One run. |
+| `POST workflows:lookup`, `POST workflows:preview` | Find runs by business ID or attributes, and preview an action. Read-only. |
+| `POST workflows:start`, `POST workflows/{id}/signal`, `POST workflows:signal` | Start a run and send an event. Starting and signalling are deduplicated, so a resend is safe. |
+| `POST workflows/{id}/{wake, pause, resume, cancel, edit-and-rerun, compensate}` | Run controls. |
+| `POST workflows/{id}/steps/{stepId}/{retry, supply-result, rerun, fork}` | Step controls. |
+| `POST workflows:bulk` | Bulk. |
+| `POST workflows/{id}/payload:reveal`, `/error:reveal` | Audited reveals. |
+
+Start, edit and rerun, and supply result accept bodies up to 272 KiB.
+
+## Permissions
+
+There are sixteen `Workflows.*` permissions: `Read`, `Start`, `Signal`, `Wake`, `Pause`, `Resume`, `Cancel`, `Retry`, `SupplyResult`, `Rerun`, `Fork`, `EditAndRerun`, `Compensate`, `Bulk`, `ReadPayload` and `ReadError`.
+
+- **No preset role includes any of them.** Grant them explicitly. Job permissions never apply to a workflow.
+- They can be limited to queues. A run belongs to the queue of its activation jobs.
+- A caller without `Read` is refused. A run outside the caller's queues looks like a run that does not exist.
+
+{/* snippet: Grants */}
+```csharp
+// No preset role includes a workflow permission. Grant them one by one.
+return
+[
+    .. ManagementRoles.Operator,
+    new(ManagementPermissions.WorkflowsRead),
+    new(ManagementPermissions.WorkflowsPause),
+    new(ManagementPermissions.WorkflowsResume),
+    new(ManagementPermissions.WorkflowsSignal, new HashSet<string> { "orders" }),   // only runs on the "orders" queue
+];
+```
+
+The internal activation job, `runwick.workflow.activation`, refuses the ordinary job controls (cancel, retry, rerun, reveal) with `workflow_activation_job`. Use the workflow controls. The Runs and Jobs pages hide activation jobs by default so they do not bury your own.
+
+Applying an operator command writes an audit row with the actor, the reason and the revision before and after. Start and signal are ingress and write no audit row.
+
+## Retention
+
+Workflow detail expires with the same cleanup as job detail (see [Retention](/docs/retention)).
+
+- Runs that ended `completed`, `cancelled` or `continued` use the *completed detail* age. Runs that ended `failed` or `timed_out` use the *failed detail* age. Both count from the end of the run.
+- An expired run keeps its identity, state, error code, lineage, times, attributes and business ID. It loses its input, result, error texts, steps, tries, waits, messages and history. Reading any of those answers `410 detail_expired`.
+- A run is never expired while it is open, paused or being compensated, while it is a child whose parent is still open, or while its successor's detail is still kept.
+
+## Monitoring
+
+Workflow metrics, spans, log events and alert rules are described on [Observability](/docs/observability). Four alerts matter most:
+
+| Alert | What it means |
+|---|---|
+| `RunwickWorkflowOverdue` | Waits stay more than a minute past due. Something should have woken them. |
+| `RunwickWorkflowAttentionGrowing` | More runs need a person than an hour ago. Often right after a deploy that changed step order. |
+| `RunwickWorkflowCleanupFailing` | A cleanup failed. The run's outcome stands, the cleanup's effects may be incomplete. |
+| `RunwickWorkflowNoCapableWorker` | A run has been `ready` for ten minutes and no worker claimed it. |
+
+None of them fires for a run that is sleeping on purpose. The repository's `docs/runbooks/workflows.md` says what to check for each. The gauges come from the application collector, so run one process with `CollectApplicationMetrics = true` (normally the management host).
+
+---
+
+# Workflows on each store
+
+URL: https://runwick.temtem.dev/docs/workflows-on-each-store
+
+> What is the same and what differs when workflows run on PostgreSQL, SQLite and Redis.
+
+A workflow is written the same way on every store. The same code gives the same results, and the same error codes, on PostgreSQL, SQLite and Redis. The tests for workflows run against all three. This page lists the differences that are left. For the job-level comparison of the stores, see [Choosing a store](/docs/choosing-a-store).
+
+## At a glance
+
+| | PostgreSQL | SQLite | Redis |
+|---|---|---|---|
+| Hosts that can run workers | many | one machine | many |
+| Start a run in your own transaction (`IPostgresWorkflowStarter`, `ISqliteWorkflowStarter`) | yes | yes | no |
+| `StepInTransactionAsync` (exactly-once rows and result) | yes | yes | no, throws `workflows_unsupported` |
+| Start through the outbox or a schedule | yes | yes | yes |
+| How two writers to one run are kept apart | a row lock on the run | the file's single write lock | check and retry in one script |
+| Time used for waits and deadlines | the database clock | the host clock, read after the write lock is taken | the Redis server clock, read when the change was planned |
+| Schema step in v0.4.0 | revision 33 to 34 | revision 4 to 5 | layout 3 to 4 |
+
+Two things are the same everywhere:
+
+- **Every change that ends one activation and starts the next is atomic.** A park, a finish, a signal and a timer each commit as one unit with the activation job's own finish. A crash cannot leave a run waiting for a wake-up that was never created.
+- **A signal and a park of the same run never lose a message.** One of them goes first. The other sees the result and decides again.
+
+## PostgreSQL
+
+PostgreSQL is the reference store. Its workflow tables sit next to the job tables in the `runwick` schema, and a run's changes are serialised by a lock on its row.
+
+- Both caller-transaction features work: a run started in your transaction, and steps that write your rows and their checkpoint together.
+- Reads for the dashboard, CLI and API are cut off after one second per statement. A page that cannot be answered in time says `query_budget_exceeded` instead of returning a partial answer.
+- Timers are ordinary delayed activation jobs, so a very large number of long sleeps adds to the job table. Watch the job counts if you park millions of runs.
+
+## SQLite
+
+SQLite runs the same statements as PostgreSQL. Each engine call is one transaction on the store's single writer connection, so the file's write lock does the work of the row lock.
+
+- Caller-transaction features work, in your SQLite file. Remember that the write lock is held while your step body runs, so keep it to a few quick statements.
+- A long transaction of your own delays every Runwick write on the file, including every workflow change. That is true of jobs too.
+- One machine only. Several processes on the same machine may share the file.
+
+## Redis
+
+Redis has no transaction that can include your own database, and the workflow code works around that in a few places.
+
+- **No start in your transaction, and no `StepInTransactionAsync`.** The second one throws `workflows_unsupported` before writing anything. Start a run next to your data with the [outbox](/docs/outbox) and a start request, or from a schedule, as on the other stores.
+- **Check and retry instead of locks.** Under heavy competition for one run, a change may be planned more than once. Only one plan is written.
+- **Server time.** Deadlines and waits use the Redis clock as read when the change was planned, not when it was written.
+- **Large changes can hit a script limit.** One change may write at most 256 keys, 1,024 stored values and 4 MiB. A very large fork, continuation or rerun beyond that is refused before anything is written, with `workflow_limit_exceeded`. PostgreSQL has no such limit.
+- **Lost replies.** If the connection drops while a change commits, the call reports that the outcome is unknown. Recovery finishes the stored change. Send the signal again: a second send answers `Duplicate`.
+- **Run lists** come from sorted-set indexes that every change keeps up to date. There is no scan and no cap on the number of runs.
+
+The workflow keys live under the application's key prefix, so they share a hash slot with its job keys. Redis must still be a standalone primary with `noeviction` and the persistence settings Runwick already checks. A workflow adds no new Redis requirement.
+
+## Choosing
+
+If you want workflows that share a transaction with your business data, use PostgreSQL or SQLite. If your data lives elsewhere, any store works, and the outbox is how a start request leaves your transaction. The usual reasons to pick a store (hosts, durability, what you already operate) decide the rest.
+
+---
+
+# Testing workflows
+
+URL: https://runwick.temtem.dev/docs/testing-workflows
+
+> Test the services a step calls, then run a real workflow against a temporary SQLite file.
+
+A workflow is a normal class with normal dependencies, so most of it is tested the way you already test code. For the whole path (start, park, signal, wake, finish), run it on a real worker against a temporary SQLite file. That takes a second and needs nothing installed.
+
+<Callout type="info" title="No special test package yet">
+
+`Runwick.Testing` does not contain workflow helpers in this release. There is no fake `IWorkflowContext` and no way to move the clock. The patterns below use only the main packages.
+
+</Callout>
+
+## Keep the logic in services
+
+The workflow method should mostly decide what to do next. Put the work itself in services that steps call (`IPayments`, `IWarehouse`). Then:
+
+- Test each service on its own, with plain unit tests. Check that it uses the idempotency key you pass it, so a repeated call cannot do the work twice.
+- Test the decisions with the end-to-end test below, with fakes for the services.
+
+## Run a workflow end to end
+
+Start a host with a worker on a fresh SQLite file. This helper does that, and you call it from each test:
+
+{/* snippet: TestHost */}
+```csharp
+// A real worker on a throwaway SQLite file. Nothing to install and nothing shared between tests.
+public static async Task<(IHost Host, string Path)> StartAsync(Action<RunwickBuilder> workflows, Action<IServiceCollection>? services = null)
+{
+    var path = Path.Combine(Path.GetTempPath(), $"runwick-{Guid.NewGuid():N}.db");
+    var connection = $"Data Source={path}";
+    await RunwickSqliteMigrations.MigrateAsync(connection);
+
+    var builder = Host.CreateApplicationBuilder();
+    services?.Invoke(builder.Services);
+    builder.Services.AddRunwick(runwick =>
+    {
+        runwick.Application("tests").UseSqlite(connection);
+        workflows(runwick);
+        runwick.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(4)));
+    });
+
+    var host = builder.Build();
+    await host.StartAsync();
+    return (host, path);
+}
+```
+
+Then start the workflow with your fakes, send the events it waits for, and wait for the result:
+
+{/* snippet: TestOrder */}
+```csharp
+var (host, path) = await StartAsync(r =>
+{
+    r.AddWorkflow<FulfilOrder, FulfilOrderWorkflow>();
+    r.AddJob<SendReceipt>();
+    r.AddHandler<SendReceipt, SendReceiptHandler>();
+}, services =>
+{
+    services.AddSingleton<IPayments, FakePayments>();     // your fakes
+    services.AddSingleton<IWarehouse, FakeWarehouse>();
+});
+
+try
+{
+    var client = host.Services.GetRequiredService<IWorkflowClient>();
+    var order = new FulfilOrder(Guid.NewGuid(), 10m, [new("book", 1)], CoolOff: TimeSpan.FromMilliseconds(50));
+    var run = (await client.StartAsync(order)).RunId;
+
+    await client.SignalAsync(run, "approval", new Approval(true, "test"), messageId: "approve-1");
+
+    var outcome = await client.WaitForResultAsync<OrderResult>(run).WaitAsync(TimeSpan.FromSeconds(30));
+    // Assert outcome.Status is Completed and outcome.Value.Outcome is "shipped" with your test framework.
+    return outcome.Value!.Outcome;
+}
+finally
+{
+    await host.StopAsync();
+    host.Dispose();
+    foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+    {
+        File.Delete(file);
+    }
+}
+```
+
+Use your test framework's assert for the outcome. The same shape tests every part of a workflow:
+
+- **A wait.** Start the run, wait until `GetAsync` says `waiting`, then signal it. Without the signal, check that nothing downstream happened.
+- **A time-out.** Pass a short timeout to `WaitForEventAsync` through the workflow's input, so the test does not wait for days. Do not use a real three-day time-out in a test.
+- **A repeat.** Send the same signal twice with the same message ID and check that the receipt says `Duplicate`.
+- **A failure.** Make a fake throw a `PermanentJobFailureException` or return a failed result, and check the run's state (`needs_attention` for `StepAsync`, or your own branch for `TryStepAsync`).
+- **Crashes.** Stop the host after a step and start a new one on the same file. The finished step must not run again. A fake that counts calls shows this.
+
+## Things to know
+
+- A workflow that waits on a timer takes real time in a test, so keep sleeps in the input and set them to milliseconds.
+- Tests that share one SQLite file also share its runs. Use a new file per test, as the helper does.
+- The sample in `samples/Runwick.Samples.Workflows` runs the same flow as a console program, which is a good smoke test of your wiring.
+- Your steps run at least once. A test of a step body should call it twice with the same idempotency key and check that the outside effect happened once.
+
+---
+
+# Upgrading to workflows
+
+URL: https://runwick.temtem.dev/docs/upgrading-to-workflows
+
+> Move an existing store from v0.3.0 to v0.4.0 in place, then switch workflows on for one queue at a time.
+
+Workflows arrive in Runwick v0.4.0. You upgrade your existing store **in place**. You do not need a new database. The migration only adds workflow tables (or keys), and it does not rewrite a single job, receipt or event.
+
+| Store | v0.3.0 | v0.4.0 | What the migration adds |
+|---|---|---|---|
+| PostgreSQL | schema revision 33 | revision 34 | The workflow tables in the `runwick` schema. |
+| SQLite | schema revision 4 | revision 5 | Tables with the `runwick_wf_` prefix. |
+| Redis | layout 3 | layout 4 | The workflow keys under each application's prefix. |
+
+<Callout type="warning" title="One binary, one store revision">
+
+As with every Runwick upgrade, v0.3.0 cannot run once the store is at the new revision, and there are no down migrations. The way back is the backup you take first. Read [Upgrades and restores](/docs/upgrades) once before your first upgrade.
+
+</Callout>
+
+## Upgrade the store
+
+This is the usual sequence: drain, stop, migrate, reopen, start. The examples use PostgreSQL. For SQLite give `--provider sqlite` and the file, and for Redis `--provider redis` and your Redis configuration string.
+
+<Steps>
+<Step title="Back up">
+
+PostgreSQL: `pg_dump -Fc mydb > before-0.4.0.dump`. SQLite: stop every process on the file, then copy it with its `-wal` and `-shm` files. Redis: copy the AOF or RDB files.
+
+</Step>
+<Step title="Drain, with the v0.3.0 CLI">
+
+```bash
+runwick store status    --provider postgres --connection-env RUNWICK_STORE
+runwick store admission --provider postgres --connection-env RUNWICK_STORE --mode drain
+```
+
+Draining stops new work and lets running work finish. Run `store status` until no leases are owned, or decide to abandon what remains. An abandoned lease expires and the new version recovers it.
+
+</Step>
+<Step title="Stop every old process">
+
+Workers, producers, schedulers, dashboards and CLI hosts. Runwick cannot stop them for you.
+
+</Step>
+<Step title="Migrate, with the v0.4.0 CLI">
+
+```bash
+runwick migrate --provider postgres --connection-env RUNWICK_STORE
+```
+
+It prints the new revision and what it applied. On Redis it reports the phase `layout-4`. If it answers `intent_pending` on Redis, wait a few seconds for recovery to finish and run it again.
+
+</Step>
+<Step title="Reopen, then start v0.4.0">
+
+```bash
+runwick store admission --provider postgres --connection-env RUNWICK_STORE --mode open
+```
+
+Reopen before starting the new processes, or they are refused at startup with `AdmissionClosedException`. Start workers, then producers, then dashboards. Check with `runwick doctor` and `store status`.
+
+</Step>
+</Steps>
+
+Parked runs and in-flight jobs are not touched by an upgrade. Your existing jobs keep working exactly as before. Nothing in v0.4.0 changes the behaviour of an ordinary job.
+
+## Switch workflows on gradually
+
+Having the new schema does nothing by itself. Workflows start only when your code calls `AddWorkflow` and starts a run. Use that to go slowly.
+
+1. **Deploy v0.4.0 with no workflows registered.** Watch your jobs for a day.
+2. **Add one workflow on one queue**, with a worker pool for that queue, and start a few runs by hand or with a schedule.
+3. **Watch the signals that matter:** the age of the oldest `ready` and `needs_attention` runs, the number of unsupported versions, lease margins and your ordinary jobs' latency. The [workflow alerts](/docs/operating-workflows#monitoring) cover most of them.
+4. **Widen** to more starts and more queues.
+5. **If something looks wrong**, stop starting new runs (stop the callers, or pause the schedule). Existing runs keep going, because workers still run them. Pausing the queue also pauses their activations, so use it only if you mean to stop everything.
+
+## Deploying new code to running workflows
+
+Once workflows are running, every deploy has two groups of runs: ones started by the old code and ones started by the new. Plan for both.
+
+- **Do not rename or reorder steps** of a version that has live runs. Add a [new version](/docs/writing-workflows#changing-a-workflow-that-is-running) or use `Patched`.
+- **Keep the old version's class registered** until its last run ends. A worker only takes activations for versions it knows.
+- **Roll out to every worker that serves the queue** before you rely on a new version. A run of a version that no worker has just waits as `ready`. The dashboard's Definitions page and the `RunwickWorkflowNoCapableWorker` alert tell you.
+- **Drain before a schema change**, as above. Runs that are parked do not hold anything open, so they do not slow a drain.
+
+## Rolling back
+
+Stop all v0.4.0 processes and restore the pre-migration backup, with the v0.3.0 CLI and binaries. Anything written after the backup is gone, including workflow runs. Before you retry anything, compare external effects (payments, emails), signals and outbox messages with what the restored store believes, because a step that already ran outside Runwick will not be remembered. A feature switch cannot make a v0.3.0 binary work with a v0.4.0 store.
+
+---
+
+# Workflow limits
+
+URL: https://runwick.temtem.dev/docs/workflow-limits
+
+> The sizes, counts and timings you can rely on, and what is not part of workflows yet.
+
+Going over a limit is an error at the call that went over. Runwick never cuts a saved value short. Error code `workflow_limit_exceeded` covers most of them.
+
+## Sizes and counts
+
+| Limit | Value |
+|---|---|
+| Workflow input | 256 KiB |
+| A step's result | 256 KiB |
+| A signal's payload | 64 KiB |
+| Steps in one run | 10,000 |
+| Step bodies running at once in one wake-up | 32 |
+| Tries for a step | 3, counting the first |
+| Attributes on a run | 16 (name up to 64 bytes, value up to 256 bytes) |
+| Members of a `WaitForAny` or `WaitForAll` group | 1 to 16, none repeated |
+| Runs in a continuation chain | 10,000 |
+| Targets in one compensate command | 1 to 100 |
+| Items in one bulk command | 200 over the API, 100 from the CLI file or the dashboard |
+| Runs returned by an attribute lookup | 200, newest first |
+| Page size for run lists | 200 at most |
+| HTTP body for start, edit and rerun, supply result | 272 KiB |
+| Dashboard request body | 64 KiB |
+
+If you need more than 10,000 steps in one logical process, end the run with `ContinueAsNewAsync` and carry on in a fresh one.
+
+## Timings
+
+| What | Value |
+|---|---|
+| A retry delay that parks the run on a timer | 1 second or more. A shorter delay waits inside the same wake-up. |
+| How often a running run checks for a cancel or a deadline | About once a second. |
+| The recovery pass (finished child jobs, overdue deadlines, lost activations) | About once a second on each worker, in pages of 100. |
+| A parent waking after a child job ends | Up to about a second. A child workflow wakes its parent at once. |
+| A read in the dashboard, API or CLI | One second per statement, then `query_budget_exceeded`. |
+| Compare reads | At most the newest 1,000 runs per side. The page says how many it read. |
+
+A wake-up from a timer happens at or soon after the due time. Treat it as "not before", never as "exactly at".
+
+## Redis only
+
+One change may write at most 256 keys, 1,024 stored values and 4 MiB. A very large fork, continuation or rerun is refused before it writes anything. See [Workflows on each store](/docs/workflows-on-each-store).
+
+## Not part of this release
+
+- A declarative or graphical builder. Workflows are C# code.
+- A command that signals a run and starts it if it does not exist.
+- Progress that resumes inside one long step. A step is all or nothing.
+- Live updates in the dashboard. Pages poll every few seconds.
+- Webhook endpoints. Your application receives the webhook, checks it and calls `SignalAsync`.
+- Workflow test helpers in `Runwick.Testing`.
+- Forking from an earlier generation of a run. A fork starts from the current one.
+- A guarantee that a step's outside effect happens once. Only a step inside your own PostgreSQL or SQLite transaction can promise that.
+
+---
+
 # PostgreSQL
 
 URL: https://runwick.temtem.dev/docs/postgresql
@@ -3862,6 +4935,19 @@ echo '{"userId":"..."}' | runwick dispatch email.welcome --payload -
 
 `--payload` takes `@file` or `-` for standard input. A payload is never accepted inline.
 
+## Workflows
+
+```bash
+runwick workflows list --state needs_attention
+runwick workflows get 0193c3a1-...
+runwick workflows steps 0193c3a1-...
+runwick workflows signal --run 0193c3a1-... --event approval --message-id approve-9 --payload @approval.json
+runwick workflows retry 0193c3a1-... <stepId>
+runwick workflows cancel 0193c3a1-... --confirm
+```
+
+Bodies come from `@file` or `-`, never from the command line. Cancel, rerun, fork, edit-and-rerun, compensate and bulk need `--confirm`. The full list of commands, and what each needs, is on [Operating workflows](/docs/operating-workflows#the-command-line).
+
 ## Queues, schedules and capacity
 
 ```bash
@@ -4632,6 +5718,10 @@ Start workers, then producers, then dashboards. Check with `runwick doctor --con
 - **Before migrate finished:** nothing changed shape. Reopen with `--mode open` and keep running the old release.
 - **After migrate:** the old release cannot run. Restore the backup from step 1 and run the old release with the old CLI. Work done after the backup is lost.
 - **An old process is still running:** its next call is refused and nothing is written. Stop it anyway.
+
+## From v0.3.0 to v0.4.0 (workflows)
+
+v0.4.0 upgrades a v0.3.0 store **in place** on all three stores: PostgreSQL revision 33 to 34, SQLite revision 4 to 5, Redis layout 3 to 4. The migration only adds workflow tables or keys. Follow the steps above (back up, drain, stop, migrate, reopen, start). [Upgrading to workflows](/docs/upgrading-to-workflows) has the details and how to switch workflows on gradually.
 
 ## PostgreSQL from v0.2.0 to v0.3.0
 
