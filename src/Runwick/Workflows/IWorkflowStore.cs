@@ -257,8 +257,11 @@ internal interface IWorkflowStore
     /// </summary>
     Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct);
 
-    /// <summary>Runs carrying every given attribute (decision 13), newest first, at most <paramref name="limit"/>.</summary>
-    Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct);
+    /// <summary>
+    /// Runs carrying every given attribute (decision 13) in <paramref name="queues"/> (null: all), newest first, at most <paramref name="limit"/>;
+    /// the queue is checked before the limit (24 §17.2).
+    /// </summary>
+    Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit, CancellationToken ct);
 
     // ---- management reads (24 §17): bounded, no lock taken, nothing written
 

@@ -212,10 +212,19 @@ internal sealed class AuditPage : DashboardPage
                 throw new ManagementValidationException("invalid_request", "The range must be ordered and at most 31 days.");
             }
 
-            return r.Session.ListAuditAsync(r.Caller, new AuditQuery(r.Q("targetKind"), r.Q("targetId"), from, to, r.QInt("limit"), cursor), r.Ct);
+            return WithoutWorkflowReasons(r.Session.ListAuditAsync(r.Caller, new AuditQuery(r.Q("targetKind"), r.Q("targetId"), from, to, r.QInt("limit"), cursor), r.Ct));
         }),
         _ => new { targetKind = r.Q("targetKind"), targetId = r.Q("targetId"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
     };
+
+    /// <summary>
+    /// A workflow operator's reason can carry business data, so it never reaches a prop, the initial HTML or history state (24 §18.8);
+    /// the stored audit row keeps it, readable through the API.
+    /// </summary>
+    internal static ManagementPage<AuditEntry> WithoutWorkflowReasons(ManagementPage<AuditEntry> page) =>
+        page with { Items = [.. page.Items.Select(a => a.TargetKind == "workflow" ? a with { Reason = null } : a)] };
+
+    static async Task<ManagementPage<AuditEntry>> WithoutWorkflowReasons(Task<ManagementPage<AuditEntry>> page) => WithoutWorkflowReasons(await page);
 }
 
 /// <summary>Settings (21 §4): <c>/settings</c>. Read only, not polled; a once prop the client keeps for five minutes.</summary>

@@ -13,7 +13,8 @@ internal sealed record JobListFilter(string? Queue, string? State, string? JobNa
 
 internal sealed record ScalingEventFilter(Guid? InstanceId, string? Pool, DateTimeOffset From, DateTimeOffset To);
 
-internal sealed record AuditFilter(string? TargetKind, string? TargetId, DateTimeOffset? From, DateTimeOffset? To);
+/// <summary><see cref="WorkflowQueues"/>: the workflow queues whose rows are listed (null all, empty none), applied before the limit (24 §18.1).</summary>
+internal sealed record AuditFilter(string? TargetKind, string? TargetId, DateTimeOffset? From, DateTimeOffset? To, IReadOnlyList<string>? WorkflowQueues = null);
 
 /// <summary>RecordDisclosure/1: <see cref="Kind"/> is <c>RevealPayload</c> (target a job) or <c>RevealError</c> (target an attempt).</summary>
 internal sealed record DisclosureRequest(string Kind, Guid TargetId, IReadOnlyList<string>? Queues, ControlActor Actor);
@@ -31,8 +32,8 @@ internal interface IManagementQueryStore
 
     Task<StoreRead<JobDetail?>> GetJobAsync(string application, Guid jobId, CancellationToken ct);
 
-    /// <summary>The queue of a job, or of an attempt's job; null when neither exists.</summary>
-    Task<string?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct);
+    /// <summary>The queue and job name of a job, or of an attempt's job; null when neither exists.</summary>
+    Task<(string Queue, string JobName)?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct);
 
     /// <summary>The NotAfter of an existing receipt for this command ID, so a resent client command fingerprints the same.</summary>
     Task<DateTimeOffset?> CommandNotAfterAsync(string application, Guid commandId, CancellationToken ct);
@@ -62,10 +63,11 @@ internal interface IManagementQueryStore
     Task<StoreRead<ScheduleStats>> GetScheduleStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, CancellationToken ct);
 
     /// <summary>
-    /// Audit rows that occurred in [from, to): total, every operation's count and every actor's (16 §2.7); <paramref name="hideWorkflows"/>
-    /// leaves out rows whose target is a workflow (a caller without <c>Workflows.Read</c>, 24 §18.1).
+    /// Audit rows that occurred in [from, to): total, every operation's count and every actor's (16 §2.7). A row whose target is a workflow
+    /// counts only when its run's queue is in <paramref name="workflowQueues"/> (null all, empty none; 24 §18.1).
     /// </summary>
-    Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, bool hideWorkflows, CancellationToken ct);
+    Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string>? workflowQueues,
+        CancellationToken ct);
 
     /// <summary>The run ID of a workflow activation job, decoded from its payload in the store; nothing else of the payload leaves it.</summary>
     Task<Guid?> ActivationRunAsync(string application, Guid jobId, CancellationToken ct);

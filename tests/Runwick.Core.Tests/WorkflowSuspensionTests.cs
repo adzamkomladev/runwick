@@ -77,7 +77,8 @@ public sealed class WorkflowSuspensionTests
         public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes,
             IServiceProvider scope, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct) =>
+        public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit,
+            CancellationToken ct) =>
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,

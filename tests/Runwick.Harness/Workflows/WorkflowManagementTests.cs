@@ -263,6 +263,120 @@ public abstract class WorkflowManagementTestsBase
 
     static WorkflowControl Registered(WorkerHost w) => (WorkflowControl)w.Services.GetRequiredService<IWorkflowControl>();
 
+    /// <summary>A caller with the given grants, each on one queue or (null) on all.</summary>
+    static ManagementCaller Scoped(string subject, params (string Permission, string? Queue)[] grants) =>
+        new(new ManagementActor(subject + "@example.test", null, "test"),
+            [.. grants.Select(g => new ManagementGrant(g.Permission, g.Queue is null ? null : new HashSet<string>(StringComparer.Ordinal) { g.Queue }))]);
+
+    [Fact]
+    [Trait("Case", "WF14")]
+    public async Task Queue_scoped_grants_hold_for_audit_lookup_bulk_previews_and_new_runs_and_workflow_jobs_refuse_job_grants()
+    {
+        await using var f = await Start("wfmgmt_scope");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["child"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("a", () => Task.FromResult("a"));
+            await wf.RunJobAsync("receipt", new WorkJob("child-ok"));
+            return "done";
+        };
+        scripts.Scripts["wait"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("s", () => Task.FromResult("s"));
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+        scripts.Scripts["boom"] = (_, _, _) => throw new InvalidOperationException("secret-in-the-stack");
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+
+        // A second host of the same application whose activation queue is another one: its new runs land there.
+        await using var wb = WorkerHost.Create(f.ClientConnectionString("other"), f.Application, f.Faults, 1, queue: "wf-b",
+            services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>().ToQueue("wf-b"));
+        await wb.StartAsync();
+        var session = Session(w);
+        var sessionB = Session(wb);
+        async Task<Guid> Run(IManagementSession s, string script, string? tenant = null) =>
+            (await s.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite", JsonNode.Parse($$"""{"script":"{{script}}"}"""),
+                Attributes: tenant is null ? null : new Dictionary<string, string> { ["tenant"] = tenant }), Ct)).RunId;
+
+        var child = await Run(session, "child");
+        var waitA = await Run(session, "wait", "t1");
+        await WaitState(w, child, "completed");
+        await WaitState(w, waitA, "waiting");
+        var waitB = await Run(sessionB, "wait", "t1"); // newer than waitA, with the same attribute
+        await WaitState(w, waitB, "waiting");
+        var qa = (await session.GetWorkflowAsync(Admin, waitA, Ct)).Run.Queue;
+        Assert.Equal("wf-b", (await session.GetWorkflowAsync(Admin, waitB, Ct)).Run.Queue);
+        Assert.NotEqual("wf-b", qa);
+
+        // Audit (sqlite finding 15): workflow rows count only for runs in the caller's Workflows.Read queues, filtered before the limit.
+        foreach (var run in new[] { waitA, waitB })
+        {
+            var d = await session.GetWorkflowAsync(Admin, run, Ct);
+            Assert.True((await session.ControlWorkflowAsync(Admin, run, "pause", Command(d, "reason-" + run.ToString("N")[..6]), Ct)).Succeeded);
+        }
+
+        var auditA = Scoped("audit-a", (ManagementPermissions.AuditRead, null), (ManagementPermissions.WorkflowsRead, qa));
+        var rows = (await session.ListAuditAsync(auditA, new AuditQuery("workflow"), Ct)).Items;
+        Assert.Contains(rows, a => a.TargetId == waitA.ToString("D"));
+        Assert.DoesNotContain(rows, a => a.TargetId == waitB.ToString("D"));
+        var first = await session.ListAuditAsync(auditA, new AuditQuery("workflow", Limit: 1), Ct);
+        Assert.Equal(waitA.ToString("D"), Assert.Single(first.Items).TargetId); // waitB's newer row did not take the only slot
+        Assert.Equal(2, (await session.GetAuditStatsAsync(Admin, cancellationToken: Ct)).Operations.Single(o => o.Operation == "WorkflowPause").Count);
+        Assert.Equal(1, (await session.GetAuditStatsAsync(auditA, cancellationToken: Ct)).Operations.Single(o => o.Operation == "WorkflowPause").Count);
+
+        // Attribute lookup: the queue predicate runs before the limit, so the newer hidden run does not crowd out the visible one.
+        var readA = Scoped("read-a", (ManagementPermissions.WorkflowsRead, qa));
+        Assert.Equal([waitA], (await session.LookupWorkflowsAsync(readA, new WorkflowLookupRequest(Attributes: new Dictionary<string, string> { ["tenant"] = "t1" },
+            Limit: 1), Ct)).Items.Select(i => i.RunId));
+
+        // Bulk on another queue does not reach this one, in the preview or in the command.
+        var bulkB = Scoped("bulk-b", (ManagementPermissions.WorkflowsRead, qa), (ManagementPermissions.WorkflowsResume, qa), (ManagementPermissions.WorkflowsBulk, "wf-b"));
+        var revA = (await session.GetWorkflowAsync(Admin, waitA, Ct)).Run.Revision;
+        WorkflowBulkTarget[] resume = [new(waitA, "resume", Guid.CreateVersion7(), revA)];
+        Assert.Equal("forbidden", Assert.Single((await session.PreviewWorkflowAsync(bulkB, new WorkflowPreviewRequest("bulk", Items: resume), Ct)).Items!).Status);
+        Assert.Equal("forbidden", Assert.Single(await session.BulkWorkflowsAsync(bulkB, resume, null, Ct)).Status);
+        Assert.True((await session.GetWorkflowAsync(Admin, waitA, Ct)).Run.Paused);
+
+        // Edit and rerun makes its run on the acting host's activation queue: Start must cover that queue, not the source's.
+        var startA = Scoped("start-a", (ManagementPermissions.WorkflowsRead, qa), (ManagementPermissions.WorkflowsEditAndRerun, qa), (ManagementPermissions.WorkflowsStart, qa));
+        var childRun = await sessionB.GetWorkflowAsync(startA, child, Ct);
+        Assert.DoesNotContain("edit-and-rerun", childRun.AllowedActions);
+        await Assert.ThrowsAsync<ManagementDeniedException>(() => sessionB.PreviewWorkflowAsync(startA, new WorkflowPreviewRequest("edit-and-rerun", child), Ct));
+        await Assert.ThrowsAsync<ManagementDeniedException>(() => sessionB.ControlWorkflowAsync(startA, child, "edit-and-rerun",
+            Command(childRun) with { Acknowledge = true, Input = JsonNode.Parse("""{"script":"child"}""") }, Ct));
+        Assert.Contains("edit-and-rerun", (await session.GetWorkflowAsync(startA, child, Ct)).AllowedActions);
+
+        // A rerun preview names only the children the caller may see: the child job needs Jobs.Read on its queue.
+        var stepA = (await session.ListWorkflowStepsAsync(Admin, child, cancellationToken: Ct)).Items.Single(x => x.Name == "a").StepId;
+        Assert.Single((await session.PreviewWorkflowRerunAsync(Admin, child, stepA, Ct)).ImpactedChildren);
+        var rerunA = Scoped("rerun-a", (ManagementPermissions.WorkflowsRead, qa), (ManagementPermissions.WorkflowsRerun, qa));
+        Assert.Empty((await session.PreviewWorkflowRerunAsync(rerunA, child, stepA, Ct)).ImpactedChildren);
+
+        // A fork leaves its source alone: the in-place blockers of a cancelled run do not block it (24 §13.5).
+        var dA = await session.GetWorkflowAsync(Admin, waitA, Ct);
+        Assert.True((await session.ControlWorkflowAsync(Admin, waitA, "cancel", Command(dA), Ct)).Succeeded);
+        await WaitState(w, waitA, "cancelled");
+        var stepS = (await session.ListWorkflowStepsAsync(Admin, waitA, cancellationToken: Ct)).Items.Single(x => x.Name == "s").StepId;
+        Assert.Contains("run_abandoned", (await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("rerun", waitA, stepS), Ct)).Blockers);
+        Assert.Empty((await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("fork", waitA, stepS), Ct)).Blockers);
+
+        // Engine finding 1: job grants cannot dispatch a start intent (it would start a run without Workflows.Start).
+        var dispatch = await Assert.ThrowsAsync<ManagementConflictException>(() => session.DispatchAsync(JobsOnly, new ManagementDispatchRequest(Guid.CreateVersion7(),
+            WorkflowStartIntent.Name, JsonNode.Parse("""{"workflow":"test.suite","input":{"script":"wait"}}""")), Ct));
+        Assert.Equal("workflow_activation_job", dispatch.Code);
+
+        // An activation attempt's error is the orchestration exception: a job error reveal of it is refused.
+        var boom = await Run(session, "boom");
+        await WaitState(w, boom, "failed");
+        var attempt = (await Task.WhenAll((await session.ListJobsAsync(Admin, new JobListQuery(JobName: WorkflowActivation.Name), Ct)).Items
+                .Select(j => session.GetJobAsync(Admin, j.JobId, Ct))))
+            .Where(j => j.WorkflowRunId == boom).SelectMany(j => j.Attempts).First(a => a.ErrorCode is not null);
+        var reveal = await Assert.ThrowsAsync<ManagementConflictException>(() => session.RevealErrorAsync(Admin, attempt.AttemptId, "support", Ct));
+        Assert.Equal("workflow_activation_job", reveal.Code);
+    }
+
     [Fact]
     [Trait("Case", "WF-MGMT-03")]
     public async Task Retention_expires_finished_run_detail_and_keeps_open_runs()

@@ -81,6 +81,12 @@ internal sealed class WorkflowsPage : DashboardPage
     /// <summary><c>POST /workflows:start</c>: a registered name and version, JSON input and an optional business ID; the answer is the new run's page.</summary>
     public static async Task StartAsync(DashboardRequest r)
     {
+        // Every workflow page and POST needs Workflows.Read (24 §18.1): checked before the run is made, not after it on the redirect.
+        if (!r.Has(P.WorkflowsRead))
+        {
+            throw new ManagementDeniedException(P.WorkflowsRead);
+        }
+
         if (await DashboardControls.ReadAsync<StartBody>(r) is not { } read)
         {
             return;
@@ -264,7 +270,7 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
                 "steps" => await r.ListAsync(cursor => r.Session.ListWorkflowStepsAsync(r.Caller, runId, r.QInt("limit") ?? FirstSteps, cursor, r.Ct)),
                 "analysis" => await r.Session.AnalyzeWorkflowAsync(r.Caller, runId, baseline: true, r.Ct),
                 "history" => await r.Session.ListWorkflowHistoryAsync(r.Caller, runId, 100, null, r.Ct),
-                _ => await r.Session.ListAuditAsync(r.Caller, new AuditQuery("workflow", runId.ToString("D")), r.Ct),
+                _ => AuditPage.WithoutWorkflowReasons(await r.Session.ListAuditAsync(r.Caller, new AuditQuery("workflow", runId.ToString("D")), r.Ct)),
             };
         }
         catch (ManagementDetailExpiredException) when (prop != "run")
@@ -296,10 +302,11 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
                 return (false, "stale_wait", run.Run.Revision);
             }
 
-            // The command ID is the message ID: a resend is a duplicate, never a second delivery.
-            await r.Session.SignalWorkflowAsync(r.Caller, runId,
+            // The command ID is the message ID: a resend is a duplicate, never a second delivery. A closed run or a retired address
+            // stored nothing, so it is reported as not applied.
+            var sent = await r.Session.SignalWorkflowAsync(r.Caller, runId,
                 new WorkflowSignalRequest(b.EventName ?? "", read.CommandId.ToString("D"), b.Payload, b.CorrelationId), r.Ct);
-            return (true, null, null);
+            return sent.Disposition is "accepted" or "duplicate" ? (true, null, null) : (false, sent.Disposition, null);
         }, path, new WorkflowRunPage(runId), path);
     }
 

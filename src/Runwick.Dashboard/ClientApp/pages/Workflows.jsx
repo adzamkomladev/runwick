@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react'
 import { IconAlertTriangle, IconBan, IconClockExclamation, IconHourglass, IconLoader2, IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconRoute, IconSearch } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { DateRangePicker } from '../components/date-range'
 import { Kpi, KpiStrip } from '../components/kpis'
 import { StatusDot } from '../components/status'
@@ -114,7 +114,14 @@ function StartDialog({ types, command, onClose }) {
   const parsed = parseJson(text)
   const chosen = version === '' ? versions[0] : Number(version)
   const url = `${base}/workflows:start`
-  const submit = () => command.run('Start workflow', url, { name, version: chosen, input: parsed.value, businessId: businessId.trim() || undefined }, 'The run was started.', (ok) => { if (ok) onClose() })
+  // Without a business ID the command ID names the run: an unchanged start sent again (its answer lost) keeps it, so it finds the same run.
+  const identity = useRef(null)
+  const submit = () => {
+    const body = { name, version: chosen, input: parsed.value, businessId: businessId.trim() || undefined }
+    const json = JSON.stringify(body)
+    if (identity.current?.json !== json) identity.current = { json, id: crypto.randomUUID() }
+    command.run('Start workflow', url, body, 'The run was started.', (ok) => { if (ok) onClose() }, identity.current.id)
+  }
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent data-testid="dialog-start" className="max-h-[90vh] overflow-y-auto">
@@ -165,7 +172,9 @@ function BulkDialog({ action, runs, command, onClose }) {
     setSent(sent ?? list)
     command.run(`${label} ${list.length} runs`, url, body, 'done', (ok) => { if (ok) onClose() })
   }
-  const first = () => send(okItems.map((i) => ({ runId: i.runId, action, commandId: crypto.randomUUID(), expectedRevision: i.revision, expectedGeneration: i.generation })))
+  // A retry names the failed step the check found for each run; a run with none or several reports step_required and is left out.
+  const first = () => send(okItems.map((i) => ({ runId: i.runId, action, commandId: crypto.randomUUID(), expectedRevision: i.revision, expectedGeneration: i.generation,
+    stepId: action === 'retry' ? i.stepId : undefined })))
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent data-testid="dialog-bulk" className="max-h-[90vh] max-w-2xl overflow-y-auto">

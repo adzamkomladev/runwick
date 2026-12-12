@@ -328,8 +328,9 @@ public abstract class WorkflowTelemetryTestsBase
 
         public Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct) => C(inner.SampleAsync(overdueAfter, ct));
 
-        public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct) =>
-            C(inner.FindByAttributesAsync(attributes, limit, ct));
+        public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit,
+            CancellationToken ct) =>
+            C(inner.FindByAttributesAsync(attributes, queues, limit, ct));
 
         public Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,
             CancellationToken ct) => C(inner.ListRunsAsync(filter, after, limit, ct));

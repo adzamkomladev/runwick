@@ -116,20 +116,20 @@ internal sealed partial class PgStore : IManagementQueryStore
             return (await tx.QueryAsync(q, r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0)).ConfigureAwait(false)).FirstOrDefault();
         }, ct).ConfigureAwait(false)).Value;
 
-    public async Task<string?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct)
+    public async Task<(string Queue, string JobName)?> QueueOfAsync(string application, Guid? jobId, Guid? attemptId, CancellationToken ct)
     {
-        var read = await ReadAsync<string[]>(application, async tx =>
+        var read = await ReadAsync<(string, string)[]>(application, async tx =>
         {
             using var q = tx.Sql(jobId is not null
-                ? "SELECT queue FROM runwick.jobs WHERE application = @application AND job_id = @id"
+                ? "SELECT queue, job_name FROM runwick.jobs WHERE application = @application AND job_id = @id"
                 : """
-                  SELECT j.queue FROM runwick.job_attempts AS a
+                  SELECT j.queue, j.job_name FROM runwick.job_attempts AS a
                   JOIN runwick.jobs AS j ON j.application = a.application AND j.job_id = a.job_id
                   WHERE a.application = @application AND a.attempt_id = @id
                   """).P("id", (jobId ?? attemptId)!.Value);
-            return [.. await tx.QueryAsync(q, r => r.GetString(0)).ConfigureAwait(false)];
+            return [.. await tx.QueryAsync(q, r => (r.GetString(0), r.GetString(1))).ConfigureAwait(false)];
         }, ct).ConfigureAwait(false);
-        return read.Value.FirstOrDefault();
+        return read.Value.Length == 0 ? null : read.Value[0];
     }
 
     public async Task<DateTimeOffset?> CommandNotAfterAsync(string application, Guid commandId, CancellationToken ct)
@@ -351,16 +351,32 @@ internal sealed partial class PgStore : IManagementQueryStore
                 occurrences.ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal), misfires);
         }, ct, StatsBudget);
 
-    public Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, bool hideWorkflows, CancellationToken ct) =>
+    /// <summary>
+    /// Workflow audit rows the caller may see (24 §18.1), as a predicate on <c>management_audit AS a</c>: null queues all, none hides them,
+    /// otherwise a row counts when its run is in one of the queues. The CASE keeps the uuid cast off rows of other target kinds.
+    /// </summary>
+    static string WorkflowAuditPredicate(IReadOnlyList<string>? queues) => queues switch
+    {
+        null => "",
+        [] => " AND a.target_kind <> 'workflow'",
+        _ => " AND (a.target_kind <> 'workflow' OR EXISTS (SELECT 1 FROM runwick.wf_runs AS w WHERE w.application = a.application"
+            + " AND w.run_id = CASE WHEN a.target_kind = 'workflow' THEN a.target_id::uuid END AND w.queue = ANY(@wf_queues)))",
+    };
+
+    static NpgsqlCommand WorkflowQueues(NpgsqlCommand cmd, IReadOnlyList<string>? queues) =>
+        queues is null or [] ? cmd : cmd.Arr("wf_queues", queues.ToArray(), NpgsqlDbType.Text);
+
+    public Task<StoreRead<AuditStats>> GetAuditStatsAsync(string application, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string>? workflowQueues,
+        CancellationToken ct) =>
         ReadAsync(application, async tx =>
         {
             async Task<List<(string, long)>> Count(string column)
             {
-                using var c = tx.Sql($"""
-                    SELECT {column}, count(*) FROM runwick.management_audit
-                    WHERE application = @application AND occurred_at >= @from AND occurred_at < @to{(hideWorkflows ? " AND target_kind <> 'workflow'" : "")}
-                    GROUP BY {column}
-                    """).P("from", from).P("to", to);
+                using var c = WorkflowQueues(tx.Sql($"""
+                    SELECT a.{column}, count(*) FROM runwick.management_audit AS a
+                    WHERE a.application = @application AND a.occurred_at >= @from AND a.occurred_at < @to{WorkflowAuditPredicate(workflowQueues)}
+                    GROUP BY a.{column}
+                    """), workflowQueues).P("from", from).P("to", to);
                 return await tx.QueryAsync(c, r => (r.GetString(0), r.GetInt64(1))).ConfigureAwait(false);
             }
 
@@ -448,15 +464,16 @@ internal sealed partial class PgStore : IManagementQueryStore
             var sql = new StringBuilder("""
                 SELECT audit_id, command_id, operation, target_kind, target_id, actor_subject, actor_display, actor_scheme, reason,
                        expected_revision, resulting_revision, details::text, occurred_at
-                FROM runwick.management_audit WHERE application = @application
+                FROM runwick.management_audit AS a WHERE application = @application
                 """)
                 .Append(filter.TargetKind is null ? "" : " AND target_kind = @kind")
                 .Append(filter.TargetId is null ? "" : " AND target_id = @target")
                 .Append(filter.From is null ? "" : " AND occurred_at >= @from")
                 .Append(filter.To is null ? "" : " AND occurred_at <= @to")
                 .Append(after is null ? "" : " AND audit_id < @after")
+                .Append(WorkflowAuditPredicate(filter.WorkflowQueues))
                 .Append(" ORDER BY audit_id DESC LIMIT @limit");
-            using var q = tx.Sql(sql.ToString()).P("kind", filter.TargetKind).P("target", filter.TargetId).P("from", filter.From).P("to", filter.To)
+            using var q = WorkflowQueues(tx.Sql(sql.ToString()), filter.WorkflowQueues).P("kind", filter.TargetKind).P("target", filter.TargetId).P("from", filter.From).P("to", filter.To)
                 .P("after", after, NpgsqlDbType.Bigint).P("limit", limit);
             return await tx.QueryAsync(q, r => new AuditEntry(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5),
                 Str(r, 6), r.GetString(7), Str(r, 8), r.IsDBNull(9) ? null : r.GetInt64(9), r.IsDBNull(10) ? null : r.GetInt64(10),

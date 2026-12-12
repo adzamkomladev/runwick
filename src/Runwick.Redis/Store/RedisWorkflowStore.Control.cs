@@ -503,7 +503,8 @@ internal sealed partial class RedisWorkflowStore
     /// <summary>Bound on the index entries one filter call examines (as the management reads, 22 §10).</summary>
     const int MaxExamined = 5000;
 
-    public async Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(attributes);
         if (attributes.Count is < 1 or > WorkflowValues.MaxAttributes)
@@ -513,14 +514,14 @@ internal sealed partial class RedisWorkflowStore
 
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
 
-        // The first attribute drives the index, newest run first; the others are checked on each candidate's attribute hash.
+        // The first attribute drives the index, newest run first; the queue and the other attributes are checked on each candidate.
         var pairs = attributes.ToList();
         var wx = new Wx(ct);
         var prefix = AttrPrefix(pairs[0].Key, pairs[0].Value);
         var members = (RedisResult[])(await ReadAsync(wx, [("R", AttrIndex, prefix, MaxExamined.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
         var candidates = members.Select(m => Guid.ParseExact(((string)m!)[prefix.Length..], "N")).ToList();
         var take = Math.Clamp(limit, 1, 200);
-        if (pairs.Count == 1)
+        if (pairs.Count == 1 && queues is null)
         {
             return [.. candidates.Take(take)];
         }
@@ -528,13 +529,15 @@ internal sealed partial class RedisWorkflowStore
         var found = new List<Guid>();
         foreach (var chunk in candidates.Chunk(100))
         {
-            var hashes = await ReadAsync(wx, [.. chunk.Select(id => ("H", Sub(id, 'a'), "", ""))]).ConfigureAwait(false);
-            for (var i = 0; i < chunk.Length && found.Count < take; i++)
+            Guid[] inScope = queues is null ? chunk
+                : [.. (await DocsAsync(wx, chunk).ConfigureAwait(false)).Where(d => queues.Contains(d.Doc.Queue, StringComparer.Ordinal)).Select(d => d.Id)];
+            RedisResult[] hashes = pairs.Count == 1 || inScope.Length == 0 ? [] : await ReadAsync(wx, [.. inScope.Select(id => ("H", Sub(id, 'a'), "", ""))]).ConfigureAwait(false);
+            for (var i = 0; i < inScope.Length && found.Count < take; i++)
             {
-                var have = Hash(hashes[i]);
-                if (pairs.Skip(1).All(p => have.TryGetValue(p.Key, out var v) && (string?)v == p.Value))
+                var have = pairs.Count == 1 ? null : Hash(hashes[i]);
+                if (have is null || pairs.Skip(1).All(p => have.TryGetValue(p.Key, out var v) && (string?)v == p.Value))
                 {
-                    found.Add(chunk[i]);
+                    found.Add(inScope[i]);
                 }
             }
 

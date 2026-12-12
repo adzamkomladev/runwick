@@ -60,13 +60,20 @@ function timeline(run, steps, history) {
   return out
 }
 
-function useLoadMore(steps) {
+function useLoadMore(steps, generation) {
   const { url } = usePage()
   const [state, setState] = useState({ url, more: false, loading: false })
   useEffect(() => setState({ url, more: false, loading: false }), [url])
   const load = () => {
     setState((x) => ({ ...x, loading: true }))
-    router.reload({ only: ['steps'], data: { cursor: steps.next }, preserveUrl: true, preserveScroll: true, onFinish: () => setState((x) => ({ ...x, more: true, loading: false })) })
+    let moved = false
+    // A cursor belongs to one generation: after a rerun the server answers the first page, so the appended pages are dropped, not mixed.
+    router.reload({ only: ['steps', 'run'], data: { cursor: steps.next }, preserveUrl: true, preserveScroll: true,
+      onSuccess: (page) => {
+        moved = page.props.run?.run?.generation !== generation
+        if (moved) router.reload({ only: ['steps'], reset: ['steps'], preserveUrl: true, preserveScroll: true })
+      },
+      onFinish: () => setState((x) => ({ ...x, more: !moved, loading: false })) })
   }
   return { more: state.url === url && state.more, loading: state.loading, load }
 }
@@ -122,7 +129,7 @@ function Bottlenecks({ analysis, onShow }) {
 }
 
 export default function WorkflowRun({ base, can, run, steps, analysis, history, audit }) {
-  const more = useLoadMore(steps)
+  const more = useLoadMore(steps, run.run.generation)
   const live = usePoll(['run', 'steps'], more.more ? 0 : 5)
   const command = useCommand()
   const [dialog, setDialog] = useState(null)
@@ -233,7 +240,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
             {!audit && <CardAction><Button size="sm" variant="outline" data-testid="load-audit" onClick={() => router.reload({ only: ['audit'] })}>Show audit</Button></CardAction>}</CardHeader>
             {audit && <CardContent><ol data-testid="audit" className="grid animate-page-in gap-3">{(audit.items ?? []).map((e) => (
               <li key={e.auditId} className="grid gap-0.5 rounded-lg border p-3 text-sm"><span><span className="font-medium">{e.operation}</span> by {e.actorDisplay ?? e.actorSubject}</span>
-                {e.reason && <span className="text-muted-foreground">{e.reason}</span>}<span className="text-xs text-muted-foreground">{time(e.occurredAt)}</span></li>))}
+<span className="text-xs text-muted-foreground">{time(e.occurredAt)}</span></li>))}
               {(audit.items ?? []).length === 0 && <li className="text-sm text-muted-foreground">No audit rows for this run.</li>}</ol></CardContent>}</Card>}
         </div>
       </div>
