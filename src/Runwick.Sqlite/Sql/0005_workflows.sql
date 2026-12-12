@@ -40,6 +40,7 @@ CREATE TABLE runwick_wf_runs (
     compensation_steps TEXT    CHECK (compensation_steps IS NULL OR json_type(compensation_steps) = 'array'),
     compensation_error TEXT,
     prior_state        TEXT,
+    detail_expired_at  INTEGER,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -70,6 +71,7 @@ CREATE TABLE runwick_wf_steps (
     generation    INTEGER NOT NULL,
     created_at    INTEGER NOT NULL,
     completed_at  INTEGER NOT NULL,
+    result_type   TEXT,
     CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, step_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -164,3 +166,37 @@ CREATE TABLE runwick_wf_child_jobs (
     created_at  INTEGER NOT NULL,
     CONSTRAINT wf_child_jobs_pk PRIMARY KEY (application, job_id)
 ) STRICT, WITHOUT ROWID;
+
+-- Management reads (24 §17): lists page newest first within an application; retention finds finished runs whose detail is still kept.
+CREATE INDEX runwick_wf_runs_list ON runwick_wf_runs (application, created_at, run_id);
+CREATE INDEX runwick_wf_runs_expiry ON runwick_wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL AND completed_at IS NOT NULL;
+
+-- Workflow commands and disclosures are management audit rows (24 §17.3). SQLite cannot alter a CHECK, so the table is rebuilt with
+-- the new operations and the target kind 'workflow'; rows, audit IDs and the AUTOINCREMENT sequence carry over.
+CREATE TABLE runwick_management_audit_next (
+    audit_id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    application        TEXT    NOT NULL,
+    command_id         BLOB    NOT NULL CHECK (length(command_id) = 16),
+    operation          TEXT    NOT NULL CHECK (operation IN ('Cancel', 'ManualRetry', 'RerunSucceeded', 'SetQueueState', 'EditScopePolicy',
+        'EditRatePolicy', 'ActivateCapabilities', 'SetScheduleState', 'UpdateSchedule', 'TriggerSchedule', 'ResolveCatchUp', 'RevalidateSchedule',
+        'RecordScheduleEvaluationFailure', 'SetPoolOverride', 'RevealPayload', 'RevealError', 'EditRetentionPolicy', 'RetentionSummary',
+        'Dispatch', 'WorkflowPause', 'WorkflowResume', 'WorkflowCancel', 'WorkflowRetryStep', 'WorkflowSupplyResult', 'WorkflowRerun',
+        'WorkflowFork', 'WorkflowEditAndRerun', 'WorkflowCompensate', 'WorkflowWake')),
+    target_kind        TEXT    NOT NULL CHECK (target_kind IN ('job', 'queue', 'scope', 'rate_scope', 'application', 'schedule', 'pool', 'attempt', 'workflow')),
+    target_id          TEXT    NOT NULL CHECK (length(CAST(target_id AS BLOB)) BETWEEN 1 AND 1024),
+    actor_subject      TEXT    NOT NULL CHECK (length(CAST(actor_subject AS BLOB)) BETWEEN 1 AND 256),
+    actor_display      TEXT    CHECK (actor_display IS NULL OR length(CAST(actor_display AS BLOB)) <= 256),
+    actor_scheme       TEXT    NOT NULL CHECK (actor_scheme GLOB '[A-Za-z0-9]*' AND actor_scheme NOT GLOB '*[^A-Za-z0-9._:-]*' AND length(actor_scheme) <= 64),
+    reason             TEXT    CHECK (reason IS NULL OR length(CAST(reason AS BLOB)) <= 512),
+    expected_revision  INTEGER,
+    resulting_revision INTEGER,
+    details            TEXT    NOT NULL DEFAULT '{}' CHECK (json_type(details) = 'object' AND length(CAST(details AS BLOB)) <= 4096),
+    occurred_at        INTEGER NOT NULL,
+    CONSTRAINT management_audit_command_uq UNIQUE (application, command_id, target_kind, target_id)
+) STRICT;
+
+INSERT INTO runwick_management_audit_next SELECT * FROM runwick_management_audit;
+DROP TABLE runwick_management_audit;
+ALTER TABLE runwick_management_audit_next RENAME TO runwick_management_audit;
+CREATE INDEX runwick_management_audit_target ON runwick_management_audit (application, target_kind, target_id, audit_id);
+CREATE INDEX runwick_management_audit_list ON runwick_management_audit (application, audit_id);

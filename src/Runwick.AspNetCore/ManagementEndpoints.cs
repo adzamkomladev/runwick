@@ -58,7 +58,7 @@ internal sealed class ManagementEndpointState
     public bool MachineClients { get; set; }
 }
 
-public static class RunwickManagementEndpointRouteBuilderExtensions
+public static partial class RunwickManagementEndpointRouteBuilderExtensions
 {
     public const string AntiforgeryHeader = "X-Runwick-Antiforgery";
     const int MaxBody = 64 * 1024;
@@ -110,6 +110,7 @@ public static class RunwickManagementEndpointRouteBuilderExtensions
         var group = endpoints.MapGroup(prefix.TrimEnd('/') + "/v1");
         group.AddEndpointFilter((ctx, next) => GuardAsync(ctx, next, state, settings));
         MapRoutes(group);
+        MapWorkflowRoutes(group);
         return new RunwickManagementEndpoints(group, state);
     }
 
@@ -163,7 +164,8 @@ public static class RunwickManagementEndpointRouteBuilderExtensions
             ctx.Items[CallerKey] = caller;
 
             var post = HttpMethods.IsPost(ctx.Request.Method);
-            var kind = !post ? ManagementLimiter.Kind.Read
+            // Lookup and preview are reads sent as POST so business IDs and selections stay out of URLs; antiforgery still applies.
+            var kind = !post || ReadOnlyPost(ctx.Request.Path.Value!) ? ManagementLimiter.Kind.Read
                 : ctx.Request.Path.Value!.EndsWith(":reveal", StringComparison.Ordinal) ? ManagementLimiter.Kind.Reveal
                 : ManagementLimiter.Kind.Mutation;
             if (limiter.TryTake(actor.Scheme + "\n" + actor.Subject, kind) is { } retryAfter)
@@ -245,6 +247,7 @@ public static class RunwickManagementEndpointRouteBuilderExtensions
         ManagementValidationException v => Error(400, v.Code, v.Message),
         ManagementConflictException c => Error(409, c.Code, c.Message),
         ManagementUnavailableException u => Error(503, u.Code, u.Message),
+        ManagementDetailExpiredException { Workflow: true } d => Results.Json(new { code = d.Code, message = d.Message, runId = d.JobId }, Json, statusCode: 410),
         ManagementDetailExpiredException d => Results.Json(new { code = d.Code, message = d.Message, jobId = d.JobId }, Json, statusCode: 410),
         ControlOutcomeUnknownException u => Results.Json(new ErrorBody(u.Code, "The outcome is unknown; resend the same command.", u.CommandId, null), Json,
             statusCode: 503),
@@ -268,7 +271,11 @@ public static class RunwickManagementEndpointRouteBuilderExtensions
 
     static IResult Ok(object value) => Results.Json(value, Json);
 
-    static int BodyLimit(HttpContext ctx) => ctx.Request.Path.Value!.EndsWith("/jobs:dispatch", StringComparison.Ordinal) ? DispatchMaxBody : MaxBody;
+    static int BodyLimit(HttpContext ctx)
+    {
+        var path = ctx.Request.Path.Value ?? "";
+        return path.EndsWith("/jobs:dispatch", StringComparison.Ordinal) ? DispatchMaxBody : WorkflowValueRoute(path) ? WorkflowMaxBody : MaxBody;
+    }
 
     static async Task<T> Body<T>(HttpContext ctx) where T : class, new()
     {

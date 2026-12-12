@@ -192,15 +192,15 @@ public abstract class WorkflowControlTestsBase
         var other = (await Client(w).StartAsync(new CtlWorkflow("supply"))).RunId;
         await WaitState(f, other, "needs_attention");
         var quote = await StepId(f, other, "quote");
-        Refused(await Control(w).SupplyResultAsync(await Cmd(w, other), quote, "42", typeof(string)), StoreStatus.InvalidRequest,
+        Refused(await Control(w).SupplyResultAsync(await Cmd(w, other), quote, "\"42\""), StoreStatus.InvalidRequest,
             "workflow_result_type_mismatch");
-        Refused(await Control(w).SupplyResultAsync(await Cmd(w, other), quote, new string('x', 300_000), typeof(string)), StoreStatus.InvalidRequest,
+        Refused(await Control(w).SupplyResultAsync(await Cmd(w, other), quote, "\"" + new string('x', 300_000) + "\""), StoreStatus.InvalidRequest,
             RunwickErrorCodes.WorkflowLimitExceeded);
-        Applied(await Control(w).SupplyResultAsync(await Cmd(w, other), quote, 42, typeof(int)), "result_supplied");
+        Applied(await Control(w).SupplyResultAsync(await Cmd(w, other), quote, "42"), "result_supplied");
         await WorkerHost.WaitUntil(() => Text(f, "SELECT name FROM runwick.wf_steps WHERE run_id = @r AND state = 'failed'", other)
             .GetAwaiter().GetResult() is ["notify"], Long, "notify fails");
         await WaitState(f, other, "needs_attention");
-        Applied(await Control(w).SupplyResultAsync(await Cmd(w, other), await StepId(f, other, "notify"), null, null), "result_supplied");
+        Applied(await Control(w).SupplyResultAsync(await Cmd(w, other), await StepId(f, other, "notify"), "null"), "result_supplied");
         Assert.Equal("quote 42", (await Result(w, other)).Value);
         Assert.Equal(["notify|succeeded|null", "quote|succeeded|42"], await Text(f,
             "SELECT name || '|' || state || '|' || convert_from(result, 'UTF8') FROM runwick.wf_steps WHERE run_id = @r ORDER BY name", other));
@@ -398,6 +398,12 @@ public abstract class WorkflowControlTestsBase
             "SELECT CASE kind WHEN 'undone' THEN kind || '|' || name ELSE name || '|' || kind END FROM runwick.wf_steps WHERE run_id = @r AND kind IN ('undo', 'undone') ORDER BY kind", run));
         Refused(await Control(w).CompensateAsync(await Cmd(w, run), [charge]), StoreStatus.InvalidState, "workflow_step_compensated");
         Assert.Equal((WorkflowOutcomeStatus.Completed, "done"), ((await Result(w, run)).Status, (await Result(w, run)).Value));
+
+        // A rerun starts a new generation: the replaced generation's compensation fields do not carry over (B3 review).
+        Applied(await Control(w).RerunAsync(await Cmd(w, run), ship), "rerun");
+        Assert.Equal(["||"], await Text(f,
+            "SELECT coalesce(compensation_state, '') || '|' || coalesce(compensation_error, '') || '|' || coalesce(prior_state, '') FROM runwick.wf_runs WHERE run_id = @r",
+            run));
     }
 
     [Fact]

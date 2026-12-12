@@ -16,6 +16,9 @@ internal sealed record SavedStep(
 {
     /// <summary>The execution generation that produced the step (24 §13.4); inherited steps keep theirs.</summary>
     public int Generation { get; init; } = 1;
+
+    /// <summary>The declared result type's name (the one in the digest), so a supplied result can be bound to it (24 §17.4).</summary>
+    public string? ResultType { get; init; }
 }
 
 /// <summary>
@@ -97,7 +100,13 @@ internal sealed record WorkflowAction(string Kind)
 {
     public const string Pause = "WorkflowPause", Resume = "WorkflowResume", Cancel = "WorkflowCancel", RetryStep = "WorkflowRetryStep",
         SupplyResult = "WorkflowSupplyResult", Rerun = "WorkflowRerun", Fork = "WorkflowFork", EditAndRerun = "WorkflowEditAndRerun",
-        Compensate = "WorkflowCompensate";
+        Compensate = "WorkflowCompensate", Wake = "WorkflowWake";
+
+    /// <summary>Every operator command kind: the management audit operations of workflow commands (24 §17.3).</summary>
+    public static readonly string[] All = [Pause, Resume, Cancel, RetryStep, SupplyResult, Rerun, Fork, EditAndRerun, Compensate, Wake];
+
+    /// <summary>Wake: the open sleep to end early.</summary>
+    public string? WaitId { get; init; }
 
     public string? StepId { get; init; }
 
@@ -204,4 +213,59 @@ internal interface IWorkflowStore
 
     /// <summary>Runs carrying every given attribute (decision 13), newest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct);
+
+    // ---- management reads (24 §17): bounded, no lock taken, nothing written
+
+    /// <summary>Runs matching the filter, <c>created_at DESC, run_id DESC</c> after <paramref name="after"/>, at most <paramref name="limit"/>.</summary>
+    Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit, CancellationToken ct);
+
+    /// <summary>Run counts per name, version, queue and state for the filter (24 §17.2).</summary>
+    Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct);
+
+    /// <summary>One run with its records (steps, attempts, waits, inbox, superseded, history); null when unknown here.</summary>
+    Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct);
+
+    /// <summary>The run a business ID is bound to (the current member of a chain); null when none.</summary>
+    Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct);
+
+    /// <summary>
+    /// Writes the management audit row of a disclosure (16 §3) when the run exists here and its detail has not expired. Returns
+    /// <c>disclosed</c>, <c>not_found</c> or <c>detail_expired</c>; only after <c>disclosed</c> may the caller return the bytes.
+    /// </summary>
+    Task<string> AuditDisclosureAsync(Guid commandId, Guid runId, string operation, string target, ControlActor actor, CancellationToken ct);
 }
+
+/// <summary>What lists, stats and compare filter by (24 §17.2). <see cref="Queues"/> null means every queue.</summary>
+internal sealed record WorkflowRunFilter(IReadOnlyList<string>? Queues, string? Queue = null, string? Name = null, int? Version = null, string? State = null,
+    string? WaitKind = null, string? AttentionCode = null, DateTimeOffset? From = null, DateTimeOffset? To = null, IReadOnlyList<Guid>? RunIds = null);
+
+/// <summary>A run's row without its values (24 §5): what lists and the detail page show.</summary>
+internal sealed record WorkflowRunHead(Guid RunId, string Name, int Version, string Queue, string BusinessId, string State, long Revision, int Generation,
+    bool Paused, string? ErrorCode, string? AbandonReason, string? CleanupState, string? CompensationState, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    DateTimeOffset? CompletedAt, DateTimeOffset? DeadlineAt, DateTimeOffset? DetailExpiredAt, Guid? ParentRunId, Guid? PredecessorRunId,
+    Guid? SuccessorRunId, Guid? SourceRunId, string? SourceKind, string? SourceStepId, int ChainDepth);
+
+internal sealed record WorkflowCountCell(string Name, int Version, string Queue, string State, string? ErrorCode, long Runs, DateTimeOffset OldestCreatedAt);
+
+internal sealed record WorkflowStepRow(string StepId, int Ordinal, string Kind, string Name, string? Key, int Occurrence, string State, byte[]? Result,
+    string? ErrorCode, string? ErrorMessage, int Attempts, int Generation, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt, string? ResultType);
+
+internal sealed record WorkflowAttemptRow(string StepId, int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode);
+
+internal sealed record WorkflowWaitRow(string WaitId, string Kind, string? EventName, DateTimeOffset? DueAt, string State, Guid? ChildId, byte[]? Result,
+    string? ErrorCode, string? ErrorMessage, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt, string? GroupId);
+
+internal sealed record WorkflowInboxRow(long Seq, string EventName, string MessageId, byte[] Payload, DateTimeOffset AcceptedAt, string? ConsumedByWait);
+
+/// <summary>A superseded step or wait (24 §13): its identity and the fields every store keeps; the full record stays in the store.</summary>
+internal sealed record WorkflowSupersededRow(Guid CommandId, string Kind, string RecordId, int Generation, string? Name, string? State, int? Attempts,
+    DateTimeOffset SupersededAt);
+
+internal sealed record WorkflowHistoryRow(Guid CommandId, string Operation, string ActorSubject, string? ActorDisplay, string ActorScheme, string? Reason,
+    long ExpectedRevision, long ResultingRevision, int Generation, string Details, DateTimeOffset OccurredAt);
+
+/// <summary>Everything stored for one run, read at one point in time.</summary>
+internal sealed record WorkflowRunRead(WorkflowRunHead Head, byte[] Input, byte[]? Result, string? ErrorMessage, string? CleanupError, string? CompensationError,
+    IReadOnlyDictionary<string, string> Attributes, IReadOnlyList<WorkflowStepRow> Steps, IReadOnlyList<WorkflowAttemptRow> Attempts,
+    IReadOnlyList<WorkflowWaitRow> Waits, IReadOnlyList<WorkflowInboxRow> Inbox, IReadOnlyList<WorkflowSupersededRow> Superseded,
+    IReadOnlyList<WorkflowHistoryRow> History, DateTimeOffset ObservedAt);

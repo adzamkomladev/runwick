@@ -715,3 +715,10 @@ public sealed class RedisWorkflowTests
         }
     }
 }
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B5")]
+public sealed class RedisWorkflowManagementTests : WorkflowManagementTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}

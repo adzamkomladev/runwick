@@ -121,8 +121,10 @@ internal sealed partial class SqliteStore : IRetentionStore
         var rows = limits.Rows;
         var swept = horizon is null ? new Swept(0, true) : recordClass switch
         {
-            RecordClasses.JobDetailCompleted => ExpireDetail(tx, CompletedStates, cutoff, cursor, limits),
-            RecordClasses.JobDetailFailed => ExpireDetail(tx, FailedStates, cutoff, cursor, limits),
+            RecordClasses.JobDetailCompleted => With(ExpireDetail(tx, CompletedStates, cutoff, cursor, limits),
+                ExpireWorkflows(tx, WorkflowCompletedStates, cutoff, rows), rows),
+            RecordClasses.JobDetailFailed => With(ExpireDetail(tx, FailedStates, cutoff, cursor, limits),
+                ExpireWorkflows(tx, WorkflowFailedStates, cutoff, rows), rows),
             RecordClasses.JobHistory => PurgeJobs(tx, cutoff, cursor, rows),
             RecordClasses.JobEvents => Ended(Delete(tx, "queue_events", "event_id", "occurred_at < @cutoff", "occurred_at, event_id", rows, cutoff), rows),
             RecordClasses.ManagementAudit => PurgeAudit(tx, "management_audit", "occurred_at", cutoff, rows),
@@ -165,6 +167,53 @@ internal sealed partial class SqliteStore : IRetentionStore
     }
 
     static Swept Ended(int deleted, int rows) => new(deleted, deleted < rows);
+
+    static readonly string[] WorkflowCompletedStates = ["completed", "cancelled", "continued"], WorkflowFailedStates = ["failed", "timed_out"];
+
+    /// <summary>A detail pass with the workflow runs expired in the same batch: complete only when both are (24 §17.6).</summary>
+    static Swept With(Swept jobs, int workflows, int rows) =>
+        jobs with { Deleted = jobs.Deleted + workflows, Complete = jobs.Complete && workflows < rows };
+
+    /// <summary>
+    /// Workflow detail expiry (24 §17.6), as PgStore.Retention: the oldest finished runs past the horizon lose their values and records;
+    /// the run row and its binding stay. Never a paused or compensating run, a child of an open parent, or a chain member whose
+    /// successor still has its detail.
+    /// </summary>
+    static int ExpireWorkflows(SqTx tx, string[] states, DateTimeOffset cutoff, int rows)
+    {
+        var ids = tx.Query(tx.Sql("""
+            SELECT r.run_id FROM runwick_wf_runs AS r
+            WHERE r.application = @application AND r.detail_expired_at IS NULL AND r.completed_at IS NOT NULL AND r.completed_at < @cutoff
+              AND r.state IN (SELECT value FROM json_each(@states)) AND r.paused_at IS NULL AND r.compensation_state IS NOT 'requested'
+              AND (r.parent_run_id IS NULL OR NOT EXISTS (SELECT 1 FROM runwick_wf_runs AS p WHERE p.run_id = r.parent_run_id AND p.completed_at IS NULL))
+              AND (r.successor_run_id IS NULL
+                   OR EXISTS (SELECT 1 FROM runwick_wf_runs AS n WHERE n.run_id = r.successor_run_id AND n.detail_expired_at IS NOT NULL))
+            ORDER BY r.completed_at, r.run_id
+            LIMIT @rows
+            """).Arr("states", states).P("cutoff", cutoff).P("rows", rows), r => r.Uuid(0));
+        if (ids.Count == 0)
+        {
+            return 0;
+        }
+
+        foreach (var sql in (string[])[
+            "DELETE FROM runwick_wf_steps WHERE run_id IN {ids}", "DELETE FROM runwick_wf_step_attempts WHERE run_id IN {ids}",
+            "DELETE FROM runwick_wf_waits WHERE run_id IN {ids}", "DELETE FROM runwick_wf_inbox WHERE run_id IN {ids}",
+            "DELETE FROM runwick_wf_superseded WHERE run_id IN {ids}",
+            "DELETE FROM runwick_wf_history WHERE run_id IN {ids}",
+            """
+            UPDATE runwick_wf_runs SET input = x'', result = NULL, error_message = NULL, cleanup_error = NULL, compensation_error = NULL,
+                compensation_steps = NULL, detail_expired_at = @now
+            WHERE run_id IN {ids}
+            """])
+        {
+            var s = tx.SqlUncached();
+            s.CommandText = sql.Replace("{ids}", s.In("id", ids), StringComparison.Ordinal);
+            tx.Exec(s.P("now", tx.Now));
+        }
+
+        return ids.Count;
+    }
 
     /// <summary>One RetentionSummary audit row for a closed UTC day (17 §4.2); its command ID is derived, so it is the same on every process.</summary>
     static void Summary(SqTx tx, string recordClass, DateOnly day, long rows, int batches, int failures)

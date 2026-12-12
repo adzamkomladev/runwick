@@ -74,6 +74,7 @@ internal sealed partial class RedisWorkflowStore
         .Add("step", a.StepId)
         .Add("steps", a.Steps is null ? null : string.Join(",", a.Steps))
         .Add("value", a.Value is null ? null : Convert.ToHexStringLower(SHA256.HashData(a.Value)))
+        .Add("wait", a.WaitId)
         .Build();
 
     static JsonObject WriteResult(WorkflowControlResult r) => new()
@@ -143,6 +144,22 @@ internal sealed partial class RedisWorkflowStore
                 effect = d.State == "running" ? "cancel_requested" : "cancelled";
                 Abandon(wx, run, "cancelled");
                 break;
+
+            case WorkflowAction.Wake:
+            {
+                // Only an open sleep of a waiting run; it resolves as its timer would, and its timer activation then finds it closed.
+                if (a.WaitId is null || !run.Waits.TryGetValue(a.WaitId, out var wait) || wait is not { Kind: "sleep", State: "open" } || d.State != "waiting"
+                    || d.AbandonReason is not null)
+                {
+                    return No(StoreStatus.InvalidState, "workflow_wait_not_open", a.WaitId);
+                }
+
+                PutWait(wx, run, wait with { State = "resolved", ResolvedAt = wx.Now });
+                Ready(wx, run, bump: true);
+                details["wait"] = a.WaitId;
+                effect = d.PausedAt is not null ? "woken_paused" : "woken";
+                break;
+            }
 
             case WorkflowAction.RetryStep or WorkflowAction.SupplyResult:
             {
@@ -221,6 +238,10 @@ internal sealed partial class RedisWorkflowStore
                 d.ErrorCode = null;
                 d.ErrorMessage = null;
                 d.CompletedAt = null;
+                d.CompensationState = null; // compensation belonged to the replaced generation
+                d.CompensationSteps = null;
+                d.CompensationError = null;
+                d.PriorState = null;
                 Ready(wx, run, bump: true);
                 details["step"] = a.StepId;
                 details["invalidated"] = plan.Invalidated.Count;
@@ -240,7 +261,7 @@ internal sealed partial class RedisWorkflowStore
                     return No(StoreStatus.InvalidState, "workflow_fork_blocked", string.Join(",", plan.Blockers));
                 }
 
-                var next = a.NewRun! with { Name = d.Name, Version = d.Version, Input = run.Input, InputDigest = WorkflowValues.InputDigest(run.Input) };
+                var next = a.NewRun! with { Name = d.Name, Version = d.Version, Queue = d.Queue, Input = run.Input, InputDigest = WorkflowValues.InputDigest(run.Input) };
                 if (await FieldAsync(wx, Bindings, BindField(next.Name, next.BusinessId)).ConfigureAwait(false) is not null)
                 {
                     return No(StoreStatus.UniquenessConflict, RunwickErrorCodes.WorkflowStartConflict);
@@ -343,6 +364,14 @@ internal sealed partial class RedisWorkflowStore
             ["reason"] = c.Actor.Reason, ["expectedRevision"] = c.ExpectedRevision, ["resultingRevision"] = d.Revision, ["generation"] = d.Generation,
             ["details"] = details, ["occurredAt"] = wx.Now.ToString("O", CultureInfo.InvariantCulture),
         }));
+
+        // The management audit row of the command (24 §17.3), in the same commit: a replay writes neither again.
+        wx.Audit(a.Kind, new JsonObject
+        {
+            ["actor"] = new JsonObject { ["subject"] = c.Actor.Subject, ["display"] = c.Actor.Display, ["scheme"] = c.Actor.Scheme, ["reason"] = c.Actor.Reason },
+            ["targetKind"] = "workflow", ["targetId"] = id.ToString("D"), ["expectedRevision"] = c.ExpectedRevision, ["resultingRevision"] = d.Revision,
+            ["details"] = WorkflowValues.AuditDetails(details, d.Generation),
+        });
         return new Decision(new WorkflowControlResult(id, d.Revision, d.Generation, d.State, effect, created), null);
     }
 

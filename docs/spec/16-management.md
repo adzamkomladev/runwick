@@ -15,6 +15,8 @@ Not in SP-020: retention cleanup and the detail-expired projection (SP-021), the
 
 ## Changes
 
+- (2026-12-12, workflows B5) Workflow management (24 §17) uses this chapter's session, errors, cursors, budgets, audit and HTTP guard. Sixteen `Workflows.*` permissions (§1), queue-scopable, in `All` and `QueueScoped`, in no preset. Job permissions never grant workflow access, and the workflow activation job refuses `jobs/{id}/cancel|retry|rerun` (409 `workflow_activation_job`), its payload reveal and a dispatch of its name. `management_audit` admits the workflow operations (`WorkflowPause`, `WorkflowResume`, `WorkflowCancel`, `WorkflowRetryStep`, `WorkflowSupplyResult`, `WorkflowRerun`, `WorkflowFork`, `WorkflowEditAndRerun`, `WorkflowCompensate`, `WorkflowWake`) and target kind `workflow`; workflow reveals reuse `RevealPayload`/`RevealError`. Allowed audit detail keys gain `step`, `wait`, `newRunId` and `target`. 410 `detail_expired` also covers an expired workflow run (body `runId`). `POST workflows:lookup` and `POST workflows:preview` are rated as reads; `workflows:start`, `…/edit-and-rerun` and `…/supply-result` take bodies up to 272 KiB.
+
 - (2026-11-10, exact stats, job types, bulk retry) The dashboard needs exact figures, so the capped queue stats read is replaced:
   - `GetJobStats` (`GET jobs/stats`, §2.4) replaces `GetQueueStats` and its route `GET queues/{name}/stats`, which are removed. Every count is exact (no sample, no cap); a read that cannot finish within its 5 s budget fails with 503 `query_budget_exceeded` rather than return partial figures. It takes optional queue, job name and worker filters and can group by queue and by job name.
   - `ListJobTypes` (`GET jobtypes`, §2.6): every job name known to the registry, the store or a schedule, with the registered definition (policy and type names, never payloads).
@@ -58,7 +60,10 @@ public static class ManagementPermissions
         QueuesRead = "Queues.Read", QueuesControl = "Queues.Control",
         SchedulesRead = "Schedules.Read", SchedulesTrigger = "Schedules.Trigger", SchedulesControl = "Schedules.Control", SchedulesEdit = "Schedules.Edit",
         CapacityRead = "Capacity.Read", CapacityEdit = "Capacity.Edit",
-        SettingsRead = "Settings.Read", StoreDiagnosticsRead = "StoreDiagnostics.Read", RetentionManage = "Retention.Manage", AuditRead = "Audit.Read";
+        SettingsRead = "Settings.Read", StoreDiagnosticsRead = "StoreDiagnostics.Read", RetentionManage = "Retention.Manage", AuditRead = "Audit.Read",
+        // Workflows (24 §17.1): Read, Start, Signal, Wake, Pause, Resume, Cancel, Retry, SupplyResult, Rerun, Fork, EditAndRerun,
+        // Compensate, Bulk, ReadPayload, ReadError, each "Workflows.<name>". Explicit grants only.
+        WorkflowsRead = "Workflows.Read" /* , … */;
 }
 
 public sealed record ManagementGrant(string Permission, IReadOnlySet<string>? Queues); // null = every queue

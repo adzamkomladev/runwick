@@ -42,6 +42,7 @@ internal sealed partial class SqliteWorkflowStore
         .Add("step", a.StepId)
         .Add("steps", a.Steps is null ? null : string.Join(",", a.Steps))
         .Add("value", a.Value is null ? null : Convert.ToHexStringLower(SHA256.HashData(a.Value)))
+        .Add("wait", a.WaitId)
         .Build();
 
     static JsonObject WriteResult(WorkflowControlResult r) => new()
@@ -116,6 +117,24 @@ internal sealed partial class SqliteWorkflowStore
                 effect = run.State == "running" ? "cancel_requested" : "cancelled";
                 break;
 
+            case WorkflowAction.Wake:
+            {
+                // Only an open sleep of a waiting run; it resolves as its timer would, and its timer activation then finds it closed.
+                var kind = tx.One(Q(tx, "SELECT kind FROM runwick_wf_waits WHERE run_id = @run AND wait_id = @wait AND state = 'open'")
+                    .P("run", id).P("wait", a.WaitId), r => r.GetString(0));
+                if (kind != "sleep" || run.State != "waiting" || run.AbandonReason is not null)
+                {
+                    return No(tx, StoreStatus.InvalidState, "workflow_wait_not_open", a.WaitId);
+                }
+
+                tx.Exec(Q(tx, "UPDATE runwick_wf_waits SET state = 'resolved', resolved_at = @now WHERE run_id = @run AND wait_id = @wait")
+                    .P("run", id).P("wait", a.WaitId).P("now", tx.Now));
+                Ready(tx, id, run, bump: true);
+                details["wait"] = a.WaitId;
+                effect = run.Paused ? "woken_paused" : "woken";
+                break;
+            }
+
             case WorkflowAction.RetryStep or WorkflowAction.SupplyResult:
             {
                 if (run.State != "needs_attention" || run.AbandonReason is not null || run.Compensating)
@@ -124,10 +143,10 @@ internal sealed partial class SqliteWorkflowStore
                 }
 
                 var step = tx.One(Q(tx, """
-                    SELECT kind, name, key, occurrence, digest, state, attempts, created_at, ordinal
+                    SELECT kind, name, key, occurrence, digest, state, attempts, created_at, ordinal, result_type
                     FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step AND kind = 'step'
                     """).P("run", id).P("step", a.StepId), r => (Kind: r.GetString(0), Name: r.GetString(1), Key: r.StrN(2), Occurrence: r.GetInt32(3),
-                    Digest: r.Blob(4), State: r.GetString(5), Attempts: r.GetInt32(6), Created: r.Time(7), Ordinal: r.GetInt32(8)));
+                    Digest: r.Blob(4), State: r.GetString(5), Attempts: r.GetInt32(6), Created: r.Time(7), Ordinal: r.GetInt32(8), Type: r.StrN(9)));
                 if (step.Name is null)
                 {
                     return No(tx, StoreStatus.NotFound, "workflow_step_not_found");
@@ -150,9 +169,11 @@ internal sealed partial class SqliteWorkflowStore
                 {
                     tx.Exec(Q(tx, """
                         INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, attempts, generation,
-                            created_at, completed_at)
-                        VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, 'succeeded', @result, @attempts, @generation, @created, @now)
+                            created_at, completed_at, result_type)
+                        VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, 'succeeded', @result, @attempts, @generation, @created, @now,
+                            @type)
                         """).P("run", id).P("step", a.StepId).P("ordinal", step.Ordinal).P("kind", step.Kind).P("name", step.Name).P("key", step.Key)
+                        .P("type", step.Type)
                         .P("occurrence", step.Occurrence).P("digest", step.Digest).P("result", a.Value).P("attempts", step.Attempts)
                         .P("generation", run.Generation).P("created", step.Created).P("now", tx.Now));
                 }
@@ -194,7 +215,8 @@ internal sealed partial class SqliteWorkflowStore
                     WHERE run_id = @run AND consumed_by_wait IN (SELECT value FROM json_each(@waits))
                     """).P("run", id).Arr("waits", plan.Waits).P("generation", run.Generation));
                 tx.Exec(Q(tx, """
-                    UPDATE runwick_wf_runs SET generation = generation + 1, result = NULL, error_code = NULL, error_message = NULL, completed_at = NULL
+                    UPDATE runwick_wf_runs SET generation = generation + 1, result = NULL, error_code = NULL, error_message = NULL, completed_at = NULL,
+                        compensation_state = NULL, compensation_steps = NULL, compensation_error = NULL, prior_state = NULL
                     WHERE run_id = @run
                     """).P("run", id));
                 Ready(tx, id, run, bump: true);
@@ -218,7 +240,7 @@ internal sealed partial class SqliteWorkflowStore
                 }
 
                 var input = tx.One(Q(tx, "SELECT input FROM runwick_wf_runs WHERE run_id = @run").P("run", id), r => r.Blob(0))!;
-                var next = a.NewRun! with { Name = run.Name, Version = run.Version, Input = input, InputDigest = WorkflowValues.InputDigest(input) };
+                var next = a.NewRun! with { Name = run.Name, Version = run.Version, Queue = run.Queue, Input = input, InputDigest = WorkflowValues.InputDigest(input) };
                 if (!Bind(tx, next))
                 {
                     return No(tx, StoreStatus.UniquenessConflict, RunwickErrorCodes.WorkflowStartConflict);
@@ -229,9 +251,9 @@ internal sealed partial class SqliteWorkflowStore
                 // Results before the cut, recorded decisions and finished timers and children; never a consumed message (24 §13.5).
                 tx.Exec(Q(tx, """
                     INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message,
-                        attempts, generation, created_at, completed_at)
+                        attempts, generation, created_at, completed_at, result_type)
                     SELECT @next, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, 1,
-                        created_at, completed_at
+                        created_at, completed_at, result_type
                     FROM runwick_wf_steps WHERE run_id = @run AND ((kind = 'step' AND ordinal < @ordinal) OR (kind = 'patch' AND ordinal <= @ordinal))
                     """).P("run", id).P("next", next.RunId).P("ordinal", plan.Ordinal));
                 tx.Exec(Q(tx, """
@@ -329,6 +351,15 @@ internal sealed partial class SqliteWorkflowStore
             """).P("run", id).P("command", c.CommandId).P("operation", a.Kind).P("subject", c.Actor.Subject).P("display", c.Actor.Display)
             .P("scheme", c.Actor.Scheme).P("reason", c.Actor.Reason).P("expected", c.ExpectedRevision).P("resulting", after.Revision)
             .P("generation", after.Generation).P("details", details).P("now", tx.Now));
+
+        // The management audit row of the command (24 §17.3), in the same transaction: a replay writes neither again.
+        tx.Exec(Q(tx, """
+            INSERT INTO runwick_management_audit (application, command_id, operation, target_kind, target_id, actor_subject, actor_display, actor_scheme,
+                reason, expected_revision, resulting_revision, details, occurred_at)
+            VALUES (@application, @command, @operation, 'workflow', @target, @subject, @display, @scheme, @reason, @expected, @resulting, @details, @now)
+            """).P("command", c.CommandId).P("operation", a.Kind).P("target", id.ToString("D")).P("subject", c.Actor.Subject)
+            .P("display", c.Actor.Display).P("scheme", c.Actor.Scheme).P("reason", c.Actor.Reason).P("expected", c.ExpectedRevision)
+            .P("resulting", after.Revision).P("details", WorkflowValues.AuditDetails(details, after.Generation)).P("now", tx.Now));
         var result = new WorkflowControlResult(id, after.Revision, after.Generation, after.State, effect, created);
         return new SqOutcome<WorkflowControlResult>.Commit(StoreReply<WorkflowControlResult>.Applied(result, tx.Now), WriteResult(result));
     }

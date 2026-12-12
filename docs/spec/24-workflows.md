@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-12 (B5): workflow management on all three stores (§17): sixteen explicit `Workflows.*` permissions, session reads and commands, the HTTP routes of the plan's table under `{prefix}/v1`, `runwick workflows …`, management audit rows for every operator command and reveal, and workflow detail retention (410 once expired). B3 review fixes: supply-result binds the JSON to the step's recorded result type with the run serializer profile (§17.4); bulk returns the outcomes already applied when cancelled part-way (§17.3); rerun clears the replaced generation's compensation fields. In-place schema edits (unreleased revisions): `wf_runs.detail_expired_at`, `wf_steps.result_type`, a list index and an expiry index on each SQL store; the `management_audit` operation and target-kind checks admit the workflow operations and `workflow` (PostgreSQL `management_audit_operation_v8_ck`, `management_audit_target_kind_v6_ck`; SQLite rebuilds the table in `0005_workflows`; Redis has no check). The Redis run document gains `DetailExpiredAt` and each step `ResultType`.
 - 2026-12-12 (B4, SQLite): workflows on SQLite (§15). Migration `0005_workflows` (schema revision 5) adds the PostgreSQL tables with the `runwick_wf_` prefix and changes nothing else, so a revision-4 (v0.3.0) store upgrades in place. `ISqliteWorkflowStarter` starts a run inside a caller's `SqliteTransaction`. Caller-transaction steps on PostgreSQL and SQLite (§15.3): `wf.StepInTransactionAsync(name, (tx, step) => …)` commits the step's business writes and its checkpoint in one local transaction, fenced by ownership, with an ambiguous commit resolved by reading the step row. The PostgreSQL workflow test bodies moved to `tests/Runwick.Harness/Workflows` and run on both stores. Store start-up no longer refuses `AddWorkflow` on SQLite.
 - 2026-12-12 (B4, Redis): the Redis store runs workflows (§16). Layout revision 4 adds the workflow keys under each application's prefix; a layout 3 store upgrades in place (22 §9.2, 23 Changes 2026-12-12). Same behaviour and codes as PostgreSQL, proven by the Redis runs of the workflow cases; the differences are listed in §16.4.
 - 2026-12-12 (B3 part 2, PostgreSQL): operator controls with command receipts and run history (§13): pause and resume, retry a failed step, supply a step result, rerun from a step with a preview, fork from a checkpoint, edit and rerun, compensation through registered undo steps, and bulk. Execution generation and the stable external idempotency key (§13.6). Start paths (§14): a staged start inside a caller's `NpgsqlTransaction`, the start-intent job used by the outbox and by schedules. Run attributes as a start option, counted across activations, and filterable (§14.4). Revision 34 is edited in place: `wf_runs` gains `generation`, `paused_at`, `source_run_id`, `source_kind`, `source_step_id`, `compensation_state`, `compensation_steps`, `compensation_error`, `prior_state`; `wf_steps` gains `generation`; new tables `wf_superseded` and `wf_history`; index `wf_attributes (name, value, run_id)` (PLAN-04 lists it as a filter index, §5).
@@ -339,3 +340,58 @@ There is no `IRedisWorkflowStarter`: nothing can join a caller's transaction (22
 - No caller-transaction start. Caller-transaction steps (§15.3) need a PostgreSQL or SQLite store; on a Redis host they are refused with `workflows_unsupported` before any write.
 
 `tests/Runwick.Redis.Tests/RedisWorkflowTests.cs` runs the PostgreSQL cases on Redis through the store-neutral helpers in `tests/Runwick.Harness/Workflows/` (first proof, fence, signal race, timers, replay mismatch, WF03, WF04, WF36/37 groups, WF08 cancel and deadline, WF09 children, WF10 continuation, controls with receipts, WF12 start intents) and adds: an early signal racing a park over 24 runs (one consumption each, activations = starts + parks), a signal commit interrupted after each write (recovery finishes it, the resend is a duplicate, one wake), a fork over the 4 MiB limit, and the layout 3 → 4 upgrade.
+
+## 17. Management (B5)
+
+The operator surface of the plan's "Management API and CLI" section, on PostgreSQL, SQLite and Redis alike. It reuses the job management session (16): the same caller, grant and scope checks, cursors, query budgets, errors, audit table, HTTP guard and CLI model. Nothing here changes ordinary jobs.
+
+### 17.1 Permissions
+
+`Workflows.Read`, `.Start`, `.Signal`, `.Wake`, `.Pause`, `.Resume`, `.Cancel`, `.Retry`, `.SupplyResult`, `.Rerun`, `.Fork`, `.EditAndRerun`, `.Compensate`, `.Bulk`, `.ReadPayload`, `.ReadError`. All are queue-scopable (a run's queue is its activation queue) and in `ManagementPermissions.All` and `QueueScoped`; no preset role grants them (explicit grants only). Job permissions never reach a workflow.
+
+- Read covers seeing a run. A caller without `Workflows.Read` is refused (403); a run outside the caller's queues, or missing, is 404 `workflow_not_found`. A visible run without the action's grant is 403.
+- Fork and edit-and-rerun also need `Start`; bulk needs `Bulk` plus each item's own grant (an item without it reports `forbidden`).
+- The activation job (`runwick.workflow.activation`) refuses the generic job controls: cancel, retry and rerun answer `workflow_activation_job` (HTTP 409), and its payload reveal and a dispatch of that job name are refused with the same code. Use the workflow controls instead.
+
+### 17.2 Reads
+
+All reads are bounded: pages of at most 200 with keyset cursors sealed to the application, the route, the filters and the caller's queue set (16 §2), and a store budget of 1 s per statement (PostgreSQL `statement_timeout`, SQLite and Redis by count and time) that answers 503 `query_budget_exceeded`, never a partial page. No read model carries input, results, error messages, keys or reasons; those come only through a reveal (§17.4).
+
+- Types: every registered or stored name and version with queue, active and total run counts, the actions it supports and its undoable steps.
+- List and stats: filters queue, name, version, state, open wait kind, attention code and creation window; newest first by `(created_at, run_id)`. Stats are exact counts by name, version, queue, state and attention code with the oldest run's age.
+- Detail: identity, state, revision, generation, paused flag, business ID, deadline, elapsed and active time, open waits, attributes, lineage (parent, predecessor, successor, source), whether a result or error exists, and the actions the caller may take now.
+- Steps, step detail (attempts and superseded generations) and history (operator commands).
+- Lookup (`POST workflows:lookup`): by name and business ID, or by up to the attribute filter limit (§14.4), in the body so no business value reaches a URL.
+- Rerun preview (§13.4) and `POST workflows:preview` for fork, edit-and-rerun, rerun, compensate and bulk: read-only, under the grants the action needs.
+- Compare: two sides (pinned version and/or creation window) of one name: run counts, state and attention-code distributions, completion rate, p50 and p95 duration of completed runs, deltas, and the list query that drills down into each side. Durations come from at most the newest 1,000 runs per side; `coverage` says how many were read.
+- Analysis: from stored timestamps only (step attempts, back-off gaps, waits), the run's time split into active, waiting, back-off and unexplained, longest delays first, the data gaps it could not explain (`activation_latency_not_recorded`, `inherited_steps_timed_in_source_generation`, `overlapping_intervals`) and, on request, the median duration of completed runs of the same version.
+
+A run whose detail retention removed (§17.6) still lists and reads (`detailExpired`), but steps, step detail, history, analysis and reveals answer 410 `detail_expired`.
+
+### 17.3 Commands
+
+Start, signal, wake, pause, resume, cancel, retry, supply-result, rerun, fork, edit-and-rerun and compensate map to `IWorkflowControl` (§13) and so to one store transition with its command receipt and history row. Every applied operator command also writes one `management_audit` row in the same transaction or script, with the command ID, actor, reason, expected and resulting revision, target `workflow`/run ID and details (effect, step, wait, new run, generation). A replay writes neither again.
+
+- Commands carry a command ID, the expected revision and (for rerun, fork, edit-and-rerun) the expected generation. A moved revision answers 409 `stale_revision`, a moved generation 409 `stale_generation`; other refusals answer 409 with the store's code.
+- Rerun, fork, edit-and-rerun, compensate and a CLI cancel need an explicit acknowledgment (`acknowledge: true`, CLI `--confirm`). Supply-result, rerun and compensate need a reason.
+- Start is deduplicated by business ID (derived from the command ID when none is given): 201 created, 200 reused. Signal is deduplicated by message ID: 202 accepted, 200 buffered or duplicate. Neither writes a management audit row (ingress, as in the plan).
+- Wake resolves an open sleep of a waiting run; any other wait is `workflow_wait_not_open`.
+- Pause and cancel of a running body answer 202 (a cooperative request); the body has not stopped.
+- Bulk (at most 200 items; a CLI file holds up to 100; each with its own command ID, revision and optional generation): pause, resume, cancel or retry, applied one by one in order. If the request is cancelled part-way, the items already applied keep their answers and the rest report `not_attempted`.
+
+### 17.4 Values and reveals
+
+Supply-result binds the JSON to the step's recorded result type (`wf_steps.result_type`, the CLR type's full name, written at the step's save) with the run serializer profile (`runwick.json` v1, strict numbers); JSON that does not bind is 400 `workflow_result_type_mismatch`, more than 256 KiB is `workflow_limit_exceeded`, and a void step takes only `null`. A step saved before B5 has no recorded type and refuses a supplied value.
+
+`POST workflows/{id}/payload:reveal` (input, result, event by inbox sequence, step result, wait result) and `…/error:reveal` (run error, cleanup error, compensation error, step or wait error message) select the target in the body. The audit row (`RevealPayload`/`RevealError`, target kind `workflow`, details `{target}`) commits first, in a transaction that also checks the run still exists and its detail has not expired; only then are the bytes read and returned.
+
+### 17.5 HTTP and CLI
+
+Routes, all under `{prefix}/v1`: `GET workflowtypes`, `GET workflows`, `GET workflows/stats`, `GET workflows/compare`, `POST workflows:lookup`, `GET workflows/{id}`, `GET workflows/{id}/analysis`, `GET workflows/{id}/steps`, `GET workflows/{id}/steps/{stepId}`, `GET workflows/{id}/history`, `GET workflows/{id}/steps/{stepId}/rerun-preview`, `POST workflows:start`, `POST workflows/{id}/signal`, `POST workflows:signal`, `POST workflows/{id}/{wake|pause|resume|cancel|edit-and-rerun|compensate}`, `POST workflows/{id}/steps/{stepId}/{retry|supply-result|rerun|fork}`, `POST workflows:bulk`, `POST workflows:preview`, `POST workflows/{id}/payload:reveal`, `POST workflows/{id}/error:reveal`. Errors, antiforgery, no-store, rate classes and body limits are spec 16's; lookup and preview are rated as reads; start, edit-and-rerun and supply-result accept bodies up to 272 KiB (the 256 KiB value plus the envelope). No business ID, key, reason or input appears in a URL.
+
+The CLI's `runwick workflows` commands are listed in 19 §2.
+
+### 17.6 Retention
+
+Workflow detail expires with the job detail classes (17): `job_detail_completed` covers runs that ended `completed`, `cancelled` or `continued`, `job_detail_failed` those that ended `failed` or `timed_out`, with the same horizons, counted after `completed_at`. An expired run keeps its row (identity, state, error code, lineage, times), its attributes and its business binding; it loses its input, result, error texts, steps, attempts, waits, inbox, superseded records and history, and gets `detail_expired_at`. Never expired: an open, paused or compensating run, a child whose parent is still open, and a chain member whose successor's detail has not expired yet. On Redis the expiry runs in the same cleanup call after the job batch, one guarded script per run.
+

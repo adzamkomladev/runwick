@@ -26,11 +26,14 @@ internal interface IWorkflowControl
     Task<StoreReply<WorkflowControlResult>> RetryStepAsync(WorkflowCommand command, string stepId, CancellationToken ct = default);
 
     /// <summary>
-    /// Satisfies the failed step with <paramref name="value"/>. <paramref name="resultType"/> is the step's declared result type
-    /// (null for a void step, which records an explicit empty success); a type the step was not declared with is refused.
+    /// Satisfies the failed step with the JSON <paramref name="json"/>, bound to the step's recorded result type with the run's
+    /// serializer profile (runwick.json v1); JSON that does not bind is <c>workflow_result_type_mismatch</c>. A void step takes
+    /// <c>null</c> and records an explicit empty success.
     /// </summary>
-    Task<StoreReply<WorkflowControlResult>> SupplyResultAsync(WorkflowCommand command, string stepId, object? value, Type? resultType,
-        CancellationToken ct = default);
+    Task<StoreReply<WorkflowControlResult>> SupplyResultAsync(WorkflowCommand command, string stepId, string json, CancellationToken ct = default);
+
+    /// <summary>Ends an open sleep early (24 §17.4): the wait resolves and the run wakes, as when its timer fires.</summary>
+    Task<StoreReply<WorkflowControlResult>> WakeAsync(WorkflowCommand command, string waitId, CancellationToken ct = default);
 
     Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct = default);
 
@@ -73,25 +76,55 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
     public Task<StoreReply<WorkflowControlResult>> RetryStepAsync(WorkflowCommand command, string stepId, CancellationToken ct = default) =>
         Apply(command, new WorkflowAction(WorkflowAction.RetryStep) { StepId = stepId }, ct);
 
-    public Task<StoreReply<WorkflowControlResult>> SupplyResultAsync(WorkflowCommand command, string stepId, object? value, Type? resultType,
-        CancellationToken ct = default)
+    public async Task<StoreReply<WorkflowControlResult>> SupplyResultAsync(WorkflowCommand command, string stepId, string json, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(json);
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > WorkflowValues.MaxResultBytes)
+        {
+            return Refuse(StoreStatus.InvalidRequest, RunwickErrorCodes.WorkflowLimitExceeded, "The supplied result is over the result limit.");
+        }
+
+        var step = (await Store.ReadRunAsync(command.RunId, ct).ConfigureAwait(false))?.Steps.FirstOrDefault(s => s.StepId == stepId && s.Kind == "step");
+        if (step is null)
+        {
+            return Refuse(StoreStatus.NotFound, "workflow_step_not_found");
+        }
+
+        // The type is the step's own recorded one, never one the caller names (24 §17.4); the store still checks it against the digest.
         byte[] bytes;
         try
         {
-            bytes = WorkflowValues.Serialize(value, resultType ?? typeof(object), WorkflowValues.MaxResultBytes, "supplied result");
+            if (step.ResultType == "void")
+            {
+                bytes = json.Trim() == "null" ? "null"u8.ToArray() : throw new JsonException("A void step takes null.");
+            }
+            else
+            {
+                var type = ResolveType(step.ResultType) ?? throw new JsonException($"The step's result type {step.ResultType ?? "(not recorded)"} is not loaded here.");
+                var value = JsonSerializer.Deserialize(json, type, RunwickJsonProfile.V1.Options);
+                bytes = WorkflowValues.Serialize(value, type, WorkflowValues.MaxResultBytes, "supplied result");
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException)
+        {
+            return Refuse(StoreStatus.InvalidRequest, "workflow_result_type_mismatch", $"The value does not bind to the result type of step '{step.Name}'.");
         }
         catch (WorkflowException ex)
         {
-            return Task.FromResult(Refuse(StoreStatus.InvalidRequest, ex.Code, ex.Message));
+            return Refuse(StoreStatus.InvalidRequest, ex.Code, ex.Message);
         }
 
-        // The type name is checked against the saved step's digest, which recorded the declared result type (24 §2.4).
-        return Apply(command, new WorkflowAction(WorkflowAction.SupplyResult)
-        {
-            StepId = stepId, Value = bytes, ResultType = resultType is null ? "void" : resultType.FullName ?? resultType.Name,
-        }, ct);
+        return await Apply(command, new WorkflowAction(WorkflowAction.SupplyResult) { StepId = stepId, Value = bytes, ResultType = step.ResultType }, ct)
+            .ConfigureAwait(false);
     }
+
+    /// <summary>A recorded type name (<see cref="Type.FullName"/>) among the loaded assemblies; null when none has it.</summary>
+    static Type? ResolveType(string? name) => name is null ? null
+        : Type.GetType(name, throwOnError: false) ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, throwOnError: false))
+            .FirstOrDefault(t => t is not null);
+
+    public Task<StoreReply<WorkflowControlResult>> WakeAsync(WorkflowCommand command, string waitId, CancellationToken ct = default) =>
+        Apply(command, new WorkflowAction(WorkflowAction.Wake) { WaitId = waitId }, ct);
 
     public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct = default) => Store.PreviewRerunAsync(runId, stepId, ct);
 
@@ -179,23 +212,39 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
         }
 
         // The target set is the explicit list: nothing is added while it runs. Each item stands alone.
+        // A cancellation part-way stops the list: the items already applied keep their answers and the rest say not_attempted.
         var replies = new List<StoreReply<WorkflowControlResult>>(items.Count);
         foreach (var item in items)
         {
-            replies.Add(item.Action switch
+            if (ct.IsCancellationRequested)
             {
-                WorkflowAction.Pause => await PauseAsync(item.Command, ct).ConfigureAwait(false),
-                WorkflowAction.Resume => await ResumeAsync(item.Command, ct).ConfigureAwait(false),
-                WorkflowAction.Cancel => await CancelAsync(item.Command, ct).ConfigureAwait(false),
-                WorkflowAction.RetryStep when item.StepId is { } step => await RetryStepAsync(item.Command, step, ct).ConfigureAwait(false),
-                _ => Refuse(StoreStatus.InvalidRequest, "invalid_request", $"Bulk supports pause, resume, cancel and retry, not {item.Action}."),
-            });
+                replies.Add(Refuse(StoreStatus.CommandExpired, "not_attempted", "The bulk request was cancelled before this item."));
+                continue;
+            }
+
+            try
+            {
+                replies.Add(item.Action switch
+                {
+                    WorkflowAction.Pause => await PauseAsync(item.Command, ct).ConfigureAwait(false),
+                    WorkflowAction.Resume => await ResumeAsync(item.Command, ct).ConfigureAwait(false),
+                    WorkflowAction.Cancel => await CancelAsync(item.Command, ct).ConfigureAwait(false),
+                    WorkflowAction.RetryStep when item.StepId is { } step => await RetryStepAsync(item.Command, step, ct).ConfigureAwait(false),
+                    _ => Refuse(StoreStatus.InvalidRequest, "invalid_request", $"Bulk supports pause, resume, cancel and retry, not {item.Action}."),
+                });
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // Sent but not answered: resending the same command ID resolves it (its receipt decides).
+                replies.Add(Refuse(StoreStatus.CommandExpired, "outcome_unknown", "The bulk request was cancelled while this item was sent."));
+            }
         }
 
         return replies;
     }
 
-    string Queue => jobs.ByType(typeof(WorkflowActivation))!.Queue;
+    // The store sets the source run's queue on a fork; a management host without workflows has no activation job registered.
+    string Queue => jobs.ByType(typeof(WorkflowActivation))?.Queue ?? "";
 
     StoreReply<WorkflowControlResult>? Binding(string? businessId, Guid runId) =>
         businessId is null || Identifiers.IsKey(businessId) ? null

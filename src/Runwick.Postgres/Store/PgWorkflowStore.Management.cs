@@ -1,0 +1,181 @@
+using Npgsql;
+using Runwick.Protocol;
+using Runwick.Workflows;
+
+namespace Runwick.Postgres.Store;
+
+/// <summary>
+/// Management reads of workflow runs (24 §17): one read transaction each, under the management statement budget (1 s, 16 §2),
+/// never a lock. A timeout is <c>statement_timeout</c>, which the session reports as <c>query_budget_exceeded</c>.
+/// </summary>
+internal sealed partial class PgWorkflowStore
+{
+    const string HeadColumns = """
+        run_id, name, version, queue, business_id, coalesce(prior_state, state), revision, generation, paused_at IS NOT NULL, error_code,
+        abandon_reason, cleanup_state, compensation_state, created_at, updated_at, completed_at, deadline_at, detail_expired_at, parent_run_id,
+        predecessor_run_id, successor_run_id, source_run_id, source_kind, source_step_id, chain_depth
+        """;
+
+    static Guid? Id(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetGuid(i);
+
+    static WorkflowRunHead Head(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetString(5),
+        r.GetInt64(6), r.GetInt32(7), r.GetBoolean(8), Text(r, 9), Text(r, 10), Text(r, 11), Text(r, 12), r.GetFieldValue<DateTimeOffset>(13),
+        r.GetFieldValue<DateTimeOffset>(14), Time(r, 15), Time(r, 16), Time(r, 17), Id(r, 18), Id(r, 19), Id(r, 20), Id(r, 21), Text(r, 22), Text(r, 23),
+        r.GetInt32(24));
+
+    async Task<T> Budgeted<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct)
+    {
+        try
+        {
+            return await InTransaction(async (conn, tx) =>
+            {
+                await Exec(conn, tx, "SELECT set_config('statement_timeout', '1000ms', true)", ct).ConfigureAwait(false);
+                return await body(conn, tx).ConfigureAwait(false);
+            }, ct).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.QueryCanceled && !ct.IsCancellationRequested)
+        {
+            throw new StoreNotAppliedException("statement_timeout", ex);
+        }
+        catch (NpgsqlException ex) when (!ct.IsCancellationRequested && ex is not PostgresException)
+        {
+            throw new StoreNotAppliedException("store_unavailable", ex);
+        }
+    }
+
+    (string Where, (string, object?)[] Parameters) Filter(WorkflowRunFilter f)
+    {
+        var where = new List<string> { "r.application = @app" };
+        var p = new List<(string, object?)> { ("app", App) };
+        void Add(string condition, string name, object? value)
+        {
+            if (value is not null)
+            {
+                where.Add(condition);
+                p.Add((name, value));
+            }
+        }
+
+        Add("r.queue = ANY(@queues)", "queues", f.Queues?.ToArray());
+        Add("r.queue = @queue", "queue", f.Queue);
+        Add("r.name = @name", "name", f.Name);
+        Add("r.version = @version", "version", f.Version);
+        Add("coalesce(r.prior_state, r.state) = @state", "state", f.State);
+        Add("r.error_code = @code", "code", f.AttentionCode);
+        Add("r.created_at >= @from", "from", f.From);
+        Add("r.created_at <= @to", "to", f.To);
+        Add("r.run_id = ANY(@ids)", "ids", f.RunIds?.ToArray());
+        Add("EXISTS (SELECT 1 FROM runwick.wf_waits AS w WHERE w.run_id = r.run_id AND w.state = 'open' AND w.kind = @wait)", "wait", f.WaitKind);
+        return (string.Join(" AND ", where), [.. p]);
+    }
+
+    public Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,
+        CancellationToken ct)
+    {
+        var (where, p) = Filter(filter);
+        var page = after is null ? "" : " AND (r.created_at, r.run_id) < (@after_at, @after_id)";
+        return Budgeted<IReadOnlyList<WorkflowRunHead>>(async (conn, tx) => await Rows(conn, tx,
+            $"SELECT {HeadColumns} FROM runwick.wf_runs AS r WHERE {where}{page} ORDER BY r.created_at DESC, r.run_id DESC LIMIT @limit", Head, ct,
+            [.. p, ("after_at", after?.CreatedAt), ("after_id", after?.RunId), ("limit", limit)]).ConfigureAwait(false), ct);
+    }
+
+    public Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct)
+    {
+        var (where, p) = Filter(filter);
+        return Budgeted<IReadOnlyList<WorkflowCountCell>>(async (conn, tx) => await Rows(conn, tx, $"""
+            SELECT r.name, r.version, r.queue, coalesce(r.prior_state, r.state), r.error_code, count(*), min(r.created_at)
+            FROM runwick.wf_runs AS r WHERE {where} GROUP BY 1, 2, 3, 4, 5
+            """, r => new WorkflowCountCell(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt64(5),
+            r.GetFieldValue<DateTimeOffset>(6)), ct, p).ConfigureAwait(false), ct);
+    }
+
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => Budgeted<WorkflowRunRead?>(async (conn, tx) =>
+    {
+        var head = (await Rows(conn, tx, $"""
+            SELECT {HeadColumns}, input, result, error_message, cleanup_error, compensation_error, now()
+            FROM runwick.wf_runs AS r WHERE r.run_id = @run AND r.application = @app
+            """, r => (Head: Head(r), Input: (byte[])r[25], Result: r.IsDBNull(26) ? null : (byte[])r[26], Error: Text(r, 27), Cleanup: Text(r, 28),
+            Compensation: Text(r, 29), Now: r.GetFieldValue<DateTimeOffset>(30)), ct, ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault();
+        if (head.Head is null)
+        {
+            return null;
+        }
+
+        var p = ("run", (object?)runId);
+        var attributes = (await Rows(conn, tx, "SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run", r => (r.GetString(0), r.GetString(1)), ct, p)
+            .ConfigureAwait(false)).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+        var steps = await Rows(conn, tx, """
+            SELECT step_id, ordinal, kind, name, key, occurrence, state, result, error_code, error_message, attempts, generation, created_at, completed_at,
+                   result_type
+            FROM runwick.wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
+            """, r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), r.GetString(6),
+            r.IsDBNull(7) ? null : (byte[])r[7], Text(r, 8), Text(r, 9), r.GetInt32(10), r.GetInt32(11), r.GetFieldValue<DateTimeOffset>(12),
+            r.GetFieldValue<DateTimeOffset>(13), Text(r, 14)), ct, p).ConfigureAwait(false);
+        var attempts = await Rows(conn, tx, """
+            SELECT step_id, attempt, started_at, ended_at, outcome, error_code FROM runwick.wf_step_attempts WHERE run_id = @run ORDER BY started_at, step_id, attempt
+            """, r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.GetFieldValue<DateTimeOffset>(2), r.GetFieldValue<DateTimeOffset>(3), r.GetString(4),
+            Text(r, 5)), ct, p).ConfigureAwait(false);
+        var waits = await Rows(conn, tx, """
+            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id
+            FROM runwick.wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
+            """, r => new WorkflowWaitRow(r.GetString(0), r.GetString(1), Text(r, 2), Time(r, 3), r.GetString(4), Id(r, 5), r.IsDBNull(6) ? null : (byte[])r[6],
+            Text(r, 7), Text(r, 8), r.GetFieldValue<DateTimeOffset>(9), Time(r, 10), Text(r, 11)), ct, p).ConfigureAwait(false);
+        var inbox = await Rows(conn, tx, """
+            SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
+            """, r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.GetFieldValue<DateTimeOffset>(4), Text(r, 5)), ct, p)
+            .ConfigureAwait(false);
+        var superseded = await Rows(conn, tx, """
+            SELECT command_id, record_kind, record_id, generation, data->>'name', data->>'state', (data->>'attempts')::integer, superseded_at
+            FROM runwick.wf_superseded WHERE run_id = @run ORDER BY superseded_at, record_kind, record_id
+            """, r => new WorkflowSupersededRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), Text(r, 4), Text(r, 5),
+            r.IsDBNull(6) ? null : r.GetInt32(6), r.GetFieldValue<DateTimeOffset>(7)), ct, p).ConfigureAwait(false);
+        var history = await Rows(conn, tx, """
+            SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details::text,
+                   occurred_at
+            FROM runwick.wf_history WHERE run_id = @run ORDER BY resulting_revision, command_id
+            """, r => new WorkflowHistoryRow(r.GetGuid(0), r.GetString(1), r.GetString(2), Text(r, 3), r.GetString(4), Text(r, 5), r.GetInt64(6), r.GetInt64(7),
+            r.GetInt32(8), r.GetString(9), r.GetFieldValue<DateTimeOffset>(10)), ct, p).ConfigureAwait(false);
+        return new WorkflowRunRead(head.Head, head.Input, head.Result, head.Error, head.Cleanup, head.Compensation, attributes, steps, attempts, waits, inbox,
+            superseded, history, head.Now);
+    }, ct);
+
+    public Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct) => Budgeted<Guid?>(async (conn, tx) =>
+        (await Rows(conn, tx, "SELECT run_id FROM runwick.wf_bindings WHERE application = @app AND name = @name AND business_id = @business",
+            r => (Guid?)r.GetGuid(0), ct, ("app", App), ("name", name), ("business", businessId)).ConfigureAwait(false)).SingleOrDefault(), ct);
+
+    public async Task<string> AuditDisclosureAsync(Guid commandId, Guid runId, string operation, string target, ControlActor actor, CancellationToken ct)
+    {
+        if (PgStore.ValidateActor(actor) is { } invalid)
+        {
+            throw new ArgumentException(invalid, nameof(actor));
+        }
+
+        try
+        {
+            return await InTransaction(async (conn, tx) =>
+            {
+                // The row is locked against detail expiry until the audit commits; nothing is returned unless it does (MGMT-09).
+                var expired = (await Rows(conn, tx, "SELECT detail_expired_at IS NOT NULL FROM runwick.wf_runs WHERE run_id = @run AND application = @app FOR SHARE",
+                    r => (bool?)r.GetBoolean(0), ct, ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault();
+                if (expired is not false)
+                {
+                    return expired is null ? "not_found" : "detail_expired";
+                }
+
+                await Exec(conn, tx, """
+                    INSERT INTO runwick.management_audit (application, command_id, operation, target_kind, target_id, actor_subject, actor_display, actor_scheme,
+                        reason, details, occurred_at)
+                    VALUES (@app, @command, @operation, 'workflow', @target, @subject, @display::text, @scheme, @reason::text, @details::jsonb, now())
+                    ON CONFLICT ON CONSTRAINT management_audit_command_uq DO NOTHING
+                    """, ct, ("app", App), ("command", commandId), ("operation", operation), ("target", runId.ToString("D")), ("subject", actor.Subject),
+                    ("display", actor.Display), ("scheme", actor.Scheme), ("reason", actor.Reason),
+                    ("details", new System.Text.Json.Nodes.JsonObject { ["target"] = target }.ToJsonString())).ConfigureAwait(false);
+                return "disclosed";
+            }, ct).ConfigureAwait(false);
+        }
+        catch (NpgsqlException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new StoreNotAppliedException("store_unavailable", ex);
+        }
+    }
+}

@@ -137,11 +137,59 @@ public interface IManagementSession
     /// transaction (19 §6.2). Needs <c>Jobs.Dispatch</c> on the resulting queue.
     /// </summary>
     Task<ManagementDispatchResult> DispatchAsync(ManagementCaller caller, ManagementDispatchRequest request, CancellationToken cancellationToken = default);
+
+    // ---- workflows (24 §17): Workflows.* grants only; a job grant never reaches a run or its activation jobs.
+
+    Task<IReadOnlyList<WorkflowTypeSummary>> ListWorkflowTypesAsync(ManagementCaller caller, CancellationToken cancellationToken = default);
+
+    Task<ManagementPage<WorkflowSummary>> ListWorkflowsAsync(ManagementCaller caller, WorkflowListQuery query, CancellationToken cancellationToken = default);
+
+    Task<WorkflowStats> GetWorkflowStatsAsync(ManagementCaller caller, WorkflowStatsQuery query, CancellationToken cancellationToken = default);
+
+    Task<WorkflowComparison> CompareWorkflowsAsync(ManagementCaller caller, WorkflowCompareQuery query, CancellationToken cancellationToken = default);
+
+    Task<WorkflowDetail> GetWorkflowAsync(ManagementCaller caller, Guid runId, CancellationToken cancellationToken = default);
+
+    Task<WorkflowAnalysis> AnalyzeWorkflowAsync(ManagementCaller caller, Guid runId, bool baseline = false, CancellationToken cancellationToken = default);
+
+    Task<ManagementPage<WorkflowStepSummary>> ListWorkflowStepsAsync(ManagementCaller caller, Guid runId, int? limit = null, string? cursor = null,
+        CancellationToken cancellationToken = default);
+
+    Task<WorkflowStepDetail> GetWorkflowStepAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default);
+
+    Task<ManagementPage<WorkflowHistoryEntry>> ListWorkflowHistoryAsync(ManagementCaller caller, Guid runId, int? limit = null, string? cursor = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ManagementPage<WorkflowSummary>> LookupWorkflowsAsync(ManagementCaller caller, WorkflowLookupRequest request, CancellationToken cancellationToken = default);
+
+    Task<WorkflowRerunPreview> PreviewWorkflowRerunAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default);
+
+    Task<WorkflowPreview> PreviewWorkflowAsync(ManagementCaller caller, WorkflowPreviewRequest request, CancellationToken cancellationToken = default);
+
+    Task<WorkflowStartResult> StartWorkflowAsync(ManagementCaller caller, WorkflowStartRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>A signal to <paramref name="runId"/>, or with null to the run bound to the request's name and business ID.</summary>
+    Task<WorkflowSignalResult> SignalWorkflowAsync(ManagementCaller caller, Guid? runId, WorkflowSignalRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One command on a run: <c>pause</c>, <c>resume</c>, <c>cancel</c>, <c>wake</c>, <c>retry</c>, <c>supply-result</c>,
+    /// <c>rerun</c>, <c>fork</c>, <c>edit-and-rerun</c> or <c>compensate</c>.
+    /// </summary>
+    Task<WorkflowCommandResult> ControlWorkflowAsync(ManagementCaller caller, Guid runId, string action, WorkflowControlRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<WorkflowBulkResult>> BulkWorkflowsAsync(ManagementCaller caller, IReadOnlyList<WorkflowBulkTarget> items, string? reason = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>An audited reveal of a run's payload (<paramref name="error"/> false) or error text; the audit row commits before any bytes return.</summary>
+    Task<RevealedWorkflowValue> RevealWorkflowAsync(ManagementCaller caller, Guid runId, bool error, WorkflowRevealRequest request,
+        CancellationToken cancellationToken = default);
 }
 
-internal sealed class ManagementSession(
+internal sealed partial class ManagementSession(
     RunwickRuntime runtime, RunwickBuilder builder, IManagementQueryStore? store, ControlService controls, ScheduleControlService schedules,
-    ManagementCursors cursors, ManagementOptions options, TimeProvider time, DispatchPreparer preparer, LocalAdmission admission, RunwickHealthService health) : IManagementSession
+    ManagementCursors cursors, ManagementOptions options, TimeProvider time, DispatchPreparer preparer, LocalAdmission admission, RunwickHealthService health,
+    IServiceProvider? services = null) : IManagementSession
 {
     public const int DefaultPageSize = 50, MaxPageSize = 200, MaxBulkItems = 100;
     static readonly TimeSpan DefaultRange = TimeSpan.FromDays(7), MaxRange = TimeSpan.FromDays(31);
@@ -149,7 +197,7 @@ internal sealed class ManagementSession(
     static readonly string[] AllowedAuditDetails =
     [
         "effect", "previousState", "previous", "capacity", "livePermits", "generation", "revision", "policyRevision",
-        "before", "after", "day", "rows", "batches", "failures",
+        "before", "after", "day", "rows", "batches", "failures", "step", "wait", "newRunId", "target",
     ];
 
     IManagementQueryStore Store => store ?? throw new InvalidOperationException("The configured store does not support the management API.");
@@ -796,6 +844,11 @@ internal sealed class ManagementSession(
     {
         ManagementText.Reason(reason);
         var queue = await AuthorizeJobAsync(caller, jobId, attemptId, permission, ct).ConfigureAwait(false);
+        if (jobId is { } id && await IsActivationAsync(id, ct).ConfigureAwait(false))
+        {
+            throw ActivationJob();
+        }
+
         var notAfter = CommandSeed.Ms(time.GetUtcNow() + TimeSpan.FromSeconds(5));
         var command = new StoreCommand<DisclosureRequest>(App, Guid.CreateVersion7(), notAfter,
             new DisclosureRequest(kind, (jobId ?? attemptId)!.Value, [queue], Actor(caller, reason)));
@@ -824,6 +877,16 @@ internal sealed class ManagementSession(
         };
     }
 
+    /// <summary>
+    /// A workflow activation job belongs to its run (24 §17.1): job grants must not cancel, retry, rerun, reveal or dispatch it
+    /// around the workflow rules, so those requests are refused with a code that points at the workflow controls.
+    /// </summary>
+    async Task<bool> IsActivationAsync(Guid jobId, CancellationToken ct) =>
+        (await Read(() => Store.GetJobAsync(App, jobId, ct), ct).ConfigureAwait(false)).Value?.Job.JobName == Workflows.WorkflowActivation.Name;
+
+    static ManagementConflictException ActivationJob() =>
+        new("workflow_activation_job", "This job is a workflow activation; use the workflow controls (workflows/{runId}/...) instead.");
+
     static ControlActor Actor(ManagementCaller caller, string? reason) =>
         new(caller.Actor.Subject, caller.Actor.Display, caller.Actor.Scheme, reason);
 
@@ -844,6 +907,11 @@ internal sealed class ManagementSession(
         ArgumentNullException.ThrowIfNull(request);
         ManagementText.Reason(request.Reason);
         await AuthorizeJobAsync(caller, jobId, null, permission, ct).ConfigureAwait(false);
+        if (await IsActivationAsync(jobId, ct).ConfigureAwait(false))
+        {
+            return new JobControlResult(new JobId(jobId), false, "workflow_activation_job", null, null, null, null, false);
+        }
+
         var seed = await SeedAsync(request.CommandId, Operations.AdministrativeLifetime, ct).ConfigureAwait(false);
         var result = await controls.JobAsync(operation, new JobTarget(new JobId(jobId), request.ExpectedGeneration, request.ExpectedRevision), caller.Actor,
             request.Reason, seed, ct).ConfigureAwait(false);
@@ -1033,6 +1101,11 @@ internal sealed class ManagementSession(
         if (request.CommandId == Guid.Empty)
         {
             throw new ManagementValidationException("invalid_request", "commandId is required.");
+        }
+
+        if (request.JobName == Workflows.WorkflowActivation.Name)
+        {
+            throw ActivationJob();
         }
 
         // Job names are not hidden resources: an unknown name is 404 for every caller.

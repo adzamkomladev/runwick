@@ -16,6 +16,8 @@ Not in SP-021: an explicit "delete this now" request, legal hold, per-queue poli
 
 ## Changes
 
+- (2026-12-12, workflows B5) The job detail classes also expire finished workflow runs' detail (24 §17.6): `job_detail_completed` for runs ended `completed`, `cancelled` or `continued`, `job_detail_failed` for `failed` and `timed_out`, same horizons, after `completed_at`. The run row, attributes and binding stay; input, result, error texts, steps, attempts, waits, inbox, superseded records and history go, and `detail_expired_at` is set. Open, paused and compensating runs, children of open parents and chain members whose successor has not expired are never touched. A batch's row count includes the expired runs. New indexes on the SQL stores: `wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL`. Redis expires runs after the job batch in the same cleanup call (shortcut: it scans `wf:runs`, at most 20,000 runs).
+
 - (2026-11-23, 04 Changes jobs index diet) PostgreSQL: `jobs_terminal_retention` covers only detail-expired terminal jobs (the purge set). The detail-expiry read takes one ordered `jobs_detail_retention` range per state, merged, and repeats the literal terminal state list so the partial index applies; the payload size is a keyed lookup. Same rows, same order, same cursor; 300 ms → 5 ms per batch on a 205,000-job store with expiry caught up.
 - (2026-11-08, user decision, adzamkomla) Defaults accepted as written: the cleanup pace stays at the 06 values (tunable, with the "behind" indicator), and a purged job leaves no record (lookup is 404). Schema revision fixed at 16; SP-032's `ManagementDispatch/1` takes 17.
 
