@@ -32,6 +32,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     static string Sub(Guid id, char part) => "wf:" + Hex(id) + ":" + part;
 
+    /// <summary>A lexical range's two bounds as one <c>wf_read</c> argument: the first bound's UTF-8 length, a newline, then both bounds.</summary>
+    static string Lex(string lo, string hi) => Encoding.UTF8.GetByteCount(lo).ToString(CultureInfo.InvariantCulture) + "\n" + lo + hi;
+
     static string BindField(string name, string business) => Encoding.UTF8.GetByteCount(name).ToString(CultureInfo.InvariantCulture) + ":" + name + business;
 
     /// <summary>Attribute index member: length-prefixed name and value, then the run, so a (name, value) prefix selects exactly its runs.</summary>
@@ -245,9 +248,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                     continue;
                 }
 
-                if (r.Code == "application_draining" && !deferWakes && finish is null)
+                if (r.Code == "application_draining" && !deferWakes)
                 {
-                    deferWakes = true; // decide again, keeping the wake without its activation; any other new job is still refused
+                    // Decide again, keeping the wake without its activation (a finish too: the parent's wake); any other new job, a child
+                    // or a successor, is still refused.
+                    deferWakes = true;
                     continue;
                 }
 
@@ -1403,7 +1408,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         // Due deadlines nobody latched (the deadline index, read up to now), then one page of the ready/running index in key order
         // (a run whose activation job is gone). Neither read touches parked or finished runs (24 §16.5).
-        var due = (RedisResult[])(await ReadAsync(probe, [("Y", IxDeadline, "-\n(" + T19(probe.Now.AddTicks(1)), page.ToString(CultureInfo.InvariantCulture))])
+        var due = (RedisResult[])(await ReadAsync(probe, [("Y", IxDeadline, Lex("-", "(" + T19(probe.Now.AddTicks(1))), page.ToString(CultureInfo.InvariantCulture))])
             .ConfigureAwait(false))[0]!;
         var sweep = (RedisResult[])(await ReadAsync(probe, [("L", IxActive, _sweep, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
         _sweep = sweep.Length == page ? (string)sweep[^1]! : ""; // past the last page the next pass starts again
@@ -1455,7 +1460,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         // Lost timers (24 §11): a waiting run past its earliest due time (the overdue index, one page from a cursor) whose open, due
         // wait has no live timer job gets a new timer activation.
-        var parked = (RedisResult[])(await ReadAsync(probe, [("Y", IxDue, _timers + "\n(" + T19(probe.Now.AddTicks(1)), page.ToString(CultureInfo.InvariantCulture))])
+        var parked = (RedisResult[])(await ReadAsync(probe, [("Y", IxDue, Lex(_timers, "(" + T19(probe.Now.AddTicks(1))), page.ToString(CultureInfo.InvariantCulture))])
             .ConfigureAwait(false))[0]!;
         _timers = parked.Length == page ? "(" + (string)parked[^1]! : "-";
         foreach (var member in parked.Select(m => (string)m!))

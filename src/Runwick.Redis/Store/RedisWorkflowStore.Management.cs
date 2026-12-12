@@ -160,7 +160,7 @@ internal sealed partial class RedisWorkflowStore
     /// <summary>All registered cells (bounded by <see cref="MaxScannedRuns"/>), parsed.</summary>
     async Task<List<(string Cell, (string Name, int Version, string Queue, string State, string? Code) Parts)>> CellsAsync(Wx wx)
     {
-        var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxCells, "-\n+", (MaxScannedRuns + 1).ToString(CultureInfo.InvariantCulture))])
+        var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxCells, Lex("-", "+"), (MaxScannedRuns + 1).ToString(CultureInfo.InvariantCulture))])
             .ConfigureAwait(false))[0]!;
         if (members.Length > MaxScannedRuns)
         {
@@ -231,7 +231,7 @@ internal sealed partial class RedisWorkflowStore
             var refill = sources.Where(x => x.Buffer.Count == 0 && !x.Done).ToList();
             foreach (var chunk in refill.Chunk(100))
             {
-                var pages = await ReadAsync(wx, [.. chunk.Select(x => ("Y", x.Key, x.Lo + "\n" + hi, pageSize.ToString(CultureInfo.InvariantCulture)))])
+                var pages = await ReadAsync(wx, [.. chunk.Select(x => ("Y", x.Key, Lex(x.Lo, hi), pageSize.ToString(CultureInfo.InvariantCulture)))])
                     .ConfigureAwait(false);
                 for (var i = 0; i < chunk.Length; i++)
                 {
@@ -325,7 +325,7 @@ internal sealed partial class RedisWorkflowStore
 
         var (lo, hi) = Window(filter, null);
         var (cells, a) = await ConsistentCountsAsync(wx, filter,
-            cs => cs.SelectMany(c => new[] { ("N", IxCell(c.Cell), lo + "\n" + hi, ""), ("W", IxCell(c.Cell), lo + "\n" + hi, "1") })).ConfigureAwait(false);
+            cs => cs.SelectMany(c => new[] { ("N", IxCell(c.Cell), Lex(lo, hi), ""), ("W", IxCell(c.Cell), Lex(lo, hi), "1") })).ConfigureAwait(false);
         var counts = new List<WorkflowCountCell>();
         for (var i = 0; i < cells.Count; i++)
         {
@@ -354,7 +354,7 @@ internal sealed partial class RedisWorkflowStore
         var cells = (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(filter, c.Parts)).ToList();
         for (var attempt = 0; ; attempt++)
         {
-            List<(string, string, string, string)> read = [("Y", IxCells, "-\n+", (MaxScannedRuns + 1).ToString(CultureInfo.InvariantCulture)), .. commands(cells)];
+            List<(string, string, string, string)> read = [("Y", IxCells, Lex("-", "+"), (MaxScannedRuns + 1).ToString(CultureInfo.InvariantCulture)), .. commands(cells)];
             var a = await ReadAsync(wx, read).ConfigureAwait(false);
             var registry = ((RedisResult[])a[0]!).Select(m => (string)m!).ToList();
             if (registry.Count > MaxScannedRuns)
@@ -401,7 +401,7 @@ internal sealed partial class RedisWorkflowStore
                 var start = from + (bucket * i);
                 var end = start + bucket - TimeSpan.FromTicks(1);
                 var (lo, hi) = Window(filter with { From = start, To = end < to ? end : to }, null);
-                return ("N", IxCell(c.Cell), lo + "\n" + hi, "");
+                return ("N", IxCell(c.Cell), Lex(lo, hi), "");
             }));
         }).ConfigureAwait(false);
         var counts = new Dictionary<(int, string), long>();
@@ -442,7 +442,7 @@ internal sealed partial class RedisWorkflowStore
         var oldest = new List<(string, string, DateTimeOffset)>();
         foreach (var chunk in queues.SelectMany(q => aged.Select(st => (Queue: q, State: st))).Chunk(100))
         {
-            var a = await ReadAsync(wx, [.. chunk.Select(x => ("Y", IxSince(x.Queue, x.State), "-\n+", "1"))]).ConfigureAwait(false);
+            var a = await ReadAsync(wx, [.. chunk.Select(x => ("Y", IxSince(x.Queue, x.State), Lex("-", "+"), "1"))]).ConfigureAwait(false);
             for (var i = 0; i < chunk.Length; i++)
             {
                 if ((RedisResult[])a[i]! is [var first])
@@ -452,7 +452,7 @@ internal sealed partial class RedisWorkflowStore
             }
         }
 
-        var due = (RedisResult[])(await ReadAsync(wx, [("Y", IxDue, "-\n(" + T19(wx.Now - overdueAfter), WorkflowSample.MaxCount.ToString(CultureInfo.InvariantCulture))])
+        var due = (RedisResult[])(await ReadAsync(wx, [("Y", IxDue, Lex("-", "(" + T19(wx.Now - overdueAfter)), WorkflowSample.MaxCount.ToString(CultureInfo.InvariantCulture))])
             .ConfigureAwait(false))[0]!;
         var overdue = due.Select(m => ((string)m!).Split('|')[1]).GroupBy(q => q, StringComparer.Ordinal).Select(g => (g.Key, (long)g.Count())).ToList();
         return new WorkflowSample([.. runs.Where(r => r.Value > 0).Select(r => (r.Key.Item1, r.Key.Item2, r.Value))], oldest, overdue, wx.Now);
@@ -604,15 +604,16 @@ internal sealed partial class RedisWorkflowStore
     internal async Task<(int Expired, int Rows, long Bytes, bool Complete)> ExpireDetailAsync(bool completed, int rows, long bytes, bool atLeastOne,
         CancellationToken ct)
     {
+        // Runs an earlier batch marked and did not finish: their records first (24 §17.6), even once the horizon is forever.
+        var budget = new PurgeBudget(rows, bytes, atLeastOne);
+        var purged = await PurgeMarkedAsync(budget, ct).ConfigureAwait(false);
         var policy = (await store.GetRetentionAsync(App, ct).ConfigureAwait(false)).Value.Policy.Policy;
         if ((completed ? policy.CompletedDetail : policy.FailedDetail) is not { } horizon)
         {
-            return (0, 0, 0, true);
+            return (0, rows - budget.Rows, bytes - budget.Bytes, purged);
         }
 
-        // Runs an earlier batch marked and did not finish: their records first (24 §17.6).
-        var budget = new PurgeBudget(rows, bytes, atLeastOne);
-        if (!await PurgeMarkedAsync(budget, ct).ConfigureAwait(false) || (budget.Rows <= 0 && !budget.First))
+        if (!purged || (budget.Rows <= 0 && !budget.First))
         {
             return (0, rows - budget.Rows, bytes - budget.Bytes, false);
         }
@@ -630,7 +631,7 @@ internal sealed partial class RedisWorkflowStore
         while ((budget.Rows > 0 || budget.First) && scanned < MaxScannedRuns)
         {
             // The oldest finished runs whose detail is kept, in completion order up to the cutoff (the done index), a page at a time.
-            var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxDone, (cursor is null ? "-" : "(" + cursor) + "\n(" + T19(cutoff),
+            var members = (RedisResult[])(await ReadAsync(wx, [("Y", IxDone, Lex(cursor is null ? "-" : "(" + cursor, "(" + T19(cutoff)),
                 ScanPage.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
             if (members.Length == 0)
             {
@@ -684,7 +685,8 @@ internal sealed partial class RedisWorkflowStore
 
                         // Counted in the class's progress by the cleanup script that consumes it, so an interruption before that
                         // script loses no count; under the cleanup gate, so drain and maintenance stop it as they stop the jobs' batch.
-                        t.HIncr(ExpirySweep, "n:" + cls, 1);
+                        // Dated with its UTC day, so a count left over midnight joins that day's summary (17 §4.2).
+                        t.HIncr(ExpirySweep, "n:" + cls + ":" + (t.Now.ToUnixTimeMilliseconds() / 86_400_000).ToString(CultureInfo.InvariantCulture), 1);
                         t.Gate = 'n';
                         return size;
                     }, ct, lane: RxLane.Background).ConfigureAwait(false);
@@ -744,8 +746,11 @@ internal sealed partial class RedisWorkflowStore
     /// <summary>Runs whose detail expired and whose records are still being deleted (24 §17.6), by hex ID.</summary>
     const string PurgeSet = "wf:ix:purge";
 
-    /// <summary>A run's record hashes a detail expiry deletes.</summary>
-    const string DetailParts = "stwiaxhvrcb";
+    /// <summary>
+    /// A run's record hashes a detail expiry deletes: steps, attempts, waits, inbox, superseded, history, activations, results, consumed
+    /// messages and fork bases. Never <c>a</c>, the attributes, which an expired run keeps (24 §17.6).
+    /// </summary>
+    const string DetailParts = "stwixhvrcb";
 
     /// <summary>What a batch may still delete: records and value bytes; the first record of a batch is taken whatever its size.</summary>
     sealed class PurgeBudget(int rows, long bytes, bool first)
@@ -813,20 +818,23 @@ internal sealed partial class RedisWorkflowStore
             var id = Guid.ParseExact(hex, "N");
             foreach (var part in DetailParts)
             {
-                while (true)
+                // One HSCAN pass to cursor 0, deleting each page's fields before the next: a page may be empty while the cursor is not, so
+                // only the end of the pass says the hash is done (every field present throughout a pass is returned by it).
+                var cursor = "0";
+                do
                 {
                     if (budget.Rows <= 0 && !budget.First)
                     {
                         return false;
                     }
 
-                    // Taken fields are deleted before the next page, so every page starts over at cursor 0.
-                    var page = (RedisResult[])(await ReadAsync(wx, [("S", Sub(id, part), "0", Math.Clamp(budget.Rows, 1, ScanPage).ToString(CultureInfo.InvariantCulture))])
+                    var page = (RedisResult[])(await ReadAsync(wx, [("S", Sub(id, part), cursor, Math.Clamp(budget.Rows, 1, ScanPage).ToString(CultureInfo.InvariantCulture))])
                         .ConfigureAwait(false))[0]!;
+                    cursor = (string)page[0]!;
                     var items = (RedisResult[])page[1]!;
                     if (items.Length == 0)
                     {
-                        break;
+                        continue;
                     }
 
                     var taken = new List<string>();
@@ -864,6 +872,13 @@ internal sealed partial class RedisWorkflowStore
                         return false; // the budget ran out inside this page
                     }
                 }
+                while (cursor != "0");
+            }
+
+            // The marker goes only once every record hash is gone; otherwise this run's purge starts over.
+            if ((await ReadAsync(wx, [.. DetailParts.Select(part => ("E", Sub(id, part), "", ""))]).ConfigureAwait(false)).Any(e => (long)e != 0))
+            {
+                continue;
             }
 
             await Do("WorkflowPurgeDone", t =>

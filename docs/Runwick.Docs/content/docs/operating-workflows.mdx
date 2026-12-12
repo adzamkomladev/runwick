@@ -141,9 +141,9 @@ Applying an operator command writes an audit row with the actor, the reason and 
 Workflow detail expires with the same cleanup as job detail (see [Retention](/docs/retention)).
 
 - Runs that ended `completed`, `cancelled` or `continued` use the *completed detail* age. Runs that ended `failed` or `timed_out` use the *failed detail* age. Both count from the end of the run.
-- An expired run keeps its identity, state, error code, lineage, times, attributes and business ID. It loses its input, result, error texts, steps, tries, waits, messages and history. Reading any of those answers `410 detail_expired`.
+- An expired run keeps its identity, state, error code, lineage, times, attributes and business ID. It loses its input, result, error texts, steps, tries, waits, messages and history. Reading any of those answers `410 detail_expired`. Rerun, fork and compensate need that detail, so they answer `410 detail_expired` too, and the dashboard stops offering them.
 - A run is never expired while it is open, paused or being compensated, while it is a child whose parent is still open, or while its successor's detail is still kept.
-- A run with a very long history may take several cleanup batches to remove. It reads as expired from the first batch; each batch deletes only as many records and bytes as its budget allows.
+- A run with a very long history may take several cleanup batches to remove. It reads as expired from the first batch; each batch deletes only as many records and bytes as its budget allows. If you set both detail horizons to forever meanwhile, the runs already started are still finished.
 
 ## Monitoring
 

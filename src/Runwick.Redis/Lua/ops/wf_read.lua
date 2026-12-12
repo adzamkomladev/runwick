@@ -5,12 +5,14 @@
 --   L key from limit → the members after from (exclusive, '' = first) of a lexical sorted set, ascending, at most limit
 --   R key prefix limit → the members starting with prefix, descending, at most limit
 --   S key cursor count → HSCAN key cursor COUNT count
---   Y key min\nmax limit → ZRANGE key min max BYLEX LIMIT 0 limit, ascending (BYLEX bounds: '-', '+', '[x', '(x')
---   W key min\nmax limit → the same range descending (ZRANGE key max min BYLEX REV)
---   N key min\nmax → ZLEXCOUNT key min max
+--   Y key bounds limit → ZRANGE key min max BYLEX LIMIT 0 limit, ascending (BYLEX bounds: '-', '+', '[x', '(x'); bounds is
+--     '<byte length of min>\n' .. min .. max, so either bound may hold any byte, a newline included
+--   W key bounds limit → the same range descending (ZRANGE key max min BYLEX REV)
+--   N key bounds → ZLEXCOUNT key min max
 --   C key → ZCARD key
 --   O key attempt → 1 when the run hash key's owner is attempt and the owner's job runs that attempt under an unexpired lease, else 0
 --                   (the ownership fence of replay reads, 24 §2.3)
+--   E key → EXISTS key
 -- Reply: OK now (server clock in microseconds) rev result... | CLOSED rev | NONE code | RECOVERING guard. One call is one consistent
 -- revision.
 local g, m = U.read_gate()
@@ -33,7 +35,8 @@ for i = 1, n do
     out[#out + 1] = redis.call('ZRANGE', k, '[' .. a .. '\255', '[' .. a, 'BYLEX', 'REV', 'LIMIT', 0, tonumber(c))
   elseif kind == 'Y' or kind == 'W' or kind == 'N' then
     local nl = string.find(a, '\n', 1, true)
-    local lo, hi = string.sub(a, 1, nl - 1), string.sub(a, nl + 1)
+    local len = tonumber(string.sub(a, 1, nl - 1))
+    local lo, hi = string.sub(a, nl + 1, nl + len), string.sub(a, nl + len + 1)
     if kind == 'Y' then
       out[#out + 1] = redis.call('ZRANGE', k, lo, hi, 'BYLEX', 'LIMIT', 0, tonumber(c))
     elseif kind == 'W' then
@@ -47,6 +50,8 @@ for i = 1, n do
     local jid = redis.call('HGET', k, 'ownerjob')
     local j = jid and U.job(jid)
     out[#out + 1] = (redis.call('HGET', k, 'owner') == a and j and j.state == 'running' and j.attempt == a and tonumber(j.lease or '0') > NOW) and 1 or 0
+  elseif kind == 'E' then
+    out[#out + 1] = redis.call('EXISTS', k)
   elseif kind == 'S' then
     out[#out + 1] = redis.call('HSCAN', k, a, 'COUNT', tonumber(c))
   else

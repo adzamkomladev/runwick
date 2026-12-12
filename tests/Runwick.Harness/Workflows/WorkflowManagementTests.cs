@@ -729,6 +729,99 @@ public abstract class WorkflowManagementTestsBase
         Assert.Equal("completed", read.Head.State);
     }
 
+    [Fact]
+    [Trait("Case", "WF-MGMT-03c")]
+    [Trait("Case", "WF13")]
+    [Trait("Case", "WF44")]
+    public async Task A_run_marked_expired_refuses_rerun_fork_and_compensation_keeps_its_attributes_and_is_purged_even_once_kept_forever()
+    {
+        await using var f = await Start("wfmgmt_expctl");
+        var scripts = new CtlScripts();
+        scripts.Scripts["big"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("charge", () => Task.FromResult("ch"));
+            for (var i = 0; i < 30; i++)
+            {
+                await wf.StepAsync("big", () => Task.FromResult(new string('b', 32 * 1024)), key: i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            return "ok";
+        };
+        await using var w = CtlHost(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var attributes = new Dictionary<string, string> { ["tenant"] = "acme", ["note"] = "line 1\nline 2" };
+        var run = (await Client(w).StartAsync(new CtlWorkflow("big"), new WorkflowStartOptions { Attributes = attributes })).RunId.Value;
+        await WaitState(w, run, "completed");
+        var charge = await StepOf(session, run, "charge");
+        async Task FoundByEachAttribute()
+        {
+            foreach (var (name, value) in attributes)
+            {
+                Assert.Equal([run], await store.FindByAttributesAsync(new Dictionary<string, string> { [name] = value }, null, 10, Ct));
+            }
+        }
+
+        await FoundByEachAttribute(); // a value with a newline is a valid attribute and finds its run (24 §14.4)
+        await AgeRunsAsync(f, [run], TimeSpan.FromDays(30));
+
+        // The first batch marks the run and deletes part of its records: some steps are still there.
+        var retention = (IRetentionStore)w.Services.GetRequiredService<IRunwickStore>();
+        var limits = new CleanupLimits(10, 100 * 1024, TimeSpan.FromSeconds(10));
+        Assert.False((await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).PassComplete);
+        var left = (await store.ReadRunAsync(run, Ct))!.Steps.Where(s => s.Kind == "step").Select(s => s.StepId).ToList();
+        Assert.NotEmpty(left);
+
+        // Nothing may act on what is being deleted: the store refuses rerun, fork and compensation of the marked run at the revision the
+        // operator saw before it expired, the preview says so and the detail offers none of them (24 §17.6).
+        var d = await session.GetWorkflowAsync(Admin, run, Ct);
+        Assert.True(d.Run.DetailExpired);
+        Assert.DoesNotContain(d.AllowedActions, a => a is "rerun" or "fork" or "compensate");
+        Assert.Contains("detail_expired", (await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("rerun", run, left[^1]), Ct)).Blockers);
+        await Assert.ThrowsAsync<ManagementDetailExpiredException>(() =>
+            session.ControlWorkflowAsync(Admin, run, "rerun", Command(d, "again") with { Acknowledge = true, StepId = left[^1] }, Ct));
+        await Assert.ThrowsAsync<ManagementDetailExpiredException>(() =>
+            session.ControlWorkflowAsync(Admin, run, "fork", Command(d) with { Acknowledge = true, StepId = left[^1], BusinessId = "fork-expired" }, Ct));
+        await Assert.ThrowsAsync<ManagementDetailExpiredException>(() =>
+            session.ControlWorkflowAsync(Admin, run, "compensate", Command(d, "undo") with { Acknowledge = true, Steps = [charge] }, Ct));
+
+        // Both detail horizons become forever: nothing new expires, but the run already marked is still purged to the last record.
+        var policy = await session.EditRetentionPolicyAsync(Admin, Guid.CreateVersion7(), 0,
+            RetentionPolicy.Default with { CompletedDetail = null, FailedDetail = null, JobHistory = null }, "keep everything", Ct);
+        Assert.True(policy.Succeeded, policy.Code);
+        for (var i = 0; i < 100 && !(await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).PassComplete; i++)
+        {
+        }
+
+        Assert.Equal(0, await RecordsLeftAsync(f, run));
+        var head = (await session.GetWorkflowAsync(Admin, run, Ct)).Run;
+        Assert.Equal(("completed", 1), (head.State, head.Generation));
+        Assert.Equal(attributes.OrderBy(a => a.Key), (await store.ReadRunAsync(run, Ct))!.Attributes.OrderBy(a => a.Key)); // kept (24 §17.6)
+        await FoundByEachAttribute();
+    }
+
+    /// <summary>A run's detail records still stored, and 1 while it is still marked for purge; physical, so a record no read reaches counts.</summary>
+    static async Task<long> RecordsLeftAsync(DriverFixture f, Guid run)
+    {
+        if (f.Kind == StoreKind.Redis)
+        {
+            var db = (await RedisServer.AdminAsync()).GetDatabase();
+            long n = 0;
+            foreach (var part in "stwixhvrcb")
+            {
+                n += await db.HashLengthAsync(RedisServer.Key(f.Application, "wf:" + run.ToString("N") + ":" + part));
+            }
+
+            return n + (await db.SortedSetRankAsync(RedisServer.Key(f.Application, "wf:ix:purge"), run.ToString("N")) is null ? 0 : 1);
+        }
+
+        var tables = new[] { "wf_steps", "wf_step_attempts", "wf_waits", "wf_inbox", "wf_superseded", "wf_history", "wf_activations" };
+        var sql = "SELECT " + string.Join(" + ", tables.Select(t => $"(SELECT count(*) FROM runwick.{t} WHERE run_id = @r)"))
+            + " + (SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND detail_purge_at IS NOT NULL)";
+        return long.Parse((await WorkflowSql.TextAsync(f, sql, ("r", run)))[0], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Moves runs' creation and finish times into the past, as a store would see them after that long.</summary>
     static async Task AgeRunsAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by)
     {
