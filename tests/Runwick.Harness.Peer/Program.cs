@@ -202,6 +202,8 @@ async Task<JsonObject> RunAsync(string cmd, JsonObject m)
             }
 
             return await RunAsync("open", m).ConfigureAwait(false);
+        case "startWorkflowWorker":
+            return await PeerWorkflows.StartAsync(m, faults, output).ConfigureAwait(false);
         case "startWorker":
         case "releaseHeld":
         case "stopWorker":

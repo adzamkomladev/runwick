@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Runwick.Harness\Runwick.Harness.csproj" />
+    <!-- Built so the crash tests can start peer processes (WF05); not referenced. -->
+    <ProjectReference Include="..\Runwick.Harness.Peer\Runwick.Harness.Peer.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- The store-neutral management bodies (the SQL-reading workflow bodies stay PostgreSQL and SQLite only). -->
@@ -13,6 +15,7 @@
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowStoreDataTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowSafetyTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowContractTests.cs" Link="Workflows\%(Filename)%(Extension)" />
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowFaultTests.cs" Link="Workflows\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

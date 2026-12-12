@@ -1,0 +1,325 @@
+using Microsoft.Extensions.DependencyInjection;
+using Runwick.Harness.Engine;
+using Runwick.Harness.Faults;
+using Runwick.Harness.Store;
+using Runwick.Harness.Workflows;
+using Runwick.Management;
+using Runwick.Protocol;
+using Runwick.Redis.Store;
+using Runwick.Workflows;
+using StackExchange.Redis;
+
+namespace Runwick.Redis.Tests;
+
+/// <summary>
+/// Redis faults on every workflow transition (WF11, 22 §12, B8 coverage batch 1): a write-prefix interruption after each write and a
+/// genuine lost final reply (the script ran and published, the connection then fails) for start, step save, park, finish and an operator
+/// control; a script and function reload mid-run; a kill -9 and AOF restart with workflows parked. The signal transition's interruption
+/// is <c>RedisWorkflowTests.A_signal_commit_interrupted_after_each_write…</c>.
+/// </summary>
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-CRASH")]
+public sealed class RedisWorkflowFaultTests
+{
+    static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
+
+    static readonly ControlActor Operator = new("ops@example.test", "Operator", "test", "test reason");
+
+    static readonly ManagementCaller Admin = new(new ManagementActor("ops@example.test", "Operator", "test"),
+        [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+
+    static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    static IWorkflowClient Client(WorkerHost w) => w.Services.GetRequiredService<IWorkflowClient>();
+
+    static IWorkflowStore Store(WorkerHost w) => w.Services.GetRequiredService<IWorkflowStore>();
+
+    /// <summary>A one-slot host whose workflow store goes through the fault injector and whose Redis client the seam can interrupt.</summary>
+    static WorkerHost Host(string connectionString, string application, SuiteScripts scripts, RedisInterrupt seam)
+    {
+        var w = WorkerHost.Create(connectionString, application, new HarnessFaultInjector(), 1,
+            services: s => s.AddSingleton(scripts).AddSingleton(seam),
+            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>()
+                .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(10),
+            overrides: WorkflowStoreFaults.Install);
+        var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var lose = 0;
+        seam.SetFailAfter = n => client.FailAfter = n;
+        seam.SetLoseReply = on => Volatile.Write(ref lose, on ? 1 : 0);
+        client.Traced = (_, args, _) =>
+        {
+            // A write script (it names an operation, ARGV 3) ran to the end and published; its reply is then lost on the wire.
+            if (args.Length > 2 && !string.IsNullOrEmpty(args[2]) && Interlocked.Exchange(ref lose, 0) == 1)
+            {
+                throw new RedisConnectionException(ConnectionFailureType.SocketClosed, CommandFlags.None, "reply lost (injected)", null, CommandStatus.Sent);
+            }
+        };
+        return w;
+    }
+
+    /// <summary>charge (counted per order), an approval, ship (counted per order).</summary>
+    static SuiteScripts Scripts()
+    {
+        var scripts = new SuiteScripts();
+        scripts.Scripts["order"] = async (input, wf, _) =>
+        {
+            var charge = await wf.StepAsync("charge", () =>
+            {
+                scripts.Hit("charge-" + input.N);
+                return Task.FromResult("ch-" + input.N);
+            });
+            var approval = await wf.WaitForEventAsync<string>("approval");
+            await wf.StepAsync("ship", () =>
+            {
+                scripts.Hit("ship-" + input.N);
+                return Task.CompletedTask;
+            });
+            return charge + ":" + approval.Value;
+        };
+        return scripts;
+    }
+
+    /// <summary>The run's state; null while the store answers Recovering or the read fails for a moment.</summary>
+    static async Task<string?> State(WorkerHost w, WorkflowRunId run)
+    {
+        try
+        {
+            return (await Store(w).ReadRunAsync(run.Value, Ct))?.Head.State;
+        }
+        catch (Exception ex) when (ex is StoreNotAppliedException or StoreOutcomeUnknownException or RedisException or WorkflowException)
+        {
+            return null;
+        }
+    }
+
+    static Task WaitState(WorkerHost w, WorkflowRunId run, string state) =>
+        WorkerHost.WaitUntil(() => State(w, run).GetAwaiter().GetResult() == state, Long, $"run {run} {state}");
+
+    /// <summary>Retries a call the store answered Recovering (or not applied) until recovery finished the pending intent.</summary>
+    static async Task<T> Settled<T>(Func<Task<T>> call)
+    {
+        for (var i = 0; ; i++)
+        {
+            try
+            {
+                return await call();
+            }
+            catch (Exception ex) when (i < 100 && ex is StoreNotAppliedException or StoreOutcomeUnknownException or RedisException
+                || i < 100 && ex is WorkflowException { Code: "store_recovering" or "store_unavailable" })
+            {
+                await Task.Delay(100, Ct);
+            }
+        }
+    }
+
+    static async Task<WorkflowCommand> Cmd(WorkerHost w, WorkflowRunId run)
+    {
+        var row = (await Settled(() => Store(w).GetAsync(run.Value, CancellationToken.None)))!;
+        return new WorkflowCommand(Guid.CreateVersion7(), run.Value, row.Revision, Operator, row.Generation);
+    }
+
+    public static TheoryData<string> Transitions =>
+        [WorkflowStoreFaults.Start, WorkflowStoreFaults.SaveStep, WorkflowStoreFaults.Park, WorkflowStoreFaults.Finish, WorkflowStoreFaults.Control];
+
+    /// <summary>
+    /// WF11 on Redis: one transition is interrupted after write 1, 2, 3, 5 and 8 of its script (a count past the script's writes runs it
+    /// whole), and once more with its final reply lost after full publication. Every order still ends with one run and binding, one charge,
+    /// one ship, one message and two finished activations: either no effect or the full published decision, never a partial one.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Transitions))]
+    [Trait("Case", "WF11")]
+    public async Task Each_workflow_transition_interrupted_after_each_write_or_with_its_final_reply_lost_applies_once(string transition)
+    {
+        await using var f = await DriverFixture.StartAsync("wf_rdint_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        var scripts = Scripts();
+        var seam = new RedisInterrupt();
+        await using var w = Host(f.ClientConnectionString("worker"), f.Application, scripts, seam);
+        await w.StartAsync();
+        int[] cuts = [1, 2, 3, 5, 8, 0]; // 0: the final reply is lost
+        var n = 0;
+        foreach (var writes in cuts)
+        {
+            n++;
+            var input = new SuiteWorkflow("order", n);
+            var options = new WorkflowStartOptions { BusinessId = "order-" + n };
+            WorkflowRunId run;
+            if (transition == WorkflowStoreFaults.Start)
+            {
+                seam.Arm(transition, writes);
+                try
+                {
+                    await Client(w).StartAsync(input, options, Ct);
+                }
+                catch (Exception ex) when (ex is not Xunit.Sdk.XunitException)
+                {
+                    // the outcome is unknown: the same start again resolves it
+                }
+
+                run = (await Settled(() => Client(w).StartAsync(input, options, Ct))).RunId;
+            }
+            else
+            {
+                if (transition != WorkflowStoreFaults.Control)
+                {
+                    seam.Arm(transition, writes); // the worker reaches it: charge save, park on the approval, or the finish
+                }
+
+                run = (await Client(w).StartAsync(input, options, Ct)).RunId;
+            }
+
+            await WaitState(w, run, "waiting");
+            if (transition == WorkflowStoreFaults.Control)
+            {
+                var pause = await Cmd(w, run);
+                seam.Arm(transition, writes);
+                try
+                {
+                    await Control(w).PauseAsync(pause, Ct);
+                }
+                catch (Exception ex) when (ex is not Xunit.Sdk.XunitException)
+                {
+                }
+
+                var replay = await Settled(() => Control(w).PauseAsync(pause, Ct));
+                Assert.True(replay.Status == StoreStatus.Applied, replay.ToString());
+                Assert.Equal(StoreStatus.Applied, (await Control(w).ResumeAsync(await Cmd(w, run), Ct)).Status);
+                await WaitState(w, run, "waiting");
+                Assert.Equal(2, (await Store(w).ReadRunAsync(run.Value, Ct))!.History.Count);
+            }
+
+            Assert.Contains((await Settled(() => Client(w).SignalAsync(run, "approval", "yes", "m-" + n, ct: Ct))).Disposition,
+                new[] { SignalDisposition.Accepted, SignalDisposition.Duplicate });
+            var outcome = await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct);
+            Assert.Equal((WorkflowOutcomeStatus.Completed, $"ch-{n}:yes"), (outcome.Status, outcome.Value));
+            Assert.Equal((1, 1), (scripts.Count("charge-" + n), scripts.Count("ship-" + n)));
+
+            var read = (await Store(w).ReadRunAsync(run.Value, Ct))!;
+            Assert.Equal(["charge|succeeded|1", "ship|succeeded|1"], read.Steps.OrderBy(s => s.Ordinal).Select(s => s.Name + "|" + s.State + "|" + s.Attempts));
+            Assert.Single(read.Inbox);
+            Assert.Equal(run.Value, await Store(w).FindByBusinessIdAsync("test.suite", "order-" + n, Ct));
+            var session = w.Services.GetRequiredService<IManagementSession>();
+            var jobs = await session.ListJobsAsync(Admin, new JobListQuery(JobName: WorkflowActivation.Name, Limit: 500), Ct);
+            var mine = (await Task.WhenAll(jobs.Items.Select(j => session.GetJobAsync(Admin, j.JobId, Ct)))).Where(j => j.WorkflowRunId == run.Value).ToList();
+            Assert.Equal(2, mine.Count);
+            Assert.All(mine, j => Assert.Equal("succeeded", j.Job.State));
+        }
+
+        Assert.True(seam.Interrupted > 0, "no call was interrupted");
+        Assert.Equal(cuts.Length, (await Store(w).ListRunsAsync(new WorkflowRunFilter(null), null, 100, Ct)).Count);
+    }
+
+    static IWorkflowControl Control(WorkerHost w) => w.Services.GetRequiredService<IWorkflowControl>();
+
+    /// <summary>
+    /// WF11 on Redis: the scripts and the function library vanish (SCRIPT FLUSH, FUNCTION FLUSH) while a step body runs; the step save,
+    /// the park, the signal and the finish reload them and every effect happens once. Its own server: flushes stay off the shared one.
+    /// </summary>
+    [Fact]
+    [Trait("Case", "WF11")]
+    public async Task A_script_and_function_reload_mid_run_loses_nothing_and_repeats_nothing()
+    {
+        await using var node = await RedisNode.StartAsync(namePrefix: "runwick-wf-reload-");
+        await RunwickRedisMigrations.MigrateAsync(node.Configuration, Ct);
+        var scripts = Scripts();
+        var gate = new TaskCompletionSource();
+        scripts.Scripts["gated"] = async (input, wf, _) =>
+        {
+            var charge = await wf.StepAsync("charge", async () =>
+            {
+                scripts.Hit("charge-" + input.N);
+                await gate.Task;
+                return "ch-" + input.N;
+            });
+            var approval = await wf.WaitForEventAsync<string>("approval");
+            return charge + ":" + approval.Value;
+        };
+        await using var w = Host(RedisServer.Prefix + node.Configuration, "wf_reload_" + Guid.NewGuid().ToString("N")[..8], scripts, new RedisInterrupt());
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("gated", 1), ct: Ct)).RunId;
+        await WorkerHost.WaitUntil(() => scripts.Count("charge-1") == 1, Long, "charge body running");
+
+        Assert.Equal("OK", await node.CliAsync("SCRIPT", "FLUSH"));
+        Assert.Equal("OK", await node.CliAsync("FUNCTION", "FLUSH"));
+        gate.SetResult();
+
+        await WaitState(w, run, "waiting");
+        Assert.Equal(SignalDisposition.Accepted, (await Client(w).SignalAsync(run, "approval", "yes", "m-1", ct: Ct)).Disposition);
+        var outcome = await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct);
+        Assert.Equal((WorkflowOutcomeStatus.Completed, "ch-1:yes"), (outcome.Status, outcome.Value));
+        Assert.Equal(1, scripts.Count("charge-1"));
+
+        // A fresh run on the reloaded scripts completes as well.
+        var next = (await Client(w).StartAsync(new SuiteWorkflow("order", 2), ct: Ct)).RunId;
+        await WaitState(w, next, "waiting");
+        await Client(w).SignalAsync(next, "approval", "ok", "m-2", ct: Ct);
+        Assert.Equal("ch-2:ok", (await Client(w).WaitForResultAsync<string>(next, Ct).WaitAsync(Long, Ct)).Value);
+        Assert.Equal((1, 1), (scripts.Count("charge-2"), scripts.Count("ship-2")));
+    }
+
+    /// <summary>
+    /// WF11 on Redis: with runs parked on an approval and on a sleep, the server is killed (kill -9) and restarted from its AOF
+    /// (appendfsync always). Every parked run, wait, binding and timer survives; each run then completes once.
+    /// </summary>
+    [Fact]
+    [Trait("Case", "WF11")]
+    public async Task Workflows_parked_across_a_kill_and_AOF_restart_resume_once()
+    {
+        await using var node = await RedisNode.StartAsync(namePrefix: "runwick-wf-aof-");
+        await RunwickRedisMigrations.MigrateAsync(node.Configuration, Ct);
+        var scripts = Scripts();
+        scripts.Scripts["nap"] = async (input, wf, _) =>
+        {
+            var charge = await wf.StepAsync("charge", () =>
+            {
+                scripts.Hit("charge-" + input.N);
+                return Task.FromResult("ch-" + input.N);
+            });
+            await wf.SleepAsync("nap", TimeSpan.FromSeconds(4));
+            return charge + ":napped";
+        };
+        var app = "wf_aof_" + Guid.NewGuid().ToString("N")[..8];
+        var cs = RedisServer.Prefix + node.Configuration;
+        var runs = new List<WorkflowRunId>();
+        WorkflowRunId napper;
+        await using (var a = Host(cs, app, scripts, new RedisInterrupt()))
+        {
+            await a.StartAsync();
+            for (var i = 1; i <= 3; i++)
+            {
+                runs.Add((await Client(a).StartAsync(new SuiteWorkflow("order", i), new WorkflowStartOptions { BusinessId = "order-" + i }, Ct)).RunId);
+            }
+
+            napper = (await Client(a).StartAsync(new SuiteWorkflow("nap", 9), ct: Ct)).RunId;
+            foreach (var run in runs)
+            {
+                await WaitState(a, run, "waiting");
+            }
+
+            await WaitState(a, napper, "waiting");
+            await node.KillAsync();
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await Record.ExceptionAsync(() => a.StopAsync(stop.Token));
+        }
+
+        await node.StartAgainAsync();
+        await using var b = Host(cs, app, scripts, new RedisInterrupt());
+        await b.StartAsync();
+        foreach (var (run, i) in runs.Select((r, i) => (r, i + 1)))
+        {
+            Assert.Equal(run.Value, await Settled(() => Store(b).FindByBusinessIdAsync("test.suite", "order-" + i, Ct)));
+            await WaitState(b, run, "waiting");
+            Assert.Equal(SignalDisposition.Accepted, (await Settled(() => Client(b).SignalAsync(run, "approval", "go", "m-" + i, ct: Ct))).Disposition);
+        }
+
+        foreach (var (run, i) in runs.Select((r, i) => (r, i + 1)))
+        {
+            Assert.Equal($"ch-{i}:go", (await Client(b).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+            Assert.Equal((1, 1), (scripts.Count("charge-" + i), scripts.Count("ship-" + i)));
+        }
+
+        Assert.Equal("ch-9:napped", (await Client(b).WaitForResultAsync<string>(napper, Ct).WaitAsync(Long, Ct)).Value);
+        Assert.Equal(1, scripts.Count("charge-9"));
+        Assert.Equal(4, (await Store(b).ListRunsAsync(new WorkflowRunFilter(null), null, 100, Ct)).Count);
+    }
+}

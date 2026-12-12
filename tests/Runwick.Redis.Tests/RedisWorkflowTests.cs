@@ -1097,6 +1097,13 @@ public sealed class RedisWorkflowSafetyTests : WorkflowSafetyTestsBase
 }
 
 [Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-CRASH")]
+public sealed class RedisWorkflowCrashTests : WorkflowFaultTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
 public sealed class RedisWorkflowContractTests : WorkflowContractTestsBase
 {
