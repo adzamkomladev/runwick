@@ -824,6 +824,15 @@ public sealed class RedisWorkflowBasicTests : WorkflowTestsBase
     protected override StoreKind Kind => StoreKind.Redis;
 }
 
+/// <summary>
+/// The shared lifecycle and control bodies watch real-time windows of 300 ms to 1 s (a nap or a short timer) through the Redis copy of the
+/// keys, which scans the whole server. Each test already has its own application, but run beside the other workflow classes the one
+/// shared server slows each look enough to miss the window, so these two classes run alone.
+/// </summary>
+[CollectionDefinition(nameof(RedisWorkflowTiming), DisableParallelization = true)]
+public sealed class RedisWorkflowTiming;
+
+[Collection(nameof(RedisWorkflowTiming))]
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
 public sealed class RedisWorkflowLifecycleTests : WorkflowLifecycleTestsBase
@@ -831,6 +840,7 @@ public sealed class RedisWorkflowLifecycleTests : WorkflowLifecycleTestsBase
     protected override StoreKind Kind => StoreKind.Redis;
 }
 
+[Collection(nameof(RedisWorkflowTiming))]
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
 public sealed class RedisWorkflowControlTests : WorkflowControlTestsBase
