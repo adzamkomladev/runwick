@@ -246,21 +246,4 @@ public sealed class WorkflowSuspensionTests
         Assert.Equal(0, bodies);
         Assert.Single(store.Saved);
     }
-
-    [Theory]
-    [InlineData("redis")]
-    public void Registering_a_workflow_with_a_store_without_workflows_fails_at_start_up(string store)
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddRunwick(r =>
-        {
-            r.Application("wfapp");
-            _ = store == "sqlite" ? r.UseSqlite("Data Source=" + Path.Combine(Path.GetTempPath(), "wf-unsupported.db")) : r.UseRedis("localhost:6379");
-            r.AddWorkflow<SuspensionWorkflow, SuspensionHandler>();
-        });
-        using var provider = services.BuildServiceProvider();
-        var ex = Assert.Throws<RunwickConfigurationException>(() => provider.GetRequiredService<JobRegistry>());
-        Assert.Contains(ex.Errors, e => e.Code == RunwickErrorCodes.WorkflowsUnsupported && e.Message.Contains("not supported by this store yet", StringComparison.Ordinal));
-    }
 }

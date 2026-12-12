@@ -1,0 +1,717 @@
+using Microsoft.Extensions.DependencyInjection;
+using Runwick.Harness.Engine;
+using Runwick.Harness.Store;
+using Runwick.Harness.Workflows;
+using Runwick.Protocol;
+using Runwick.Redis.Store;
+using Runwick.Workflows;
+using static Runwick.Harness.Workflows.WorkflowSuite;
+
+namespace Runwick.Redis.Tests;
+
+/// <summary>
+/// Workflows on Redis (24 §16, layout 4): the PostgreSQL workflow cases run through the store-neutral suite (first proof, fence,
+/// signal race, timers, mismatch, starts, step budgets, cancellation, deadlines, children, continuation, controls, start intents),
+/// plus the Redis-only cases: an interrupted commit script and an early signal racing a park.
+/// </summary>
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B4")]
+public sealed class RedisWorkflowTests
+{
+    static readonly ControlActor Operator = new("ops@example.test", "Operator", "test", "test reason");
+
+    static Task<DriverFixture> Start(string name) => DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+
+    static Task<WorkflowOutcome<string>> Result(WorkerHost w, WorkflowRunId run) => Client(w).WaitForResultAsync<string>(run).WaitAsync(Long);
+
+    [Fact]
+    [Trait("Case", "WF-FIRST-PROOF")]
+    public async Task First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run()
+    {
+        await using var f = await Start("wf_first");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        var block = new TaskCompletionSource();
+        var killWorkerA = true;
+        scripts.Scripts["order"] = async (_, wf, _) =>
+        {
+            var charge = await wf.StepAsync("charge", () =>
+            {
+                scripts.Hit("charge");
+                return Task.FromResult("ch-42");
+            });
+            if (killWorkerA)
+            {
+                scripts.Hit("killed");
+                await block.Task;
+            }
+
+            var approval = await wf.WaitForEventAsync<string>("approval");
+            await wf.StepAsync("ship", () =>
+            {
+                scripts.Hit("ship");
+                return Task.CompletedTask;
+            });
+            return charge + ":" + approval.Value;
+        };
+
+        var a = Host(f, scripts, "worker-a");
+        var run = (await Client(a).StartAsync(new SuiteWorkflow("order"), new WorkflowStartOptions { BusinessId = "order-42" })).RunId;
+        await a.StartAsync();
+        await WorkerHost.WaitUntil(() => scripts.Count("killed") == 1, Long, "worker A after the charge");
+        Assert.Equal(["charge|succeeded|1"], await p.StepsAsync(run));
+
+        killWorkerA = false;
+        using (var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1)))
+        {
+            await Record.ExceptionAsync(() => a.StopAsync(stop.Token));
+        }
+
+        await using var b = Host(f, scripts, "worker-b");
+        await b.StartAsync();
+        await WaitRunState(p, run, "waiting");
+        Assert.Equal((1, 0), (scripts.Count("charge"), scripts.Count("ship")));
+
+        // One execution slot: an unrelated job runs while the run waits.
+        await b.DispatchAsync("unrelated");
+        await WorkerHost.WaitUntil(() => b.Script.Completed.ContainsKey("unrelated"), Long, "unrelated job");
+        Assert.Equal("waiting", await p.RunStateAsync(run));
+
+        Assert.Equal(SignalDisposition.Accepted, (await Client(b).SignalAsync(run, "approval", "approved", "msg-1")).Disposition);
+        var outcome = await Result(b, run);
+        Assert.Equal((WorkflowOutcomeStatus.Completed, "ch-42:approved"), (outcome.Status, outcome.Value));
+        Assert.Equal((1, 1), (scripts.Count("charge"), scripts.Count("ship")));
+        Assert.Equal(["charge|succeeded|1", "ship|succeeded|1"], await p.StepsAsync(run));
+        Assert.Equal(["charge|1|succeeded", "ship|1|succeeded"], await p.AttemptsAsync(run));
+        Assert.Equal(["event|resolved"], await p.WaitsAsync(run));
+        Assert.Equal((1, 1), await p.InboxAsync(run));
+        Assert.Equal((1, 1), await p.CountsAsync());
+        Assert.Equal(2, await p.ActivationsAsync());
+        await WorkerHost.WaitUntil(() => p.ActivationsAsync(unfinishedOnly: true).GetAwaiter().GetResult() == 0, Long, "settled activations");
+        block.SetResult();
+        await a.DisposeAsync();
+    }
+
+    [Fact]
+    [Trait("Case", "WF-FENCE")]
+    public async Task A_stale_attempt_cannot_save_a_step_or_park_after_another_attempt_claimed_the_run()
+    {
+        await using var f = await Start("wf_fence");
+        var p = Probe(f);
+        await using var w = Host(f, new SuiteScripts());
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
+        var job = Guid.Parse((await p.RunFieldAsync(run, "activation_job"))!);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var (stale, current) = (Guid.NewGuid(), Guid.NewGuid());
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, stale, (_, _) => true, CancellationToken.None));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, current, (_, _) => true, CancellationToken.None)); // lease-loss retake
+
+        var step = new SavedStep("s1", 0, "step", "charge", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        StepAttempt[] attempts = [new(1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "succeeded", null)];
+        var save = await Assert.ThrowsAsync<WorkflowException>(() =>
+            store.SaveStepAsync(run.Value, stale, "s1", step, attempts, new Dictionary<string, string>(), CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, save.Code);
+        var park = await Assert.ThrowsAsync<WorkflowException>(() => store.ParkAsync(run.Value, stale,
+            [new WaitRecord("w1", "event", "go", null, "open", null)], new Dictionary<string, string>(), w.Services, CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, park.Code);
+        Assert.Empty(await p.StepsAsync(run));
+        Assert.Empty(await p.WaitsAsync(run));
+
+        await store.SaveStepAsync(run.Value, current, "s1", step, attempts, new Dictionary<string, string>(), CancellationToken.None);
+        Assert.Equal("running", await p.RunStateAsync(run));
+        Assert.Single(await p.StepsAsync(run));
+        Assert.Null(await store.ClaimAsync(run.Value, 1, null, Guid.NewGuid(), Guid.NewGuid(), (_, _) => true, CancellationToken.None));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-SIGNAL-RACE")]
+    public async Task A_signal_while_running_is_consumed_in_the_same_activation_and_one_while_waiting_creates_one_activation()
+    {
+        await using var f = await Start("wf_signal");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        var gate = new TaskCompletionSource();
+        scripts.Scripts["running"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("hold", async () =>
+            {
+                scripts.Hit("hold");
+                await gate.Task;
+            });
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+        scripts.Scripts["waiting"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go")).Value!;
+
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+
+        var running = (await client.StartAsync(new SuiteWorkflow("running"))).RunId;
+        await WorkerHost.WaitUntil(() => scripts.Count("hold") == 1, Long, "step body running");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(running, "go", "early", "r-1")).Disposition);
+        gate.SetResult();
+        Assert.Equal("early", (await Result(w, running)).Value);
+        Assert.Equal(1, await p.ActivationsAsync());
+        Assert.DoesNotContain("event|open", await p.WaitsAsync(running));
+
+        var waiting = (await client.StartAsync(new SuiteWorkflow("waiting"))).RunId;
+        await WaitRunState(p, waiting, "waiting");
+        Assert.Equal(2, await p.ActivationsAsync());
+        await w.StopAsync();
+        await using var again = Host(f, scripts);
+        client = Client(again);
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(waiting, "go", "first", "w-1")).Disposition);
+        Assert.Equal("ready", await p.RunStateAsync(waiting));
+        Assert.Equal(3, await p.ActivationsAsync());
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(waiting, "go", "changed body", "w-1")).Disposition);
+        Assert.Equal(3, await p.ActivationsAsync());
+        Assert.Equal((1, 1), await p.InboxAsync(waiting)); // the wake consumed it
+
+        await again.StartAsync();
+        Assert.Equal("first", (await Result(again, waiting)).Value);
+        Assert.Equal(3, await p.ActivationsAsync());
+        Assert.Equal(SignalDisposition.RunClosed, (await Client(again).SignalAsync(waiting, "go", "late", "w-2")).Disposition);
+        await Assert.ThrowsAsync<WorkflowException>(() => Client(again).SignalAsync(new WorkflowRunId(Guid.NewGuid()), "go", "x", "u-1"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-TIMER")]
+    public async Task A_wait_times_out_and_an_early_event_leaves_a_stale_timer_that_finishes_as_a_no_op()
+    {
+        await using var f = await Start("wf_timer");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["timeout"] = async (_, wf, _) =>
+        {
+            var e = await wf.WaitForEventAsync<string>("never", TimeSpan.FromSeconds(1));
+            return e.TimedOut ? "timed out" : e.Value!;
+        };
+        scripts.Scripts["early"] = async (_, wf, _) =>
+        {
+            var e = await wf.WaitForEventAsync<string>("go", TimeSpan.FromSeconds(4));
+            await wf.SleepAsync("pause", TimeSpan.FromMilliseconds(1500));
+            return e.TimedOut ? "timed out" : e.Value!;
+        };
+
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var timeout = (await client.StartAsync(new SuiteWorkflow("timeout"))).RunId;
+        Assert.Equal("timed out", (await Result(w, timeout)).Value);
+        Assert.Equal(["event|timed_out"], await p.WaitsAsync(timeout));
+
+        var early = (await client.StartAsync(new SuiteWorkflow("early"))).RunId;
+        await WaitRunState(p, early, "waiting");
+        await client.SignalAsync(early, "go", "on time", "e-1");
+        Assert.Equal("on time", (await Result(w, early)).Value);
+        await WorkerHost.WaitUntil(() => p.ActivationsAsync(unfinishedOnly: true).GetAwaiter().GetResult() == 0, Long, "the stale timer job");
+        Assert.Equal(6, await p.ActivationsAsync());
+        Assert.Equal(["event|resolved", "sleep|resolved"], await p.WaitsAsync(early));
+        Assert.Equal(3, scripts.Count("invoke:early"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-MISMATCH")]
+    public async Task Renaming_a_step_between_activations_parks_in_needs_attention()
+    {
+        await using var f = await Start("wf_mismatch");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        var stepName = "reserve";
+        scripts.Scripts["m"] = async (_, wf, _) =>
+        {
+            var name = stepName;
+            await wf.StepAsync(name, () => Task.FromResult(scripts.Hit("body:" + name)));
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("m"))).RunId;
+        await WaitRunState(p, run, "waiting");
+        stepName = "reserve-renamed";
+        await Client(w).SignalAsync(run, "go", "x", "m-1");
+        await WaitRunState(p, run, "needs_attention");
+        Assert.Equal(RunwickErrorCodes.WorkflowReplayMismatch, await p.RunFieldAsync(run, "error_code"));
+        Assert.Equal(0, scripts.Count("body:reserve-renamed"));
+        Assert.Equal("needs_attention", (await Client(w).GetAsync(run))!.State);
+    }
+
+    [Fact]
+    [Trait("Case", "WF03")]
+    public async Task Concurrent_identical_starts_make_one_run_and_a_changed_input_conflicts()
+    {
+        await using var f = await Start("wf03");
+        var p = Probe(f);
+        await using var w = Host(f, new SuiteScripts());
+        var client = Client(w);
+        var starts = await Task.WhenAll(Enumerable.Range(0, 32).Select(_ =>
+            Task.Run(() => client.StartAsync(new SuiteWorkflow("idle", Note: "same"), new WorkflowStartOptions { BusinessId = "b-1" }))));
+        Assert.Single(starts.Select(s => s.RunId).Distinct());
+        Assert.Single(starts, s => s.Created);
+        Assert.Equal((1, 1), await p.CountsAsync());
+        Assert.Equal(1, await p.ActivationsAsync());
+        var conflict = await Assert.ThrowsAsync<WorkflowException>(() =>
+            client.StartAsync(new SuiteWorkflow("idle", Note: "different"), new WorkflowStartOptions { BusinessId = "b-1" }));
+        Assert.Equal(RunwickErrorCodes.WorkflowStartConflict, conflict.Code);
+    }
+
+    [Fact]
+    [Trait("Case", "WF04")]
+    public async Task Step_results_retries_and_failures_follow_the_attempt_budget()
+    {
+        await using var f = await Start("wf04");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["mixed"] = async (_, wf, _) =>
+        {
+            var flaky = await wf.StepAsync("flaky", () => scripts.Hit("flaky") < 3 ? throw new InvalidOperationException("boom") : Task.FromResult("ok"));
+            var later = await wf.TryStepAsync("later", () => Task.FromResult(scripts.Hit("later") == 1
+                ? StepResult<string>.Retry("busy", TimeSpan.FromSeconds(1)) : StepResult<string>.Succeeded("done")));
+            var declined = await wf.TryStepAsync("declined", () =>
+            {
+                scripts.Hit("declined");
+                return Task.FromResult(StepResult<int>.Failed("card_declined", "Card was declined."));
+            });
+            await wf.SleepAsync("between", TimeSpan.FromMilliseconds(1200));
+            return $"{flaky}|{later.Value}|{declined.Error!.Code}";
+        };
+        scripts.Scripts["unhandled"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync<int>("refund", () => throw new InvalidOperationException("never succeeds"));
+            return "unreachable";
+        };
+        scripts.Scripts["throws"] = (_, _, _) => throw new InvalidOperationException("orchestration bug");
+
+        await using var w = Host(f, scripts, maxExecutions: 2);
+        await w.StartAsync();
+        var client = Client(w);
+        var mixed = (await client.StartAsync(new SuiteWorkflow("mixed"))).RunId;
+        Assert.Equal("ok|done|card_declined", (await Result(w, mixed)).Value);
+        Assert.Equal(1, scripts.Count("declined"));
+        Assert.Equal(["declined|1|failed", "flaky|1|exception", "flaky|2|exception", "flaky|3|succeeded", "later|1|retry", "later|2|succeeded"],
+            await p.AttemptsAsync(mixed));
+        Assert.Equal(["retry|resolved", "sleep|resolved"], await p.WaitsAsync(mixed));
+
+        var unhandled = (await client.StartAsync(new SuiteWorkflow("unhandled"))).RunId;
+        await WaitRunState(p, unhandled, "needs_attention");
+        Assert.Equal(RunwickErrorCodes.WorkflowStepRetriesExhausted, await p.RunFieldAsync(unhandled, "error_code"));
+        Assert.Equal(["refund|failed|3"], await p.StepsAsync(unhandled));
+
+        var throws = (await client.StartAsync(new SuiteWorkflow("throws"))).RunId;
+        var outcome = await Result(w, throws);
+        Assert.Equal((WorkflowOutcomeStatus.Failed, RunwickErrorCodes.WorkflowHandlerFailed), (outcome.Status, outcome.Error!.Code));
+        Assert.Equal(2, scripts.Count("invoke:throws"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF36")]
+    public async Task An_any_group_takes_the_first_member_once_and_an_all_group_resolves_only_when_complete()
+    {
+        await using var f = await Start("wf36");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["any"] = async (_, wf, _) =>
+            (await wf.WaitForAnyAsync("pay", [EventSpec.For<string>("paid"), EventSpec.For<string>("declined")])).Value!.Member.EventName;
+        scripts.Scripts["all"] = async (_, wf, _) =>
+            (await wf.WaitForAllAsync("both", [EventSpec.For<string>("a"), EventSpec.For<string>("b")])).TimedOut ? "late" : "both";
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+
+        var any = (await client.StartAsync(new SuiteWorkflow("any"))).RunId;
+        await WaitRunState(p, any, "waiting");
+        await Task.WhenAll(client.SignalAsync(any, "declined", "no", "d-1"), client.SignalAsync(any, "paid", "yes", "p-1"));
+        Assert.Contains((await Result(w, any)).Value, new[] { "paid", "declined" });
+        Assert.Equal(2, await p.ActivationsAsync());
+
+        var all = (await client.StartAsync(new SuiteWorkflow("all"))).RunId;
+        await WaitRunState(p, all, "waiting");
+        await client.SignalAsync(all, "a", "1", "a-1");
+        await Task.Delay(300);
+        Assert.Equal("waiting", await p.RunStateAsync(all)); // no partial wake
+        await client.SignalAsync(all, "b", "2", "b-1");
+        Assert.Equal("both", (await Result(w, all)).Value);
+        Assert.Equal(4, await p.ActivationsAsync());
+    }
+
+    [Fact]
+    [Trait("Case", "WF08")]
+    public async Task Cancellation_runs_the_checkpointed_cleanup_once_and_a_due_deadline_times_out_a_parked_run()
+    {
+        await using var f = await Start("wf08");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["parked"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("charge", () => Task.FromResult(scripts.Hit("charge")));
+            await wf.WaitForEventAsync<string>("approval");
+            return "approved";
+        };
+        scripts.Cleanups["parked"] = (wf, reason) => wf.StepAsync("refund", () => Task.FromResult(scripts.Hit("refund:" + reason)));
+        await using var w = Host(f, scripts, concurrency: 2);
+        await w.StartAsync();
+        var client = Client(w);
+
+        var parked = (await client.StartAsync(new SuiteWorkflow("parked"), new WorkflowStartOptions { Timeout = TimeSpan.FromSeconds(3) })).RunId;
+        await WaitRunState(p, parked, "waiting");
+        Assert.True(await client.CancelAsync(parked));
+        var outcome = await Result(w, parked);
+        Assert.Equal((WorkflowOutcomeStatus.Cancelled, RunwickErrorCodes.WorkflowCancelled), (outcome.Status, outcome.Error!.Code));
+        Assert.Equal(("completed", 1, 1), ((await client.GetAsync(parked))!.CleanupState, scripts.Count("charge"), scripts.Count("refund:Cancelled")));
+        Assert.False(await client.CancelAsync(parked));
+        Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(parked, "approval", "late", "a-1")).Disposition);
+
+        var timed = (await client.StartAsync(new SuiteWorkflow("parked", 1), new WorkflowStartOptions { Timeout = TimeSpan.FromSeconds(1.5) })).RunId;
+        var late = await Result(w, timed);
+        Assert.Equal((WorkflowOutcomeStatus.TimedOut, RunwickErrorCodes.WorkflowTimedOut), (late.Status, late.Error!.Code));
+        Assert.Equal(1, scripts.Count("refund:TimedOut"));
+
+        // Both deadline jobs settle; the cancelled outcome stands.
+        await Task.Delay(TimeSpan.FromSeconds(3.5));
+        await WorkerHost.WaitUntil(() => p.ActivationsAsync(unfinishedOnly: true).GetAwaiter().GetResult() == 0, Long, "deadline jobs settled");
+        Assert.Equal("cancelled", await p.RunStateAsync(parked));
+    }
+
+    [Fact]
+    [Trait("Case", "WF09")]
+    public async Task Child_jobs_and_workflows_run_while_the_parent_holds_no_slot_and_finish_once()
+    {
+        await using var f = await Start("wf09");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["parent"] = async (_, wf, _) =>
+        {
+            await wf.RunJobAsync("receipt", new WorkJob("child-ok"));
+            var failed = await wf.TryRunJobAsync("label", new WorkJob("child-bad"));
+            var invoice = await wf.RunWorkflowAsync("invoice", new SuiteWorkflow("child", 41));
+            var broken = await wf.TryRunWorkflowAsync("broken", new SuiteWorkflow("child-throws"));
+            return $"{failed.Error!.Code}|{invoice}|{broken.Error!.Code}";
+        };
+        scripts.Scripts["child"] = async (input, wf, _) => (await wf.StepAsync("compute", () => Task.FromResult(input.N + 1))).ToString();
+        scripts.Scripts["child-throws"] = (_, _, _) => throw new InvalidOperationException("child bug");
+
+        await using var w = Host(f, scripts, concurrency: 1, maxExecutions: 2);
+        w.Script.On("child-bad", (_, _, _) => throw new PermanentJobFailureException("label_rejected", "No label."));
+        await w.StartAsync();
+        var parent = (await Client(w).StartAsync(new SuiteWorkflow("parent"))).RunId;
+        var outcome = await Result(w, parent);
+        Assert.Equal((WorkflowOutcomeStatus.Completed, $"{RunwickErrorCodes.WorkflowChildFailed}|42|{RunwickErrorCodes.WorkflowHandlerFailed}"),
+            (outcome.Status, outcome.Value));
+        Assert.Equal(1, w.Script.InvocationsOf("child-ok"));
+        Assert.Equal(1, scripts.Count("invoke:child"));
+        Assert.Equal(["job|resolved", "job|resolved", "workflow|resolved", "workflow|resolved"], await p.WaitsAsync(parent));
+        Assert.Equal(3, (await p.CountsAsync()).Runs);
+    }
+
+    [Fact]
+    [Trait("Case", "WF10-CONTINUE")]
+    public async Task Continue_as_new_moves_the_binding_and_pending_messages_once_and_the_result_follows_the_chain()
+    {
+        await using var f = await Start("wf10c");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["loop"] = async (input, wf, _) =>
+        {
+            var tick = await wf.ReadEventAsync<string>("tick");
+            if (input.N < 2)
+            {
+                await wf.ContinueAsNewAsync(new SuiteWorkflow("loop", input.N + 1));
+            }
+
+            return $"{input.N}:{tick.Value}";
+        };
+
+        await using var w = Host(f, scripts);
+        var client = Client(w);
+        var first = (await client.StartAsync(new SuiteWorkflow("loop"), new WorkflowStartOptions { BusinessId = "order-7" })).RunId;
+        foreach (var (body, id) in new[] { ("a", "t-1"), ("b", "t-2"), ("c", "t-3"), ("d", "t-4") })
+        {
+            await client.SignalAsync(first, "tick", body, id);
+        }
+
+        await w.StartAsync();
+        Assert.Equal("2:c", (await Result(w, first)).Value);
+        Assert.Equal("continued", await p.RunStateAsync(first));
+        var second = new WorkflowRunId(Guid.Parse((await p.RunFieldAsync(first, "successor_run_id"))!));
+        var last = new WorkflowRunId(Guid.Parse((await p.RunFieldAsync(second, "successor_run_id"))!));
+        Assert.Equal(("completed", "2"), (await p.RunStateAsync(last), await p.RunFieldAsync(last, "chain_depth")));
+        Assert.Equal((3, 1), await p.CountsAsync());
+        Assert.Equal((2, 1), await p.InboxAsync(last)); // c consumed, d moved on unconsumed
+        Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(last, "tick", "d again", "t-4")).Disposition);
+        Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(first, "tick", "e", "t-5")).Disposition);
+        Assert.Equal(second, (await client.GetAsync(first))!.SuccessorRunId);
+    }
+
+    [Fact]
+    [Trait("Case", "WF35")]
+    public async Task Controls_pause_resume_retry_and_cancel_with_receipt_replay_and_revision_checks()
+    {
+        await using var f = await Start("wfctl");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["pause"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go")).Value!;
+        scripts.Scripts["flaky"] = async (_, wf, _) =>
+            await wf.StepAsync("charge", () => scripts.Hit("charge") <= 3 ? throw new InvalidOperationException("down") : Task.FromResult("ok"));
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var control = w.Services.GetRequiredService<IWorkflowControl>();
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        async Task<WorkflowCommand> Cmd(WorkflowRunId run)
+        {
+            var row = (await store.GetAsync(run.Value, CancellationToken.None))!;
+            return new WorkflowCommand(Guid.CreateVersion7(), run.Value, row.Revision, Operator, row.Generation);
+        }
+
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("pause"))).RunId;
+        await WaitRunState(p, run, "waiting");
+        var pause = await Cmd(run);
+        var applied = await control.PauseAsync(pause);
+        Assert.True(applied is { Status: StoreStatus.Applied, Value.Effect: "paused" }, applied.ToString());
+        var replay = await control.PauseAsync(pause);
+        Assert.True(replay is { Status: StoreStatus.Applied, Replayed: true } && replay.Value!.Revision == applied.Value!.Revision, replay.ToString());
+        var stale = await control.PauseAsync(pause with { CommandId = Guid.CreateVersion7() });
+        Assert.Equal((StoreStatus.VersionConflict, "revision_conflict"), (stale.Status, stale.Error!.Code));
+        var again = await control.PauseAsync(await Cmd(run));
+        Assert.Equal((StoreStatus.InvalidState, "workflow_paused"), (again.Status, again.Error!.Code));
+
+        // A signal while paused is held: the run is ready with no activation until resume.
+        Assert.Equal(SignalDisposition.Accepted, (await Client(w).SignalAsync(run, "go", "hi", "g-1")).Disposition);
+        Assert.Equal(("ready", null), (await p.RunStateAsync(run), await p.RunFieldAsync(run, "activation_job")));
+        Assert.Equal(StoreStatus.Applied, (await control.ResumeAsync(await Cmd(run))).Status);
+        Assert.Equal("hi", (await Result(w, run)).Value);
+        Assert.Equal(["WorkflowPause", "WorkflowResume"], await p.HistoryAsync(run));
+        var closed = await control.CancelAsync(await Cmd(run));
+        Assert.Equal((StoreStatus.InvalidState, "workflow_run_closed"), (closed.Status, closed.Error!.Code));
+
+        // Retry after exhausted tries: a fresh budget, one more activation.
+        var flaky = (await Client(w).StartAsync(new SuiteWorkflow("flaky"))).RunId;
+        await WaitRunState(p, flaky, "needs_attention");
+        var stepId = await p.StepIdAsync(flaky, "charge");
+        var retry = await Cmd(flaky);
+        Assert.Equal("retrying", (await control.RetryStepAsync(retry, stepId)).Value!.Effect);
+        Assert.True((await control.RetryStepAsync(retry, stepId)).Replayed);
+        Assert.Equal("ok", (await Result(w, flaky)).Value);
+        Assert.Equal(["WorkflowRetryStep"], await p.HistoryAsync(flaky));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_start_intent_job_starts_one_run_per_business_id_and_refuses_a_changed_input()
+    {
+        await using var f = await Start("wfintent");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["quick"] = (input, _, _) => Task.FromResult("q" + input.N);
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var dispatcher = w.Services.GetRequiredService<IJobDispatcher>();
+        await dispatcher.DispatchAsync(WorkflowStartIntent.For(new SuiteWorkflow("quick", 1), "same"));
+        await dispatcher.DispatchAsync(WorkflowStartIntent.For(new SuiteWorkflow("quick", 1), "same"));
+        await dispatcher.DispatchAsync(WorkflowStartIntent.For(new SuiteWorkflow("quick", 2)));
+        await dispatcher.DispatchAsync(WorkflowStartIntent.For(new SuiteWorkflow("quick", 3), "same"));
+        await WorkerHost.WaitUntil(() => p.CountsAsync().GetAwaiter().GetResult().Runs == 2
+            && p.ActivationsAsync(unfinishedOnly: true).GetAwaiter().GetResult() == 0, Long, "two runs");
+        await Task.Delay(500);
+        Assert.Equal(2, (await p.CountsAsync()).Runs);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-REDIS-RACE")]
+    public async Task An_early_signal_racing_a_park_is_consumed_once_and_wakes_at_most_one_activation()
+    {
+        // 24 §2.2 on Redis: the signal and the park are separate scripts that check the run's cas; whichever commits second reads
+        // again. Each run either consumes the message before parking (one activation) or parks and is woken once (two).
+        await using var f = await Start("wf_race");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["race"] = async (input, wf, _) =>
+        {
+            await wf.StepAsync("before", () => Task.FromResult(scripts.Hit("before:" + input.N)));
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+        await using var w = Host(f, scripts, concurrency: 8);
+        await w.StartAsync();
+        var client = Client(w);
+        var runs = new List<WorkflowRunId>();
+        for (var i = 0; i < 24; i++)
+        {
+            runs.Add((await client.StartAsync(new SuiteWorkflow("race", i))).RunId);
+        }
+
+        // Signals land while the activations run, at varied moments before, during and after each park.
+        await Task.WhenAll(runs.Select(async (run, i) =>
+        {
+            await Task.Delay(i * 7 % 60);
+            Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "go", "v" + i, "m-" + i)).Disposition);
+        }));
+        foreach (var (run, i) in runs.Select((r, i) => (r, i)))
+        {
+            Assert.Equal("v" + i, (await Result(w, run)).Value);
+            Assert.Equal((1, 1), await p.InboxAsync(run));
+            Assert.Equal(1, scripts.Count("before:" + i));
+        }
+
+        await WorkerHost.WaitUntil(() => p.ActivationsAsync(unfinishedOnly: true).GetAwaiter().GetResult() == 0, Long, "settled");
+        var activations = await p.ActivationsAsync();
+        Assert.InRange(activations, runs.Count, 2 * runs.Count);
+        // One activation per start and one per park (each park is woken once): no duplicate or stale wake.
+        var parks = 0;
+        foreach (var run in runs)
+        {
+            parks += int.Parse((await p.RunFieldAsync(run, "activation_seq"))!, System.Globalization.CultureInfo.InvariantCulture) - 1;
+        }
+
+        Assert.Equal(runs.Count + parks, activations);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-REDIS-INTERRUPT")]
+    public async Task A_signal_commit_interrupted_after_each_write_is_finished_by_recovery_and_the_resend_is_a_duplicate()
+    {
+        await using var f = await Start("wf_intr");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["wait"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go")).Value!;
+
+        // No worker: each run is parked by a worker host first, then signalled with the store interrupted after write n.
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var runs = new List<WorkflowRunId>();
+        for (var i = 0; i < 12; i++)
+        {
+            runs.Add((await client.StartAsync(new SuiteWorkflow("wait", i))).RunId);
+        }
+
+        foreach (var run in runs)
+        {
+            await WaitRunState(p, run, "waiting");
+        }
+
+        await w.StopAsync();
+        await using var producer = Host(f, scripts, "producer");
+        var redis = producer.Services.GetRequiredService<RedisStore>();
+        var pclient = Client(producer);
+        var interrupted = 0;
+        var n = 1;
+        foreach (var run in runs)
+        {
+            redis.Runner.Client.FailAfter = n++;
+            try
+            {
+                await pclient.SignalAsync(run, "go", "x", "m-" + run.Value.ToString("N"));
+            }
+            catch (Exception ex) when (ex is StoreOutcomeUnknownException or WorkflowException)
+            {
+                interrupted++;
+            }
+            finally
+            {
+                redis.Runner.Client.FailAfter = 0;
+            }
+
+            // The resend (after recovery finished the stored intent) finds the message: exactly one message, one wake.
+            var resend = await pclient.SignalAsync(run, "go", "x", "m-" + run.Value.ToString("N"));
+            Assert.Contains(resend.Disposition, new[] { SignalDisposition.Duplicate, SignalDisposition.Accepted });
+            Assert.Equal((1, 1), await p.InboxAsync(run));
+            Assert.Equal("ready", await p.RunStateAsync(run));
+        }
+
+        Assert.True(interrupted > 0, "no call was interrupted");
+        Assert.Equal(runs.Count * 2, await p.ActivationsAsync());
+        await using var again = Host(f, scripts, "worker-2");
+        await again.StartAsync();
+        foreach (var run in runs)
+        {
+            Assert.Equal("x", (await Result(again, run)).Value);
+        }
+
+        Assert.Equal(runs.Count * 2, scripts.Count("invoke:wait"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-REDIS-LIMIT")]
+    public async Task A_fork_larger_than_one_script_may_write_is_refused_with_the_limit_code_and_writes_nothing()
+    {
+        await using var f = await Start("wf_limit");
+        var p = Probe(f);
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
+        var job = Guid.Parse((await p.RunFieldAsync(run, "activation_job"))!);
+        var attempt = Guid.NewGuid();
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, job, attempt, (_, _) => true, CancellationToken.None));
+        var result = new byte[4096]; // 1,100 copied steps of 4 KiB: more than the 4 MiB one Redis command may write (22 §4.3)
+        for (var i = 0; i < 1100; i++)
+        {
+            var id = "s" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            await store.SaveStepAsync(run.Value, attempt, id, new SavedStep(id, i, "step", id, null, 0, new byte[32], "succeeded", result, null, null, 1),
+                [], new Dictionary<string, string>(), CancellationToken.None);
+        }
+
+        var before = await p.CountsAsync();
+        var row = (await store.GetAsync(run.Value, CancellationToken.None))!;
+        var fork = await w.Services.GetRequiredService<IWorkflowControl>()
+            .ForkAsync(new WorkflowCommand(Guid.CreateVersion7(), run.Value, row.Revision, Operator, row.Generation), "s1099", "fork-1");
+        Assert.Equal((StoreStatus.InvalidRequest, RunwickErrorCodes.WorkflowLimitExceeded), (fork.Status, fork.Error!.Code));
+        Assert.Equal(before, await p.CountsAsync());
+        Assert.Equal(row.Revision, (await store.GetAsync(run.Value, CancellationToken.None))!.Revision);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-REDIS-UPGRADE")]
+    public async Task A_layout_3_store_upgrades_in_place_to_layout_4_and_then_runs_workflows()
+    {
+        // Its own database of the test server: rw:store is shared by every application of a database.
+        var config = RedisServer.Configuration + ",defaultDatabase=9";
+        var mux = await RedisServer.AdminAsync();
+        await mux.GetServer(mux.GetEndPoints()[0]).FlushDatabaseAsync(9);
+        var db = mux.GetDatabase(9);
+        try
+        {
+            var created = await RunwickRedisMigrations.MigrateAsync(config);
+            var app = "wfupg_" + Guid.NewGuid().ToString("N")[..8];
+            var scripts = new SuiteScripts();
+            scripts.Scripts["quick"] = (input, _, _) => Task.FromResult("q" + input.N);
+            static WorkerHost Open(string config, string app, SuiteScripts scripts) =>
+                WorkerHost.Create(RedisServer.Prefix + config, app, new Runwick.Harness.Faults.HarnessFaultInjector(), 1,
+                    services: s => s.AddSingleton(scripts), configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>());
+            await using (var first = Open(config, app, scripts))
+            {
+                await first.StartAsync();
+                await first.DispatchAsync("before-upgrade");
+                await WorkerHost.WaitUntil(() => first.Script.Completed.ContainsKey("before-upgrade"), Long, "job before the upgrade");
+            }
+
+            // Back to exactly what a layout 3 binary left: layout 4 only adds keys, so the stamps are the whole difference.
+            var meta = RxClient.Meta(app);
+            var three = Convert.ToHexStringLower(Migrations.RedisMigrator.Manifest(3).Digest);
+            await db.HashSetAsync("rw:store", [new("layout", 3), new("digest", three), new("manifest", Migrations.RedisMigrator.Manifest(3).Json.ToJsonString())]);
+            await db.HashSetAsync(meta, [new("layout", 3), new("digest", three)]);
+            var keys = (await mux.GetServer(mux.GetEndPoints()[0]).KeysAsync(9, "*").ToListAsync()).Count;
+
+            // A pending intent blocks the upgrade with nothing changed; once it is gone, the upgrade stamps layout 4 and keeps all data.
+            await db.HashSetAsync(meta, "intent", "x");
+            var blocked = await Assert.ThrowsAsync<RedisMigrationException>(() => RunwickRedisMigrations.MigrateAsync(config));
+            Assert.Equal("intent_pending", blocked.Code);
+            Assert.Equal("3", (string?)await db.HashGetAsync("rw:store", "layout"));
+            await db.HashDeleteAsync(meta, "intent");
+
+            var upgraded = await RunwickRedisMigrations.MigrateAsync(config);
+            Assert.Equal((created.StoreId, 4L, "layout-4"), (upgraded.StoreId, upgraded.LayoutRevision, string.Join(",", upgraded.AppliedPhases)));
+            Assert.Equal(("4", "4"), ((string?)await db.HashGetAsync("rw:store", "layout"), (string?)await db.HashGetAsync(meta, "layout")));
+            Assert.Equal(keys, (await mux.GetServer(mux.GetEndPoints()[0]).KeysAsync(9, "*").ToListAsync()).Count);
+            Assert.Empty((await RunwickRedisMigrations.MigrateAsync(config)).AppliedPhases); // a second run finds nothing to do
+
+            await using var second = Open(config, app, scripts);
+            await second.StartAsync();
+            var run = (await Client(second).StartAsync(new SuiteWorkflow("quick", 4))).RunId;
+            Assert.Equal("q4", (await Result(second, run)).Value);
+        }
+        finally
+        {
+            await mux.GetServer(mux.GetEndPoints()[0]).FlushDatabaseAsync(9);
+        }
+    }
+}

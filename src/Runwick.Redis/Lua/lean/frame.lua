@@ -91,7 +91,7 @@ function L.frame()
   local mr = redis.call('HMGET', META, 'store', 'guard', 'mode', 'layout', 'epoch', 'reqepoch', 'caps', 'admission', 'rev', 'nextevent')
   local m = { store = mr[1] or nil, guard = mr[2] or nil, mode = mr[3] or nil, layout = mr[4] or nil, epoch = mr[5] or nil,
     reqepoch = mr[6] or nil, caps = mr[7] or nil, admission = mr[8] or nil, rev = mr[9] or nil, nextevent = mr[10] or nil }
-  if m.store ~= STORE or (m.guard and m.guard ~= '') or m.mode ~= 'normal' or m.layout ~= '3' or m.epoch ~= '1' then return nil end
+  if m.store ~= STORE or (m.guard and m.guard ~= '') or m.mode ~= 'normal' or m.layout ~= '4' or m.epoch ~= '1' then return nil end
   if CMD == '' or sfind(CMD, '[|\n]') then return nil end -- not packable as an event pack's command id (U.flush_events writes rows)
   if GATE == 'c' then
     local re = tonumber(m.reqepoch or '1')

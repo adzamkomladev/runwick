@@ -53,7 +53,7 @@ internal interface IWorkflowControl
 internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry jobs, IServiceProvider services, TimeProvider time) : IWorkflowControl
 {
     IWorkflowStore Store => (IWorkflowStore?)services.GetService(typeof(IWorkflowStore))
-        ?? throw new WorkflowException(RunwickErrorCodes.WorkflowsUnsupported, "Workflows are not supported by this store yet.");
+        ?? throw new WorkflowException(RunwickErrorCodes.WorkflowsUnsupported, "No workflow store is registered: configure a PostgreSQL, SQLite or Redis store.");
 
     Task<StoreReply<WorkflowControlResult>> Apply(WorkflowCommand command, WorkflowAction action, CancellationToken ct) =>
         Store.ControlAsync(command, action, ct);

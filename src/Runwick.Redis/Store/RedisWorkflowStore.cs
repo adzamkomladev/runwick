@@ -1,0 +1,1369 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Runwick.Dispatching;
+using Runwick.Protocol;
+using Runwick.Worker;
+using Runwick.Workflows;
+using StackExchange.Redis;
+
+namespace Runwick.Redis.Store;
+
+/// <summary>
+/// Workflow storage on Redis (24 §16, layout 4). Redis has no caller transaction, so every transition is decided by this class on
+/// what one read script returned (<c>wf_read.lua</c>, at one revision, with the server clock) and written by one commit script
+/// (<c>wf_commit.lua</c>) that first checks guards (each run's <c>cas</c> counter, the <c>owner</c> field as the ownership fence, the
+/// bindings and child links it read) and then, all or nothing, finishes the current activation job (with its Finish/1 receipt, so the
+/// worker sees a staged completion), creates the new jobs through the dispatch core and writes the workflow keys. A commit whose guard
+/// fails changes nothing and the transition is read and decided again: a signal and a park of the same run therefore serialize as
+/// they do under PostgreSQL's row lock (24 §2.2). The decision logic is <c>PgWorkflowStore</c>'s, step for step.
+/// </summary>
+internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runner, Hosting.RunwickRuntime runtime, DispatchPreparer preparer,
+    TimeProvider time) : IWorkflowStore
+{
+    // ------------------------------------------------------------------ keys (22 §3.1, layout 4): all under the application's prefix
+
+    const string Bindings = "wf:bind", Runs = "wf:runs", Kids = "wf:kids", AttrIndex = "wf:attrs";
+
+    static string Hex(Guid g) => RxClient.Hex(g);
+
+    static string RunKey(Guid id) => "wf:" + Hex(id);
+
+    static string Sub(Guid id, char part) => "wf:" + Hex(id) + ":" + part;
+
+    static string BindField(string name, string business) => Encoding.UTF8.GetByteCount(name).ToString(CultureInfo.InvariantCulture) + ":" + name + business;
+
+    /// <summary>Attribute index member: length-prefixed name and value, then the run, so a (name, value) prefix selects exactly its runs.</summary>
+    static string AttrPrefix(string name, string value) =>
+        Encoding.UTF8.GetByteCount(name).ToString(CultureInfo.InvariantCulture) + ":" + name + Encoding.UTF8.GetByteCount(value).ToString(CultureInfo.InvariantCulture) + ":" + value;
+
+    static readonly JsonSerializerOptions JsonOptions = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
+    internal static string Enc<T>(T value) => JsonSerializer.Serialize(value, JsonOptions);
+
+    internal static T Dec<T>(RedisValue value) => JsonSerializer.Deserialize<T>((string)value!, JsonOptions)!;
+
+    string App => runtime.Registry.Application;
+
+    static bool Terminal(string state) => state is "completed" or "failed" or "cancelled" or "timed_out" or "continued";
+
+    /// <summary>Terminal, or compensating a terminal run (24 §13.6): no signal, cancel or deadline acts on it.</summary>
+    static bool Closed(WfRunDoc run) => Terminal(run.State) || (run.Compensating && run.PriorState is { } prior && Terminal(prior));
+
+    // ------------------------------------------------------------------ one transition: read, decide, commit (retry on a changed read)
+
+    [Flags]
+    internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, All = 63 }
+
+    /// <summary>What one transition read and will write. Writes to a run's keys mark the run, whose <c>cas</c> then moves by one.</summary>
+    internal sealed class Wx(CancellationToken ct)
+    {
+        public CancellationToken Ct { get; } = ct;
+
+        public DateTimeOffset Now { get; set; }
+
+        public bool HasNow { get; set; }
+
+        public Dictionary<Guid, WfRun> Runs { get; } = [];
+
+        public List<RedisValue> Guards { get; } = [];
+
+        public List<RedisValue> Writes { get; } = [];
+
+        public List<RedisValue> Items { get; } = [];
+
+        public int GuardCount { get; set; }
+
+        public int WriteCount { get; set; }
+
+        public int ItemCount { get; set; }
+
+        /// <summary>Complete the current activation job in this commit (the staged completion of 08 §8).</summary>
+        public bool Finish { get; set; }
+
+        public bool HasWrites => WriteCount > 0 || ItemCount > 0 || Runs.Values.Any(r => r.Dirty);
+
+        public void Guard(string key, string field, string expected)
+        {
+            Guards.Add(key);
+            Guards.Add(field);
+            Guards.Add(expected);
+            GuardCount++;
+        }
+
+        public void Write(string op, string key, RedisValue a, RedisValue b)
+        {
+            Writes.Add(op);
+            Writes.Add(key);
+            Writes.Add(a);
+            Writes.Add(b);
+            WriteCount++;
+        }
+
+        public void HSet(string key, string field, RedisValue value) => Write("H", key, field, value);
+
+        public void HDel(string key, string field) => Write("HD", key, field, RedisValue.EmptyString);
+
+        public void ZAdd(string key, string member) => Write("Z", key, member, RedisValue.EmptyString);
+
+        public void ZRem(string key, string member) => Write("ZR", key, member, RedisValue.EmptyString);
+    }
+
+    /// <summary>The current activation's staged completion (08 §8.1): prepared once, recorded when the commit carrying it applied.</summary>
+    sealed class Staging(IServiceProvider scope)
+    {
+        JobContextHolder? _holder;
+        bool _done;
+
+        public StoreCommand<FinishRequest>? Command { get; private set; }
+
+        public StoreCommand<FinishRequest> Prepare()
+        {
+            if (Command is { } prepared)
+            {
+                return prepared;
+            }
+
+            _holder = scope.GetService(typeof(JobContextHolder)) as JobContextHolder;
+            if (_holder is not { Entry: { } entry, Engine: { } engine })
+            {
+                throw new JobCompletionException(RunwickErrorCodes.NoActiveAttempt, "Transactional completion is available only inside a job attempt.");
+            }
+
+            return Command = engine.PrepareStagedCompletion(entry);
+        }
+
+        public void Recorded()
+        {
+            _done = true;
+            _holder!.Engine!.RecordStagedCompletion(_holder.Entry!, Command!, static () => false); // the script is the transaction: already ended
+        }
+
+        public void Release(bool ownershipLost)
+        {
+            if (Command is null || _done)
+            {
+                return;
+            }
+
+            _done = true;
+            _holder!.Engine!.AbandonStagedCompletion(_holder.Entry!, ownershipLost);
+        }
+
+        /// <summary>The prepared finish is no longer part of the transition (it was decided again without one): allow a later one.</summary>
+        public void Reset()
+        {
+            if (Command is not null && !_done)
+            {
+                _holder!.Engine!.AbandonStagedCompletion(_holder.Entry!, ownershipLost: false);
+                Command = null;
+            }
+        }
+    }
+
+    static readonly HashSet<string> JobRefusals = new(StringComparer.Ordinal)
+    {
+        "stale_lease", "ownership_mismatch", "lease_expired", "job_terminal", "job_not_found", "invalid_state",
+    };
+
+    /// <summary>
+    /// Runs one transition: <paramref name="body"/> reads through its transition's helpers and records its writes; when it
+    /// wrote anything the commit script applies it, and a commit refused because a guarded value moved runs the body again.
+    /// </summary>
+    async Task<T> Do<T>(string operation, Func<Wx, Task<T>> body, CancellationToken ct, IServiceProvider? attemptScope = null,
+        RxLane lane = RxLane.Producer)
+    {
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var staging = attemptScope is null ? null : new Staging(attemptScope);
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                var wx = new Wx(ct);
+                var value = await body(wx).ConfigureAwait(false);
+                if (!wx.Finish)
+                {
+                    staging?.Reset();
+                }
+
+                if (!wx.HasWrites && !wx.Finish)
+                {
+                    return value;
+                }
+
+                var finish = wx.Finish ? staging!.Prepare() : null;
+                RxReply r;
+                try
+                {
+                    r = await CommitAsync(wx, new RxOp(App, Guid.CreateVersion7(), operation, DateTimeOffset.MaxValue, null, lane, 'd'), null, "{}", finish)
+                        .ConfigureAwait(false);
+                }
+                catch (StoreOutcomeUnknownException) when (finish is not null)
+                {
+                    // Applied or not, recovery decides it: the worker resolves the finish's receipt (08 §8.2) instead of finishing again.
+                    staging!.Recorded();
+                    throw;
+                }
+
+                if (r.HasValue)
+                {
+                    if (finish is not null)
+                    {
+                        staging!.Recorded();
+                    }
+
+                    return value;
+                }
+
+                if (r.Code == "workflow_conflict")
+                {
+                    await BackoffAsync(attempt, ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (finish is not null && r.Code is { } code && JobRefusals.Contains(code))
+                {
+                    staging!.Release(ownershipLost: true);
+                    throw new JobOwnershipLostException($"The attempt no longer owns its activation job ({code}).");
+                }
+
+                throw Refused(r);
+            }
+        }
+        finally
+        {
+            staging?.Release(ownershipLost: false);
+        }
+    }
+
+    static Exception Refused(RxReply r) => r.Code is "intent_too_large" or "intent_too_many_keys" or "intent_too_many_mutations"
+        ? new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"The change is larger than one Redis command may write ({r.Code}, 22 §4.3).")
+        : new WorkflowException(r.Code ?? "store_error", $"The Redis store refused the workflow change: {r.Status} {r.Code} {r.Detail}");
+
+    static Task BackoffAsync(int attempt, CancellationToken ct) =>
+        attempt < 2 ? Task.CompletedTask : Task.Delay(Math.Min(50, 1 << Math.Min(attempt, 5)) + Random.Shared.Next(5), ct);
+
+    /// <summary>The commit script call (<c>wf_commit.lua</c>): the runs this transition changed, its guards, writes, jobs and finish.</summary>
+    async Task<RxReply> CommitAsync(Wx wx, RxOp op, string? refusal, string result, StoreCommand<FinishRequest>? finish)
+    {
+        foreach (var run in wx.Runs.Values.Where(r => r.Dirty))
+        {
+            var key = RunKey(run.Id);
+            wx.HSet(key, "doc", Enc(run.Doc));
+            wx.HSet(key, "cas", (run.Cas + 1).ToString(CultureInfo.InvariantCulture));
+            if (run.Doc.OwnerAttempt is { } owner)
+            {
+                wx.HSet(key, "owner", Hex(owner));
+            }
+            else if (run.Owner is not null)
+            {
+                wx.HDel(key, "owner");
+            }
+        }
+
+        var storeId = runtime.StoreId;
+        var args = new List<RedisValue>(16 + wx.Guards.Count + wx.Writes.Count + wx.Items.Count)
+        {
+            refusal ?? "", result,
+            finish is null ? "" : RedisStore.Json(RedisStore.FinishBody(finish.Body)), RedisStore.Draw(),
+            finish is null ? "" : Hex(finish.CommandId),
+            finish is null ? "" : Convert.ToHexStringLower(store.FinishFingerprint(storeId, finish)),
+            finish is null ? 0 : finish.NotAfter.ToUnixTimeMilliseconds(),
+            Operations.RetentionClass(Operations.Finish), (long)Operations.RetentionFloor(Operations.Finish).TotalMilliseconds,
+            wx.GuardCount,
+        };
+        args.AddRange(wx.Guards);
+        args.Add(wx.WriteCount);
+        args.AddRange(wx.Writes);
+        args.Add(wx.ItemCount);
+        args.AddRange(wx.Items);
+        return await runner.WriteAsync(op, RxScript.Write("wf_commit"), [.. args], wx.Ct).ConfigureAwait(false);
+    }
+
+    // ------------------------------------------------------------------ reads
+
+    /// <summary>One read script call (<c>wf_read.lua</c>); the first call of a transition fixes its decision time (the server clock).</summary>
+    async Task<RedisResult[]> ReadAsync(Wx wx, List<(string Kind, string Key, string A, string B)> commands)
+    {
+        var args = new List<RedisValue>(1 + commands.Count * 4) { commands.Count };
+        foreach (var (kind, key, a, b) in commands)
+        {
+            args.Add(kind);
+            args.Add(key);
+            args.Add(a);
+            args.Add(b);
+        }
+
+        var reply = await runner.ReadAsync(App, RxScript.Read("wf_read"), RxLane.Producer, [.. args], wx.Ct).ConfigureAwait(false);
+        switch ((string)reply[0]!)
+        {
+            case "OK":
+                if (!wx.HasNow)
+                {
+                    // Microseconds of the server clock (TIME), so records written by successive transitions keep their order.
+                    var micros = long.Parse((string)reply[1]!, CultureInfo.InvariantCulture);
+                    wx.Now = DateTimeOffset.UnixEpoch.AddTicks(micros * 10);
+                    wx.HasNow = true;
+                }
+
+                return reply[3..];
+            case "CLOSED":
+                throw new StoreNotAppliedException("application_maintenance");
+            default:
+                throw new StoreNotAppliedException((string?)reply[1] ?? "store_unavailable");
+        }
+    }
+
+    static Dictionary<string, RedisValue> Hash(RedisResult r)
+    {
+        var a = (RedisResult[])r!;
+        var map = new Dictionary<string, RedisValue>(a.Length / 2, StringComparer.Ordinal);
+        for (var i = 0; i < a.Length; i += 2)
+        {
+            map[(string)a[i]!] = (RedisValue)a[i + 1];
+        }
+
+        return map;
+    }
+
+    /// <summary>
+    /// Reads a run (and the parts asked for) once per transition and guards its <c>cas</c>: a commit after any other change to the run
+    /// is refused. <paramref name="fields"/> are extra single fields of the run's own keys, returned in <see cref="WfRun.Fields"/>.
+    /// </summary>
+    async Task<WfRun?> ReadRunAsync(Wx wx, Guid id, Parts parts, params (string Key, string Field)[] fields)
+    {
+        if (wx.Runs.TryGetValue(id, out var known))
+        {
+            return known;
+        }
+
+        var commands = new List<(string, string, string, string)> { ("H", RunKey(id), "", "") };
+        var order = new List<char>();
+        foreach (var (flag, part) in new[] { (Parts.Steps, 's'), (Parts.Attempts, 't'), (Parts.Waits, 'w'), (Parts.Inbox, 'i'), (Parts.Attrs, 'a'), (Parts.Superseded, 'x') })
+        {
+            if (parts.HasFlag(flag))
+            {
+                commands.Add(("H", Sub(id, part), "", ""));
+                order.Add(part);
+            }
+        }
+
+        foreach (var (key, field) in fields)
+        {
+            commands.Add(("G", key, field, ""));
+        }
+
+        var a = await ReadAsync(wx, commands).ConfigureAwait(false);
+        var head = Hash(a[0]);
+        if (!head.TryGetValue("doc", out var doc))
+        {
+            wx.Guard(RunKey(id), "cas", "");
+            return null;
+        }
+
+        var run = new WfRun(id, Dec<WfRunDoc>(doc), long.Parse((string)head["cas"]!, CultureInfo.InvariantCulture),
+            head.TryGetValue("input", out var input) ? (byte[])input! : [], head.TryGetValue("owner", out var owner) ? (string?)owner : null);
+        for (var i = 0; i < order.Count; i++)
+        {
+            var map = Hash(a[i + 1]);
+            switch (order[i])
+            {
+                case 's':
+                    foreach (var (k, v) in map)
+                    {
+                        run.Steps[k] = Dec<WfStep>(v);
+                    }
+
+                    break;
+                case 't':
+                    foreach (var k in map.Keys)
+                    {
+                        var bar = k.LastIndexOf('|');
+                        var step = k[..bar];
+                        var n = int.Parse(k[(bar + 1)..], CultureInfo.InvariantCulture);
+                        run.AttemptMax[step] = Math.Max(run.AttemptMax.GetValueOrDefault(step), n);
+                    }
+
+                    break;
+                case 'w':
+                    foreach (var (k, v) in map)
+                    {
+                        run.Waits[k] = Dec<WfWait>(v);
+                    }
+
+                    break;
+                case 'i':
+                    foreach (var (k, v) in map)
+                    {
+                        if (k.StartsWith("m:", StringComparison.Ordinal))
+                        {
+                            run.MessageSeq[k[2..]] = long.Parse((string)v!, CultureInfo.InvariantCulture);
+                        }
+                        else
+                        {
+                            var m = Dec<WfMessage>(v);
+                            run.Inbox[m.Seq] = m;
+                        }
+                    }
+
+                    break;
+                case 'a':
+                    foreach (var (k, v) in map)
+                    {
+                        run.Attributes[k] = (string)v!;
+                    }
+
+                    break;
+                case 'x':
+                    foreach (var v in map.Values)
+                    {
+                        var x = Dec<WfSuperseded>(v);
+                        if (x.Kind == "step" && x.Attempts is { } n)
+                        {
+                            run.Bases[x.RecordId] = Math.Max(run.Bases.GetValueOrDefault(x.RecordId), n);
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        for (var i = 0; i < fields.Length; i++)
+        {
+            run.Fields[fields[i].Key + "\n" + fields[i].Field] = (RedisValue)a[order.Count + 1 + i];
+        }
+
+        wx.Runs[id] = run;
+        wx.Guard(RunKey(id), "cas", run.Cas.ToString(CultureInfo.InvariantCulture));
+        return run;
+    }
+
+    /// <summary>One field of a shared key (a binding, a child link), guarded: the commit is refused if it changed meanwhile.</summary>
+    async Task<string?> FieldAsync(Wx wx, string key, string field)
+    {
+        var a = await ReadAsync(wx, [("G", key, field, "")]).ConfigureAwait(false);
+        var value = a[0].IsNull ? null : (string?)a[0];
+        wx.Guard(key, field, value ?? "");
+        return value;
+    }
+
+    /// <summary>Job hash fields (not guarded: the recovery pass rechecks them in the transition that acts, as PostgreSQL does).</summary>
+    async Task<string?[]> JobFieldsAsync(Wx wx, IReadOnlyList<(Guid Job, string Field)> fields)
+    {
+        if (fields.Count == 0)
+        {
+            return [];
+        }
+
+        var a = await ReadAsync(wx, [.. fields.Select(f => ("G", "job:" + Hex(f.Job), f.Field, ""))]).ConfigureAwait(false);
+        return [.. a.Select(r => r.IsNull ? null : (string?)r)];
+    }
+
+    static void Touch(WfRun run) => run.Dirty = true;
+
+    // ------------------------------------------------------------------ shared transition steps (as PgWorkflowStore)
+
+    /// <summary>Stages a job through the dispatch core of the commit; returns its ID.</summary>
+    Guid Stage(Wx wx, IQueueJob job, DispatchOptions? options)
+    {
+        var prepared = preparer.Prepare(runtime.StoreId, job, options);
+        RedisStore.AddItemArgs(wx.Items, new DispatchItem(prepared.Intent, prepared.Scopes, prepared.Digests) { Rates = preparer.RatesFor(prepared.Intent) });
+        wx.ItemCount++;
+        return prepared.Intent.ProposedJobId;
+    }
+
+    /// <summary>Stages an activation whose payload version is the workflow version's capability number (24 §10).</summary>
+    Guid StageActivation(Wx wx, Guid runId, long seq, WfRunDoc run, string? waitId, DateTimeOffset? notBefore, bool deadline = false) =>
+        Stage(wx, new WorkflowActivation(runId, seq, waitId, deadline) { Capability = WorkflowValues.Capability(run.Name, run.Version) },
+            new DispatchOptions { Queue = run.Queue, NotBefore = notBefore });
+
+    /// <summary>
+    /// Makes the run ready with a new activation (a wake, an abandonment or a repair; <paramref name="bump"/> fences older jobs). A paused
+    /// run is made ready without an activation, which resume stages (24 §13.1), unless <paramref name="force"/>.
+    /// </summary>
+    void Ready(Wx wx, WfRun run, bool bump, bool force = false)
+    {
+        var d = run.Doc;
+        var seq = bump ? d.Seq + 1 : d.Seq;
+        d.ActivationJob = d.PausedAt is not null && d.AbandonReason is null && !force ? null : StageActivation(wx, run.Id, seq, d, null, null);
+        d.State = "ready";
+        d.Seq = seq;
+        d.OwnerAttempt = null;
+        d.OwnerJob = null;
+        d.Revision++;
+        d.UpdatedAt = wx.Now;
+        Touch(run);
+    }
+
+    /// <summary>Inserts a run with its first activation and, when it has a deadline, the deadline activation (24 §8).</summary>
+    WfRun InsertRun(Wx wx, NewRun run, Guid? parentRun, string? parentWait, Guid? predecessor, int depth, Guid? source = null, string? sourceKind = null,
+        string? sourceStep = null)
+    {
+        var doc = new WfRunDoc
+        {
+            Application = run.Application, Name = run.Name, Version = run.Version, Queue = run.Queue, BusinessId = run.BusinessId, State = "ready",
+            Revision = 1, Seq = 1, CreatedAt = wx.Now, UpdatedAt = wx.Now, DeadlineAt = run.Timeout is { } t ? wx.Now + t : null, ParentRun = parentRun,
+            ParentWait = parentWait, PredecessorRun = predecessor, ChainDepth = depth, Generation = 1, SourceRun = source, SourceKind = sourceKind,
+            SourceStep = sourceStep,
+        };
+        doc.ActivationJob = StageActivation(wx, run.RunId, 1, doc, null, null);
+        var created = new WfRun(run.RunId, doc, 0, run.Input, null) { Dirty = true };
+        wx.Runs[run.RunId] = created;
+        wx.Guard(RunKey(run.RunId), "cas", "");
+        wx.HSet(RunKey(run.RunId), "input", run.Input);
+        wx.ZAdd(Runs, Hex(run.RunId));
+        SaveAttributes(wx, created, run.Attributes ?? new Dictionary<string, string>());
+        if (doc.DeadlineAt is { } deadline)
+        {
+            StageActivation(wx, run.RunId, 0, doc, null, deadline, deadline: true);
+        }
+
+        return created;
+    }
+
+    void SaveAttributes(Wx wx, WfRun run, IReadOnlyDictionary<string, string> attributes)
+    {
+        foreach (var (name, value) in attributes)
+        {
+            if (run.Attributes.TryGetValue(name, out var old))
+            {
+                if (old == value)
+                {
+                    continue;
+                }
+
+                wx.ZRem(AttrIndex, AttrPrefix(name, old) + Hex(run.Id));
+            }
+
+            run.Attributes[name] = value;
+            wx.HSet(Sub(run.Id, 'a'), name, value);
+            wx.ZAdd(AttrIndex, AttrPrefix(name, value) + Hex(run.Id));
+            Touch(run);
+        }
+    }
+
+    void PutStep(Wx wx, WfRun run, WfStep step)
+    {
+        run.Steps[step.StepId] = step;
+        wx.HSet(Sub(run.Id, 's'), step.StepId, Enc(step));
+        Touch(run);
+    }
+
+    void PutWait(Wx wx, WfRun run, WfWait wait)
+    {
+        run.Waits[wait.WaitId] = wait;
+        wx.HSet(Sub(run.Id, 'w'), wait.WaitId, Enc(wait));
+        Touch(run);
+    }
+
+    void PutMessage(Wx wx, WfRun run, WfMessage message)
+    {
+        run.Inbox[message.Seq] = message;
+        wx.HSet(Sub(run.Id, 'i'), message.Seq.ToString(CultureInfo.InvariantCulture), Enc(message));
+        Touch(run);
+    }
+
+    /// <summary>The ownership fence (24 §2.3): this attempt owns the running run; the commit checks the <c>owner</c> field again.</summary>
+    static WfRun Fence(Wx wx, WfRun? run, Guid runId, Guid attemptId)
+    {
+        if (run is null || run.Doc.State != "running" || run.Doc.OwnerAttempt != attemptId)
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
+        }
+
+        wx.Guard(RunKey(runId), "owner", Hex(attemptId));
+        run.Doc.Revision++;
+        run.Doc.UpdatedAt = wx.Now;
+        Touch(run);
+        return run;
+    }
+
+    static bool Due(Wx wx, WfRunDoc run) => run.DeadlineAt is { } d && d <= wx.Now;
+
+    // ------------------------------------------------------------------ start and claim
+
+    public Task<WorkflowStart> StartAsync(NewRun run, CancellationToken ct) => Do("WorkflowStart", wx => Start(wx, run), ct);
+
+    async Task<WorkflowStart> Start(Wx wx, NewRun run)
+    {
+        if (await FieldAsync(wx, Bindings, BindField(run.Name, run.BusinessId)).ConfigureAwait(false) is { } bound)
+        {
+            var binding = Dec<WfBinding>(bound);
+            return binding.Digest.AsSpan().SequenceEqual(run.InputDigest)
+                ? new WorkflowStart(new WorkflowRunId(binding.RunId), false)
+                : throw new WorkflowException(RunwickErrorCodes.WorkflowStartConflict,
+                    $"Business ID '{run.BusinessId}' of workflow {run.Name} is bound to run {binding.RunId} with a different input.");
+        }
+
+        Bind(wx, run);
+        InsertRun(wx, run, null, null, null, 0);
+        return new WorkflowStart(new WorkflowRunId(run.RunId), true);
+    }
+
+    static void Bind(Wx wx, NewRun run) =>
+        wx.HSet(Bindings, BindField(run.Name, run.BusinessId), Enc(new WfBinding(run.RunId, run.InputDigest, wx.Now)));
+
+    public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
+        Func<string, int, bool> supported, CancellationToken ct) => Do<RunSnapshot?>("WorkflowClaim", async wx =>
+    {
+        var run = await ReadRunAsync(wx, runId, Parts.All).ConfigureAwait(false);
+        if (run is null || run.Doc.Seq != activationSeq)
+        {
+            return null;
+        }
+
+        var d = run.Doc;
+        var retake = d.State == "running" && d.OwnerJob == jobId;
+        if (!retake && waitId is null && d.State != "ready")
+        {
+            return null;
+        }
+
+        if (!retake && waitId is not null)
+        {
+            if (d.State != "waiting" || !run.Waits.TryGetValue(waitId, out var fired) || fired.State != "open")
+            {
+                return null;
+            }
+
+            fired.State = fired.Kind is "sleep" or "retry" ? "resolved" : "timed_out";
+            fired.ResolvedAt = wx.Now;
+            PutWait(wx, run, fired);
+
+            // A group that timed out retires its open members: later deliveries to them are refused (24 §7.2).
+            foreach (var member in run.Waits.Values.Where(w => w.GroupId == waitId && w.State == "open").ToList())
+            {
+                member.State = "retired";
+                member.ResolvedAt = wx.Now;
+                PutWait(wx, run, member);
+            }
+        }
+
+        if (d.PausedAt is not null && d.AbandonReason is null && !retake)
+        {
+            // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one.
+            d.State = "ready";
+            d.ActivationJob = null;
+            d.OwnerAttempt = null;
+            d.OwnerJob = null;
+            d.Revision++;
+            d.UpdatedAt = wx.Now;
+            Touch(run);
+            return null;
+        }
+
+        if (!supported(d.Name, d.Version))
+        {
+            // Thrown before anything is written: the run keeps its state for a worker that registered this version.
+            throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported, $"This worker has no handler for workflow {d.Name} version {d.Version}.");
+        }
+
+        d.State = "running";
+        d.OwnerAttempt = attemptId;
+        d.OwnerJob = jobId;
+        d.Revision++;
+        d.UpdatedAt = wx.Now;
+        Touch(run);
+        return Snapshot(run);
+    }, ct, lane: RxLane.Settlement);
+
+    public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => Do("WorkflowLoad", async wx =>
+        Snapshot(Fence(wx, await ReadRunAsync(wx, runId, Parts.All).ConfigureAwait(false), runId, attemptId)), ct, lane: RxLane.Settlement);
+
+    static RunSnapshot Snapshot(WfRun run)
+    {
+        var d = run.Doc;
+        var steps = run.Steps.Values.Select(s => s.ToSaved()).ToList();
+        return new RunSnapshot(run.Id, d.Name, d.Version, run.Input, steps, new Dictionary<string, int>(run.AttemptMax, StringComparer.Ordinal),
+            [.. run.Waits.Values.Select(w => w.ToRecord())],
+            [.. run.Inbox.Values.Select(m => new InboxMessage(m.Seq, m.EventName, m.MessageId, m.Payload, m.ConsumedBy, m.CorrelationId, m.AcceptedAt))])
+        {
+            AbandonReason = d.AbandonReason,
+            DeadlineAt = d.DeadlineAt,
+            ChainDepth = d.ChainDepth,
+            Generation = d.Generation,
+            Application = d.Application,
+            AttemptBase = new Dictionary<string, int>(run.Bases, StringComparer.Ordinal),
+            Attributes = new Dictionary<string, string>(run.Attributes, StringComparer.Ordinal),
+            Compensation = d.Compensating ? d.CompensationSteps?.Select(id => steps.Single(s => s.StepId == id && s.Kind == "step")).ToList() : null,
+        };
+    }
+
+    // ------------------------------------------------------------------ steps, waits, park
+
+    public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct) => Do("WorkflowSaveStep", async wx =>
+    {
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs, (Sub(runId, 's'), stepId)).ConfigureAwait(false), runId, attemptId);
+        if (step is not null && run.Fields[Sub(runId, 's') + "\n" + stepId].IsNull)
+        {
+            PutStep(wx, run, WfStep.From(step, run.Doc.Generation, attempts.Count > 0 ? attempts[0].StartedAt : wx.Now, wx.Now));
+        }
+
+        foreach (var a in attempts)
+        {
+            wx.HSet(Sub(runId, 't'), stepId + "|" + a.Attempt.ToString(CultureInfo.InvariantCulture), Enc(a)); // immutable rows: rewriting one is harmless
+        }
+
+        SaveAttributes(wx, run, attributes);
+        return true;
+    }, ct, lane: RxLane.Settlement);
+
+    /// <summary>Writes a closed wait (inserting it, or closing it while open) and consumes its inbox message.</summary>
+    void ResolveWait(Wx wx, WfRun run, WaitRecord wait)
+    {
+        if (run.Waits.TryGetValue(wait.WaitId, out var existing))
+        {
+            if (existing.State == "open")
+            {
+                existing.State = wait.State;
+                existing.MessageId = wait.MessageId;
+                existing.ResolvedAt = wx.Now;
+                PutWait(wx, run, existing);
+            }
+        }
+        else
+        {
+            PutWait(wx, run, WfWait.From(wait, wx.Now) with { ResolvedAt = wx.Now });
+        }
+
+        if (wait.Seq is { } seq && run.Inbox.TryGetValue(seq, out var message) && message.ConsumedBy is null)
+        {
+            message.ConsumedBy = wait.WaitId;
+            PutMessage(wx, run, message);
+        }
+    }
+
+    public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct) => Do("WorkflowResolveWait", async wx =>
+    {
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Waits | Parts.Inbox).ConfigureAwait(false), runId, attemptId);
+        foreach (var wait in waits)
+        {
+            ResolveWait(wx, run, wait);
+        }
+
+        return true;
+    }, ct, lane: RxLane.Settlement);
+
+    public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
+        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => Do("WorkflowPark", async wx =>
+    {
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Waits | Parts.Inbox | Parts.Attrs).ConfigureAwait(false), runId, attemptId);
+        if (run.Doc.AbandonReason is not null && !cleanup)
+        {
+            return false; // abandoned while running: the activation reloads and runs the cleanup instead of parking (24 §8)
+        }
+
+        SaveAttributes(wx, run, attributes);
+
+        // Answered while the run was running (24 §2.2): a wait closed by a finished child, or a message for an open address.
+        // Nothing is parked; the activation calls the handler again, where the wait replays.
+        var open = waits.Where(w => w.State == "open").ToList();
+        if (open.Any(w => run.Waits.TryGetValue(w.WaitId, out var stored) && stored.State != "open"))
+        {
+            return false;
+        }
+
+        var consuming = waits.Where(w => w.Seq is not null).Select(w => w.Seq!.Value).ToHashSet();
+        foreach (var wait in open.Where(w => w.Kind is "event" or "read" or "member"))
+        {
+            if (run.Inbox.Values.Any(m => m.EventName == wait.EventName && m.CorrelationId == wait.CorrelationId && m.ConsumedBy is null
+                && !consuming.Contains(m.Seq) && (wait.DueAt is null || m.AcceptedAt < wait.DueAt)))
+            {
+                return false;
+            }
+        }
+
+        foreach (var wait in waits)
+        {
+            if (wait.State != "open")
+            {
+                ResolveWait(wx, run, wait); // an all-group member matched before the park
+                continue;
+            }
+
+            if (run.Waits.ContainsKey(wait.WaitId))
+            {
+                continue;
+            }
+
+            var stored = WfWait.From(wait, wx.Now) with { State = "open", MessageId = null, Result = null, ErrorCode = null, ErrorMessage = null };
+            if (wait.Child is NewRun childRun)
+            {
+                // The child is created with its link in this commit (24 §9): exactly one child per wait.
+                if (await FieldAsync(wx, Bindings, BindField(childRun.Name, childRun.BusinessId)).ConfigureAwait(false) is not null)
+                {
+                    throw new WorkflowException(RunwickErrorCodes.WorkflowStartConflict, $"Business ID '{childRun.BusinessId}' of workflow {childRun.Name} is already bound.");
+                }
+
+                Bind(wx, childRun);
+                InsertRun(wx, childRun, runId, wait.WaitId, null, 0);
+                stored = stored with { ChildId = childRun.RunId };
+            }
+            else if (wait.Child is IQueueJob job)
+            {
+                var child = Stage(wx, job, null);
+                wx.Guard(Kids, Hex(child), "");
+                wx.HSet(Kids, Hex(child), Hex(runId) + "|" + wait.WaitId);
+                stored = stored with { ChildId = child };
+            }
+
+            PutWait(wx, run, stored);
+        }
+
+        var d = run.Doc;
+        d.State = "waiting";
+        d.Seq++;
+        d.OwnerAttempt = null;
+        d.OwnerJob = null;
+        foreach (var wait in open.Where(w => w.DueAt is not null && w.Kind != "member"))
+        {
+            StageActivation(wx, runId, d.Seq, d, wait.WaitId, wait.DueAt);
+        }
+
+        wx.Finish = true;
+        return true;
+    }, ct, attemptScope, RxLane.Settlement);
+
+    // ------------------------------------------------------------------ finish, continue
+
+    /// <summary>Answers a parent's child wait and wakes the parent when it is parked (24 §9).</summary>
+    async Task AnswerParentAsync(Wx wx, Guid parentRun, string waitId, byte[]? result, string? code, string? message)
+    {
+        if (await ReadRunAsync(wx, parentRun, Parts.Waits).ConfigureAwait(false) is not { } parent)
+        {
+            return;
+        }
+
+        if (!parent.Waits.TryGetValue(waitId, out var wait) || wait.State != "open")
+        {
+            return;
+        }
+
+        wait.State = "resolved";
+        wait.Result = result;
+        wait.ErrorCode = code;
+        wait.ErrorMessage = message;
+        wait.ResolvedAt = wx.Now;
+        PutWait(wx, parent, wait);
+        if (parent.Doc.State == "waiting")
+        {
+            Ready(wx, parent, bump: false);
+        }
+    }
+
+    public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
+        IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct,
+        string? cleanupState = null, string? cleanupError = null) => Do("WorkflowFinish", async wx =>
+    {
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs).ConfigureAwait(false), runId, attemptId);
+        if (LatchIfDue(wx, run))
+        {
+            return false; // a due deadline wins over a result that arrives after it (24 §8)
+        }
+
+        var d = run.Doc;
+        if (d.AbandonReason is not null && state != d.AbandonReason)
+        {
+            return false; // cancelled or timed out meanwhile: a late result cannot replace the reason (24 §8); the caller runs the cleanup
+        }
+
+        d.State = state;
+        d.Result = result;
+        d.ErrorCode = errorCode;
+        d.ErrorMessage = errorMessage;
+        d.OwnerAttempt = null;
+        d.OwnerJob = null;
+        d.CompletedAt = state != "needs_attention" ? wx.Now : null;
+        d.CleanupState = cleanupState;
+        d.CleanupError = cleanupError;
+        SaveAttributes(wx, run, attributes);
+        if (Terminal(state) && d.ParentRun is { } parent)
+        {
+            await AnswerParentAsync(wx, parent, d.ParentWait!, state == "completed" ? result : null, state == "completed" ? null : errorCode,
+                state == "completed" ? null : $"Child run {runId} ended {state}: {errorMessage}").ConfigureAwait(false);
+        }
+
+        wx.Finish = true;
+        return true;
+    }, ct, attemptScope, RxLane.Settlement);
+
+    public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
+        CancellationToken ct) => Do("WorkflowContinue", async wx =>
+    {
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Inbox | Parts.Attrs).ConfigureAwait(false), runId, attemptId);
+        var d = run.Doc;
+        if (d.AbandonReason is not null || LatchIfDue(wx, run))
+        {
+            return false;
+        }
+
+        // The successor keeps the business ID and the parent link; the binding moves; unconsumed messages move once, in order.
+        var successor = next with { BusinessId = d.BusinessId };
+        var created = InsertRun(wx, successor, d.ParentRun, d.ParentWait, runId, d.ChainDepth + 1);
+        var field = BindField(d.Name, d.BusinessId);
+        if (await FieldAsync(wx, Bindings, field).ConfigureAwait(false) is { } bound && Dec<WfBinding>(bound) is { } binding && binding.RunId == runId)
+        {
+            wx.HSet(Bindings, field, Enc(binding with { RunId = successor.RunId }));
+        }
+
+        var seq = 0L;
+        foreach (var m in run.Inbox.Values.Where(m => m.ConsumedBy is null).ToList())
+        {
+            seq++;
+            var moved = m with { Seq = seq, ConsumedBy = null };
+            PutMessage(wx, created, moved);
+            wx.HSet(Sub(successor.RunId, 'i'), "m:" + m.MessageId, seq.ToString(CultureInfo.InvariantCulture));
+            m.ConsumedBy = "continued";
+            PutMessage(wx, run, m);
+        }
+
+        SaveAttributes(wx, run, attributes);
+        SaveAttributes(wx, created, run.Attributes);
+        d.State = "continued";
+        d.SuccessorRun = successor.RunId;
+        d.OwnerAttempt = null;
+        d.OwnerJob = null;
+        d.CompletedAt = wx.Now;
+        wx.Finish = true;
+        return true;
+    }, ct, attemptScope, RxLane.Settlement);
+
+    // ------------------------------------------------------------------ signals and abandonment
+
+    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct) =>
+        Do<SignalDisposition?>("WorkflowSignal", async wx =>
+    {
+        if (await ReadRunAsync(wx, runId, Parts.Waits | Parts.Inbox).ConfigureAwait(false) is not { } run)
+        {
+            return null;
+        }
+
+        if (Closed(run.Doc))
+        {
+            return SignalDisposition.RunClosed;
+        }
+
+        if (run.MessageSeq.ContainsKey(messageId))
+        {
+            return SignalDisposition.Duplicate;
+        }
+
+        // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
+        var address = run.Waits.Values.Where(w => w.Kind is "event" or "read" or "member" && w.EventName == eventName && w.CorrelationId == correlationId).ToList();
+        if (!address.Any(w => w.State == "open") && address.Any(w => w.State != "open" && (w.Kind == "member" || w.CorrelationId is not null)))
+        {
+            return SignalDisposition.Retired;
+        }
+
+        var seq = (run.Inbox.Count == 0 ? 0 : run.Inbox.Keys.Max()) + 1;
+        PutMessage(wx, run, new WfMessage
+        {
+            Seq = seq, MessageId = messageId, EventName = eventName, CorrelationId = correlationId, Payload = payload, AcceptedAt = wx.Now,
+        });
+        run.MessageSeq[messageId] = seq;
+        wx.HSet(Sub(runId, 'i'), "m:" + messageId, seq.ToString(CultureInfo.InvariantCulture));
+        if (run.Doc.State != "waiting")
+        {
+            return SignalDisposition.Accepted; // a running owner consumes it before it parks; a ready run reads it on replay
+        }
+
+        // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins.
+        var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > wx.Now))
+            .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
+        if (wait is null)
+        {
+            return SignalDisposition.Accepted;
+        }
+
+        ResolveWait(wx, run, new WaitRecord(wait.WaitId, wait.Kind, eventName, null, "resolved", messageId, correlationId, wait.GroupId, Seq: seq));
+        if (wait.GroupId is { } group)
+        {
+            // Any resolves on its first member and retires the rest; all resolves only when no member is open (no partial wake).
+            if (!run.Waits.TryGetValue(group, out var g) || g.State != "open"
+                || (g.Kind != "any" && run.Waits.Values.Any(m => m.GroupId == group && m.State == "open")))
+            {
+                return SignalDisposition.Accepted;
+            }
+
+            g.State = "resolved";
+            g.ResolvedAt = wx.Now;
+            PutWait(wx, run, g);
+            foreach (var member in run.Waits.Values.Where(m => m.GroupId == group && m.State == "open").ToList())
+            {
+                member.State = "retired";
+                member.ResolvedAt = wx.Now;
+                PutWait(wx, run, member);
+            }
+        }
+
+        Ready(wx, run, bump: false);
+        return SignalDisposition.Accepted;
+    }, ct);
+
+    public Task<bool?> AbandonAsync(Guid runId, string reason, bool whenDue, CancellationToken ct) => Do<bool?>("WorkflowAbandon", async wx =>
+    {
+        if (await ReadRunAsync(wx, runId, Parts.None).ConfigureAwait(false) is not { } run)
+        {
+            return null;
+        }
+
+        if (Closed(run.Doc))
+        {
+            return false;
+        }
+
+        if (run.Doc.AbandonReason is not null)
+        {
+            return true; // the first accepted reason stands
+        }
+
+        if (whenDue && !Due(wx, run.Doc))
+        {
+            // The store clock is still short of the deadline: the deadline activation retries.
+            throw new WorkflowException(RunwickErrorCodes.WorkflowTimedOut, $"The deadline of workflow run {runId} is not due yet.");
+        }
+
+        Abandon(wx, run, reason);
+        return true;
+    }, ct);
+
+    /// <summary>Latches <c>timed_out</c> when the store clock has passed the deadline and no reason is latched yet.</summary>
+    bool LatchIfDue(Wx wx, WfRun run)
+    {
+        if (run.Doc.AbandonReason is not null || !Due(wx, run.Doc))
+        {
+            return false;
+        }
+
+        Abandon(wx, run, "timed_out");
+        return true;
+    }
+
+    /// <summary>Latches the reason; a parked run is woken for its cleanup, a running owner finds it when it polls.</summary>
+    void Abandon(Wx wx, WfRun run, string reason)
+    {
+        var d = run.Doc;
+        var (state, paused) = (d.State, d.PausedAt is not null);
+        d.AbandonReason = reason;
+        d.Revision++;
+        d.UpdatedAt = wx.Now;
+        Touch(run);
+        if (state is "waiting" or "needs_attention" || (state == "ready" && paused))
+        {
+            Ready(wx, run, bump: state == "ready", force: true); // a paused run is not held from its cleanup
+        }
+    }
+
+    public Task<string?> AbandonReasonAsync(Guid runId, CancellationToken ct) => Do("WorkflowAbandonReason", async wx =>
+    {
+        if (await ReadRunAsync(wx, runId, Parts.None).ConfigureAwait(false) is not { Doc.State: "running" } run
+            || (run.Doc.AbandonReason is null && !Due(wx, run.Doc)))
+        {
+            return null;
+        }
+
+        if (run.Doc.AbandonReason is null)
+        {
+            run.Doc.AbandonReason = "timed_out";
+            Touch(run);
+        }
+
+        return run.Doc.AbandonReason;
+    }, ct, lane: RxLane.Settlement);
+
+    // ------------------------------------------------------------------ recovery pass (24 §11)
+
+    string _sweep = "", _kids = "0";
+
+    static bool Finished(string? state) => state is null or "succeeded" or "failed" or "cancelled";
+
+    public async Task<int> RepairAsync(int page, CancellationToken ct)
+    {
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var repaired = 0;
+
+        // Finished child jobs (24 §9): deliver the outcome to the parent once; the link is consumed with the delivery.
+        var probe = new Wx(ct);
+        var scan = (RedisResult[])(await ReadAsync(probe, [("S", Kids, _kids, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
+        _kids = (string)scan[0]!;
+        var links = Hash(scan[1]).Select(e => (Job: Guid.ParseExact(e.Key, "N"), Link: (string)e.Value!)).ToList();
+        var states = await JobFieldsAsync(probe, [.. links.SelectMany(l => new[] { (l.Job, "state"), (l.Job, "reason") })]).ConfigureAwait(false);
+        for (var i = 0; i < links.Count; i++)
+        {
+            var (job, link) = links[i];
+            var (state, reason) = (states[2 * i], states[(2 * i) + 1]);
+            if (!Finished(state))
+            {
+                continue;
+            }
+
+            var bar = link.IndexOf('|', StringComparison.Ordinal);
+            var (run, wait) = (Guid.ParseExact(link[..bar], "N"), link[(bar + 1)..]);
+            repaired += await Do("WorkflowRepair", async wx =>
+            {
+                if (await FieldAsync(wx, Kids, Hex(job)).ConfigureAwait(false) != link)
+                {
+                    return 0;
+                }
+
+                wx.HDel(Kids, Hex(job));
+                await AnswerParentAsync(wx, run, wait, null, state == "succeeded" ? null : RunwickErrorCodes.WorkflowChildFailed,
+                    state == "succeeded" ? null : $"Child job {job} ended {state ?? "missing"} ({reason ?? "pruned"}).").ConfigureAwait(false);
+                return 1;
+            }, ct, lane: RxLane.Background).ConfigureAwait(false);
+        }
+
+        // One page of runs in key order: a due deadline nobody latched, or a ready/running run whose activation job is gone.
+        var ids = ((RedisResult[])(await ReadAsync(probe, [("L", Runs, _sweep, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!)
+            .Select(r => (string)r!).ToList();
+        _sweep = ids.Count > 0 ? ids[^1] : ""; // past the last page the next pass starts again
+        if (ids.Count == 0)
+        {
+            return repaired;
+        }
+
+        var docs = (await ReadAsync(probe, [.. ids.Select(id => ("G", "wf:" + id, "doc", ""))]).ConfigureAwait(false))
+            .Select((r, i) => (Id: Guid.ParseExact(ids[i], "N"), Doc: r.IsNull ? null : Dec<WfRunDoc>((RedisValue)r)))
+            .Where(x => x.Doc is { State: "ready" or "running" or "waiting" or "needs_attention" }).ToList();
+        var jobs = docs.Select(x => x.Doc!.State switch { "ready" => x.Doc.ActivationJob, "running" => x.Doc.OwnerJob, _ => null }).ToList();
+        var jobStates = await JobFieldsAsync(probe, [.. jobs.Where(j => j is not null).Select(j => (j!.Value, "state"))]).ConfigureAwait(false);
+        var k = 0;
+        for (var i = 0; i < docs.Count; i++)
+        {
+            var d = docs[i].Doc!;
+            var jobState = jobs[i] is null ? null : jobStates[k++];
+            var overdue = d.AbandonReason is null && d.DeadlineAt <= probe.Now;
+            var orphan = d.State is "ready" or "running" && Finished(jobState) && !(d.State == "ready" && d.PausedAt is not null && d.AbandonReason is null);
+            if (!overdue && !orphan)
+            {
+                continue;
+            }
+
+            var id = docs[i].Id;
+            repaired += await Do("WorkflowRepair", async wx =>
+            {
+                if (await ReadRunAsync(wx, id, Parts.None).ConfigureAwait(false) is not { } run || Closed(run.Doc))
+                {
+                    return 0;
+                }
+
+                var r = run.Doc;
+                if (r.AbandonReason is null && Due(wx, r))
+                {
+                    Abandon(wx, run, "timed_out");
+                    return 1;
+                }
+
+                var job = r.State switch { "ready" => r.ActivationJob, "running" => r.OwnerJob, _ => null };
+                if (r.State is not ("ready" or "running") || (r.State == "ready" && r.PausedAt is not null && r.AbandonReason is null)
+                    || (job is { } j && !Finished((await JobFieldsAsync(wx, [(j, "state")]).ConfigureAwait(false))[0])))
+                {
+                    return 0;
+                }
+
+                Ready(wx, run, bump: true);
+                return 1;
+            }, ct, lane: RxLane.Background).ConfigureAwait(false);
+        }
+
+        return repaired;
+    }
+
+    public Task<RunRow?> GetAsync(Guid runId, CancellationToken ct) => Do<RunRow?>("WorkflowGet", async wx =>
+        await ReadRunAsync(wx, runId, Parts.None).ConfigureAwait(false) is { } run && run.Doc.Application == App ? Row(run) : null, ct);
+
+    static RunRow Row(WfRun run)
+    {
+        var d = run.Doc;
+        return new RunRow(run.Id, d.Name, d.Version, d.BusinessId, d.PriorState ?? d.State, d.Result, d.ErrorCode, d.ErrorMessage, d.CreatedAt, d.UpdatedAt,
+            d.CompletedAt, d.CleanupState, d.SuccessorRun)
+        {
+            Revision = d.Revision, Generation = d.Generation, Paused = d.PausedAt is not null, CompensationState = d.CompensationState,
+        };
+    }
+}
+
+// ------------------------------------------------------------------ stored records (JSON values of the layout-4 hashes, 22 §3.1)
+
+/// <summary>A run as one transition sees it: the <c>doc</c> field of <c>wf:&lt;run&gt;</c> and the parts it read.</summary>
+internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[] input, string? owner)
+{
+    public Guid Id { get; } = id;
+
+    public WfRunDoc Doc { get; } = doc;
+
+    public long Cas { get; } = cas;
+
+    public byte[] Input { get; } = input;
+
+    /// <summary>The stored owner field (the fence the commit script checks).</summary>
+    public string? Owner { get; } = owner;
+
+    public bool Dirty { get; set; }
+
+    public Dictionary<string, WfStep> Steps { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, WfWait> Waits { get; } = new(StringComparer.Ordinal);
+
+    public SortedDictionary<long, WfMessage> Inbox { get; } = [];
+
+    public Dictionary<string, long> MessageSeq { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, string> Attributes { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, int> AttemptMax { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, int> Bases { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, RedisValue> Fields { get; } = new(StringComparer.Ordinal);
+}
+
+/// <summary>The run row (24 §5 <c>wf_runs</c> columns; the input is the separate <c>input</c> field).</summary>
+internal sealed class WfRunDoc
+{
+    public string Application { get; set; } = "";
+
+    public string Name { get; set; } = "";
+
+    public int Version { get; set; }
+
+    public string Queue { get; set; } = "";
+
+    public string BusinessId { get; set; } = "";
+
+    public string State { get; set; } = "";
+
+    public long Revision { get; set; }
+
+    public long Seq { get; set; }
+
+    public Guid? OwnerAttempt { get; set; }
+
+    public Guid? OwnerJob { get; set; }
+
+    public Guid? ActivationJob { get; set; }
+
+    public byte[]? Result { get; set; }
+
+    public string? ErrorCode { get; set; }
+
+    public string? ErrorMessage { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public DateTimeOffset? CompletedAt { get; set; }
+
+    public DateTimeOffset? DeadlineAt { get; set; }
+
+    public string? AbandonReason { get; set; }
+
+    public string? CleanupState { get; set; }
+
+    public string? CleanupError { get; set; }
+
+    public Guid? ParentRun { get; set; }
+
+    public string? ParentWait { get; set; }
+
+    public Guid? PredecessorRun { get; set; }
+
+    public Guid? SuccessorRun { get; set; }
+
+    public int ChainDepth { get; set; }
+
+    public int Generation { get; set; }
+
+    public DateTimeOffset? PausedAt { get; set; }
+
+    public Guid? SourceRun { get; set; }
+
+    public string? SourceKind { get; set; }
+
+    public string? SourceStep { get; set; }
+
+    public string? CompensationState { get; set; }
+
+    public List<string>? CompensationSteps { get; set; }
+
+    public string? CompensationError { get; set; }
+
+    public string? PriorState { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Compensating => CompensationState == "requested";
+}
+
+internal sealed record WfStep(string StepId, int Ordinal, string Kind, string Name, string? Key, int Occurrence, byte[] Digest, string State,
+    byte[]? Result, string? ErrorCode, string? ErrorMessage, int Attempts, int Generation, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt)
+{
+    public static WfStep From(SavedStep s, int generation, DateTimeOffset created, DateTimeOffset completed) =>
+        new(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence, s.Digest, s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, generation, created, completed);
+
+    public SavedStep ToSaved() =>
+        new(StepId, Ordinal, Kind, Name, Key, Occurrence, Digest, State, Result, ErrorCode, ErrorMessage, Attempts) { Generation = Generation };
+}
+
+internal sealed record WfWait
+{
+    public string WaitId { get; init; } = "";
+
+    public string Kind { get; init; } = "";
+
+    public string? EventName { get; init; }
+
+    public DateTimeOffset? DueAt { get; init; }
+
+    public string State { get; set; } = "";
+
+    public string? MessageId { get; set; }
+
+    public string? CorrelationId { get; init; }
+
+    public string? GroupId { get; init; }
+
+    public Guid? ChildId { get; init; }
+
+    public byte[]? Result { get; set; }
+
+    public string? ErrorCode { get; set; }
+
+    public string? ErrorMessage { get; set; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset? ResolvedAt { get; set; }
+
+    public static WfWait From(WaitRecord w, DateTimeOffset now) => new()
+    {
+        WaitId = w.WaitId, Kind = w.Kind, EventName = w.EventName, DueAt = w.DueAt, State = w.State, MessageId = w.MessageId, CorrelationId = w.CorrelationId,
+        GroupId = w.GroupId, ChildId = w.ChildId, Result = w.Result, ErrorCode = w.ErrorCode, ErrorMessage = w.ErrorMessage, CreatedAt = now,
+    };
+
+    public WaitRecord ToRecord() => new(WaitId, Kind, EventName, DueAt, State, MessageId, CorrelationId, GroupId, ChildId, Result, ErrorCode, ErrorMessage);
+}
+
+internal sealed record WfMessage
+{
+    public long Seq { get; init; }
+
+    public string MessageId { get; init; } = "";
+
+    public string EventName { get; init; } = "";
+
+    public string? CorrelationId { get; init; }
+
+    public byte[] Payload { get; init; } = [];
+
+    public DateTimeOffset AcceptedAt { get; init; }
+
+    public string? ConsumedBy { get; set; }
+}
+
+internal sealed record WfBinding(Guid RunId, byte[] Digest, DateTimeOffset CreatedAt);
+
+/// <summary>A superseded step or wait (24 §13): the whole record as it was, keyed by the command that replaced it.</summary>
+internal sealed record WfSuperseded(string Kind, string RecordId, int Generation, int? Attempts, string Data, DateTimeOffset SupersededAt);

@@ -4,9 +4,8 @@ namespace Runwick.Workflows;
 
 internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry jobs, IServiceProvider services, TimeProvider time) : IWorkflowClient
 {
-    // Resolved on first use: a store without workflows fails at start-up with workflows_unsupported, not here.
     IWorkflowStore Store => (IWorkflowStore?)services.GetService(typeof(IWorkflowStore))
-        ?? throw new WorkflowException(RunwickErrorCodes.WorkflowsUnsupported, "Workflows are not supported by this store yet.");
+        ?? throw new WorkflowException(RunwickErrorCodes.WorkflowsUnsupported, "No workflow store is registered: configure a PostgreSQL, SQLite or Redis store.");
 
     public Task<WorkflowStart> StartAsync<TResult>(IWorkflow<TResult> input, WorkflowStartOptions? options = null, CancellationToken ct = default)
     {

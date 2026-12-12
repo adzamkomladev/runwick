@@ -38,12 +38,6 @@ public static class RunwickServiceCollectionExtensions
             provider.Register(services);
         }
 
-        if (builder.Workflows.Count > 0 && builder.StoreProviders.Count > 0 && !services.Any(d => d.ServiceType == typeof(global::Runwick.Workflows.IWorkflowStore)))
-        {
-            builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.WorkflowsUnsupported, "workflows",
-                $"Workflows are not supported by this store yet ({builder.StoreProviders[0].Name}); use PostgreSQL."));
-        }
-
         foreach (var (_, handler) in builder.Handlers)
         {
             services.TryAddScoped(handler);
