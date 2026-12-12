@@ -16,13 +16,12 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
     static HandlerPump? _running;
 
     long _queued;
-    long _executed;
 
-    /// <summary>Items queued and not yet started.</summary>
+    /// <summary>
+    /// Items queued and not yet started (counted before an item is written). Read by an item on the pump, where no other item runs, zero
+    /// means nothing else is pending: the drain decides quiescence that way (24 §19.8).
+    /// </summary>
     public long Queued => Interlocked.Read(ref _queued);
-
-    /// <summary>Items started so far: the drain compares it around a barrier to see that nothing else ran (24 §19.8).</summary>
-    public long Executed => Interlocked.Read(ref _executed);
 
     bool Enqueue(SendOrPostCallback d, object? state)
     {
@@ -107,21 +106,12 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
         return done.Task;
     }
 
-    /// <summary>Completes once every item queued before this call has run (the invocation's outcome is read after it).</summary>
-    public Task Barrier()
-    {
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Post(_ => done.SetResult(), null);
-        return done.Task;
-    }
-
     /// <summary>Runs queued items until <see cref="Complete"/>, then the items queued before it.</summary>
     public async Task PumpAsync()
     {
         await foreach (var (callback, state) in _items.Reader.ReadAllAsync().ConfigureAwait(false))
         {
             Interlocked.Decrement(ref _queued);
-            Interlocked.Increment(ref _executed);
             var previous = Current;
             SetSynchronizationContext(this);
             _running = this;

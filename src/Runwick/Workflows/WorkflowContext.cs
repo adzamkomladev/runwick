@@ -108,14 +108,19 @@ internal sealed class WorkflowContext : IWorkflowContext
         _saved = run.Steps.ToDictionary(s => s.StepId, StringComparer.Ordinal);
         _waits = run.Waits.ToDictionary(w => w.WaitId, StringComparer.Ordinal);
         _unvisited.UnionWith(run.Steps.Where(s => s.Kind == _stepKind).Select(s => s.StepId));
+
+        // A step's latest retry stands for it while the step has saved tries and no row yet, open or already resolved by its timer: the
+        // step is called again, or the code no longer makes it (24 §2.5). A retry's digest names the phase (and undo target) that owns it.
+        var latest = run.AttemptCounts.Where(a => !_saved.ContainsKey(a.Key)).Select(a => RetryWaitId(a.Key, a.Value)).ToHashSet(StringComparer.Ordinal);
+        List<byte[]> owners = compensate
+            ? [.. (run.Compensation ?? []).Select(t => RetryOwner(_stepKind + "/" + WorkflowValues.Id("undone", t.StepId, null, t.Generation)))]
+            : [RetryOwner(_stepKind)];
+        _unvisited.UnionWith(run.Waits.Where(w => w.Kind == "retry" && (w.State == "open" || latest.Contains(w.WaitId))
+            && owners.Any(o => o.AsSpan().SequenceEqual(w.Digest))).Select(w => w.WaitId));
         if (!cleanup && !compensate)
         {
-            // Cleanup and undo waits cannot be told apart from the handler's by their rows, so only the handler checks waits. A step's latest
-            // retry stands for it while the step has saved tries and no row yet, open or already resolved by its timer: the step is called
-            // again, or the code no longer makes it (24 §2.5).
-            var latest = run.AttemptCounts.Where(a => !_saved.ContainsKey(a.Key)).Select(a => RetryWaitId(a.Key, a.Value)).ToHashSet(StringComparer.Ordinal);
-            _unvisited.UnionWith(run.Waits.Where(w => w.Kind != "member" && (w.Kind != "retry" || w.State == "open" || latest.Contains(w.WaitId)))
-                .Select(w => w.WaitId));
+            // Cleanup and undo waits cannot be told apart from the handler's by their rows, so only the handler checks its other waits.
+            _unvisited.UnionWith(run.Waits.Where(w => w.Kind is not ("member" or "retry")).Select(w => w.WaitId));
         }
 
         _pump = new HandlerPump(Fatal);
@@ -182,9 +187,10 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// <summary>
     /// Replay check before a new effect (24 §2.4): a saved operation this invocation has not called although every result it recorded as a
     /// dependency was already given to the handler means the code no longer makes that call. Runs as a pump item, so the handler code
-    /// those results resumed has finished. A saved operation whose dependency list was cut (§19.8) is judged only once the replay is
-    /// <paramref name="settled"/> (nothing outstanding that could still hand over an older dependency: the handler returned, the drain, or
-    /// an admission that waited for it); before that <paramref name="undecided"/> says one could not be judged. Call under the lock.
+    /// those results resumed has finished. Until the replay is <paramref name="settled"/> (nothing outstanding that could still hand over a
+    /// dependency: the handler returned, the drain, or an admission that waited for it) <paramref name="undecided"/> says one could not be
+    /// judged yet: one whose dependency list was cut (§19.8), or one with a dependency this invocation already called whose result is still
+    /// on its way (a replay read, its handover). Call under the lock.
     /// </summary>
     string? Overdue(bool settled, out bool undecided)
     {
@@ -192,8 +198,14 @@ internal sealed class WorkflowContext : IWorkflowContext
         foreach (var id in _unvisited)
         {
             var (name, deps) = _saved.TryGetValue(id, out var s) ? (s.Name, s.DependsOn) : (_waits[id].EventName ?? _waits[id].Kind, _waits[id].DependsOn);
-            if (deps is null || !deps.All(_delivered.Contains))
+            if (deps is null)
             {
+                continue;
+            }
+
+            if (!deps.All(_delivered.Contains))
+            {
+                undecided |= !settled && deps.Any(d => !_delivered.Contains(d) && _seen.Contains(d));
                 continue;
             }
 
@@ -256,24 +268,8 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// <summary>Waits for in-flight step bodies, reads, resolutions and pending markers, then reads what the invocation came to.</summary>
     async Task<InvocationOutcome> DrainAsync(Task<object?> task)
     {
-        // Items the handler queued (a posted callback, a delivery's continuation) run before the outcome is read, so a throwing callback
-        // faults the invocation and every delivered result counts for the replay check; work they start is drained in turn. The outcome
-        // is read once a barrier ran with nothing else and nothing is in flight; a body called after that is not admitted (24 §2.1).
-        while (true)
-        {
-            await DrainBodiesAsync().ConfigureAwait(false);
-            var ran = _pump.Executed;
-            await _pump.Barrier().ConfigureAwait(false);
-            lock (_lock)
-            {
-                if (_pump.Executed == ran + 1 && _inflight.All(t => t.IsCompleted))
-                {
-                    _closed = true;
-                    break;
-                }
-            }
-        }
-
+        // The outcome is read once nothing is queued or in flight; a body called after that is not admitted (24 §2.1).
+        await QuiesceAsync(close: true).ConfigureAwait(false);
         try
         {
             await FlushMarkers().ConfigureAwait(false); // patch decisions are saved before the run parks or finishes
@@ -333,6 +329,34 @@ internal sealed class WorkflowContext : IWorkflowContext
             }
 
             return new(InvocationKind.Park, null, null, null, null, [.. _pending], attributes);
+        }
+    }
+
+    /// <summary>
+    /// Waits until the handler's work has run out: items the handler queued (a posted callback, a delivery's continuation, a callback a
+    /// callback posted) have run, so a throwing callback faults the invocation and every delivered result counts for the replay check, and
+    /// the work they started is drained in turn. Decided by an item on the pump, where no other item runs: nothing else queued and nothing
+    /// in flight. <paramref name="close"/> ends admission in the same step (24 §2.1, §19.8).
+    /// </summary>
+    async Task QuiesceAsync(bool close)
+    {
+        while (true)
+        {
+            await DrainBodiesAsync().ConfigureAwait(false);
+            var quiet = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pump.Post(_ =>
+            {
+                lock (_lock)
+                {
+                    var done = _pump.Queued == 0 && _inflight.All(t => t.IsCompleted);
+                    _closed |= done && close;
+                    quiet.SetResult(done);
+                }
+            }, null);
+            if (await quiet.Task.ConfigureAwait(false))
+            {
+                return;
+            }
         }
     }
 
@@ -586,8 +610,9 @@ internal sealed class WorkflowContext : IWorkflowContext
             overdue = Overdue(settled: false, out var undecided);
             if (overdue is null && undecided)
             {
-                // A saved operation with a cut dependency list may have been skipped: the body waits until the replay has nothing left
-                // to hand over (no read or resolution outstanding, and the handler code queued before it ran), then the list is judged (24 §2.4).
+                // A saved operation may have been skipped, but its dependencies are still being handed over or its list was cut: the body
+                // waits until the replay has nothing left to hand over (no read or resolution outstanding, and the handler code queued
+                // before it ran), then it is judged (24 §2.4).
                 Task[] outstanding = [.. _replays.Where(t => !t.IsCompleted)];
                 if (outstanding.Length > 0)
                 {
@@ -833,6 +858,12 @@ internal sealed class WorkflowContext : IWorkflowContext
         var prior = _run.AttemptCounts.GetValueOrDefault(id);
         var budgetBase = _run.AttemptBase.GetValueOrDefault(id); // an operator retry or rerun gives a fresh budget (24 §13.3)
         var effectKey = WorkflowValues.IdempotencyKey(_run.Application, _run.RunId, id, _run.Generation);
+        string owner;
+        lock (_lock)
+        {
+            owner = _stepKind + _scope; // an undo target's scope holds until its bodies drained (UndoAsync)
+        }
+
         _waits.TryGetValue(RetryWaitId(id, prior), out var retry);
         if (prior > 0 && retry is { State: "open" } && retry.DueAt > Now)
         {
@@ -1000,7 +1031,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                     // The due time is saved with the tries, so a worker that dies before the park still waits for it (24 §2.5).
                     var wait = new WaitRecord(RetryWaitId(id, n), "retry", null, WorkflowValues.CeilMs(Now + result.Delay), "open", null)
                     {
-                        DependsOn = shape.DependsOn,
+                        DependsOn = shape.DependsOn, Digest = RetryOwner(owner),
                     };
                     await SaveTriesAsync(id, shape.Name, null, attempts, wait).ConfigureAwait(false);
                     Suspend(wait);
@@ -1065,6 +1096,9 @@ internal sealed class WorkflowContext : IWorkflowContext
     }
 
     static string RetryWaitId(string stepId, int attempt) => WorkflowValues.Id("retry", stepId, null, attempt);
+
+    /// <summary>A parked retry's digest: the phase and undo target whose replay check it belongs to (24 §2.5), e.g. <c>cleanup</c>.</summary>
+    static byte[] RetryOwner(string scope) => WorkflowValues.WaitDigest("retry", CanonicalValue.Object().Add("owner", scope));
 
     static string? Truncate(string? text) => text is { Length: > 256 } ? text[..256] : text;
 
@@ -1519,9 +1553,10 @@ internal sealed class WorkflowContext : IWorkflowContext
         await undo(new CompensationTarget(target.Name, target.Key, target.StepId, result,
             WorkflowValues.IdempotencyKey(_run.Application, _run.RunId, "undo/" + target.StepId, target.Generation))).ConfigureAwait(false);
 
-        // An undo that returned with its steps still queued or running is not finished: they finish (and are saved) before the marker,
-        // so a crash never closes a target whose refund has not run. A failure among them sets the latch and keeps the marker unsaved.
-        await DrainBodiesAsync().ConfigureAwait(false);
+        // An undo that returned with its steps still queued or running, or with a callback still to start one, is not finished: they
+        // finish (and are saved) before the marker, so a crash never closes a target whose refund has not run. Admission stays open for
+        // the next target. A failure among them sets the latch and keeps the marker unsaved.
+        await QuiesceAsync(close: false).ConfigureAwait(false);
         if (Latched)
         {
             return;
