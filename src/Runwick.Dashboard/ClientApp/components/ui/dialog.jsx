@@ -17,9 +17,13 @@ export function DialogContent({ className, children, onCloseAutoFocus, ...props 
   const [opener] = useState(() => document.activeElement)
   const restore = (e) => {
     onCloseAutoFocus?.(e)
-    if (!e.defaultPrevented && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+    if (e.defaultPrevented || !(opener instanceof HTMLElement) || opener === document.body) return
+    // A poll can re-render the page while the dialog is open and replace the opener: then focus its replacement, found by test ID.
+    const id = opener.dataset.testid
+    const target = opener.isConnected ? opener : id && document.querySelector(`[data-testid="${CSS.escape(id)}"]`)
+    if (target) {
       e.preventDefault()
-      opener.focus()
+      target.focus()
     }
   }
   return (

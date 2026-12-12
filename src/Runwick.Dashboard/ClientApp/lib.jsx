@@ -33,6 +33,20 @@ export const csrf = () => document.querySelector('meta[name="runwick-csrf"]')?.c
 // Controls and reveals in flight on this page: polls wait so a refreshed revision cannot change under a submitted command.
 let acting = 0
 
+// Polls in flight. A command waits for them: Inertia aborts an in-flight reload of this page when a visit to another URL (the
+// command's POST) starts, and WebKit reports that abort as "XMLHttpRequest cannot load … due to access control checks".
+let polling = 0
+let idle = []
+const pollReload = (options) => {
+  polling++
+  router.reload({ ...options, async: true, onFinish: (visit) => {
+    options.onFinish?.(visit)
+    if (--polling === 0) { idle.forEach((f) => f()); idle = [] }
+  } })
+}
+// shortcut: a poll that never answers would hold a command, so wait at most 3 s and then send anyway (the abort is only a log line).
+const afterPolls = () => (polling === 0 ? Promise.resolve() : Promise.race([new Promise((r) => idle.push(r)), new Promise((r) => setTimeout(r, 3000))]))
+
 const MAX_BACKOFF = 60_000
 
 /** True while the tab is hidden (polls pause then). */
@@ -88,10 +102,9 @@ export function usePoll(only, floor) {
       if (acting > 0) return schedule()
       inFlight = true
       let ok = false
-      router.reload({
+      pollReload({
         only: key.split(','),
         reset: key.split(','), // a poll replaces a merge prop's first page instead of appending to it
-        async: true,
         onSuccess: () => { ok = true },
         onHttpException: () => false, // 429/5xx: no error dialog, just back off
         onNetworkError: () => false,
@@ -140,7 +153,7 @@ export function useCommand() {
     const resend = (label) => ({ label, testId: 'again', onClick: () => send(s) })
     const failed = (code) => toast({ id: RESULT_TOAST, variant: 'error', testId: 'failed', duration: Infinity, title: `${s.label}: no answer`,
       description: <>Code <code data-testid="failed-code">{code}</code>. Nothing is known to have changed.</>, action: resend('Try again') })
-    router.post(s.url, s.body, {
+    afterPolls().then(() => router.post(s.url, s.body, {
       headers: { 'X-Runwick-Csrf': csrf(), 'X-Runwick-Command-Id': s.commandId },
       preserveScroll: true,
       onSuccess: (page) => {
@@ -166,7 +179,7 @@ export function useCommand() {
       onHttpException: (response) => { settle(false); failed(response.data?.code ?? `http_${response.status}`); setState(null); return false },
       onNetworkError: () => { settle(false); failed('no_answer'); setState(null); return false },
       onFinish: () => { acting-- },
-    })
+    }))
   }
   return {
     state,
@@ -310,7 +323,7 @@ function useNotifications() {
   const choice = usePollChoice()
   useEffect(() => { // the prop is deferred and kept for a minute; refresh it while the tab is visible, at most each minute
     if (!choice) return undefined
-    const t = setInterval(() => { if (!document.hidden && acting === 0) router.reload({ only: ['notifications'], async: true, onHttpException: () => false, onNetworkError: () => false }) }, Math.max(choice, 60) * 1000)
+    const t = setInterval(() => { if (!document.hidden && acting === 0) pollReload({ only: ['notifications'], onHttpException: () => false, onNetworkError: () => false }) }, Math.max(choice, 60) * 1000)
     return () => clearInterval(t)
   }, [choice])
   const [seen, setSeen] = useState(readSeen)
