@@ -159,9 +159,9 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// the results it depended on in the frontier. The returned task completes on the pump right after, so the handler resumes there.
     /// <paramref name="reset"/> starts a new frontier (an undo target's scope). The result counts as delivered for the replay check only
     /// once the handler code it resumed has run: until then that code may still be about to call what depended on it (24 §2.4), so the
-    /// handover is outstanding replay work until then.
+    /// handover is outstanding replay work until then. <paramref name="delivered"/>: the task the caller already waits on (24 §2.1).
     /// </summary>
-    Task Deliver(string id, IReadOnlyList<string>? dependsOn, bool reset = false)
+    Task Deliver(string id, IReadOnlyList<string>? dependsOn, bool reset = false, TaskCompletionSource<bool>? delivered = null)
     {
         var counted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_lock)
@@ -169,7 +169,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             _replays.Add(counted.Task);
         }
 
-        return _pump.Run(() => Handed(id, dependsOn, reset), () =>
+        return _pump.Run(() => Handed(id, dependsOn, reset), delivered ?? new(), () =>
         {
             lock (_lock)
             {
@@ -671,11 +671,15 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// <summary>
     /// Store work a call waits on before its result is handed over (a body, a replay read, a wait's resolution), then the handover queued
     /// (24 §2.1): tracked by the drain until the handover is queued or the work gave up (it then set the latch, or stopped), so the outcome
-    /// is never read while it is outstanding. Null: no handover. Every handover but a new body's (<paramref name="body"/>) is also replay
-    /// work the cut-list judgement waits for.
+    /// is never read while it is outstanding. The store work of every handover but a new body's (<paramref name="body"/>) is also replay
+    /// work the cut-list judgement waits for (a body's handover itself is, through <see cref="Deliver"/>). The returned task (false: the
+    /// work gave up) exists before the work starts and the pump completes it, so the caller's continuation is attached before the handover
+    /// can run and is resumed inside it: a delivery never finishes, nor counts as delivered, before the handler code it resumes is queued
+    /// (24 §19.8).
     /// </summary>
-    Task<Task?> Handover(Func<Task<bool>> work, string id, IReadOnlyList<string>? dependsOn, bool reset = false, bool body = false)
+    Task<bool> Handover(Func<Task<bool>> work, string id, IReadOnlyList<string>? dependsOn, bool reset = false, bool body = false)
     {
+        var delivered = new TaskCompletionSource<bool>();
         var done = Core();
         lock (_lock)
         {
@@ -686,38 +690,38 @@ internal sealed class WorkflowContext : IWorkflowContext
             }
         }
 
-        return done;
+        return delivered.Task;
 
-        async Task<Task?> Core()
+        async Task Core()
         {
+            bool ok;
             try
             {
-                if (!await work().ConfigureAwait(false))
-                {
-                    return null;
-                }
+                ok = await work().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Fatal(ex);
-                return null;
+                ok = false;
             }
 
-            return Deliver(id, dependsOn, reset);
+            if (!ok)
+            {
+                delivered.SetResult(false);
+                return;
+            }
+
+            _ = Deliver(id, dependsOn, reset, delivered); // the caller waits on delivered
+            Published?.Invoke();
         }
     }
+
+    /// <summary>Test hook: runs right after a handover is queued, on the thread that finished its store work.</summary>
+    internal Action? Published { get; init; }
 
     /// <summary>The value once its handover ran on the pump; a call whose work gave up never returns.</summary>
-    static async Task<T> After<T>(Task<Task?> handover, Func<T> value)
-    {
-        if (await handover.ConfigureAwait(false) is not { } delivered)
-        {
-            return await Never<T>().ConfigureAwait(false);
-        }
-
-        await delivered.ConfigureAwait(false);
-        return value();
-    }
+    static async Task<T> After<T>(Task<bool> delivered, Func<T> value) =>
+        await delivered.ConfigureAwait(false) ? value() : await Never<T>().ConfigureAwait(false);
 
     /// <summary>A saved result, handed over like a fresh one: as its own item on the pump, never inside the handler's current code.</summary>
     async Task<StepOutcome<T>> Replayed<T>(string id, IReadOnlyList<string> dependsOn, StepOutcome<T> outcome)
@@ -1561,17 +1565,16 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
 
         byte[]? result = null;
-        if (await Handover(async () =>
+        if (!await Handover(async () =>
         {
             bool ok;
             (ok, result) = await ValueAsync("step", target.StepId, target.Result, target.Deferred, required: target.State == "succeeded").ConfigureAwait(false);
             return ok;
-        }, id, null, reset: true).ConfigureAwait(true) is not { } delivered)
+        }, id, null, reset: true).ConfigureAwait(true))
         {
             return;
         }
 
-        await delivered.ConfigureAwait(true);
         await undo(new CompensationTarget(target.Name, target.Key, target.StepId, result,
             WorkflowValues.IdempotencyKey(_run.Application, _run.RunId, "undo/" + target.StepId, target.Generation))).ConfigureAwait(false);
 
