@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""WF22 summary (eng/bench-compare/wf22.sh): reads <evidence>/runs.jsonl and the raw run JSON, writes summary.md and summary.json.
+
+Per test and arm: sample counts, the median of each metric, its p50/p95/p99 latency summaries, safety passes, and for every arm but the
+baseline the median of the per-round paired ratios (arm / baseline of the same round) with their spread (min..max).
+Numbers are only as good as the host: the load columns are the 1-minute load average before each run.
+usage: wf22-summary.py <evidence-dir>
+"""
+import json, os, statistics, sys
+
+d = sys.argv[1]
+runs = [json.loads(l) for l in open(os.path.join(d, "runs.jsonl")) if l.strip()]
+meta = json.load(open(os.path.join(d, "meta.json")))
+
+
+def get(o, path):
+    for p in path.split("."):
+        if not isinstance(o, dict) or p not in o:
+            return None
+        o = o[p]
+    return o
+
+
+# (label, path, higher_is_better) per scenario; the first entry is the pair metric.
+METRICS = {
+    "a": [("completions/s", "completionsPerSec", True), ("latency p99 ms", "latencyMs.p99", False), ("failed dispatch", "failedDispatch", False)],
+    "b": [("completions/s", "completionsPerSec", True), ("committed steps/s", "committedStepsPerSec", True),
+          ("checkpoint p99 ms", "latencies.checkpointMs.p99", False), ("PG tx/step", "storeCalls.transactionsPerStep", False),
+          ("Redis cmds/step", "storeCalls.commandCallsPerStep", False), ("checkpoints/step", None, False)],
+    "c": [("completions/s", "completionsPerSec", True), ("offer->done p50", "reconcile.offerToCompletionMs.p50", False),
+          ("offer->done p95", "reconcile.offerToCompletionMs.p95", False), ("offer->done p99", "reconcile.offerToCompletionMs.p99", False),
+          ("refused", "reconcile.refused", False), ("unknown", "reconcile.unknown", False), ("done in window %", "reconcile.measuredCompletedInWindowPct", True)],
+    "d": [("wake->ready p99 ms", "wakeToReadyMs.p99", False), ("wake->ready p50", "wakeToReadyMs.p50", False), ("wake->ready p95", "wakeToReadyMs.p95", False),
+          ("due->resume p99", "dueToResumeMs.p99", False), ("signal->resume p99", "signalToResumeMs.p99", False), ("seed s", "seedSeconds", False)],
+    "e": [("cold resume p99 ms", "cold.signalToResumeMs.p99", False), ("cold p50", "cold.signalToResumeMs.p50", False),
+          ("warm resume p99 ms", "warm.signalToResumeMs.p99", False), ("warm p50", "warm.signalToResumeMs.p50", False),
+          ("bytes decoded p99", "cold.historyBytesDecoded.p99", False), ("PG tx/resume", "cold.storeCallsPerResume.transactionsPerRun", False),
+          ("Redis cmds/resume", "cold.storeCallsPerResume.commandCallsPerRun", False)],
+    "f": [("completions/s", "completionsPerSec", True), ("list p95 ms", "viewers.calls.list.p95", False), ("list p99 ms", "viewers.calls.list.p99", False),
+          ("detail p95 ms", "viewers.calls.detail.p95", False), ("detail p99 ms", "viewers.calls.detail.p99", False)],
+    "g": [("recovery after overload s", "recoveryAfterOverloadS", False), ("recovery after kill s", "recoveryAfterKillS", False),
+          ("accepted", "reconcile.accepted", True), ("completed", "reconcile.completed", True), ("refused", "reconcile.refused", False),
+          ("offer->done p99", "reconcile.offerToCompletionMs.p99", False), ("oldest ready age max s", "oldestReadyAgeMaxS", False)],
+}
+metrics = METRICS[meta["scenario"]]
+
+
+def value(j, path, label):
+    if path is None and label == "checkpoints/step":  # checkpoint spans per committed step
+        c, s = (j.get("counters") or {}).get("spans:runwick.workflow.checkpoint"), j.get("committedSteps")
+        return round(c / s, 3) if c and s else None
+    v = get(j, path)
+    return v if isinstance(v, (int, float)) else None
+
+
+rows = {}
+for r in runs:
+    path = os.path.join(d, r["file"])
+    j = json.load(open(path)) if os.path.exists(path) else {}
+    rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))
+
+out = {"meta": meta, "tests": {}}
+md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({'quick smoke, not a result' if meta['quick'] else 'screen'})", "",
+      f"Commit {meta['commit'][:10]}, host {meta['host']} ({meta['cores']} cores), SDK {meta['sdk']}, {meta['pairs']} rounds, started {meta['startedUtc']}.", ""]
+for test, arms in rows.items():
+    base = runs[[x["test"] for x in runs].index(test)]["baseline"]
+    md += [f"## {test} (baseline {base})", "",
+           "| arm | runs | ok | safety | load1 | " + " | ".join(m[0] for m in metrics) + " | paired ratio (median, spread) |",
+           "|---|---|---|---|---|" + "---|" * len(metrics) + "---|"]
+    t = out["tests"][test] = {}
+    base_by_round = {r["round"]: j for r, j in arms.get(base, [])}
+    for arm, items in arms.items():
+        a = t[arm] = {"runs": len(items), "ok": sum(1 for r, j in items if r["rc"] == 0),
+                      "safetyPass": sum(1 for _, j in items if get(j, "safety.pass") is not False),
+                      "load1": [float(r["before"]["loadavg"].split()[0]) for r, _ in items], "metrics": {}}
+        cells = []
+        for label, path, _ in metrics:
+            vals = [v for _, j in items if (v := value(j, path, label)) is not None]
+            med = statistics.median(vals) if vals else None
+            a["metrics"][label] = {"median": med, "values": vals}
+            cells.append("—" if med is None else f"{med:g}")
+        label, path, _ = metrics[0]
+        # B: a workflow arm's newly committed steps/s against the job arm's jobs/s (for one step that is workflows/s)
+        arm_path = "committedStepsPerSec" if meta["scenario"] == "b" and arm.startswith("wf") else path
+        ratios = []
+        if arm != base:
+            for r, j in items:
+                b = base_by_round.get(r["round"])
+                v, bv = value(j, arm_path, label), value(b, path, label) if b else None
+                if v is not None and bv:
+                    ratios.append(v / bv)
+        a["pairedRatio"] = {"metric": arm_path, "median": statistics.median(ratios) if ratios else None,
+                            "min": min(ratios) if ratios else None, "max": max(ratios) if ratios else None, "pairs": len(ratios)}
+        ratio = "baseline" if arm == base else ("—" if not ratios else
+                f"{statistics.median(ratios):.3f} ({min(ratios):.3f}..{max(ratios):.3f}, n={len(ratios)})")
+        md.append(f"| {arm} | {a['runs']} | {a['ok']} | {a['safetyPass']}/{a['runs']} | {statistics.median(a['load1']):.2f} | "
+                  + " | ".join(cells) + f" | {ratio} |")
+    md.append("")
+md += ["Safety: a run passes when, after settling, no run is ready or running, no activation job is eligible and unfinished, every run seen "
+       "complete is completed in the store (and a sample has all its steps), and no step body or completion happened twice.", ""]
+open(os.path.join(d, "summary.md"), "w").write("\n".join(md))
+json.dump(out, open(os.path.join(d, "summary.json"), "w"), indent=1)
+print("\n".join(md))
+bad = [r for r in runs if r["rc"] != 0]
+sys.exit(1 if bad else 0)
