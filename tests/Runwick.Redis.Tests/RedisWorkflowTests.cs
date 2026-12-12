@@ -909,6 +909,21 @@ public sealed class RedisWorkflowManagementTests : WorkflowManagementTestsBase
     protected override StoreKind Kind => StoreKind.Redis;
 }
 
+[Collection(nameof(RedisWorkflowTiming))]
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-ANALYSIS")]
+public sealed class RedisWorkflowAnalysisTests : WorkflowAnalysisTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-ANALYSIS")]
+public sealed class RedisWorkflowQueryBudgetTests : WorkflowQueryBudgetTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
 public sealed class RedisWorkflowResolutionTests : WorkflowResolutionTestsBase
