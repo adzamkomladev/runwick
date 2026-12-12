@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\samples\Runwick.Samples.Contracts\Runwick.Samples.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Runwick.OpenTelemetry\Runwick.OpenTelemetry.csproj" />
     <ProjectReference Include="..\..\src\Runwick.Outbox\Runwick.Outbox.csproj" />
+    <ProjectReference Include="..\..\src\Runwick.Testing\Runwick.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

@@ -939,7 +939,7 @@
       "slug": "testing-workflows",
       "url": "/docs/testing-workflows",
       "title": "Testing workflows",
-      "description": "Test the services a step calls, then run a real workflow against a temporary SQLite file.",
+      "description": "Test the services a step calls, run a workflow in memory with WorkflowHarness, then run it once on a real store.",
       "section": "Workflows",
       "order": 5,
       "headings": [
@@ -949,8 +949,13 @@
           "depth": 2
         },
         {
-          "id": "run-a-workflow-end-to-end",
-          "text": "Run a workflow end to end",
+          "id": "run-a-workflow-in-memory",
+          "text": "Run a workflow in memory",
+          "depth": 2
+        },
+        {
+          "id": "run-a-workflow-end-to-end-on-a-real-store",
+          "text": "Run a workflow end to end on a real store",
           "depth": 2
         },
         {

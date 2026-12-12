@@ -576,6 +576,12 @@
           "Runwick": "[0.3.0, )"
         }
       },
+      "runwick.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Runwick": "[0.3.0, )"
+        }
+      },
       "Cronos": {
         "type": "CentralTransitive",
         "requested": "[0.13.0, )",

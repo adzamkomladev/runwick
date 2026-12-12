@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-12 (test helper): new §20 — `WorkflowHarness` in `Runwick.Testing` runs workflows with the production engine on a simulated in-memory store with a manual clock: fakes for steps, a crash after a named step, waiting for a named wait, events, time travel, results, the ordered step list and the operator controls. Most of the shared workflow cases also run in memory (`WorkflowHarnessTests`); §20.3 lists those that cannot and why.
 - 2026-12-12 (B6 gaps): the dashboard items that needed store data, on all three stores. Run summaries carry `dueAt` (the earliest open due time of a waiting run) and the list takes `overdue` (waiting more than the gauges' one-minute grace past due, filtered in the store); stats carry `overdue` from the gauges' indexed sample and, when asked for a bucket, a `series` of runs created per bucket by current state (`CountBucketsAsync`, created-order index). Open `any`/`all` waits carry `members` and `received`. Waits store the declared payload type (`wf_waits.event_type`, Redis wait doc `EventType`; revisions edited in place, unreleased), and a management signal whose payload does not bind to an open wait's type is 400 `workflow_signal_type_mismatch`. The job read of an activation carries `workflowRunId` (decoded in the store, shown only with `Workflows.Read` on its queue); a start-intent schedule's definition carries `workflow`. The job list leaves activations out in the store query (`HideActivations`). Audit stats leave workflow rows out in the store for a caller without `Workflows.Read`. PostgreSQL diagnostics size the workflow tables (`workflowTables`). Compare aligns steps by kind and name (`steps`). Details in §17.2, §17.4 and §18.
 - 2026-12-12 (B8, docs): a Workflows section on the docs site (overview, writing, operating, stores, testing, upgrading, limits), a runnable order-fulfilment sample (`samples/Runwick.Samples.Workflows`), a compile check for every C# block on those pages (`samples/Runwick.Docs.Snippets`, `docs/Runwick.Docs/scripts/sync-snippets.mjs`), and the v0.4.0 release notes (unreleased). WF43 ran from locally packed packages on SQLite with no network. No behaviour change.
 - 2026-12-12 (B6): the dashboard's Workflows pages (§18): list, definitions, compare, run (steps, waterfall, graph, table, bottlenecks, history, audit) and step, with every operator action as a dialog, a business-ID lookup, start, bulk and an audited reveal; workflow parts on the Overview, Runs, Run, Jobs, Queues, Workers, Store, Retention, Audit and notification pages. Workers now publish the workflow versions they can run (worker detail `workflows`), so the Definitions and Workers pages can warn when no live worker can run a version with live runs. The audit list hides workflow rows from a caller without `Workflows.Read`. The dashboard's POST pipeline redirects to a new run (fork, edit and rerun, start) only when the caller can read it.
@@ -491,3 +492,44 @@ From stored facts only (`AnalyzeWorkflowAsync`, `CompareWorkflowsAsync`):
 ### 19.7 Redis run indexes
 
 The `wf:runs` scan (and its 20,000-run limit) is gone. Every workflow script that changes a run's doc moves that run's members in these lexical sorted sets in the same script: `wf:ix:c` (all runs, newest first), `wf:ix:k:<cell>` per (name, version, queue, state, attention code) with the registry `wf:ix:cells`, `wf:ix:act` (ready and running), `wf:ix:dl` (open runs with an unlatched deadline), `wf:ix:done` (finished runs whose detail is kept), `wf:ix:since:<queue>:<state>` (ready and needs-attention runs by `updated_at`) and `wf:ix:due` (waiting runs by their earliest open due time). List reads merge the matching cells newest first in pages; counts are per-cell cardinalities; retention reads `wf:ix:done` up to the horizon; recovery reads due deadlines from `wf:ix:dl` and sweeps `wf:ix:act`; the gauges read cardinalities and first members. A filter the indexes cannot answer (open wait kind, run IDs) reads docs, bounded to 20,000 index members per call (`statement_timeout`, as SQL does).
+
+## 20. Test helper (`Runwick.Testing`)
+
+### 20.1 What it is
+
+`WorkflowHarness` runs an application's workflows in a test with no database, host or worker. Registration is the normal `AddRunwick` call with `UseWorkflowHarness()` in place of a store; the harness is resolved from the built provider. It uses the production engine unchanged: `WorkflowClient`, `WorkflowActivationHandler`, `WorkflowContext` and the control service. Only two things are simulated, and the harness says so (00 §13): the store (`MemoryWorkflowStore`, internal, which follows the PostgreSQL store's rules for claims, fences, waits, signals, groups, children, continuation, deadlines, cleanup, pause and resume, retry and supply result, with command receipts) and the clock (a `TimeProvider` that only moves when the test moves it; it starts at 2026-01-01Z). It is not a store driver and is not registered as one outside tests.
+
+Activations, timers and child jobs run one at a time on a background pump. A child job (`RunJobAsync`) runs through its registered `IJobHandler<T>` directly, without job middleware; a `PermanentJobFailureException` or exhausted executions answer the parent with `workflow_child_failed`. An activation that faults is retried at once up to the activation job's `MaxExecutions`.
+
+### 20.2 API
+
+| Member | Behaviour |
+| --- | --- |
+| `StartAsync(input, options?)` | Starts a run through the client. |
+| `FakeStep<T>(stepName, key => result)` | Replaces the body of every step with that name (all forms: `StepAsync`, typed, `TryStepAsync`; a fake for a `TryStepAsync` may return a `StepResult<T>`). The result is saved and replayed like a real one. |
+| `CrashAfter(stepName)` | Armed before the start. The first activation that saves that step is abandoned right after the save (its attempt is fenced out and its token cancelled); a fresh activation retakes the run. One shot. |
+| `WaitUntilWaitingAsync(run, waitName)` | Returns once the run is parked on an open wait of that name (event, read, sleep, group or child). Throws with the run's state and open waits if the run reaches a state where that can no longer happen. |
+| `SendEventAsync(run, event, payload, messageId?, correlationId?)` | `IWorkflowClient.SignalAsync`. |
+| `AdvanceTimeAsync(by)` | Moves the clock in steps to each due timer up to the target and runs what falls due: sleeps, wait time-outs, parked retries and run deadlines. |
+| `ResultAsync<T>(run)` | Runs until the run, followed through continue-as-new, is terminal (or idle in `needs_attention`, which throws) and returns the outcome. |
+| `Steps(run)` | Names of the run's steps, waits and children in recorded order. |
+| `PauseAsync`, `ResumeAsync`, `CancelAsync`, `RetryStepAsync(run, stepName, key?)`, `SupplyResultAsync<T>(run, stepName, value, key?)` | The `IWorkflowControl` commands with a fresh command ID and the current revision; a refusal throws `WorkflowException` with the store's code. |
+| `Client`, `Now` | The registered `IWorkflowClient` and the harness clock. |
+
+### 20.3 Proof against the real stores
+
+`tests/Runwick.Core.Tests/WorkflowHarnessTests.cs` runs the proposal's testing example and the shared workflow bodies of `tests/Runwick.Harness/Workflows` on the harness, with the same case traits: WF-FIRST-PROOF, WF-SUSPEND, WF-FENCE, WF-SIGNAL-RACE, WF-TIMER, WF-MISMATCH, WF03, WF04, WF36, WF37, WF38, WF08, WF08-DEADLINE, WF09, WF10-PATCH, WF10-CONTINUE, WF35 and WF-B3-RETRY. Stored-state checks read the in-memory store's run read model instead of SQL or the Redis probe; waits on real time become clock moves.
+
+Not run in memory, and why:
+
+- WF10 (version capability filter): needs workers with different registrations reserving activations; the harness has one registry.
+- WF-RECOVERY: needs lost jobs and the recovery pass; the harness has no job queue to lose them from (`RepairAsync` returns 0).
+- WF-B3-RERUN, WF32 and WF33 (rerun, fork, edit and rerun), WF34 (compensation), bulk, WF44 (attribute search): store-only commands and queries the simulated store does not implement; they throw `workflows_unsupported`.
+- WF-MGMT-01…04 and WF-TEL-01/02: management sessions, HTTP routes, retention and telemetry on a running host.
+- Caller-transaction starts and the worker-slot part of WF-FIRST-PROOF: they are about the real store and worker.
+
+### 20.4 Limits
+
+- Short in-activation retry delays (a step retried within the activation) use real `Task.Delay`; parked retries use the harness clock.
+- One activation at a time, so tests of several workers racing for a run belong on a real store.
+- The simulated store keeps everything in memory for the life of the provider and has no retention.

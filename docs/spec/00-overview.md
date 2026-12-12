@@ -155,7 +155,7 @@ All packages target `net10.0` only (no .NET 8/9, .NET Framework or .NET Standard
 | `Runwick.Contracts` | `IQueueJob`, `IJobHandler<TJob>`, `IJobContext`, job metadata attributes, context value types | none | none (framework only) | M1 |
 | `Runwick` | Dispatcher, preparation/recovery APIs, registration/configuration, worker engine, middleware, (later) scheduler/capacity/management services, storage extension contracts | `Runwick.Contracts` | Microsoft.Extensions abstractions/hosting/options/logging (exact packages pinned at SP-002) | M1–M2 |
 | `Runwick.Postgres` | PostgreSQL commands/projections, migrations, profile checks, `IPostgresJobDispatcher` staging, (M3) `IPostgresJobCompletion` | `Runwick` | Npgsql 10.0.3 | M1–M2 |
-| `Runwick.Testing` | Public application test helpers (registration, dispatch capture, controlled handler invocation) | `Runwick` | — | scaffolded M1 |
+| `Runwick.Testing` | Public application test helpers (registration, dispatch capture, controlled handler invocation, in-memory workflow harness — 24 §20) | `Runwick` | — | scaffolded M1 |
 | `Runwick.Sqlite` | SQLite provider and staging | `Runwick` | Microsoft.Data.Sqlite 10.0.14 | M4 |
 | `Runwick.Redis` | Redis provider | `Runwick` | StackExchange.Redis 3.4.20 | M4 |
 | `Runwick.AspNetCore` | Auth/policy adapters, management endpoints, antiforgery, HTTP mapping | `Runwick` | ASP.NET Core shared framework | M4 |

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Test helpers for applications using Runwick: a recording dispatcher and a direct handler invoker.</Description>
+    <Description>Test helpers for applications using Runwick: a recording dispatcher, a direct handler invoker and an in-memory workflow harness.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Runwick\Runwick.csproj" />

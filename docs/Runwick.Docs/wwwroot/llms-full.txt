@@ -3156,15 +3156,9 @@ If you want workflows that share a transaction with your business data, use Post
 
 URL: https://runwick.temtem.dev/docs/testing-workflows
 
-> Test the services a step calls, then run a real workflow against a temporary SQLite file.
+> Test the services a step calls, run a workflow in memory with WorkflowHarness, then run it once on a real store.
 
-A workflow is a normal class with normal dependencies, so most of it is tested the way you already test code. For the whole path (start, park, signal, wake, finish), run it on a real worker against a temporary SQLite file. That takes a second and needs nothing installed.
-
-<Callout type="info" title="No special test package yet">
-
-`Runwick.Testing` does not contain workflow helpers in this release. There is no fake `IWorkflowContext` and no way to move the clock. The patterns below use only the main packages.
-
-</Callout>
+A workflow is a normal class with normal dependencies, so most of it is tested the way you already test code. For the whole path (start, park, signal, wake, finish), the `Runwick.Testing` package has `WorkflowHarness`: it runs your workflow in memory with the real engine and a clock you move yourself. Once you trust the logic, run it end to end on a temporary SQLite file to check the wiring.
 
 ## Keep the logic in services
 
@@ -3173,7 +3167,59 @@ The workflow method should mostly decide what to do next. Put the work itself in
 - Test each service on its own, with plain unit tests. Check that it uses the idempotency key you pass it, so a repeated call cannot do the work twice.
 - Test the decisions with the end-to-end test below, with fakes for the services.
 
-## Run a workflow end to end
+## Run a workflow in memory
+
+Add the `Runwick.Testing` package to your test project. `WorkflowHarness` runs your workflow on the same engine a worker uses, but on a simulated in-memory store with its own clock. The store is for tests only; it is not a store you can run in production. A wait of a day takes no time: you move the clock.
+
+{/* snippet: TestHarness */}
+```csharp
+// Register the workflow as usual, with UseWorkflowHarness() in place of a store. No host, no database, no worker.
+var services = new ServiceCollection();
+services.AddLogging();
+services.AddSingleton<IPayments, FakePayments>();
+services.AddSingleton<IWarehouse, FakeWarehouse>();
+services.AddRunwick(r =>
+{
+    r.UseWorkflowHarness().AddWorkflow<FulfilOrder, FulfilOrderWorkflow>();
+    r.AddJob<SendReceipt>();
+    r.AddHandler<SendReceipt, SendReceiptHandler>();
+});
+await using var provider = services.BuildServiceProvider();
+var harness = provider.GetRequiredService<WorkflowHarness>();
+
+harness.FakeStep("charge", _ => "ch-test");   // replace one step's body; the step is still saved and replayed
+harness.CrashAfter("charge");                 // the worker "dies" right after the charge is saved
+
+var run = await harness.StartAsync(new FulfilOrder(Guid.NewGuid(), 10m, [new("book", 1)], CoolOff: TimeSpan.FromHours(1)));
+await harness.WaitUntilWaitingAsync(run.RunId, "approval");
+await harness.SendEventAsync(run.RunId, "approval", new Approval(Approved: true, By: "test"));
+await harness.WaitUntilWaitingAsync(run.RunId, "cool-off");
+await harness.AdvanceTimeAsync(TimeSpan.FromHours(1));   // the hour passes at once
+
+var outcome = await harness.ResultAsync<OrderResult>(run.RunId);
+// harness.Steps(run.RunId) is ["charge", "approval", "ship", "cool-off", "receipt"].
+```
+
+What the harness gives you:
+
+| Call | What it does |
+| --- | --- |
+| `StartAsync(input)` | Starts a run. The harness runs it in the background, one activation at a time. |
+| `FakeStep("name", key => result)` | Replaces the body of every step with that name. The fake's result is saved like a real one, so later activations replay it. The argument is the step's key. |
+| `CrashAfter("name")` | Set before the start. The first activation stops right after that step is saved, as if the worker died, and a fresh activation picks the run up. Use it to show a saved step does not run again. |
+| `WaitUntilWaitingAsync(run, "name")` | Returns once the run is parked on that wait (an event, a sleep, a group, a child). Fails at once with the run's state if the run finished or got stuck instead. |
+| `SendEventAsync(run, "name", payload)` | Signals the run, the same as `IWorkflowClient.SignalAsync`. |
+| `AdvanceTimeAsync(duration)` | Moves the clock forward and runs every timer that falls due on the way: sleeps, time-outs, retry delays and run deadlines. |
+| `ResultAsync<T>(run)` | Runs until the run (or the last run of a continue-as-new chain) finishes and returns its outcome. |
+| `Steps(run)` | The names of the steps, waits and child jobs or workflows the run went through, in order. |
+| `PauseAsync`, `ResumeAsync`, `CancelAsync`, `RetryStepAsync`, `SupplyResultAsync` | The operator controls, through the same service the dashboard uses. |
+| `Client`, `Now` | The normal `IWorkflowClient`, and the harness clock. |
+
+Child jobs started with `RunJobAsync` run straight away through their registered handler, without the job pipeline's middleware.
+
+What it does not do: it has no SQL or Redis, so it does not test your database, your migrations or several workers racing for one run. Store-only operator commands (rerun, fork, edit, compensation, bulk changes, search by attribute) are not available in memory and throw `workflows_unsupported`. For those, use the real-store test below.
+
+## Run a workflow end to end on a real store
 
 Start a host with a worker on a fresh SQLite file. This helper does that, and you call it from each test:
 
@@ -3242,14 +3288,14 @@ finally
 Use your test framework's assert for the outcome. The same shape tests every part of a workflow:
 
 - **A wait.** Start the run, wait until `GetAsync` says `waiting`, then signal it. Without the signal, check that nothing downstream happened.
-- **A time-out.** Pass a short timeout to `WaitForEventAsync` through the workflow's input, so the test does not wait for days. Do not use a real three-day time-out in a test.
+- **A time-out.** Pass a short timeout to `WaitForEventAsync` through the workflow's input, so the test does not wait for days. Do not use a real three-day time-out in a test. (In memory, use `AdvanceTimeAsync` instead.)
 - **A repeat.** Send the same signal twice with the same message ID and check that the receipt says `Duplicate`.
 - **A failure.** Make a fake throw a `PermanentJobFailureException` or return a failed result, and check the run's state (`needs_attention` for `StepAsync`, or your own branch for `TryStepAsync`).
-- **Crashes.** Stop the host after a step and start a new one on the same file. The finished step must not run again. A fake that counts calls shows this.
+- **Crashes.** Stop the host after a step and start a new one on the same file. The finished step must not run again. A fake that counts calls shows this. (In memory, `CrashAfter` does this for you.)
 
 ## Things to know
 
-- A workflow that waits on a timer takes real time in a test, so keep sleeps in the input and set them to milliseconds.
+- On a real store, a workflow that waits on a timer takes real time, so keep sleeps in the input and set them to milliseconds. The harness does not need this.
 - Tests that share one SQLite file also share its runs. Use a new file per test, as the helper does.
 - The sample in `samples/Runwick.Samples.Workflows` runs the same flow as a console program, which is a good smoke test of your wiring.
 - Your steps run at least once. A test of a step body should call it twice with the same idempotency key and check that the outside effect happened once.

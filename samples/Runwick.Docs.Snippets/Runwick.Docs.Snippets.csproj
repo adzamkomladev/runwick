@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\Runwick.Postgres\Runwick.Postgres.csproj" />
     <ProjectReference Include="..\..\src\Runwick.Redis\Runwick.Redis.csproj" />
     <ProjectReference Include="..\..\src\Runwick.Outbox.Postgres\Runwick.Outbox.Postgres.csproj" />
+    <ProjectReference Include="..\..\src\Runwick.Testing\Runwick.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" />
