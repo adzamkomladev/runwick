@@ -130,8 +130,9 @@ public sealed record WorkflowStartRequest(Guid CommandId, string Name, JsonNode?
 public sealed record WorkflowStartResult(Guid RunId, string Disposition, long? Revision, string Queue);
 
 /// <summary>A signal by run ID, or (route <c>workflows:signal</c>) by <see cref="Name"/> and <see cref="BusinessId"/>.</summary>
+/// <summary><see cref="WaitId"/>: the open wait the sender saw; the signal is then refused (409 <c>stale_wait</c>) unless that wait is still open at this address.</summary>
 public sealed record WorkflowSignalRequest(string EventName, string MessageId, JsonNode? Payload, string? CorrelationId = null, string? Name = null,
-    string? BusinessId = null);
+    string? BusinessId = null, string? WaitId = null);
 
 public sealed record WorkflowSignalResult(Guid RunId, string MessageId, string Disposition);
 

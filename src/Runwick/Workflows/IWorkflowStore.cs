@@ -178,7 +178,11 @@ internal sealed record WorkflowControlResult(Guid RunId, long Revision, int Gene
 
 /// <summary>A read-only rerun preview (24 §13.4). Empty <see cref="Blockers"/> means the rerun would be accepted at this revision.</summary>
 internal sealed record RerunPreview(Guid RunId, long Revision, int Generation, string StepId, IReadOnlyList<string> Inherited,
-    IReadOnlyList<string> Invalidated, IReadOnlyList<string> FreshInput, IReadOnlyList<string> ImpactedChildren, IReadOnlyList<string> Blockers);
+    IReadOnlyList<string> Invalidated, IReadOnlyList<string> FreshInput, IReadOnlyList<string> ImpactedChildren, IReadOnlyList<string> Blockers)
+{
+    /// <summary>The child jobs among <see cref="ImpactedChildren"/> (the rest are child runs).</summary>
+    public IReadOnlyList<string> ChildJobs { get; init; } = [];
+}
 
 /// <summary>
 /// Store side of workflows (24 §2.2, §2.3). Every write after the claim is fenced on <c>owner_attempt</c> and throws
@@ -253,8 +257,11 @@ internal interface IWorkflowStore
     /// <summary>Applies one operator command atomically with its receipt and history row (24 §13).</summary>
     Task<StoreReply<WorkflowControlResult>> ControlAsync(WorkflowCommand command, WorkflowAction action, CancellationToken ct);
 
-    /// <summary>The read-only impact of rerunning from <paramref name="stepId"/>; null for an unknown run.</summary>
-    Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct);
+    /// <summary>
+    /// The read-only impact of rerunning (or, with <paramref name="fork"/>, forking) from <paramref name="stepId"/>, with the same plan and
+    /// blockers the command uses; null for an unknown run.
+    /// </summary>
+    Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct);
 
     /// <summary>Ends an operator compensation (24 §13.6) and restores the run's earlier state. Fenced like a finish.</summary>
     Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
@@ -321,6 +328,9 @@ internal sealed record WorkflowStepRow(string StepId, int Ordinal, string Kind, 
     string? ErrorCode, string? ErrorMessage, int Attempts, int Generation, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt, string? ResultType)
 {
     public IReadOnlyList<string>? DependsOn { get; init; }
+
+    /// <summary>The run a fork copied this record from (24 §13.5): its effect is that run's, never undone here.</summary>
+    public Guid? InheritedFrom { get; init; }
 }
 
 internal sealed record WorkflowAttemptRow(string StepId, int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode,
@@ -345,6 +355,8 @@ internal sealed record WorkflowWaitRow(string WaitId, string Kind, string? Event
     public string? EventType { get; init; }
 
     public IReadOnlyList<string>? DependsOn { get; init; }
+
+    public string? CorrelationId { get; init; }
 }
 
 internal sealed record WorkflowInboxRow(long Seq, string EventName, string MessageId, byte[] Payload, DateTimeOffset AcceptedAt, string? ConsumedByWait);

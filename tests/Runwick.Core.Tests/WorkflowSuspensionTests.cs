@@ -86,7 +86,7 @@ public sealed class WorkflowSuspensionTests
         public Task<Runwick.Protocol.StoreReply<WorkflowControlResult>> ControlAsync(WorkflowCommand command, WorkflowAction action, CancellationToken ct) =>
             ControlReply is { } reply ? Task.FromResult(reply) : throw new NotSupportedException();
 
-        public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct) => throw new NotSupportedException();
 
         public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes,
             IServiceProvider scope, CancellationToken ct) => throw new NotSupportedException();

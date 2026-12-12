@@ -102,7 +102,7 @@ function Lookup({ base, types }) {
   )
 }
 
-function StartDialog({ types, command, onClose }) {
+function StartDialog({ types, command, identity, onClose }) {
   const { base } = usePage().props
   const startable = types.filter((t) => t.registered)
   const names = [...new Set(startable.map((t) => t.name))]
@@ -114,13 +114,13 @@ function StartDialog({ types, command, onClose }) {
   const parsed = parseJson(text)
   const chosen = version === '' ? versions[0] : Number(version)
   const url = `${base}/workflows:start`
-  // Without a business ID the command ID names the run: an unchanged start sent again (its answer lost) keeps it, so it finds the same run.
-  const identity = useRef(null)
+  // Without a business ID the command ID names the run: an unchanged start sent again (its answer lost) keeps it, so it finds the same
+  // run. The identity lives on the page, not in this dialog, so closing and reopening the dialog does not lose it; it ends once applied.
   const submit = () => {
     const body = { name, version: chosen, input: parsed.value, businessId: businessId.trim() || undefined }
     const json = JSON.stringify(body)
     if (identity.current?.json !== json) identity.current = { json, id: crypto.randomUUID() }
-    command.run('Start workflow', url, body, 'The run was started.', (ok) => { if (ok) onClose() }, identity.current.id)
+    command.run('Start workflow', url, body, 'The run was started.', (ok) => { if (ok) { identity.current = null; onClose() } }, identity.current.id)
   }
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
@@ -206,6 +206,7 @@ export default function Workflows({ base, can, workflows, stats, types, query })
   const live = usePoll(['workflows', 'stats'], 5)
   const command = useCommand()
   const [dialog, setDialog] = useState(null)
+  const startIdentity = useRef(null) // an unanswered start's command ID, kept across dialog openings
   const [selected, setSelected] = useState({})
   const [rows, head] = useSort(workflows.items)
   const changed = useChanged(workflows.items, (w) => w.runId, (w) => w.state + w.revision)
@@ -260,7 +261,7 @@ export default function Workflows({ base, can, workflows, stats, types, query })
         </Table>
       </TableCard>
       <Lookup base={base} types={types} />
-      {dialog?.start && <StartDialog types={types} command={command} onClose={() => setDialog(null)} />}
+      {dialog?.start && <StartDialog types={types} command={command} identity={startIdentity} onClose={() => setDialog(null)} />}
       {dialog?.bulk && <BulkDialog key={dialog.bulk} action={dialog.bulk} runs={chosen} command={command} onClose={() => { setDialog(null); setSelected({}) }} />}
     </Layout>
   )

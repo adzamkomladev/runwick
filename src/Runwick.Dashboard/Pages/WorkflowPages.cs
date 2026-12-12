@@ -73,6 +73,13 @@ internal sealed class WorkflowsPage : DashboardPage
         }
 
         var b = read.Body;
+        // The dashboard's own bulk cap holds for the preview too, so a preview never promises what the submit refuses.
+        if (b.Items is { Count: > ManagementSession.MaxBulkItems })
+        {
+            await DashboardMount.WriteErrorAsync(r.Http, 400, "invalid_request", "A bulk request carries 1-100 items.");
+            return;
+        }
+
         var preview = await r.Session.PreviewWorkflowAsync(r.Caller, new WorkflowPreviewRequest(b.Action ?? "", b.RunId, b.StepId, b.Steps, b.Items), r.Ct);
         r.Http.Response.StatusCode = StatusCodes.Status200OK;
         await r.Http.Response.WriteAsJsonAsync(preview, DashboardMount.Json, r.Ct);
@@ -294,10 +301,9 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
         var path = "/workflows/" + runId.ToString("D");
         await DashboardControls.RunAsync(r, read.CommandId, async () =>
         {
-            // The wait the reader saw must still be the open one, at the revision they saw (the session's signal has no wait ID of its own).
+            // The run must still be at the revision the reader saw; the session then checks the wait is open at this full address.
             var run = await r.Session.GetWorkflowAsync(r.Caller, runId, r.Ct);
-            var wait = run.OpenWaits.FirstOrDefault(w => w.WaitId == b.WaitId && w.EventName == b.EventName);
-            if (wait is null || run.Run.Revision != b.ExpectedRevision)
+            if (b.WaitId is null || run.Run.Revision != b.ExpectedRevision)
             {
                 return (false, "stale_wait", run.Run.Revision);
             }
@@ -305,7 +311,7 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
             // The command ID is the message ID: a resend is a duplicate, never a second delivery. A closed run or a retired address
             // stored nothing, so it is reported as not applied.
             var sent = await r.Session.SignalWorkflowAsync(r.Caller, runId,
-                new WorkflowSignalRequest(b.EventName ?? "", read.CommandId.ToString("D"), b.Payload, b.CorrelationId), r.Ct);
+                new WorkflowSignalRequest(b.EventName ?? "", read.CommandId.ToString("D"), b.Payload, b.CorrelationId, WaitId: b.WaitId), r.Ct);
             return sent.Disposition is "accepted" or "duplicate" ? (true, null, null) : (false, sent.Disposition, null);
         }, path, new WorkflowRunPage(runId), path);
     }
