@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Runwick.Harness.Store;
 using Runwick.Management;
+using Xunit;
 using static Runwick.Dashboard.Tests.Support;
 
 namespace Runwick.Dashboard.Tests;
@@ -67,14 +68,30 @@ public sealed class BuildAndPermissionTests
         }
     }
 
-    public static TheoryData<string> Presets => [Users.Viewer, Users.Operator, Users.Administrator];
+    public static TheoryData<StoreKind, string> Presets
+    {
+        get
+        {
+            var rows = new TheoryData<StoreKind, string>();
+            foreach (var kind in StoreKinds.Selected)
+            {
+                foreach (var user in new[] { Users.Viewer, Users.Operator, Users.Administrator })
+                {
+                    rows.Add(kind, user);
+                }
+            }
+
+            return rows;
+        }
+    }
 
     [Theory]
     [Trait("Case", "DSH-03")]
+    [Trait("Case", "WF14")]
     [MemberData(nameof(Presets))]
-    public async Task Nav_and_can_map_match_the_preset_permissions(string user)
+    public async Task Nav_and_can_map_match_the_preset_permissions(StoreKind kind, string user)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("dsh03"));
+        await using var f = await DriverFixture.StartAsync(Ns("dsh03"), kind);
         await using var h = await DashHost.StartAsync(f);
         var grants = h.Grants[user];
         bool Has(string p) => grants.Any(g => g.Permission == p);

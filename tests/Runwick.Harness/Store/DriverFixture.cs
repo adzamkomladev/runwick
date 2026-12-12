@@ -1,4 +1,5 @@
 using Npgsql;
+using Xunit;
 using Runwick.Harness.Faults;
 using Runwick.Harness.Peer;
 using Runwick.Harness.Proxy;
@@ -13,6 +14,16 @@ internal enum StoreProfile { DirectPrimary, DirectPrimaryViaProxy }
 
 /// <summary>The store a driver-suite case runs against (20 §12).</summary>
 public enum StoreKind { Postgres, Sqlite, Redis }
+
+/// <summary>The store kinds a theory covers: all three; RUNWICK_TEST_STORES (for example "Sqlite") narrows the run, as for the contract suite.</summary>
+public static class StoreKinds
+{
+    public static IEnumerable<StoreKind> Selected =>
+        Enum.GetValues<StoreKind>().Where(k => Environment.GetEnvironmentVariable("RUNWICK_TEST_STORES") is not { Length: > 0 } only
+            || only.Split(',').Contains(k.ToString(), StringComparer.OrdinalIgnoreCase));
+
+    public static TheoryData<StoreKind> All => [.. Selected];
+}
 
 /// <summary>Per-test store fixture (07 §2.1): a PostgreSQL database, or a SQLite file in its own temp directory (20 §12).</summary>
 internal sealed class DriverFixture : IAsyncDisposable
@@ -247,7 +258,8 @@ internal sealed class DriverFixture : IAsyncDisposable
     {
         if (Kind == StoreKind.Sqlite)
         {
-            return SqliteSnapshotReader.Count(SqlitePath, sql, parameters);
+            // SQLite has no schema: its tables are runwick_<name> where the other stores say runwick.<name>.
+            return SqliteSnapshotReader.Count(SqlitePath, sql.Replace("runwick.", "runwick_", StringComparison.Ordinal), parameters);
         }
 
         if (Kind == StoreKind.Redis)

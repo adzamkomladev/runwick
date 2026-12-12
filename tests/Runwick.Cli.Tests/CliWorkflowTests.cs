@@ -56,11 +56,14 @@ public sealed class CliWorkflowTests
         return n;
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF-CLI-01")]
-    public async Task Workflow_commands_match_the_api_and_keep_values_out_of_argv()
+    [Trait("Case", "WF15")]
+    [Trait("Case", "WF16")]
+    public async Task Workflow_commands_match_the_api_and_keep_values_out_of_argv(StoreKind kind)
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfcli"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfcli"), kind);
         await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<CliWorkflow, CliWorkflowHandler>()
             .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
 
