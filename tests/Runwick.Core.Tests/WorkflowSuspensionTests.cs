@@ -248,7 +248,6 @@ public sealed class WorkflowSuspensionTests
     }
 
     [Theory]
-    [InlineData("sqlite")]
     [InlineData("redis")]
     public void Registering_a_workflow_with_a_store_without_workflows_fails_at_start_up(string store)
     {

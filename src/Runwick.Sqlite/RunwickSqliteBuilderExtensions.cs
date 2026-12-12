@@ -80,5 +80,10 @@ internal sealed class SqliteStoreRegistration(string connectionString, SqliteOpt
         services.AddSingleton<IRetentionStore>(sp => sp.GetRequiredService<SqliteStore>());
         services.AddSingleton<IJobControlStore>(sp => sp.GetRequiredService<SqliteStore>());
         services.AddSingleton<IManagementQueryStore>(sp => sp.GetRequiredService<SqliteStore>());
+        services.AddSingleton(sp => new SqliteWorkflowStore(sp.GetRequiredService<SqExecutor>(), sp.GetRequiredService<SqRunner>(),
+            sp.GetRequiredService<Runwick.Sqlite.ISqliteJobDispatcher>(),
+            sp.GetRequiredService<Hosting.RunwickRuntime>(), options, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<Runwick.Workflows.IWorkflowStore>(sp => sp.GetRequiredService<SqliteWorkflowStore>());
+        services.AddSingleton<Runwick.Sqlite.ISqliteWorkflowStarter, Runwick.Sqlite.SqliteWorkflowStarter>();
     }
 }

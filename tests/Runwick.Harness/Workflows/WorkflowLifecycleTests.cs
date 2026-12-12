@@ -4,9 +4,9 @@ using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Management;
 using Runwick.Workflows;
-using static Runwick.Postgres.Tests.DispatchSupport;
+using static Runwick.Harness.Store.WorkflowSql;
 
-namespace Runwick.Postgres.Tests;
+namespace Runwick.Harness.Workflows;
 
 [WorkflowName("test.life")]
 public sealed record LifeWorkflow(string Script, int N = 0) : IWorkflow<string>;
@@ -62,13 +62,14 @@ internal sealed class VersionedHandler(LifeScripts scripts) : IWorkflowHandler<V
 }
 
 /// <summary>
-/// Workflows B3 part 1 on PostgreSQL (24 §7–§11): event groups, FIFO reads and correlation (WF36–WF38), cancellation and
+/// Workflows B3 part 1 on every store (24 §7–§11): event groups, FIFO reads and correlation (WF36–WF38), cancellation and
 /// deadlines with cleanup (WF08), child jobs and workflows (WF09), versions, patches and continuation (WF10), recovery.
 /// </summary>
-[Trait("Category", "Fault")]
-[Trait("Item", "WF-B3")]
-public sealed class WorkflowLifecycleTests
+public abstract class WorkflowLifecycleTestsBase
 {
+    /// <summary>The store this run of the shared bodies uses.</summary>
+    protected abstract StoreKind Kind { get; }
+
     static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
 
     static string Ns(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
@@ -92,7 +93,7 @@ public sealed class WorkflowLifecycleTests
         WorkerHost.WaitUntil(() => State(f, run).GetAwaiter().GetResult() == state, Long, $"run {run} {state}");
 
     static Task<long> Activations(DriverFixture f) =>
-        f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'");
+        CountAsync(f, "SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation'");
 
     static Task<List<string>> Text(DriverFixture f, string sql, WorkflowRunId run) => TextAsync(f, sql, ("r", run.Value));
 
@@ -106,7 +107,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF36")]
     public async Task An_any_group_takes_the_earliest_accepted_member_once_and_retires_the_losers()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf36"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf36"), Kind);
         var scripts = new LifeScripts();
         scripts.Scripts["early"] = async (_, wf, _) =>
         {
@@ -166,7 +167,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF37")]
     public async Task An_all_group_records_partial_progress_across_a_restart_without_waking_and_resolves_once()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf37"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf37"), Kind);
         var scripts = new LifeScripts();
         EventSpec[] docs = [EventSpec.For<string>("invoice"), EventSpec.For<int>("receipt")];
         scripts.Scripts["docs"] = async (_, wf, _) =>
@@ -239,7 +240,7 @@ public sealed class WorkflowLifecycleTests
         var invalid = (await client.StartAsync(new LifeWorkflow("invalid"))).RunId;
         Assert.Equal("ok", (await Result(again, invalid)).Value);
         Assert.Equal((1, 1), (scripts.Count("duplicate refused"), scripts.Count("cap refused")));
-        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_waits WHERE run_id = @r", ("r", invalid.Value)));
+        Assert.Equal(0L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_waits WHERE run_id = @r", ("r", invalid.Value)));
 
         // Changed membership on replay parks before anything else happens.
         var changed = (await client.StartAsync(new LifeWorkflow("changed"))).RunId;
@@ -253,7 +254,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF38")]
     public async Task Fifo_reads_keep_order_a_timed_out_read_consumes_nothing_and_a_correlated_address_retires()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf38"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf38"), Kind);
         var scripts = new LifeScripts();
         scripts.Scripts["stream"] = async (_, wf, _) =>
         {
@@ -301,7 +302,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF08")]
     public async Task Cancellation_runs_the_checkpointed_cleanup_once_and_a_running_handler_is_cancelled_after_its_body_drains()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf08"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf08"), Kind);
         var scripts = new LifeScripts();
         var release = new TaskCompletionSource();
         scripts.Scripts["parked"] = async (_, wf, _) =>
@@ -341,7 +342,7 @@ public sealed class WorkflowLifecycleTests
 
         // The deadline job fires later and finds the run terminal: the cancelled outcome stands.
         await Task.Delay(TimeSpan.FromSeconds(3.5));
-        await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation' AND state <> 'succeeded'")
+        await WorkerHost.WaitUntil(() => CountAsync(f, "SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation' AND state <> 'succeeded'")
             .GetAwaiter().GetResult() == 0, Long, "deadline job settled");
         Assert.Equal("cancelled", await State(f, parked));
 
@@ -372,7 +373,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF08-DEADLINE")]
     public async Task A_due_deadline_times_out_a_parked_a_running_and_a_needs_attention_run()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf08d"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf08d"), Kind);
         var scripts = new LifeScripts();
         scripts.Scripts["parked"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("never")).Value!;
         scripts.Scripts["running"] = async (_, wf, ct) =>
@@ -410,7 +411,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF09")]
     public async Task Child_jobs_and_workflows_run_while_the_parent_holds_no_slot_and_finish_once()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf09"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf09"), Kind);
         var scripts = new LifeScripts();
         scripts.Scripts["parent"] = async (_, wf, _) =>
         {
@@ -441,20 +442,20 @@ public sealed class WorkflowLifecycleTests
         Assert.Equal(1, scripts.Count("invoke:child"));
         Assert.Equal(["job|resolved", "job|resolved", "workflow|resolved", "workflow|resolved"], await Text(f,
             "SELECT kind || '|' || state FROM runwick.wf_waits WHERE run_id = @r AND child_id IS NOT NULL ORDER BY kind", parent));
-        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_child_jobs"));
-        Assert.Equal(2L, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE parent_run_id = @r", ("r", parent.Value)));
+        Assert.Equal(0L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_child_jobs"));
+        Assert.Equal(2L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_runs WHERE parent_run_id = @r", ("r", parent.Value)));
 
         // Parallel children: one child per logical request, joined in order.
         var fan = (await client.StartAsync(new LifeWorkflow("fan"))).RunId;
         Assert.Equal("1,11,21", (await Result(w, fan)).Value);
-        Assert.Equal(3L, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE parent_run_id = @r", ("r", fan.Value)));
+        Assert.Equal(3L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_runs WHERE parent_run_id = @r", ("r", fan.Value)));
     }
 
     [Fact]
     [Trait("Case", "WF10")]
     public async Task A_worker_never_claims_an_unregistered_version_and_the_run_waits_visibly_for_one_that_has_it()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf10v"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf10v"), Kind);
         var scripts = new LifeScripts();
         WorkerHost Versioned(bool v1, bool v2) => Host(f, scripts, more: r =>
         {
@@ -476,7 +477,7 @@ public sealed class WorkflowLifecycleTests
             await newOnly.StartAsync();
             await Task.Delay(TimeSpan.FromSeconds(3));
             Assert.Equal("ready", await State(f, run));
-            Assert.Equal(0L, await f.CountAsync("""
+            Assert.Equal(0L, await CountAsync(f, """
                 SELECT count(*) FROM runwick.job_attempts a JOIN runwick.jobs j USING (application, job_id)
                 WHERE j.job_name = 'runwick.workflow.activation'
                 """));
@@ -492,7 +493,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF10-PATCH")]
     public async Task Patched_is_false_for_a_run_already_past_the_point_true_for_a_new_run_and_the_decision_repeats()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf10p"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf10p"), Kind);
         var scripts = new LifeScripts();
         var deployed = false;
         scripts.Scripts["p"] = async (_, wf, _) =>
@@ -531,7 +532,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF10-CONTINUE")]
     public async Task Continue_as_new_links_both_runs_moves_the_binding_and_pending_messages_once_and_the_result_follows_the_chain()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wf10c"));
+        await using var f = await DriverFixture.StartAsync(Ns("wf10c"), Kind);
         var scripts = new LifeScripts();
         scripts.Scripts["loop"] = async (input, wf, _) =>
         {
@@ -559,14 +560,14 @@ public sealed class WorkflowLifecycleTests
         Assert.Equal(["continued", "continued", "completed"], chain.Select(c => c.Split('|')[1]));
         var last = new WorkflowRunId(Guid.Parse(chain[2].Split('|')[0]));
         Assert.Equal([last.Value.ToString()], await TextAsync(f, "SELECT run_id::text FROM runwick.wf_bindings WHERE business_id = 'order-7'"));
-        Assert.Equal(1L, await f.CountAsync("""
+        Assert.Equal(1L, await CountAsync(f, """
             SELECT count(*) FROM runwick.wf_runs a JOIN runwick.wf_runs b ON b.run_id = a.successor_run_id AND b.predecessor_run_id = a.run_id
             WHERE a.run_id = @r
             """, ("r", first.Value)));
 
         // Each message was consumed once across the chain; the unread one moved to the last run.
         Assert.Equal(["t-4"], await Text(f, "SELECT message_id FROM runwick.wf_inbox WHERE run_id = @r AND consumed_by_wait IS NULL", last));
-        Assert.Equal(3L, await f.CountAsync("SELECT count(*) FROM runwick.wf_inbox WHERE consumed_by_wait IS NOT NULL AND consumed_by_wait <> 'continued'"));
+        Assert.Equal(3L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_inbox WHERE consumed_by_wait IS NOT NULL AND consumed_by_wait <> 'continued'"));
         Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(last, "tick", "d again", "t-4")).Disposition);
         Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(first, "tick", "e", "t-5")).Disposition);
         Assert.Equal(new WorkflowRunId(Guid.Parse(chain[1].Split('|')[0])), (await client.GetAsync(first))!.SuccessorRunId);
@@ -577,7 +578,7 @@ public sealed class WorkflowLifecycleTests
     [Trait("Case", "WF-RECOVERY")]
     public async Task Recovery_repairs_a_ready_run_without_an_activation_and_an_unlatched_deadline_and_a_second_pass_finds_nothing()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfrec"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfrec"), Kind);
         var scripts = new LifeScripts();
         scripts.Scripts["quick"] = (_, _, _) => Task.FromResult("done");
         scripts.Scripts["slow"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("never")).Value!;

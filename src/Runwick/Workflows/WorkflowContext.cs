@@ -290,7 +290,19 @@ internal sealed class WorkflowContext : IWorkflowContext
         return Step(name, key, TypeName(typeof(T)), body);
     }
 
-    sealed record StepContext(string IdempotencyKey, int Attempt, CancellationToken CancellationToken) : IStepContext;
+    /// <summary>
+    /// A try's context. <see cref="Checkpoint"/> builds the fenced save of a success (step row, every try's attempt row, attributes) for a
+    /// caller-transaction step (24 §15.3), which writes it in the user's transaction and sets <see cref="Saved"/> once that commit is known.
+    /// </summary>
+    internal sealed record StepContext(string IdempotencyKey, int Attempt, CancellationToken CancellationToken) : IStepContext
+    {
+        public Func<object?, Type, StepCheckpoint>? Checkpoint { get; init; }
+
+        public bool Saved { get; set; }
+    }
+
+    /// <summary>The store this run lives in: provider extensions (caller-transaction steps) check it is theirs.</summary>
+    internal IWorkflowStore Store => _store;
 
     Task<StepOutcome<T>> Step<T>(string name, string? key, string resultType, Func<IStepContext, Task<StepResult<T>>> body)
     {
@@ -376,15 +388,45 @@ internal sealed class WorkflowContext : IWorkflowContext
                 var started = Now;
                 StepResult<T> result;
                 var outcome = "exception";
+                var tries = attempts.ToList();
+                var n1 = n;
+                var context = new StepContext(effectKey, n, _user.Token)
+                {
+                    Checkpoint = (value, type) =>
+                    {
+                        byte[] bytes;
+                        try
+                        {
+                            bytes = WorkflowValues.Serialize(value, type, WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
+                        }
+                        catch (WorkflowException ex)
+                        {
+                            throw new PermanentJobFailureException(ex.Code, ex.Message); // a failed step, as from the ordinary save path
+                        }
+
+                        Dictionary<string, string> attributes;
+                        lock (_lock)
+                        {
+                            attributes = new(_attributes, StringComparer.Ordinal);
+                        }
+
+                        return new StepCheckpoint(_run.RunId, _attempt, id, shape with { State = "succeeded", Result = bytes, Attempts = n1 },
+                            [.. tries, new StepAttempt(n1, started, Now, "succeeded", null)], attributes);
+                    },
+                };
                 try
                 {
-                    result = await body(new StepContext(effectKey, n, _user.Token)).ConfigureAwait(false)
+                    result = await body(context).ConfigureAwait(false)
                         ?? throw new InvalidOperationException("A step body returned no StepResult.");
                     outcome = result.Kind switch { StepResultKind.Succeeded => "succeeded", StepResultKind.Failed => "failed", _ => "retry" };
                 }
                 catch (OperationCanceledException) when (_ct.IsCancellationRequested)
                 {
                     throw;
+                }
+                catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowOwnershipLost)
+                {
+                    throw; // a caller-transaction step lost the fence: its transaction rolled back, and the activation ends
                 }
                 catch (PermanentJobFailureException ex)
                 {
@@ -409,7 +451,11 @@ internal sealed class WorkflowContext : IWorkflowContext
                         return await SaveFailedAsync<T>(id, shape, attempts, ex.Code, ex.Message).ConfigureAwait(false);
                     }
 
-                    await SaveAsync(id, shape with { State = "succeeded", Result = bytes, Attempts = n }, attempts).ConfigureAwait(false);
+                    if (!context.Saved)
+                    {
+                        await SaveAsync(id, shape with { State = "succeeded", Result = bytes, Attempts = n }, attempts).ConfigureAwait(false);
+                    }
+
                     return new StepOutcome<T>(result.Value, null);
                 }
 

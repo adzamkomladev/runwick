@@ -4,9 +4,9 @@ using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Protocol;
 using Runwick.Workflows;
-using static Runwick.Postgres.Tests.DispatchSupport;
+using static Runwick.Harness.Store.WorkflowSql;
 
-namespace Runwick.Postgres.Tests;
+namespace Runwick.Harness.Workflows;
 
 [WorkflowName("test.control")]
 public sealed record CtlWorkflow(string Script, int N = 0) : IWorkflow<string>;
@@ -41,13 +41,14 @@ internal sealed class CtlHandler(CtlScripts scripts) : IWorkflowHandler<CtlWorkf
 }
 
 /// <summary>
-/// Workflows B3 part 2 on PostgreSQL (24 §13, §14): operator transitions with command receipts and history (pause/resume, retry,
+/// Workflows B3 part 2 on every store (24 §13, §14): operator transitions with command receipts and history (pause/resume, retry,
 /// supply result, rerun with preview, fork, edit and rerun, compensation, bulk), idempotency keys, run attributes and start paths.
 /// </summary>
-[Trait("Category", "Fault")]
-[Trait("Item", "WF-B3")]
-public sealed class WorkflowControlTests
+public abstract class WorkflowControlTestsBase
 {
+    /// <summary>The store this run of the shared bodies uses.</summary>
+    protected abstract StoreKind Kind { get; }
+
     static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
 
     static readonly ControlActor Operator = new("ops@example.test", "Operator", "test", "test reason");
@@ -101,7 +102,7 @@ public sealed class WorkflowControlTests
     [Trait("Case", "WF35")]
     public async Task Pause_holds_a_signal_and_a_due_timer_and_resume_releases_each_once_with_receipt_replay()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfpause"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfpause"), Kind);
         var scripts = new CtlScripts();
         scripts.Scripts["pause"] = async (_, wf, _) =>
         {
@@ -119,11 +120,11 @@ public sealed class WorkflowControlTests
         var replay = await Control(w).PauseAsync(pause);
         Assert.True(replay is { Status: StoreStatus.Applied, Replayed: true }, replay.ToString());
         Refused(await Control(w).PauseAsync(pause with { CommandId = Guid.CreateVersion7() }), StoreStatus.VersionConflict, "revision_conflict");
-        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_history WHERE run_id = @r", ("r", run.Value)));
+        Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_history WHERE run_id = @r", ("r", run.Value)));
 
         // A signal while paused is accepted and the wake is held: the run is ready with no activation.
         Assert.Equal(SignalDisposition.Accepted, (await Client(w).SignalAsync(run, "go", "hi", "g-1")).Disposition);
-        Assert.Equal(["ready|true"], await Text(f, "SELECT state || '|' || (activation_job IS NULL) FROM runwick.wf_runs WHERE run_id = @r", run));
+        Assert.Equal(["ready|1"], await Text(f, "SELECT state || '|' || (activation_job IS NULL)::int FROM runwick.wf_runs WHERE run_id = @r", run));
         await Task.Delay(500);
         Assert.Equal(1, scripts.Count("invoke:pause"));
 
@@ -134,7 +135,7 @@ public sealed class WorkflowControlTests
         // The due timer fires while paused: its fact is held (the wait closes, the run is ready, nothing runs).
         await WorkerHost.WaitUntil(() => Text(f, "SELECT state FROM runwick.wf_waits WHERE run_id = @r AND kind = 'sleep'", run)
             .GetAwaiter().GetResult() is ["resolved"], Long, "nap fired");
-        Assert.Equal(["ready|true"], await Text(f, "SELECT state || '|' || (activation_job IS NULL) FROM runwick.wf_runs WHERE run_id = @r", run));
+        Assert.Equal(["ready|1"], await Text(f, "SELECT state || '|' || (activation_job IS NULL)::int FROM runwick.wf_runs WHERE run_id = @r", run));
         var invocations = scripts.Count("invoke:pause");
         Refused(await Control(w).ResumeAsync((await Cmd(w, run)) with { ExpectedRevision = 1 }), StoreStatus.VersionConflict, "revision_conflict");
         Applied(await Control(w).ResumeAsync(await Cmd(w, run)), "resumed");
@@ -149,7 +150,7 @@ public sealed class WorkflowControlTests
     [Trait("Case", "WF-B3-RETRY")]
     public async Task Retry_gives_a_fresh_budget_with_the_same_key_and_supplied_results_are_typed()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfretry"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfretry"), Kind);
         var scripts = new CtlScripts();
         var tries = new ConcurrentQueue<int>();
         scripts.Scripts["flaky"] = async (_, wf, _) => await wf.StepAsync("charge", s =>
@@ -228,7 +229,7 @@ public sealed class WorkflowControlTests
     [Trait("Case", "WF-B3-RERUN")]
     public async Task Rerun_previews_then_advances_the_generation_keeps_the_prefix_and_needs_fresh_input_after_the_cut()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfrerun"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfrerun"), Kind);
         var scripts = new CtlScripts();
         Order(scripts);
         scripts.Scripts["parallel"] = async (_, wf, _) =>
@@ -279,10 +280,10 @@ public sealed class WorkflowControlTests
         Assert.Equal("ch0:again", (await Result(w, run)).Value);
         Assert.Equal((2, 3, 3), (scripts.Count("charge"), scripts.Count("ship"), scripts.Keys.Distinct().Count()));
         Assert.Equal(["3"], await Text(f, "SELECT generation::text FROM runwick.wf_runs WHERE run_id = @r", run));
-        Assert.Equal(3L, await f.CountAsync("SELECT count(*) FROM runwick.wf_superseded WHERE run_id = @r AND record_kind = 'step'", ("r", run.Value)));
-        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_superseded WHERE run_id = @r AND record_kind = 'wait'", ("r", run.Value)));
-        Assert.Equal(["a-1|false", "a-2|false"], await Text(f,
-            "SELECT message_id || '|' || (consumed_by_wait IS NULL) FROM runwick.wf_inbox WHERE run_id = @r ORDER BY seq", run));
+        Assert.Equal(3L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_superseded WHERE run_id = @r AND record_kind = 'step'", ("r", run.Value)));
+        Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_superseded WHERE run_id = @r AND record_kind = 'wait'", ("r", run.Value)));
+        Assert.Equal(["a-1|0", "a-2|0"], await Text(f,
+            "SELECT message_id || '|' || (consumed_by_wait IS NULL)::int FROM runwick.wf_inbox WHERE run_id = @r ORDER BY seq", run));
 
         // Parallel steps finished out of call order: a cut between them is ambiguous; a cut after both is not.
         var par = (await Client(w).StartAsync(new CtlWorkflow("parallel"))).RunId;
@@ -298,7 +299,7 @@ public sealed class WorkflowControlTests
     [Trait("Case", "WF33")]
     public async Task Fork_inherits_the_prefix_without_the_approval_and_edit_and_rerun_starts_over_from_new_input()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wffork"));
+        await using var f = await DriverFixture.StartAsync(Ns("wffork"), Kind);
         var scripts = new CtlScripts();
         Order(scripts);
         await using var w = Host(f, scripts);
@@ -324,7 +325,7 @@ public sealed class WorkflowControlTests
         await WaitState(f, copy, "waiting");
         Assert.Equal(["charge"], await Text(f, "SELECT name FROM runwick.wf_steps WHERE run_id = @r", copy));
         Assert.Equal([source.Value.ToString("D") + "|fork|" + ship + "|tenant=acme"], await Text(f, """
-            SELECT r.source_run_id || '|' || r.source_kind || '|' || r.source_step_id || '|' || a.name || '=' || a.value
+            SELECT r.source_run_id::text || '|' || r.source_kind || '|' || r.source_step_id || '|' || a.name || '=' || a.value
             FROM runwick.wf_runs r JOIN runwick.wf_attributes a USING (run_id) WHERE r.run_id = @r
             """, copy));
         await Client(w).SignalAsync(copy, "approval", "forked", "a-9");
@@ -355,7 +356,7 @@ public sealed class WorkflowControlTests
     [Trait("Case", "WF34")]
     public async Task Compensation_runs_one_checkpointed_undo_per_registered_step_and_keeps_the_outcome()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfcomp"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfcomp"), Kind);
         var scripts = new CtlScripts();
         scripts.Scripts["paid"] = async (_, wf, _) =>
         {
@@ -392,7 +393,7 @@ public sealed class WorkflowControlTests
         Assert.Equal(1, scripts.Count("refund"));
         Assert.Equal(2, scripts.Count("after-refund"));
         Assert.Single(scripts.Keys.Distinct());
-        Assert.Equal(["completed|done"], await Text(f, "SELECT state || '|' || (convert_from(result, 'UTF8')::jsonb #>> '{}') FROM runwick.wf_runs WHERE run_id = @r", run));
+        Assert.Equal(["completed|\"done\""], await Text(f, "SELECT state || '|' || convert_from(result, 'UTF8') FROM runwick.wf_runs WHERE run_id = @r", run));
         Assert.Equal(["refund|undo", "undone|" + charge], await Text(f,
             "SELECT CASE kind WHEN 'undone' THEN kind || '|' || name ELSE name || '|' || kind END FROM runwick.wf_steps WHERE run_id = @r AND kind IN ('undo', 'undone') ORDER BY kind", run));
         Refused(await Control(w).CompensateAsync(await Cmd(w, run), [charge]), StoreStatus.InvalidState, "workflow_step_compensated");
@@ -403,7 +404,7 @@ public sealed class WorkflowControlTests
     [Trait("Case", "WF35")]
     public async Task Bulk_applies_each_item_with_its_own_receipt_and_reports_outcomes_in_order()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfbulk"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfbulk"), Kind);
         var scripts = new CtlScripts();
         scripts.Scripts["wait"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go")).Value!;
         await using var w = Host(f, scripts);
@@ -435,7 +436,7 @@ public sealed class WorkflowControlTests
         // Replaying the same items: applied ones replay their answers, nothing is applied twice.
         var again = await Control(w).BulkAsync(items);
         Assert.Equal([true, false, true, false, false], again.Select(r => r.Replayed).ToArray());
-        Assert.Equal(2L, await f.CountAsync("SELECT count(*) FROM runwick.wf_history"));
+        Assert.Equal(2L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_history"));
         Assert.Equal(["paused|waiting", "|waiting", "|cancelled"], await TextAsync(f,
             "SELECT CASE WHEN paused_at IS NULL THEN '' ELSE 'paused' END || '|' || state FROM runwick.wf_runs ORDER BY run_id"));
     }
@@ -444,7 +445,7 @@ public sealed class WorkflowControlTests
     [Trait("Case", "WF44")]
     public async Task Attributes_are_set_at_start_and_in_the_handler_counted_across_activations_and_filterable()
     {
-        await using var f = await DriverFixture.StartAsync(Ns("wfattr"));
+        await using var f = await DriverFixture.StartAsync(Ns("wfattr"), Kind);
         var scripts = new CtlScripts();
         scripts.Scripts["tag"] = async (_, wf, _) =>
         {
@@ -495,6 +496,6 @@ public sealed class WorkflowControlTests
         var outcome = await Result(w, many);
         Assert.Equal(WorkflowOutcomeStatus.Failed, outcome.Status);
         Assert.Contains("at most 16 attributes", outcome.Error!.Message, StringComparison.Ordinal);
-        Assert.Equal(16L, await f.CountAsync("SELECT count(*) FROM runwick.wf_attributes WHERE run_id = @r", ("r", many.Value))); // a15 fitted
+        Assert.Equal(16L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_attributes WHERE run_id = @r", ("r", many.Value))); // a15 fitted
     }
 }

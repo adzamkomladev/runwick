@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-12 (B4, SQLite): workflows on SQLite (§15). Migration `0005_workflows` (schema revision 5) adds the PostgreSQL tables with the `runwick_wf_` prefix and changes nothing else, so a revision-4 (v0.3.0) store upgrades in place. `ISqliteWorkflowStarter` starts a run inside a caller's `SqliteTransaction`. Caller-transaction steps on PostgreSQL and SQLite (§15.3): `wf.StepInTransactionAsync(name, (tx, step) => …)` commits the step's business writes and its checkpoint in one local transaction, fenced by ownership, with an ambiguous commit resolved by reading the step row. The PostgreSQL workflow test bodies moved to `tests/Runwick.Harness/Workflows` and run on both stores. Store start-up no longer refuses `AddWorkflow` on SQLite.
 - 2026-12-12 (B3 part 2, PostgreSQL): operator controls with command receipts and run history (§13): pause and resume, retry a failed step, supply a step result, rerun from a step with a preview, fork from a checkpoint, edit and rerun, compensation through registered undo steps, and bulk. Execution generation and the stable external idempotency key (§13.6). Start paths (§14): a staged start inside a caller's `NpgsqlTransaction`, the start-intent job used by the outbox and by schedules. Run attributes as a start option, counted across activations, and filterable (§14.4). Revision 34 is edited in place: `wf_runs` gains `generation`, `paused_at`, `source_run_id`, `source_kind`, `source_step_id`, `compensation_state`, `compensation_steps`, `compensation_error`, `prior_state`; `wf_steps` gains `generation`; new tables `wf_superseded` and `wf_history`; index `wf_attributes (name, value, run_id)` (PLAN-04 lists it as a filter index, §5).
 - 2026-12-12 (B3 review): finishing or continuing a run whose deadline has passed on the store clock latches `timed_out` first, even if the activation's watcher has not noticed yet, so a result that arrives after the deadline cannot complete the run.
 - 2026-12-12 (B3 part 1, PostgreSQL): event groups, FIFO reads and correlated waits (§7); cancellation, whole-run deadlines and cleanup (§8); child jobs, child workflows and continuation (§9); the version capability filter and patch markers (§10); the recovery pass (§11). Revision 34 is edited in place (unreleased): `wf_runs` gains deadline, abandonment, cleanup, parent, chain and current-activation columns and three states; `wf_waits` gains six kinds, the state `retired` and correlation, group and child columns; `wf_inbox` gains `correlation_id`; new table `wf_child_jobs`. The activation job's payload version is now the workflow version's capability number. `SignalAsync` takes an optional correlation ID and can answer `Retired`. `ResolveWaitAsync` takes a list; `FinishAsync` and `ContinueAsync` report whether they settled. Deviations from the plan are listed in §12.
@@ -111,7 +112,7 @@ public interface IWorkflowClient
 
 Client shapes: `WorkflowStartOptions { BusinessId }` (a run ID when null); `WorkflowStart(RunId, Created)` (`Created` is false when an identical earlier start made the run; a different input under the same business ID throws `workflow_start_conflict`); `SignalReceipt(RunId, MessageId, Disposition)` with `Accepted`, `Duplicate` (same message ID, whatever the body) or `RunClosed` (terminal run, nothing stored); a signal to an unknown run throws `workflow_not_found`. `WorkflowStatus` carries name, version, business ID, state, error and times. Refusals are `WorkflowException(Code)`. `WaitForResultAsync` polls until `completed` or `failed`.
 
-A store without workflows (SQLite and Redis until B4) refuses `AddWorkflow` at start-up with `workflows_unsupported`.
+A store without workflows (Redis until its B4 lands) refuses `AddWorkflow` at start-up with `workflows_unsupported`.
 
 Registration: `builder.AddWorkflow<TInput, THandler>()`. A run is pinned to `(name, version)` at start. A worker reserves an activation only for a version it registered (§10); the claim's `workflow_version_unsupported` check stays as a second line.
 
@@ -274,3 +275,38 @@ Every step saved records the run generation that wrote it. `IStepContext.Idempot
 `tests/Runwick.Postgres.Tests/WorkflowControlTests.cs` covers pause/resume with a held signal and a held due timer, receipt replay and stale revisions (WF35); retry with a fresh budget and the same key, typed and void supplied results; rerun preview, rerun from a later step (inherited prefix kept, new key) and from an earlier one (fresh approval needed, old message a duplicate), the ambiguous parallel cut; fork (WF32) and edit and rerun (WF33); compensation with a fault after the undo (WF34); bulk with per-item outcomes and replay; attributes at start, in the handler, across activations and in the filter (WF44 store part). `WorkflowStartPathTests.cs` covers the staged start, the start intent and a schedule occurrence. `tests/Runwick.Outbox.Tests/WorkflowOutboxTests.cs` covers a start staged twice through each outbox source.
 
 Limits, to revisit: fork is only from the current generation; superseded rows and history are never pruned (retention arrives with B5 cleanup); preview lists are bounded only by the step limit; compensation runs one target per activation pass in list order; HTTP, CLI and dashboard surfaces are B5; SQLite and Redis stores have no workflow support yet.
+
+## 15. SQLite (B4)
+
+### 15.1 Storage
+
+Migration `0005_workflows.sql` (SQLite schema revision 5, 20 §11) creates `runwick_wf_runs`, `runwick_wf_bindings`, `runwick_wf_steps`, `runwick_wf_step_attempts`, `runwick_wf_waits`, `runwick_wf_inbox`, `runwick_wf_attributes` (index `runwick_wf_attributes_value (name, value, run_id)`), `runwick_wf_superseded`, `runwick_wf_history` and `runwick_wf_child_jobs`: the §5 tables column for column, in the SQLite encodings of 20 §3 (UUIDs as 16-byte big-endian BLOBs, instants as epoch milliseconds, `compensation_steps` and the superseded and history rows as JSON text). STRICT, WITHOUT ROWID, no foreign keys. It only adds tables, so a revision-4 store upgrades in place with `migrate`.
+
+### 15.2 Transactions
+
+`SqliteWorkflowStore` runs the same statements as `PgWorkflowStore`. Each engine call is one `BEGIN IMMEDIATE` transaction on the store's writer connection (a `SqliteTransaction`, so the store's own staged paths apply): `ISqliteJobDispatcher` stages the next activation and `ISqliteJobCompletion` settles the current one inside it, exactly as §2.2 requires. The file write lock replaces the PostgreSQL run lock: park, signal, claim and the operator commands serialize on it. Store time is the decision time read after the lock (20 §4.1), so every `now()` of §5–§13 is that one instant. Operator commands use the same receipt frame as job controls (`SqRunner.ExecuteIn`), with `runwick_wf_history` written in the same transaction. Reads that change nothing (`GetAsync`, the rerun preview, the attribute filter, the recovery pass's scans) run on a reader connection. `ISqliteWorkflowStarter.StartAsync(input, SqliteTransaction, options)` checks the caller's connection like the staged dispatcher (20 §8) and starts under a savepoint, so a refusal leaves the caller's transaction usable.
+
+Differences from PostgreSQL: none in behaviour. A long caller transaction on the file delays every workflow transition (as it delays every Runwick write, 20 §8). A deadline is the start's decision time plus the timeout in milliseconds.
+
+### 15.3 Caller-transaction steps (WF12, PostgreSQL and SQLite)
+
+```csharp
+// Runwick.Postgres.PostgresWorkflowContextExtensions / Runwick.Sqlite.SqliteWorkflowContextExtensions
+Task<T> StepInTransactionAsync<T>(this IWorkflowContext wf, string name, Func<NpgsqlTransaction, IStepContext, Task<T>> body, string? key = null);
+Task<T> StepInTransactionAsync<T>(this IWorkflowContext wf, string name, Func<SqliteTransaction, IStepContext, Task<T>> body, string? key = null);
+```
+
+A step like `StepAsync` (same identity, digest, replay, attempt budget and idempotency key), except that each try runs in a local transaction Runwick opens on the store's database (PostgreSQL: a producer-lane connection; SQLite: a new connection with the store profile, `BEGIN IMMEDIATE`). The body writes the application's rows on that transaction and returns the step's value. Runwick then writes the checkpoint in the same transaction (step row, every try's attempt row, changed attributes), fenced on `owner_attempt` like every step save, and commits. So the rows and the checkpoint commit together or not at all:
+
+- A body that throws rolls back its rows; the try is a retry or a failure as for any step. A body must not commit or roll back the transaction itself.
+- A stale owner fails the fence: `workflow_ownership_lost`, the transaction rolls back with the rows, and the activation ends (§2.3).
+- A commit whose outcome is unknown (the commit call throws) is resolved before the step returns: the step row exists exactly when the commit took effect. Found, the step returns its value; not found, the try fails and is retried.
+- On replay the saved result returns and the body does not run.
+
+Only writes on that transaction qualify; calls to other systems in the body stay at-least-once. On SQLite the transaction holds the file write lock while the body runs, so the body must be short. A run stored elsewhere (another store, or Redis, which has no local transactions) throws `workflows_unsupported` at the call.
+
+### 15.4 Tests
+
+The bodies of `WorkflowTests`, `WorkflowLifecycleTests` and `WorkflowControlTests` live in `tests/Runwick.Harness/Workflows` as abstract classes; each store's test project compiles them and binds the store (`Runwick.Postgres.Tests.WorkflowStoreTests.cs`, `Runwick.Sqlite.Tests.SqliteWorkflowTests.cs`). Their assertion SQL is written for PostgreSQL and rewritten for SQLite by `WorkflowSql`. `SqliteWorkflowTransactionTests` covers the staged start, caller-transaction steps (commit, a failed try that rolls back its write, a stale owner) and the 4 → 5 upgrade; `WorkflowTransactionStepTests` covers the same steps on PostgreSQL.
+
+Limits, to revisit: the ambiguous-commit branch has no fault-injected test; the outbox start test still delivers only to a PostgreSQL destination; a caller-transaction step has no void overload.

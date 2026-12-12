@@ -349,7 +349,15 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
         IReadOnlyDictionary<string, string> attributes, CancellationToken ct) => InTransaction(async (conn, tx) =>
     {
-        var run = await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
+        await SaveStep(conn, tx, new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes), ct).ConfigureAwait(false);
+        return true;
+    }, ct);
+
+    /// <summary>A step and its attempt rows, fenced; also the checkpoint of a caller-transaction step (24 §15.3).</summary>
+    static async Task SaveStep(NpgsqlConnection conn, NpgsqlTransaction tx, StepCheckpoint c, CancellationToken ct)
+    {
+        var (runId, stepId, step, attempts, attributes) = (c.RunId, c.StepId, c.Step, c.Attempts, c.Attributes);
+        var run = await Fence(conn, tx, runId, c.AttemptId, ct).ConfigureAwait(false);
         if (step is not null)
         {
             await Exec(conn, tx, """
@@ -375,8 +383,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         }
 
         await SaveAttributes(conn, tx, runId, attributes, ct).ConfigureAwait(false);
-        return true;
-    }, ct);
+    }
 
     /// <summary>Writes a closed wait (inserting it, or closing it while open) and consumes its inbox message.</summary>
     static Task<int> ResolveWait(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, WaitRecord wait, CancellationToken ct) =>

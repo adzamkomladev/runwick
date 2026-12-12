@@ -3,6 +3,7 @@ using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Scheduling;
 using Runwick.Workflows;
+using Runwick.Harness.Workflows;
 using static Runwick.Postgres.Tests.DispatchSupport;
 
 namespace Runwick.Postgres.Tests;
