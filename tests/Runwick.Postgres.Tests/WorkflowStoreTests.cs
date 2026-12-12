@@ -173,6 +173,25 @@ public sealed class WorkflowTransactionStepTests
 
     [Fact]
     [Trait("Case", "WF12")]
+    public async Task An_unknown_commit_is_not_taken_for_committed_from_a_try_another_attempt_saved()
+    {
+        await using var f = await Start("wftxother");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<PgWorkflowStore>();
+        var (_, stale, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run);
+
+        // The stale attempt's try 1 rolled back at COMMIT; meanwhile the next attempt ran the same step and saved its own try 1.
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        await store.SaveStepAsync(run.Value, current, "s1", step, [], new Dictionary<string, string>(), CancellationToken.None);
+        var lost = await Assert.ThrowsAsync<WorkflowException>(() =>
+            store.CommittedAsync(new StepCheckpoint(run.Value, stale, "s1", step, [], new Dictionary<string, string>()), CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
+        Assert.True(await store.CommittedAsync(new StepCheckpoint(run.Value, current, "s1", step, [], new Dictionary<string, string>()), CancellationToken.None));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
     public async Task A_step_leaves_no_session_state_on_the_pooled_connection()
     {
         await using var f = await Start("wftxreset");

@@ -218,6 +218,8 @@ CREATE INDEX wf_runs_purge_ix ON runwick.wf_runs (application, detail_purge_at, 
 CREATE INDEX wf_runs_sweep_ix ON runwick.wf_runs (application, run_id) WHERE state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
 CREATE INDEX wf_runs_deadline_ix ON runwick.wf_runs (application, deadline_at) WHERE abandon_reason IS NULL AND deadline_at IS NOT NULL AND state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
 CREATE INDEX wf_runs_business_ix ON runwick.wf_runs (application, name, business_id);
+-- Replay reads a consumed message by the wait that consumed it (24 §2.2): one index probe per wait, never a scan of the run's inbox.
+CREATE INDEX wf_inbox_consumed_ix ON runwick.wf_inbox (run_id, consumed_by_wait) WHERE consumed_by_wait IS NOT NULL;
 
 -- The plan guard (0031, 04 §Changes 2026-12-04) covers the two workflow tables that grow with run volume and have secondary
 -- indexes besides the run key: wf_runs (list, expiry, purge, recovery, gauges) and wf_waits (due timers). Every other workflow table

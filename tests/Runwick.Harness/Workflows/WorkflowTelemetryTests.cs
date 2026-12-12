@@ -272,6 +272,54 @@ public abstract class WorkflowTelemetryTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF-WOKE-PAUSED")]
+    public async Task A_timer_that_fires_while_paused_is_reported_by_the_claim_after_resume()
+    {
+        await using var f = await Start("wfwokep");
+        var calls = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        CountingStore? counting = null;
+        var scripts = new SuiteScripts();
+        scripts.Scripts["nap"] = async (_, wf, _) =>
+        {
+            await wf.SleepAsync("nap", TimeSpan.FromMilliseconds(300));
+            return "done";
+        };
+        await using var w = WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 1,
+            services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>(),
+            overrides: s =>
+            {
+                var inner = s.Last(d => d.ServiceType == typeof(IWorkflowStore));
+                s.Add(ServiceDescriptor.Singleton<IWorkflowStore>(sp => counting = new CountingStore(
+                    inner.ImplementationFactory is { } make ? (IWorkflowStore)make(sp) : (IWorkflowStore)inner.ImplementationInstance!, calls)));
+            });
+        await w.StartAsync();
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var control = w.Services.GetRequiredService<IWorkflowControl>();
+        var actor = new ControlActor("ops@example.test", "Operator", "test", "test reason");
+        async Task<WorkflowCommand> Cmd(WorkflowRunId r)
+        {
+            var row = (await store.GetAsync(r.Value, Ct))!;
+            return new WorkflowCommand(Guid.CreateVersion7(), r.Value, row.Revision, actor, row.Generation);
+        }
+
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("nap"), ct: Ct)).RunId;
+        await WorkerHost.WaitUntil(() => store.GetAsync(run.Value, Ct).GetAwaiter().GetResult()!.State == "waiting", Long, "napping");
+        Assert.Equal(StoreStatus.Applied, (await control.PauseAsync(await Cmd(run), Ct)).Status);
+
+        // The timer fires while the run is paused: the claim closes the sleep and holds the run without running it.
+        var nap = (await store.ReadRunAsync(run.Value, Ct))!.Waits.Single(x => x.Kind == "sleep").WaitId;
+        await WorkerHost.WaitUntil(() => store.ReadRunAsync(run.Value, Ct).GetAwaiter().GetResult()!.Waits.Single(x => x.WaitId == nap).State == "resolved",
+            Long, "nap fired");
+        Assert.Equal(StoreStatus.Applied, (await control.ResumeAsync(await Cmd(run), Ct)).Status);
+        Assert.Equal("done", (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+
+        // The activation resume staged reports the sleep as the wait that woke it, so its wait duration is recorded.
+        var claims = counting!.Claims.Where(c => c.Snapshot.RunId == run.Value && c.Snapshot.Activation is not null).ToList();
+        Assert.Equal([[], [nap]], claims.Select(c => c.Snapshot.Activation!.Woke.ToArray()));
+    }
+
+    [Fact]
     [Trait("Case", "WF-TEL-02")]
     public async Task Registered_but_unused_workflows_add_no_store_calls_to_ordinary_jobs()
     {

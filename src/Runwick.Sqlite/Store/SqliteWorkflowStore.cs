@@ -324,7 +324,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
         if (row.Paused && row.AbandonReason is null && !retake)
         {
-            // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one.
+            // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one. A timer that fired
+            // is kept as a wait that woke the run, so the claim after resume reports it (24 §19.4).
+            if (waitId is not null)
+            {
+                Woke(tx, runId, waitId);
+            }
+
             tx.Exec(Q(tx, """
                 UPDATE runwick_wf_runs SET state = 'ready', activation_job = NULL, owner_attempt = NULL, owner_job = NULL, revision = revision + 1,
                     updated_at = @now
@@ -378,8 +384,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         CancellationToken ct) => runner.ReadAsync<IReadOnlyDictionary<string, byte[]>>(conn =>
     {
         var tx = NewTx(conn, null, Op(SqLane.Settlement, "WorkflowValues"), ct);
-        if (tx.One(Q(tx, "SELECT count(*) FROM runwick_wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'")
-            .P("run", runId).P("attempt", attemptId), r => r.GetInt64(0)) != 1)
+        // The owner with its job's lease unexpired at the store clock, as the write fence (24 §2.3): an attempt whose lease expired reads nothing more.
+        if (tx.One(Q(tx, """
+            SELECT count(*) FROM runwick_wf_runs AS r WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'
+              AND EXISTS (SELECT 1 FROM runwick_jobs AS j WHERE j.application = r.application AND j.job_id = r.owner_job AND j.state = 'running'
+                          AND j.current_attempt_id = @attempt AND j.lease_expires_at > @now)
+            """).P("run", runId).P("attempt", attemptId).P("now", tx.Now), r => r.GetInt64(0)) != 1)
         {
             throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
         }
@@ -485,6 +495,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 """).P("run", runId).P("name", name).P("value", value));
         }
     }
+
+    public Task RetirePendingAsync(Guid runId, Guid attemptId, string stepId, CancellationToken ct) => InTransaction(tx =>
+    {
+        Fence(tx, runId, attemptId);
+        tx.Exec(Q(tx, "DELETE FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step AND state = 'pending'").P("run", runId).P("step", stepId));
+        return true;
+    }, ct);
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
         IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) => InTransaction(tx =>

@@ -291,10 +291,12 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             if (run.Doc.OwnerAttempt is { } owner)
             {
                 wx.HSet(key, "owner", Hex(owner));
+                wx.HSet(key, "ownerjob", Hex(run.Doc.OwnerJob!.Value)); // the job whose lease fences the owner's reads (wf_read O)
             }
             else if (run.Owner is not null)
             {
                 wx.HDel(key, "owner");
+                wx.HDel(key, "ownerjob");
             }
         }
 
@@ -775,7 +777,13 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         if (d.PausedAt is not null && d.AbandonReason is null && !retake)
         {
-            // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one.
+            // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one. A timer that fired
+            // is kept as a wait that woke the run, so the claim after resume reports it (24 §19.4).
+            if (waitId is not null)
+            {
+                Woke(run, waitId);
+            }
+
             d.State = "ready";
             d.ActivationJob = null;
             d.OwnerAttempt = null;
@@ -830,7 +838,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         Snapshot(Fence(wx, await ReadRunAsync(wx, runId, Parts.Meta).ConfigureAwait(false), runId, attemptId)) with { LoadedAt = wx.Now }, ct,
         lane: RxLane.Settlement);
 
-    /// <summary>Values replay asks for (24 §2.2), in one read with the ownership fence: the owner field still names this attempt.</summary>
+    /// <summary>
+    /// Values replay asks for (24 §2.2), in one read with the ownership fence: the owner field still names this attempt and its job still
+    /// runs it under an unexpired lease (24 §2.3).
+    /// </summary>
     public async Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids,
         CancellationToken ct)
     {
@@ -844,8 +855,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             "message" => (Sub(runId, 'w'), ""),
             _ => throw new ArgumentOutOfRangeException(nameof(source)),
         };
-        var a = await ReadAsync(wx, [("G", RunKey(runId), "owner", ""), .. list.Select(id => ("G", key, prefix + id, ""))]).ConfigureAwait(false);
-        if (a[0].IsNull || (string)a[0]! != Hex(attemptId))
+        var a = await ReadAsync(wx, [("O", RunKey(runId), Hex(attemptId), ""), .. list.Select(id => ("G", key, prefix + id, ""))]).ConfigureAwait(false);
+        if ((long)a[0] != 1)
         {
             throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
         }
@@ -867,9 +878,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         // A consumed message: the wait names its message ID, the index its sequence number, c the message (both are immutable once consumed).
         var waits = list.Select((id, i) => (Id: id, Wait: a[i + 1].IsNull ? null : Dec<WfWait>((RedisValue)a[i + 1]))).Where(x => x.Wait?.MessageId is not null).ToList();
         var seqs = await ReadAsync(wx, [.. waits.Select(x => ("G", Sub(runId, 'c'), "m:" + x.Wait!.MessageId, ""))]).ConfigureAwait(false);
-        var docs = await ReadAsync(wx, [("G", RunKey(runId), "owner", ""), .. seqs.Select(q => ("G", Sub(runId, 'c'), q.IsNull ? "-" : (string)q!, ""))])
+        var docs = await ReadAsync(wx, [("O", RunKey(runId), Hex(attemptId), ""), .. seqs.Select(q => ("G", Sub(runId, 'c'), q.IsNull ? "-" : (string)q!, ""))])
             .ConfigureAwait(false);
-        if (docs[0].IsNull || (string)docs[0]! != Hex(attemptId))
+        if ((long)docs[0] != 1)
         {
             throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
         }
@@ -932,6 +943,19 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         }
 
         SaveAttributes(wx, run, attributes);
+        return true;
+    }, ct, lane: RxLane.Settlement);
+
+    public Task RetirePendingAsync(Guid runId, Guid attemptId, string stepId, CancellationToken ct) => Do("WorkflowSaveStep", async wx =>
+    {
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.None, (Sub(runId, 's'), stepId)).ConfigureAwait(false), runId, attemptId);
+        var had = run.Fields[Sub(runId, 's') + "\n" + stepId];
+        if (!had.IsNull && Dec<WfStep>(had).State == "pending")
+        {
+            run.Steps.Remove(stepId);
+            wx.HDel(Sub(runId, 's'), stepId);
+        }
+
         return true;
     }, ct, lane: RxLane.Settlement);
 

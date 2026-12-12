@@ -293,6 +293,52 @@ public sealed class SqliteWorkflowTransactionTests
     }
 
     [Fact]
+    [Trait("Case", "WF12")]
+    public async Task An_unknown_commit_is_not_taken_for_committed_from_a_try_another_attempt_saved()
+    {
+        await using var f = await Start("sqwftxother");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<SqliteWorkflowStore>();
+        var (_, stale, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run);
+
+        // The stale attempt's try 1 rolled back at COMMIT; meanwhile the next attempt ran the same step and saved its own try 1.
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        await store.SaveStepAsync(run.Value, current, "s1", step, [], new Dictionary<string, string>(), CancellationToken.None);
+        var lost = await Assert.ThrowsAsync<WorkflowException>(() =>
+            store.CommittedAsync(new StepCheckpoint(run.Value, stale, "s1", step, [], new Dictionary<string, string>()), CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
+        Assert.True(await store.CommittedAsync(new StepCheckpoint(run.Value, current, "s1", step, [], new Dictionary<string, string>()), CancellationToken.None));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_step_whose_result_serializes_past_the_lease_cannot_checkpoint()
+    {
+        await using var f = await Start("sqwftxser");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await Client(w).StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<SqliteWorkflowStore>();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromSeconds(2));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, taken.Handle.JobId, taken.Handle.AttemptId, (_, _) => true, CancellationToken.None));
+
+        // The body returns at once; serializing its result (application converters) then runs past the lease while holding the writer.
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
+        {
+            Checkpoint = (_, _) =>
+            {
+                Thread.Sleep(taken.ExpiresAt - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(300));
+                return new StepCheckpoint(run.Value, taken.Handle.AttemptId, "s1", step, [], new Dictionary<string, string>());
+            },
+        };
+        var lost = await Assert.ThrowsAsync<WorkflowException>(() => store.StepInTransactionAsync(context, (tx, _) => Task.FromResult(Insert(tx, 1))));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM biz"));
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick_wf_steps"));
+    }
+
+    [Fact]
     [Trait("Case", "WF-B4")]
     public async Task A_control_behind_a_held_write_lock_answers_command_expired_within_its_deadline()
     {

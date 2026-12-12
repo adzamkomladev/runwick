@@ -15,8 +15,29 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
     [ThreadStatic]
     static HandlerPump? _running;
 
+    long _queued;
+    long _executed;
+
+    /// <summary>Items queued and not yet started.</summary>
+    public long Queued => Interlocked.Read(ref _queued);
+
+    /// <summary>Items started so far: the drain compares it around a barrier to see that nothing else ran (24 §19.8).</summary>
+    public long Executed => Interlocked.Read(ref _executed);
+
+    bool Enqueue(SendOrPostCallback d, object? state)
+    {
+        Interlocked.Increment(ref _queued);
+        if (_items.Writer.TryWrite((d, state)))
+        {
+            return true;
+        }
+
+        Interlocked.Decrement(ref _queued);
+        return false;
+    }
+
     /// <summary>Queues an item; after <see cref="Complete"/> it is dropped (the invocation is over, as for a parked handler).</summary>
-    public override void Post(SendOrPostCallback d, object? state) => _items.Writer.TryWrite((d, state));
+    public override void Post(SendOrPostCallback d, object? state) => Enqueue(d, state);
 
     /// <summary>
     /// Runs <paramref name="d"/> on the pump and waits for it: inline when already on the pump or when the pump has ended, otherwise as
@@ -33,7 +54,7 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
 
         using var done = new ManualResetEventSlim();
         Exception? error = null;
-        if (!_items.Writer.TryWrite((_ =>
+        if (!Enqueue(_ =>
             {
                 try
                 {
@@ -49,7 +70,7 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
                 {
                     done.Set();
                 }
-            }, null)))
+            }, null))
         {
             d(state); // the pump has ended: nothing else runs on it any more
             return;
@@ -99,6 +120,8 @@ internal sealed class HandlerPump(Action<Exception> faulted) : SynchronizationCo
     {
         await foreach (var (callback, state) in _items.Reader.ReadAllAsync().ConfigureAwait(false))
         {
+            Interlocked.Decrement(ref _queued);
+            Interlocked.Increment(ref _executed);
             var previous = Current;
             SetSynchronizationContext(this);
             _running = this;

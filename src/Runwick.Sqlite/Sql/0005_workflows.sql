@@ -203,6 +203,8 @@ CREATE INDEX runwick_wf_runs_sweep ON runwick_wf_runs (application, run_id) WHER
 CREATE INDEX runwick_wf_runs_deadline ON runwick_wf_runs (application, deadline_at)
     WHERE abandon_reason IS NULL AND deadline_at IS NOT NULL AND state IN ('ready', 'running', 'waiting', 'needs_attention');
 CREATE INDEX runwick_wf_runs_business ON runwick_wf_runs (application, name, business_id);
+-- Replay reads a consumed message by the wait that consumed it (24 §2.2): one index probe per wait, never a scan of the run's inbox.
+CREATE INDEX runwick_wf_inbox_consumed ON runwick_wf_inbox (run_id, consumed_by_wait) WHERE consumed_by_wait IS NOT NULL;
 
 -- Workflow commands and disclosures are management audit rows (24 §17.3). SQLite cannot alter a CHECK, so the table is rebuilt with
 -- the new operations and the target kind 'workflow'; rows, audit IDs and the AUTOINCREMENT sequence carry over.
