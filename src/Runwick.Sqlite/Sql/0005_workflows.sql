@@ -191,7 +191,7 @@ CREATE TABLE runwick_wf_activations (
 
 -- Workflow gauges (24 §19.2): active runs and open due waits only, never finished history.
 CREATE INDEX runwick_wf_runs_active ON runwick_wf_runs (application, queue, state, updated_at) WHERE state IN ('ready', 'running', 'waiting', 'needs_attention');
-CREATE INDEX runwick_wf_waits_due ON runwick_wf_waits (due_at, run_id) WHERE state = 'open' AND due_at IS NOT NULL;
+CREATE INDEX runwick_wf_waits_due ON runwick_wf_waits (due_at, run_id, wait_id) WHERE state = 'open' AND due_at IS NOT NULL AND kind <> 'member';
 CREATE INDEX runwick_wf_runs_expiry ON runwick_wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL AND completed_at IS NOT NULL;
 
 -- Recovery (24 §11): the sweep pages active runs by run ID and due deadlines come from their own index, so a pass never walks

@@ -94,6 +94,38 @@ public sealed class WorkflowStartPathTests
 
     [Fact]
     [Trait("Case", "WF12")]
+    public async Task A_staged_start_during_maintenance_is_refused_before_the_binding_is_read_and_the_transaction_stays_usable()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfstagegate"));
+        await f.ExecAsync("CREATE TABLE public.biz (id integer PRIMARY KEY)");
+        await using var w = Host(f, Quick());
+        var starter = w.Services.GetRequiredService<IPostgresWorkflowStarter>();
+        var options = new WorkflowStartOptions { BusinessId = "order-1" };
+        await using (var conn = await OpenBusinessAsync(f))
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            Assert.True((await starter.StartAsync(new CtlWorkflow("quick"), tx, options)).Created);
+            await tx.CommitAsync();
+        }
+
+        await f.ExecAsync($"UPDATE runwick.application_controls SET admission_mode = 'maintenance' WHERE application = '{f.Application}'");
+        await using (var conn = await OpenBusinessAsync(f))
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            // An identical start (which would only read the binding) and a new one are both refused by the gate (03 §10.1).
+            await Assert.ThrowsAsync<WorkflowException>(() => starter.StartAsync(new CtlWorkflow("quick"), tx, options));
+            await Assert.ThrowsAsync<WorkflowException>(() => starter.StartAsync(new CtlWorkflow("quick"), tx, new WorkflowStartOptions { BusinessId = "order-2" }));
+            await ExecAsync(conn, tx, "INSERT INTO public.biz VALUES (1)");
+            await tx.CommitAsync();
+        }
+
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM public.biz"));
+        Assert.Equal(1, await Runs(f));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_bindings"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
     public async Task A_start_intent_job_starts_one_run_per_business_id_or_per_job_and_refuses_a_changed_input()
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfintent"));

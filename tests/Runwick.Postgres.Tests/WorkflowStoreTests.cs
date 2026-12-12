@@ -137,6 +137,70 @@ public sealed class WorkflowTransactionStepTests
         Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM public.biz"));
         Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps"));
     }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_step_leaves_no_session_state_on_the_pooled_connection()
+    {
+        await using var f = await Start("wftxreset");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<PgWorkflowStore>();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, taken.Handle.JobId, taken.Handle.AttemptId, (_, _) => true, CancellationToken.None));
+
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
+        {
+            Checkpoint = (_, _) => new StepCheckpoint(run.Value, taken.Handle.AttemptId, "s1", step, [], new Dictionary<string, string>()),
+        };
+
+        // The user's SQL leaves a temporary table, a session advisory lock and a setting behind.
+        await store.StepInTransactionAsync(context, async (tx, _) =>
+        {
+            await using var cmd = new NpgsqlCommand(
+                "CREATE TEMP TABLE leftover_tt (x int); SELECT pg_advisory_lock(4242424242); SET application_name = 'dirty'", tx.Connection, tx);
+            await cmd.ExecuteNonQueryAsync();
+            return await Insert(tx, 1);
+        });
+        Assert.True(context.Saved);
+
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = (4242424242::bigint & 4294967295)::oid"));
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM pg_class WHERE relname = 'leftover_tt' AND relpersistence = 't'"));
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'dirty'"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_checkpoint_blocked_by_a_lock_only_transaction_across_lease_expiry_is_refused()
+    {
+        await using var f = await Start("wffencelock");
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<PgWorkflowStore>();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromSeconds(2));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, taken.Handle.JobId, taken.Handle.AttemptId, (_, _) => true, CancellationToken.None));
+
+        // Another transaction holds the run row (locks it, changes nothing) while the lease runs out.
+        await using var conn = new NpgsqlConnection(f.AdminConnectionString);
+        await conn.OpenAsync();
+        await using var locker = await conn.BeginTransactionAsync();
+        await using (var lockRun = new NpgsqlCommand("SELECT 1 FROM runwick.wf_runs WHERE run_id = @r FOR UPDATE", conn, locker))
+        {
+            lockRun.Parameters.AddWithValue("r", run.Value);
+            await lockRun.ExecuteNonQueryAsync();
+        }
+
+        var step = new SavedStep("s1", 0, "step", "pay", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+        var save = store.SaveStepAsync(run.Value, taken.Handle.AttemptId, "s1", step, [], new Dictionary<string, string>(), CancellationToken.None);
+        await Task.Delay(taken.ExpiresAt - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(300));
+        Assert.False(save.IsCompleted); // still waiting for the run lock
+        await locker.CommitAsync();
+
+        var lost = await Assert.ThrowsAsync<WorkflowException>(() => save);
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps"));
+    }
 }
 
 [Trait("Category", "Fault")]

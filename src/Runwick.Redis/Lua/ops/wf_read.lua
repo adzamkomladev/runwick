@@ -13,6 +13,7 @@
 -- revision.
 local g, m = U.read_gate()
 if g then return g end
+if m.admission == 'maintenance' then return { 'NONE', 'application_maintenance' } end -- as mread: maintenance refuses workflow reads too
 local out = { 'OK', t0[1] .. string.format('%06d', tonumber(t0[2])), m.rev or '0' }
 local n = tonumber(ARGS(1))
 for i = 1, n do

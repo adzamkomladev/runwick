@@ -31,8 +31,10 @@ public abstract class WorkflowStoreDataTestsBase
         await using var w = Host(f, new SuiteScripts());
         var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
         var store = w.Services.GetRequiredService<IWorkflowStore>();
-        var attempt = Guid.NewGuid();
-        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, await ActivationJob(f, run), attempt, (_, _) => true, CancellationToken.None));
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2)); // a real, leased attempt (24 §2.3)
+        Assert.Equal(await ActivationJob(f, run), taken.Handle.JobId);
+        var attempt = taken.Handle.AttemptId;
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, taken.Handle.JobId, attempt, (_, _) => true, CancellationToken.None));
         var none = new Dictionary<string, string>();
         var now = DateTimeOffset.UtcNow;
 

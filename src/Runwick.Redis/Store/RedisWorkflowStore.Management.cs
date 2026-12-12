@@ -324,26 +324,58 @@ internal sealed partial class RedisWorkflowStore
         }
 
         var (lo, hi) = Window(filter, null);
-        var cells = (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(filter, c.Parts)).ToList();
+        var (cells, a) = await ConsistentCountsAsync(wx, filter,
+            cs => cs.SelectMany(c => new[] { ("N", IxCell(c.Cell), lo + "\n" + hi, ""), ("W", IxCell(c.Cell), lo + "\n" + hi, "1") })).ConfigureAwait(false);
         var counts = new List<WorkflowCountCell>();
-        foreach (var chunk in cells.Chunk(100))
+        for (var i = 0; i < cells.Count; i++)
         {
-            var a = await ReadAsync(wx, [.. chunk.SelectMany(c => new[] { ("N", IxCell(c.Cell), lo + "\n" + hi, ""), ("W", IxCell(c.Cell), lo + "\n" + hi, "1") })])
-                .ConfigureAwait(false);
-            for (var i = 0; i < chunk.Length; i++)
+            var n = (long)a[2 * i];
+            if (n > 0 && ((RedisResult[])a[(2 * i) + 1]!) is [var oldest])
             {
-                var n = (long)a[2 * i];
-                if (n > 0 && ((RedisResult[])a[(2 * i) + 1]!) is [var oldest])
-                {
-                    var (name, version, queue, state, code) = chunk[i].Parts;
-                    var created = new DateTimeOffset(DateTimeOffset.MaxValue.UtcTicks - long.Parse(((string)oldest!).AsSpan(0, 19), CultureInfo.InvariantCulture),
-                        TimeSpan.Zero);
-                    counts.Add(new WorkflowCountCell(name, version, queue, state, code, n, created));
-                }
+                var (name, version, queue, state, code) = cells[i].Parts;
+                var created = new DateTimeOffset(DateTimeOffset.MaxValue.UtcTicks - long.Parse(((string)oldest!).AsSpan(0, 19), CultureInfo.InvariantCulture),
+                    TimeSpan.Zero);
+                counts.Add(new WorkflowCountCell(name, version, queue, state, code, n, created));
             }
         }
 
         return counts;
+    }
+
+    /// <summary>
+    /// The cell registry and every matching cell's counts in one read script, so at one revision: a run moving between cells is
+    /// counted once. A cell registered since the cells were listed (a run moved into a new one) is added and the read repeated; a
+    /// registry that keeps growing answers <c>statement_timeout</c>, never a miscount (24 §17.2).
+    /// </summary>
+    async Task<(List<(string Cell, (string Name, int Version, string Queue, string State, string? Code) Parts)> Cells, RedisResult[] Counts)>
+        ConsistentCountsAsync(Wx wx, WorkflowRunFilter filter,
+            Func<List<(string Cell, (string Name, int Version, string Queue, string State, string? Code) Parts)>, IEnumerable<(string, string, string, string)>> commands)
+    {
+        var cells = (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(filter, c.Parts)).ToList();
+        for (var attempt = 0; ; attempt++)
+        {
+            List<(string, string, string, string)> read = [("Y", IxCells, "-\n+", (MaxScannedRuns + 1).ToString(CultureInfo.InvariantCulture)), .. commands(cells)];
+            var a = await ReadAsync(wx, read).ConfigureAwait(false);
+            var registry = ((RedisResult[])a[0]!).Select(m => (string)m!).ToList();
+            if (registry.Count > MaxScannedRuns)
+            {
+                throw new StoreNotAppliedException("statement_timeout");
+            }
+
+            var known = cells.Select(c => c.Cell).ToHashSet(StringComparer.Ordinal);
+            var added = registry.Where(c => !known.Contains(c)).Select(c => (c, ParseCell(c))).Where(c => CellMatches(filter, c.Item2)).ToList();
+            if (added.Count == 0)
+            {
+                return (cells, a[1..]);
+            }
+
+            if (attempt >= 3)
+            {
+                throw new StoreNotAppliedException("statement_timeout");
+            }
+
+            cells.AddRange(added);
+        }
     }
 
     /// <summary>
@@ -356,28 +388,29 @@ internal sealed partial class RedisWorkflowStore
         var wx = new Wx(ct);
         var (from, to) = (filter.From!.Value, filter.To!.Value);
         var buckets = (int)Math.Ceiling((to - from + TimeSpan.FromTicks(1)) / bucket);
-        var cells = (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(filter, c.Parts)).ToList();
-        if ((long)cells.Count * buckets > MaxScannedRuns)
+        // As CountRunsAsync: the registry and every count in one read, so at one revision.
+        var (cells, a) = await ConsistentCountsAsync(wx, filter, cs =>
         {
-            throw new StoreNotAppliedException("statement_timeout");
-        }
-
-        var counts = new Dictionary<(int, string), long>();
-        foreach (var chunk in cells.SelectMany(c => Enumerable.Range(0, buckets).Select(i => (c.Cell, c.Parts.State, Bucket: i))).Chunk(500))
-        {
-            var a = await ReadAsync(wx, [.. chunk.Select(x =>
+            if ((long)cs.Count * buckets > MaxScannedRuns)
             {
-                var start = from + (bucket * x.Bucket);
+                throw new StoreNotAppliedException("statement_timeout");
+            }
+
+            return cs.SelectMany(c => Enumerable.Range(0, buckets).Select(i =>
+            {
+                var start = from + (bucket * i);
                 var end = start + bucket - TimeSpan.FromTicks(1);
                 var (lo, hi) = Window(filter with { From = start, To = end < to ? end : to }, null);
-                return ("N", IxCell(x.Cell), lo + "\n" + hi, "");
-            })]).ConfigureAwait(false);
-            for (var i = 0; i < chunk.Length; i++)
+                return ("N", IxCell(c.Cell), lo + "\n" + hi, "");
+            }));
+        }).ConfigureAwait(false);
+        var counts = new Dictionary<(int, string), long>();
+        for (var i = 0; i < a.Length; i++)
+        {
+            var (cell, b) = (cells[i / buckets], i % buckets);
+            if ((long)a[i] is var n and > 0)
             {
-                if ((long)a[i] is var n and > 0)
-                {
-                    counts[(chunk[i].Bucket, chunk[i].State)] = counts.GetValueOrDefault((chunk[i].Bucket, chunk[i].State)) + n;
-                }
+                counts[(b, cell.Parts.State)] = counts.GetValueOrDefault((b, cell.Parts.State)) + n;
             }
         }
 
@@ -580,9 +613,11 @@ internal sealed partial class RedisWorkflowStore
                             return 0L;
                         }
 
-                        // shortcut: the size is the input and result only (step results and payloads are not read here); read the
-                        // record sizes if one run's history ever outgrows the detail budget on its own.
-                        var size = run.Input.Length + (d.Result?.Length ?? 0) + 1L;
+                        // The detail bytes this expiry removes: the input, the result and every record the run keeps (step results,
+                        // inbox payloads, history), as the jobs' batch counts payloads and error texts (17 §4.1).
+                        var parts = await ReadAsync(t, [.. "stwixhv".Select(part => ("H", Sub(id, part), "", ""))]).ConfigureAwait(false);
+                        var size = run.Input.Length + (d.Result?.Length ?? 0) + 1L
+                            + parts.Sum(h => ((RedisResult[])h!).Sum(v => (long)((byte[]?)v)!.Length));
                         if (size > left && !first)
                         {
                             return -1L; // over the detail budget: this batch ends here, nothing written
@@ -596,6 +631,10 @@ internal sealed partial class RedisWorkflowStore
                             t.Write("D", Sub(id, part), RedisValue.EmptyString, RedisValue.EmptyString);
                         }
 
+                        // Counted in the class's progress by the cleanup script that consumes it, so an interruption before that
+                        // script loses no count; under the cleanup gate, so drain and maintenance stop it as they stop the jobs' batch.
+                        t.HIncr(ExpirySweep, "n:" + cls, 1);
+                        t.Gate = 'n';
                         return size;
                     }, ct, lane: RxLane.Background).ConfigureAwait(false);
                     if (size < 0)

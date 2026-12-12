@@ -101,6 +101,7 @@ function M.decide()
     elseif op == 'HD' then U.hset(k, x[3], nil)
     elseif op == 'Z' then U.zadd(k, 0, x[3])
     elseif op == 'ZR' then U.zrem(k, x[3])
+    elseif op == 'I' then U.hset(k, x[3], tonumber(U.hget(k, x[3]) or '0') + tonumber(x[4]))
     elseif op == 'D' then U.del(k)
     elseif op == 'A' then
       -- A management audit row (24 §17.3): the actor apart, the fields as the row stores them; the command ID is this call's.

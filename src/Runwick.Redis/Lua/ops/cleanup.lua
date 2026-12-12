@@ -29,6 +29,9 @@ local HORIZON = { job_detail_completed = 1, job_detail_failed = 2, job_history =
 
 local function full() return #WO >= KEY_BUDGET end
 
+-- Workflow runs expired in the detail class since the last batch (wf:ix:sweep n:<class>, 24 §17.6): set by decide.
+local WF_PENDING = 0
+
 -- Members of a score index below an exclusive score bound, oldest first.
 local function below(index, bound, limit)
   return redis.call('ZRANGE', P .. index, '-inf', '(' .. U.S(bound), 'BYSCORE', 'LIMIT', 0, limit)
@@ -108,7 +111,8 @@ local function expire_detail(p, states, cutoff, rows, bytes)
     for i = 1, #j, 2 do
       if string.match(j[i], '^a:[0-9a-f]+:error$') then size = size + #j[i + 1] end
     end
-    if #picked > 0 and total + size > bytes then return 'stop' end
+    -- Only the first item of the whole batch may exceed the budget: none here when workflow runs already took it.
+    if (#picked > 0 or WF_PENDING > 0) and total + size > bytes then return 'stop' end
     total = total + size
     picked[#picked + 1] = id
     return true
@@ -242,9 +246,15 @@ function M.decide()
       details = { batches = p.db or 0, day = ymd(p.day), failures = p.df or 0, rows = p.dr or 0 } })
   end
   local rows = math.min(tonumber(ARGS(3)), 100)
-  -- ARGS 7/8: what the workflow phase of a detail batch already expired under the same budget (24 §17.6), counted in this batch's
-  -- progress; a budget it used up leaves this phase nothing.
-  local extra, extraDone = tonumber(ARGS(7) or '0') or 0, (ARGS(8) or '1') ~= '0'
+  -- The workflow runs the detail class expired since the last batch (each expiry counted itself in wf:ix:sweep, 24 §17.6) join
+  -- this batch's progress and are consumed here, so an interruption between the two loses no count. ARGS 7: whether the workflow
+  -- phase reached its horizon; a budget it used up leaves this phase nothing.
+  local wfield = CLASS == 'job_detail_completed' and 'n:completed' or CLASS == 'job_detail_failed' and 'n:failed' or nil
+  if wfield then
+    WF_PENDING = tonumber(U.hget('wf:ix:sweep', wfield) or '0')
+    if WF_PENDING > 0 then U.hset('wf:ix:sweep', wfield, nil) end
+  end
+  local extra, extraDone = WF_PENDING, (ARGS(7) or '1') ~= '0'
   local deleted, complete, cs, ca, ck
   if rows > 0 then
     deleted, complete, cs, ca, ck = sweep(p, rows)

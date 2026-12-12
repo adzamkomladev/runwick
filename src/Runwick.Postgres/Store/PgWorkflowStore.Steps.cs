@@ -54,7 +54,7 @@ internal sealed partial class PgWorkflowStore
                 }
                 finally
                 {
-                    // The pool keeps sessions as they are (no reset on close): session settings the user's SQL changed end here.
+                    // The pool keeps sessions as they are (no reset on close): session state the user's SQL left ends here.
                     await ResetAsync(conn).ConfigureAwait(false);
                 }
             }
@@ -96,12 +96,17 @@ internal sealed partial class PgWorkflowStore
 
         try
         {
-            using var reset = new NpgsqlCommand("RESET ALL", conn);
+            // DISCARD ALL without DEALLOCATE ALL and DISCARD PLANS, which would drop Npgsql's own prepared statements: settings, the
+            // session role, cursors, listens, session advisory locks, temporary tables and sequence caches the user's SQL left behind.
+            using var reset = new NpgsqlCommand("""
+                CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD TEMP; DISCARD SEQUENCES
+                """, conn);
             await reset.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
         {
-            // A broken session: Npgsql discards the connector instead of returning it to the pool.
+            // A session that could not be cleaned is never lent again: clearing the pool discards this connector when it is returned.
+            NpgsqlConnection.ClearPool(conn);
         }
     }
 

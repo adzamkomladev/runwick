@@ -175,7 +175,7 @@ internal sealed partial class PgWorkflowStore
             WHERE r.application = @app AND {Active} AND r.state IN ('ready', 'needs_attention') GROUP BY 1, 2
             """, r => (r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2)), ct, ("app", App)).ConfigureAwait(false);
         var overdue = await Rows(conn, tx, """
-            SELECT r.queue, count(DISTINCT r.run_id) FROM (SELECT run_id FROM runwick.wf_waits WHERE state = 'open' AND due_at IS NOT NULL AND due_at <= @cutoff LIMIT @cap) AS w
+            SELECT r.queue, count(DISTINCT r.run_id) FROM (SELECT run_id FROM runwick.wf_waits WHERE state = 'open' AND due_at IS NOT NULL AND kind <> 'member' AND due_at <= @cutoff LIMIT @cap) AS w
             JOIN runwick.wf_runs AS r ON r.run_id = w.run_id AND r.application = @app AND r.state = 'waiting' GROUP BY 1
             """, r => (r.GetString(0), r.GetInt64(1)), ct, ("app", App), ("cutoff", now - overdueAfter), ("cap", WorkflowSample.MaxCount)).ConfigureAwait(false);
         return new WorkflowSample(runs, oldest, overdue, now);

@@ -23,27 +23,41 @@ internal sealed partial class SqliteWorkflowStore
         StepCheckpoint checkpoint;
         T value;
         Exception? unknown = null;
-        using (var conn = SqFile.Open(executor.ConnectionString, (int)options.WriterBusyTimeout.TotalMilliseconds, executor.Persistence))
+        // The settlement lane's admission permit, as every workflow write takes (20 §4.2), before the connection is opened.
+        var op = Op(SqLane.Settlement);
+        var lane = executor.Gate(op.Lane);
+        await lane.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            using var transaction = conn.BeginTransaction(deferred: false);
-            var tx = NewTx(conn, transaction, Op(SqLane.Settlement), ct);
-            Gate(tx);
+            using var conn = SqFile.Open(executor.ConnectionString, (int)options.WriterBusyTimeout.TotalMilliseconds, executor.Persistence);
+            using var transaction = BeginStepWrite(conn, op);
+            Gate(NewTx(conn, transaction, op, ct));
             value = await body(transaction, step).ConfigureAwait(false);
             if (transaction.Connection is null)
             {
                 throw new InvalidOperationException("A caller-transaction step must not commit or roll back its transaction; Runwick commits it.");
             }
 
+            // The decision time is sampled now, after the body held the writer: a lease that expired meanwhile fences the checkpoint.
+            var tx = NewTx(conn, transaction, op, ct);
             checkpoint = step.Checkpoint!(value, typeof(T));
             SaveStep(tx, checkpoint, exclusive: true);
             try
             {
-                transaction.Commit();
+                CommitWrite(conn, transaction, op);
+            }
+            catch (SqBusyException ex)
+            {
+                unknown = new StoreNotAppliedException("transient_conflict_exhausted", ex.InnerException); // rolled back on dispose
             }
             catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
             {
                 unknown = ex;
             }
+        }
+        finally
+        {
+            lane.Release();
         }
 
         if (unknown is not null)
@@ -67,6 +81,18 @@ internal sealed partial class SqliteWorkflowStore
 
         step.Saved = true;
         return value;
+    }
+
+    SqliteTransaction BeginStepWrite(SqliteConnection conn, SqOp op)
+    {
+        try
+        {
+            return BeginWrite(conn, op);
+        }
+        catch (SqBusyException ex)
+        {
+            throw new StoreNotAppliedException("transient_conflict_exhausted", ex.InnerException); // nothing ran: an ordinary failed try
+        }
     }
 
     /// <summary>Reads the step under the write lock, so a commit still in flight on the step's connection has ended first.</summary>

@@ -182,7 +182,6 @@ public abstract class WorkflowTelemetryTestsBase
         var analysis = await session.AnalyzeWorkflowAsync(Admin, run.Value, cancellationToken: Ct);
         Assert.False(analysis.Provisional);
         Assert.True(analysis.ActiveMs >= 0 && analysis.QueueMs >= 0); // SQLite store times have millisecond resolution: an instant step can be 0 ms
-        Assert.True(analysis.ActiveMs > 0 && analysis.QueueMs >= 0);
         Assert.DoesNotContain("activation_latency_not_recorded", analysis.Gaps);
         Assert.True(analysis.WaitingMs.ContainsKey("event"));
     }

@@ -261,7 +261,8 @@ internal sealed partial class RedisWorkflowStore
                     return No(StoreStatus.InvalidState, "workflow_fork_blocked", string.Join(",", plan.Blockers));
                 }
 
-                var next = a.NewRun! with { Name = d.Name, Version = d.Version, Queue = d.Queue, Input = run.Input, InputDigest = WorkflowValues.InputDigest(run.Input) };
+                // As PostgreSQL: the authorized queue WorkflowControl proposed, and the start fingerprint (24 §3, §17.1).
+                var next = a.NewRun! with { Input = run.Input, InputDigest = WorkflowValues.StartDigest(run.Input, a.NewRun.Version, a.NewRun.Queue, a.NewRun.Timeout) };
                 if (await FieldAsync(wx, Bindings, BindField(next.Name, next.BusinessId)).ConfigureAwait(false) is not null)
                 {
                     return No(StoreStatus.UniquenessConflict, RunwickErrorCodes.WorkflowStartConflict);
@@ -447,6 +448,11 @@ internal sealed partial class RedisWorkflowStore
             blockers.Add("ambiguous_parallel_cut");
         }
 
+        if (steps.Any(s => s.Ordinal < sel.Ordinal && s.State == "pending"))
+        {
+            blockers.Add("pending_step_before_cut"); // as PostgreSQL: a possible effect is reconciled before a cut replays it
+        }
+
         var later = waits.Where(w => w.CreatedAt >= sel.CompletedAt).ToList();
         return new CutPlan(sel.Ordinal, sel.CompletedAt,
             [.. steps.Where(s => s.Ordinal < sel.Ordinal).Select(s => s.StepId)],
@@ -473,7 +479,7 @@ internal sealed partial class RedisWorkflowStore
     public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => Do("WorkflowEndCompensation", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs).ConfigureAwait(false), runId, attemptId);
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
         var d = run.Doc;
         var prior = d.PriorState ?? "failed";
         SaveAttributes(wx, run, attributes);
@@ -493,6 +499,7 @@ internal sealed partial class RedisWorkflowStore
         d.UpdatedAt = wx.Now;
         if (wake)
         {
+            RetireWaits(wx, run); // the waits left open while the compensation ran
             Ready(wx, run, bump: true, force: true);
         }
 
@@ -514,36 +521,41 @@ internal sealed partial class RedisWorkflowStore
 
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
 
-        // The first attribute drives the index, newest run first; the queue and the other attributes are checked on each candidate.
+        // The first attribute drives the index, newest run first, a page at a time; every attribute and the queue are checked again on each
+        // candidate at the page's revision (24 §14.4). A budget that stops the walk before the answer is complete is statement_timeout,
+        // never a short answer.
         var pairs = attributes.ToList();
         var wx = new Wx(ct);
         var prefix = AttrPrefix(pairs[0].Key, pairs[0].Value);
-        var members = (RedisResult[])(await ReadAsync(wx, [("R", AttrIndex, prefix, MaxExamined.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
-        var candidates = members.Select(m => Guid.ParseExact(((string)m!)[prefix.Length..], "N")).ToList();
         var take = Math.Clamp(limit, 1, 200);
-        if (pairs.Count == 1 && queues is null)
-        {
-            return [.. candidates.Take(take)];
-        }
-
         var found = new List<Guid>();
-        foreach (var chunk in candidates.Chunk(100))
+        var hi = "[" + prefix + "g"; // members are the prefix and 32 lowercase hex digits, all below 'g'
+        for (var examined = 0; found.Count < take;)
         {
-            Guid[] inScope = queues is null ? chunk
-                : [.. (await DocsAsync(wx, chunk).ConfigureAwait(false)).Where(d => queues.Contains(d.Doc.Queue, StringComparer.Ordinal)).Select(d => d.Id)];
-            RedisResult[] hashes = pairs.Count == 1 || inScope.Length == 0 ? [] : await ReadAsync(wx, [.. inScope.Select(id => ("H", Sub(id, 'a'), "", ""))]).ConfigureAwait(false);
-            for (var i = 0; i < inScope.Length && found.Count < take; i++)
+            if (examined >= MaxExamined)
             {
-                var have = pairs.Count == 1 ? null : Hash(hashes[i]);
-                if (have is null || pairs.Skip(1).All(p => have.TryGetValue(p.Key, out var v) && (string?)v == p.Value))
-                {
-                    found.Add(inScope[i]);
-                }
+                throw new StoreNotAppliedException("statement_timeout");
             }
 
-            if (found.Count >= take)
+            var members = (RedisResult[])(await ReadAsync(wx, [("W", AttrIndex, "[" + prefix + "\n" + hi, "100")]).ConfigureAwait(false))[0]!;
+            if (members.Length == 0)
             {
                 break;
+            }
+
+            examined += members.Length;
+            hi = "(" + (string)members[^1]!;
+            var ids = members.Select(m => Guid.ParseExact(((string)m!)[prefix.Length..], "N")).ToList();
+            var a = await ReadAsync(wx, [.. ids.SelectMany(id => new[] { ("H", Sub(id, 'a'), "", ""), ("G", RunKey(id), "queue", "") })]).ConfigureAwait(false);
+            for (var i = 0; i < ids.Count && found.Count < take; i++)
+            {
+                var have = Hash(a[2 * i]);
+                var queue = (string?)a[(2 * i) + 1];
+                if ((queues is null || (queue is not null && queues.Contains(queue, StringComparer.Ordinal)))
+                    && pairs.All(p => have.TryGetValue(p.Key, out var v) && (string?)v == p.Value))
+                {
+                    found.Add(ids[i]);
+                }
             }
         }
 
