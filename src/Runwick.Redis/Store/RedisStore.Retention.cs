@@ -31,7 +31,15 @@ internal sealed partial class RedisStore : IRetentionStore
             if (r.HasValue)
             {
                 var o = r.Result!;
-                return new CleanupBatchResult("done", o["rows"]!.GetValue<int>(), o["complete"]!.GetValue<bool>(), o["caughtUp"]!.GetValue<bool>(), null);
+                var (rows, complete) = (o["rows"]!.GetValue<int>(), o["complete"]!.GetValue<bool>());
+                if (recordClass is RecordClasses.JobDetailCompleted or RecordClasses.JobDetailFailed && Workflows?.Invoke() is RedisWorkflowStore workflows)
+                {
+                    // Workflow runs expire under the same detail horizons (24 §17.6), after the jobs' batch.
+                    var expired = await workflows.ExpireDetailAsync(recordClass == RecordClasses.JobDetailCompleted, limits.Rows, ct).ConfigureAwait(false);
+                    (rows, complete) = (rows + expired, complete && expired < limits.Rows);
+                }
+
+                return new CleanupBatchResult("done", rows, complete, complete && o["caughtUp"]!.GetValue<bool>(), null);
             }
 
             code = r.Code ?? r.Status;
@@ -49,6 +57,9 @@ internal sealed partial class RedisStore : IRetentionStore
         await RecordCleanupFailureAsync(application, recordClass, code, ct).ConfigureAwait(false);
         return new CleanupBatchResult("failed", 0, false, false, code);
     }
+
+    /// <summary>The workflow store, resolved when a retention batch needs it (it depends on this store, so it cannot be injected).</summary>
+    internal Func<Workflows.IWorkflowStore?>? Workflows { get; set; }
 
     Task<RxReply> RetCallAsync(string application, TimeSpan budget, CancellationToken ct, params RedisValue[] args) =>
         Write(Op(application, Guid.CreateVersion7(), Operations.CleanupBatch, time.GetUtcNow() + budget + TimeSpan.FromSeconds(5), null, RxLane.Background, 'n'),

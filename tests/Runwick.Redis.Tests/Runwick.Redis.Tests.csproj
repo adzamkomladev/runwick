@@ -6,6 +6,10 @@
     <ProjectReference Include="..\Runwick.Harness\Runwick.Harness.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The store-neutral management bodies (the SQL-reading workflow bodies stay PostgreSQL and SQLite only). -->
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowManagementTests.cs" Link="Workflows\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

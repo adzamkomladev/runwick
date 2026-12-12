@@ -1,0 +1,857 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Runwick.Protocol;
+using Runwick.Registration;
+using Runwick.Serialization;
+using Runwick.Workflows;
+using P = Runwick.Management.ManagementPermissions;
+
+namespace Runwick.Management;
+
+/// <summary>
+/// Workflow management (24 §17): reads, commands, previews and reveals under <c>Workflows.*</c> grants. A run is visible when
+/// <c>Workflows.Read</c> covers its queue (else 404, never confirming the ID); an action then needs its own grant on that queue
+/// (else 403). Commands go through <see cref="IWorkflowControl"/>, whose store writes the effect, receipt, history and audit
+/// row in one transaction.
+/// </summary>
+internal sealed partial class ManagementSession
+{
+    public const int MaxCompareSample = 1_000, MaxBaselineSample = 200;
+    static readonly string[] RunStates = ["ready", "running", "waiting", "needs_attention", "completed", "failed", "cancelled", "timed_out", "continued"];
+    static readonly string[] ClosedStates = ["completed", "failed", "cancelled", "timed_out", "continued"];
+    static readonly string[] WaitKinds = ["event", "read", "sleep", "retry", "any", "all", "member", "job", "workflow"];
+    static readonly string[] Actions = ["pause", "resume", "cancel", "wake", "retry", "supply-result", "rerun", "fork", "edit-and-rerun", "compensate"];
+    static readonly WorkflowRegistry NoWorkflows = new([]);
+    WorkflowControl? _control;
+
+    IWorkflowStore Wf => services?.GetService(typeof(IWorkflowStore)) as IWorkflowStore
+        ?? throw new ManagementUnavailableException(RunwickErrorCodes.WorkflowsUnsupported, "The configured store has no workflow support.");
+
+    WorkflowRegistry Registered => services?.GetService(typeof(WorkflowRegistry)) as WorkflowRegistry ?? NoWorkflows;
+
+    // A management-only host (no AddWorkflow) still controls runs: the store does the work, the registry only adds type checks.
+    IWorkflowControl Control => services?.GetService(typeof(IWorkflowControl)) as IWorkflowControl
+        ?? (_control ??= new WorkflowControl(Registered, runtime.Registry, services!, time));
+
+    static string Permission(string action) => action switch
+    {
+        "pause" => P.WorkflowsPause, "resume" => P.WorkflowsResume, "cancel" => P.WorkflowsCancel, "wake" => P.WorkflowsWake,
+        "retry" => P.WorkflowsRetry, "supply-result" => P.WorkflowsSupplyResult, "rerun" => P.WorkflowsRerun, "fork" => P.WorkflowsFork,
+        "edit-and-rerun" => P.WorkflowsEditAndRerun, "compensate" => P.WorkflowsCompensate,
+        _ => throw new ManagementValidationException("invalid_request", $"Unknown workflow action '{action}'."),
+    };
+
+    static string Ticks(DateTimeOffset t) => t.UtcTicks.ToString(CultureInfo.InvariantCulture);
+
+    static DateTimeOffset FromTicks(string s) => new(long.Parse(s, CultureInfo.InvariantCulture), TimeSpan.Zero);
+
+    static WorkflowSummary Summary(WorkflowRunHead h) => new(h.RunId, h.Name, h.Version, h.Queue, h.State, h.Revision, h.Generation, h.Paused, h.ErrorCode,
+        h.AbandonReason, h.CleanupState, h.CompensationState, h.CreatedAt, h.UpdatedAt, h.CompletedAt, h.DetailExpiredAt is not null);
+
+    static WorkflowRunFilter Filter(IReadOnlyList<string>? queues, string? queue = null, string? name = null, int? version = null, string? state = null,
+        string? waitKind = null, string? code = null, DateTimeOffset? from = null, DateTimeOffset? to = null, IReadOnlyList<Guid>? ids = null)
+    {
+        if (state is not null && !RunStates.Contains(state))
+        {
+            throw new ManagementValidationException("invalid_request", "Unknown workflow state.");
+        }
+
+        return waitKind is not null && !WaitKinds.Contains(waitKind)
+            ? throw new ManagementValidationException("invalid_request", "Unknown wait kind.")
+            : new WorkflowRunFilter(queues, queue, name, version, state, waitKind, code, from, to, ids);
+    }
+
+    /// <summary>The run's row if <c>Workflows.Read</c> covers its queue (else 404), and <paramref name="permission"/> too (else 403).</summary>
+    async Task<WorkflowRunHead> HeadAsync(ManagementCaller caller, Guid runId, CancellationToken ct, params string[] permission)
+    {
+        var queues = Require(caller, P.WorkflowsRead);
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var rows = await Read(() => Wf.ListRunsAsync(Filter(queues, ids: [runId]), null, 1, ct), ct).ConfigureAwait(false);
+        var head = (rows.Count > 0 ? rows[0] : null)
+            ?? throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
+        foreach (var p in permission)
+        {
+            if (!Covers(caller, p, head.Queue))
+            {
+                throw new ManagementDeniedException(p);
+            }
+        }
+
+        return head;
+    }
+
+    /// <summary>Everything stored for a visible run; <paramref name="detail"/> refuses a run whose detail retention removed (410).</summary>
+    async Task<WorkflowRunRead> RunAsync(ManagementCaller caller, Guid runId, bool detail, CancellationToken ct)
+    {
+        var queues = Require(caller, P.WorkflowsRead);
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var run = await Read(() => Wf.ReadRunAsync(runId, ct), ct).ConfigureAwait(false);
+        if (run is null || (queues is not null && !queues.Contains(run.Head.Queue, StringComparer.Ordinal)))
+        {
+            throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
+        }
+
+        return detail && run.Head.DetailExpiredAt is not null ? throw new ManagementDetailExpiredException(runId, workflow: true) : run;
+    }
+
+    // ------------------------------------------------------------------ reads
+
+    public async Task<IReadOnlyList<WorkflowTypeSummary>> ListWorkflowTypesAsync(ManagementCaller caller, CancellationToken cancellationToken = default)
+    {
+        var queues = Require(caller, P.WorkflowsRead);
+        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        var cells = await Read(() => Wf.CountRunsAsync(Filter(queues), cancellationToken), cancellationToken).ConfigureAwait(false);
+        var queue = runtime.Registry.ByType(typeof(WorkflowActivation))?.Queue;
+        var registered = queue is not null && (queues is null || queues.Contains(queue, StringComparer.Ordinal)) ? Registered.All : [];
+        var stored = cells.GroupBy(c => (c.Name, c.Version)).ToDictionary(g => g.Key, g => (Runs: g.Sum(c => c.Runs),
+            Active: g.Where(c => !ClosedStates.Contains(c.State)).Sum(c => c.Runs), Queue: g.First().Queue));
+        // A stored-only version has no input type here: nothing that builds an input (start, edit and rerun) is offered for it.
+        string[] storedActions = [.. Actions.Where(a => a != "edit-and-rerun")];
+        return
+        [
+            .. registered.Select(d => new WorkflowTypeSummary(d.Name, d.Version, queue, true, Registered.Newest(d.Name) == d,
+                stored.GetValueOrDefault((d.Name, d.Version)).Active, stored.GetValueOrDefault((d.Name, d.Version)).Runs, ["start", .. Actions],
+                [.. d.Undoable.Order(StringComparer.Ordinal)])),
+            .. stored.Where(s => !registered.Any(d => d.Name == s.Key.Name && d.Version == s.Key.Version)).OrderBy(s => s.Key.Name, StringComparer.Ordinal)
+                .ThenBy(s => s.Key.Version)
+                .Select(s => new WorkflowTypeSummary(s.Key.Name, s.Key.Version, s.Value.Queue, false, false, s.Value.Active, s.Value.Runs, storedActions, [])),
+        ];
+    }
+
+    public async Task<ManagementPage<WorkflowSummary>> ListWorkflowsAsync(ManagementCaller caller, WorkflowListQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var queues = Require(caller, P.WorkflowsRead);
+        var limit = PageSize(query.Limit);
+        var filter = Filter(queues, query.Queue, query.Name, query.Version, query.State, query.WaitKind, query.AttentionCode, query.From, query.To);
+        var filters = string.Join('|', query.Queue, query.Name, query.Version, query.State, query.WaitKind, query.AttentionCode,
+            query.From is { } f ? Ticks(f) : "", query.To is { } t ? Ticks(t) : "");
+        var hash = ManagementCursors.QueueHash(queues);
+        (DateTimeOffset, Guid)? after = null;
+        if (query.Cursor is { } cursor)
+        {
+            var k = cursors.Open(cursor, "workflows", App, filters, hash);
+            after = (FromTicks(k[0]), Guid.Parse(k[1]));
+        }
+
+        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await Read(() => Wf.ListRunsAsync(filter, after, limit + 1, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return new ManagementPage<WorkflowSummary>([.. rows.Take(limit).Select(Summary)], time.GetUtcNow(), rows.Count > limit
+            ? cursors.Seal("workflows", App, filters, hash, [Ticks(rows[limit - 1].CreatedAt), rows[limit - 1].RunId.ToString("D")])
+            : null);
+    }
+
+    public async Task<WorkflowStats> GetWorkflowStatsAsync(ManagementCaller caller, WorkflowStatsQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var queues = Require(caller, P.WorkflowsRead);
+        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        var cells = await Read(() => Wf.CountRunsAsync(Filter(queues, query.Queue, query.Name, query.Version, from: query.From, to: query.To),
+            cancellationToken), cancellationToken).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        return new WorkflowStats([.. cells.OrderBy(c => c.Name, StringComparer.Ordinal).ThenBy(c => c.Version).ThenBy(c => c.Queue, StringComparer.Ordinal)
+            .ThenBy(c => c.State, StringComparer.Ordinal).ThenBy(c => c.ErrorCode, StringComparer.Ordinal)
+            .Select(c => new WorkflowStatsCell(c.Name, c.Version, c.Queue, c.State, c.ErrorCode, c.Runs, Math.Max(0, (now - c.OldestCreatedAt).TotalSeconds)))],
+            cells.Sum(c => c.Runs), now);
+    }
+
+    public async Task<WorkflowComparison> CompareWorkflowsAsync(ManagementCaller caller, WorkflowCompareQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (string.IsNullOrEmpty(query.Name) || query.A is null || query.B is null)
+        {
+            throw new ManagementValidationException("invalid_request", "A comparison names a workflow and two sides.");
+        }
+
+        var queues = Require(caller, P.WorkflowsRead);
+        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        var a = await FiguresAsync(queues, query, query.A, cancellationToken).ConfigureAwait(false);
+        var b = await FiguresAsync(queues, query, query.B, cancellationToken).ConfigureAwait(false);
+        return new WorkflowComparison(query.Name, a, b, b.CompletionRate - a.CompletionRate, b.DurationP50Ms - a.DurationP50Ms,
+            b.DurationP95Ms - a.DurationP95Ms, time.GetUtcNow());
+    }
+
+    async Task<WorkflowCompareFigures> FiguresAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side, CancellationToken ct)
+    {
+        var filter = Filter(queues, q.Queue, q.Name, side.Version, q.State, from: side.From, to: side.To);
+        var cells = await Read(() => Wf.CountRunsAsync(filter, ct), ct).ConfigureAwait(false);
+        // shortcut: durations come from the newest 1,000 runs per side (Coverage says how many of all); a full scan waits for a duration column.
+        var sample = await Read(() => Wf.ListRunsAsync(filter, null, MaxCompareSample, ct), ct).ConfigureAwait(false);
+        var runs = cells.Sum(c => c.Runs);
+        var finished = cells.Where(c => ClosedStates.Contains(c.State) && c.State != "continued").Sum(c => c.Runs);
+        var durations = sample.Where(r => r is { State: "completed", CompletedAt: not null })
+            .Select(r => (r.CompletedAt!.Value - r.CreatedAt).TotalMilliseconds).Order().ToArray();
+        return new WorkflowCompareFigures(runs, sample.Count, runs == 0 ? 0 : (double)sample.Count / runs,
+            cells.GroupBy(c => c.State).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal),
+            cells.Where(c => c.ErrorCode is not null).GroupBy(c => c.ErrorCode!).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal),
+            finished == 0 ? null : (double)cells.Where(c => c.State == "completed").Sum(c => c.Runs) / finished,
+            Percentile(durations, 0.5), Percentile(durations, 0.95),
+            new WorkflowListQuery(q.Queue, q.Name, side.Version, q.State, From: side.From, To: side.To));
+    }
+
+    static double? Percentile(double[] sorted, double p) => sorted.Length == 0 ? null : sorted[(int)Math.Min(sorted.Length - 1, Math.Ceiling(p * sorted.Length) - 1)];
+
+    public async Task<WorkflowDetail> GetWorkflowAsync(ManagementCaller caller, Guid runId, CancellationToken cancellationToken = default)
+    {
+        var run = await RunAsync(caller, runId, detail: false, cancellationToken).ConfigureAwait(false);
+        var h = run.Head;
+        var linked = new[] { h.ParentRunId, h.PredecessorRunId, h.SuccessorRunId, h.SourceRunId }.OfType<Guid>().Distinct().ToArray();
+        var visible = linked.Length == 0 ? [] : (await Read(() => Wf.ListRunsAsync(Filter(Require(caller, P.WorkflowsRead), ids: linked), null, linked.Length,
+            cancellationToken), cancellationToken).ConfigureAwait(false)).Select(r => r.RunId).ToHashSet();
+        Guid? Seen(Guid? id) => id is { } x && visible.Contains(x) ? x : null; // a linked run outside the caller's queues stays unconfirmed
+        var lineage = new WorkflowLineage(Seen(h.ParentRunId), Seen(h.PredecessorRunId), Seen(h.SuccessorRunId), Seen(h.SourceRunId),
+            h.SourceRunId is null ? null : h.SourceKind, Seen(h.SourceRunId) is null ? null : h.SourceStepId, h.ChainDepth);
+        var end = h.CompletedAt ?? run.ObservedAt;
+        return new WorkflowDetail(Summary(h), h.BusinessId, h.DeadlineAt, h.DetailExpiredAt, Math.Max(0, (end - h.CreatedAt).TotalMilliseconds),
+            run.Attempts.Sum(a => Math.Max(0, (a.EndedAt - a.StartedAt).TotalMilliseconds)), run.Steps.Count, run.Steps.Count(s => s.State == "failed"),
+            [.. run.Waits.Where(w => w.State == "open").Select(w => new WorkflowOpenWait(w.WaitId, w.Kind, w.EventName, w.DueAt, w.CreatedAt))],
+            run.Attributes, lineage, run.Result is not null, run.ErrorMessage is not null, Allowed(caller, run), run.ObservedAt);
+    }
+
+    /// <summary>The actions the caller holds a grant for and the run's state admits now; the store still decides on submit.</summary>
+    IReadOnlyList<string> Allowed(ManagementCaller caller, WorkflowRunRead run)
+    {
+        var h = run.Head;
+        var closed = ClosedStates.Contains(h.State);
+        var registered = Registered.Find(h.Name, h.Version);
+        return
+        [
+            .. Actions.Where(a => Covers(caller, Permission(a), h.Queue) && a switch
+            {
+                "pause" => !closed && !h.Paused,
+                "resume" => h.Paused,
+                "cancel" => !closed && h.AbandonReason is null,
+                "wake" => h.State == "waiting" && run.Waits.Any(w => w is { State: "open", Kind: "sleep" }),
+                "retry" or "supply-result" => h.State == "needs_attention" && run.Steps.Any(s => s.State == "failed"),
+                "rerun" => (closed || h.State == "needs_attention") && h.State != "continued" && run.Steps.Any(s => s.Kind == "step"),
+                "fork" => Covers(caller, P.WorkflowsStart, h.Queue) && run.Steps.Any(s => s.Kind == "step"),
+                "edit-and-rerun" => Covers(caller, P.WorkflowsStart, h.Queue) && registered is not null && closed,
+                "compensate" => registered is { Undoable.Count: > 0 } && closed && h.CompensationState is null,
+                _ => false,
+            }),
+        ];
+    }
+
+    WorkflowStepSummary Step(WorkflowStepRow s, int generation) => new(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key is not null, s.Occurrence, s.State,
+        s.ErrorCode, s.Attempts, s.Generation, s.Generation < generation, s.Result is not null, s.ResultType, s.CreatedAt, s.CompletedAt);
+
+    public async Task<ManagementPage<WorkflowStepSummary>> ListWorkflowStepsAsync(ManagementCaller caller, Guid runId, int? limit = null, string? cursor = null,
+        CancellationToken cancellationToken = default)
+    {
+        var size = PageSize(limit);
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        var hash = ManagementCursors.QueueHash(Require(caller, P.WorkflowsRead));
+        var filters = runId.ToString("D");
+        IEnumerable<WorkflowStepRow> steps = run.Steps.OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal);
+        if (cursor is not null)
+        {
+            var k = cursors.Open(cursor, "workflow-steps", App, filters, hash);
+            var (ordinal, id) = (int.Parse(k[0], CultureInfo.InvariantCulture), k[1]);
+            steps = steps.Where(s => s.Ordinal > ordinal || (s.Ordinal == ordinal && string.CompareOrdinal(s.StepId, id) > 0));
+        }
+
+        // shortcut: a page is cut from the run's full read (at most 10,000 steps, 24 §2.4); a keyset read in each store would bound it further.
+        var page = steps.Take(size + 1).ToList();
+        return new ManagementPage<WorkflowStepSummary>([.. page.Take(size).Select(s => Step(s, run.Head.Generation))], run.ObservedAt, page.Count > size
+            ? cursors.Seal("workflow-steps", App, filters, hash, [page[size - 1].Ordinal.ToString(CultureInfo.InvariantCulture), page[size - 1].StepId])
+            : null);
+    }
+
+    public async Task<WorkflowStepDetail> GetWorkflowStepAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default)
+    {
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        var step = run.Steps.FirstOrDefault(s => s.StepId == stepId) ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
+        return new WorkflowStepDetail(Step(step, run.Head.Generation),
+            [.. run.Attempts.Where(a => a.StepId == stepId).OrderBy(a => a.Attempt).Select(a => new WorkflowStepAttempt(a.Attempt, a.StartedAt, a.EndedAt, a.Outcome, a.ErrorCode))],
+            [.. run.Superseded.Where(s => s.RecordId == stepId).Select(s => new WorkflowSupersededRecord(s.CommandId, s.Kind, s.RecordId, s.Generation, s.State,
+                s.Attempts, s.SupersededAt))],
+            run.ObservedAt);
+    }
+
+    public async Task<ManagementPage<WorkflowHistoryEntry>> ListWorkflowHistoryAsync(ManagementCaller caller, Guid runId, int? limit = null,
+        string? cursor = null, CancellationToken cancellationToken = default)
+    {
+        var size = PageSize(limit);
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        var hash = ManagementCursors.QueueHash(Require(caller, P.WorkflowsRead));
+        var filters = runId.ToString("D");
+        IEnumerable<WorkflowHistoryRow> rows = run.History.OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId);
+        if (cursor is not null)
+        {
+            var k = cursors.Open(cursor, "workflow-history", App, filters, hash);
+            var (revision, command) = (long.Parse(k[0], CultureInfo.InvariantCulture), Guid.Parse(k[1]));
+            rows = rows.Where(h => h.ResultingRevision > revision || (h.ResultingRevision == revision && h.CommandId.CompareTo(command) > 0));
+        }
+
+        var page = rows.Take(size + 1).ToList();
+        return new ManagementPage<WorkflowHistoryEntry>([.. page.Take(size).Select(History)], run.ObservedAt, page.Count > size
+            ? cursors.Seal("workflow-history", App, filters, hash,
+                [page[size - 1].ResultingRevision.ToString(CultureInfo.InvariantCulture), page[size - 1].CommandId.ToString("D")])
+            : null);
+    }
+
+    static WorkflowHistoryEntry History(WorkflowHistoryRow h)
+    {
+        var details = JsonNode.Parse(h.Details) as JsonObject;
+        return new WorkflowHistoryEntry(h.CommandId, h.Operation, h.ActorSubject, h.ActorDisplay, h.ExpectedRevision, h.ResultingRevision, h.Generation,
+            (string?)details?["effect"], details?["newRunId"] is JsonValue n && Guid.TryParse((string?)n, out var id) ? id : null, h.OccurredAt);
+    }
+
+    public async Task<ManagementPage<WorkflowSummary>> LookupWorkflowsAsync(ManagementCaller caller, WorkflowLookupRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var queues = Require(caller, P.WorkflowsRead);
+        var limit = PageSize(request.Limit);
+        var byBusiness = request.Name is not null || request.BusinessId is not null;
+        if (byBusiness == request.Attributes is { Count: > 0 } || (byBusiness && (request.Name is null || request.BusinessId is null)))
+        {
+            throw new ManagementValidationException("invalid_request", "Look up by name and business ID, or by attributes.");
+        }
+
+        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<Guid> ids;
+        if (byBusiness)
+        {
+            ids = await Read(() => Wf.FindByBusinessIdAsync(request.Name!, request.BusinessId!, cancellationToken), cancellationToken).ConfigureAwait(false)
+                is { } id ? [id] : [];
+        }
+        else
+        {
+            try
+            {
+                WorkflowValues.CheckAttributes(request.Attributes);
+            }
+            catch (Exception ex) when (ex is ArgumentException or WorkflowException)
+            {
+                throw new ManagementValidationException("invalid_request", ex.Message);
+            }
+
+            // shortcut: the attribute index is read before the queue filter, so a caller with narrow queues may see fewer than the limit.
+            ids = await Read(() => Wf.FindByAttributesAsync(request.Attributes!, limit, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+
+        var rows = ids.Count == 0 ? [] : await Read(() => Wf.ListRunsAsync(Filter(queues, ids: ids), null, limit, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+        return new ManagementPage<WorkflowSummary>([.. rows.Select(Summary)], time.GetUtcNow(), null);
+    }
+
+    public async Task<WorkflowAnalysis> AnalyzeWorkflowAsync(ManagementCaller caller, Guid runId, bool baseline = false,
+        CancellationToken cancellationToken = default)
+    {
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        var h = run.Head;
+        var end = h.CompletedAt ?? run.ObservedAt;
+        var elapsed = Math.Max(0, (end - h.CreatedAt).TotalMilliseconds);
+        var names = run.Steps.ToDictionary(s => s.StepId, s => s.Name, StringComparer.Ordinal);
+        var delays = new List<WorkflowDelay>();
+        foreach (var a in run.Attempts)
+        {
+            delays.Add(new WorkflowDelay("step", names.GetValueOrDefault(a.StepId) ?? a.StepId, a.StepId, Ms(a.StartedAt, a.EndedAt), a.StartedAt, a.EndedAt));
+        }
+
+        foreach (var g in run.Attempts.GroupBy(a => a.StepId))
+        {
+            var ordered = g.OrderBy(a => a.Attempt).ToList();
+            for (var i = 1; i < ordered.Count; i++)
+            {
+                delays.Add(new WorkflowDelay("backoff", names.GetValueOrDefault(g.Key) ?? g.Key, g.Key, Ms(ordered[i - 1].EndedAt, ordered[i].StartedAt),
+                    ordered[i - 1].EndedAt, ordered[i].StartedAt));
+            }
+        }
+
+        foreach (var w in run.Waits.Where(w => w.State != "retired"))
+        {
+            var to = w.ResolvedAt ?? (w.State == "open" ? run.ObservedAt : w.CreatedAt);
+            delays.Add(new WorkflowDelay("wait:" + w.Kind, w.EventName ?? w.Kind, w.WaitId, Ms(w.CreatedAt, to), w.CreatedAt, to));
+        }
+
+        var active = delays.Where(d => d.Kind == "step").Sum(d => d.Ms);
+        var backoff = delays.Where(d => d.Kind == "backoff").Sum(d => d.Ms);
+        var waiting = delays.Where(d => d.Kind.StartsWith("wait:", StringComparison.Ordinal)).GroupBy(d => d.Kind[5..])
+            .ToDictionary(g => g.Key, g => g.Sum(d => d.Ms), StringComparer.Ordinal);
+        var accounted = active + backoff + waiting.Values.Sum();
+        var gaps = new List<string>();
+        if (run.Steps.Any(s => s.Generation < h.Generation))
+        {
+            gaps.Add("inherited_steps_timed_in_source_generation");
+        }
+
+        if (accounted > elapsed)
+        {
+            gaps.Add("overlapping_intervals"); // parallel steps and waits overlap; the parts then add up to more than the elapsed time
+        }
+
+        if (elapsed > accounted)
+        {
+            gaps.Add("activation_latency_not_recorded"); // the rest is queueing, claiming and replay, which no table times yet
+        }
+
+        double? baselineP50 = null;
+        var baselineRuns = 0;
+        if (baseline)
+        {
+            var sample = await Read(() => Wf.ListRunsAsync(Filter(Require(caller, P.WorkflowsRead), name: h.Name, version: h.Version, state: "completed"), null,
+                MaxBaselineSample, cancellationToken), cancellationToken).ConfigureAwait(false);
+            var durations = sample.Where(r => r.RunId != runId && r.CompletedAt is not null).Select(r => Ms(r.CreatedAt, r.CompletedAt!.Value)).Order().ToArray();
+            (baselineP50, baselineRuns) = (Percentile(durations, 0.5), durations.Length);
+        }
+
+        return new WorkflowAnalysis(runId, h.Generation, elapsed, active, waiting, backoff, Math.Max(0, elapsed - accounted),
+            [.. delays.Where(d => d.Ms > 0).OrderByDescending(d => d.Ms).Take(10)], gaps, baselineP50, baselineRuns, run.ObservedAt);
+
+        static double Ms(DateTimeOffset from, DateTimeOffset to) => Math.Max(0, (to - from).TotalMilliseconds);
+    }
+
+    // ------------------------------------------------------------------ previews
+
+    public async Task<WorkflowRerunPreview> PreviewWorkflowRerunAsync(ManagementCaller caller, Guid runId, string stepId,
+        CancellationToken cancellationToken = default)
+    {
+        await HeadAsync(caller, runId, cancellationToken, P.WorkflowsRerun).ConfigureAwait(false);
+        return await CutAsync(runId, stepId, cancellationToken).ConfigureAwait(false);
+    }
+
+    async Task<WorkflowRerunPreview> CutAsync(Guid runId, string? stepId, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(stepId))
+        {
+            throw new ManagementValidationException("invalid_request", "stepId is required.");
+        }
+
+        var p = await Read(() => Control.PreviewRerunAsync(runId, stepId, ct), ct).ConfigureAwait(false)
+            ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
+        return new WorkflowRerunPreview(p.RunId, p.Revision, p.Generation, p.StepId, p.Inherited, p.Invalidated, p.FreshInput, p.ImpactedChildren, p.Blockers);
+    }
+
+    public async Task<WorkflowPreview> PreviewWorkflowAsync(ManagementCaller caller, WorkflowPreviewRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var now = time.GetUtcNow();
+        if (request.Action == "bulk" || request.Items is not null)
+        {
+            return new WorkflowPreview("bulk", null, null, null, null, [], null, null,
+                await BulkPreviewAsync(caller, request.Items, cancellationToken).ConfigureAwait(false), now);
+        }
+
+        var permission = Permission(request.Action);
+        var runId = request.RunId ?? throw new ManagementValidationException("invalid_request", "runId is required.");
+        string[] grants = request.Action is "fork" or "edit-and-rerun" ? [permission, P.WorkflowsStart] : [permission];
+        var head = await HeadAsync(caller, runId, cancellationToken, grants).ConfigureAwait(false);
+        switch (request.Action)
+        {
+            case "rerun" or "fork":
+            {
+                var cut = await CutAsync(runId, request.StepId, cancellationToken).ConfigureAwait(false);
+                return new WorkflowPreview(request.Action, runId, cut.Revision, cut.Generation, head.State, cut.Blockers, cut, null, null, now);
+            }
+
+            case "edit-and-rerun":
+                return new WorkflowPreview(request.Action, runId, head.Revision, head.Generation, head.State,
+                    Registered.Find(head.Name, head.Version) is null ? [RunwickErrorCodes.WorkflowNotRegistered] : [], null, null, null, now);
+
+            case "compensate":
+            {
+                var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+                var undoable = Registered.Find(head.Name, head.Version)?.Undoable ?? [];
+                var requested = request.Steps ?? [.. run.Steps.Where(s => s is { Kind: "step", State: "succeeded" } && undoable.Contains(s.Name)).Select(s => s.StepId)];
+                var targets = run.Steps.Where(s => requested.Contains(s.StepId) && s is { Kind: "step", State: "succeeded" } && undoable.Contains(s.Name))
+                    .OrderByDescending(s => s.Ordinal).Select(s => s.StepId).ToList();
+                List<string> blockers = [.. requested.Except(targets).Select(s => "not_undoable:" + s)];
+                if (undoable.Count == 0)
+                {
+                    blockers.Add(RunwickErrorCodes.WorkflowNotRegistered);
+                }
+
+                return new WorkflowPreview(request.Action, runId, head.Revision, head.Generation, head.State, blockers, null, targets, null, now);
+            }
+
+            default:
+                return new WorkflowPreview(request.Action, runId, head.Revision, head.Generation, head.State, [], null, null, null, now);
+        }
+    }
+
+    async Task<IReadOnlyList<WorkflowPreviewItem>> BulkPreviewAsync(ManagementCaller caller, IReadOnlyList<WorkflowBulkTarget>? items, CancellationToken ct)
+    {
+        Bounded(caller, items);
+        var queues = Require(caller, P.WorkflowsRead);
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var ids = items!.Select(i => i.RunId).Distinct().ToArray();
+        var heads = (await Read(() => Wf.ListRunsAsync(Filter(queues, ids: ids), null, ids.Length, ct), ct).ConfigureAwait(false)).ToDictionary(h => h.RunId);
+        return
+        [
+            .. items!.Select(i => !heads.TryGetValue(i.RunId, out var h)
+                ? new WorkflowPreviewItem(i.RunId, "not_found", null, null, null, [])
+                : !Covers(caller, Permission(i.Action), h.Queue)
+                    ? new WorkflowPreviewItem(i.RunId, "forbidden", null, null, null, [])
+                    : new WorkflowPreviewItem(i.RunId, "visible", h.Revision, h.Generation, h.State,
+                        h.Revision != i.ExpectedRevision ? ["stale_revision"] : [])),
+        ];
+    }
+
+    static void Bounded(ManagementCaller caller, IReadOnlyList<WorkflowBulkTarget>? items)
+    {
+        Require(caller, P.WorkflowsBulk);
+        if (items is null || items.Count is 0 or > MaxBulkItems)
+        {
+            throw new ManagementValidationException("invalid_request", "A workflow bulk carries 1-100 items.");
+        }
+
+        if (items.Any(i => i.Action is not ("pause" or "resume" or "cancel" or "retry")))
+        {
+            throw new ManagementValidationException("invalid_request", "Bulk supports pause, resume, cancel and retry.");
+        }
+    }
+
+    // ------------------------------------------------------------------ commands
+
+    public async Task<WorkflowStartResult> StartWorkflowAsync(ManagementCaller caller, WorkflowStartRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var queue = runtime.Registry.ByType(typeof(WorkflowActivation))?.Queue;
+        var definition = request.Version is { } v ? Registered.Find(request.Name, v) : Registered.Newest(request.Name);
+        if (definition is null || queue is null)
+        {
+            throw new ManagementValidationException(RunwickErrorCodes.WorkflowNotRegistered, "The workflow is not registered on this host.");
+        }
+
+        if (!Covers(caller, P.WorkflowsStart, queue))
+        {
+            throw new ManagementDeniedException(P.WorkflowsStart);
+        }
+
+        if (request.CommandId == Guid.Empty)
+        {
+            throw new ManagementValidationException("invalid_request", "commandId is required.");
+        }
+
+        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        NewRun run;
+        try
+        {
+            var input = Bind(request.Input, definition.InputType);
+            // Without a business ID the command ID stands in, so a resent start finds its run instead of making a second.
+            run = Registered.NewRun(input, runtime.Registry, request.BusinessId ?? "cmd:" + request.CommandId.ToString("D"), null, request.Attributes, definition).Run;
+        }
+        catch (Exception ex) when (ex is ArgumentException or WorkflowException)
+        {
+            throw new ManagementValidationException(ex is WorkflowException w ? w.Code : "invalid_request", ex.Message);
+        }
+
+        try
+        {
+            var start = await Wf.StartAsync(run, cancellationToken).ConfigureAwait(false);
+            var revision = (await Wf.GetAsync(start.RunId.Value, cancellationToken).ConfigureAwait(false))?.Revision;
+            return new WorkflowStartResult(start.RunId.Value, start.Created ? "created" : "reused", revision, queue);
+        }
+        catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowStartConflict)
+        {
+            throw new ManagementConflictException(ex.Code, "The business ID is bound to a run with different input.");
+        }
+        catch (StoreNotAppliedException ex)
+        {
+            throw new StoreUnavailableException($"The start was not applied ({ex.Code}).", ex);
+        }
+    }
+
+    /// <summary>JSON bound to a registered type with runwick.json v1, the profile every run's values use; a mismatch is a 400.</summary>
+    static object Bind(JsonNode? json, Type type)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(json?.ToJsonString() ?? "null", type, RunwickJsonProfile.V1.Options)
+                ?? throw new ArgumentException("The input is null.");
+        }
+        catch (JsonException)
+        {
+            throw new ArgumentException($"The input does not bind to {type.Name}.");
+        }
+    }
+
+    public async Task<WorkflowSignalResult> SignalWorkflowAsync(ManagementCaller caller, Guid? runId, WorkflowSignalRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!Identifiers.IsName(request.EventName ?? "") || !Identifiers.IsKey(request.MessageId ?? "")
+            || (request.CorrelationId is not null && !Identifiers.IsKey(request.CorrelationId)))
+        {
+            throw new ManagementValidationException("invalid_request", "A signal needs a valid event name and message ID.");
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(request.Payload?.ToJsonString() ?? "null");
+        if (bytes.Length > WorkflowValues.MaxSignalBytes)
+        {
+            throw new ManagementValidationException("payload_too_large", "A signal payload is at most 64 KiB.");
+        }
+
+        var id = runId;
+        if (id is null)
+        {
+            if (request.Name is null || request.BusinessId is null)
+            {
+                throw new ManagementValidationException("invalid_request", "Signal by business ID needs the workflow name and business ID.");
+            }
+
+            Require(caller, P.WorkflowsRead);
+            await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+            id = await Read(() => Wf.FindByBusinessIdAsync(request.Name, request.BusinessId, cancellationToken), cancellationToken).ConfigureAwait(false)
+                ?? throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
+        }
+
+        await HeadAsync(caller, id.Value, cancellationToken, P.WorkflowsSignal).ConfigureAwait(false);
+        SignalDisposition? disposition;
+        try
+        {
+            disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (WorkflowException ex)
+        {
+            throw new ManagementConflictException(ex.Code, ex.Message);
+        }
+        catch (StoreNotAppliedException ex)
+        {
+            throw new StoreUnavailableException($"The signal was not applied ({ex.Code}).", ex);
+        }
+
+        return disposition is { } d
+            ? new WorkflowSignalResult(id.Value, request.MessageId!, d switch
+            {
+                SignalDisposition.Accepted => "accepted",
+                SignalDisposition.Duplicate => "duplicate",
+                SignalDisposition.RunClosed => "run_closed",
+                _ => "retired",
+            })
+            : throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
+    }
+
+    public async Task<WorkflowCommandResult> ControlWorkflowAsync(ManagementCaller caller, Guid runId, string action, WorkflowControlRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ManagementText.Reason(request.Reason);
+        var permission = Permission(action);
+        if (action is "rerun" or "fork" or "edit-and-rerun" or "compensate" && !request.Acknowledge)
+        {
+            throw new ManagementValidationException("acknowledgment_required", $"A {action} needs the preview acknowledged (acknowledge: true).");
+        }
+
+        if (action is "supply-result" or "rerun" or "compensate" && string.IsNullOrWhiteSpace(request.Reason))
+        {
+            throw new ManagementValidationException("reason_required", $"A {action} needs a reason.");
+        }
+
+        if (action is "retry" or "supply-result" or "rerun" or "fork" && string.IsNullOrEmpty(request.StepId))
+        {
+            throw new ManagementValidationException("invalid_request", "stepId is required.");
+        }
+
+        string[] grants = action is "fork" or "edit-and-rerun" ? [permission, P.WorkflowsStart] : [permission];
+        var head = await HeadAsync(caller, runId, cancellationToken, grants).ConfigureAwait(false);
+        var seed = await SeedAsync(request.CommandId, Operations.AdministrativeLifetime, cancellationToken).ConfigureAwait(false);
+        var command = new WorkflowCommand(seed.CommandId, runId, request.ExpectedRevision, Actor(caller, request.Reason), request.ExpectedGeneration)
+        {
+            NotAfter = seed.NotAfter,
+        };
+        StoreReply<WorkflowControlResult> reply;
+        try
+        {
+            reply = action switch
+            {
+                "pause" => await Control.PauseAsync(command, cancellationToken).ConfigureAwait(false),
+                "resume" => await Control.ResumeAsync(command, cancellationToken).ConfigureAwait(false),
+                "cancel" => await Control.CancelAsync(command, cancellationToken).ConfigureAwait(false),
+                "wake" => await Control.WakeAsync(command, request.WaitId ?? throw new ManagementValidationException("invalid_request", "waitId is required."),
+                    cancellationToken).ConfigureAwait(false),
+                "retry" => await Control.RetryStepAsync(command, request.StepId!, cancellationToken).ConfigureAwait(false),
+                "supply-result" => await Control.SupplyResultAsync(command, request.StepId!, request.Value?.ToJsonString() ?? "null", cancellationToken)
+                    .ConfigureAwait(false),
+                "rerun" => await Control.RerunAsync(command, request.StepId!, cancellationToken).ConfigureAwait(false),
+                "fork" => await Control.ForkAsync(command, request.StepId!, request.BusinessId, cancellationToken).ConfigureAwait(false),
+                "edit-and-rerun" => await Control.EditAndRerunAsync(command, EditInput(head, request.Input), request.BusinessId, cancellationToken)
+                    .ConfigureAwait(false),
+                _ => await Control.CompensateAsync(command, request.Steps ?? [], cancellationToken).ConfigureAwait(false),
+            };
+        }
+        catch (StoreOutcomeUnknownException ex)
+        {
+            throw new ControlOutcomeUnknownException(ex.CommandId, ex);
+        }
+        catch (StoreNotAppliedException ex)
+        {
+            throw new StoreUnavailableException($"The workflow command was not applied ({ex.Code}).", ex);
+        }
+
+        return Result(reply, runId, seed.CommandId, request.ExpectedGeneration);
+    }
+
+    object EditInput(WorkflowRunHead head, JsonNode? input)
+    {
+        var definition = Registered.Find(head.Name, head.Version)
+            ?? throw new ManagementValidationException(RunwickErrorCodes.WorkflowNotRegistered, "The run's workflow version is not registered on this host.");
+        try
+        {
+            return Bind(input, definition.InputType);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ManagementValidationException("invalid_input", ex.Message);
+        }
+    }
+
+    /// <summary>A store reply as the API's answer (16 §4): not-found and invalid requests throw; state and position refusals are codes.</summary>
+    static WorkflowCommandResult Result(StoreReply<WorkflowControlResult> reply, Guid runId, Guid commandId, int? expectedGeneration)
+    {
+        if (reply.Value is { } v)
+        {
+            return new WorkflowCommandResult(true, null, v.RunId, commandId, v.Revision, v.Generation, v.State, v.Effect, v.NewRunId, reply.Replayed);
+        }
+
+        var code = reply.Error?.Code ?? "rejected";
+        switch (reply.Status)
+        {
+            case StoreStatus.NotFound when code == RunwickErrorCodes.WorkflowNotFound:
+                throw new ManagementNotFoundException(code, "Not found.");
+            case StoreStatus.NotFound:
+                throw new ManagementNotFoundException(code, reply.Error?.Detail ?? "Not found.");
+            case StoreStatus.InvalidRequest:
+                throw new ManagementValidationException(code, reply.Error?.Detail ?? "The request is not valid.");
+            case StoreStatus.CommandExpired:
+                throw new StoreUnavailableException("The command expired before it applied.");
+        }
+
+        int? actualGeneration = reply.Error?.Detail is { } d && d.StartsWith("actual=", StringComparison.Ordinal)
+            && int.TryParse(d[7..].Split('/')[0], CultureInfo.InvariantCulture, out var g) ? g : null;
+        code = code switch
+        {
+            "revision_conflict" when actualGeneration is { } actual && expectedGeneration is { } expected && actual != expected => "stale_generation",
+            "revision_conflict" => "stale_revision",
+            _ => code,
+        };
+        return new WorkflowCommandResult(false, code, runId, commandId, reply.Error?.ActualRevision, actualGeneration, null, null, null, false);
+    }
+
+    public async Task<IReadOnlyList<WorkflowBulkResult>> BulkWorkflowsAsync(ManagementCaller caller, IReadOnlyList<WorkflowBulkTarget> items, string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        Bounded(caller, items);
+        ManagementText.Reason(reason);
+        var results = new List<WorkflowBulkResult>(items.Count);
+        foreach (var item in items)
+        {
+            // A cancelled request stops between items: what applied keeps its answer, the rest is not attempted (resend them by ID).
+            if (cancellationToken.IsCancellationRequested)
+            {
+                results.Add(new WorkflowBulkResult(item.RunId, "not_attempted", "not_attempted", null));
+                continue;
+            }
+
+            try
+            {
+                var r = await ControlWorkflowAsync(caller, item.RunId, item.Action, new WorkflowControlRequest(item.CommandId, item.ExpectedRevision,
+                    item.ExpectedGeneration, reason) { StepId = item.StepId }, cancellationToken).ConfigureAwait(false);
+                results.Add(new WorkflowBulkResult(item.RunId, !r.Succeeded ? "rejected" : r.Effect is "cancel_requested" or "pause_requested" ? "accepted" : "applied",
+                    r.Code, r));
+            }
+            catch (ManagementNotFoundException)
+            {
+                results.Add(new WorkflowBulkResult(item.RunId, "not_found", "not_found", null));
+            }
+            catch (ManagementDeniedException)
+            {
+                results.Add(new WorkflowBulkResult(item.RunId, "forbidden", "forbidden", null));
+            }
+            catch (ManagementValidationException ex)
+            {
+                results.Add(new WorkflowBulkResult(item.RunId, "rejected", ex.Code, null));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                results.Add(new WorkflowBulkResult(item.RunId, "unavailable", RunwickErrorCodes.OutcomeUnknown, null));
+            }
+            catch (RunwickException ex) when (ex is StoreUnavailableException or ControlOutcomeUnknownException or ManagementQueryBudgetException
+                or ManagementUnavailableException)
+            {
+                results.Add(new WorkflowBulkResult(item.RunId, "unavailable", ex.Code, null));
+            }
+        }
+
+        return results;
+    }
+
+    // ------------------------------------------------------------------ reveal (16 §3)
+
+    public async Task<RevealedWorkflowValue> RevealWorkflowAsync(ManagementCaller caller, Guid runId, bool error, WorkflowRevealRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ManagementText.Reason(request.Reason);
+        var target = request.Target switch
+        {
+            "input" or "result" or "event" when !error => request.Target,
+            "error" or "cleanup" or "compensation" when error => request.Target,
+            "step" => "step:" + (request.StepId ?? throw new ManagementValidationException("invalid_request", "stepId is required.")),
+            "wait" => "wait:" + (request.WaitId ?? throw new ManagementValidationException("invalid_request", "waitId is required.")),
+            _ => throw new ManagementValidationException("invalid_request", "Unknown reveal target."),
+        };
+        if (request.Target == "event")
+        {
+            target = "event:" + (request.Seq ?? throw new ManagementValidationException("invalid_request", "seq is required.")).ToString(CultureInfo.InvariantCulture);
+        }
+
+        var permission = error ? P.WorkflowsReadError : P.WorkflowsReadPayload;
+        await HeadAsync(caller, runId, cancellationToken, permission).ConfigureAwait(false);
+        var operation = error ? "RevealError" : "RevealPayload";
+        string status;
+        try
+        {
+            // The audit row first: if it does not commit, nothing is read and nothing is returned (MGMT-09).
+            status = await Wf.AuditDisclosureAsync(Guid.CreateVersion7(), runId, operation, target, Actor(caller, request.Reason), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is StoreNotAppliedException or StoreOutcomeUnknownException)
+        {
+            throw new StoreUnavailableException("The disclosure was not recorded.", ex);
+        }
+
+        switch (status)
+        {
+            case "not_found":
+                throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
+            case "detail_expired":
+                throw new ManagementDetailExpiredException(runId, workflow: true);
+        }
+
+        Telemetry.RunwickLog.ManagementDisclosure(runtime.Logger, operation, "workflow", runId, Guid.Empty);
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        byte[]? bytes = null;
+        string? text = null;
+        var found = true;
+        switch (request.Target)
+        {
+            case "input": bytes = run.Input; break;
+            case "result": bytes = run.Result; break;
+            case "error": text = run.ErrorMessage; break;
+            case "cleanup": text = run.CleanupError; break;
+            case "compensation": text = run.CompensationError; break;
+            case "event":
+                var message = run.Inbox.FirstOrDefault(m => m.Seq == request.Seq);
+                (found, bytes) = (message is not null, message?.Payload);
+                break;
+            case "step":
+                var step = run.Steps.FirstOrDefault(s => s.StepId == request.StepId);
+                (found, bytes, text) = (step is not null, error ? null : step?.Result, error ? step?.ErrorMessage : null);
+                break;
+            default:
+                var wait = run.Waits.FirstOrDefault(w => w.WaitId == request.WaitId);
+                (found, bytes, text) = (wait is not null, error ? null : wait?.Result, error ? wait?.ErrorMessage : null);
+                break;
+        }
+
+        return found
+            ? new RevealedWorkflowValue(runId, target, bytes is null ? null : JsonNode.Parse(bytes), text)
+            : throw new ManagementNotFoundException("not_found", "Not found.");
+    }
+}

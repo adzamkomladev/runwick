@@ -6,7 +6,8 @@
 -- ARGS: 1 refusal ('' or JSON {status, code, detail}: answered after the guards, writing nothing), 2 result JSON, 3 finish body JSON
 -- ('' = none), 4 retry draw, 5 finish command id, 6 finish fingerprint hex, 7 finish NotAfter ms, 8 finish retention class,
 -- 9 finish retention floor ms, 10 guard count g, then g × (key, field, expected; '' = absent), then write count w, then w × (op, key,
--- a, b): H key field value | HD key field | Z key member (score 0, lexical index) | ZR key member | D key; then item count n and
+-- a, b): H key field value | HD key field | Z key member (score 0, lexical index) | ZR key member | D key | A wf:audit action row-JSON
+-- (a management audit row, U.audit); then item count n and
 -- n × 16 dispatch item values as ops/dispatch.lua reads them (RedisStore.AddItemArgs).
 local ITEM_ARGS = 16
 local RECEIPT_FIELDS = { 'cls', 'code', 'decided', 'detail', 'fp', 'notafter', 'op', 'result', 'retain', 'status', 'ver' }
@@ -63,6 +64,12 @@ function M.decide()
     elseif op == 'Z' then U.zadd(k, 0, x[3])
     elseif op == 'ZR' then U.zrem(k, x[3])
     elseif op == 'D' then U.del(k)
+    elseif op == 'A' then
+      -- A management audit row (24 §17.3): the actor apart, the fields as the row stores them; the command ID is this call's.
+      local row = cjson.decode(x[4])
+      local actor = row.actor
+      row.actor = nil
+      U.audit(x[3], actor, row)
     else return U.noeffect('InvalidRequest', 'invalid_request') end
   end
   if fin then

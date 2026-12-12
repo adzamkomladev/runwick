@@ -1,0 +1,131 @@
+using System.Text.Json.Nodes;
+using Runwick.Harness.Engine;
+using Runwick.Harness.Store;
+using Runwick.Workflows;
+
+namespace Runwick.Cli.Tests;
+
+[WorkflowName("test.cli")]
+public sealed record CliWorkflow(string Order) : IWorkflow<string>;
+
+internal sealed class CliWorkflowHandler : IWorkflowHandler<CliWorkflow, string>
+{
+    public async Task<string> RunAsync(CliWorkflow input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        var charge = await wf.StepAsync("charge", () => Task.FromResult("ch-" + input.Order));
+        return charge + ":" + (await wf.WaitForEventAsync<string>("approval")).Value;
+    }
+}
+
+/// <summary><c>runwick workflows …</c> (24 §17.5, 19 §7): the same results as the API, stdin for values, command-ID reuse, confirmation.</summary>
+[Trait("Category", "Contract")]
+[Trait("Item", "WF-B5")]
+public sealed class CliWorkflowTests
+{
+    static string Ns(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
+
+    static void Ok(CliRun r) => Assert.True(r.Exit == 0, $"exit {r.Exit}\n{r.Out}\n{r.Error}");
+
+    static Task<long> Audits(DriverFixture f, Guid commandId) =>
+        f.CountAsync("SELECT count(*) FROM runwick.management_audit WHERE command_id = @c", ("c", commandId));
+
+    /// <summary>Removes what changes between two reads of the same state: the read instant and durations measured up to it.</summary>
+    static JsonNode? Strip(JsonNode? n)
+    {
+        if (n is JsonObject o)
+        {
+            foreach (var key in o.Select(kv => kv.Key).Where(k => k == "observedAt" || k.EndsWith("Ms", StringComparison.Ordinal)
+                || k.EndsWith("Seconds", StringComparison.Ordinal)).ToList())
+            {
+                o.Remove(key);
+            }
+
+            foreach (var (_, v) in o)
+            {
+                Strip(v);
+            }
+        }
+        else if (n is JsonArray a)
+        {
+            foreach (var v in a)
+            {
+                Strip(v);
+            }
+        }
+
+        return n;
+    }
+
+    [Fact]
+    [Trait("Case", "WF-CLI-01")]
+    public async Task Workflow_commands_match_the_api_and_keep_values_out_of_argv()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfcli"));
+        await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<CliWorkflow, CliWorkflowHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+
+        // Start from stdin; the same command ID reuses the run.
+        var command = Guid.CreateVersion7().ToString();
+        var start = await h.RunAsync(["--agent", "workflows", "start", "test.cli", "--input", "-", "--business-id", "order-9", "--command-id", command],
+            stdin: """{"order":"9"}""");
+        Ok(start);
+        var run = start.Result!["runId"]!.GetValue<string>();
+        var again = await h.RunAsync(["--agent", "workflows", "start", "test.cli", "--input", "-", "--business-id", "order-9", "--command-id", command],
+            stdin: """{"order":"9"}""");
+        Ok(again);
+        Assert.Equal((run, "reused"), (again.Result!["runId"]!.GetValue<string>(), again.Result!["disposition"]!.GetValue<string>()));
+        Assert.Equal(2, (await h.RunAsync(["--agent", "workflows", "start", "test.cli", "--input", """{"order":"9"}"""])).Exit); // never inline
+
+        JsonNode detail = null!;
+        await WorkerHost.WaitUntil(() =>
+        {
+            detail = h.AgentAsync("workflows", "get", run).GetAwaiter().GetResult().Result!;
+            return detail["run"]!["state"]!.GetValue<string>() == "waiting";
+        }, TimeSpan.FromSeconds(120), "run waiting");
+
+        // Reads: agent and json modes return the API's body.
+        foreach (var read in new string[][]
+        {
+            ["workflows", "types"], ["workflows", "list", "--name", "test.cli"], ["workflows", "stats"], ["workflows", "get", run], ["workflows", "steps", run],
+            ["workflows", "history", run], ["workflows", "compare", "--name", "test.cli"],
+        })
+        {
+            var agent = await h.AgentAsync(read);
+            Ok(agent);
+            var json = await h.RunAsync(["--output", "json", .. read]);
+            Ok(json);
+            Assert.True(JsonNode.DeepEquals(Strip(agent.Result!.DeepClone()), Strip(JsonNode.Parse(json.Out))), string.Join(' ', read));
+        }
+
+        // Analysis measures an open wait up to the read instant, so two reads differ; both modes still answer for the run.
+        var analysis = await h.AgentAsync("workflows", "analyze", run);
+        Ok(analysis);
+        Assert.Equal(run, analysis.Result!["runId"]!.GetValue<string>());
+
+        // --agent needs the expected position; pause with it, resend the same command ID: replayed, one audit row.
+        Assert.Equal(2, (await h.AgentAsync("workflows", "pause", run)).Exit);
+        var (revision, generation) = (detail["run"]!["revision"]!.ToJsonString(), detail["run"]!["generation"]!.ToJsonString());
+        var pauseId = Guid.CreateVersion7().ToString();
+        string[] pause = ["workflows", "pause", run, "--expected-revision", revision, "--expected-generation", generation, "--command-id", pauseId, "--reason", "ops"];
+        Ok(await h.AgentAsync(pause));
+        var replay = await h.AgentAsync(pause);
+        Ok(replay);
+        Assert.True(replay.Result!["replayed"]!.GetValue<bool>());
+        Assert.Equal(1, await Audits(f, Guid.Parse(pauseId)));
+
+        // Human mode reads the position itself; cancel without --confirm is a usage error.
+        var resumed = await h.RunAsync(["workflows", "resume", run]);
+        Ok(resumed);
+        Assert.Contains("note: --expected-revision", resumed.Error, StringComparison.Ordinal);
+        Assert.Equal(2, (await h.AgentAsync("workflows", "cancel", run, "--expected-revision", "1", "--expected-generation", "1")).Exit);
+
+        // Signal with the payload on stdin, then the audited reveal.
+        Ok(await h.RunAsync(["--agent", "workflows", "signal", "--name", "test.cli", "--business-id", "order-9", "--event", "approval", "--message-id", "m-1",
+            "--payload", "-"], stdin: "\"yes\""));
+        await WorkerHost.WaitUntil(() => h.AgentAsync("workflows", "get", run).GetAwaiter().GetResult().Result!["run"]!["state"]!.GetValue<string>() == "completed",
+            TimeSpan.FromSeconds(120), "run completed");
+        var reveal = await h.AgentAsync("workflows", "reveal", run, "--target", "result", "--reason", "support");
+        Ok(reveal);
+        Assert.Equal("ch-9:yes", reveal.Result!["value"]!.GetValue<string>());
+    }
+}

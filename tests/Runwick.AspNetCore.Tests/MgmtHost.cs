@@ -74,7 +74,8 @@ internal sealed class MgmtHost : IAsyncDisposable
     /// <c>ForMachineClients</c> group.
     /// </summary>
     public static async Task<MgmtHost> StartAsync(DriverFixture f, bool browser = false, string prefix = Prefix, Action<ManagementOptions>? options = null,
-        Action<WebApplication>? middleware = null, Action<WebApplication>? routes = null, string identity = "mgmt", bool? machineGroup = null)
+        Action<WebApplication>? middleware = null, Action<WebApplication>? routes = null, string identity = "mgmt", bool? machineGroup = null,
+        Action<RunwickBuilder>? register = null)
     {
         var grants = new ConcurrentDictionary<string, IReadOnlyList<ManagementGrant>>(StringComparer.Ordinal);
         var b = WebApplication.CreateSlimBuilder();
@@ -85,6 +86,7 @@ internal sealed class MgmtHost : IAsyncDisposable
         {
             f.UseStore(r.Application(f.Application), identity);
             Jobs(r);
+            register?.Invoke(r);
         });
         b.Services.AddAuthorization();
         b.Services.AddAuthentication("Cookies")

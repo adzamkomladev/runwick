@@ -90,7 +90,7 @@ internal sealed class CliHost : IAsyncDisposable
 
     public static string Secret(string user, bool bearer) => bearer ? "tok-" + user : "pw-" + user;
 
-    public static async Task<CliHost> StartAsync(DriverFixture f, bool bearer = false)
+    public static async Task<CliHost> StartAsync(DriverFixture f, bool bearer = false, Action<RunwickBuilder>? register = null)
     {
         CliHost? host = null;
         var b = WebApplication.CreateSlimBuilder();
@@ -101,6 +101,7 @@ internal sealed class CliHost : IAsyncDisposable
         {
             r.Application(f.Application).UsePostgres(f.ClientConnectionString("mgmt"));
             Jobs(r);
+            register?.Invoke(r);
         });
         b.Services.AddAuthorization();
         b.Services.AddAuthentication()

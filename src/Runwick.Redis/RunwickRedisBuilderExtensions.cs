@@ -195,7 +195,10 @@ internal sealed class RedisStoreRegistration(StackExchange.Redis.ConfigurationOp
                     options.Cluster is null ? null : RxClient.SlotOf(sp.GetRequiredService<JobRegistry>().Application), options.UseFunctions),
         });
         services.AddSingleton(sp => new RxRunner(sp.GetRequiredService<RxClient>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IFaultInjector>()));
-        services.AddSingleton(sp => new RedisStore(sp.GetRequiredService<RxRunner>(), options, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new RedisStore(sp.GetRequiredService<RxRunner>(), options, sp.GetRequiredService<TimeProvider>())
+        {
+            Workflows = () => sp.GetService<Runwick.Workflows.IWorkflowStore>(),
+        });
         services.AddSingleton<IRunwickStore>(sp => sp.GetRequiredService<RedisStore>());
         services.AddSingleton<IReadinessDiagnostics>(sp => sp.GetRequiredService<RedisStore>());
         services.AddSingleton<IJobControlStore>(sp => sp.GetRequiredService<RedisStore>());

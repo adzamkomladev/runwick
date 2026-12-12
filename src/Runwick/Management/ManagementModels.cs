@@ -15,17 +15,31 @@ public static class ManagementPermissions
         CapacityRead = "Capacity.Read", CapacityEdit = "Capacity.Edit",
         SettingsRead = "Settings.Read", StoreDiagnosticsRead = "StoreDiagnostics.Read", RetentionManage = "Retention.Manage", AuditRead = "Audit.Read";
 
-    /// <summary>Permissions a grant may scope to queues: jobs in a queue and that queue's control.</summary>
-    public static IReadOnlySet<string> QueueScoped { get; } = new HashSet<string>(StringComparer.Ordinal)
+    /// <summary>Workflow permissions (24 §17.1): queue-scoped, explicit grants only; no job permission implies any of them.</summary>
+    public const string WorkflowsRead = "Workflows.Read", WorkflowsStart = "Workflows.Start", WorkflowsSignal = "Workflows.Signal",
+        WorkflowsWake = "Workflows.Wake", WorkflowsPause = "Workflows.Pause", WorkflowsResume = "Workflows.Resume", WorkflowsCancel = "Workflows.Cancel",
+        WorkflowsRetry = "Workflows.Retry", WorkflowsSupplyResult = "Workflows.SupplyResult", WorkflowsRerun = "Workflows.Rerun",
+        WorkflowsFork = "Workflows.Fork", WorkflowsEditAndRerun = "Workflows.EditAndRerun", WorkflowsCompensate = "Workflows.Compensate",
+        WorkflowsBulk = "Workflows.Bulk", WorkflowsReadPayload = "Workflows.ReadPayload", WorkflowsReadError = "Workflows.ReadError";
+
+    public static IReadOnlySet<string> Workflows { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        JobsRead, JobsReadPayload, JobsReadError, JobsCancel, JobsRetry, JobsRerun, JobsDispatch, QueuesRead, QueuesControl,
+        WorkflowsRead, WorkflowsStart, WorkflowsSignal, WorkflowsWake, WorkflowsPause, WorkflowsResume, WorkflowsCancel, WorkflowsRetry,
+        WorkflowsSupplyResult, WorkflowsRerun, WorkflowsFork, WorkflowsEditAndRerun, WorkflowsCompensate, WorkflowsBulk, WorkflowsReadPayload,
+        WorkflowsReadError,
     };
 
-    public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
+    /// <summary>Permissions a grant may scope to queues: jobs in a queue, that queue's control, and workflow runs on it.</summary>
+    public static IReadOnlySet<string> QueueScoped { get; } = new HashSet<string>(
+        [JobsRead, JobsReadPayload, JobsReadError, JobsCancel, JobsRetry, JobsRerun, JobsDispatch, QueuesRead, QueuesControl, .. Workflows],
+        StringComparer.Ordinal);
+
+    public static IReadOnlySet<string> All { get; } = new HashSet<string>(
+    [
         JobsRead, JobsReadPayload, JobsReadError, JobsCancel, JobsRetry, JobsRerun, JobsDispatch, QueuesRead, QueuesControl,
         SchedulesRead, SchedulesTrigger, SchedulesControl, SchedulesEdit, CapacityRead, CapacityEdit, SettingsRead, StoreDiagnosticsRead, RetentionManage, AuditRead,
-    };
+        .. Workflows,
+    ], StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -119,10 +133,13 @@ public sealed class ManagementQueryBudgetException()
     : RunwickException("query_budget_exceeded", ErrorDisposition.KnownNotApplied, "The query did not finish within its budget.");
 
 /// <summary>A revealed detail was removed by retention (→ 410 <c>detail_expired</c>).</summary>
-public sealed class ManagementDetailExpiredException(Guid jobId)
-    : RunwickException("detail_expired", ErrorDisposition.KnownNotApplied, "The job's detail has expired.")
+public sealed class ManagementDetailExpiredException(Guid jobId, bool workflow = false)
+    : RunwickException("detail_expired", ErrorDisposition.KnownNotApplied, workflow ? "The workflow run's detail has expired." : "The job's detail has expired.")
 {
+    /// <summary>The job, or with <see cref="Workflow"/> the workflow run, whose detail expired.</summary>
     public Guid JobId { get; } = jobId;
+
+    public bool Workflow { get; } = workflow;
 }
 
 // ---- reads

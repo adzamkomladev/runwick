@@ -349,7 +349,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 : new StepOutcome<T>(default, new StepError(saved.ErrorCode ?? "", saved.ErrorMessage ?? "")));
         }
 
-        var run = RunBodyAsync(id, new SavedStep(id, ordinal, _stepKind, name, key, occurrence, digest, "", null, null, null, 0), body);
+        var run = RunBodyAsync(id, new SavedStep(id, ordinal, _stepKind, name, key, occurrence, digest, "", null, null, null, 0) { ResultType = resultType }, body);
         lock (_lock)
         {
             _inflight.Add(run);

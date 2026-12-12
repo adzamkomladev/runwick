@@ -362,13 +362,13 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         {
             await Exec(conn, tx, """
                 INSERT INTO runwick.wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code,
-                    error_message, attempts, generation, created_at, completed_at)
+                    error_message, attempts, generation, created_at, completed_at, result_type)
                 VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, @state, @result, @code, @message, @attempts, @generation,
-                    coalesce(@created::timestamptz, now()), now())
+                    coalesce(@created::timestamptz, now()), now(), @type::text)
                 ON CONFLICT DO NOTHING
                 """, ct, ("run", runId), ("step", stepId), ("ordinal", step.Ordinal), ("kind", step.Kind), ("name", step.Name), ("key", step.Key),
                 ("occurrence", step.Occurrence), ("digest", step.Digest), ("state", step.State),
-                ("result", step.Result),
+                ("result", step.Result), ("type", step.ResultType),
                 ("code", step.ErrorCode), ("message", step.ErrorMessage), ("attempts", step.Attempts), ("generation", run.Generation),
                 ("created", attempts.Count > 0 ? attempts[0].StartedAt : null)).ConfigureAwait(false);
         }

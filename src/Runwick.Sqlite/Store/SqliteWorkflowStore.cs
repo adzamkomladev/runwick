@@ -320,11 +320,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         {
             tx.Exec(Q(tx, """
                 INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code,
-                    error_message, attempts, generation, created_at, completed_at)
+                    error_message, attempts, generation, created_at, completed_at, result_type)
                 VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, @state, @result, @code, @message, @attempts, @generation,
-                    coalesce(@created, @now), @now)
+                    coalesce(@created, @now), @now, @type)
                 ON CONFLICT DO NOTHING
                 """).P("run", c.RunId).P("step", c.StepId).P("ordinal", step.Ordinal).P("kind", step.Kind).P("name", step.Name).P("key", step.Key)
+                .P("type", step.ResultType)
                 .P("occurrence", step.Occurrence).P("digest", step.Digest).P("state", step.State).P("result", step.Result).P("code", step.ErrorCode)
                 .P("message", step.ErrorMessage).P("attempts", step.Attempts).P("generation", run.Generation)
                 .P("created", c.Attempts.Count > 0 ? c.Attempts[0].StartedAt : null).P("now", tx.Now));

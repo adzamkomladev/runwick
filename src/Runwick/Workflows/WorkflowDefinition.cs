@@ -136,6 +136,8 @@ internal sealed record WorkflowDefinition(
 
 internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflows)
 {
+    public IReadOnlyList<WorkflowDefinition> All => workflows;
+
     public WorkflowDefinition? Find(string name, int version) => workflows.FirstOrDefault(w => w.Name == name && w.Version == version);
 
     /// <summary>The newest registered version for an input type: a run is pinned to it at start.</summary>
@@ -180,6 +182,24 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
 /// <summary>Limits of 24 §2.4 (first cut, calibrated by WF22) and the runwick.json codec for durable values.</summary>
 internal static class WorkflowValues
 {
+    /// <summary>
+    /// The management audit details of a workflow command (24 §17.3): the effect, generation, step, wait and new run; never a
+    /// value, an input or a reason (the reason has its own audit column).
+    /// </summary>
+    public static System.Text.Json.Nodes.JsonObject AuditDetails(System.Text.Json.Nodes.JsonObject history, int generation)
+    {
+        var d = new System.Text.Json.Nodes.JsonObject { ["generation"] = generation };
+        foreach (var key in (string[])["effect", "step", "newRunId", "wait"])
+        {
+            if (history[key] is System.Text.Json.Nodes.JsonValue v)
+            {
+                d[key] = v.DeepClone();
+            }
+        }
+
+        return d;
+    }
+
     public const int MaxInputBytes = 256 * 1024;
     public const int MaxResultBytes = 256 * 1024;
     public const int MaxSignalBytes = 64 * 1024;

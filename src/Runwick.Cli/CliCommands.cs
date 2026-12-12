@@ -43,7 +43,7 @@ internal sealed record DoctorCheck(string Name, string Status, string? Detail);
 internal sealed record DoctorResult(string CliVersion, long CliSchemaRevision, IReadOnlyList<DoctorCheck> Checks);
 
 /// <summary>Every command of the tool (19 §2), each one declaration.</summary>
-internal static class CliCommands
+internal static partial class CliCommands
 {
     const string Prefix = "runwick.cli.bulk.v1";
 
@@ -146,6 +146,8 @@ internal static class CliCommands
             options: [Opt("--target-kind", V.String, "Target kind."), Opt("--target-id", V.String, "Target ID."), Opt("--from", V.Instant, "From."), Opt("--to", V.Instant, "To.")],
             columns: Cols("auditId", "commandId", "operation", "targetKind", "targetId", "actorSubject", "occurredAt"), list: true),
         Read("settings", "Show the management host's settings (allowlisted).", ManagementPermissions.SettingsRead, typeof(ManagementSettings), _ => "settings"),
+
+        .. WorkflowCommands(),
 
         Local("migrate", "Apply this CLI's store migrations.", typeof(PostgresMigrationResult), MigrateAsync,
             options: [Opt("--provider", V.String, "Store provider.", required: true, allowed: ["postgres", "sqlite", "redis"]), RedisTopology, ConnectionEnv, ConnectionStdin],

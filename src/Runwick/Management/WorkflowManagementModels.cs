@@ -1,0 +1,149 @@
+using System.Text.Json.Nodes;
+
+namespace Runwick.Management;
+
+// Workflow management (24 §17): the session's request and response shapes. No input, result, error text or reason appears in a
+// read model; those come only through an audited reveal.
+
+/// <summary>A workflow name and version: registered here, stored, or both.</summary>
+public sealed record WorkflowTypeSummary(string Name, int Version, string? Queue, bool Registered, bool NewestRegistered, long ActiveRuns, long Runs,
+    IReadOnlyList<string> Actions, IReadOnlyList<string> Undoable);
+
+public sealed record WorkflowListQuery(
+    string? Queue = null, string? Name = null, int? Version = null, string? State = null, string? WaitKind = null, string? AttentionCode = null,
+    DateTimeOffset? From = null, DateTimeOffset? To = null, int? Limit = null, string? Cursor = null);
+
+public sealed record WorkflowSummary(
+    Guid RunId, string Name, int Version, string Queue, string State, long Revision, int Generation, bool Paused, string? AttentionCode,
+    string? AbandonReason, string? CleanupState, string? CompensationState, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? CompletedAt,
+    bool DetailExpired);
+
+public sealed record WorkflowStatsQuery(string? Queue = null, string? Name = null, int? Version = null, DateTimeOffset? From = null, DateTimeOffset? To = null);
+
+/// <summary>Runs per name, version, queue, state and attention code, with the age of the oldest.</summary>
+public sealed record WorkflowStatsCell(string Name, int Version, string Queue, string State, string? AttentionCode, long Runs, double OldestAgeSeconds);
+
+public sealed record WorkflowStats(IReadOnlyList<WorkflowStatsCell> Cells, long Total, DateTimeOffset ObservedAt);
+
+/// <summary>One side of a comparison: a pinned version and/or a creation window.</summary>
+public sealed record WorkflowCompareSide(int? Version = null, DateTimeOffset? From = null, DateTimeOffset? To = null);
+
+public sealed record WorkflowCompareQuery(string Name, WorkflowCompareSide A, WorkflowCompareSide B, string? Queue = null, string? State = null);
+
+/// <summary>
+/// One side's figures: <see cref="Runs"/> is the denominator (indexed count), <see cref="Sampled"/> the newest runs read for
+/// durations (<see cref="Coverage"/> = sampled / runs); durations are completed runs' created-to-finished times.
+/// </summary>
+public sealed record WorkflowCompareFigures(long Runs, int Sampled, double Coverage, IReadOnlyDictionary<string, long> States,
+    IReadOnlyDictionary<string, long> AttentionCodes, double? CompletionRate, double? DurationP50Ms, double? DurationP95Ms, WorkflowListQuery DrillDown);
+
+public sealed record WorkflowComparison(string Name, WorkflowCompareFigures A, WorkflowCompareFigures B, double? CompletionRateDelta,
+    double? DurationP50DeltaMs, double? DurationP95DeltaMs, DateTimeOffset ObservedAt);
+
+public sealed record WorkflowLineage(Guid? ParentRunId, Guid? PredecessorRunId, Guid? SuccessorRunId, Guid? SourceRunId, string? SourceKind,
+    string? SourceStepId, int ChainDepth);
+
+public sealed record WorkflowOpenWait(string WaitId, string Kind, string? EventName, DateTimeOffset? DueAt, DateTimeOffset CreatedAt);
+
+/// <summary>A run as an operator sees it (24 §17.2): identity, position, lineage the caller may read, and the actions it may try.</summary>
+public sealed record WorkflowDetail(
+    WorkflowSummary Run, string BusinessId, DateTimeOffset? DeadlineAt, DateTimeOffset? DetailExpiredAt, double ElapsedMs, double ActiveMs, int Steps,
+    int FailedSteps, IReadOnlyList<WorkflowOpenWait> OpenWaits, IReadOnlyDictionary<string, string> Attributes, WorkflowLineage Lineage,
+    bool HasResult, bool HasError, IReadOnlyList<string> AllowedActions, DateTimeOffset ObservedAt);
+
+/// <summary>A step without its key, result or error message (those are business data, behind a reveal).</summary>
+public sealed record WorkflowStepSummary(string StepId, int Ordinal, string Kind, string Name, bool Keyed, int Occurrence, string State,
+    string? ErrorCode, int Attempts, int Generation, bool Inherited, bool HasResult, string? ResultType, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt);
+
+public sealed record WorkflowStepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode);
+
+public sealed record WorkflowSupersededRecord(Guid CommandId, string Kind, string RecordId, int Generation, string? State, int? Attempts,
+    DateTimeOffset SupersededAt);
+
+public sealed record WorkflowStepDetail(WorkflowStepSummary Step, IReadOnlyList<WorkflowStepAttempt> Attempts,
+    IReadOnlyList<WorkflowSupersededRecord> Superseded, DateTimeOffset ObservedAt);
+
+/// <summary>One operator command on the run (the reason is in the audit, under <c>Audit.Read</c>).</summary>
+public sealed record WorkflowHistoryEntry(Guid CommandId, string Operation, string ActorSubject, string? ActorDisplay, long ExpectedRevision,
+    long ResultingRevision, int Generation, string? Effect, Guid? NewRunId, DateTimeOffset OccurredAt);
+
+/// <summary>Lookup in a body, never a URL: a name and business ID, or attribute equality filters (all must match).</summary>
+public sealed record WorkflowLookupRequest(string? Name = null, string? BusinessId = null, IReadOnlyDictionary<string, string>? Attributes = null,
+    int? Limit = null);
+
+public sealed record WorkflowDelay(string Kind, string Label, string? RecordId, double Ms, DateTimeOffset From, DateTimeOffset To);
+
+/// <summary>
+/// Where a run's time went in its current generation (24 §17.2): active step time, waiting by kind, retry back-off and the rest
+/// (scheduling or unrecorded); delays ranked longest first; <see cref="Gaps"/> names what the stored data cannot say.
+/// </summary>
+public sealed record WorkflowAnalysis(Guid RunId, int Generation, double ElapsedMs, double ActiveMs, IReadOnlyDictionary<string, double> WaitingMs,
+    double BackoffMs, double OtherMs, IReadOnlyList<WorkflowDelay> Delays, IReadOnlyList<string> Gaps, double? BaselineP50Ms, int BaselineRuns,
+    DateTimeOffset ObservedAt);
+
+public sealed record WorkflowRerunPreview(Guid RunId, long Revision, int Generation, string StepId, IReadOnlyList<string> Inherited,
+    IReadOnlyList<string> Invalidated, IReadOnlyList<string> FreshInput, IReadOnlyList<string> ImpactedChildren, IReadOnlyList<string> Blockers);
+
+/// <summary>Starts a registered workflow from JSON input. A missing business ID derives from the command ID, so a resend reuses the run.</summary>
+public sealed record WorkflowStartRequest(Guid CommandId, string Name, JsonNode? Input, int? Version = null, string? BusinessId = null,
+    IReadOnlyDictionary<string, string>? Attributes = null);
+
+public sealed record WorkflowStartResult(Guid RunId, string Disposition, long? Revision, string Queue);
+
+/// <summary>A signal by run ID, or (route <c>workflows:signal</c>) by <see cref="Name"/> and <see cref="BusinessId"/>.</summary>
+public sealed record WorkflowSignalRequest(string EventName, string MessageId, JsonNode? Payload, string? CorrelationId = null, string? Name = null,
+    string? BusinessId = null);
+
+public sealed record WorkflowSignalResult(Guid RunId, string MessageId, string Disposition);
+
+/// <summary>
+/// One command on one run (24 §13, §17.3). <see cref="StepId"/>, <see cref="WaitId"/>, <see cref="Value"/>, <see cref="Input"/>,
+/// <see cref="BusinessId"/> and <see cref="Steps"/> apply to the actions that take them; rerun, fork, edit-and-rerun and
+/// compensate need <see cref="Acknowledge"/>; supply-result, rerun and compensate need a reason.
+/// </summary>
+public sealed record WorkflowControlRequest(Guid CommandId, long ExpectedRevision, int? ExpectedGeneration = null, string? Reason = null)
+{
+    public string? StepId { get; init; }
+
+    public string? WaitId { get; init; }
+
+    public JsonNode? Value { get; init; }
+
+    public JsonNode? Input { get; init; }
+
+    public string? BusinessId { get; init; }
+
+    public IReadOnlyList<string>? Steps { get; init; }
+
+    public bool Acknowledge { get; init; }
+}
+
+/// <summary>A command's answer: applied (with <see cref="Effect"/>) or rejected with a stable <see cref="Code"/>.</summary>
+public sealed record WorkflowCommandResult(bool Succeeded, string? Code, Guid RunId, Guid CommandId, long? Revision, int? Generation, string? State,
+    string? Effect, Guid? NewRunId, bool Replayed);
+
+public sealed record WorkflowBulkTarget(Guid RunId, string Action, Guid CommandId, long ExpectedRevision, int? ExpectedGeneration = null, string? StepId = null);
+
+/// <summary>One bulk item: <c>applied</c>, <c>accepted</c>, <c>rejected</c>, <c>not_found</c>, <c>forbidden</c>, <c>unavailable</c> or <c>not_attempted</c>.</summary>
+public sealed record WorkflowBulkResult(Guid RunId, string Status, string? Code, WorkflowCommandResult? Result);
+
+/// <summary>A read-only impact check (route <c>workflows:preview</c>) under the grants the action itself needs.</summary>
+public sealed record WorkflowPreviewRequest(string Action, Guid? RunId = null, string? StepId = null, IReadOnlyList<string>? Steps = null,
+    IReadOnlyList<WorkflowBulkTarget>? Items = null);
+
+public sealed record WorkflowPreviewItem(Guid RunId, string Status, long? Revision, int? Generation, string? State, IReadOnlyList<string> Blockers);
+
+/// <summary>
+/// What the action would touch at the run's current revision: the rerun/fork cut, the compensation targets in order, or one entry
+/// per bulk item. The command must then carry this revision (and generation) and an acknowledgment.
+/// </summary>
+public sealed record WorkflowPreview(string Action, Guid? RunId, long? Revision, int? Generation, string? State, IReadOnlyList<string> Blockers,
+    WorkflowRerunPreview? Cut, IReadOnlyList<string>? Compensation, IReadOnlyList<WorkflowPreviewItem>? Items, DateTimeOffset ObservedAt);
+
+/// <summary>
+/// What to reveal: <c>input</c>, <c>result</c>, <c>step</c> (<see cref="StepId"/>), <c>event</c> (<see cref="Seq"/>) or
+/// <c>wait</c> (<see cref="WaitId"/>) for a payload; <c>error</c>, <c>cleanup</c>, <c>compensation</c>, <c>step</c> or <c>wait</c> for an error.
+/// </summary>
+public sealed record WorkflowRevealRequest(string Target, string? StepId = null, string? WaitId = null, long? Seq = null, string? Reason = null);
+
+public sealed record RevealedWorkflowValue(Guid RunId, string Target, JsonNode? Value, string? Error);

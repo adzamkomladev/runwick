@@ -46,6 +46,7 @@ internal sealed partial class PgWorkflowStore
         .Add("step", a.StepId)
         .Add("steps", a.Steps is null ? null : string.Join(",", a.Steps))
         .Add("value", a.Value is null ? null : Convert.ToHexStringLower(SHA256.HashData(a.Value)))
+        .Add("wait", a.WaitId)
         .Build();
 
     static JsonObject WriteResult(WorkflowControlResult r) => new()
@@ -121,6 +122,24 @@ internal sealed partial class PgWorkflowStore
                 effect = run.State == "running" ? "cancel_requested" : "cancelled";
                 break;
 
+            case WorkflowAction.Wake:
+            {
+                // Only an open sleep of a waiting run; it resolves as its timer would, and its timer activation then finds it closed.
+                var kind = (await Rows(conn, t, "SELECT kind FROM runwick.wf_waits WHERE run_id = @run AND wait_id = @wait AND state = 'open'",
+                    r => r.GetString(0), ct, ("run", id), ("wait", a.WaitId)).ConfigureAwait(false)).SingleOrDefault();
+                if (kind != "sleep" || run.State != "waiting" || run.AbandonReason is not null)
+                {
+                    return No(tx, StoreStatus.InvalidState, "workflow_wait_not_open", a.WaitId);
+                }
+
+                await Exec(conn, t, "UPDATE runwick.wf_waits SET state = 'resolved', resolved_at = now() WHERE run_id = @run AND wait_id = @wait", ct,
+                    ("run", id), ("wait", a.WaitId)).ConfigureAwait(false);
+                await Ready(conn, t, id, run, bump: true, ct).ConfigureAwait(false);
+                details["wait"] = a.WaitId;
+                effect = run.Paused ? "woken_paused" : "woken";
+                break;
+            }
+
             case WorkflowAction.RetryStep or WorkflowAction.SupplyResult:
             {
                 if (run.State != "needs_attention" || run.AbandonReason is not null || run.Compensating)
@@ -129,10 +148,11 @@ internal sealed partial class PgWorkflowStore
                 }
 
                 var step = (await Rows(conn, t, """
-                    SELECT kind, name, key, occurrence, digest, state, attempts, created_at, ordinal
+                    SELECT kind, name, key, occurrence, digest, state, attempts, created_at, ordinal, result_type
                     FROM runwick.wf_steps WHERE run_id = @run AND step_id = @step AND kind = 'step'
                     """, r => (Kind: r.GetString(0), Name: r.GetString(1), Key: Text(r, 2), Occurrence: r.GetInt32(3), Digest: (byte[])r[4],
-                    State: r.GetString(5), Attempts: r.GetInt32(6), Created: r.GetFieldValue<DateTimeOffset>(7), Ordinal: r.GetInt32(8)), ct,
+                    State: r.GetString(5), Attempts: r.GetInt32(6), Created: r.GetFieldValue<DateTimeOffset>(7), Ordinal: r.GetInt32(8),
+                    Type: Text(r, 9)), ct,
                     ("run", id), ("step", a.StepId)).ConfigureAwait(false)).SingleOrDefault();
                 if (step.Name is null)
                 {
@@ -156,11 +176,12 @@ internal sealed partial class PgWorkflowStore
                 {
                     await Exec(conn, t, """
                         INSERT INTO runwick.wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, attempts, generation,
-                            created_at, completed_at)
-                        VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, 'succeeded', @result, @attempts, @generation, @created, now())
+                            created_at, completed_at, result_type)
+                        VALUES (@run, @step, @ordinal, @kind, @name, @key, @occurrence, @digest, 'succeeded', @result, @attempts, @generation, @created, now(),
+                            @type::text)
                         """, ct, ("run", id), ("step", a.StepId), ("ordinal", step.Ordinal), ("kind", step.Kind), ("name", step.Name), ("key", step.Key),
                         ("occurrence", step.Occurrence), ("digest", step.Digest), ("result", a.Value), ("attempts", step.Attempts),
-                        ("generation", run.Generation), ("created", step.Created)).ConfigureAwait(false);
+                        ("generation", run.Generation), ("created", step.Created), ("type", step.Type)).ConfigureAwait(false);
                 }
 
                 await Exec(conn, t, "UPDATE runwick.wf_runs SET error_code = NULL, error_message = NULL WHERE run_id = @run", ct, ("run", id)).ConfigureAwait(false);
@@ -195,7 +216,8 @@ internal sealed partial class PgWorkflowStore
                     WHERE run_id = @run AND consumed_by_wait = ANY(@waits)
                     """, ct, ("run", id), ("waits", plan.Waits.ToArray()), ("generation", run.Generation)).ConfigureAwait(false);
                 await Exec(conn, t, """
-                    UPDATE runwick.wf_runs SET generation = generation + 1, result = NULL, error_code = NULL, error_message = NULL, completed_at = NULL
+                    UPDATE runwick.wf_runs SET generation = generation + 1, result = NULL, error_code = NULL, error_message = NULL, completed_at = NULL,
+                        compensation_state = NULL, compensation_steps = NULL, compensation_error = NULL, prior_state = NULL
                     WHERE run_id = @run
                     """, ct, ("run", id)).ConfigureAwait(false);
                 await Ready(conn, t, id, run, bump: true, ct).ConfigureAwait(false);
@@ -220,7 +242,7 @@ internal sealed partial class PgWorkflowStore
 
                 var input = (await Rows(conn, t, "SELECT input FROM runwick.wf_runs WHERE run_id = @run", r => (byte[])r[0], ct, ("run", id))
                     .ConfigureAwait(false)).Single();
-                var next = a.NewRun! with { Name = run.Name, Version = run.Version, Input = input, InputDigest = WorkflowValues.InputDigest(input) };
+                var next = a.NewRun! with { Name = run.Name, Version = run.Version, Queue = run.Queue, Input = input, InputDigest = WorkflowValues.InputDigest(input) };
                 if (!await Bind(conn, t, next, ct).ConfigureAwait(false))
                 {
                     return No(tx, StoreStatus.UniquenessConflict, RunwickErrorCodes.WorkflowStartConflict);
@@ -232,9 +254,9 @@ internal sealed partial class PgWorkflowStore
                 // a live child or a pending message: the fork waits for those afresh (24 §13.5).
                 await Exec(conn, t, """
                     INSERT INTO runwick.wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message,
-                        attempts, generation, created_at, completed_at)
+                        attempts, generation, created_at, completed_at, result_type)
                     SELECT @next, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, 1,
-                        created_at, completed_at
+                        created_at, completed_at, result_type
                     FROM runwick.wf_steps WHERE run_id = @run AND ((kind = 'step' AND ordinal < @ordinal) OR (kind = 'patch' AND ordinal <= @ordinal))
                     """, ct, ("run", id), ("next", next.RunId), ("ordinal", plan.Ordinal)).ConfigureAwait(false);
                 await Exec(conn, t, """
@@ -331,6 +353,15 @@ internal sealed partial class PgWorkflowStore
             """, ct, ("run", id), ("command", c.CommandId), ("operation", a.Kind), ("subject", c.Actor.Subject), ("display", c.Actor.Display),
             ("scheme", c.Actor.Scheme), ("reason", c.Actor.Reason), ("expected", c.ExpectedRevision), ("resulting", after.Revision),
             ("generation", after.Generation), ("details", details.ToJsonString())).ConfigureAwait(false);
+
+        // The management audit row of the command (24 §17.3), in the same transaction: a replay writes neither again.
+        await Exec(conn, t, """
+            INSERT INTO runwick.management_audit (application, command_id, operation, target_kind, target_id, actor_subject, actor_display, actor_scheme,
+                reason, expected_revision, resulting_revision, details, occurred_at)
+            VALUES (@app, @command, @operation, 'workflow', @target, @subject, @display::text, @scheme, @reason::text, @expected, @resulting, @details::jsonb, now())
+            """, ct, ("app", App), ("command", c.CommandId), ("operation", a.Kind), ("target", id.ToString("D")), ("subject", c.Actor.Subject),
+            ("display", c.Actor.Display), ("scheme", c.Actor.Scheme), ("reason", c.Actor.Reason), ("expected", c.ExpectedRevision),
+            ("resulting", after.Revision), ("details", WorkflowValues.AuditDetails(details, after.Generation).ToJsonString())).ConfigureAwait(false);
         var result = new WorkflowControlResult(id, after.Revision, after.Generation, after.State, effect, created);
         return new PgOutcome<WorkflowControlResult>.Commit(StoreReply<WorkflowControlResult>.Applied(result, tx.Now), WriteResult(result));
     }

@@ -39,6 +39,7 @@ CREATE TABLE runwick.wf_runs (
     compensation_steps text[],
     compensation_error text,
     prior_state text COLLATE pg_catalog."C",
+    detail_expired_at timestamp with time zone,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id),
     CONSTRAINT wf_runs_state_ck CHECK ((state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'completed'::text, 'failed'::text, 'needs_attention'::text, 'cancelled'::text, 'timed_out'::text, 'continued'::text]))),
     CONSTRAINT wf_runs_abandon_ck CHECK (((abandon_reason IS NULL) OR (abandon_reason = ANY (ARRAY['cancelled'::text, 'timed_out'::text])))),
@@ -75,6 +76,7 @@ CREATE TABLE runwick.wf_steps (
     generation integer NOT NULL,
     created_at timestamp with time zone NOT NULL,
     completed_at timestamp with time zone NOT NULL,
+    result_type text,
     CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, step_id),
     CONSTRAINT wf_steps_state_ck CHECK ((state = ANY (ARRAY['succeeded'::text, 'failed'::text])))
 );
@@ -176,3 +178,13 @@ CREATE TABLE runwick.wf_child_jobs (
     created_at timestamp with time zone NOT NULL,
     CONSTRAINT wf_child_jobs_pk PRIMARY KEY (application, job_id)
 );
+
+-- Management reads (24 §17): lists page newest first within an application; retention finds finished runs whose detail is still kept.
+CREATE INDEX wf_runs_list_ix ON runwick.wf_runs (application, created_at, run_id);
+CREATE INDEX wf_runs_expiry_ix ON runwick.wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL AND completed_at IS NOT NULL;
+
+-- Workflow commands and disclosures are management audit rows (24 §17.3): new operations and the target kind 'workflow'.
+ALTER TABLE runwick.management_audit DROP CONSTRAINT management_audit_operation_v7_ck;
+ALTER TABLE runwick.management_audit ADD CONSTRAINT management_audit_operation_v8_ck CHECK ((operation = ANY (ARRAY['Cancel'::text, 'ManualRetry'::text, 'RerunSucceeded'::text, 'SetQueueState'::text, 'EditScopePolicy'::text, 'EditRatePolicy'::text, 'ActivateCapabilities'::text, 'SetScheduleState'::text, 'UpdateSchedule'::text, 'TriggerSchedule'::text, 'ResolveCatchUp'::text, 'RevalidateSchedule'::text, 'RecordScheduleEvaluationFailure'::text, 'SetPoolOverride'::text, 'RevealPayload'::text, 'RevealError'::text, 'EditRetentionPolicy'::text, 'RetentionSummary'::text, 'Dispatch'::text, 'WorkflowPause'::text, 'WorkflowResume'::text, 'WorkflowCancel'::text, 'WorkflowRetryStep'::text, 'WorkflowSupplyResult'::text, 'WorkflowRerun'::text, 'WorkflowFork'::text, 'WorkflowEditAndRerun'::text, 'WorkflowCompensate'::text, 'WorkflowWake'::text])));
+ALTER TABLE runwick.management_audit DROP CONSTRAINT management_audit_target_kind_v5_ck;
+ALTER TABLE runwick.management_audit ADD CONSTRAINT management_audit_target_kind_v6_ck CHECK ((target_kind = ANY (ARRAY['job'::text, 'queue'::text, 'scope'::text, 'rate_scope'::text, 'application'::text, 'schedule'::text, 'pool'::text, 'attempt'::text, 'workflow'::text])));

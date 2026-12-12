@@ -155,8 +155,10 @@ internal sealed partial class PgStore : IRetentionStore
         var rows = limits.Rows;
         var swept = horizon is null ? new Swept(0, true) : recordClass switch
         {
-            RecordClasses.JobDetailCompleted => await ExpireDetailAsync(tx, CompletedStates, cutoff, cursor, limits).ConfigureAwait(false),
-            RecordClasses.JobDetailFailed => await ExpireDetailAsync(tx, FailedStates, cutoff, cursor, limits).ConfigureAwait(false),
+            RecordClasses.JobDetailCompleted => With(await ExpireDetailAsync(tx, CompletedStates, cutoff, cursor, limits).ConfigureAwait(false),
+                await ExpireWorkflowsAsync(tx, WorkflowCompletedStates, cutoff, rows).ConfigureAwait(false), rows),
+            RecordClasses.JobDetailFailed => With(await ExpireDetailAsync(tx, FailedStates, cutoff, cursor, limits).ConfigureAwait(false),
+                await ExpireWorkflowsAsync(tx, WorkflowFailedStates, cutoff, rows).ConfigureAwait(false), rows),
             RecordClasses.JobHistory => await PurgeJobsAsync(tx, cutoff, cursor, rows).ConfigureAwait(false),
             RecordClasses.JobEvents => Ended(await DeleteAsync(tx, "queue_events", "event_id", "occurred_at < @cutoff", "occurred_at, event_id", rows, cutoff)
                 .ConfigureAwait(false), rows),
@@ -199,6 +201,53 @@ internal sealed partial class PgStore : IRetentionStore
     }
 
     static Swept Ended(int deleted, int rows) => new(deleted, deleted < rows);
+
+    static readonly string[] WorkflowCompletedStates = ["completed", "cancelled", "continued"], WorkflowFailedStates = ["failed", "timed_out"];
+
+    /// <summary>A detail pass with the workflow runs expired in the same batch: complete only when both are (24 §17.6).</summary>
+    static Swept With(Swept jobs, int workflows, int rows) =>
+        jobs with { Deleted = jobs.Deleted + workflows, Complete = jobs.Complete && workflows < rows };
+
+    /// <summary>
+    /// Workflow detail expiry (24 §17.6), in the job detail classes and under their horizons: the oldest finished runs lose their input,
+    /// result, error text, steps, attempts, waits, inbox, superseded records and history; the run row, its attributes and its
+    /// business binding stay (identity, state, error code, lookup, deduplication). Never a run that is open, paused or compensating, a child whose parent
+    /// is still open, or a chain member whose successor still has its detail. The scan restarts at the oldest kept run each batch.
+    /// </summary>
+    static async Task<int> ExpireWorkflowsAsync(PgTx tx, string[] states, DateTimeOffset cutoff, int rows)
+    {
+        using var c = tx.Sql("""
+            SELECT r.run_id FROM runwick.wf_runs AS r
+            WHERE r.application = @application AND r.detail_expired_at IS NULL AND r.completed_at IS NOT NULL AND r.completed_at < @cutoff
+              AND r.state = ANY(@states) AND r.paused_at IS NULL AND r.compensation_state IS DISTINCT FROM 'requested'
+              AND (r.parent_run_id IS NULL
+                   OR NOT EXISTS (SELECT 1 FROM runwick.wf_runs AS p WHERE p.run_id = r.parent_run_id AND p.completed_at IS NULL))
+              AND (r.successor_run_id IS NULL
+                   OR EXISTS (SELECT 1 FROM runwick.wf_runs AS n WHERE n.run_id = r.successor_run_id AND n.detail_expired_at IS NOT NULL))
+            ORDER BY r.completed_at, r.run_id
+            LIMIT @rows
+            FOR UPDATE OF r SKIP LOCKED
+            """).Arr("states", states, NpgsqlDbType.Text).P("cutoff", cutoff).P("rows", rows);
+        var ids = (await tx.QueryAsync(c, r => r.GetGuid(0)).ConfigureAwait(false)).ToArray();
+        if (ids.Length == 0)
+        {
+            return 0;
+        }
+
+        foreach (var table in (string[])["wf_steps", "wf_step_attempts", "wf_waits", "wf_inbox", "wf_superseded", "wf_history"])
+        {
+            using var d = tx.Sql($"DELETE FROM runwick.{table} WHERE run_id = ANY(@ids)").Arr("ids", ids, NpgsqlDbType.Uuid);
+            await tx.ExecAsync(d).ConfigureAwait(false);
+        }
+
+        using var u = tx.Sql("""
+            UPDATE runwick.wf_runs SET input = '\x'::bytea, result = NULL, error_message = NULL, cleanup_error = NULL, compensation_error = NULL,
+                compensation_steps = NULL, detail_expired_at = runwick.ms_floor(@now)
+            WHERE run_id = ANY(@ids)
+            """).Arr("ids", ids, NpgsqlDbType.Uuid).P("now", tx.Now);
+        await tx.ExecAsync(u).ConfigureAwait(false);
+        return ids.Length;
+    }
 
     /// <summary>One RetentionSummary audit row for a closed UTC day (17 §4.2); its command ID is derived, so it is the same on every process.</summary>
     static async Task SummaryAsync(PgTx tx, string recordClass, DateOnly day, long rows, int batches, int failures)

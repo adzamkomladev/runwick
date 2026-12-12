@@ -108,6 +108,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         public void ZAdd(string key, string member) => Write("Z", key, member, RedisValue.EmptyString);
 
         public void ZRem(string key, string member) => Write("ZR", key, member, RedisValue.EmptyString);
+
+        /// <summary>A management audit row (16 §3) written by the commit with the command's own ID (<c>U.audit</c>).</summary>
+        public void Audit(string action, JsonObject row) => Write("A", "wf:audit", action, RedisStore.Json(row));
     }
 
     /// <summary>The current activation's staged completion (08 §8.1): prepared once, recorded when the commit carrying it applied.</summary>
@@ -1293,6 +1296,9 @@ internal sealed class WfRunDoc
 
     public string? PriorState { get; set; }
 
+    /// <summary>When retention removed the run's values and records (24 §17.6); the run itself stays.</summary>
+    public DateTimeOffset? DetailExpiredAt { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Compensating => CompensationState == "requested";
 }
@@ -1300,11 +1306,17 @@ internal sealed class WfRunDoc
 internal sealed record WfStep(string StepId, int Ordinal, string Kind, string Name, string? Key, int Occurrence, byte[] Digest, string State,
     byte[]? Result, string? ErrorCode, string? ErrorMessage, int Attempts, int Generation, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt)
 {
+    /// <summary>The declared result type's name (24 §17.4), so a supplied result binds to it.</summary>
+    public string? ResultType { get; init; }
+
     public static WfStep From(SavedStep s, int generation, DateTimeOffset created, DateTimeOffset completed) =>
-        new(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence, s.Digest, s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, generation, created, completed);
+        new(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence, s.Digest, s.State, s.Result, s.ErrorCode, s.ErrorMessage, s.Attempts, generation, created, completed)
+        {
+            ResultType = s.ResultType,
+        };
 
     public SavedStep ToSaved() =>
-        new(StepId, Ordinal, Kind, Name, Key, Occurrence, Digest, State, Result, ErrorCode, ErrorMessage, Attempts) { Generation = Generation };
+        new(StepId, Ordinal, Kind, Name, Key, Occurrence, Digest, State, Result, ErrorCode, ErrorMessage, Attempts) { Generation = Generation, ResultType = ResultType };
 }
 
 internal sealed record WfWait

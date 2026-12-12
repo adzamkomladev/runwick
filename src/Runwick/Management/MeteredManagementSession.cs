@@ -189,4 +189,70 @@ internal sealed class MeteredManagementSession(IManagementSession inner, Microso
 
     public Task<ManagementDispatchResult> DispatchAsync(ManagementCaller caller, ManagementDispatchRequest request, CancellationToken cancellationToken = default) =>
         Measure("Dispatch", true, () => inner.DispatchAsync(caller, request, cancellationToken), r => (r.Disposition, r.Replayed));
+
+    // ---- workflows (24 §17)
+
+    public Task<IReadOnlyList<WorkflowTypeSummary>> ListWorkflowTypesAsync(ManagementCaller caller, CancellationToken cancellationToken = default) =>
+        Measure("ListWorkflowTypes", false, () => inner.ListWorkflowTypesAsync(caller, cancellationToken));
+
+    public Task<ManagementPage<WorkflowSummary>> ListWorkflowsAsync(ManagementCaller caller, WorkflowListQuery query, CancellationToken cancellationToken = default) =>
+        Measure("ListWorkflows", false, () => inner.ListWorkflowsAsync(caller, query, cancellationToken));
+
+    public Task<WorkflowStats> GetWorkflowStatsAsync(ManagementCaller caller, WorkflowStatsQuery query, CancellationToken cancellationToken = default) =>
+        Measure("GetWorkflowStats", false, () => inner.GetWorkflowStatsAsync(caller, query, cancellationToken));
+
+    public Task<WorkflowComparison> CompareWorkflowsAsync(ManagementCaller caller, WorkflowCompareQuery query, CancellationToken cancellationToken = default) =>
+        Measure("CompareWorkflows", false, () => inner.CompareWorkflowsAsync(caller, query, cancellationToken));
+
+    public Task<WorkflowDetail> GetWorkflowAsync(ManagementCaller caller, Guid runId, CancellationToken cancellationToken = default) =>
+        Measure("GetWorkflow", false, () => inner.GetWorkflowAsync(caller, runId, cancellationToken));
+
+    public Task<WorkflowAnalysis> AnalyzeWorkflowAsync(ManagementCaller caller, Guid runId, bool baseline = false, CancellationToken cancellationToken = default) =>
+        Measure("AnalyzeWorkflow", false, () => inner.AnalyzeWorkflowAsync(caller, runId, baseline, cancellationToken));
+
+    public Task<ManagementPage<WorkflowStepSummary>> ListWorkflowStepsAsync(ManagementCaller caller, Guid runId, int? limit = null, string? cursor = null,
+        CancellationToken cancellationToken = default) =>
+        Measure("ListWorkflowSteps", false, () => inner.ListWorkflowStepsAsync(caller, runId, limit, cursor, cancellationToken));
+
+    public Task<WorkflowStepDetail> GetWorkflowStepAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default) =>
+        Measure("GetWorkflowStep", false, () => inner.GetWorkflowStepAsync(caller, runId, stepId, cancellationToken));
+
+    public Task<ManagementPage<WorkflowHistoryEntry>> ListWorkflowHistoryAsync(ManagementCaller caller, Guid runId, int? limit = null, string? cursor = null,
+        CancellationToken cancellationToken = default) =>
+        Measure("ListWorkflowHistory", false, () => inner.ListWorkflowHistoryAsync(caller, runId, limit, cursor, cancellationToken));
+
+    public Task<ManagementPage<WorkflowSummary>> LookupWorkflowsAsync(ManagementCaller caller, WorkflowLookupRequest request,
+        CancellationToken cancellationToken = default) =>
+        Measure("LookupWorkflows", false, () => inner.LookupWorkflowsAsync(caller, request, cancellationToken));
+
+    public Task<WorkflowRerunPreview> PreviewWorkflowRerunAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default) =>
+        Measure("PreviewWorkflowRerun", false, () => inner.PreviewWorkflowRerunAsync(caller, runId, stepId, cancellationToken));
+
+    public Task<WorkflowPreview> PreviewWorkflowAsync(ManagementCaller caller, WorkflowPreviewRequest request, CancellationToken cancellationToken = default) =>
+        Measure("PreviewWorkflow", false, () => inner.PreviewWorkflowAsync(caller, request, cancellationToken));
+
+    public Task<WorkflowStartResult> StartWorkflowAsync(ManagementCaller caller, WorkflowStartRequest request, CancellationToken cancellationToken = default) =>
+        Measure("StartWorkflow", true, () => inner.StartWorkflowAsync(caller, request, cancellationToken), r => (r.Disposition, r.Disposition == "reused"));
+
+    public Task<WorkflowSignalResult> SignalWorkflowAsync(ManagementCaller caller, Guid? runId, WorkflowSignalRequest request,
+        CancellationToken cancellationToken = default) =>
+        Measure("SignalWorkflow", true, () => inner.SignalWorkflowAsync(caller, runId, request, cancellationToken), r => (r.Disposition, r.Disposition == "duplicate"));
+
+    // The operation name is fixed per action (never an ID or reason); each item of a bulk counts again under its own action.
+    public Task<WorkflowCommandResult> ControlWorkflowAsync(ManagementCaller caller, Guid runId, string action, WorkflowControlRequest request,
+        CancellationToken cancellationToken = default) =>
+        Measure(action switch
+        {
+            "pause" => "PauseWorkflow", "resume" => "ResumeWorkflow", "cancel" => "CancelWorkflow", "wake" => "WakeWorkflow", "retry" => "RetryWorkflowStep",
+            "supply-result" => "SupplyWorkflowResult", "rerun" => "RerunWorkflow", "fork" => "ForkWorkflow", "edit-and-rerun" => "EditAndRerunWorkflow",
+            "compensate" => "CompensateWorkflow", _ => "ControlWorkflow",
+        }, true, () => inner.ControlWorkflowAsync(caller, runId, action, request, cancellationToken), r => Control(r.Succeeded, r.Code, r.Replayed));
+
+    public Task<IReadOnlyList<WorkflowBulkResult>> BulkWorkflowsAsync(ManagementCaller caller, IReadOnlyList<WorkflowBulkTarget> items, string? reason = null,
+        CancellationToken cancellationToken = default) =>
+        Measure("BulkWorkflows", true, () => inner.BulkWorkflowsAsync(caller, items, reason, cancellationToken));
+
+    public Task<RevealedWorkflowValue> RevealWorkflowAsync(ManagementCaller caller, Guid runId, bool error, WorkflowRevealRequest request,
+        CancellationToken cancellationToken = default) =>
+        Measure(error ? "RevealWorkflowError" : "RevealWorkflowPayload", false, () => inner.RevealWorkflowAsync(caller, runId, error, request, cancellationToken));
 }
