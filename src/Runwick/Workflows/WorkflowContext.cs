@@ -48,7 +48,7 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly string _stepKind;
     readonly bool _cleanup;
     readonly string _prefix;
-    readonly Func<object, string?, NewRun>? _newRun;
+    readonly Func<object, string?, Type?, NewRun>? _newRun;
     readonly IReadOnlyCollection<string> _compensatable;
     readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     readonly Dictionary<string, bool> _decisions = new(StringComparer.Ordinal);
@@ -68,11 +68,11 @@ internal sealed class WorkflowContext : IWorkflowContext
     public bool RecordUsage { get; init; }
 
     // cleanup: runs OnAbandonedAsync, whose steps and waits have identities of their own (24 §8).
-    // newRun: builds a child or successor run from a workflow input and an optional business ID.
+    // newRun: builds a child or successor run from a workflow input, an optional business ID and the result type read (null: this run's).
     // compensate: runs operator undo operations, whose steps and waits have identities of their own too (24 §13.6).
     // compensatable: the step names the handler registered undo operations for; they are saved as pending before their body runs.
     public WorkflowContext(RunSnapshot run, IWorkflowStore store, Guid attempt, TimeProvider time, CancellationToken ct, bool cleanup = false,
-        Func<object, string?, NewRun>? newRun = null, bool compensate = false, IReadOnlyCollection<string>? compensatable = null)
+        Func<object, string?, Type?, NewRun>? newRun = null, bool compensate = false, IReadOnlyCollection<string>? compensatable = null)
     {
         _compensatable = !cleanup && !compensate ? compensatable ?? [] : [];
         _run = run;
@@ -90,8 +90,9 @@ internal sealed class WorkflowContext : IWorkflowContext
         _unvisited.UnionWith(run.Steps.Where(s => s.Kind == _stepKind).Select(s => s.StepId));
         if (!cleanup && !compensate)
         {
-            // Cleanup and undo waits cannot be told apart from the handler's by their rows, so only the handler checks waits.
-            _unvisited.UnionWith(run.Waits.Where(w => w.Kind is not ("retry" or "member")).Select(w => w.WaitId));
+            // Cleanup and undo waits cannot be told apart from the handler's by their rows, so only the handler checks waits. An open retry
+            // stands for its step (saved tries, no row yet): the step is called again, or the code no longer makes it (24 §2.5).
+            _unvisited.UnionWith(run.Waits.Where(w => w.Kind != "member" && (w.Kind != "retry" || w.State == "open")).Select(w => w.WaitId));
         }
 
         _pump = new HandlerPump(Fatal);
@@ -124,7 +125,8 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// <summary>
     /// An operation's result reaches the handler as its own item on the handler's pump, never in the middle of handler code: it replaces
     /// the results it depended on in the frontier. The returned task completes on the pump right after, so the handler resumes there.
-    /// <paramref name="reset"/> starts a new frontier (an undo target's scope).
+    /// <paramref name="reset"/> starts a new frontier (an undo target's scope). The result counts as delivered for the replay check only
+    /// once the handler code it resumed has run: until then that code may still be about to call what depended on it (24 §2.4).
     /// </summary>
     Task Deliver(string id, IReadOnlyList<string>? dependsOn, bool reset = false) => _pump.Run(() =>
     {
@@ -142,6 +144,11 @@ internal sealed class WorkflowContext : IWorkflowContext
 
             _frontier.Remove(id);
             _frontier.Add(id);
+        }
+    }, () =>
+    {
+        lock (_lock)
+        {
             _delivered.Add(id);
         }
     });
@@ -149,16 +156,19 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// <summary>
     /// Replay check before a new effect (24 §2.4): a saved operation this invocation has not called although every result it recorded as a
     /// dependency was already given to the handler means the code no longer makes that call. Runs as a pump item, so the handler code
-    /// those results resumed has finished. A saved operation whose dependency list was cut at the limit is not judged. Call under the lock.
+    /// those results resumed has finished. A saved operation whose dependency list was cut at the limit is not judged before the handler
+    /// returns (<paramref name="returned"/>): older dependencies may still be on their way. Call under the lock.
     /// </summary>
-    string? Overdue()
+    string? Overdue(bool returned = false)
     {
         foreach (var id in _unvisited)
         {
             var (name, deps) = _saved.TryGetValue(id, out var s) ? (s.Name, s.DependsOn) : (_waits[id].EventName ?? _waits[id].Kind, _waits[id].DependsOn);
-            if (deps is not null && deps.Count < WorkflowValues.MaxDependencies && deps.All(_delivered.Contains))
+            if (deps is not null && (returned || deps.Count < WorkflowValues.MaxDependencies) && deps.All(_delivered.Contains))
             {
-                return $"The saved {(s is null ? "wait" : "step")} '{name}' was not called again although everything it depended on was replayed.";
+                return s is null && _waits[id].Kind == "retry"
+                    ? "A step with a parked retry was not called again although everything it depended on was replayed."
+                    : $"The saved {(s is null ? "wait" : "step")} '{name}' was not called again although everything it depended on was replayed.";
             }
         }
 
@@ -175,7 +185,7 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         return _unvisited.FirstOrDefault(_saved.ContainsKey) is { } id
             ? $"The saved step '{_saved[id].Name}' was not called again before the handler returned."
-            : Overdue();
+            : Overdue(returned: true);
     }
 
     /// <summary>Runs the handler until it returns or the latch is set, then drains in-flight step bodies.</summary>
@@ -210,22 +220,11 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// <summary>Waits for in-flight step bodies and pending markers, then reads what the invocation came to.</summary>
     async Task<InvocationOutcome> DrainAsync(Task<object?> task)
     {
-        while (true)
-        {
-            Task[] running;
-            lock (_lock)
-            {
-                running = [.. _inflight.Where(t => !t.IsCompleted)];
-            }
+        await DrainBodiesAsync().ConfigureAwait(false);
 
-            if (running.Length == 0)
-            {
-                break;
-            }
-
-            await Task.WhenAll(running).ConfigureAwait(false); // bodies never throw: failures are recorded
-        }
-
+        // Items the handler queued before it returned (a posted callback, a delivery's continuation) run before the outcome is read, so
+        // a throwing callback faults the invocation and every delivered result counts for the replay check.
+        await _pump.Barrier().ConfigureAwait(false);
         try
         {
             await FlushMarkers().ConfigureAwait(false); // patch decisions are saved before the run parks or finishes
@@ -261,6 +260,12 @@ internal sealed class WorkflowContext : IWorkflowContext
                 return new(InvocationKind.NeedsAttention, null, null, RunwickErrorCodes.WorkflowReplayMismatch, unfinished, [], attributes);
             }
 
+            // A park that creates a child is a new effect: like a step, it does not start beside skipped saved history (24 §2.4).
+            if (_pending.Any(w => w.Child is not null) && Overdue() is { } skipped)
+            {
+                return new(InvocationKind.NeedsAttention, null, null, RunwickErrorCodes.WorkflowReplayMismatch, skipped, [], attributes);
+            }
+
             if (_continue is not null)
             {
                 return new(InvocationKind.ContinueAsNew, null, null, null, null, [], attributes, _continue);
@@ -279,6 +284,26 @@ internal sealed class WorkflowContext : IWorkflowContext
             }
 
             return new(InvocationKind.Park, null, null, null, null, [.. _pending], attributes);
+        }
+    }
+
+    /// <summary>Waits until every step called so far has been admitted, run and saved (or refused).</summary>
+    async Task DrainBodiesAsync()
+    {
+        while (true)
+        {
+            Task[] running;
+            lock (_lock)
+            {
+                running = [.. _inflight.Where(t => !t.IsCompleted)];
+            }
+
+            if (running.Length == 0)
+            {
+                return;
+            }
+
+            await Task.WhenAll(running).ConfigureAwait(false); // bodies never throw: failures are recorded
         }
     }
 
@@ -334,11 +359,19 @@ internal sealed class WorkflowContext : IWorkflowContext
     {
         lock (_lock)
         {
-            _fatal ??= ex;
+            // An unresolved commit or lost ownership must end the activation as it is, never settle the run: it wins over an ordinary
+            // fault a parallel step reported first.
+            if (_fatal is null || (Unresolved(ex) && !Unresolved(_fatal)))
+            {
+                _fatal = ex;
+            }
         }
 
         _latch.TrySetResult();
     }
+
+    static bool Unresolved(Exception ex) =>
+        ex is StoreOutcomeUnknownException or JobOwnershipLostException or WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost };
 
     int Next(string kind, string name, string? key)
     {
@@ -433,6 +466,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             id = WorkflowValues.Id(_stepKind + _scope, name, key, occurrence);
             digest = WorkflowValues.StepDigest(_stepKind + _scope, name, key, occurrence, resultType);
             Visit(id);
+            Visit(RetryWaitId(id, _run.AttemptCounts.GetValueOrDefault(id))); // its parked retry, if one is saved (24 §2.5)
             if (!_saved.TryGetValue(id, out saved) && _run.Steps.Count + ++_newSteps > WorkflowValues.MaxStepsPerRun)
             {
                 throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"A run may have at most {WorkflowValues.MaxStepsPerRun} steps.");
@@ -444,6 +478,17 @@ internal sealed class WorkflowContext : IWorkflowContext
             // Stop before any new effect: the code no longer matches the saved history (24 §2.4).
             Attention(RunwickErrorCodes.WorkflowReplayMismatch,
                 $"Step call '{name}' (occurrence {occurrence}) does not match the saved step '{saved.Name}': its result type changed.");
+            return Never<StepOutcome<T>>();
+        }
+
+        if (saved is { State: "pending" } && (saved.Generation != _run.Generation
+            || _saved.ContainsKey(WorkflowValues.Id("undone", id, null, saved.Generation))))
+        {
+            // A pending effect may have happened. Running it again under another key (a later generation) or after an operator undid it
+            // could make it happen twice: an operator settles it first, by a rerun from it (24 §2.5).
+            Attention(RunwickErrorCodes.WorkflowEffectUnresolved, saved.Generation != _run.Generation
+                ? $"Step '{name}' was left pending by generation {saved.Generation}; rerun from it to run it again."
+                : $"Step '{name}' was left pending and has been compensated; rerun from it to run it again.");
             return Never<StepOutcome<T>>();
         }
 
@@ -555,6 +600,11 @@ internal sealed class WorkflowContext : IWorkflowContext
 
             await _bodies.WaitAsync(_ct).ConfigureAwait(false);
             acquired = true;
+            if (Abandoned())
+            {
+                return null; // queued behind running bodies when the run was abandoned: never started, so nothing is saved for it (24 §8)
+            }
+
             if (_compensatable.Contains(shape.Name) && !_saved.ContainsKey(id))
             {
                 // A registered compensatable effect is saved as pending before its body can run (24 §2.5), so a cancellation or an
@@ -564,23 +614,6 @@ internal sealed class WorkflowContext : IWorkflowContext
 
             for (var n = prior + 1; ; n++)
             {
-                bool abandoned;
-                lock (_lock)
-                {
-                    abandoned = _abandoned;
-                }
-
-                if (abandoned)
-                {
-                    // No new try once the run is abandoned (24 §8): a queued body or a retry after its delay never starts.
-                    if (attempts.Count > 0)
-                    {
-                        await SaveTriesAsync(id, shape.Name, null, attempts).ConfigureAwait(false);
-                    }
-
-                    return null;
-                }
-
                 var started = Now;
                 StepResult<T> result;
                 var outcome = "exception";
@@ -616,6 +649,20 @@ internal sealed class WorkflowContext : IWorkflowContext
                 span.Activity?.SetTag("runwick.workflow.attempt", n);
                 var meter = RecordUsage ? Worker.ResourceMeter.StartNested() : null;
                 Management.AttemptResourceUsage? usage = null;
+                if (Abandoned())
+                {
+                    // No new try once the run is abandoned (24 §8), checked right before the body: a retry after its delay never starts.
+                    // An abandonment after this check reaches the body through its cancelled token; a pending row then stays as it is.
+                    meter?.Stop();
+                    span.Dispose();
+                    if (attempts.Count > 0)
+                    {
+                        await SaveTriesAsync(id, shape.Name, null, attempts).ConfigureAwait(false);
+                    }
+
+                    return null;
+                }
+
                 try
                 {
                     result = await body(context).ConfigureAwait(false)
@@ -748,6 +795,14 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
 
         return _store.SaveStepAsync(_run.RunId, _attempt, id, step, attempts, attributes, _ct, retry);
+    }
+
+    bool Abandoned()
+    {
+        lock (_lock)
+        {
+            return _abandoned;
+        }
     }
 
     static string RetryWaitId(string stepId, int attempt) => WorkflowValues.Id("retry", stepId, null, attempt);
@@ -935,8 +990,11 @@ internal sealed class WorkflowContext : IWorkflowContext
             return await Never<(bool, List<EventMatch>)>().ConfigureAwait(false);
         }
 
+        // Each member's address with its own payload type, in address order: moving a type to another member is a changed intent.
         var digest = WorkflowValues.WaitDigest(kind, CanonicalValue.Object().Add("timeout", Ticks(timeout))
-            .Add("types", string.Join(',', members.Select(m => m.PayloadType.FullName))));
+            .Add("members", CanonicalValue.Array(members.OrderBy(m => m.EventName, StringComparer.Ordinal).ThenBy(m => m.CorrelationId, StringComparer.Ordinal)
+                .Select(m => (CanonicalValue)CanonicalValue.Object().Add("event", m.EventName).Add("correlation", m.CorrelationId)
+                    .Add("type", m.PayloadType.FullName).Build()))));
         if (Changed(group, digest, name))
         {
             return await Never<(bool, List<EventMatch>)>().ConfigureAwait(false);
@@ -1109,10 +1167,11 @@ internal sealed class WorkflowContext : IWorkflowContext
             _waits.TryGetValue(id, out existing);
         }
 
-        // The child's target and canonical input are its intent (WF27): a changed input never reuses the old child's outcome.
+        // The child's target and canonical input are its intent (WF27): a changed input never reuses the old child's outcome. The input is
+        // serialized under the limit it must meet anyway (a workflow input, or a job payload), so an oversized one fails here, bounded.
         var digest = WorkflowValues.WaitDigest(kind, CanonicalValue.Object().Add("target", child.GetType().FullName)
-            .Add("input", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-                WorkflowValues.Serialize(child, child.GetType(), int.MaxValue, "child input")))));
+            .Add("input", Convert.ToHexStringLower(WorkflowValues.InputDigest(WorkflowValues.Serialize(child, child.GetType(),
+                kind == "workflow" ? WorkflowValues.MaxInputBytes : PayloadBounds.MaxPayloadBytes, "child input")))));
         if (Changed(existing, digest, name))
         {
             return await Never<StepOutcome<T>>().ConfigureAwait(false);
@@ -1138,7 +1197,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             // A child workflow is validated here (an error at the call); the business ID binds it to this wait.
             var created = kind == "workflow"
                 ? (_newRun ?? throw new InvalidOperationException("Child workflows need the activation's run factory."))(child,
-                    _run.Generation == 1 ? $"{_run.RunId:D}/{id}" : $"{_run.RunId:D}/{id}/{_run.Generation}") // a rerun's child binds anew
+                    _run.Generation == 1 ? $"{_run.RunId:D}/{id}" : $"{_run.RunId:D}/{id}/{_run.Generation}", typeof(T)) // a rerun's child binds anew
                 : child;
             Suspend(new WaitRecord(id, kind, null, null, "open", null, Child: created) { DependsOn = observed, Digest = digest });
         }
@@ -1169,6 +1228,10 @@ internal sealed class WorkflowContext : IWorkflowContext
         await Deliver(id, null, reset: true).ConfigureAwait(true);
         await undo(new CompensationTarget(target.Name, target.Key, target.StepId, target.Result,
             WorkflowValues.IdempotencyKey(_run.Application, _run.RunId, "undo/" + target.StepId, target.Generation))).ConfigureAwait(false);
+
+        // An undo that returned with its steps still queued or running is not finished: they finish (and are saved) before the marker,
+        // so a crash never closes a target whose refund has not run. A failure among them sets the latch and keeps the marker unsaved.
+        await DrainBodiesAsync().ConfigureAwait(false);
         if (Latched)
         {
             return;
@@ -1248,7 +1311,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"A continuation chain has at most {WorkflowValues.MaxChainLength} runs.");
             }
 
-            var successor = (_newRun ?? throw new InvalidOperationException("Continuation needs the activation's run factory."))(next, null);
+            var successor = (_newRun ?? throw new InvalidOperationException("Continuation needs the activation's run factory."))(next, null, null);
             if (successor.Name != _run.Name)
             {
                 throw new ArgumentException($"A run of {_run.Name} continues as {_run.Name}, not {successor.Name}.", nameof(next));

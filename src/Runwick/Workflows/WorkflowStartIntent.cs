@@ -22,6 +22,8 @@ public sealed record WorkflowStartIntent(string Workflow, JsonElement Input, str
         ArgumentNullException.ThrowIfNull(input);
         var name = input.GetType().GetCustomAttribute<WorkflowNameAttribute>(inherit: false)?.Name
             ?? throw new ArgumentException($"{input.GetType().Name} has no [WorkflowName].", nameof(input));
-        return new(name, JsonSerializer.SerializeToElement(input, input.GetType(), RunwickJsonProfile.V1.Options), businessId, attributes);
+        // Serialized under the workflow input limit first, so an oversized input fails before it is all in memory.
+        using var json = JsonDocument.Parse(Workflows.WorkflowValues.Serialize(input, input.GetType(), Workflows.WorkflowValues.MaxInputBytes, "workflow input"));
+        return new(name, json.RootElement.Clone(), businessId, attributes);
     }
 }

@@ -137,6 +137,39 @@ public sealed class WorkflowTransactionStepTests
         Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM public.biz"));
         Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps"));
     }
+
+    [Fact]
+    [Trait("Case", "WF12")]
+    public async Task A_commit_that_rolled_back_is_not_taken_for_committed_because_a_pending_checkpoint_exists()
+    {
+        await using var f = await Start("wftxpend");
+        await f.ExecAsync("""
+            CREATE TABLE public.parent (id integer PRIMARY KEY);
+            CREATE TABLE public.payment (pid integer REFERENCES public.parent (id) DEFERRABLE INITIALLY DEFERRED);
+            GRANT ALL ON public.parent, public.payment TO PUBLIC
+            """);
+        await using var w = Host(f, new WorkflowScripts());
+        var run = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new ScriptedWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<PgWorkflowStore>();
+        var (_, _, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run);
+
+        // A compensatable step is saved pending before its body; the body's commit then fails at COMMIT (a deferred foreign key).
+        var pending = new SavedStep("s1", 0, "step", "charge", null, 0, new byte[32], "pending", null, null, null, 0);
+        await store.SaveStepAsync(run.Value, current, "s1", pending, [], new Dictionary<string, string>(), CancellationToken.None);
+        var context = new WorkflowContext.StepContext("key", 1, CancellationToken.None)
+        {
+            Checkpoint = (_, _) => new StepCheckpoint(run.Value, current, "s1", pending with { State = "succeeded", Result = "1"u8.ToArray(), Attempts = 1 }, [],
+                new Dictionary<string, string>()),
+        };
+        await Assert.ThrowsAnyAsync<NpgsqlException>(() => store.StepInTransactionAsync(context, async (tx, _) =>
+        {
+            await using var cmd = new NpgsqlCommand("INSERT INTO public.payment VALUES (42)", tx.Connection, tx);
+            return await cmd.ExecuteNonQueryAsync();
+        }));
+        Assert.False(context.Saved); // an ordinary failed try: the body may run again
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM public.payment"));
+        Assert.Equal(["pending"], await WorkflowSql.TextAsync(f, "SELECT state FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
+    }
 }
 
 [Trait("Category", "Fault")]

@@ -66,7 +66,8 @@ internal sealed partial class PgWorkflowStore
 
         if (unknown is not null)
         {
-            // Ambiguous commit: the step row exists exactly when the commit (and the user's rows with it) took effect.
+            // Ambiguous commit: this try's succeeded checkpoint exists exactly when the commit (and the user's rows with it) took effect;
+            // a pending row saved before the body (a compensatable step) proves nothing.
             bool committed;
             try
             {
@@ -112,7 +113,7 @@ internal sealed partial class PgWorkflowStore
     Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(async (conn, tx) =>
     {
         await Rows(conn, tx, "SELECT 1 FROM runwick.wf_runs WHERE run_id = @run FOR UPDATE", r => 1, ct, ("run", c.RunId)).ConfigureAwait(false);
-        return await Rows(conn, tx, "SELECT 1 FROM runwick.wf_steps WHERE run_id = @run AND step_id = @step", r => 1, ct, ("run", c.RunId), ("step", c.StepId))
-            .ConfigureAwait(false) is [_];
+        return await Rows(conn, tx, "SELECT 1 FROM runwick.wf_steps WHERE run_id = @run AND step_id = @step AND state = 'succeeded' AND attempts = @attempts",
+            r => 1, ct, ("run", c.RunId), ("step", c.StepId), ("attempts", c.Step!.Attempts)).ConfigureAwait(false) is [_];
     }, ct);
 }

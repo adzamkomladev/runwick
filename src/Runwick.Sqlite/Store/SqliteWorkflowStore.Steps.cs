@@ -48,7 +48,8 @@ internal sealed partial class SqliteWorkflowStore
 
         if (unknown is not null)
         {
-            // Ambiguous commit: the step row exists exactly when the commit (and the user's rows with it) took effect.
+            // Ambiguous commit: this try's succeeded checkpoint exists exactly when the commit (and the user's rows with it) took effect;
+            // a pending row saved before the body (a compensatable step) proves nothing.
             bool committed;
             try
             {
@@ -71,5 +72,6 @@ internal sealed partial class SqliteWorkflowStore
 
     /// <summary>Reads the step under the write lock, so a commit still in flight on the step's connection has ended first.</summary>
     Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(tx =>
-        tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step").P("run", c.RunId).P("step", c.StepId)) > 0, ct);
+        tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step AND state = 'succeeded' AND attempts = @attempts")
+            .P("run", c.RunId).P("step", c.StepId).P("attempts", c.Step!.Attempts)) > 0, ct);
 }

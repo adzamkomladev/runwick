@@ -26,9 +26,17 @@ public sealed class WorkflowSuspensionTests
 
         public List<WaitRecord> Retries { get; } = [];
 
-        public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
+        /// <summary>Runs before a save is recorded: a fault or a delay injected into the store.</summary>
+        public Func<string, SavedStep?, Task>? OnSave { get; init; }
+
+        public async Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
             IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null)
         {
+            if (OnSave is { } hook)
+            {
+                await hook(stepId, step);
+            }
+
             lock (Saved)
             {
                 Saved.Add((stepId, step, attempts));
@@ -37,8 +45,6 @@ public sealed class WorkflowSuspensionTests
                     Retries.Add(retry);
                 }
             }
-
-            return Task.CompletedTask;
         }
 
         public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct)
@@ -561,5 +567,343 @@ public sealed class WorkflowSuspensionTests
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(RunwickErrorCodes.WorkflowLimitExceeded, error.Code);
         Assert.True(allocated < 4 * 1024 * 1024, $"allocated {allocated:N0} bytes");
+    }
+
+    // ------------------------------------------------------------------ Astra re-check (2026-12-12)
+
+    [JobName("test.suspension-big")]
+    public sealed record BigJob(string Data) : IQueueJob;
+
+    static readonly string[] Ids = [.. Enumerable.Range(0, 64).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_unresolved_commit_wins_over_an_ordinary_fault_whichever_arrives_first(bool ordinaryFirst)
+    {
+        var ordinary = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var unknown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new MemoryStore
+        {
+            OnSave = async (_, step) =>
+            {
+                if (step?.Name == "save-fails")
+                {
+                    if (!ordinaryFirst)
+                    {
+                        await unknown.Task;
+                    }
+
+                    ordinary.TrySetResult();
+                    throw new InvalidOperationException("the store is down");
+                }
+            },
+        };
+        var outcome = await Invoke(Snapshot(), store, async wf =>
+        {
+            await Task.WhenAll(
+                wf.StepAsync("save-fails", () => Task.FromResult(1)),
+                wf.StepAsync<int>("commit-unknown", async () =>
+                {
+                    if (ordinaryFirst)
+                    {
+                        await ordinary.Task;
+                    }
+
+                    unknown.TrySetResult();
+                    throw new Runwick.Protocol.StoreOutcomeUnknownException("commit_outcome_unknown", Guid.NewGuid(), "WorkflowStep");
+                }));
+            return "never";
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(InvocationKind.Faulted, outcome.Kind);
+        Assert.IsType<Runwick.Protocol.StoreOutcomeUnknownException>(outcome.Error); // the activation ends unsettled, even on its last execution
+    }
+
+    [Fact]
+    public async Task A_crash_before_a_slow_sibling_saved_replays_unchanged_code_without_a_mismatch()
+    {
+        static async Task<string> Handler(IWorkflowContext wf)
+        {
+            async Task<int> Branch()
+            {
+                var a = await wf.StepAsync("a", () => Task.FromResult(1));
+                return a + await wf.StepAsync("c", () => Task.FromResult(1));
+            }
+
+            var both = await Task.WhenAll(Branch(), wf.StepAsync("b", async () =>
+            {
+                await Task.Delay(50);
+                return 1;
+            }));
+            return both.Sum().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        var live = new MemoryStore();
+        Assert.Equal(InvocationKind.Completed, (await Invoke(Snapshot(), live, Handler)).Kind);
+        Assert.Equal(["a"], live.Saved.Single(s => s.Step!.Name == "c").Step!.DependsOn!.Select(d => live.Saved.Single(s => s.StepId == d).Step!.Name));
+        for (var i = 0; i < 100; i++)
+        {
+            // The worker died after a and c were saved, before the slow b.
+            var outcome = await Invoke(Saved(live, keep: s => s.Name != "b"), new MemoryStore(), Handler);
+            Assert.True(outcome.Kind == InvocationKind.Completed, $"replay {i}: {outcome.Kind} {outcome.Message}");
+        }
+    }
+
+    [Fact]
+    public async Task A_removed_wait_does_not_let_replacement_code_start_a_child_or_return_past_a_wide_join()
+    {
+        // A removed approval, then a new child job: the park that would create it is refused.
+        var live = new MemoryStore();
+        var inbox = new InboxMessage(1, "approval", "m1", Json("ok"), null);
+        Assert.Equal(InvocationKind.Completed, (await Invoke(Snapshot(inbox: [inbox]), live, async wf =>
+        {
+            await wf.StepAsync("reserve", () => Task.FromResult(1));
+            await wf.WaitForEventAsync<string>("approval");
+            await wf.StepAsync("book", () => Task.FromResult(2));
+            return "done";
+        })).Kind);
+        var approval = Assert.Single(live.Resolved).Wait;
+        var child = await Invoke(Saved(live, [approval], [inbox with { ConsumedByWait = approval.WaitId }]), new MemoryStore(), async wf =>
+        {
+            await wf.StepAsync("reserve", () => Task.FromResult(1));
+            await wf.StepAsync("book", () => Task.FromResult(2));
+            await wf.RunJobAsync("ship", new BigJob("parcel"));
+            return "done";
+        });
+        Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowReplayMismatch), (child.Kind, child.Code));
+
+        // A wait after a 16-way join (its dependency list is cut at the limit) is removed: the return is refused.
+        var wide = new MemoryStore();
+        var parked = await Invoke(Snapshot(), wide, async wf =>
+        {
+            await Task.WhenAll(Ids[..WorkflowValues.MaxDependencies].Select(k => wf.StepAsync("part", () => Task.FromResult(1), key: k)));
+            await wf.WaitForEventAsync<string>("approval");
+            return "done";
+        });
+        var wait = Assert.Single(parked.Waits);
+        Assert.Equal(WorkflowValues.MaxDependencies, wait.DependsOn!.Count);
+        var returned = await Invoke(Saved(wide, [wait]), new MemoryStore(), async wf =>
+        {
+            await Task.WhenAll(Ids[..WorkflowValues.MaxDependencies].Select(k => wf.StepAsync("part", () => Task.FromResult(1), key: k)));
+            return "done";
+        });
+        Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowReplayMismatch), (returned.Kind, returned.Code));
+    }
+
+    [Fact]
+    public async Task Compensatable_bodies_queued_at_abandonment_save_no_pending_row()
+    {
+        var store = new MemoryStore();
+        var gate = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var starts = 0;
+        var context = new WorkflowContext(Snapshot(), store, Guid.NewGuid(), TimeProvider.System, CancellationToken.None, compensatable: ["charge"]);
+        var invocation = context.RunAsync(async (wf, _) =>
+        {
+            await Task.WhenAll(Enumerable.Range(0, WorkflowValues.MaxParallelBodies + 8).Select(i => wf.StepAsync("charge", () =>
+            {
+                Interlocked.Increment(ref starts);
+                return gate.Task;
+            }, key: Ids[i])));
+            return null;
+        });
+
+        for (var until = DateTime.UtcNow.AddSeconds(10); Volatile.Read(ref starts) < WorkflowValues.MaxParallelBodies; await Task.Delay(5))
+        {
+            Assert.True(DateTime.UtcNow < until, "bodies did not start");
+        }
+
+        context.Abandon();
+        gate.SetResult(1);
+        Assert.Equal(InvocationKind.Abandoned, (await invocation.WaitAsync(TimeSpan.FromSeconds(10))).Kind);
+        Assert.Equal(WorkflowValues.MaxParallelBodies, starts);
+        Assert.Equal(starts, store.Saved.Count(s => s.Step!.State == "pending")); // a pending row only for a body that entered
+    }
+
+    [Fact]
+    public async Task A_pending_effect_that_was_compensated_or_left_by_an_earlier_generation_does_not_run_again()
+    {
+        // The worker died while the charge ran: its row stays pending.
+        var chargeId = WorkflowValues.Id("step", "charge", null, 0);
+        var pending = new SavedStep(chargeId, 0, "step", "charge", null, 0, WorkflowValues.StepDigest("step", "charge", null, 0, typeof(object).FullName!),
+            "pending", null, null, null, 0) { DependsOn = [] };
+        var undone = new SavedStep(WorkflowValues.Id("undone", pending.StepId, null, 1), -1, "undone", pending.StepId, null, 1, new byte[32], "succeeded",
+            null, null, null, 0);
+
+        var charged = 0;
+        async Task<InvocationOutcome> Replay(RunSnapshot run) =>
+            await new WorkflowContext(run, new MemoryStore(), Guid.NewGuid(), TimeProvider.System, CancellationToken.None, compensatable: ["charge"])
+                .RunAsync(async (wf, _) => await wf.StepAsync<object?>("charge", () => Task.FromResult<object?>(++charged)));
+
+        var compensated = await Replay(Snapshot(steps: [pending, undone]));
+        Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowEffectUnresolved), (compensated.Kind, compensated.Code));
+        var rerun = await Replay(Snapshot(steps: [pending]) with { Generation = 2 });
+        Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowEffectUnresolved), (rerun.Kind, rerun.Code));
+        Assert.Equal(0, charged);
+        Assert.Equal(InvocationKind.Completed, (await Replay(Snapshot(steps: [pending]))).Kind); // an ordinary crash: the same key runs again
+        Assert.Equal(1, charged);
+    }
+
+    [Fact]
+    public async Task An_undo_marker_is_saved_only_after_the_undos_own_steps_finished()
+    {
+        var store = new MemoryStore();
+        var refunded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var markerBeforeRefund = false;
+        var target = new SavedStep("t1", 0, "step", "charge", null, 0, new byte[32], "succeeded", Json("ch-1"), null, null, 1);
+        var context = new WorkflowContext(Snapshot(steps: [target]), store, Guid.NewGuid(), TimeProvider.System, CancellationToken.None, compensate: true);
+        var outcome = await context.RunAsync(async (wf, ct) =>
+        {
+            await context.UndoAsync(target, t =>
+            {
+                _ = wf.StepAsync("refund", async () =>
+                {
+                    lock (store.Saved)
+                    {
+                        markerBeforeRefund = store.Saved.Any(s => s.Step!.Kind == "undone");
+                    }
+
+                    await Task.Delay(50);
+                    refunded.SetResult();
+                    return 1;
+                }); // not awaited: the callback returns at once
+                return Task.CompletedTask;
+            }).ConfigureAwait(true);
+            return null;
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(InvocationKind.Completed, outcome.Kind);
+        Assert.True(refunded.Task.IsCompleted);
+        Assert.False(markerBeforeRefund);
+        Assert.Equal(["undo", "undone"], store.Saved.Select(s => s.Step!.Kind));
+    }
+
+    [Fact]
+    public async Task A_renamed_step_with_a_parked_retry_does_not_skip_the_saved_delay()
+    {
+        var store = new MemoryStore();
+        var parked = await Invoke(Snapshot(), store, async wf =>
+        {
+            await wf.StepAsync("first", () => Task.FromResult(1));
+            return (await wf.TryStepAsync<string>("call", () => Task.FromResult(StepResult<string>.Retry("busy", TimeSpan.FromHours(1))))).Value!;
+        });
+        Assert.Equal(InvocationKind.Park, parked.Kind);
+        var retry = Assert.Single(store.Retries);
+        var callId = store.Saved.Single(s => s.Step is null).StepId;
+
+        // The worker died before the park: the retry wait and the tries are saved, the step row is not.
+        var run = Saved(store, [retry]) with { AttemptCounts = new Dictionary<string, int> { [callId] = 1 } };
+        var calls = 0;
+        var renamed = await Invoke(run, new MemoryStore(), async wf =>
+        {
+            await wf.StepAsync("first", () => Task.FromResult(1));
+            return await wf.StepAsync("call-renamed", () => Task.FromResult((++calls).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        });
+        Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowReplayMismatch), (renamed.Kind, renamed.Code));
+        Assert.Equal(0, calls);
+
+        var unchanged = await Invoke(run, new MemoryStore(), async wf =>
+        {
+            await wf.StepAsync("first", () => Task.FromResult(1));
+            return (await wf.TryStepAsync<string>("call", () => Task.FromResult(StepResult<string>.Succeeded("ok")))).Value!;
+        });
+        Assert.Equal(InvocationKind.Park, unchanged.Kind); // still waits for the saved due time
+    }
+
+    [Fact]
+    public async Task A_group_whose_payload_types_moved_between_members_is_a_replay_mismatch()
+    {
+        var first = await Invoke(Snapshot(), new MemoryStore(), async wf =>
+        {
+            await wf.WaitForAnyAsync("pick", [EventSpec.For<int>("a"), EventSpec.For<long>("b")]);
+            return "x";
+        });
+        var swapped = await Invoke(Snapshot(first.Waits), new MemoryStore(), async wf =>
+        {
+            await wf.WaitForAnyAsync("pick", [EventSpec.For<long>("a"), EventSpec.For<int>("b")]);
+            return "x";
+        });
+        Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowReplayMismatch), (swapped.Kind, swapped.Code));
+        var reordered = await Invoke(Snapshot(first.Waits), new MemoryStore(), async wf =>
+        {
+            await wf.WaitForAnyAsync("pick", [EventSpec.For<long>("b"), EventSpec.For<int>("a")]);
+            return "x";
+        });
+        Assert.Equal(InvocationKind.Park, reordered.Kind); // the same members in another order are the same intent
+    }
+
+    [Fact]
+    public async Task A_callback_posted_just_before_the_handler_returns_still_faults_the_invocation()
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var outcome = await Invoke(Snapshot(), new MemoryStore(), wf =>
+            {
+                SynchronizationContext.Current!.Post(_ => throw new InvalidOperationException("bad callback"), null);
+                return Task.FromResult("done");
+            }).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(outcome.Kind == InvocationKind.Faulted, $"try {i}: {outcome.Kind}");
+        }
+    }
+
+    [Fact]
+    public async Task A_child_input_is_digested_under_its_limit_and_equal_inputs_digest_equally_in_any_property_order()
+    {
+        var big = await Invoke(Snapshot(), new MemoryStore(), async wf =>
+        {
+            await wf.RunJobAsync("ship", new BigJob(new string('x', 2 * 1024 * 1024)));
+            return "never";
+        });
+        Assert.Equal(InvocationKind.Faulted, big.Kind);
+        Assert.Equal(RunwickErrorCodes.WorkflowLimitExceeded, Assert.IsType<WorkflowException>(big.Error).Code);
+        Assert.Equal(RunwickErrorCodes.WorkflowLimitExceeded,
+            Assert.Throws<WorkflowException>(() => WorkflowStartIntent.For(new SuspensionWorkflow(new string('x', 300 * 1024)))).Code);
+
+        Dictionary<string, int> ab = new() { ["a"] = 1, ["b"] = 2 }, ba = new() { ["b"] = 2, ["a"] = 1 };
+        byte[] Bytes(object v) => WorkflowValues.Serialize(v, v.GetType(), WorkflowValues.MaxInputBytes, "input");
+        Assert.NotEqual(Bytes(ab), Bytes(ba));
+        Assert.Equal(WorkflowValues.StartDigest(Bytes(ab), 1, "q", null), WorkflowValues.StartDigest(Bytes(ba), 1, "q", null));
+        Assert.Equal(WorkflowValues.InputDigest(Bytes(ab)), WorkflowValues.InputDigest(Bytes(ba)));
+    }
+
+    [Fact]
+    public void A_child_or_successor_whose_newest_version_returns_another_type_is_refused()
+    {
+        static Task<object?> Run(IServiceProvider s, object i, IWorkflowContext w, CancellationToken c) => Task.FromResult<object?>(null);
+        var registry = new WorkflowRegistry([
+            new WorkflowDefinition("test.suspension", 1, typeof(SuspensionWorkflow), typeof(string), typeof(SuspensionHandler), Run),
+            new WorkflowDefinition("test.suspension", 2, typeof(Dictionary<string, int>), typeof(int), typeof(SuspensionHandler), Run),
+        ]);
+        var refused = Assert.Throws<ArgumentException>(() => registry.NewRun(new SuspensionWorkflow("x"), null!, null, null, newestOfName: true, result: typeof(string)));
+        Assert.Contains("returns Int32", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_harness_store_retires_waits_on_abandonment_and_keeps_message_ids_across_a_continuation()
+    {
+        var time = TimeProvider.System;
+        var store = new Runwick.Testing.MemoryWorkflowStore(time, "app");
+        NewRun New(string business) => new(Guid.CreateVersion7(), "app", "test.suspension", 1, "default", business, Json("x"), new byte[32]);
+        var first = New("order-1");
+        await store.StartAsync(first, CancellationToken.None);
+        var attempt = Guid.NewGuid();
+        Assert.NotNull(await store.ClaimAsync(first.RunId, 1, null, Guid.NewGuid(), attempt, (_, _) => true, CancellationToken.None));
+        Assert.Equal(SignalDisposition.Accepted, await store.SignalAsync(first.RunId, "go", null, "m1", Json("1"), CancellationToken.None));
+        var run = await store.LoadAsync(first.RunId, attempt, CancellationToken.None);
+        var wait = WorkflowValues.Id("event", "go", null, 0);
+        await store.ResolveWaitAsync(first.RunId, attempt, [new WaitRecord(wait, "event", "go", null, "resolved", "m1", Seq: run.Inbox[0].Seq)], CancellationToken.None);
+        var next = New("order-1");
+        Assert.True(await store.ContinueAsync(first.RunId, attempt, next, new Dictionary<string, string>(), null!, CancellationToken.None));
+        Assert.Equal(SignalDisposition.Duplicate, await store.SignalAsync(next.RunId, "go", null, "m1", Json("1"), CancellationToken.None));
+
+        // A parked wait is retired when the run is cancelled, so the cleanup's wait on the same address gets the next message.
+        var second = New("order-2");
+        await store.StartAsync(second, CancellationToken.None);
+        var owner = Guid.NewGuid();
+        await store.ClaimAsync(second.RunId, 1, null, Guid.NewGuid(), owner, (_, _) => true, CancellationToken.None);
+        Assert.True(await store.ParkAsync(second.RunId, owner, [new WaitRecord(wait, "event", "go", null, "open", null)], new Dictionary<string, string>(),
+            null!, CancellationToken.None));
+        Assert.True(await store.AbandonAsync(second.RunId, "cancelled", whenDue: false, CancellationToken.None));
+        Assert.Equal("retired", (await store.ReadRunAsync(second.RunId, CancellationToken.None))!.Waits.Single(w => w.WaitId == wait).State);
     }
 }
