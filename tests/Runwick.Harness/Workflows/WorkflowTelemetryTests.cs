@@ -273,6 +273,7 @@ public abstract class WorkflowTelemetryTestsBase
 
     [Fact]
     [Trait("Case", "WF-WOKE-PAUSED")]
+    [Trait("Case", "WF19")]
     public async Task A_timer_that_fires_while_paused_is_reported_by_the_claim_after_resume()
     {
         await using var f = await Start("wfwokep");
@@ -303,9 +304,13 @@ public abstract class WorkflowTelemetryTestsBase
             return new WorkflowCommand(Guid.CreateVersion7(), r.Value, row.Revision, actor, row.Generation);
         }
 
+        // The nap's timer is held at its claim until the pause is applied, so it cannot fire between the revision read and the pause.
+        var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        counting!.BeforeClaim = waitId => waitId is null ? Task.CompletedTask : paused.Task;
         var run = (await Client(w).StartAsync(new SuiteWorkflow("nap"), ct: Ct)).RunId;
         await WorkerHost.WaitUntil(() => store.GetAsync(run.Value, Ct).GetAwaiter().GetResult()!.State == "waiting", Long, "napping");
         Assert.Equal(StoreStatus.Applied, (await control.PauseAsync(await Cmd(run), Ct)).Status);
+        paused.SetResult();
 
         // The timer fires while the run is paused: the claim closes the sleep and holds the run without running it.
         var nap = (await store.ReadRunAsync(run.Value, Ct))!.Waits.Single(x => x.Kind == "sleep").WaitId;

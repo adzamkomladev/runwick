@@ -22,12 +22,21 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
 
     public Task<WorkflowStart> StartAsync(NewRun run, CancellationToken ct) => C(inner.StartAsync(run, ct));
 
-    public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId, Func<string, int, bool> supported,
-        CancellationToken ct) => C(Claim(inner.ClaimAsync(runId, activationSeq, waitId, jobId, attemptId, supported, ct), attemptId));
+    /// <summary>Awaited before every claim is forwarded, with the claim's wait ID (a timer's): lets a test hold a timer until it is ready.</summary>
+    public Func<string?, Task>? BeforeClaim { get; set; }
 
-    async Task<RunSnapshot?> Claim(Task<RunSnapshot?> claim, Guid attempt)
+    public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId, Func<string, int, bool> supported,
+        CancellationToken ct) => C(Claim(runId, activationSeq, waitId, jobId, attemptId, supported, ct));
+
+    async Task<RunSnapshot?> Claim(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attempt, Func<string, int, bool> supported,
+        CancellationToken ct)
     {
-        if (await claim.ConfigureAwait(false) is not { } snapshot)
+        if (BeforeClaim is { } gate)
+        {
+            await gate(waitId).ConfigureAwait(false);
+        }
+
+        if (await inner.ClaimAsync(runId, activationSeq, waitId, jobId, attempt, supported, ct).ConfigureAwait(false) is not { } snapshot)
         {
             return null;
         }
@@ -58,13 +67,27 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
     public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct) =>
         C(inner.ResolveWaitAsync(runId, attemptId, waits, ct));
 
+    /// <summary>How many park and finish commits still commit and then answer "outcome unknown" (the process died before the reply).</summary>
+    public int LoseParkReplies, LoseFinishReplies;
+
+    /// <summary>When set, <see cref="SampleAsync"/> waits for it first: a store sample that never returns until the test lets it.</summary>
+    public TaskCompletionSource? StallSample { get; set; }
+
+    static async Task<bool> Lost(Task<bool> commit, string operation, Func<bool> lose)
+    {
+        var done = await commit.ConfigureAwait(false);
+        return done && lose() ? throw new StoreOutcomeUnknownException("reply_lost", Guid.Empty, operation) : done;
+    }
+
     public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => C(inner.ParkAsync(runId, attemptId, waits, attributes, attemptScope, ct, cleanup));
+        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) =>
+        C(Lost(inner.ParkAsync(runId, attemptId, waits, attributes, attemptScope, ct, cleanup), "park", () => Interlocked.Decrement(ref LoseParkReplies) >= 0));
 
     public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
         IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct, string? cleanupState = null,
         string? cleanupError = null) =>
-        C(inner.FinishAsync(runId, attemptId, state, result, errorCode, errorMessage, attributes, attemptScope, ct, cleanupState, cleanupError));
+        C(Lost(inner.FinishAsync(runId, attemptId, state, result, errorCode, errorMessage, attributes, attemptScope, ct, cleanupState, cleanupError), "finish",
+            () => Interlocked.Decrement(ref LoseFinishReplies) >= 0));
 
     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => C(inner.ContinueAsync(runId, attemptId, next, attributes, attemptScope, ct));
@@ -89,7 +112,25 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
     public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => C(inner.EndCompensationAsync(runId, attemptId, error, attributes, attemptScope, ct));
 
-    public Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct) => C(inner.SampleAsync(overdueAfter, ct));
+    public Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct) => C(Sample(overdueAfter, ct));
+
+    /// <summary>When set, answers <see cref="SampleAsync"/> instead of the inner store (a store whose sample the test controls).</summary>
+    public Func<TimeSpan, CancellationToken, Task<WorkflowSample>>? SampleWith { get; set; }
+
+    async Task<WorkflowSample> Sample(TimeSpan overdueAfter, CancellationToken ct)
+    {
+        if (SampleWith is { } with)
+        {
+            return await with(overdueAfter, ct).ConfigureAwait(false);
+        }
+
+        if (StallSample is { } gate)
+        {
+            await gate.Task.ConfigureAwait(false);
+        }
+
+        return await inner.SampleAsync(overdueAfter, ct).ConfigureAwait(false);
+    }
 
     public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, IReadOnlyList<string>? queues, int limit,
         CancellationToken ct) =>

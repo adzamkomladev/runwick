@@ -102,6 +102,45 @@ function Lookup({ base, types }) {
   )
 }
 
+/** Lists runs by one or two attributes under the page's other filters. The pairs are sent in the body of a POST, never in a URL. */
+function AttributeFilter({ base }) {
+  const [pairs, setPairs] = useState([{ key: '', value: '' }, { key: '', value: '' }])
+  const [result, setResult] = useState(null)
+  const set = (i, k) => (e) => setPairs((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: e.target.value } : p)))
+  const attributes = Object.fromEntries(pairs.filter((p) => p.key.trim()).map((p) => [p.key.trim(), p.value]))
+  const load = async (cursor) => {
+    setResult((prev) => ({ ...prev, status: 'loading' }))
+    const r = await postJson(`${base}/workflows:filter${window.location.search}`, { attributes, cursor })
+    setResult((prev) => (r.ok
+      ? { status: 'ok', items: [...(cursor ? prev?.items ?? [] : []), ...r.data.workflows.items], next: r.data.workflows.next, total: r.data.stats.total }
+      : { status: 'error', code: r.data?.code ?? `http_${r.status}` }))
+  }
+  return (
+    <Card data-testid="attribute-filter">
+      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><IconSearch className="size-4 text-muted-foreground" aria-hidden />Filter by attribute</CardTitle></CardHeader>
+      <CardContent className="grid gap-4">
+        <form onSubmit={(e) => { e.preventDefault(); load(null) }} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+          {pairs.map((p, i) => <div key={i} className="contents">
+            <div className="grid gap-1.5"><Label htmlFor={`af-key-${i}`}>Attribute name {i + 1}</Label><Input id={`af-key-${i}`} data-testid={`attr-key-${i}`} autoComplete="off" value={p.key} onChange={set(i, 'key')} /></div>
+            <div className="grid gap-1.5"><Label htmlFor={`af-value-${i}`}>Value {i + 1}</Label><Input id={`af-value-${i}`} data-testid={`attr-value-${i}`} autoComplete="off" value={p.value} onChange={set(i, 'value')} /></div></div>)}
+          <Button type="submit" data-testid="attr-go" disabled={result?.status === 'loading' || Object.keys(attributes).length === 0}>{result?.status === 'loading' ? <IconLoader2 className="animate-spin" /> : <IconSearch />}Filter</Button>
+        </form>
+        <p className="text-xs text-muted-foreground">Also applies the page's other filters. A run must carry every attribute given.</p>
+        {result?.status === 'error' && <p className="text-sm text-destructive" data-testid="attr-error">The filter was not accepted: <code>{result.code}</code></p>}
+        {result?.items && (result.items.length === 0
+          ? <p className="text-sm text-muted-foreground" data-testid="attr-empty">No run matches. The filter covers only the queues you can see.</p>
+          : <><p className="text-sm" data-testid="attr-total">{result.total.toLocaleString()} matching runs</p>
+            <ul className="grid gap-2" data-testid="attr-results">{result.items.map((w) => (
+              <li key={w.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-sm">
+                <NameLink href={`${base}/workflows/${w.runId}`} testId="attr-link">{w.name} <span className="font-normal text-muted-foreground">v{w.version}</span></NameLink>
+                <span className="flex items-center gap-2"><StateBadge state={w.state} /><span className="text-xs text-muted-foreground">{time(w.createdAt)}</span></span>
+              </li>))}</ul>
+            {result.next && <Button variant="outline" size="sm" data-testid="attr-more" disabled={result.status === 'loading'} onClick={() => load(result.next)}>Load more</Button>}</>)}
+      </CardContent>
+    </Card>
+  )
+}
+
 function StartDialog({ types, command, identity, onClose }) {
   const { base } = usePage().props
   const startable = types.filter((t) => t.registered)
@@ -260,6 +299,7 @@ export default function Workflows({ base, can, workflows, stats, types, query })
             </TableRow>))}</TableBody>
         </Table>
       </TableCard>
+      <AttributeFilter base={base} />
       <Lookup base={base} types={types} />
       {dialog?.start && <StartDialog types={types} command={command} identity={startIdentity} onClose={() => setDialog(null)} />}
       {dialog?.bulk && <BulkDialog key={dialog.bulk} action={dialog.bulk} runs={chosen} command={command} onClose={() => { setDialog(null); setSelected({}) }} />}

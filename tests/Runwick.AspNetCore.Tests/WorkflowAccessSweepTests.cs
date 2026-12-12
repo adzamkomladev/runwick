@@ -44,6 +44,9 @@ public sealed class WorkflowAccessSweepTests
         Add("GET workflows/stats", Shape.List, [Run(P.WorkflowsRead)], _ => ("workflows/stats", null));
         Add("GET workflows/compare", Shape.List, [Run(P.WorkflowsRead)], _ => ("workflows/compare?name=test.api", null));
         Add("POST workflows:lookup", Shape.List, [Run(P.WorkflowsRead)], r => ("workflows:lookup", new { name = "test.api", businessId = r.BusinessId }));
+        Add("POST workflows:list", Shape.List, [Run(P.WorkflowsRead)], _ => ("workflows:list", new { attributes = new { tenant = "sweep" } }));
+        Add("POST workflows:stats", Shape.List, [Run(P.WorkflowsRead)], _ => ("workflows:stats", new { attributes = new { tenant = "sweep" } }));
+        Add("POST workflows:compare", Shape.List, [Run(P.WorkflowsRead)], _ => ("workflows:compare?name=test.api", new { attributes = new { tenant = "sweep" } }));
         Add("GET workflows/{id:guid}", Shape.Run, [Run(P.WorkflowsRead)], r => ($"workflows/{r.Id}", null));
         Add("GET workflows/{id:guid}/analysis", Shape.Run, [Run(P.WorkflowsRead)], r => ($"workflows/{r.Id}/analysis", null));
         Add("GET workflows/{id:guid}/steps", Shape.Run, [Run(P.WorkflowsRead)], r => ($"workflows/{r.Id}/steps", null));

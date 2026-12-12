@@ -64,9 +64,9 @@ How the commands behave:
 
 Add the [dashboard](/docs/dashboard) as usual. A **Workflows** group appears in the navigation for anyone with `Workflows.Read` on some queue.
 
-- **Workflows.** Counts by state with the age of the oldest run, filters, a shortcut to runs needing attention, a lookup by business ID or attribute, and start and bulk actions. A waiting run is shown as normal, not as a fault.
+- **Workflows.** Counts by state with the age of the oldest run, filters, a shortcut to runs needing attention, a lookup by business ID or attribute, a filter by one or two attributes (the matching runs and how many there are, under the page's other filters), and start and bulk actions. A waiting run is shown as normal, not as a fault.
 - **Definitions.** Each name and version with its live, waiting and attention counts, and the workers that can run it. A version that has live runs and no capable worker is flagged.
-- **Compare.** Two versions, or two periods, of one workflow side by side: run counts, outcomes, completion rate, and median and 95th-percentile duration. Percentiles are withheld below five finished runs on a side.
+- **Compare.** Two versions, or two periods, of one workflow side by side: run counts, outcomes, completion rate, and median and 95th-percentile duration. Percentiles are withheld below five finished runs on a side. You can narrow both sides to runs with one or two attributes.
 - **A run.** What it is doing next, its open waits, a waterfall and a graph of the steps it reached, a table of the same steps, where its time went, its operator history and its audit rows. The graph puts each step one column after the steps whose results it needed, as recorded when the step was called, never guessed from timing. Steps started together with a key share one box. It does not show steps that were never reached.
 - **A step.** Its tries, the records an earlier rerun replaced, and whether a retry would repeat an outside effect.
 
@@ -79,6 +79,8 @@ The `runwick workflows` commands use the same management API as the rest of the 
 ```bash
 runwick workflows list --state needs_attention
 runwick workflows stats
+runwick workflows list --attr tenant=acme --attr region=eu   # runs with both attributes
+runwick workflows compare --name order.fulfil --a-version 1 --b-version 2 --attr tenant=acme
 runwick workflows get 0193c3a1-...
 runwick workflows steps 0193c3a1-...
 runwick workflows analyze 0193c3a1-...              # where the time went
@@ -92,7 +94,7 @@ runwick workflows cancel 0193c3a1-... --confirm
 runwick workflows bulk --file runs.jsonl --confirm   # up to 100 lines
 ```
 
-Bodies (input, results, payloads) come from `@file` or `-` (standard input), never from the command line, so they stay out of shell history. `reveal` shows an input, a result, an event payload or an error text, and is audited.
+Bodies (input, results, payloads) come from `@file` or `-` (standard input), never from the command line, so they stay out of shell history. `--attr name=value` (once or twice) filters `list`, `stats` and `compare` by attribute; the CLI sends the pairs in a request body, never in the URL. `reveal` shows an input, a result, an event payload or an error text, and is audited.
 
 ## The HTTP API
 
@@ -102,8 +104,9 @@ All routes sit under your management prefix at `{prefix}/v1`. They follow the sa
 |---|---|
 | `GET workflowtypes`, `GET workflows`, `GET workflows/stats`, `GET workflows/compare` | Definitions, run lists, counts and comparisons. |
 | `GET workflows/{id}`, `/analysis`, `/steps`, `/steps/{stepId}`, `/history` | One run. |
+| `POST workflows:list`, `POST workflows:stats`, `POST workflows:compare` | The same reads filtered by one or two attributes: the GET route's query parameters, plus `{"attributes": {"tenant": "acme"}}` in the body so the values stay out of the URL. Read-only. A run must carry every pair given; a caller sees only runs on the queues it may read. |
 | `POST workflows:lookup`, `POST workflows:preview` | Find runs by business ID or attributes, and preview an action. Read-only. |
-| `POST workflows:start`, `POST workflows/{id}/signal`, `POST workflows:signal` | Start a run and send an event. Starting and signalling are deduplicated, so a resend is safe. |
+| `POST workflows:start`, `POST workflows/{id}/signal`, `POST workflows:signal` | Start a run and send an event. Starting and signalling are deduplicated, so a resend is safe. A start's command ID belongs to that one request: reused for another business ID or input it is refused with `command_conflict`. The start body takes only its documented fields; any other field is refused with `invalid_request`. |
 | `POST workflows/{id}/{wake, pause, resume, cancel, edit-and-rerun, compensate}` | Run controls. |
 | `POST workflows/{id}/steps/{stepId}/{retry, supply-result, rerun, fork}` | Step controls. |
 | `POST workflows:bulk` | Bulk. |

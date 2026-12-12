@@ -19,6 +19,9 @@ namespace Runwick.Management;
 internal sealed partial class ManagementSession
 {
     public const int MaxCompareSample = 1_000, MaxBaselineSample = 200;
+
+    /// <summary>Attribute pairs a list, stats or compare filter may name (24 §14.4): each is one probe of the attribute index.</summary>
+    public const int MaxAttributeFilters = 2;
     static readonly string[] RunStates = ["ready", "running", "waiting", "needs_attention", "completed", "failed", "cancelled", "timed_out", "continued"];
     static readonly string[] ClosedStates = ["completed", "failed", "cancelled", "timed_out", "continued"];
     static readonly string[] WaitKinds = ["event", "read", "sleep", "retry", "any", "all", "member", "job", "workflow"];
@@ -77,7 +80,7 @@ internal sealed partial class ManagementSession
 
     static WorkflowRunFilter Filter(IReadOnlyList<string>? queues, string? queue = null, string? name = null, int? version = null, string? state = null,
         string? waitKind = null, string? code = null, DateTimeOffset? from = null, DateTimeOffset? to = null, IReadOnlyList<Guid>? ids = null,
-        DateTimeOffset? dueBefore = null)
+        DateTimeOffset? dueBefore = null, IReadOnlyDictionary<string, string>? attributes = null)
     {
         if (state is not null && !RunStates.Contains(state))
         {
@@ -86,8 +89,38 @@ internal sealed partial class ManagementSession
 
         return waitKind is not null && !WaitKinds.Contains(waitKind)
             ? throw new ManagementValidationException("invalid_request", "Unknown wait kind.")
-            : new WorkflowRunFilter(queues, queue, name, version, state, waitKind, code, from, to, ids, dueBefore);
+            : new WorkflowRunFilter(queues, queue, name, version, state, waitKind, code, from, to, ids, dueBefore, AttributeFilter(attributes));
     }
+
+    /// <summary>A list, stats or compare attribute filter: none when empty, else 1 to <see cref="MaxAttributeFilters"/> pairs checked as lookup checks them.</summary>
+    static IReadOnlyDictionary<string, string>? AttributeFilter(IReadOnlyDictionary<string, string>? attributes)
+    {
+        if (attributes is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        if (attributes.Count > MaxAttributeFilters)
+        {
+            throw new ManagementValidationException("invalid_request", $"Filter by at most {MaxAttributeFilters} attributes.");
+        }
+
+        try
+        {
+            WorkflowValues.CheckAttributes(attributes);
+        }
+        catch (Exception ex) when (ex is ArgumentException or WorkflowException)
+        {
+            throw new ManagementValidationException("invalid_request", ex.Message);
+        }
+
+        return attributes;
+    }
+
+    /// <summary>What a list cursor is sealed to for an attribute filter: a hash, so no attribute value travels in a cursor.</summary>
+    static string AttributeSeal(IReadOnlyDictionary<string, string>? attributes) => attributes is null ? "" : Convert.ToHexStringLower(
+        System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n',
+            attributes.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Key + "\0" + a.Value)))));
 
     /// <summary>The run's row if <c>Workflows.Read</c> covers its queue (else 404), and <paramref name="permission"/> too (else 403).</summary>
     async Task<WorkflowRunHead> HeadAsync(ManagementCaller caller, Guid runId, CancellationToken ct, params string[] permission)
@@ -177,9 +210,9 @@ internal sealed partial class ManagementSession
         var limit = PageSize(query.Limit);
         // Overdue: waiting with an open wait more than the gauges' grace past due (24 §19.2), so a wake on its way is not reported.
         var filter = Filter(queues, query.Queue, query.Name, query.Version, query.State, query.WaitKind, query.AttentionCode, query.From, query.To,
-            dueBefore: query.Overdue ? time.GetUtcNow() - WorkflowTelemetry.OverdueGrace : null);
+            dueBefore: query.Overdue ? time.GetUtcNow() - WorkflowTelemetry.OverdueGrace : null, attributes: query.Attributes);
         var filters = string.Join('|', query.Queue, query.Name, query.Version, query.State, query.WaitKind, query.AttentionCode,
-            query.From is { } f ? Ticks(f) : "", query.To is { } t ? Ticks(t) : "", query.Overdue ? "overdue" : "");
+            query.From is { } f ? Ticks(f) : "", query.To is { } t ? Ticks(t) : "", query.Overdue ? "overdue" : "", AttributeSeal(filter.Attributes));
         var hash = ManagementCursors.QueueHash(queues);
         (DateTimeOffset, Guid)? after = null;
         if (query.Cursor is { } cursor)
@@ -200,11 +233,11 @@ internal sealed partial class ManagementSession
         ArgumentNullException.ThrowIfNull(query);
         var queues = Require(caller, P.WorkflowsRead);
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-        var filter = Filter(queues, query.Queue, query.Name, query.Version, from: query.From, to: query.To);
+        var filter = Filter(queues, query.Queue, query.Name, query.Version, from: query.From, to: query.To, attributes: query.Attributes);
         var cells = await Read(() => Wf.CountRunsAsync(filter, cancellationToken), cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         long? overdue = null;
-        if (query is { Name: null, Version: null, From: null, To: null })
+        if (query is { Name: null, Version: null, From: null, To: null } && filter.Attributes is null)
         {
             // The gauges' indexed sample (24 §19.2): application-wide per queue, narrowed here to the caller's queues.
             var sample = await Read(() => Wf.SampleAsync(WorkflowTelemetry.OverdueGrace, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -273,7 +306,8 @@ internal sealed partial class ManagementSession
     async Task<List<WorkflowRunRead>> StepSampleAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side,
         CancellationToken ct)
     {
-        var heads = await Read(() => Wf.ListRunsAsync(Filter(queues, q.Queue, q.Name, side.Version, "completed", from: side.From, to: side.To), null,
+        var heads = await Read(() => Wf.ListRunsAsync(Filter(queues, q.Queue, q.Name, side.Version, "completed", from: side.From, to: side.To,
+            attributes: q.Attributes), null,
             MaxAlignRuns, ct), ct).ConfigureAwait(false);
         var runs = new List<WorkflowRunRead>();
         foreach (var h in heads.Where(h => h.DetailExpiredAt is null))
@@ -316,7 +350,7 @@ internal sealed partial class ManagementSession
 
     async Task<WorkflowCompareFigures> FiguresAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side, CancellationToken ct)
     {
-        var filter = Filter(queues, q.Queue, q.Name, side.Version, q.State, from: side.From, to: side.To);
+        var filter = Filter(queues, q.Queue, q.Name, side.Version, q.State, from: side.From, to: side.To, attributes: q.Attributes);
         var cells = await Read(() => Wf.CountRunsAsync(filter, ct), ct).ConfigureAwait(false);
         // shortcut: durations come from the newest 1,000 runs per side (Coverage says how many of all); a full scan waits for a duration column.
         var sample = await Read(() => Wf.ListRunsAsync(filter, null, MaxCompareSample, ct), ct).ConfigureAwait(false);
@@ -329,7 +363,7 @@ internal sealed partial class ManagementSession
             cells.Where(c => c.ErrorCode is not null).GroupBy(c => c.ErrorCode!).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal),
             finished == 0 ? null : (double)cells.Where(c => c.State == "completed").Sum(c => c.Runs) / finished,
             WorkflowAnalyzer.Percentile(durations, 0.5), WorkflowAnalyzer.Percentile(durations, 0.95),
-            new WorkflowListQuery(q.Queue, q.Name, side.Version, q.State, From: side.From, To: side.To),
+            new WorkflowListQuery(q.Queue, q.Name, side.Version, q.State, From: side.From, To: side.To, Attributes: filter.Attributes),
             cells.Where(c => !ClosedStates.Contains(c.State)).Sum(c => c.Runs), durations.Length);
     }
 
@@ -855,7 +889,8 @@ internal sealed partial class ManagementSession
         {
             var input = Bind(request.Input, definition.InputType);
             // Without a business ID the command ID stands in, so a resent start finds its run instead of making a second.
-            run = Registered.NewRun(input, runtime.Registry, request.BusinessId ?? "cmd:" + request.CommandId.ToString("D"), null, request.Attributes, definition).Run;
+            run = Registered.NewRun(input, runtime.Registry, request.BusinessId ?? "cmd:" + request.CommandId.ToString("D"), null, request.Attributes, definition).Run
+                with { CommandId = request.CommandId };
         }
         catch (Exception ex) when (ex is ArgumentException or WorkflowException)
         {
@@ -876,6 +911,10 @@ internal sealed partial class ManagementSession
         catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowStartConflict)
         {
             throw new ManagementConflictException(ex.Code, "The business ID is bound to a run with different input.");
+        }
+        catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.CommandConflict)
+        {
+            throw new ManagementConflictException(ex.Code, "This command ID was used with another body.");
         }
         catch (StoreNotAppliedException ex)
         {

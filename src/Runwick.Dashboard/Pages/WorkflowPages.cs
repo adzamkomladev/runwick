@@ -64,6 +64,27 @@ internal sealed class WorkflowsPage : DashboardPage
         await r.Http.Response.WriteAsJsonAsync(page, DashboardMount.Json, r.Ct);
     }
 
+    /// <summary>
+    /// <c>POST /workflows:filter</c>: the list and the counts under the page's query filters plus an attribute filter (one or two
+    /// pairs) and the list cursor, both in the body, so no attribute value reaches a URL (24 §18.2). Plain JSON, no prop.
+    /// </summary>
+    public static async Task FilterAsync(DashboardRequest r)
+    {
+        if (await DashboardControls.ReadAsync<FilterBody>(r, commandId: false) is not { } read)
+        {
+            return;
+        }
+
+        var b = read.Body;
+        var (from, to) = r.Range();
+        var workflows = await r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(r.Q("queue"), r.Q("name"), r.QInt("version"), r.Q("state"),
+            r.Q("waitKind"), r.Q("attentionCode"), from, to, b.Limit, b.Cursor, r.Q("overdue") is "1" or "true", b.Attributes), r.Ct);
+        var stats = await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(r.Q("queue"), r.Q("name"), r.QInt("version"), from, to,
+            Attributes: b.Attributes), r.Ct);
+        r.Http.Response.StatusCode = StatusCodes.Status200OK;
+        await r.Http.Response.WriteAsJsonAsync(new { workflows, stats }, DashboardMount.Json, r.Ct);
+    }
+
     /// <summary><c>POST /workflows:preview</c>: the read-only impact of fork, edit-and-rerun, rerun, compensate or bulk. Plain JSON.</summary>
     public static async Task PreviewAsync(DashboardRequest r)
     {
@@ -146,6 +167,20 @@ internal sealed class WorkflowsPage : DashboardPage
         {
             return null;
         }
+    }
+
+    sealed class FilterBody
+    {
+        public Dictionary<string, string>? Attributes { get; set; }
+
+        public string? Cursor { get; set; }
+
+        public int? Limit { get; set; }
+    }
+
+    internal sealed class AttributesBody
+    {
+        public Dictionary<string, string>? Attributes { get; set; }
     }
 
     sealed class LookupBody
@@ -237,10 +272,26 @@ internal sealed class WorkflowComparePage : DashboardPage
             bVersion = r.Q("bVersion"), bFrom = r.Q("bFrom"), bTo = r.Q("bTo") },
     };
 
-    static async Task<WorkflowComparison?> Compare(DashboardRequest r, string name) =>
+    static async Task<WorkflowComparison?> Compare(DashboardRequest r, string name, IReadOnlyDictionary<string, string>? attributes = null) =>
         await r.Session.CompareWorkflowsAsync(r.Caller, new WorkflowCompareQuery(name,
             new WorkflowCompareSide(r.QInt("aVersion"), r.QTime("aFrom"), r.QTime("aTo")),
-            new WorkflowCompareSide(r.QInt("bVersion"), r.QTime("bFrom"), r.QTime("bTo")), r.Q("queue"), r.Q("state")), r.Ct);
+            new WorkflowCompareSide(r.QInt("bVersion"), r.QTime("bFrom"), r.QTime("bTo")), r.Q("queue"), r.Q("state"), attributes), r.Ct);
+
+    /// <summary>
+    /// <c>POST /workflows:compare</c>: the comparison the page's query names, narrowed by an attribute filter in the body (one or two
+    /// pairs), so no attribute value reaches a URL (24 §18.4). Plain JSON, no prop.
+    /// </summary>
+    public static async Task CompareAsync(DashboardRequest r)
+    {
+        if (await DashboardControls.ReadAsync<WorkflowsPage.AttributesBody>(r, commandId: false) is not { } read)
+        {
+            return;
+        }
+
+        var comparison = await Compare(r, r.Q("name") ?? "", read.Body.Attributes);
+        r.Http.Response.StatusCode = StatusCodes.Status200OK;
+        await r.Http.Response.WriteAsJsonAsync(comparison, DashboardMount.Json, r.Ct);
+    }
 }
 
 /// <summary>

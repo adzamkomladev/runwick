@@ -253,6 +253,53 @@ public sealed class RedisWorkflowTests
     }
 
     [Fact]
+    [Trait("Case", "WF12")]
+    [Trait("Case", "WF30")]
+    public async Task A_caller_transaction_is_refused_on_redis_with_workflows_unsupported_and_nothing_is_saved()
+    {
+        // 24 §15.3: Redis has no caller transaction. Both SQL stores' step and start APIs refuse a Redis run by name, before the
+        // body runs, and leave no step, no checkpoint and no job behind.
+        await using var f = await Start("wf_notx");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["tx"] = async (_, wf, _) =>
+        {
+            var codes = new List<string>();
+            try
+            {
+                await Runwick.Postgres.PostgresWorkflowContextExtensions.StepInTransactionAsync(wf, "pg-step", (_, _) => Task.FromResult(scripts.Hit("pg-body")));
+            }
+            catch (WorkflowException e)
+            {
+                codes.Add(e.Code);
+            }
+
+            try
+            {
+                await Runwick.Sqlite.SqliteWorkflowContextExtensions.StepInTransactionAsync(wf, "sq-step", (_, _) => Task.FromResult(scripts.Hit("sq-body")));
+            }
+            catch (WorkflowException e)
+            {
+                codes.Add(e.Code);
+            }
+
+            return string.Join(",", codes);
+        };
+
+        await using var w = Host(f, scripts);
+        Assert.Null(w.Services.GetService<Runwick.Postgres.IPostgresWorkflowStarter>());
+        Assert.Null(w.Services.GetService<Runwick.Sqlite.ISqliteWorkflowStarter>());
+        Assert.Throws<InvalidOperationException>(() => w.Services.GetRequiredService<Runwick.Postgres.IPostgresWorkflowStarter>());
+        Assert.Throws<InvalidOperationException>(() => w.Services.GetRequiredService<Runwick.Sqlite.ISqliteWorkflowStarter>());
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("tx"))).RunId;
+        await w.StartAsync();
+        Assert.Equal(RunwickErrorCodes.WorkflowsUnsupported + "," + RunwickErrorCodes.WorkflowsUnsupported, (await Result(w, run)).Value);
+        Assert.Equal(0, scripts.Count("pg-body") + scripts.Count("sq-body"));
+        Assert.Empty(await p.StepsAsync(run));
+        Assert.Equal(1, (await p.CountsAsync()).Runs);
+    }
+
+    [Fact]
     [Trait("Case", "WF-REDIS-RACE")]
     public async Task An_early_signal_racing_a_park_is_consumed_once_and_wakes_at_most_one_activation()
     {
@@ -862,9 +909,38 @@ public sealed class RedisWorkflowManagementTests : WorkflowManagementTestsBase
     protected override StoreKind Kind => StoreKind.Redis;
 }
 
+[Collection(nameof(RedisWorkflowTiming))]
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-ANALYSIS")]
+public sealed class RedisWorkflowAnalysisTests : WorkflowAnalysisTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-ANALYSIS")]
+public sealed class RedisWorkflowQueryBudgetTests : WorkflowQueryBudgetTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class RedisWorkflowResolutionTests : WorkflowResolutionTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-ASTRA")]
 public sealed class RedisWorkflowSafetyTests : WorkflowSafetyTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-CRASH")]
+public sealed class RedisWorkflowCrashTests : WorkflowFaultTestsBase
 {
     protected override StoreKind Kind => StoreKind.Redis;
 }
@@ -1003,6 +1079,13 @@ public sealed class RedisWorkflowIndexTests
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
 public sealed class RedisWorkflowStoreDataTests : WorkflowStoreDataTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class RedisWorkflowTelemetrySafetyTests : WorkflowTelemetrySafetyTestsBase
 {
     protected override StoreKind Kind => StoreKind.Redis;
 }

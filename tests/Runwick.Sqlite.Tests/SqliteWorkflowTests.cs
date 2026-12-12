@@ -26,6 +26,13 @@ public sealed class SqliteWorkflowSafetyTests : WorkflowSafetyTestsBase
 }
 
 [Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-CRASH")]
+public sealed class SqliteWorkflowFaultTests : WorkflowFaultTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+[Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
 public sealed class SqliteWorkflowContractTests : WorkflowContractTestsBase
 {
@@ -56,6 +63,20 @@ public sealed class SqliteWorkflowRaceTests : WorkflowRaceTestsBase
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B5")]
 public sealed class SqliteWorkflowManagementTests : WorkflowManagementTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8-ANALYSIS")]
+public sealed class SqliteWorkflowAnalysisTests : WorkflowAnalysisTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class SqliteWorkflowResolutionTests : WorkflowResolutionTestsBase
 {
     protected override StoreKind Kind => StoreKind.Sqlite;
 }
@@ -150,6 +171,34 @@ public sealed class SqliteWorkflowTransactionTests
 
     [Fact]
     [Trait("Case", "WF12")]
+    public async Task A_start_intent_job_starts_one_run_per_business_id_or_per_job_and_refuses_a_changed_input()
+    {
+        await using var f = await Start("sqwfintent");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["quick"] = (_, _) => Task.FromResult("q");
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var dispatcher = w.Services.GetRequiredService<IJobDispatcher>();
+
+        // Two deliveries with one business ID (a producer retry): one run. Without a business ID, each job is its own start.
+        await dispatcher.DispatchAsync(WorkflowStartIntent.For(new ScriptedWorkflow("quick", "1"), "same", new Dictionary<string, string> { ["src"] = "outbox" }));
+        await dispatcher.DispatchAsync(WorkflowStartIntent.For(new ScriptedWorkflow("quick", "1"), "same"));
+        await dispatcher.DispatchAsync(WorkflowStartIntent.For(new ScriptedWorkflow("quick", "2")));
+        await dispatcher.DispatchAsync(WorkflowStartIntent.For(new ScriptedWorkflow("quick", "3"), "same")); // changed intent: refused
+        await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick_jobs WHERE job_name = 'runwick.workflow.start' AND state IN ('succeeded', 'failed')")
+            .GetAwaiter().GetResult() == 4, Long, "four start jobs settled");
+        await WorkerHost.WaitUntil(() => f.CountAsync("SELECT count(*) FROM runwick_wf_runs WHERE state = 'completed'").GetAwaiter().GetResult() == 2, Long, "two runs");
+        await Task.Delay(500);
+
+        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick_wf_runs"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick_wf_runs WHERE business_id = 'same'"));
+        Assert.Equal(["src=outbox"], await WorkflowSql.TextAsync(f,
+            "SELECT a.name || '=' || a.value FROM runwick.wf_attributes a JOIN runwick.wf_runs r USING (run_id) WHERE r.business_id = 'same'"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick_jobs WHERE job_name = 'runwick.workflow.start' AND state = 'failed'"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF12")]
     public async Task A_step_commits_its_business_write_with_its_checkpoint_and_a_failed_try_rolls_both_back()
     {
         await using var f = await Start("sqwftxstep");
@@ -180,6 +229,77 @@ public sealed class SqliteWorkflowTransactionTests
             WHERE a.run_id = @r AND s.name = 'pay' ORDER BY a.attempt
             """, ("r", run.Value)));
         Assert.Equal(2, scripts.Count("pay"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF30")]
+    public async Task A_step_with_a_business_write_replays_from_its_checkpoint_on_every_redelivery_and_the_third_changes_nothing()
+    {
+        await using var f = await Start("sqwftx3");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["triple"] = async (wf, _) =>
+        {
+            var paid = await wf.StepInTransactionAsync("pay", (tx, _) =>
+            {
+                Insert(tx, 1);
+                scripts.Hit("pay-body");
+                return Task.FromResult("paid");
+            });
+            scripts.Hit("replayed");
+            await wf.WaitForEventAsync<string>("a");
+            await wf.WaitForEventAsync<string>("b");
+            return paid;
+        };
+
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var run = (await client.StartAsync(new ScriptedWorkflow("triple"))).RunId;
+
+        // Three deliveries of the same activation work: the start, then one per signal. Each replays the step from its checkpoint.
+        await WorkerHost.WaitUntil(() => scripts.Count("replayed") == 1 && client.GetAsync(run).GetAwaiter().GetResult()!.State == "waiting", Long, "first park");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "a", "x", "m-a")).Disposition);
+        await WorkerHost.WaitUntil(() => scripts.Count("replayed") == 2 && client.GetAsync(run).GetAwaiter().GetResult()!.State == "waiting", Long, "second park");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "b", "y", "m-b")).Disposition);
+        Assert.Equal("paid", (await client.WaitForResultAsync<string>(run).WaitAsync(Long)).Value);
+
+        // A resend of the last delivery (a lost reply) changes nothing: one body run, one business row, one checkpoint, one attempt.
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(run, "b", "y", "m-b")).Disposition);
+        Assert.Equal(3, scripts.Count("replayed"));
+        Assert.Equal(1, scripts.Count("pay-body"));
+        Assert.Equal(["1"], await WorkflowSql.TextAsync(f, "SELECT id FROM biz"));
+        Assert.Equal(["pay|succeeded"], await WorkflowSql.TextAsync(f, "SELECT name || '|' || state FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
+        Assert.Equal(["succeeded"], await WorkflowSql.TextAsync(f, "SELECT outcome FROM runwick.wf_step_attempts WHERE run_id = @r", ("r", run.Value)));
+    }
+
+    [Fact]
+    [Trait("Case", "WF30")]
+    public async Task A_void_step_leaves_its_checkpoint_and_no_business_write_and_is_not_run_again_on_replay()
+    {
+        await using var f = await Start("sqwftxvoid");
+        var scripts = new WorkflowScripts();
+        scripts.Scripts["void"] = async (wf, _) =>
+        {
+            await wf.StepInTransactionAsync("check", (tx, _) =>
+            {
+                scripts.Hit("check-body");
+                return Task.FromResult("ok"); // reads or writes nothing on the transaction
+            });
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var run = (await client.StartAsync(new ScriptedWorkflow("void"))).RunId;
+        await WorkerHost.WaitUntil(() => client.GetAsync(run).GetAwaiter().GetResult()!.State == "waiting", Long, "parked");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "go", "now", "m-1")).Disposition);
+        Assert.Equal("now", (await client.WaitForResultAsync<string>(run).WaitAsync(Long)).Value);
+
+        Assert.Equal(1, scripts.Count("check-body")); // the replay on the signal read the checkpoint
+        Assert.Equal(2, scripts.Count("invoke:void"));
+        Assert.Equal(0L, await f.CountAsync("SELECT count(*) FROM biz"));
+        Assert.Equal(["check|succeeded"], await WorkflowSql.TextAsync(f, "SELECT name || '|' || state FROM runwick.wf_steps WHERE run_id = @r", ("r", run.Value)));
     }
 
     [Fact]
@@ -463,7 +583,7 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_storage_commands WHERE application = 'legacy' AND status = 'Applied'"));
         Assert.Equal(allAuditsDeleted ? 0L : 2L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_management_audit"));
         Assert.Equal(3L, SqliteSnapshotReader.Count(path, "SELECT seq FROM sqlite_sequence WHERE name = 'runwick_management_audit'"));
-        Assert.Equal(11L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
+        Assert.Equal(12L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
         Assert.Empty((await RunwickSqliteMigrations.MigrateAsync(cs, Ct)).AppliedPhases);
     }
 }
@@ -478,6 +598,13 @@ public sealed class SqliteWorkflowTelemetryTests : WorkflowTelemetryTestsBase
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
 public sealed class SqliteWorkflowStoreDataTests : WorkflowStoreDataTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Sqlite;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class SqliteWorkflowTelemetrySafetyTests : WorkflowTelemetrySafetyTestsBase
 {
     protected override StoreKind Kind => StoreKind.Sqlite;
 }

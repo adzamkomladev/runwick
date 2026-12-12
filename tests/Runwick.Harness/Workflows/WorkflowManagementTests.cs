@@ -995,7 +995,7 @@ public abstract class WorkflowManagementTestsBase
     }
 
     /// <summary>A run's detail records still stored, and 1 while it is still marked for purge; physical, so a record no read reaches counts.</summary>
-    static async Task<long> RecordsLeftAsync(DriverFixture f, Guid run)
+    internal static async Task<long> RecordsLeftAsync(DriverFixture f, Guid run)
     {
         if (f.Kind == StoreKind.Redis)
         {
@@ -1016,7 +1016,7 @@ public abstract class WorkflowManagementTestsBase
     }
 
     /// <summary>Moves runs' creation and finish times into the past, as a store would see them after that long.</summary>
-    static async Task AgeRunsAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by)
+    internal static async Task AgeRunsAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by)
     {
         switch (f.Kind)
         {
@@ -1062,5 +1062,152 @@ public abstract class WorkflowManagementTestsBase
                 await f.ExecAsync("UPDATE runwick.wf_runs SET created_at = created_at - @by, completed_at = completed_at - @by", ("by", by));
                 break;
         }
+    }
+
+    [Fact]
+    [Trait("Case", "WF44")]
+    [Trait("Case", "WF14")]
+    public async Task List_stats_and_compare_filter_by_one_and_two_attributes_in_the_store_and_only_over_the_callers_queues()
+    {
+        await using var f = await Start("wfmgmt_attrs");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["wait"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("s", () => Task.FromResult("s"));
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        await using var wb = WorkerHost.Create(f.ClientConnectionString("other"), f.Application, f.Faults, 1, queue: "wf-b",
+            services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>().ToQueue("wf-b"));
+        await wb.StartAsync();
+        var (session, sessionB) = (Session(w), Session(wb));
+        async Task<Guid> Run(IManagementSession s, string? tenant, string? region)
+        {
+            var attributes = new Dictionary<string, string>();
+            if (tenant is not null)
+            {
+                attributes["tenant"] = tenant;
+            }
+
+            if (region is not null)
+            {
+                attributes["region"] = region;
+            }
+
+            var run = (await s.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite", JsonNode.Parse("""{"script":"wait"}"""),
+                Attributes: attributes), Ct)).RunId;
+            await WaitState(w, run, "waiting");
+            return run;
+        }
+
+        var startedAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var euA = await Run(session, "t1", "eu");
+        var usA = await Run(session, "t1", "us");
+        var otherA = await Run(session, "t2", "eu");
+        var plainA = await Run(session, null, null);
+        var euB = await Run(sessionB, "t1", "eu"); // the newest, on the other queue, with both attributes
+        var qa = (await session.GetWorkflowAsync(Admin, euA, Ct)).Run.Queue;
+        Assert.NotEqual("wf-b", qa);
+        Assert.Equal("wf-b", (await session.GetWorkflowAsync(Admin, euB, Ct)).Run.Queue);
+
+        static void Same(Guid[] expected, IEnumerable<Guid> actual) => Assert.Equal(expected.Order(), actual.Order());
+        var one = new Dictionary<string, string> { ["tenant"] = "t1" };
+        var two = new Dictionary<string, string> { ["tenant"] = "t1", ["region"] = "eu" };
+        async Task<HashSet<Guid>> All(ManagementCaller caller, IReadOnlyDictionary<string, string> attributes, string? queue = null)
+        {
+            var found = new HashSet<Guid>();
+            string? cursor = null;
+            do
+            {
+                // One run per page: the filter is applied in the store before the limit, so every page is full until the last.
+                var page = await session.ListWorkflowsAsync(caller, new WorkflowListQuery(Queue: queue, Limit: 1, Cursor: cursor, Attributes: attributes), Ct);
+                Assert.True(page.Items.Count == 1 || page.Next is null, "a short page before the end");
+                found.UnionWith(page.Items.Select(i => i.RunId));
+                cursor = page.Next;
+            }
+            while (cursor is not null);
+            return found;
+        }
+
+        async Task<long> Total(ManagementCaller caller, IReadOnlyDictionary<string, string> attributes) =>
+            (await session.GetWorkflowStatsAsync(caller, new WorkflowStatsQuery(Attributes: attributes), Ct)).Total;
+
+        async Task<(long A, long B)> Compared(ManagementCaller caller, IReadOnlyDictionary<string, string> attributes)
+        {
+            var c = await session.CompareWorkflowsAsync(caller, new WorkflowCompareQuery("test.suite", new WorkflowCompareSide(Version: 1),
+                new WorkflowCompareSide(From: startedAt), Attributes: attributes), Ct);
+            Assert.Equal(attributes, c.A.DrillDown.Attributes); // each side's drill-down keeps the filter
+            Assert.Equal(attributes, c.B.DrillDown.Attributes);
+            return (c.A.Runs, c.B.Runs);
+        }
+
+        // A caller who reads every queue: one attribute, then two (a run must carry both).
+        Same([euA, usA, euB], await All(Admin, one));
+        Same([euA, euB], await All(Admin, two));
+        Same([euB], await All(Admin, two, queue: "wf-b"));
+        Assert.Equal(3, await Total(Admin, one));
+        Assert.Equal(2, await Total(Admin, two));
+        Assert.Equal((3L, 3L), await Compared(Admin, one));
+        Assert.Equal((2L, 2L), await Compared(Admin, two));
+        Same([euA, usA, euB], (await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(WaitKind: "event", Attributes: one), Ct)).Items.Select(i => i.RunId));
+        Assert.Empty((await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Attributes: new Dictionary<string, string> { ["tenant"] = "t3" }), Ct)).Items);
+        Assert.Equal(1, await Total(Admin, new Dictionary<string, string> { ["tenant"] = "t2", ["region"] = "eu" }));
+        Assert.DoesNotContain(plainA, await All(Admin, one));
+        Assert.Contains(otherA, await All(Admin, new Dictionary<string, string> { ["region"] = "eu" }));
+
+        // Stats with an attribute filter: no overdue figure (the gauges' sample cannot filter), and a bucketed series that adds up.
+        var stats = await session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(From: startedAt, To: DateTimeOffset.UtcNow.AddMinutes(1),
+            Bucket: TimeSpan.FromMinutes(1), Attributes: one), Ct);
+        Assert.Null(stats.Overdue);
+        Assert.Equal(3, stats.Total);
+        Assert.Equal(3, stats.Series!.Sum(b => b.Runs));
+        Assert.All(stats.Cells, c => Assert.Equal("waiting", c.State));
+
+        // A caller who reads only the first queue sees only its runs, though the newest match is on the other queue.
+        var readA = Scoped("attr-a", (ManagementPermissions.WorkflowsRead, qa));
+        Same([euA, usA], await All(readA, one));
+        Same([euA], await All(readA, two));
+        Assert.Equal(2, await Total(readA, one));
+        Assert.Equal(1, await Total(readA, two));
+        Assert.Equal((2L, 2L), await Compared(readA, one));
+        Assert.Equal((1L, 1L), await Compared(readA, two));
+        Assert.Empty((await session.ListWorkflowsAsync(readA, new WorkflowListQuery(Queue: "wf-b", Attributes: two), Ct)).Items);
+
+        // A caller scoped to the other queue sees only that one.
+        var readB = Scoped("attr-b", (ManagementPermissions.WorkflowsRead, "wf-b"));
+        Same([euB], await All(readB, one));
+        Same([euB], await All(readB, two));
+        Assert.Equal(1, await Total(readB, two));
+        Assert.Equal((1L, 1L), await Compared(readB, two));
+
+        // A caller without Workflows.Read is refused, filter or not.
+        await Assert.ThrowsAsync<ManagementDeniedException>(() => session.ListWorkflowsAsync(JobsOnly, new WorkflowListQuery(Attributes: one), Ct));
+        await Assert.ThrowsAsync<ManagementDeniedException>(() => session.GetWorkflowStatsAsync(JobsOnly, new WorkflowStatsQuery(Attributes: one), Ct));
+
+        // A cursor is sealed to the filter: it does not continue a list filtered by another value.
+        var first = await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Limit: 1, Attributes: one), Ct);
+        Assert.NotNull(first.Next);
+        var moved = await Assert.ThrowsAsync<ManagementValidationException>(() => session.ListWorkflowsAsync(Admin,
+            new WorkflowListQuery(Limit: 1, Cursor: first.Next, Attributes: new Dictionary<string, string> { ["tenant"] = "t2" }), Ct));
+        Assert.Equal("invalid_cursor", moved.Code);
+
+        // At most two pairs, each within the attribute limits (24 §14.4): refused, never cut short.
+        var three = new Dictionary<string, string> { ["tenant"] = "t1", ["region"] = "eu", ["tier"] = "gold" };
+        var longName = new Dictionary<string, string> { [new string('n', WorkflowValues.MaxAttributeNameBytes + 1)] = "x" };
+        var longValue = new Dictionary<string, string> { ["tenant"] = new string('v', WorkflowValues.MaxAttributeValueBytes + 1) };
+        foreach (var bad in new[] { three, longName, longValue })
+        {
+            Assert.Equal("invalid_request", (await Assert.ThrowsAsync<ManagementValidationException>(() =>
+                session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Attributes: bad), Ct))).Code);
+            Assert.Equal("invalid_request", (await Assert.ThrowsAsync<ManagementValidationException>(() =>
+                session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(Attributes: bad), Ct))).Code);
+            Assert.Equal("invalid_request", (await Assert.ThrowsAsync<ManagementValidationException>(() =>
+                session.CompareWorkflowsAsync(Admin, new WorkflowCompareQuery("test.suite", new(), new(), Attributes: bad), Ct))).Code);
+        }
+
+        // No filter at all still lists every run (an empty filter is none).
+        Assert.Equal(5, (await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Attributes: new Dictionary<string, string>()), Ct)).Items.Count);
     }
 }

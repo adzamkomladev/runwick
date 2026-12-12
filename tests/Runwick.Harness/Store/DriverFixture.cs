@@ -259,7 +259,14 @@ internal sealed class DriverFixture : IAsyncDisposable
         if (Kind == StoreKind.Sqlite)
         {
             // SQLite has no schema: its tables are runwick_<name> where the other stores say runwick.<name>.
-            return SqliteSnapshotReader.Count(SqlitePath, sql.Replace("runwick.", "runwick_", StringComparison.Ordinal), parameters);
+            // Only outside string literals, so a job name such as 'runwick.workflow.start' stays as written.
+            var parts = sql.Split('\'');
+            for (var i = 0; i < parts.Length; i += 2)
+            {
+                parts[i] = parts[i].Replace("runwick.", "runwick_", StringComparison.Ordinal);
+            }
+
+            return SqliteSnapshotReader.Count(SqlitePath, string.Join('\'', parts), parameters);
         }
 
         if (Kind == StoreKind.Redis)

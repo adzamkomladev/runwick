@@ -299,6 +299,7 @@ public sealed class WorkflowApiSafetyTests
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF15")]
+    [Trait("Case", "WF03")]
     public async Task A_command_ID_reused_for_another_intent_applies_nothing_and_never_replaces_the_first(StoreKind kind)
     {
         await using var w = await ApiWorld.StartAsync(kind, "wfintent", both: false);
@@ -333,6 +334,16 @@ public sealed class WorkflowApiSafetyTests
         Assert.Equal(HttpStatusCode.Created, first.Status);
         var changed = await h.PostAsync("workflows:start", admin, new { commandId = y, name = "test.api", input = new { order = "second" }, businessId = "intent-1" });
         Assert.True(changed.Status == HttpStatusCode.Conflict, $"a start with another input under the same command ID answered {(int)changed.Status} {Code(changed.Body)}");
+        Assert.Equal("command_conflict", Code(changed.Body));
+
+        // Y for the same input under another business ID is refused too (24 §14.1), and makes no second run; the first request still replays.
+        var elsewhere = await h.PostAsync("workflows:start", admin, new { commandId = y, name = "test.api", input = new { order = "first" }, businessId = "intent-2" });
+        Assert.True(elsewhere.Status == HttpStatusCode.Conflict, $"a start under another business ID with the same command ID answered {(int)elsewhere.Status} {Code(elsewhere.Body)}");
+        Assert.Equal("command_conflict", Code(elsewhere.Body));
+        Assert.Empty((await h.PostAsync("workflows:lookup", admin, new { name = "test.api", businessId = "intent-2" })).Body!["items"]!.AsArray());
+        var resent = await h.PostAsync("workflows:start", admin, new { commandId = y, name = "test.api", input = new { order = "first" }, businessId = "intent-1" });
+        Assert.Equal((HttpStatusCode.OK, "reused", first.Body!["runId"]!.GetValue<string>()),
+            (resent.Status, resent.Body!["disposition"]!.GetValue<string>(), resent.Body!["runId"]!.GetValue<string>()));
 
         // A signal message sent again with another payload is a duplicate: the first payload is the one the run reads.
         var released = await h.PostAsync($"workflows/{run.Id}/resume", admin, new { commandId = Guid.CreateVersion7(), expectedRevision = (await w.PositionAsync(run)).Revision, expectedGeneration = run.Generation });

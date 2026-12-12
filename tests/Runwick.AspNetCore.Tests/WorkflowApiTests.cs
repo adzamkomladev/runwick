@@ -114,6 +114,99 @@ public sealed class WorkflowApiTests
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big.Status);
     }
 
+    /// <summary>One run's history as every surface must report it: operation, effect, generation and revisions relative to the first command.</summary>
+    static List<string> Normalize(IEnumerable<(string Operation, string? Effect, long Expected, long Resulting, int Generation)> items)
+    {
+        var rows = items.OrderBy(i => i.Resulting).ToList();
+        var origin = rows.Count == 0 ? 0 : rows[0].Expected;
+        return [.. rows.Select(i => $"{i.Operation}|{i.Effect}|g{i.Generation}|{i.Expected - origin}>{i.Resulting - origin}")];
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF16")]
+    [Trait("Case", "WF28")]
+    public async Task The_same_pause_resume_cancel_scenario_through_the_session_and_http_leaves_the_same_history_and_a_stale_tab_changes_nothing(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wf16"), kind);
+        await using var h = await MgmtHost.StartAsync(f, register: Register);
+        Users.Seed(h);
+        var session = h.App.Services.GetRequiredService<IManagementSession>();
+        var admin = new ManagementCaller(new ManagementActor("seed", null, "test"), Users.All);
+        var ct = TestContext.Current.CancellationToken;
+
+        // Two fresh runs of the same workflow, one driven through the session and one through HTTP, each against its own fixture state.
+        var viaSession = (await session.StartWorkflowAsync(admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.api",
+            System.Text.Json.Nodes.JsonNode.Parse("""{"order":"1"}"""), BusinessId: "s-1"), ct)).RunId;
+        var created = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "1" }, businessId = "h-1" });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        var viaHttp = Guid.Parse(created.Body!["runId"]!.GetValue<string>());
+        await WaitState(h, viaSession, "waiting");
+        await WaitState(h, viaHttp, "waiting");
+
+        async Task<(long Revision, int Generation)> PositionOf(Guid run, bool http)
+        {
+            if (http)
+            {
+                var r = (await h.GetAsync($"workflows/{run}", Users.Admin)).Body!["run"]!;
+                return (r["revision"]!.GetValue<long>(), r["generation"]!.GetValue<int>());
+            }
+
+            var d = (await session.GetWorkflowAsync(admin, run, ct)).Run;
+            return (d.Revision, d.Generation);
+        }
+
+        async Task<(bool Ok, string? Code, string? Effect)> Act(Guid run, bool http, string action, long? revision = null)
+        {
+            var (rev, gen) = await PositionOf(run, http);
+            var command = Guid.CreateVersion7();
+            if (http)
+            {
+                var reply = await h.PostAsync($"workflows/{run}/{action}", Users.Admin, new { commandId = command, expectedRevision = revision ?? rev, expectedGeneration = gen, reason = "drill" });
+                var ok = reply.Status is HttpStatusCode.OK or HttpStatusCode.Accepted;
+                return (ok, ok ? null : reply.Body!["code"]!.GetValue<string>(), ok ? reply.Body?["effect"]?.GetValue<string>() : null);
+            }
+
+            var result = await session.ControlWorkflowAsync(admin, run, action, new WorkflowControlRequest(command, revision ?? rev, gen, "drill"), ct);
+            return (result.Succeeded, result.Code, result.Effect);
+        }
+
+        var seen = new Dictionary<bool, List<(bool Ok, string? Code, string? Effect)>> { [false] = [], [true] = [] };
+        foreach (var http in new[] { false, true })
+        {
+            var run = http ? viaHttp : viaSession;
+            seen[http].Add(await Act(run, http, "pause"));
+            // A tab that read the run before the pause submits a cancel at the old revision: refused, nothing stored.
+            var (current, _) = await PositionOf(run, http);
+            seen[http].Add(await Act(run, http, "cancel", revision: current - 1));
+            seen[http].Add(await Act(run, http, "resume"));
+            seen[http].Add(await Act(run, http, "cancel"));
+        }
+
+        Assert.Equal(seen[false], seen[true]); // both surfaces answer each step alike, refusal included
+        Assert.Equal([true, false, true, true], seen[true].Select(x => x.Ok));
+        Assert.Equal("stale_revision", seen[true][1].Code);
+        await WaitState(h, viaSession, "cancelled");
+        await WaitState(h, viaHttp, "cancelled");
+
+        var sessionHistory = Normalize((await session.ListWorkflowHistoryAsync(admin, viaSession, cancellationToken: ct)).Items
+            .Select(i => (i.Operation, i.Effect, i.ExpectedRevision, i.ResultingRevision, i.Generation)));
+        var httpHistory = Normalize((await h.GetAsync($"workflows/{viaHttp}/history", Users.Admin)).Body!["items"]!.AsArray()
+            .Select(i => (i!["operation"]!.GetValue<string>(), i["effect"]?.GetValue<string>(), i["expectedRevision"]!.GetValue<long>(),
+                i["resultingRevision"]!.GetValue<long>(), i["generation"]!.GetValue<int>())));
+        Assert.Equal(sessionHistory, httpHistory);
+        Assert.Equal(3, httpHistory.Count); // pause, resume, cancel: the refused cancel left no entry
+
+        // One audit row per accepted command on each run, and none for the refused one.
+        foreach (var run in new[] { viaSession, viaHttp })
+        {
+            foreach (var operation in new[] { "WorkflowPause", "WorkflowResume", "WorkflowCancel" })
+            {
+                Assert.Equal(1, await Audits(f, operation, run));
+            }
+        }
+    }
+
     [Fact]
     [Trait("Case", "WF01")]
     public async Task Start_runs_only_registered_code_and_refuses_a_submitted_definition_or_an_unknown_name()
@@ -127,10 +220,21 @@ public sealed class WorkflowApiTests
             handler = "Evil.Handler, Evil", assembly = Convert.ToBase64String("MZ"u8.ToArray()),
         };
 
-        // A definition under a name no host registered, or with no name at all, is refused and stores nothing.
-        foreach (var name in (string?[])["test.submitted", null])
+        // A submitted definition is an unknown field of the strict start body (24 §17.3): 400 invalid_request under any name, a registered one
+        // too, before the name is looked up; nothing is stored.
+        foreach (var name in (string?[])["test.submitted", "test.api", null])
         {
             var refused = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name, definition, input = new { order = "1" } });
+            Assert.Equal((HttpStatusCode.BadRequest, "invalid_request"), (refused.Status, refused.Body!["code"]!.GetValue<string>()));
+        }
+
+        var handler = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "1" }, handler = "Evil.Handler, Evil" });
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid_request"), (handler.Status, handler.Body!["code"]!.GetValue<string>()));
+
+        // A name no host registered, or no name at all, is refused and stores nothing.
+        foreach (var name in (string?[])["test.submitted", null])
+        {
+            var refused = await h.PostAsync("workflows:start", Users.Admin, new { commandId = Guid.CreateVersion7(), name, input = new { order = "1" } });
             Assert.True(refused.Status is HttpStatusCode.BadRequest or HttpStatusCode.NotFound, refused.Status.ToString());
             Assert.Equal(RunwickErrorCodes.WorkflowNotRegistered, refused.Body!["code"]!.GetValue<string>());
         }
@@ -140,9 +244,9 @@ public sealed class WorkflowApiTests
         Assert.Equal(RunwickErrorCodes.WorkflowNotRegistered, version.Body!["code"]!.GetValue<string>());
         Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs"));
 
-        // Extra definition fields beside a registered name never become code: the run is the registered handler's, with its own steps.
+        // The registered name alone starts the registered handler's run, with its own steps.
         var started = await h.PostAsync("workflows:start", Users.Admin,
-            new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "8" }, definition, businessId = "order-8" });
+            new { commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "8" }, businessId = "order-8" });
         Assert.Equal(HttpStatusCode.Created, started.Status);
         var run = Guid.Parse(started.Body!["runId"]!.GetValue<string>());
         await WaitState(h, run, "waiting");

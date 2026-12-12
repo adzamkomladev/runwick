@@ -11,6 +11,25 @@ internal sealed record NewRun(Guid RunId, string Application, string Name, int V
 
     /// <summary>The W3C <c>traceparent</c> of the start (18 §2.2, 24 §19.3): every activation of the run links to it. Null when none.</summary>
     public string? TraceParent { get; init; }
+
+    /// <summary>
+    /// A management start's command ID (24 §14.1): the store keeps it with the name, business ID and start fingerprint, and refuses
+    /// it (<c>command_conflict</c>) for another request. Null for every other start path.
+    /// </summary>
+    public Guid? CommandId { get; init; }
+}
+
+/// <summary>The start receipt rule every store applies (24 §14.1).</summary>
+internal static class StartCommand
+{
+    /// <summary>A stored start command ID resent with another name, business ID or start fingerprint is refused; the same request goes on.</summary>
+    public static void Check(NewRun run, string name, string businessId, byte[] digest)
+    {
+        if (name != run.Name || businessId != run.BusinessId || !digest.AsSpan().SequenceEqual(run.InputDigest))
+        {
+            throw new WorkflowException(RunwickErrorCodes.CommandConflict, $"Command ID {run.CommandId} was used for another start request.");
+        }
+    }
 }
 
 internal sealed record SavedStep(
@@ -395,7 +414,7 @@ internal interface IWorkflowStore
 /// <summary>What lists, stats and compare filter by (24 §17.2). <see cref="Queues"/> null means every queue.</summary>
 internal sealed record WorkflowRunFilter(IReadOnlyList<string>? Queues, string? Queue = null, string? Name = null, int? Version = null, string? State = null,
     string? WaitKind = null, string? AttentionCode = null, DateTimeOffset? From = null, DateTimeOffset? To = null, IReadOnlyList<Guid>? RunIds = null,
-    DateTimeOffset? DueBefore = null);
+    DateTimeOffset? DueBefore = null, IReadOnlyDictionary<string, string>? Attributes = null);
 
 /// <summary>A run's row without its values (24 §5): what lists and the detail page show.</summary>
 internal sealed record WorkflowRunHead(Guid RunId, string Name, int Version, string Queue, string BusinessId, string State, long Revision, int Generation,

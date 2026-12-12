@@ -231,6 +231,18 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
 
     async Task<WorkflowStart> Start(NpgsqlConnection conn, NpgsqlTransaction tx, NewRun run, CancellationToken ct)
     {
+        if (run.CommandId is { } command && await Exec(conn, tx, """
+            INSERT INTO runwick.wf_start_commands (application, command_id, name, business_id, input_digest, created_at)
+            VALUES (@app, @command, @name, @business, @digest, now()) ON CONFLICT DO NOTHING
+            """, ct, ("app", run.Application), ("command", command), ("name", run.Name), ("business", run.BusinessId), ("digest", run.InputDigest))
+            .ConfigureAwait(false) == 0)
+        {
+            var (name, business, digest) = (await Rows(conn, tx, """
+                SELECT name, business_id, input_digest FROM runwick.wf_start_commands WHERE application = @app AND command_id = @command
+                """, r => (r.GetString(0), r.GetString(1), (byte[])r[2]), ct, ("app", run.Application), ("command", command)).ConfigureAwait(false)).Single();
+            StartCommand.Check(run, name, business, digest);
+        }
+
         var bound = await Exec(conn, tx, """
             INSERT INTO runwick.wf_bindings (application, name, business_id, run_id, input_digest, created_at)
             VALUES (@app, @name, @business, @run, @digest, now()) ON CONFLICT DO NOTHING
