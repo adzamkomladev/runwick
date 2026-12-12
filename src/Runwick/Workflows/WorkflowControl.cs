@@ -121,7 +121,7 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
             return Refuse(StoreStatus.InvalidRequest, RunwickErrorCodes.WorkflowLimitExceeded, "The supplied result is over the result limit.");
         }
 
-        var step = (await Store.ReadRunAsync(command.RunId, ct).ConfigureAwait(false))?.Steps.FirstOrDefault(s => s.StepId == stepId && s.Kind == "step");
+        var step = (await Store.ReadRunMetadataAsync(command.RunId, ct).ConfigureAwait(false))?.Steps.FirstOrDefault(s => s.StepId == stepId && s.Kind == "step");
         if (step is null)
         {
             return Refuse(StoreStatus.NotFound, "workflow_step_not_found");

@@ -439,7 +439,7 @@ public sealed class RedisWorkflowTests
         Assert.Equal(("completed", "2"), (await p.RunStateAsync(last), await p.RunFieldAsync(last, "chain_depth")));
         Assert.Equal((3, 1), await p.CountsAsync());
         Assert.Equal((2, 1), await p.InboxAsync(last)); // c consumed, d moved on unconsumed
-        Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(last, "tick", "d again", "t-4")).Disposition);
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(last, "tick", "d again", "t-4")).Disposition); // a stored ID first
         Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(first, "tick", "e", "t-5")).Disposition);
         Assert.Equal(second, (await client.GetAsync(first))!.SuccessorRunId);
     }
@@ -1026,6 +1026,8 @@ public sealed class RedisWorkflowTelemetryTests : WorkflowTelemetryTestsBase
 [Trait("Item", "WF-B7")]
 public sealed class RedisWorkflowIndexTests
 {
+    static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     [Fact]
     [Trait("Case", "WF-TEL-REDIS-INDEX")]
     public async Task Lists_counts_and_samples_stay_exact_past_twenty_thousand_runs()
@@ -1065,6 +1067,71 @@ public sealed class RedisWorkflowIndexTests
         var oldest = Assert.Single(sample.Oldest);
         Assert.Equal(("default", "ready"), (oldest.Queue, oldest.State));
         Assert.Equal((await store.GetAsync(queue, ct))!.UpdatedAt, oldest.Since);
+    }
+
+    /// <summary>
+    /// final-redis 5 / final-mgmt K: a steps or history page reads the run's head and its records in one read script (one revision), so
+    /// a rerun or an expiry between them cannot pass a generation-1 cursor check and return generation-2 or half-deleted records. Counted
+    /// with MONITOR: every server command naming this run while one page of each is read (nothing else touches the run).
+    /// </summary>
+    [Fact]
+    [Trait("Case", "WF31")]
+    public async Task A_steps_or_history_page_reads_its_head_and_records_in_one_script_call()
+    {
+        await using var f = await DriverFixture.StartAsync("wf_page_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["two"] = async (_, wf, _) => await wf.StepAsync("a", () => Task.FromResult("a")) + await wf.StepAsync("b", () => Task.FromResult("b"));
+        WorkflowRunId run;
+        await using (var w = Host(f, scripts))
+        {
+            await w.StartAsync();
+            run = (await Client(w).StartAsync(new SuiteWorkflow("two"))).RunId;
+            Assert.Equal("ab", (await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long)).Value);
+        }
+
+        await using var reader = Host(f, scripts); // never started: no activation or recovery pass reads the run meanwhile
+        var store = reader.Services.GetRequiredService<IWorkflowStore>();
+        await store.ReadStepsAsync(run.Value, null, 1, Ct); // warm: readiness and script loading happen before the count
+        var hex = run.Value.ToString("N");
+        var commands = await MonitorAsync(async () =>
+        {
+            Assert.Single((await store.ReadStepsAsync(run.Value, null, 1, Ct))!.Steps);
+            await store.ReadHistoryAsync(run.Value, null, 10, Ct);
+        });
+        // The client's calls only: MONITOR also lists the commands a script runs inside the server ("[0 lua]").
+        Assert.Equal(2, commands.Count(c => c.Contains(hex, StringComparison.Ordinal) && !c.Contains(" lua]", StringComparison.Ordinal)));
+    }
+
+    /// <summary>The commands the server ran while <paramref name="action"/> ran, from a raw MONITOR connection.</summary>
+    static async Task<List<string>> MonitorAsync(Func<Task> action)
+    {
+        var endpoint = RedisServer.Configuration.Split(',')[0].Split(':');
+        using var tcp = new System.Net.Sockets.TcpClient();
+        await tcp.ConnectAsync(endpoint[0], int.Parse(endpoint[1], System.Globalization.CultureInfo.InvariantCulture), Ct);
+        var stream = tcp.GetStream();
+        using var reader = new StreamReader(stream);
+        await stream.WriteAsync("MONITOR\r\n"u8.ToArray(), Ct);
+        Assert.Equal("+OK", await reader.ReadLineAsync(Ct));
+        var lines = new List<string>();
+        var reading = Task.Run(async () =>
+        {
+            while (await reader.ReadLineAsync(Ct) is { } line)
+            {
+                lines.Add(line);
+            }
+        }, Ct);
+        await action();
+        await Task.Delay(300, Ct); // MONITOR lines arrive after the replies
+        tcp.Close();
+        try
+        {
+            await reading;
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+        }
+
+        return lines;
     }
 }
 

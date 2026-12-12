@@ -302,13 +302,28 @@ public sealed class WorkflowPageTests
         Assert.Equal(HttpStatusCode.BadRequest, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items = items[..100] })).StatusCode);
 
+        // A refused steps cursor (final-mgmt K) answers no rows with the notice, never a first page the client would append to its list.
+        var refused = (await admin.VisitJsonAsync(runUrl + "?cursor=AAAAAAAAAAAAAAAA")).Props();
+        Assert.Equal("invalid_cursor", refused.GetProperty("notice").GetString());
+        Assert.Empty(refused.GetProperty("steps").GetProperty("items").EnumerateArray());
+
         // A correlation the displayed wait does not have is another address: refused as stale_wait, nothing stored, the run still waits.
         var wait = detail.GetProperty("openWaits")[0].GetProperty("waitId").GetString();
         var wrong = await admin.PostAsync(runUrl + "/signal",
             new { expectedRevision = revision, waitId = wait, eventName = "approval", correlationId = "elsewhere", payload = "yes" }, Guid.NewGuid());
         Assert.Equal("stale_wait", (await Browser.JsonAsync(wrong)).Props().GetProperty("outcome").GetProperty("code").GetString());
         Assert.Equal("waiting", (await Session(h).GetWorkflowAsync(Admin, order, Ct)).Run.State);
-        Assert.Equal(HttpStatusCode.SeeOther, (await admin.PostAsync(runUrl + "/signal",
-            new { expectedRevision = revision, waitId = wait, eventName = "approval", payload = "yes" }, Guid.NewGuid())).StatusCode);
+        // A revision the run has left is stale too, decided in the store's signal transaction.
+        var moved = await admin.PostAsync(runUrl + "/signal",
+            new { expectedRevision = revision - 1, waitId = wait, eventName = "approval", payload = "yes" }, Guid.NewGuid());
+        Assert.Equal("stale_wait", (await Browser.JsonAsync(moved)).Props().GetProperty("outcome").GetProperty("code").GetString());
+        var signal = new { expectedRevision = revision, waitId = wait, eventName = "approval", payload = "yes" };
+        var command = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.SeeOther, (await admin.PostAsync(runUrl + "/signal", signal, command)).StatusCode);
+
+        // final-mgmt D: the response was lost and the same command is sent again after the run moved on and closed: still applied.
+        await WorkerHost.WaitUntil(() => Session(h).GetWorkflowAsync(Admin, order, Ct).GetAwaiter().GetResult().Run.State == "completed",
+            TimeSpan.FromSeconds(120), "run completed");
+        Assert.Equal(HttpStatusCode.SeeOther, (await admin.PostAsync(runUrl + "/signal", signal, command)).StatusCode);
     }
 }

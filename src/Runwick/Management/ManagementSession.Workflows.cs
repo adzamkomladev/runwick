@@ -127,12 +127,16 @@ internal sealed partial class ManagementSession
         return got;
     }
 
-    /// <summary>Everything stored for a visible run; <paramref name="detail"/> refuses a run whose detail retention removed (410).</summary>
-    async Task<WorkflowRunRead> RunAsync(ManagementCaller caller, Guid runId, bool detail, CancellationToken ct)
+    /// <summary>
+    /// Everything stored for a visible run; <paramref name="detail"/> refuses a run whose detail retention removed (410). Without
+    /// <paramref name="values"/> the metadata read (<see cref="IWorkflowStore.ReadRunMetadataAsync"/>): no values, inbox or history.
+    /// </summary>
+    async Task<WorkflowRunRead> RunAsync(ManagementCaller caller, Guid runId, bool detail, CancellationToken ct, bool values = true)
     {
         var queues = Require(caller, P.WorkflowsRead);
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
-        var run = await HistoryRead(() => Wf.ReadRunAsync(runId, ct), WorkflowTelemetry.Bytes, ct).ConfigureAwait(false);
+        var run = await HistoryRead(() => values ? Wf.ReadRunAsync(runId, ct) : Wf.ReadRunMetadataAsync(runId, ct), WorkflowTelemetry.Bytes, ct)
+            .ConfigureAwait(false);
         if (run is null || (queues is not null && !queues.Contains(run.Head.Queue, StringComparer.Ordinal)))
         {
             throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
@@ -331,7 +335,8 @@ internal sealed partial class ManagementSession
 
     public async Task<WorkflowDetail> GetWorkflowAsync(ManagementCaller caller, Guid runId, CancellationToken cancellationToken = default)
     {
-        var run = await RunAsync(caller, runId, detail: false, cancellationToken).ConfigureAwait(false);
+        // The run view polls this: the metadata read, never the run's values (24 §17.2).
+        var run = await RunAsync(caller, runId, detail: false, cancellationToken, values: false).ConfigureAwait(false);
         var h = run.Head;
         var linked = new[] { h.ParentRunId, h.PredecessorRunId, h.SuccessorRunId, h.SourceRunId }.OfType<Guid>().Distinct().ToArray();
         var visible = await VisibleRunsAsync(Require(caller, P.WorkflowsRead), linked, cancellationToken).ConfigureAwait(false);
@@ -473,7 +478,7 @@ internal sealed partial class ManagementSession
 
     public async Task<WorkflowStepDetail> GetWorkflowStepAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default)
     {
-        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken, values: false).ConfigureAwait(false);
         var step = run.Steps.FirstOrDefault(s => s.StepId == stepId) ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
         return new WorkflowStepDetail(Step(step, run.Head.Generation, StepDependencies(run)),
             [.. run.Attempts.Where(a => a.StepId == stepId).OrderBy(a => a.Attempt).Select(a => new WorkflowStepAttempt(a.Attempt, a.StartedAt, a.EndedAt, a.Outcome, a.ErrorCode, a.Usage))],
@@ -720,13 +725,14 @@ internal sealed partial class ManagementSession
 
             case "compensate":
             {
-                var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+                var run = await RunAsync(caller, runId, detail: true, cancellationToken, values: false).ConfigureAwait(false);
                 var undoable = Registered.Find(head.Name, head.Version)?.Undoable ?? [];
                 // The store's target rules (24 §13.6): a succeeded or pending (its effect may have happened) registered step of this run,
-                // not one a fork inherited (the source's effect) and not one already undone in this generation.
-                var undone = run.Steps.Where(s => s.Kind == "undone").Select(s => s.Name + "/" + s.Occurrence).ToHashSet(StringComparer.Ordinal);
+                // not one a fork inherited (the source's effect) and not one already undone in this generation (an undo marker names
+                // its target step and generation).
+                var undone = run.Steps.Where(s => s.Kind == "undone").Select(s => (s.Name, s.Occurrence)).ToHashSet();
                 bool Eligible(WorkflowStepRow s) => s is { Kind: "step", State: "succeeded" or "pending", InheritedFrom: null } && undoable.Contains(s.Name)
-                    && !undone.Contains(s.StepId + "/" + s.Generation.ToString(CultureInfo.InvariantCulture));
+                    && !undone.Contains((s.StepId, s.Generation));
                 var requested = request.Steps ?? [.. run.Steps.Where(Eligible).Select(s => s.StepId)];
                 var targets = run.Steps.Where(s => requested.Contains(s.StepId) && Eligible(s)).OrderByDescending(s => s.Ordinal).Select(s => s.StepId).ToList();
                 List<string> blockers = [.. requested.Except(targets).Select(s => "not_undoable:" + s)];
@@ -776,17 +782,19 @@ internal sealed partial class ManagementSession
                 continue;
             }
 
-            List<string> blockers = h.Revision != i.ExpectedRevision ? ["stale_revision"] : [];
+            // Both expectations first, as the command checks them: a stale item reads nothing more.
+            List<string> blockers = h.Revision != i.ExpectedRevision ? ["stale_revision"]
+                : i.ExpectedGeneration is { } g && g != h.Generation ? ["stale_generation"] : [];
             var stepId = i.StepId;
             if (i.Action == "retry" && stepId is null && blockers.Count == 0)
             {
                 // A retry names its failed step; the preview picks it when the run has exactly one, else the operator chooses on the run.
-                // shortcut: the step comes from the run's full read (once per run); a failed-steps query per store would read less.
+                // shortcut: one metadata read per distinct run (no values); a batched failed-steps query per store would read less.
                 if (!failedSteps.TryGetValue(h.RunId, out var failed))
                 {
                     failed = h.State == "needs_attention" && h.DetailExpiredAt is null
-                        ? (await Read(() => Wf.ReadRunAsync(h.RunId, ct), ct).ConfigureAwait(false))?.Steps.Where(s => s is { Kind: "step", State: "failed" })
-                            .Select(s => s.StepId).ToList()
+                        ? (await Read(() => Wf.ReadRunMetadataAsync(h.RunId, ct), ct).ConfigureAwait(false))?.Steps.Where(s => s is { Kind: "step", State: "failed" })
+                            .Select(s => s.StepId).Take(2).ToList()
                         : null;
                     failedSteps[h.RunId] = failed;
                 }
@@ -890,23 +898,17 @@ internal sealed partial class ManagementSession
     }
 
     /// <summary>
-    /// An open wait for the address records its declared payload type (24 §17.4): the payload must bind to it with the run serializer
-    /// profile, as a supplied result must, else 400 <c>workflow_signal_type_mismatch</c>. A signal for an address with no open wait
-    /// (an early message) has no contract to check yet.
+    /// The open wait the signal is for records its declared payload type (24 §17.4): the named wait (<c>waitId</c>), else the open wait
+    /// the store would resolve at the full address (event name and correlation). The payload must bind to it with the run serializer
+    /// profile, as a supplied result must, else 400 <c>workflow_signal_type_mismatch</c>. No such wait (an early message, or a named wait
+    /// no longer open, which the store refuses as <c>stale_wait</c>) has no contract to check here. Reads the run without values.
     /// </summary>
     async Task CheckSignalTypeAsync(Guid runId, WorkflowSignalRequest request, byte[] bytes, CancellationToken ct)
     {
-        var run = await Read(() => Wf.ReadRunAsync(runId, ct), ct).ConfigureAwait(false);
-        // Bound to a wait the caller saw: it must still be open at the same full address (event name and correlation), else 409 stale_wait.
-        // A resend of a message already stored skips this, so the store answers it as a duplicate.
-        if (request.WaitId is { } waitId && run?.Inbox.Any(m => m.MessageId == request.MessageId) != true && run?.Waits.Any(w => w.WaitId == waitId && w.State == "open" && w.EventName == request.EventName
-            && w.CorrelationId == request.CorrelationId) != true)
-        {
-            throw new ManagementConflictException("stale_wait", "The wait is no longer open at that address.");
-        }
-
-        var type = run?.Waits.FirstOrDefault(w => w is { State: "open", Kind: "event" or "read" or "member", EventType: not null }
-            && w.EventName == request.EventName)?.EventType; // waits of one event name share its declared type, whatever their correlation
+        var run = await Read(() => Wf.ReadRunMetadataAsync(runId, ct), ct).ConfigureAwait(false);
+        var type = run?.Waits.Where(w => w is { State: "open", Kind: "event" or "read" or "member" } && w.EventName == request.EventName
+                && w.CorrelationId == request.CorrelationId && (request.WaitId is null || w.WaitId == request.WaitId))
+            .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault()?.EventType;
         if (type is null)
         {
             return;
@@ -960,7 +962,9 @@ internal sealed partial class ManagementSession
         {
             using (WorkflowTelemetry.Scope(WorkflowTelemetry.SignalSpan, runId: id.Value))
             {
-                disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken).ConfigureAwait(false);
+                // The wait binding (and the revision the caller saw) is decided in the store's signal transaction (24 §17.4).
+                disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken,
+                    request.WaitId, request.WaitId is null ? null : request.ExpectedRevision).ConfigureAwait(false);
             }
 
             WorkflowTelemetry.Signal(disposition);

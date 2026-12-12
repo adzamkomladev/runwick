@@ -274,7 +274,7 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
             return prop switch
             {
                 "run" => await r.Session.GetWorkflowAsync(r.Caller, runId, r.Ct),
-                "steps" => await r.ListAsync(cursor => r.Session.ListWorkflowStepsAsync(r.Caller, runId, r.QInt("limit") ?? FirstSteps, cursor, r.Ct)),
+                "steps" => await StepsAsync(r),
                 "analysis" => await r.Session.AnalyzeWorkflowAsync(r.Caller, runId, baseline: true, r.Ct),
                 "history" => await r.Session.ListWorkflowHistoryAsync(r.Caller, runId, 100, null, r.Ct),
                 _ => AuditPage.WithoutWorkflowReasons(await r.Session.ListAuditAsync(r.Caller, new AuditQuery("workflow", runId.ToString("D")), r.Ct)),
@@ -283,6 +283,24 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
         catch (ManagementDetailExpiredException) when (prop != "run")
         {
             return new { expired = true };
+        }
+    }
+
+    /// <summary>
+    /// The steps merge prop. A refused cursor (the run was rerun: a page belongs to one generation, 24 §17.2) answers no rows with the
+    /// notice, never the first page: the client appends what it gets, so a fallback page would mix generations before it resets the list.
+    /// </summary>
+    async Task<object> StepsAsync(DashboardRequest r)
+    {
+        var cursor = r.Q("cursor");
+        try
+        {
+            return await r.Session.ListWorkflowStepsAsync(r.Caller, runId, r.QInt("limit") ?? FirstSteps, cursor, r.Ct);
+        }
+        catch (ManagementValidationException ex) when (ex.Code == "invalid_cursor" && cursor is not null)
+        {
+            r.Notice = ex.Code;
+            return new ManagementPage<WorkflowStepSummary>([], DateTimeOffset.UtcNow, null);
         }
     }
 
@@ -301,17 +319,17 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
         var path = "/workflows/" + runId.ToString("D");
         await DashboardControls.RunAsync(r, read.CommandId, async () =>
         {
-            // The run must still be at the revision the reader saw; the session then checks the wait is open at this full address.
-            var run = await r.Session.GetWorkflowAsync(r.Caller, runId, r.Ct);
-            if (b.WaitId is null || run.Run.Revision != b.ExpectedRevision)
+            if (b.WaitId is null)
             {
-                return (false, "stale_wait", run.Run.Revision);
+                return (false, "stale_wait", null);
             }
 
-            // The command ID is the message ID: a resend is a duplicate, never a second delivery. A closed run or a retired address
-            // stored nothing, so it is reported as not applied.
+            // The command ID is the message ID. The store answers a resend of a stored message as a duplicate before anything else (a
+            // lost response is still applied, even after the run moved on or closed); a new message is bound to the wait and revision the
+            // reader saw in the store's signal transaction (409 stale_wait). A closed run or a retired address stored nothing: not applied.
             var sent = await r.Session.SignalWorkflowAsync(r.Caller, runId,
-                new WorkflowSignalRequest(b.EventName ?? "", read.CommandId.ToString("D"), b.Payload, b.CorrelationId, WaitId: b.WaitId), r.Ct);
+                new WorkflowSignalRequest(b.EventName ?? "", read.CommandId.ToString("D"), b.Payload, b.CorrelationId, WaitId: b.WaitId,
+                    ExpectedRevision: b.ExpectedRevision), r.Ct);
             return sent.Disposition is "accepted" or "duplicate" ? (true, null, null) : (false, sent.Disposition, null);
         }, path, new WorkflowRunPage(runId), path);
     }

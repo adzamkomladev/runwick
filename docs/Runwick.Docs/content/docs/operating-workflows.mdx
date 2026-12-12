@@ -38,7 +38,7 @@ Open the run and read the code on its page.
 | Control | What it does | Needs |
 |---|---|---|
 | **Start** | Starts a run from a name, a version, JSON input and an optional business ID. | `Workflows.Start` |
-| **Signal** | Sends an event to a run. Name the wait it is for (`waitId`) and it is refused with `stale_wait` unless that wait is still open at the same event name and correlation ID. The dashboard always does this. | `Workflows.Signal` |
+| **Signal** | Sends an event to a run. Name the wait it is for (`waitId`, optionally with the `expectedRevision` you saw) and the store refuses it with `stale_wait`, storing nothing, unless that wait is still open at the same event name and correlation ID when the signal is stored. Resending a message ID that was already stored is answered `duplicate`, even after the run finished. The dashboard always names the wait. | `Workflows.Signal` |
 | **Wake** | Ends an open sleep early. Any other kind of wait answers `workflow_wait_not_open`. | `Workflows.Wake` |
 | **Pause** and **resume** | Hold and release a run. A running body finishes its current stretch first. | `Workflows.Pause`, `Workflows.Resume` |
 | **Cancel** | Cancels the run and runs its cleanup. | `Workflows.Cancel` |

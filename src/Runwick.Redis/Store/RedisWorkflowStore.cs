@@ -1202,7 +1202,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     // ------------------------------------------------------------------ signals and abandonment
 
-    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct) =>
+    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
+        string? waitId = null, long? expectedRevision = null) =>
         Do<SignalDisposition?>("WorkflowSignal", async wx =>
     {
         // The inbox is not read (it holds every payload the run ever accepted): the duplicate check is one keyed field (24 §9).
@@ -1211,18 +1212,26 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             return null;
         }
 
-        if (Closed(run.Doc))
-        {
-            return SignalDisposition.RunClosed;
-        }
-
+        // Checked first, so the resend of a stored message gets the same answer after its run closed.
         if (!run.Fields[Sub(runId, 'c') + "\n" + "m:" + messageId].IsNull)
         {
             return SignalDisposition.Duplicate;
         }
 
+        if (Closed(run.Doc))
+        {
+            return SignalDisposition.RunClosed;
+        }
+
         // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
         var address = run.Waits.Values.Where(w => w.Kind is "event" or "read" or "member" && w.EventName == eventName && w.CorrelationId == correlationId).ToList();
+
+        // Bound to a wait (24 §17.4): in the guarded commit, the run is at the revision the caller saw and that wait is open at this address.
+        if (waitId is not null && ((expectedRevision is { } rev && rev != run.Doc.Revision)
+            || !address.Any(w => w.WaitId == waitId && w.State == "open" && (w.DueAt is null || w.DueAt > wx.Now))))
+        {
+            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address.");
+        }
         if (!address.Any(w => w.State == "open") && address.Any(w => w.State != "open" && (w.Kind == "member" || w.CorrelationId is not null)))
         {
             return SignalDisposition.Retired;
@@ -1241,7 +1250,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         }
 
         // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins.
-        var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > wx.Now))
+        var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > wx.Now) && (waitId is null || w.WaitId == waitId))
             .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
         if (wait is null)
         {

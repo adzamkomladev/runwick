@@ -104,7 +104,7 @@ public sealed class WorkflowSuspensionTests
             IServiceProvider attemptScope, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload,
-            CancellationToken ct) => throw new NotSupportedException();
+            CancellationToken ct, string? waitId = null, long? expectedRevision = null) => throw new NotSupportedException();
 
         public Task<bool?> AbandonAsync(Guid runId, string reason, bool whenDue, CancellationToken ct) => throw new NotSupportedException();
 

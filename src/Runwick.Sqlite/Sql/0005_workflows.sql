@@ -206,6 +206,10 @@ CREATE INDEX runwick_wf_runs_business ON runwick_wf_runs (application, name, bus
 -- Replay reads a consumed message by the wait that consumed it (24 §2.2): one index probe per wait, never a scan of the run's inbox.
 CREATE INDEX runwick_wf_inbox_consumed ON runwick_wf_inbox (run_id, consumed_by_wait) WHERE consumed_by_wait IS NOT NULL;
 
+-- Management pages (24 §17.2, PLAN-04): a run's steps and operator history in page order, so a page needs no sort.
+CREATE INDEX runwick_wf_steps_page ON runwick_wf_steps (run_id, ordinal, step_id);
+CREATE INDEX runwick_wf_history_page ON runwick_wf_history (run_id, resulting_revision, command_id);
+
 -- Workflow commands and disclosures are management audit rows (24 §17.3). SQLite cannot alter a CHECK, so the table is rebuilt with
 -- the new operations and the target kind 'workflow'; rows, audit IDs and the AUTOINCREMENT sequence carry over.
 CREATE TABLE runwick_management_audit_next (

@@ -69,8 +69,9 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => C(inner.ContinueAsync(runId, attemptId, next, attributes, attemptScope, ct));
 
-    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct) =>
-        C(inner.SignalAsync(runId, eventName, correlationId, messageId, payload, ct));
+    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
+        string? waitId = null, long? expectedRevision = null) =>
+        C(inner.SignalAsync(runId, eventName, correlationId, messageId, payload, ct, waitId, expectedRevision));
 
     public Task<bool?> AbandonAsync(Guid runId, string reason, bool whenDue, CancellationToken ct) => C(inner.AbandonAsync(runId, reason, whenDue, ct));
 
@@ -103,6 +104,8 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
         C(inner.CountBucketsAsync(filter, bucket, ct));
 
     public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => C(inner.ReadRunAsync(runId, ct));
+
+    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => C(inner.ReadRunMetadataAsync(runId, ct));
 
     public Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct) =>
         C(inner.ReadStepsAsync(runId, after, limit, ct));

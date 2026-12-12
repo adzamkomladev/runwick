@@ -458,13 +458,16 @@ internal sealed partial class RedisWorkflowStore
         return new WorkflowSample([.. runs.Where(r => r.Value > 0).Select(r => (r.Key.Item1, r.Key.Item2, r.Value))], oldest, overdue, wx.Now);
     }
 
-    /// <summary>The run's head and read time for a paged read: the doc field only, never the input; null when unknown here.</summary>
-    async Task<(Wx Wx, WorkflowRunHead Head)?> PageHeadAsync(Guid runId, CancellationToken ct)
+    /// <summary>
+    /// The run's head (the doc field only, never the input), read time and the record hashes of a paged read, all in one read script so
+    /// at one revision: a rerun or expiry between head and records cannot mix generations (24 §17.2). Null when unknown here.
+    /// </summary>
+    async Task<(Wx Wx, WorkflowRunHead Head, RedisResult[] Records)?> PageAsync(Guid runId, CancellationToken ct, params char[] parts)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        var a = await ReadAsync(wx, [("G", RunKey(runId), "doc", "")]).ConfigureAwait(false);
-        return a[0].IsNull || Dec<WfRunDoc>((RedisValue)a[0]) is not { } d || d.Application != App ? null : (wx, HeadOf(runId, d));
+        var a = await ReadAsync(wx, [("G", RunKey(runId), "doc", ""), .. parts.Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
+        return a[0].IsNull || Dec<WfRunDoc>((RedisValue)a[0]) is not { } d || d.Application != App ? null : (wx, HeadOf(runId, d), a[1..]);
     }
 
     /// <summary>
@@ -473,12 +476,12 @@ internal sealed partial class RedisWorkflowStore
     /// </summary>
     public async Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct)
     {
-        if (await PageHeadAsync(runId, ct).ConfigureAwait(false) is not { } h)
+        if (await PageAsync(runId, ct, 's', 'w').ConfigureAwait(false) is not { } h)
         {
             return null;
         }
 
-        var a = await ReadAsync(h.Wx, [("H", Sub(runId, 's'), "", ""), ("H", Sub(runId, 'w'), "", "")]).ConfigureAwait(false);
+        var a = h.Records;
         var all = Hash(a[0]).Values.Select(v => Dec<WfStep>(v)).ToList();
         var page = all.Where(s => after is not { } x || s.Ordinal > x.Ordinal || (s.Ordinal == x.Ordinal && string.CompareOrdinal(s.StepId, x.StepId) > 0))
             .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).Take(limit)
@@ -492,12 +495,12 @@ internal sealed partial class RedisWorkflowStore
     /// <summary>A history page (24 §17.2): only the history hash is read. shortcut: as <see cref="ReadStepsAsync"/>, ordered here.</summary>
     public async Task<WorkflowHistoryPage?> ReadHistoryAsync(Guid runId, (long Revision, Guid CommandId)? after, int limit, CancellationToken ct)
     {
-        if (await PageHeadAsync(runId, ct).ConfigureAwait(false) is not { } h)
+        if (await PageAsync(runId, ct, 'h').ConfigureAwait(false) is not { } h)
         {
             return null;
         }
 
-        var a = await ReadAsync(h.Wx, [("H", Sub(runId, 'h'), "", "")]).ConfigureAwait(false);
+        var a = h.Records;
         var rows = Hash(a[0]).Select(kv => HistoryRow(kv.Key, kv.Value))
             .Where(x => after is not { } p || x.ResultingRevision > p.Revision || (x.ResultingRevision == p.Revision && x.CommandId.CompareTo(p.CommandId) > 0))
             .OrderBy(x => x.ResultingRevision).ThenBy(x => x.CommandId).Take(limit).ToList();
@@ -512,12 +515,22 @@ internal sealed partial class RedisWorkflowStore
             o["details"]?.ToJsonString() ?? "{}", DateTimeOffset.Parse((string)o["occurredAt"]!, CultureInfo.InvariantCulture));
     }
 
-    public async Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct)
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: true, ct);
+
+    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: false, ct);
+
+    /// <summary>
+    /// The run's records; without <paramref name="values"/> only the doc and the step, attempt, wait, attribute and superseded hashes are
+    /// read (no input, results, inbox, history or activations, 24 §17.2): a stored run result reads as empty bytes, step results as null.
+    /// </summary>
+    async Task<WorkflowRunRead?> ReadRunAsync(Guid runId, bool values, CancellationToken ct)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        var a = await ReadAsync(wx, [("H", RunKey(runId), "", ""), .. "stwiaxhvrc".Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
-        var head = Hash(a[0]);
+        // Without values the skipped hashes are read as a key that never exists (an empty hash), so the positions below stay the same.
+        var a = await ReadAsync(wx, [values ? ("H", RunKey(runId), "", "") : ("G", RunKey(runId), "doc", ""),
+            .. "stwiaxhvrc".Select(p => ("H", Sub(runId, values || p is 's' or 't' or 'w' or 'a' or 'x' ? p : '-'), "", ""))]).ConfigureAwait(false);
+        var head = values ? Hash(a[0]) : a[0].IsNull ? [] : new Dictionary<string, RedisValue>(StringComparer.Ordinal) { ["doc"] = (RedisValue)a[0] };
         if (!head.TryGetValue("doc", out var docValue) || Dec<WfRunDoc>(docValue) is not { } d || d.Application != App)
         {
             return null;
@@ -525,7 +538,9 @@ internal sealed partial class RedisWorkflowStore
 
         var results = Hash(a[9]);
         var steps = Hash(a[1]).Values.Select(v => Dec<WfStep>(v)).Select(s => new WorkflowStepRow(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence,
-            s.State, s.Result ?? (results.TryGetValue(s.StepId, out var r) ? (byte[])r! : null), s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation, s.CreatedAt, s.CompletedAt, s.ResultType) { DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom })
+            s.State, !values ? null : s.Result ?? (results.TryGetValue(s.StepId, out var r) ? (byte[])r! : null), s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation,
+            s.CreatedAt, s.CompletedAt, s.ResultType)
+        { DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom, HasResult = s.HasResult || s.Result is not null || results.ContainsKey(s.StepId) })
             .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).ToList();
         var attempts = Hash(a[2]).Select(kv => (Step: kv.Key[..kv.Key.LastIndexOf('|')], Attempt: Dec<StepAttempt>(kv.Value)))
             .Select(x => new WorkflowAttemptRow(x.Step, x.Attempt.Attempt, x.Attempt.StartedAt, x.Attempt.EndedAt, x.Attempt.Outcome, x.Attempt.ErrorCode,
@@ -545,7 +560,8 @@ internal sealed partial class RedisWorkflowStore
                 x.Attempts, x.SupersededAt);
         }).OrderBy(x => x.SupersededAt).ThenBy(x => x.Kind, StringComparer.Ordinal).ThenBy(x => x.RecordId, StringComparer.Ordinal).ToList();
         var history = Hash(a[7]).Select(kv => HistoryRow(kv.Key, kv.Value)).OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId).ToList();
-        return new WorkflowRunRead(HeadOf(runId, d), head.TryGetValue("input", out var input) ? (byte[])input! : [], d.Result, d.ErrorMessage, d.CleanupError,
+        return new WorkflowRunRead(HeadOf(runId, d), head.TryGetValue("input", out var input) ? (byte[])input! : [],
+            values || d.Result is null ? d.Result : [], d.ErrorMessage, d.CleanupError,
             d.CompensationError, attributes, steps, attempts, waits, inbox, superseded, history, wx.Now)
         {
             Activations = [.. Hash(a[8]).Values.Select(v => Dec<WorkflowActivationRow>(v)).OrderBy(x => x.Seq)],

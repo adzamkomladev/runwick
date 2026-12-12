@@ -362,6 +362,33 @@ public sealed class SqliteWorkflowTransactionTests
         held.Rollback();
     }
 
+    [Fact]
+    [Trait("Case", "PLAN-04")]
+    public async Task Steps_and_history_pages_read_their_rows_in_index_order_without_a_sort()
+    {
+        await using var f = await Start("sqwfplan");
+        using var conn = Business(f);
+        foreach (var sql in new[]
+        {
+            "SELECT step_id FROM runwick_wf_steps WHERE run_id = x'00' ORDER BY ordinal, step_id LIMIT 51",
+            "SELECT step_id FROM runwick_wf_steps WHERE run_id = x'00' AND (ordinal, step_id) > (3, 'a') ORDER BY ordinal, step_id LIMIT 51",
+            "SELECT command_id FROM runwick_wf_history WHERE run_id = x'00' ORDER BY resulting_revision, command_id LIMIT 101",
+            "SELECT command_id FROM runwick_wf_history WHERE run_id = x'00' AND (resulting_revision, command_id) > (3, x'00') ORDER BY resulting_revision, command_id LIMIT 101",
+        })
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "EXPLAIN QUERY PLAN " + sql;
+            using var r = cmd.ExecuteReader();
+            var plan = new List<string>();
+            while (r.Read())
+            {
+                plan.Add(r.GetString(3));
+            }
+
+            Assert.DoesNotContain(plan, p => p.Contains("TEMP B-TREE", StringComparison.Ordinal));
+        }
+    }
+
     [Theory]
     [Trait("Case", "WF-B4")]
     [InlineData(false)]

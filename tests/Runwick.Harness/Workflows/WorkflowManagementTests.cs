@@ -624,15 +624,82 @@ public abstract class WorkflowManagementTestsBase
         var signal = new WorkflowSignalRequest("go", "m-1", JsonNode.Parse("\"yes\""), "c-1", WaitId: wait);
         Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, corr, signal, Ct)).Disposition);
         await WaitState(w, corr, "completed");
-        // A resend of the stored message is answered by the store (the run has closed since), not refused as stale_wait.
-        Assert.Equal("run_closed", (await session.SignalWorkflowAsync(Admin, corr, signal, Ct)).Disposition);
-        Assert.Equal("stale_wait", (await Assert.ThrowsAsync<ManagementConflictException>(() => session.SignalWorkflowAsync(Admin, corr,
-            signal with { MessageId = "m-2" }, Ct))).Code);
+        // A resend of the stored message (a lost response) is a duplicate, the applied answer, even though the run has closed since: never
+        // stale_wait or run_closed (final-mgmt D).
+        Assert.Equal("duplicate", (await session.SignalWorkflowAsync(Admin, corr, signal, Ct)).Disposition);
+        // A new message to the closed run stores nothing: the store answers run_closed before it looks at the wait.
+        Assert.Equal("run_closed", (await session.SignalWorkflowAsync(Admin, corr, signal with { MessageId = "m-2" }, Ct)).Disposition);
 
         // A fork copies no wait, so its preview names the event received before the cut; an in-place rerun keeps it.
         var stepB = (await session.ListWorkflowStepsAsync(Admin, corr, cancellationToken: Ct)).Items.Single(x => x.Name == "b").StepId;
         Assert.Equal(["go"], (await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("fork", corr, stepB), Ct)).Cut!.FreshInput);
         Assert.Empty((await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("rerun", corr, stepB), Ct)).Cut!.FreshInput);
+    }
+
+    [Fact]
+    [Trait("Case", "WF-MGMT-SIGNAL")]
+    public async Task A_signal_is_checked_against_its_own_member_contract_and_bound_to_its_wait_in_the_store()
+    {
+        await using var f = await Start("wfmgmt_sig");
+        var scripts = new SuiteScripts();
+        // One group, two members with the same event name: A takes a string, B a number (24 §7.3: distinct addresses, own types).
+        scripts.Scripts["group"] = async (_, wf, _) =>
+        {
+            var m = (await wf.WaitForAnyAsync("decision", [EventSpec.For<string>("decision", "A"), EventSpec.For<int>("decision", "B")])).Value!;
+            return m.Member.CorrelationId + "=" + m.Value;
+        };
+        // Two waits in a row at one address: a message bound to the first must never be left for the second.
+        scripts.Scripts["twice"] = async (_, wf, _) =>
+            (await wf.WaitForEventAsync<string>("go")).Value + "+" + (await wf.WaitForEventAsync<string>("go")).Value;
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        async Task<Guid> Run(string script) => (await session.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+            JsonNode.Parse($$"""{"script":"{{script}}"}""")), Ct)).RunId;
+        async Task<List<WorkflowWaitRow>> Open(Guid run) => [.. (await store.ReadRunAsync(run, Ct))!.Waits.Where(x => x.State == "open")];
+        async Task<int> Inbox(Guid run) => (await store.ReadRunAsync(run, Ct))!.Inbox.Count;
+
+        // final-mgmt B: the payload is checked against the addressed member's type, not the first member with that event name.
+        var group = await Run("group");
+        await WaitState(w, group, "waiting");
+        var b = (await Open(group)).Single(x => x.CorrelationId == "B").WaitId;
+        var wrong = await Assert.ThrowsAsync<ManagementValidationException>(() => session.SignalWorkflowAsync(Admin, group,
+            new WorkflowSignalRequest("decision", "d-0", JsonNode.Parse("\"text\""), "B", WaitId: b), Ct));
+        Assert.Equal("workflow_signal_type_mismatch", wrong.Code);
+        Assert.Equal(0, await Inbox(group));
+        var a = (await Open(group)).Single(x => x.CorrelationId == "A").WaitId; // and the other way round, whichever member is read first
+        Assert.Equal("workflow_signal_type_mismatch", (await Assert.ThrowsAsync<ManagementValidationException>(() => session.SignalWorkflowAsync(Admin, group,
+            new WorkflowSignalRequest("decision", "d-00", JsonNode.Parse("5"), "A", WaitId: a), Ct))).Code);
+        Assert.Equal(0, await Inbox(group));
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, group, new WorkflowSignalRequest("decision", "d-1", JsonNode.Parse("5"), "B"), Ct)).Disposition);
+        Assert.Equal("B=5", (await Client(w).WaitForResultAsync<string>(new WorkflowRunId(group), Ct).WaitAsync(Long)).Value);
+
+        // final-mgmt G: a bulk preview checks the expected generation too, as the command does.
+        var head = (await session.GetWorkflowAsync(Admin, group, Ct)).Run;
+        var item = Assert.Single((await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("bulk", Items:
+            [new WorkflowBulkTarget(group, "cancel", Guid.CreateVersion7(), head.Revision, head.Generation + 1)]), Ct)).Items!);
+        Assert.Equal(["stale_generation"], item.Blockers);
+
+        // The binding is decided in the store's signal transaction: a wait closed (or a revision moved) after the caller read it is
+        // refused there, so the message is not stored for the next wait at the address.
+        var twice = await Run("twice");
+        await WaitState(w, twice, "waiting");
+        var first = Assert.Single(await Open(twice)).WaitId;
+        var revision = (await store.GetAsync(twice, Ct))!.Revision;
+        Assert.Equal(SignalDisposition.Accepted, await store.SignalAsync(twice, "go", null, "g-1", "\"one\""u8.ToArray(), Ct)); // a competing delivery
+        await WorkerHost.WaitUntil(() => Open(twice).GetAwaiter().GetResult() is [var x] && x.WaitId != first, Long, "second wait");
+        var stale = await Assert.ThrowsAsync<WorkflowException>(() => store.SignalAsync(twice, "go", null, "g-2", "\"two\""u8.ToArray(), Ct, first, revision));
+        Assert.Equal("stale_wait", stale.Code);
+        var second = Assert.Single(await Open(twice)).WaitId;
+        revision = (await store.GetAsync(twice, Ct))!.Revision;
+        Assert.Equal("stale_wait", (await Assert.ThrowsAsync<WorkflowException>(() =>
+            store.SignalAsync(twice, "go", null, "g-2", "\"two\""u8.ToArray(), Ct, second, revision - 1))).Code);
+        Assert.Equal(1, await Inbox(twice)); // only the competing delivery was stored
+        Assert.Equal(SignalDisposition.Accepted, await store.SignalAsync(twice, "go", null, "g-2", "\"two\""u8.ToArray(), Ct, second, revision));
+        Assert.Equal("one+two", (await Client(w).WaitForResultAsync<string>(new WorkflowRunId(twice), Ct).WaitAsync(Long)).Value);
+        // A resend of a stored message is a duplicate first, whatever wait it names and though the run has closed.
+        Assert.Equal(SignalDisposition.Duplicate, await store.SignalAsync(twice, "go", null, "g-2", "\"two\""u8.ToArray(), Ct, first, revision));
     }
 
     [Fact]

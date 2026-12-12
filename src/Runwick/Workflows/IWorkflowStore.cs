@@ -269,8 +269,18 @@ internal interface IWorkflowStore
     Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct);
 
-    /// <summary>Stores the message; wakes the run when it is waiting on an open wait for the address. Null when the run does not exist.</summary>
-    Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct);
+    /// <summary>The refusal of a signal bound to a wait that is no longer open at its address (24 §17.4).</summary>
+    const string StaleWait = "stale_wait";
+
+    /// <summary>
+    /// Stores the message; wakes the run when it is waiting on an open wait for the address. Null when the run does not exist. A message
+    /// ID already stored in the chain is <c>Duplicate</c> first, whatever the run's state. With <paramref name="waitId"/> the signal is
+    /// bound in the same transaction (24 §17.4): unless the run is at <paramref name="expectedRevision"/> (when given) and that wait is open
+    /// and not yet due at this event name and correlation, it throws <see cref="WorkflowException"/> <see cref="StaleWait"/> and stores
+    /// nothing; else that wait is the one the message resolves.
+    /// </summary>
+    Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
+        string? waitId = null, long? expectedRevision = null);
 
     /// <summary>
     /// Latches an abandon reason (<c>cancelled</c>, or <c>timed_out</c> when <paramref name="whenDue"/> and the deadline is due)
@@ -328,6 +338,18 @@ internal interface IWorkflowStore
 
     /// <summary>One run with its records (steps, attempts, waits, inbox, superseded, history); null when unknown here.</summary>
     Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct);
+
+    /// <summary>
+    /// <see cref="ReadRunAsync"/> without values (24 §17.2): what summaries, counts, open waits, signal contracts and allowed actions need.
+    /// No input (empty), step or wait result (null; <see cref="WorkflowStepRow.HasResult"/> set), inbox, history or activation is read;
+    /// a stored run result reads as empty bytes. The default strips a full read (the test helper).
+    /// </summary>
+    async Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) =>
+        await ReadRunAsync(runId, ct).ConfigureAwait(false) is not { } run ? null : run with
+        {
+            Input = [], Result = run.Result is null ? null : [], Steps = [.. run.Steps.Select(s => s with { Result = null, HasResult = s.Result is not null })],
+            Waits = [.. run.Waits.Select(w => w with { Result = null })], Inbox = [], History = [], Activations = [],
+        };
 
     /// <summary>
     /// One page of a run's steps (24 §17.2) in <c>(ordinal, step_id)</c> order after <paramref name="after"/>, paged in the store and

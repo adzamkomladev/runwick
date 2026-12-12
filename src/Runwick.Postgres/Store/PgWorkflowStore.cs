@@ -12,7 +12,8 @@ namespace Runwick.Postgres.Store;
 internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJobDispatcher dispatcher, Hosting.RunwickRuntime runtime, PgRunner runner,
     PgStore store, TimeProvider time) : IWorkflowStore
 {
-    async Task<T> InTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct)
+    async Task<T> InTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct,
+        System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
     {
         // The producer lane's gate keeps workflow calls inside the work pool's budget (04 §9.1), like every producer call.
         // Ready first: the handshake needs a producer permit itself, so taking it under the gate could deadlock.
@@ -21,7 +22,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await RunInTransaction(body, ct).ConfigureAwait(false);
+            return await RunInTransaction(body, ct, isolation).ConfigureAwait(false);
         }
         finally
         {
@@ -29,12 +30,13 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         }
     }
 
-    async Task<T> RunInTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct)
+    async Task<T> RunInTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct,
+        System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
     {
         var conn = await sources.For(PgLane.Producer).OpenConnectionAsync(ct).ConfigureAwait(false);
         await using (conn.ConfigureAwait(false))
         {
-            var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+            var tx = await conn.BeginTransactionAsync(isolation, ct).ConfigureAwait(false);
             await using (tx.ConfigureAwait(false))
             {
                 await Gate(conn, tx, ct).ConfigureAwait(false);
@@ -791,7 +793,8 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         return true;
     }, ct);
 
-    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct) =>
+    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
+        string? waitId = null, long? expectedRevision = null) =>
         InTransaction<SignalDisposition?>(async (conn, tx) =>
     {
         if (await Lock(conn, tx, runId, ct).ConfigureAwait(false) is not { } run)
@@ -799,13 +802,9 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             return null;
         }
 
-        if (Closed(run))
-        {
-            return SignalDisposition.RunClosed;
-        }
-
         // A message ID is a duplicate across the whole continuation chain (24 §9): every member keeps the business ID, and a
         // consumed message stays in its member's inbox, so a resend after a lost reply is not delivered to the successor again.
+        // Checked first, so the resend of a stored message gets the same answer after its run closed.
         if (await Rows(conn, tx, """
             SELECT 1 FROM runwick.wf_inbox
             WHERE message_id = @message AND run_id IN (SELECT run_id FROM runwick.wf_runs WHERE application = @app AND name = @name AND business_id = @business)
@@ -813,6 +812,21 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             """, r => 1, ct, ("message", messageId), ("app", run.Application), ("name", run.Name), ("business", run.BusinessId)).ConfigureAwait(false) is [_])
         {
             return SignalDisposition.Duplicate;
+        }
+
+        if (Closed(run))
+        {
+            return SignalDisposition.RunClosed;
+        }
+
+        // Bound to a wait (24 §17.4): under the run lock, the run is at the revision the caller saw and that wait is open at this address.
+        if (waitId is not null && ((expectedRevision is { } rev && rev != run.Revision) || await Rows(conn, tx, """
+            SELECT 1 FROM runwick.wf_waits
+            WHERE run_id = @run AND wait_id = @wait AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
+              AND correlation_id IS NOT DISTINCT FROM @correlation::text AND (due_at IS NULL OR due_at > @now)
+            """, r => 1, ct, ("run", runId), ("wait", waitId), ("event", eventName), ("correlation", correlationId), ("now", run.Now)).ConfigureAwait(false) is []))
+        {
+            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address.");
         }
 
         // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
@@ -848,10 +862,10 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         var wait = (await Rows(conn, tx, """
             SELECT wait_id, kind, group_id FROM runwick.wf_waits
             WHERE run_id = @run AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
-              AND correlation_id IS NOT DISTINCT FROM @correlation::text AND (due_at IS NULL OR due_at > @now)
+              AND correlation_id IS NOT DISTINCT FROM @correlation::text AND (due_at IS NULL OR due_at > @now) AND (@wait::text IS NULL OR wait_id = @wait::text)
             ORDER BY created_at, wait_id LIMIT 1
             """, r => (Id: r.GetString(0), Kind: r.GetString(1), Group: Text(r, 2)), ct, ("run", runId), ("event", eventName),
-            ("correlation", correlationId), ("now", run.Now)).ConfigureAwait(false)).SingleOrDefault();
+            ("correlation", correlationId), ("now", run.Now), ("wait", waitId)).ConfigureAwait(false)).SingleOrDefault();
         if (wait.Id is null)
         {
             return SignalDisposition.Accepted;

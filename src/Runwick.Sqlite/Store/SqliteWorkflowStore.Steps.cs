@@ -30,7 +30,7 @@ internal sealed partial class SqliteWorkflowStore
         try
         {
             using var conn = SqFile.Open(executor.ConnectionString, (int)options.WriterBusyTimeout.TotalMilliseconds, executor.Persistence);
-            using var transaction = BeginStepWrite(conn, op);
+            using var transaction = await BeginStepWriteAsync(conn, op, ct).ConfigureAwait(false);
             Gate(NewTx(conn, transaction, op, ct));
             value = await body(transaction, step).ConfigureAwait(false);
             if (transaction.Connection is null)
@@ -48,7 +48,8 @@ internal sealed partial class SqliteWorkflowStore
             }
             catch (SqBusyException ex)
             {
-                unknown = new StoreNotAppliedException("transient_conflict_exhausted", ex.InnerException); // rolled back on dispose
+                // A refused COMMIT rolls back when the transaction is disposed: known not applied, an ordinary failed try (no verification).
+                throw new StoreNotAppliedException("transient_conflict_exhausted", ex.InnerException);
             }
             catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
             {
@@ -85,15 +86,23 @@ internal sealed partial class SqliteWorkflowStore
         return value;
     }
 
-    SqliteTransaction BeginStepWrite(SqliteConnection conn, SqOp op)
+    /// <summary>BEGIN IMMEDIATE with the runner's busy retries (20 §4.1), as every workflow write: nothing ran before it is granted.</summary>
+    async Task<SqliteTransaction> BeginStepWriteAsync(SqliteConnection conn, SqOp op, CancellationToken ct)
     {
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            return BeginWrite(conn, op);
-        }
-        catch (SqBusyException ex)
-        {
-            throw new StoreNotAppliedException("transient_conflict_exhausted", ex.InnerException); // nothing ran: an ordinary failed try
+            try
+            {
+                return BeginWrite(conn, op);
+            }
+            catch (SqBusyException) when (attempt < SqRunner.MaxTransientRetries && Remaining(op) > TimeSpan.Zero && !ct.IsCancellationRequested)
+            {
+                await BusyDelay(op, attempt, ct).ConfigureAwait(false);
+            }
+            catch (SqBusyException ex)
+            {
+                throw new StoreNotAppliedException(Remaining(op) <= TimeSpan.Zero ? "command_expired" : "transient_conflict_exhausted", ex.InnerException);
+            }
         }
     }
 

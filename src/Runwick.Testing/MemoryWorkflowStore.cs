@@ -644,7 +644,8 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         }
     }
 
-    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct)
+    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
+        string? waitId = null, long? expectedRevision = null)
     {
         lock (_lock)
         {
@@ -653,19 +654,24 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 return Task.FromResult<SignalDisposition?>(null);
             }
 
-            if (Terminal(run.State))
-            {
-                return Task.FromResult<SignalDisposition?>(SignalDisposition.RunClosed);
-            }
-
-            // A message ID is a duplicate across the whole continuation chain (24 §9), consumed messages included.
+            // A message ID is a duplicate across the whole continuation chain (24 §9), consumed messages included; checked before closed.
             if (_runs.Values.Any(r => r.Start.Name == run.Start.Name && r.BusinessId == run.BusinessId && r.Inbox.Any(m => m.MessageId == messageId)))
             {
                 return Task.FromResult<SignalDisposition?>(SignalDisposition.Duplicate);
             }
 
+            if (Terminal(run.State))
+            {
+                return Task.FromResult<SignalDisposition?>(SignalDisposition.RunClosed);
+            }
+
             // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
             var address = run.Waits.Values.Where(w => w.Kind is "event" or "read" or "member" && w.EventName == eventName && w.CorrelationId == correlationId).ToList();
+            if (waitId is not null && ((expectedRevision is { } rev && rev != run.Revision)
+                || !address.Any(w => w.WaitId == waitId && w.State == "open" && (w.DueAt is null || w.DueAt > Now))))
+            {
+                throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address.");
+            }
             if (!address.Any(w => w.State == "open") && address.Any(w => w.Kind == "member" || w.CorrelationId is not null))
             {
                 return Task.FromResult<SignalDisposition?>(SignalDisposition.Retired);
@@ -679,7 +685,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
             }
 
             // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins.
-            var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > Now))
+            var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > Now) && (waitId is null || w.WaitId == waitId))
                 .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
             if (wait is null)
             {
