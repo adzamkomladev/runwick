@@ -24,16 +24,22 @@ internal sealed class ResourceMeter
     static long _starts;
     static int _active;
 
+    // Workflow step tries (24 §19.4) share the sampler but are not worker attempts: they never raise an attempt's overlap count.
+    static long _nestedStarts;
+    static int _nested;
+
     readonly TimeSpan _cpuStart;
     readonly long _allocStart;
     readonly long _wsStart;
     readonly long _startsBefore;
     readonly int _othersAtStart;
+    readonly bool _isNested;
     long _wsPeak;
     AttemptResourceUsage? _result;
 
-    ResourceMeter(int othersAtStart, long startsBefore)
+    ResourceMeter(int othersAtStart, long startsBefore, bool nested = false)
     {
+        _isNested = nested;
         _othersAtStart = othersAtStart;
         _startsBefore = startsBefore;
         if (othersAtStart == 0)
@@ -55,6 +61,20 @@ internal sealed class ResourceMeter
         return meter;
     }
 
+    /// <summary>
+    /// A step try inside a running activation attempt: the same process-wide figures, sharing the working-set sampler, without
+    /// registering as a worker attempt. Its overlap counts the other worker attempts (not its own activation) and sibling tries.
+    /// </summary>
+    public static ResourceMeter StartNested()
+    {
+        _ = Sampler.Value;
+        var siblings = Interlocked.Increment(ref _nested) - 1;
+        var others = Math.Max(0, Volatile.Read(ref _active) - 1) + siblings;
+        var meter = new ResourceMeter(others, Volatile.Read(ref _starts) + Interlocked.Increment(ref _nestedStarts), nested: true);
+        Active[meter] = 0;
+        return meter;
+    }
+
     /// <summary>Ends the window once; later calls return the same figures (a Finish is frozen and may be resubmitted).</summary>
     public AttemptResourceUsage Stop()
     {
@@ -66,7 +86,7 @@ internal sealed class ResourceMeter
         var cpu = Environment.CpuUsage.TotalTime - _cpuStart;
         var alloc = GC.GetTotalAllocatedBytes(false) - _allocStart;
         var wsEnd = Volatile.Read(ref _workingSet);
-        var startedSince = Volatile.Read(ref _starts) - _startsBefore;
+        var startedSince = _isNested ? Volatile.Read(ref _starts) + Volatile.Read(ref _nestedStarts) - _startsBefore : Volatile.Read(ref _starts) - _startsBefore;
         var usage = new AttemptResourceUsage(Math.Max(0, cpu.Ticks / 10), Math.Max(0, alloc), _wsStart, wsEnd,
             Math.Max(Interlocked.Read(ref _wsPeak), wsEnd), (int)Math.Min(int.MaxValue, _othersAtStart + startedSince));
         if (Interlocked.CompareExchange(ref _result, usage, null) is { } raced)
@@ -75,7 +95,7 @@ internal sealed class ResourceMeter
         }
 
         Active.TryRemove(this, out _);
-        Interlocked.Decrement(ref _active);
+        Interlocked.Decrement(ref _isNested ? ref _nested : ref _active);
         return usage;
     }
 

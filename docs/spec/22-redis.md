@@ -17,6 +17,7 @@ Not in SP-025 [choice]: Redis Cluster beyond the opt-in single-slot authority of
 
 ## Changes
 
+- (2026-12-12, layout revision 4, workflows B7) `wf:runs` is replaced by bounded sorted indexes (`wf:ix:*`, §3.1, 24 §19.7) kept by the same workflow scripts, and each run gains `wf:<run>:v` (activation timings). Layout 4 is unreleased, so it is edited in place.
 - (2026-12-12, layout revision 4, workflows B4) The store runs durable workflows (24 §16). Layout 4 only adds keys, all under the application's prefix and so in its hash slot: `wf:<run>` and its parts, `wf:bind`, `wf:runs`, `wf:kids`, `wf:attrs` (§3.1). Two new scripts: `wf_read` (read path) and `wf_commit` (one workflow transition, with the activation job's finish and the new jobs in the same script). A layout 3 store upgrades in place (`AppliedPhases = [layout-4]`, §9.2 step 5); nothing is rewritten. Still no caller transactions (§8): there is no Redis workflow starter.
 - (2026-12-07, v0.3.0) Eligible plain dispatches use the lean Lua path in §4.1. Requests outside that path are handled by the generic script before any write. Layout 3, receipts, event rows and the selected durability profile keep their existing rules.
 - (2026-12-07, spec matches the code, Stage 7 Phase 2) No code, layout or script change. §4.1 now lists `Dispatch/1` and `DispatchMany/1` among the lean paths, with their hand-over cases, and says the Functions library holds the add script too: with `UseFunctions` on, adds are called by `FCALL` like the worker operations. Both were already so in the code (`RxScript.Lean`); the text still said the add stayed script-only. Measured again in Stage 7: Functions on gives no gain (drain 1.01×, adds 0.99 to 1.05×, bulk 0.95 to 0.97×), so it stays off by default.
@@ -178,7 +179,9 @@ Every application key is `rw:{<hex>}:<suffix>`. The records are those of Postgre
 | `wf_runs` (layout 4) | `wf:<run>` | hash | `doc` = the run row as JSON, `input` = input bytes, `cas` = decimal change counter, `owner` = owning attempt ID (the fence) |
 | `wf_steps`, `wf_step_attempts`, `wf_waits`, `wf_inbox`, `wf_attributes`, `wf_superseded`, `wf_history` | `wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h` | hash | field = step ID, `<step>\|<attempt>`, wait ID, inbox sequence (plus `m:<message ID>` → sequence), attribute name, `<command>\|<kind>\|<record>`, command ID; value JSON |
 | `wf_bindings` | `wf:bind` | hash | field = `<utf8 length of name>:<name><business ID>`, value JSON {run, input digest, created} |
-| run index, recovery cursor | `wf:runs` | sorted set | score 0, member run ID (lexical order) |
+| run indexes (24 §19.7) | `wf:ix:c`, `wf:ix:k:<cell>`, `wf:ix:cells` | sorted set | score 0; member `<inverted created ticks D19>\|<run>` (newest first), per cell of (name, version, queue, state, attention code); the cell registry |
+| active, deadline, retention, age and due indexes (24 §19.7) | `wf:ix:act`, `wf:ix:dl`, `wf:ix:done`, `wf:ix:since:<queue>:<state>`, `wf:ix:due` | sorted set | score 0; members `<run>`, `<ticks D19>\|<run>` (`wf:ix:due`: `<ticks>\|<queue>\|<run>`) |
+| `wf_activations` | `wf:<run>:v` | hash | field = activation sequence, value JSON {eligible, claimed, reason, wait} |
 | `wf_child_jobs` | `wf:kids` | hash | field = child job ID, value `<run>\|<wait ID>` (paged with `HSCAN` by the recovery pass) |
 | attribute filter index | `wf:attrs` | sorted set | score 0, member `<len>:<name><len>:<value><run>` |
 

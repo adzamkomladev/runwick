@@ -12,7 +12,7 @@ namespace Runwick.Telemetry;
 /// a queue whose sample is older than 3 periods reports nothing, while <c>runwick.collector.snapshot.age</c> keeps growing.
 /// </summary>
 internal sealed class ApplicationMetricsCollector(RunwickRuntime runtime, RunwickTelemetryOptions options, TimeProvider time, ILogger logger,
-    ITelemetrySampleStore? sampleStore = null)
+    ITelemetrySampleStore? sampleStore = null, Workflows.IWorkflowStore? workflows = null)
     : IRunwickComponent, IDisposable
 {
     public const int QueuesPerSample = 64;
@@ -27,6 +27,11 @@ internal sealed class ApplicationMetricsCollector(RunwickRuntime runtime, Runwic
     sealed record Sampled(long Due, double OldestAgeSeconds, long LocalAt);
 
     sealed record State(ImmutableDictionary<string, Sampled> Queues, Sampled? Schedules, long? LastSuccess);
+
+    /// <summary>The workflow gauges' last snapshot (24 §19.2), with the local time it was taken; stale after 3 periods like the queues.</summary>
+    sealed record WorkflowState(Workflows.WorkflowSample Sample, long LocalAt);
+
+    WorkflowState? _workflows;
 
     public long Samples;
 
@@ -86,7 +91,33 @@ internal sealed class ApplicationMetricsCollector(RunwickRuntime runtime, Runwic
             RunwickLog.CollectorSampleFailed(logger, ex is RunwickException r ? r.Code : ex is OperationCanceledException ? "budget_exceeded" : ex.GetType().Name);
         }
 
+        await SampleWorkflowsAsync().ConfigureAwait(false);
         await UnsupportedBacklogAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>One indexed workflow read per period with its own 1 s budget; only when this host registers workflows.</summary>
+    async Task SampleWorkflowsAsync()
+    {
+        if (workflows is null)
+        {
+            return;
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        budget.CancelAfter(Budget);
+        try
+        {
+            var sample = await workflows.SampleAsync(Workflows.WorkflowTelemetry.OverdueGrace, budget.Token).ConfigureAwait(false);
+            _workflows = new WorkflowState(sample, time.GetTimestamp());
+            foreach (var (queue, waits) in sample.Overdue.Where(o => o.Runs > 0))
+            {
+                RunwickLog.WorkflowWakeStalled(logger, Telemetry.Queue(queue), waits, (int)Workflows.WorkflowTelemetry.OverdueGrace.TotalSeconds);
+            }
+        }
+        catch (Exception ex) when (!_stop.IsCancellationRequested)
+        {
+            RunwickLog.CollectorSampleFailed(logger, ex is RunwickException r ? r.Code : ex is OperationCanceledException ? "budget_exceeded" : ex.GetType().Name);
+        }
     }
 
     long _backlogCheckedAt;
@@ -156,8 +187,34 @@ internal sealed class ApplicationMetricsCollector(RunwickRuntime runtime, Runwic
         }
 
         var age = time.GetElapsedTime(state.LastSuccess ?? _startedAt, now).TotalSeconds;
-        return new CollectorGauges(due, oldest, review, overdue, [new(age, collector)]);
+        List<Measurement<double>> wfRuns = [], wfOldest = [], wfOverdue = [];
+        if (_workflows is { } wf && time.GetElapsedTime(wf.LocalAt, now) < staleAfter)
+        {
+            var at = wf.Sample.ObservedAt;
+            foreach (var (queue, runState, runs) in wf.Sample.Runs)
+            {
+                wfRuns.Add(new(runs, Tag("runwick.queue", Telemetry.Queue(queue)), Tag("runwick.workflow.state", runState), collector));
+            }
+
+            foreach (var (queue, runState, since) in wf.Sample.Oldest)
+            {
+                wfOldest.Add(new(Math.Max(0, (at - since).TotalSeconds), Tag("runwick.queue", Telemetry.Queue(queue)),
+                    Tag("runwick.reason", runState == "needs_attention" ? "attention" : runState), collector));
+            }
+
+            foreach (var (queue, waits) in wf.Sample.Overdue)
+            {
+                wfOverdue.Add(new(waits, Tag("runwick.queue", Telemetry.Queue(queue)), collector));
+            }
+        }
+
+        return new CollectorGauges(due, oldest, review, overdue, [new(age, collector)])
+        {
+            WorkflowRuns = wfRuns, WorkflowOldest = wfOldest, WorkflowOverdue = wfOverdue,
+        };
     }
+
+    static KeyValuePair<string, object?> Tag(string key, object? value) => new(key, value);
 
     public async Task StopAsync(CancellationToken ct)
     {

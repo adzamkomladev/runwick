@@ -175,7 +175,7 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
 
         var bytes = WorkflowValues.Serialize(input, definition.InputType, WorkflowValues.MaxInputBytes, "workflow input");
         return (definition, new NewRun(runId, jobs.Application, definition.Name, definition.Version, jobs.ByType(typeof(WorkflowActivation))!.Queue,
-            businessId, bytes, WorkflowValues.InputDigest(bytes), timeout) { Attributes = attributes });
+            businessId, bytes, WorkflowValues.InputDigest(bytes), timeout) { Attributes = attributes, TraceParent = WorkflowTelemetry.CurrentTraceParent() });
     }
 }
 

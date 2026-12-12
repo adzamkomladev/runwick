@@ -89,6 +89,8 @@ public sealed class WorkflowSuspensionTests
 
         public Task<Guid?> FindByBusinessIdAsync(string name, string businessId, CancellationToken ct) => throw new NotSupportedException();
 
+        public Task<WorkflowSample> SampleAsync(TimeSpan overdueAfter, CancellationToken ct) => throw new NotSupportedException();
+
         public Task<string> AuditDisclosureAsync(Guid commandId, Guid runId, string operation, string target, Runwick.Protocol.ControlActor actor, CancellationToken ct) =>
             throw new NotSupportedException();
     }

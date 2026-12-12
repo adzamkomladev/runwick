@@ -1264,6 +1264,11 @@
           "depth": 2
         },
         {
+          "id": "workflow-metrics",
+          "text": "Workflow metrics",
+          "depth": 3
+        },
+        {
           "id": "logs",
           "text": "Logs",
           "depth": 2

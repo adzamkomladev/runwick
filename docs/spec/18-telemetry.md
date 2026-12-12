@@ -29,6 +29,7 @@ Not in SP-022: exporters, a hosted metrics backend, collector failover or electi
 - (2026-11-08) The worker's free-text diagnostics (`Diagnose`) are logged at Debug; the fixed event IDs of §5 carry the operator-facing records.
 - (2026-11-08, SP-022 close-out) Where the remaining §5 events come from: 1014 is logged by the application collector, at most once a minute and once per new (queue, job, version) tuple, at most 16 per pass; 1201 is a scheduler evaluation that failed locally, 1202 a failure the store recorded (Applied); 1203's `skipped` is the number of misfire ranges, not occurrences; 1402's `targetKind` is the permission area (e.g. `jobs`), not a resource type; 1702/1703 `actual` is the store's sanitized message (≤ 256 characters), and 1702 is chosen when that message names the profile. The outbox relay keeps its logger category `Runwick.Outbox.OutboxRelay`.
 - (2026-11-08, SP-022 close-out) `runwick.storage.operation.duration` is recorded around each driver call including its retries (PostgreSQL and SQLite runners); `io_class` comes from the call's lane. Transactional staging is not timed by this instrument, because it runs inside the caller's transaction; it is covered by the `stage {queue}` span. New case TEL-03 checks both on PostgreSQL.
+- (2026-12-12, Workflows B7) Workflow telemetry frozen: 19 local instruments and 3 global gauges under `runwick.workflow.` (§3.1), the **bytes** bucket set, six spans (§2.1), events 1801–1806 (§5) and four alerts (§9). TEL-01 now counts 55 instruments. Definitions and emission rules: 24 §19.
 - (2026-11-08, SP-022 close-out) OBS-11 records traces and metrics with plain `ActivityListener`/`MeterListener` instances (with a 1 s collection timer) standing in for the SDK's in-memory exporter, since the Postgres test project does not reference the SDK. The 90 % bar is enforced only when `RUNWICK_OBS11_ENFORCE=1`, on a quiet reference host; elsewhere the numbers are recorded.
 
 ## 1. Sources, scope and options
@@ -70,11 +71,18 @@ public sealed class RunwickTelemetryOptions          // services.AddRunwick(r =>
 | `runwick.schedule.materialize` | Internal | one materialization command | new root | `runwick.schedule.result`, `runwick.schedule.occurrences` (count) |
 | `runwick.management.command` | Internal | session mutation → committed result | ASP.NET Core request activity | `runwick.management.operation`, `runwick.result`, `runwick.replayed`; never the body |
 | `runwick.retention.batch` | Internal | one cleanup batch (17 §4.1) | new root | `runwick.retention.class`, `runwick.result`, `runwick.rows` |
+| `runwick.workflow.start` | Internal | start (client or management) → committed; its context is stored on the run | caller | `runwick.workflow.name`, `runwick.workflow.run_id`, `runwick.result` (created/reused) |
+| `runwick.workflow.wake` | Internal | activation claim | child of `process` | `runwick.workflow.run_id`, `runwick.result` (start/wake/timer/retake/stale) |
+| `runwick.workflow.activation` | Internal | one activation: replay, steps, commit | child of `process`; **links** to the run's stored start `traceparent` | `runwick.workflow.name`, `runwick.workflow.run_id`, `runwick.workflow.generation`, `runwick.reason` (start/wake/timer/reload) |
+| `runwick.workflow.step` | Internal | one try of a step body | child of `activation` | `runwick.workflow.step`, `runwick.workflow.attempt`, `runwick.outcome` |
+| `runwick.workflow.checkpoint` | Internal | saving step tries | child of `activation` | — |
+| `runwick.workflow.signal` | Internal | signal → decision | caller | `runwick.workflow.run_id`, `runwick.result` |
 
 Rules:
 
 - Each attempt gets its own `process` span and trace, linked to the dispatch context. Retries are new attempts with new spans linked to the same dispatch context; no span stays open across a backoff.
 - Handler success followed by an unconfirmed Finish is `runwick.outcome = succeeded` with `runwick.settlement.result = unresolved` (OBS-02). Lost authority is `runwick.settlement.result = lost`, never success. A handler still running after authority loss gets the event `runwick.authority_lost` on `process` with `runwick.loss.reason`; the span does not end until the handler returns.
+- Workflows (24 §19.3): no span stays open across a wait; each activation is its own span under the activation job's `process`, linked (not parented) to the start context the run stored. No baggage is read or written.
 - Renew is not a span (it repeats every few seconds per lease); it is measured by metrics and logged when stale (§5).
 - Batched storage calls (claim of several jobs, FinishMany, RenewMany) emit no span of their own; each `process`/`settle` span records its own part. A span links at most 8 contexts.
 - Span status is `Error` only for Runwick failures (store unavailable, invariant fault, lost authority) and handler failures; `error.type` is the bounded code (§3.2), never the exception message.
@@ -137,14 +145,36 @@ Durations are seconds (`s`); histograms use the bucket set named in the last col
 | `runwick.retention.caught_up.age` | ObservableGauge s | `runwick.retention.class` | Time since the class last completed a pass with nothing to delete, as seen by this process; no measurement before the first pass | — |
 | `runwick.telemetry.dropped` | Counter `{record}` | `runwick.buffer` | Records dropped by bounded diagnostic buffers and log limits | — |
 | `runwick.telemetry.overflow` | Counter `{measurement}` | `runwick.instrument` | Measurements folded into the overflow series (§3.3) | — |
+| `runwick.workflow.started` | Counter `{run}` | `runwick.workflow.name`, `runwick.workflow.start_kind` (start/child/continuation/fork/edit/rerun) | Runs created, after commit; a replayed start is not counted | — |
+| `runwick.workflow.ended` | Counter `{run}` | `runwick.workflow.name`, `runwick.outcome` (completed/failed/cancelled/timed_out/continued) | Runs that reached a terminal state, counted by the activation that committed it | — |
+| `runwick.workflow.resumed` | Counter `{transition}` | `runwick.workflow.name`, `runwick.reason` (start/wake/timer) | Fresh activation claims | — |
+| `runwick.workflow.parked` | Counter `{transition}` | `runwick.workflow.name`, `runwick.reason` (the first wait's `wait_kind`, or `attention`) | Committed parks, one per park | — |
+| `runwick.workflow.step.attempts` | Counter `{attempt}` | `runwick.workflow.step`, `runwick.workflow.step_kind`, `runwick.outcome` | Step tries saved | — |
+| `runwick.workflow.step.resolutions` | Counter `{step}` | `runwick.workflow.step`, `runwick.workflow.source` (body/operator), `runwick.outcome` | Steps whose result became final | — |
+| `runwick.workflow.step.duration` | Histogram s | `runwick.workflow.step`, `runwick.workflow.step_kind`, `runwick.outcome` | One try's body time | long |
+| `runwick.workflow.step.result.size` | Histogram By | `runwick.workflow.step`, `runwick.workflow.step_kind` | Saved result bytes | bytes |
+| `runwick.workflow.duration` | Histogram s | `runwick.workflow.name`, `runwick.outcome` | Created → terminal, store times | long |
+| `runwick.workflow.wait.duration` | Histogram s | `runwick.workflow.wait_kind` (single/fifo/any/all/sleep/retry/child), `runwick.result` (resolved/timed_out) | Wait created → resolved, recorded once by the claim that consumed it | long |
+| `runwick.workflow.wake.delay` | Histogram s | `runwick.reason` (start/wake/timer) | Activation eligible → claimed, both store times | long |
+| `runwick.workflow.signals` | Counter `{decision}` | `runwick.result` (accepted/replayed/not_found/rejected) | Signal decisions | — |
+| `runwick.workflow.interventions` | Counter `{decision}` | `runwick.management.operation`, `runwick.result` (applied/replayed/refused) | Operator commands (24 §13) | — |
+| `runwick.workflow.settlement` | Counter `{decision}` | `runwick.settlement.result` (confirmed/lost/unresolved) | Activation commit results | — |
+| `runwick.workflow.recovery.decisions` | Counter `{decision}` | `runwick.reason`, `runwick.result` | Recovery and stale-activation decisions | — |
+| `runwick.workflow.replay.mismatches` | Counter `{decision}` | `runwick.workflow.name` | Runs parked in `needs_attention` for a replay mismatch | — |
+| `runwick.workflow.cleanups` | Counter `{run}` | `runwick.result` (completed/failed) | Cleanup outcomes at terminal commit | — |
+| `runwick.workflow.history.read.size` | Histogram By | `runwick.workflow.reader` (activation/management), `runwick.result` | Bytes of run history loaded | bytes |
+| `runwick.workflow.history.read.duration` | Histogram s | `runwick.workflow.reader`, `runwick.result` | History read time | fast |
 | **Global (collector only, §4)** | | | | |
 | `runwick.queue.due` | ObservableGauge `{job}` | `runwick.queue`, `runwick.collector` | Due `pending`/`retrying` jobs, counted up to 10,000 | — |
 | `runwick.queue.oldest_due.age` | ObservableGauge s | `runwick.queue`, `runwick.collector` | Snapshot time − oldest due `eligible_at` | — |
 | `runwick.schedule.needs_review` | ObservableGauge `{schedule}` | `runwick.collector` | Schedules needing review | — |
 | `runwick.schedule.oldest_overdue.age` | ObservableGauge s | `runwick.collector` | Oldest `next_due` behind snapshot time among unpaused schedules | — |
+| `runwick.workflow.runs` | ObservableGauge `{run}` | `runwick.queue`, `runwick.workflow.state` (ready/running/waiting/needs_attention), `runwick.collector` | Active runs per state, counted up to 10,000 | — |
+| `runwick.workflow.oldest.age` | ObservableGauge s | `runwick.queue`, `runwick.reason` (ready/attention), `runwick.collector` | Snapshot time − oldest `updated_at` among ready (or needs-attention) runs; absent when none | — |
+| `runwick.workflow.overdue` | ObservableGauge `{run}` | `runwick.queue`, `runwick.collector` | Waiting runs with an open wait due more than 60 s before the snapshot, up to 10,000 | — |
 | `runwick.collector.snapshot.age` | ObservableGauge s | `runwick.collector` | Time since the last successful snapshot; reported even when the snapshot is stale | — |
 
-Bucket sets (seconds): **fast** 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10; **long** 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 300, 900, 3600, 14400; **margin** 0, 1, 2, 5, 10, 15, 20, 25, 30, 45, 60, 120.
+Bucket sets (seconds): **fast** 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10; **long** 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 300, 900, 3600, 14400; **margin** 0, 1, 2, 5, 10, 15, 20, 25, 30, 45, 60, 120. Bytes (`By`): **bytes** 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304.
 
 ### 3.2 Attribute vocabulary
 
@@ -159,9 +189,12 @@ Bucket sets (seconds): **fast** 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.
 | `runwick.retention.class` | 17 §1 class names |
 | `runwick.management.operation` | Session method names of 16 (e.g. `ListJobs`, `CancelJob`) |
 | `runwick.collector` | `RunwickTelemetryOptions` collector name (default `default`) |
+| `runwick.workflow.name` | Registered workflow names only; anything else is `_other` |
+| `runwick.workflow.step` | Step names (code literals), the first 256 well-formed names per process; later or malformed names are `_other` |
+| `runwick.workflow.step_kind`, `runwick.workflow.wait_kind`, `runwick.workflow.start_kind`, `runwick.workflow.source`, `runwick.workflow.reader`, `runwick.workflow.state` | Fixed sets listed in §3.1 |
 | `error.type` | Runwick error code (03 §9) or handler exception type's full name, ≤ 128 characters; spans only |
 
-Forbidden as metric attributes: job, attempt, command, schedule-occurrence or worker-instance IDs, tenant IDs, uniqueness or resource keys, exception messages, URLs, actor identities, reasons.
+Forbidden as metric attributes: run, wait, step-ID, business-ID or workflow-attribute values, job, attempt, command, schedule-occurrence or worker-instance IDs, tenant IDs, uniqueness or resource keys, exception messages, URLs, actor identities, reasons.
 
 ### 3.3 Cardinality bound
 
@@ -223,6 +256,12 @@ Category names: `Runwick.Worker`, `Runwick.Dispatch`, `Runwick.Scheduler`, `Runw
 | 1701 | StoreUnavailable | Warning | role, errorCode |
 | 1702 | StoreProfileMismatch | Error | expected, actual |
 | 1703 | StoreSchemaIncompatible | Error | expected, actual |
+| 1801 | WorkflowReplayMismatch | Warning | runId, workflowName |
+| 1802 | WorkflowWakeStalled | Warning | queue, runs, graceSeconds (collector: waiting runs with an overdue wait, per queue) |
+| 1803 | WorkflowOwnershipLost | Warning | runId, attemptId |
+| 1804 | WorkflowCleanupFailed | Warning | runId, workflowName, outcome |
+| 1805 | WorkflowControlRejected | Information | runId, operation, errorCode |
+| 1806 | WorkflowRecovered | Information | repairs |
 
 - Job, attempt and command IDs may appear in logs and spans (access-controlled by the host), never in metrics.
 - **Log bounds.** Events 1401–1403 and any event at Warning or above are limited to 10 per minute per event ID per process; the excess is counted and summarized once a minute by 1603 and in `runwick.telemetry.dropped` (management-retention OPS-06). The existing worker `Diagnose(string)` messages become event IDs from this table; no new free-text warning is added.
@@ -308,6 +347,12 @@ Files in the repository and in the `Runwick.OpenTelemetry` package's `content/`:
 | RunwickRetentionFailing | `increase(runwick_retention_batches_total{runwick_result="failed"}[1h]) > 3` or caught-up age > 24 h | 1 h |
 | RunwickCollectorStale | `runwick_collector_snapshot_age_seconds > 60` or absent | 5 m |
 | RunwickStoreIncompatible | readiness reason `incompatible` (via the host's health metric) | 0 |
+| RunwickWorkflowOverdue | `max by (queue) (runwick_workflow_overdue) > 0` | 10 m |
+| RunwickWorkflowAttentionGrowing | `max by (queue) (runwick_workflow_runs{runwick_workflow_state="needs_attention"})` rose over 1 h and is > 0 | 30 m |
+| RunwickWorkflowCleanupFailing | `increase(runwick_workflow_cleanups_total{runwick_result="failed"}[1h]) > 0` | 0 |
+| RunwickWorkflowNoCapableWorker | `max by (queue) (runwick_workflow_oldest_age_seconds{runwick_reason="ready"}) > 600` | 10 m |
+
+Workflow alerts read only gauges that report while nothing happens (an empty queue reports no oldest age and no overdue series, which do not fire) or counters over a window, so a quiet queue and a week-long sleep raise nothing; runbook: `docs/runbooks/workflows.md`.
 
 A rules test (`promtool check rules` in CI when available, else a YAML lint plus a name check) verifies that every metric name used exists in §3.1.
 

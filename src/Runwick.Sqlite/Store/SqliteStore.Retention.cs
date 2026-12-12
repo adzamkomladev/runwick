@@ -200,7 +200,7 @@ internal sealed partial class SqliteStore : IRetentionStore
             "DELETE FROM runwick_wf_steps WHERE run_id IN {ids}", "DELETE FROM runwick_wf_step_attempts WHERE run_id IN {ids}",
             "DELETE FROM runwick_wf_waits WHERE run_id IN {ids}", "DELETE FROM runwick_wf_inbox WHERE run_id IN {ids}",
             "DELETE FROM runwick_wf_superseded WHERE run_id IN {ids}",
-            "DELETE FROM runwick_wf_history WHERE run_id IN {ids}",
+            "DELETE FROM runwick_wf_history WHERE run_id IN {ids}", "DELETE FROM runwick_wf_activations WHERE run_id IN {ids}",
             """
             UPDATE runwick_wf_runs SET input = x'', result = NULL, error_message = NULL, cleanup_error = NULL, compensation_error = NULL,
                 compensation_steps = NULL, detail_expired_at = @now

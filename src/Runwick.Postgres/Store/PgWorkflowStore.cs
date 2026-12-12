@@ -154,13 +154,14 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         var deadline = (await Rows(conn, tx, """
             INSERT INTO runwick.wf_runs (run_id, application, name, version, queue, business_id, state, revision, activation_seq, activation_job, input,
                 created_at, updated_at, deadline_at, parent_run_id, parent_wait_id, predecessor_run_id, chain_depth, generation,
-                source_run_id, source_kind, source_step_id)
+                source_run_id, source_kind, source_step_id, trace_parent)
             VALUES (@run, @app, @name, @version, @queue, @business, 'ready', 1, 1, @job, @input, now(), now(), now() + @timeout::interval,
-                @parent::uuid, @parentWait::text, @predecessor::uuid, @depth, 1, @source::uuid, @sourceKind::text, @sourceStep::text)
+                @parent::uuid, @parentWait::text, @predecessor::uuid, @depth, 1, @source::uuid, @sourceKind::text, @sourceStep::text, @trace::text)
             RETURNING deadline_at
             """, r => Time(r, 0), ct, ("run", run.RunId), ("app", run.Application), ("name", run.Name), ("version", run.Version), ("queue", run.Queue),
             ("business", run.BusinessId), ("job", job), ("input", run.Input), ("timeout", run.Timeout), ("parent", parentRun), ("parentWait", parentWait),
-            ("predecessor", predecessor), ("depth", depth), ("source", source), ("sourceKind", sourceKind), ("sourceStep", sourceStep)).ConfigureAwait(false)).Single();
+            ("predecessor", predecessor), ("depth", depth), ("source", source), ("sourceKind", sourceKind), ("sourceStep", sourceStep),
+            ("trace", run.TraceParent)).ConfigureAwait(false)).Single();
         await SaveAttributes(conn, tx, run.RunId, run.Attributes ?? new Dictionary<string, string>(), ct).ConfigureAwait(false);
         if (deadline is not null)
         {
@@ -228,6 +229,9 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             return null;
         }
 
+        // When the run became eligible (24 §19.4): a wake's store time (the ready transition's updated_at) or a timer's due time.
+        var eligible = retake ? default : (await Rows(conn, tx, "SELECT updated_at FROM runwick.wf_runs WHERE run_id = @run",
+            r => r.GetFieldValue<DateTimeOffset>(0), ct, ("run", runId)).ConfigureAwait(false)).Single();
         if (!retake && waitId is not null)
         {
             if (row.State != "waiting")
@@ -235,14 +239,17 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
                 return null;
             }
 
-            var fired = await Exec(conn, tx, """
+            var fired = await Rows(conn, tx, """
                 UPDATE runwick.wf_waits SET state = CASE WHEN kind IN ('sleep', 'retry') THEN 'resolved' ELSE 'timed_out' END, resolved_at = now()
                 WHERE run_id = @run AND wait_id = @wait AND state = 'open'
-                """, ct, ("run", runId), ("wait", waitId)).ConfigureAwait(false);
-            if (fired == 0)
+                RETURNING coalesce(due_at, now())
+                """, r => r.GetFieldValue<DateTimeOffset>(0), ct, ("run", runId), ("wait", waitId)).ConfigureAwait(false);
+            if (fired.Count == 0)
             {
                 return null;
             }
+
+            eligible = fired[0];
 
             // A group that timed out retires its open members: later deliveries to them are refused (24 §7.2).
             await Exec(conn, tx, "UPDATE runwick.wf_waits SET state = 'retired', resolved_at = now() WHERE run_id = @run AND group_id = @wait AND state = 'open'",
@@ -271,7 +278,18 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             UPDATE runwick.wf_runs SET state = 'running', owner_attempt = @attempt, owner_job = @job, revision = revision + 1, updated_at = now()
             WHERE run_id = @run
             """, ct, ("run", runId), ("attempt", attemptId), ("job", jobId)).ConfigureAwait(false);
-        return await Load(conn, tx, runId, ct).ConfigureAwait(false);
+        var snapshot = await Load(conn, tx, runId, ct).ConfigureAwait(false);
+        if (retake)
+        {
+            return snapshot;
+        }
+
+        var reason = waitId is not null ? "timer" : activationSeq == 1 ? "start" : "wake";
+        await Exec(conn, tx, """
+            INSERT INTO runwick.wf_activations (run_id, seq, eligible_at, claimed_at, reason, wait_id) VALUES (@run, @seq, @eligible, now(), @reason, @wait::text)
+            ON CONFLICT DO NOTHING
+            """, ct, ("run", runId), ("seq", activationSeq), ("eligible", eligible), ("reason", reason), ("wait", waitId)).ConfigureAwait(false);
+        return snapshot with { Activation = new ActivationTiming(activationSeq, eligible, snapshot.LoadedAt, reason) };
     }, ct);
 
     public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => InTransaction(async (conn, tx) =>
@@ -282,12 +300,13 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
 
     static async Task<RunSnapshot> Load(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, CancellationToken ct)
     {
-        var (name, version, input, reason, deadline, depth, generation, app, compensation) = (await Rows(conn, tx, """
+        var (name, version, input, reason, deadline, depth, generation, app, compensation, (created, queue, trace, now)) = (await Rows(conn, tx, """
             SELECT name, version, input, abandon_reason, deadline_at, chain_depth, generation, application,
-                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END
+                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END, created_at, queue, trace_parent, now()
             FROM runwick.wf_runs WHERE run_id = @run
             """, r => (r.GetString(0), r.GetInt32(1), (byte[])r[2], Text(r, 3), Time(r, 4), r.GetInt32(5), r.GetInt32(6), r.GetString(7),
-            r.IsDBNull(8) ? null : r.GetFieldValue<string[]>(8)), ct, ("run", runId)).ConfigureAwait(false)).Single();
+            r.IsDBNull(8) ? null : r.GetFieldValue<string[]>(8), (r.GetFieldValue<DateTimeOffset>(9), r.GetString(10), Text(r, 11),
+            r.GetFieldValue<DateTimeOffset>(12))), ct, ("run", runId)).ConfigureAwait(false)).Single();
         var steps = await Rows(conn, tx, """
             SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, generation
             FROM runwick.wf_steps WHERE run_id = @run
@@ -302,10 +321,12 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         var attempts = await Rows(conn, tx, "SELECT step_id, max(attempt) FROM runwick.wf_step_attempts WHERE run_id = @run GROUP BY step_id",
             r => (r.GetString(0), r.GetInt32(1)), ct, ("run", runId)).ConfigureAwait(false);
         var waits = await Rows(conn, tx, """
-            SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result, error_code, error_message
+            SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result, error_code, error_message,
+                   created_at, resolved_at
             FROM runwick.wf_waits WHERE run_id = @run
             """, r => new WaitRecord(r.GetString(0), r.GetString(1), Text(r, 2), Time(r, 3), r.GetString(4), Text(r, 5), Text(r, 6), Text(r, 7),
-            r.IsDBNull(8) ? null : r.GetGuid(8), r.IsDBNull(9) ? null : (byte[])r[9], Text(r, 10), Text(r, 11)), ct, ("run", runId)).ConfigureAwait(false);
+            r.IsDBNull(8) ? null : r.GetGuid(8), r.IsDBNull(9) ? null : (byte[])r[9], Text(r, 10), Text(r, 11))
+            { CreatedAt = r.GetFieldValue<DateTimeOffset>(12), ResolvedAt = Time(r, 13) }, ct, ("run", runId)).ConfigureAwait(false);
         var inbox = await Rows(conn, tx, """
             SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
             """, r => new InboxMessage(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], Text(r, 4), Text(r, 5), r.GetFieldValue<DateTimeOffset>(6)),
@@ -320,6 +341,10 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             AttemptBase = bases.ToDictionary(b => b.Item1, b => b.Item2, StringComparer.Ordinal),
             Attributes = attributes.ToDictionary(a => a.Item1, a => a.Item2, StringComparer.Ordinal),
             Compensation = compensation?.Select(id => steps.Single(st => st.StepId == id && st.Kind == "step")).ToList(),
+            CreatedAt = created,
+            Queue = queue,
+            TraceParent = trace,
+            LoadedAt = now,
         };
     }
 
@@ -376,10 +401,10 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         foreach (var a in attempts)
         {
             await Exec(conn, tx, """
-                INSERT INTO runwick.wf_step_attempts (run_id, step_id, attempt, started_at, ended_at, outcome, error_code)
-                VALUES (@run, @step, @attempt, @started, @ended, @outcome, @code) ON CONFLICT DO NOTHING
+                INSERT INTO runwick.wf_step_attempts (run_id, step_id, attempt, started_at, ended_at, outcome, error_code, usage)
+                VALUES (@run, @step, @attempt, @started, @ended, @outcome, @code, @usage::text) ON CONFLICT DO NOTHING
                 """, ct, ("run", runId), ("step", stepId), ("attempt", a.Attempt), ("started", a.StartedAt), ("ended", a.EndedAt),
-                ("outcome", a.Outcome), ("code", a.ErrorCode)).ConfigureAwait(false);
+                ("outcome", a.Outcome), ("code", a.ErrorCode), ("usage", a.Usage is { } u ? Worker.ResourceUsageJson.Write(u) : null)).ConfigureAwait(false);
         }
 
         await SaveAttributes(conn, tx, runId, attributes, ct).ConfigureAwait(false);

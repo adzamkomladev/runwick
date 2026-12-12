@@ -5,6 +5,10 @@
 --   L key from limit → the members after from (exclusive, '' = first) of a lexical sorted set, ascending, at most limit
 --   R key prefix limit → the members starting with prefix, descending, at most limit
 --   S key cursor count → HSCAN key cursor COUNT count
+--   Y key min\nmax limit → ZRANGE key min max BYLEX LIMIT 0 limit, ascending (BYLEX bounds: '-', '+', '[x', '(x')
+--   W key min\nmax limit → the same range descending (ZRANGE key max min BYLEX REV)
+--   N key min\nmax → ZLEXCOUNT key min max
+--   C key → ZCARD key
 -- Reply: OK now (server clock in microseconds) rev result... | CLOSED rev | NONE code | RECOVERING guard. One call is one consistent
 -- revision.
 local g, m = U.read_gate()
@@ -24,6 +28,18 @@ for i = 1, n do
     out[#out + 1] = redis.call('ZRANGE', k, a == '' and '-' or '(' .. a, '+', 'BYLEX', 'LIMIT', 0, tonumber(c))
   elseif kind == 'R' then
     out[#out + 1] = redis.call('ZRANGE', k, '[' .. a .. '\255', '[' .. a, 'BYLEX', 'REV', 'LIMIT', 0, tonumber(c))
+  elseif kind == 'Y' or kind == 'W' or kind == 'N' then
+    local nl = string.find(a, '\n', 1, true)
+    local lo, hi = string.sub(a, 1, nl - 1), string.sub(a, nl + 1)
+    if kind == 'Y' then
+      out[#out + 1] = redis.call('ZRANGE', k, lo, hi, 'BYLEX', 'LIMIT', 0, tonumber(c))
+    elseif kind == 'W' then
+      out[#out + 1] = redis.call('ZRANGE', k, hi, lo, 'BYLEX', 'REV', 'LIMIT', 0, tonumber(c))
+    else
+      out[#out + 1] = redis.call('ZLEXCOUNT', k, lo, hi)
+    end
+  elseif kind == 'C' then
+    out[#out + 1] = redis.call('ZCARD', k)
   elseif kind == 'S' then
     out[#out + 1] = redis.call('HSCAN', k, a, 'COUNT', tonumber(c))
   else

@@ -19,11 +19,15 @@ public sealed partial class OpsAssetTests
     static readonly string[] Alerts =
     [
         "RunwickLeaseMarginLow", "RunwickAuthorityLost", "RunwickSettlementOld", "RunwickDueAgeRising", "RunwickFailuresRepeated",
-        "RunwickScheduleLag", "RunwickRetentionFailing", "RunwickCollectorStale", "RunwickStoreIncompatible",
+        "RunwickScheduleLag", "RunwickRetentionFailing", "RunwickCollectorStale", "RunwickStoreIncompatible", "RunwickWorkflowOverdue",
+        "RunwickWorkflowAttentionGrowing", "RunwickWorkflowCleanupFailing", "RunwickWorkflowNoCapableWorker",
     ];
 
     static readonly string[] Global =
-        ["runwick_queue_", "runwick_schedule_needs_review", "runwick_schedule_oldest_overdue_age_seconds", "runwick_collector_snapshot_age_seconds"];
+        [
+            "runwick_queue_", "runwick_schedule_needs_review", "runwick_schedule_oldest_overdue_age_seconds", "runwick_collector_snapshot_age_seconds",
+            "runwick_workflow_runs", "runwick_workflow_oldest_age_seconds", "runwick_workflow_overdue",
+        ];
 
     [GeneratedRegex(@"^\| `(runwick\.[a-z_.]+)` \| (Counter|Histogram|ObservableGauge) (\S+)")]
     private static partial Regex InstrumentRow();
@@ -50,7 +54,7 @@ public sealed partial class OpsAssetTests
             }
 
             var name = m.Groups[1].Value.Replace('.', '_');
-            var seconds = m.Groups[3].Value == "s" ? "_seconds" : "";
+            var seconds = m.Groups[3].Value switch { "s" => "_seconds", "By" => "_bytes", _ => "" };
             switch (m.Groups[2].Value)
             {
                 case "Counter":
@@ -121,7 +125,7 @@ public sealed partial class OpsAssetTests
     }
 
     [Fact]
-    public void Alert_rules_name_the_nine_alerts_and_only_frozen_metrics()
+    public void Alert_rules_name_every_alert_and_only_frozen_metrics()
     {
         var text = File.ReadAllText(Path.Combine(Repo.Root, "ops", "prometheus", "runwick-alerts.yml"));
         foreach (var alert in Alerts)
@@ -150,6 +154,33 @@ public sealed partial class OpsAssetTests
             {
                 Assert.Contains(panelExprs, e => e.Contains("runwick_collector_snapshot_age_seconds", StringComparison.Ordinal));
             }
+        }
+    }
+
+    /// <summary>
+    /// Workflow alerts stay silent on a quiet queue and through a long sleep (24 §19.2): a gauge is compared only with "> n" (a
+    /// queue with nothing ready or overdue reports no series, so nothing compares), a counter only through increase or delta,
+    /// never through absent(), and no waiting-state series is read at all. Each names its runbook section, which exists.
+    /// </summary>
+    [Fact]
+    public void Workflow_alerts_stay_quiet_on_idle_queues_and_long_sleeps()
+    {
+        var exprs = RuleExpressions().Where(e => e.Contains("runwick_workflow_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, exprs.Count);
+        foreach (var expr in exprs)
+        {
+            Assert.DoesNotContain("absent(", expr, StringComparison.Ordinal);
+            Assert.DoesNotContain("waiting", expr, StringComparison.Ordinal);
+            Assert.DoesNotMatch(@"[<=]=?\s*\d", expr.Replace(">", "", StringComparison.Ordinal));
+            Assert.DoesNotMatch(@"runwick_workflow_[a-z_]+_total(\{[^}]*\})?\s*[><]", expr);
+        }
+
+        var text = File.ReadAllText(Path.Combine(Repo.Root, "ops", "prometheus", "runwick-alerts.yml"));
+        var runbook = File.ReadAllText(Path.Combine(Repo.Root, "docs", "runbooks", "workflows.md"));
+        foreach (var anchor in new[] { "overdue", "attention", "cleanup", "no-worker" })
+        {
+            Assert.Contains("docs/runbooks/workflows.md#" + anchor, text, StringComparison.Ordinal);
+            Assert.Contains("<a id=\"" + anchor + "\"></a>", runbook, StringComparison.Ordinal);
         }
     }
 

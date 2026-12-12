@@ -178,7 +178,7 @@ internal sealed class RedisWorkflowProbe(string application) : IWorkflowProbe
     public async Task<(int Runs, int Bindings)> CountsAsync()
     {
         var db = await Db().ConfigureAwait(false);
-        return ((int)await db.SortedSetLengthAsync(RedisServer.Key(application, "wf:runs")).ConfigureAwait(false),
+        return ((int)await db.SortedSetLengthAsync(RedisServer.Key(application, "wf:ix:c")).ConfigureAwait(false),
             (int)await db.HashLengthAsync(RedisServer.Key(application, "wf:bind")).ConfigureAwait(false));
     }
 

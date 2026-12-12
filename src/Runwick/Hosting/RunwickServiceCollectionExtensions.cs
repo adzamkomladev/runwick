@@ -122,7 +122,8 @@ public static class RunwickServiceCollectionExtensions
         {
             services.AddSingleton<IRunwickComponent>(sp => new global::Runwick.Telemetry.ApplicationMetricsCollector(sp.GetRequiredService<RunwickRuntime>(),
                 builder.TelemetryOptions, sp.GetRequiredService<TimeProvider>(),
-                sp.GetService<ILoggerFactory>()?.CreateLogger("Runwick.Telemetry") ?? NullLogger.Instance));
+                sp.GetService<ILoggerFactory>()?.CreateLogger("Runwick.Telemetry") ?? NullLogger.Instance, null,
+                sp.GetService<global::Runwick.Workflows.WorkflowRegistry>() is { All.Count: > 0 } ? sp.GetService<global::Runwick.Workflows.IWorkflowStore>() : null));
         }
 
         if (isWorker)

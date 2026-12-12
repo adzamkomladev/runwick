@@ -58,8 +58,30 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
     IWorkflowStore Store => (IWorkflowStore?)services.GetService(typeof(IWorkflowStore))
         ?? throw new WorkflowException(RunwickErrorCodes.WorkflowsUnsupported, "No workflow store is registered: configure a PostgreSQL, SQLite or Redis store.");
 
-    Task<StoreReply<WorkflowControlResult>> Apply(WorkflowCommand command, WorkflowAction action, CancellationToken ct) =>
-        Store.ControlAsync(command, action, ct);
+    async Task<StoreReply<WorkflowControlResult>> Apply(WorkflowCommand command, WorkflowAction action, CancellationToken ct)
+    {
+        var reply = await Store.ControlAsync(command, action, ct).ConfigureAwait(false);
+        // After the command's transition committed (or was refused): one decision each, a replay counted as such (24 §19.1).
+        var result = reply.Value is null ? "refused" : reply.Replayed ? "replayed" : "applied";
+        WorkflowTelemetry.Intervention(command.RunId, action.Kind, result, reply.Error?.Code);
+        if (result == "applied")
+        {
+            switch (action.Kind)
+            {
+                case WorkflowAction.Fork:
+                    WorkflowTelemetry.Started(action.NewRun!.Name, "fork");
+                    break;
+                case WorkflowAction.EditAndRerun:
+                    WorkflowTelemetry.Started(action.NewRun!.Name, "edit");
+                    break;
+                case WorkflowAction.Rerun when (await Store.GetAsync(command.RunId, ct).ConfigureAwait(false)) is { } run:
+                    WorkflowTelemetry.Rerun(run.Name);
+                    break;
+            }
+        }
+
+        return reply;
+    }
 
     StoreReply<WorkflowControlResult> Refuse(StoreStatus status, string code, string? detail = null) =>
         StoreReply<WorkflowControlResult>.NoEffect(status, new StoreError(code, Detail: detail), time.GetUtcNow());
@@ -114,8 +136,14 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
             return Refuse(StoreStatus.InvalidRequest, ex.Code, ex.Message);
         }
 
-        return await Apply(command, new WorkflowAction(WorkflowAction.SupplyResult) { StepId = stepId, Value = bytes, ResultType = step.ResultType }, ct)
+        var reply = await Apply(command, new WorkflowAction(WorkflowAction.SupplyResult) { StepId = stepId, Value = bytes, ResultType = step.ResultType }, ct)
             .ConfigureAwait(false);
+        if (reply.Value is not null && !reply.Replayed)
+        {
+            WorkflowTelemetry.Resolved(Telemetry.Telemetry.StepName(step.Name), "operator", "succeeded", bytes.Length);
+        }
+
+        return reply;
     }
 
     /// <summary>A recorded type name (<see cref="Type.FullName"/>) among the loaded assemblies; null when none has it.</summary>
@@ -281,7 +309,10 @@ internal sealed class WorkflowStartIntentHandler(WorkflowRegistry registry, JobR
 
         try
         {
-            await store.StartAsync(run, cancellationToken).ConfigureAwait(false);
+            if ((await store.StartAsync(run, cancellationToken).ConfigureAwait(false)).Created)
+            {
+                WorkflowTelemetry.Started(run.Name, "start");
+            }
         }
         catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowStartConflict)
         {

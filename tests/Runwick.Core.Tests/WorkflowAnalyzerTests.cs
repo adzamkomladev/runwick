@@ -1,0 +1,80 @@
+using Runwick.Management;
+using Runwick.Workflows;
+
+namespace Runwick.Core.Tests;
+
+/// <summary>WF40 (24 §19.6): the analysis rules on a fixed history whose answer is worked out by hand.</summary>
+[Trait("Category", "Pure")]
+[Trait("Item", "WF-B7")]
+public sealed class WorkflowAnalyzerTests
+{
+    static readonly DateTimeOffset T0 = new(2026, 12, 12, 0, 0, 0, TimeSpan.Zero);
+
+    static DateTimeOffset Ms(int ms) => T0.AddMilliseconds(ms);
+
+    static WorkflowRunRead Run(int bEnd, DateTimeOffset? completed = null)
+    {
+        var head = new WorkflowRunHead(Guid.NewGuid(), "w", 1, "default", "b", completed is null ? "running" : "completed", 1, 1, false, null, null, null, null,
+            T0, Ms(7000), completed, null, null, null, null, null, null, null, null, 0);
+        WorkflowStepRow Step(string id) => new(id, 0, "step", id, null, 0, "succeeded", null, null, null, 1, 1, T0, T0, null);
+        return new WorkflowRunRead(head, [], null, null, null, null, new Dictionary<string, string>(), [Step("a"), Step("b"), Step("c")],
+            [
+                new("a", 1, Ms(100), Ms(600), "succeeded", null),
+                new("b", 1, Ms(100), Ms(bEnd), "succeeded", null),
+                new("c", 1, Ms(5700), Ms(5800), "exception", null),
+                new("c", 2, Ms(6800), Ms(6900), "succeeded", null),
+            ],
+            [new("w1", "event", "approval", null, "resolved", null, null, null, null, Ms(600), Ms(5600), null)], [], [], [], Ms(8000))
+        {
+            Activations = [new(1, T0, Ms(100), "start", null), new(2, Ms(5600), Ms(5700), "wake", null)],
+        };
+    }
+
+    [Fact]
+    public void Totals_are_unions_and_the_critical_path_walks_back_through_the_join()
+    {
+        var a = WorkflowAnalyzer.Analyze(Run(400, Ms(7000)), _ => null);
+
+        // Steps a and b overlap: active time counts their union once (500 ms), plus c's two tries.
+        Assert.Equal((7000d, 700d, 1000d, 200d), (a.ElapsedMs, a.ActiveMs, a.BackoffMs, a.QueueMs));
+        Assert.Equal(5000d, a.WaitingMs["event"]);
+        Assert.Equal(100d, a.OtherMs); // 6900 → 7000: the final commit, which no record covers
+        Assert.False(a.Provisional);
+        Assert.Contains("parallel_steps_counted_once", a.Gaps);
+
+        // Latest first: commit gap, c try 2, back-off, c try 1, wake queue, the event wait, a (it ended after b), start queue.
+        Assert.Equal(["unrecorded", "step:c", "backoff:c", "step:c", "queue:wake", "wait:event:approval", "step:a", "queue:start"],
+            a.CriticalPath.Select(d => d.Kind + ":" + d.Label).Select(s => s.Replace("unrecorded:unrecorded", "unrecorded", StringComparison.Ordinal)));
+        Assert.Empty(a.Ties);
+
+        // Ranked delays never include the intended event wait; the back-off is the largest.
+        Assert.DoesNotContain(a.Delays, d => d.Kind.StartsWith("wait:", StringComparison.Ordinal));
+        Assert.Equal("backoff", a.Delays[0].Kind);
+    }
+
+    [Fact]
+    public void A_join_whose_branches_end_together_is_a_tie_and_an_open_run_is_provisional()
+    {
+        var a = WorkflowAnalyzer.Analyze(Run(600), _ => null);
+        Assert.Equal("a,b", Assert.Single(a.Ties));
+        Assert.True(a.Provisional);
+        Assert.Equal(8000d, a.ElapsedMs);
+    }
+
+    [Fact]
+    public void Without_activation_timings_no_delay_is_ranked()
+    {
+        var a = WorkflowAnalyzer.Analyze(Run(400, Ms(7000)) with { Activations = [] }, _ => null);
+        Assert.Contains("activation_latency_not_recorded", a.Gaps);
+        Assert.Empty(a.Delays);
+        Assert.NotEmpty(a.CriticalPath);
+    }
+
+    [Fact]
+    public void Percentiles_use_the_raw_sample_and_need_five_values()
+    {
+        Assert.Null(WorkflowAnalyzer.Percentile([1, 2, 3, 4], 0.5));
+        Assert.Equal(3, WorkflowAnalyzer.Percentile([1, 2, 3, 4, 5], 0.5));
+        Assert.Equal(5, WorkflowAnalyzer.Percentile([1, 2, 3, 4, 5], 0.95));
+    }
+}

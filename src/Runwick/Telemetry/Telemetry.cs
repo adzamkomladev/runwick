@@ -35,6 +35,7 @@ internal static class Telemetry
     static readonly double[] Fast = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
     static readonly double[] LongBuckets = [0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 300, 900, 3600, 14400];
     static readonly double[] MarginBuckets = [0, 1, 2, 5, 10, 15, 20, 25, 30, 45, 60, 120];
+    static readonly double[] ByteBuckets = [256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304];
 
     // Boxed once: an overflow measurement allocates nothing.
     internal static readonly object True = true;
@@ -78,6 +79,27 @@ internal static class Telemetry
     public static readonly Series RetentionBatchDuration = Histogram("runwick.retention.batch.duration", Fast, "runwick.retention.class");
     public static readonly Series TelemetryDropped = Counter("runwick.telemetry.dropped", "{record}", "runwick.buffer");
 
+    // ---- 3.5 workflows (24 §19): recorded after the store transition committed, never inside it
+    public static readonly Series WorkflowStarted = Counter("runwick.workflow.started", "{run}", "runwick.workflow.name", "runwick.workflow.start_kind");
+    public static readonly Series WorkflowEnded = Counter("runwick.workflow.ended", "{run}", "runwick.workflow.name", "runwick.outcome");
+    public static readonly Series WorkflowResumed = Counter("runwick.workflow.resumed", "{transition}", "runwick.workflow.name", "runwick.reason");
+    public static readonly Series WorkflowParked = Counter("runwick.workflow.parked", "{transition}", "runwick.workflow.name", "runwick.reason");
+    public static readonly Series WorkflowStepAttempts = Counter("runwick.workflow.step.attempts", "{attempt}", "runwick.workflow.step", "runwick.workflow.step_kind", "runwick.outcome");
+    public static readonly Series WorkflowStepResolutions = Counter("runwick.workflow.step.resolutions", "{step}", "runwick.workflow.step", "runwick.workflow.source", "runwick.outcome");
+    public static readonly Series WorkflowStepDuration = Histogram("runwick.workflow.step.duration", LongBuckets, "runwick.workflow.step", "runwick.workflow.step_kind", "runwick.outcome");
+    public static readonly Series WorkflowStepResultSize = Bytes("runwick.workflow.step.result.size", "runwick.workflow.step", "runwick.workflow.step_kind");
+    public static readonly Series WorkflowDuration = Histogram("runwick.workflow.duration", LongBuckets, "runwick.workflow.name", "runwick.outcome");
+    public static readonly Series WorkflowWaitDuration = Histogram("runwick.workflow.wait.duration", LongBuckets, "runwick.workflow.wait_kind", "runwick.result");
+    public static readonly Series WorkflowWakeDelay = Histogram("runwick.workflow.wake.delay", LongBuckets, "runwick.reason");
+    public static readonly Series WorkflowSignals = Counter("runwick.workflow.signals", "{decision}", "runwick.result");
+    public static readonly Series WorkflowInterventions = Counter("runwick.workflow.interventions", "{decision}", "runwick.management.operation", "runwick.result");
+    public static readonly Series WorkflowSettlement = Counter("runwick.workflow.settlement", "{decision}", "runwick.settlement.result");
+    public static readonly Series WorkflowRecoveryDecisions = Counter("runwick.workflow.recovery.decisions", "{decision}", "runwick.reason", "runwick.result");
+    public static readonly Series WorkflowReplayMismatches = Counter("runwick.workflow.replay.mismatches", "{decision}", "runwick.workflow.name");
+    public static readonly Series WorkflowCleanups = Counter("runwick.workflow.cleanups", "{run}", "runwick.result");
+    public static readonly Series WorkflowHistoryReadSize = Bytes("runwick.workflow.history.read.size", "runwick.workflow.reader", "runwick.result");
+    public static readonly Series WorkflowHistoryReadDuration = Histogram("runwick.workflow.history.read.duration", Fast, "runwick.workflow.reader", "runwick.result");
+
     // Not limited: it is the overflow sink itself, one series per instrument name.
     static readonly Counter<long> TelemetryOverflow = Meter.CreateCounter<long>("runwick.telemetry.overflow", "{measurement}");
 
@@ -98,6 +120,9 @@ internal static class Telemetry
         Meter.CreateObservableGauge("runwick.schedule.needs_review", () => Collectors(c => c.NeedsReview), "{schedule}");
         Meter.CreateObservableGauge("runwick.schedule.oldest_overdue.age", () => Collectors(c => c.OldestOverdue), "s");
         Meter.CreateObservableGauge("runwick.collector.snapshot.age", () => Collectors(c => c.SnapshotAge), "s");
+        Meter.CreateObservableGauge("runwick.workflow.runs", () => Collectors(c => c.WorkflowRuns), "{run}");
+        Meter.CreateObservableGauge("runwick.workflow.oldest.age", () => Collectors(c => c.WorkflowOldest), "s");
+        Meter.CreateObservableGauge("runwick.workflow.overdue", () => Collectors(c => c.WorkflowOverdue), "{run}");
     }
 
     /// <summary>Attribute keys of the instruments that do not go through <see cref="Series"/>.</summary>
@@ -114,6 +139,9 @@ internal static class Telemetry
         ["runwick.schedule.needs_review"] = ["runwick.collector"],
         ["runwick.schedule.oldest_overdue.age"] = ["runwick.collector"],
         ["runwick.collector.snapshot.age"] = ["runwick.collector"],
+        ["runwick.workflow.runs"] = ["runwick.queue", "runwick.workflow.state", "runwick.collector"],
+        ["runwick.workflow.oldest.age"] = ["runwick.queue", "runwick.reason", "runwick.collector"],
+        ["runwick.workflow.overdue"] = ["runwick.queue", "runwick.collector"],
     };
 
     /// <summary>Every frozen instrument: name, allowed attribute keys and histogram buckets (null for others).</summary>
@@ -126,8 +154,13 @@ internal static class Telemetry
 
     static Series Counter(string name, string unit, params string[] keys) => new(Meter.CreateCounter<long>(name, unit), keys);
 
-    static Series Histogram(string name, double[] buckets, params string[] keys) =>
-        new(Meter.CreateHistogram<double>(name, "s", null, null, new InstrumentAdvice<double> { HistogramBucketBoundaries = buckets }), keys);
+    static Series Histogram(string name, double[] buckets, params string[] keys) => Histogram(name, buckets, "s", (string[])keys);
+
+    static Series Bytes(string name, params string[] keys) => Histogram(name, ByteBuckets, "By", (string[])keys);
+
+    // Takes the keys as an array (not params) so a call with keys only never binds its first key as the unit.
+    static Series Histogram(string name, double[] buckets, string unit, string[] keys) =>
+        new(Meter.CreateHistogram<double>(name, unit, null, null, new InstrumentAdvice<double> { HistogramBucketBoundaries = buckets }), keys);
 
     static IEnumerable<Measurement<double>> Workers(Func<WorkerGauges, IEnumerable<Measurement<double>>> pick) =>
         WorkerSources.Values.Select(s => s()).OfType<WorkerGauges>().SelectMany(pick).ToList();
@@ -165,6 +198,38 @@ internal static class Telemetry
     public static string Queue(string? name) => name is not null && Volatile.Read(ref _queues).Contains(name) ? name : "_other";
 
     public static string JobName(string? name) => name is not null && Volatile.Read(ref _jobs).Contains(name) ? name : "_other";
+
+    // Workflow names are registered at host start; step names are code constants with no registry, so the first
+    // MaxStepNames seen by this process are admitted and the rest are _other (18 §3.5).
+    static FrozenSet<string> _workflows = FrozenSet<string>.Empty;
+    internal const int MaxStepNames = 256;
+    static readonly ConcurrentDictionary<string, byte> StepNames = new(StringComparer.Ordinal);
+
+    public static void RegisterWorkflowNames(IEnumerable<string> names)
+    {
+        lock (Source)
+        {
+            _workflows = _workflows.Union(names).ToFrozenSet(StringComparer.Ordinal);
+        }
+    }
+
+    public static string WorkflowName(string? name) => name is not null && Volatile.Read(ref _workflows).Contains(name) ? name : "_other";
+
+    public static string StepName(string name)
+    {
+        if (StepNames.ContainsKey(name))
+        {
+            return name;
+        }
+
+        if (StepNames.Count >= MaxStepNames || !Registration.Identifiers.IsName(name))
+        {
+            return "_other";
+        }
+
+        StepNames.TryAdd(name, 0);
+        return name;
+    }
 
     // ---- spans: a listener that throws never changes Runwick's control flow (18 §1, OBS-01)
 
@@ -446,4 +511,11 @@ internal sealed record CollectorGauges(
     IReadOnlyList<Measurement<double>> OldestDue,
     IReadOnlyList<Measurement<double>> NeedsReview,
     IReadOnlyList<Measurement<double>> OldestOverdue,
-    IReadOnlyList<Measurement<double>> SnapshotAge);
+    IReadOnlyList<Measurement<double>> SnapshotAge)
+{
+    public IReadOnlyList<Measurement<double>> WorkflowRuns { get; init; } = [];
+
+    public IReadOnlyList<Measurement<double>> WorkflowOldest { get; init; } = [];
+
+    public IReadOnlyList<Measurement<double>> WorkflowOverdue { get; init; } = [];
+}

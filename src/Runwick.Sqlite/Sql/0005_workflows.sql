@@ -41,6 +41,7 @@ CREATE TABLE runwick_wf_runs (
     compensation_error TEXT,
     prior_state        TEXT,
     detail_expired_at  INTEGER,
+    trace_parent       TEXT,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -83,6 +84,7 @@ CREATE TABLE runwick_wf_step_attempts (
     ended_at   INTEGER NOT NULL,
     outcome    TEXT    NOT NULL CHECK (outcome IN ('succeeded', 'failed', 'retry', 'exception')),
     error_code TEXT,
+    usage      TEXT,
     CONSTRAINT wf_step_attempts_pk PRIMARY KEY (run_id, step_id, attempt)
 ) STRICT, WITHOUT ROWID;
 
@@ -169,6 +171,21 @@ CREATE TABLE runwick_wf_child_jobs (
 
 -- Management reads (24 §17): lists page newest first within an application; retention finds finished runs whose detail is still kept.
 CREATE INDEX runwick_wf_runs_list ON runwick_wf_runs (application, created_at, run_id);
+
+-- Claimed activations (24 §19.4): eligible and claimed store times, so queue delay is stored rather than inferred.
+CREATE TABLE runwick_wf_activations (
+    run_id      BLOB    NOT NULL,
+    seq         INTEGER NOT NULL,
+    eligible_at INTEGER NOT NULL,
+    claimed_at  INTEGER NOT NULL,
+    reason      TEXT    NOT NULL CHECK (reason IN ('start', 'wake', 'timer')),
+    wait_id     TEXT,
+    CONSTRAINT wf_activations_pk PRIMARY KEY (run_id, seq)
+) STRICT, WITHOUT ROWID;
+
+-- Workflow gauges (24 §19.2): active runs and open due waits only, never finished history.
+CREATE INDEX runwick_wf_runs_active ON runwick_wf_runs (application, queue, state, updated_at) WHERE state IN ('ready', 'running', 'waiting', 'needs_attention');
+CREATE INDEX runwick_wf_waits_due ON runwick_wf_waits (due_at, run_id) WHERE state = 'open' AND due_at IS NOT NULL;
 CREATE INDEX runwick_wf_runs_expiry ON runwick_wf_runs (application, completed_at, run_id) WHERE detail_expired_at IS NULL AND completed_at IS NOT NULL;
 
 -- Workflow commands and disclosures are management audit rows (24 §17.3). SQLite cannot alter a CHECK, so the table is rebuilt with

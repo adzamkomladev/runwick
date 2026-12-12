@@ -87,7 +87,19 @@ internal sealed partial class ManagementSession
     {
         var queues = Require(caller, P.WorkflowsRead);
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
-        var run = await Read(() => Wf.ReadRunAsync(runId, ct), ct).ConfigureAwait(false);
+        var started = time.GetTimestamp();
+        WorkflowRunRead? run;
+        try
+        {
+            run = await Read(() => Wf.ReadRunAsync(runId, ct), ct).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            WorkflowTelemetry.HistoryRead("management", "error", 0, time.GetElapsedTime(started));
+            throw;
+        }
+
+        WorkflowTelemetry.HistoryRead("management", run is null ? "not_found" : "ok", run is null ? 0 : WorkflowTelemetry.Bytes(run), time.GetElapsedTime(started));
         if (run is null || (queues is not null && !queues.Contains(run.Head.Queue, StringComparer.Ordinal)))
         {
             throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
@@ -170,8 +182,25 @@ internal sealed partial class ManagementSession
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
         var a = await FiguresAsync(queues, query, query.A, cancellationToken).ConfigureAwait(false);
         var b = await FiguresAsync(queues, query, query.B, cancellationToken).ConfigureAwait(false);
+        var notes = new List<string>();
+        if (a.DurationP50Ms is null)
+        {
+            notes.Add("a_insufficient_samples");
+        }
+
+        if (b.DurationP50Ms is null)
+        {
+            notes.Add("b_insufficient_samples");
+        }
+
+        if (Math.Abs(a.Coverage - b.Coverage) > 0.1)
+        {
+            notes.Add("unequal_coverage"); // one side's durations come from a smaller share of its runs
+        }
+
+        static double? Percent(double? from, double? to) => from is { } f && to is { } t && f > 0 ? (t - f) / f * 100 : null;
         return new WorkflowComparison(query.Name, a, b, b.CompletionRate - a.CompletionRate, b.DurationP50Ms - a.DurationP50Ms,
-            b.DurationP95Ms - a.DurationP95Ms, time.GetUtcNow());
+            b.DurationP95Ms - a.DurationP95Ms, time.GetUtcNow(), Percent(a.DurationP50Ms, b.DurationP50Ms), Percent(a.DurationP95Ms, b.DurationP95Ms), notes);
     }
 
     async Task<WorkflowCompareFigures> FiguresAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side, CancellationToken ct)
@@ -188,11 +217,10 @@ internal sealed partial class ManagementSession
             cells.GroupBy(c => c.State).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal),
             cells.Where(c => c.ErrorCode is not null).GroupBy(c => c.ErrorCode!).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal),
             finished == 0 ? null : (double)cells.Where(c => c.State == "completed").Sum(c => c.Runs) / finished,
-            Percentile(durations, 0.5), Percentile(durations, 0.95),
-            new WorkflowListQuery(q.Queue, q.Name, side.Version, q.State, From: side.From, To: side.To));
+            WorkflowAnalyzer.Percentile(durations, 0.5), WorkflowAnalyzer.Percentile(durations, 0.95),
+            new WorkflowListQuery(q.Queue, q.Name, side.Version, q.State, From: side.From, To: side.To),
+            cells.Where(c => !ClosedStates.Contains(c.State)).Sum(c => c.Runs), durations.Length);
     }
-
-    static double? Percentile(double[] sorted, double p) => sorted.Length == 0 ? null : sorted[(int)Math.Min(sorted.Length - 1, Math.Ceiling(p * sorted.Length) - 1)];
 
     public async Task<WorkflowDetail> GetWorkflowAsync(ManagementCaller caller, Guid runId, CancellationToken cancellationToken = default)
     {
@@ -265,7 +293,7 @@ internal sealed partial class ManagementSession
         var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
         var step = run.Steps.FirstOrDefault(s => s.StepId == stepId) ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
         return new WorkflowStepDetail(Step(step, run.Head.Generation),
-            [.. run.Attempts.Where(a => a.StepId == stepId).OrderBy(a => a.Attempt).Select(a => new WorkflowStepAttempt(a.Attempt, a.StartedAt, a.EndedAt, a.Outcome, a.ErrorCode))],
+            [.. run.Attempts.Where(a => a.StepId == stepId).OrderBy(a => a.Attempt).Select(a => new WorkflowStepAttempt(a.Attempt, a.StartedAt, a.EndedAt, a.Outcome, a.ErrorCode, a.Usage))],
             [.. run.Superseded.Where(s => s.RecordId == stepId).Select(s => new WorkflowSupersededRecord(s.CommandId, s.Kind, s.RecordId, s.Generation, s.State,
                 s.Attempts, s.SupersededAt))],
             run.ObservedAt);
@@ -339,71 +367,57 @@ internal sealed partial class ManagementSession
         return new ManagementPage<WorkflowSummary>([.. rows.Select(Summary)], time.GetUtcNow(), null);
     }
 
+    /// <summary>Child workflow runs one analysis reads (24 §19.6): beyond this the remaining children count as blocked intervals.</summary>
+    public const int MaxAnalysisChildren = 50;
+
     public async Task<WorkflowAnalysis> AnalyzeWorkflowAsync(ManagementCaller caller, Guid runId, bool baseline = false,
         CancellationToken cancellationToken = default)
     {
         var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
         var h = run.Head;
-        var end = h.CompletedAt ?? run.ObservedAt;
-        var elapsed = Math.Max(0, (end - h.CreatedAt).TotalMilliseconds);
-        var names = run.Steps.ToDictionary(s => s.StepId, s => s.Name, StringComparer.Ordinal);
-        var delays = new List<WorkflowDelay>();
-        foreach (var a in run.Attempts)
-        {
-            delays.Add(new WorkflowDelay("step", names.GetValueOrDefault(a.StepId) ?? a.StepId, a.StepId, Ms(a.StartedAt, a.EndedAt), a.StartedAt, a.EndedAt));
-        }
 
-        foreach (var g in run.Attempts.GroupBy(a => a.StepId))
+        // Child workflows the caller may read, with their detail kept, breadth first: their own paths replace their blocked intervals.
+        var queues = Require(caller, P.WorkflowsRead);
+        var children = new Dictionary<Guid, WorkflowRunRead>();
+        var frontier = new List<(WorkflowRunRead Run, int Depth)> { (run, 0) };
+        while (frontier.Count > 0 && children.Count < MaxAnalysisChildren)
         {
-            var ordered = g.OrderBy(a => a.Attempt).ToList();
-            for (var i = 1; i < ordered.Count; i++)
+            var next = new List<(WorkflowRunRead, int)>();
+            foreach (var (parent, depth) in frontier.Where(f => f.Depth < WorkflowAnalyzer.MaxChildDepth))
             {
-                delays.Add(new WorkflowDelay("backoff", names.GetValueOrDefault(g.Key) ?? g.Key, g.Key, Ms(ordered[i - 1].EndedAt, ordered[i].StartedAt),
-                    ordered[i - 1].EndedAt, ordered[i].StartedAt));
+                foreach (var id in parent.Waits.Where(w => w.Kind == "workflow" && w.ChildId is not null).Select(w => w.ChildId!.Value).Distinct())
+                {
+                    if (children.Count >= MaxAnalysisChildren || children.ContainsKey(id))
+                    {
+                        continue;
+                    }
+
+                    var sub = await Read(() => Wf.ReadRunAsync(id, cancellationToken), cancellationToken).ConfigureAwait(false);
+                    if (sub is not null && sub.Head.DetailExpiredAt is null && (queues is null || queues.Contains(sub.Head.Queue, StringComparer.Ordinal)))
+                    {
+                        children[id] = sub;
+                        next.Add((sub, depth + 1));
+                    }
+                }
             }
+
+            frontier = next;
         }
 
-        foreach (var w in run.Waits.Where(w => w.State != "retired"))
-        {
-            var to = w.ResolvedAt ?? (w.State == "open" ? run.ObservedAt : w.CreatedAt);
-            delays.Add(new WorkflowDelay("wait:" + w.Kind, w.EventName ?? w.Kind, w.WaitId, Ms(w.CreatedAt, to), w.CreatedAt, to));
-        }
-
-        var active = delays.Where(d => d.Kind == "step").Sum(d => d.Ms);
-        var backoff = delays.Where(d => d.Kind == "backoff").Sum(d => d.Ms);
-        var waiting = delays.Where(d => d.Kind.StartsWith("wait:", StringComparison.Ordinal)).GroupBy(d => d.Kind[5..])
-            .ToDictionary(g => g.Key, g => g.Sum(d => d.Ms), StringComparer.Ordinal);
-        var accounted = active + backoff + waiting.Values.Sum();
-        var gaps = new List<string>();
-        if (run.Steps.Any(s => s.Generation < h.Generation))
-        {
-            gaps.Add("inherited_steps_timed_in_source_generation");
-        }
-
-        if (accounted > elapsed)
-        {
-            gaps.Add("overlapping_intervals"); // parallel steps and waits overlap; the parts then add up to more than the elapsed time
-        }
-
-        if (elapsed > accounted)
-        {
-            gaps.Add("activation_latency_not_recorded"); // the rest is queueing, claiming and replay, which no table times yet
-        }
-
+        var a = WorkflowAnalyzer.Analyze(run, id => children.GetValueOrDefault(id));
         double? baselineP50 = null;
         var baselineRuns = 0;
         if (baseline)
         {
-            var sample = await Read(() => Wf.ListRunsAsync(Filter(Require(caller, P.WorkflowsRead), name: h.Name, version: h.Version, state: "completed"), null,
+            var sample = await Read(() => Wf.ListRunsAsync(Filter(queues, name: h.Name, version: h.Version, state: "completed"), null,
                 MaxBaselineSample, cancellationToken), cancellationToken).ConfigureAwait(false);
-            var durations = sample.Where(r => r.RunId != runId && r.CompletedAt is not null).Select(r => Ms(r.CreatedAt, r.CompletedAt!.Value)).Order().ToArray();
-            (baselineP50, baselineRuns) = (Percentile(durations, 0.5), durations.Length);
+            var durations = sample.Where(r => r.RunId != runId && r.CompletedAt is not null).Select(r => (r.CompletedAt!.Value - r.CreatedAt).TotalMilliseconds)
+                .Order().ToArray();
+            (baselineP50, baselineRuns) = (WorkflowAnalyzer.Percentile(durations, 0.5), durations.Length);
         }
 
-        return new WorkflowAnalysis(runId, h.Generation, elapsed, active, waiting, backoff, Math.Max(0, elapsed - accounted),
-            [.. delays.Where(d => d.Ms > 0).OrderByDescending(d => d.Ms).Take(10)], gaps, baselineP50, baselineRuns, run.ObservedAt);
-
-        static double Ms(DateTimeOffset from, DateTimeOffset to) => Math.Max(0, (to - from).TotalMilliseconds);
+        return new WorkflowAnalysis(runId, h.Generation, a.ElapsedMs, a.ActiveMs, a.WaitingMs, a.BackoffMs, a.OtherMs, a.Delays, a.Gaps, baselineP50,
+            baselineRuns, run.ObservedAt, a.QueueMs, a.CriticalPath, a.Ties, a.Provisional);
     }
 
     // ------------------------------------------------------------------ previews
@@ -530,6 +544,7 @@ internal sealed partial class ManagementSession
 
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
         NewRun run;
+        using var span = WorkflowTelemetry.Scope(WorkflowTelemetry.StartSpan, definition.Name);
         try
         {
             var input = Bind(request.Input, definition.InputType);
@@ -544,6 +559,11 @@ internal sealed partial class ManagementSession
         try
         {
             var start = await Wf.StartAsync(run, cancellationToken).ConfigureAwait(false);
+            if (start.Created)
+            {
+                WorkflowTelemetry.Started(run.Name, "start");
+            }
+
             var revision = (await Wf.GetAsync(start.RunId.Value, cancellationToken).ConfigureAwait(false))?.Revision;
             return new WorkflowStartResult(start.RunId.Value, start.Created ? "created" : "reused", revision, queue);
         }
@@ -605,10 +625,16 @@ internal sealed partial class ManagementSession
         SignalDisposition? disposition;
         try
         {
-            disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken).ConfigureAwait(false);
+            using (WorkflowTelemetry.Scope(WorkflowTelemetry.SignalSpan, runId: id.Value))
+            {
+                disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken).ConfigureAwait(false);
+            }
+
+            WorkflowTelemetry.Signal(disposition);
         }
         catch (WorkflowException ex)
         {
+            WorkflowTelemetry.SignalRejected();
             throw new ManagementConflictException(ex.Code, ex.Message);
         }
         catch (StoreNotAppliedException ex)

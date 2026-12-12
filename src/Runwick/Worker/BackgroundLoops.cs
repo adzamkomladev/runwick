@@ -251,7 +251,12 @@ internal sealed partial class WorkerEngine
 
             try
             {
-                await CallAsync(BackgroundIo, 1, Options.ControlRequestTimeout, t => _workflows!.RepairAsync(WorkflowRecoveryPage, t)).ConfigureAwait(false);
+                var repaired = await CallAsync(BackgroundIo, 1, Options.ControlRequestTimeout, t => _workflows!.RepairAsync(WorkflowRecoveryPage, t)).ConfigureAwait(false);
+                if (repaired > 0)
+                {
+                    Workflows.WorkflowTelemetry.Recovery("repair", "applied", repaired);
+                    Telemetry.RunwickLog.WorkflowRecovered(Logger, repaired);
+                }
             }
             catch (Exception ex) when (!ControlStop.IsCancellationRequested)
             {

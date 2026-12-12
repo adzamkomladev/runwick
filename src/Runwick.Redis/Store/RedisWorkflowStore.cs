@@ -24,7 +24,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 {
     // ------------------------------------------------------------------ keys (22 §3.1, layout 4): all under the application's prefix
 
-    const string Bindings = "wf:bind", Runs = "wf:runs", Kids = "wf:kids", AttrIndex = "wf:attrs";
+    const string Bindings = "wf:bind", Kids = "wf:kids", AttrIndex = "wf:attrs";
 
     static string Hex(Guid g) => RxClient.Hex(g);
 
@@ -252,6 +252,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     {
         foreach (var run in wx.Runs.Values.Where(r => r.Dirty))
         {
+            Reindex(wx, run); // the run's sorted index members move in the same script as its doc (24 §16.5)
             var key = RunKey(run.Id);
             wx.HSet(key, "doc", Enc(run.Doc));
             wx.HSet(key, "cas", (run.Cas + 1).ToString(CultureInfo.InvariantCulture));
@@ -367,6 +368,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         var run = new WfRun(id, Dec<WfRunDoc>(doc), long.Parse((string)head["cas"]!, CultureInfo.InvariantCulture),
             head.TryGetValue("input", out var input) ? (byte[])input! : [], head.TryGetValue("owner", out var owner) ? (string?)owner : null);
+        run.Indexed = IndexMembers(id, run.Doc);
         for (var i = 0; i < order.Count; i++)
         {
             var map = Hash(a[i + 1]);
@@ -508,14 +510,13 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             Application = run.Application, Name = run.Name, Version = run.Version, Queue = run.Queue, BusinessId = run.BusinessId, State = "ready",
             Revision = 1, Seq = 1, CreatedAt = wx.Now, UpdatedAt = wx.Now, DeadlineAt = run.Timeout is { } t ? wx.Now + t : null, ParentRun = parentRun,
             ParentWait = parentWait, PredecessorRun = predecessor, ChainDepth = depth, Generation = 1, SourceRun = source, SourceKind = sourceKind,
-            SourceStep = sourceStep,
+            SourceStep = sourceStep, TraceParent = run.TraceParent,
         };
         doc.ActivationJob = StageActivation(wx, run.RunId, 1, doc, null, null);
         var created = new WfRun(run.RunId, doc, 0, run.Input, null) { Dirty = true };
         wx.Runs[run.RunId] = created;
         wx.Guard(RunKey(run.RunId), "cas", "");
         wx.HSet(RunKey(run.RunId), "input", run.Input);
-        wx.ZAdd(Runs, Hex(run.RunId));
         SaveAttributes(wx, created, run.Attributes ?? new Dictionary<string, string>());
         if (doc.DeadlineAt is { } deadline)
         {
@@ -555,6 +556,12 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     void PutWait(Wx wx, WfRun run, WfWait wait)
     {
+        // The earliest open due time while the run waits: the overdue index (24 §19.2); cleared when the run stops waiting.
+        if (wait.State == "open" && wait.DueAt is { } due && (run.Doc.NextDueAt is not { } next || due < next))
+        {
+            run.Doc.NextDueAt = due;
+        }
+
         run.Waits[wait.WaitId] = wait;
         wx.HSet(Sub(run.Id, 'w'), wait.WaitId, Enc(wait));
         Touch(run);
@@ -623,12 +630,15 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             return null;
         }
 
+        var eligible = d.UpdatedAt; // a wake's store time; a timer's due time below (24 §19.4)
         if (!retake && waitId is not null)
         {
             if (d.State != "waiting" || !run.Waits.TryGetValue(waitId, out var fired) || fired.State != "open")
             {
                 return null;
             }
+
+            eligible = fired.DueAt ?? wx.Now;
 
             fired.State = fired.Kind is "sleep" or "retry" ? "resolved" : "timed_out";
             fired.ResolvedAt = wx.Now;
@@ -668,11 +678,21 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         d.Revision++;
         d.UpdatedAt = wx.Now;
         Touch(run);
-        return Snapshot(run);
+        var snapshot = Snapshot(run) with { LoadedAt = wx.Now };
+        if (retake)
+        {
+            return snapshot;
+        }
+
+        var reason = waitId is not null ? "timer" : activationSeq == 1 ? "start" : "wake";
+        wx.HSet(Sub(runId, 'v'), activationSeq.ToString(CultureInfo.InvariantCulture),
+            Enc(new WorkflowActivationRow(activationSeq, eligible, wx.Now, reason, waitId)));
+        return snapshot with { Activation = new ActivationTiming(activationSeq, eligible, wx.Now, reason) };
     }, ct, lane: RxLane.Settlement);
 
     public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => Do("WorkflowLoad", async wx =>
-        Snapshot(Fence(wx, await ReadRunAsync(wx, runId, Parts.All).ConfigureAwait(false), runId, attemptId)), ct, lane: RxLane.Settlement);
+        Snapshot(Fence(wx, await ReadRunAsync(wx, runId, Parts.All).ConfigureAwait(false), runId, attemptId)) with { LoadedAt = wx.Now }, ct,
+        lane: RxLane.Settlement);
 
     static RunSnapshot Snapshot(WfRun run)
     {
@@ -690,6 +710,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             AttemptBase = new Dictionary<string, int>(run.Bases, StringComparer.Ordinal),
             Attributes = new Dictionary<string, string>(run.Attributes, StringComparer.Ordinal),
             Compensation = d.Compensating ? d.CompensationSteps?.Select(id => steps.Single(s => s.StepId == id && s.Kind == "step")).ToList() : null,
+            CreatedAt = d.CreatedAt,
+            Queue = d.Queue,
+            TraceParent = d.TraceParent,
         };
     }
 
@@ -1118,10 +1141,13 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             }, ct, lane: RxLane.Background).ConfigureAwait(false);
         }
 
-        // One page of runs in key order: a due deadline nobody latched, or a ready/running run whose activation job is gone.
-        var ids = ((RedisResult[])(await ReadAsync(probe, [("L", Runs, _sweep, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!)
-            .Select(r => (string)r!).ToList();
-        _sweep = ids.Count > 0 ? ids[^1] : ""; // past the last page the next pass starts again
+        // Due deadlines nobody latched (the deadline index, read up to now), then one page of the ready/running index in key order
+        // (a run whose activation job is gone). Neither read touches parked or finished runs (24 §16.5).
+        var due = (RedisResult[])(await ReadAsync(probe, [("Y", IxDeadline, "-\n(" + T19(probe.Now.AddTicks(1)), page.ToString(CultureInfo.InvariantCulture))])
+            .ConfigureAwait(false))[0]!;
+        var sweep = (RedisResult[])(await ReadAsync(probe, [("L", IxActive, _sweep, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
+        _sweep = sweep.Length > 0 ? (string)sweep[^1]! : ""; // past the last page the next pass starts again
+        var ids = due.Select(m => ((string)m!)[20..]).Concat(sweep.Select(m => (string)m!)).Distinct(StringComparer.Ordinal).ToList();
         if (ids.Count == 0)
         {
             return repaired;
@@ -1221,6 +1247,9 @@ internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[] input, strin
     public Dictionary<string, int> Bases { get; } = new(StringComparer.Ordinal);
 
     public Dictionary<string, RedisValue> Fields { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The index members (key, newline, member) the run had when read; empty for a run this transition creates.</summary>
+    public HashSet<string> Indexed { get; set; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>The run row (24 §5 <c>wf_runs</c> columns; the input is the separate <c>input</c> field).</summary>
@@ -1299,6 +1328,12 @@ internal sealed class WfRunDoc
     /// <summary>When retention removed the run's values and records (24 §17.6); the run itself stays.</summary>
     public DateTimeOffset? DetailExpiredAt { get; set; }
 
+    /// <summary>The start's W3C traceparent (24 §19.3).</summary>
+    public string? TraceParent { get; set; }
+
+    /// <summary>The earliest open due time while the run is <c>waiting</c> (the overdue index, 24 §19.2); null otherwise.</summary>
+    public DateTimeOffset? NextDueAt { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Compensating => CompensationState == "requested";
 }
@@ -1355,7 +1390,11 @@ internal sealed record WfWait
         GroupId = w.GroupId, ChildId = w.ChildId, Result = w.Result, ErrorCode = w.ErrorCode, ErrorMessage = w.ErrorMessage, CreatedAt = now,
     };
 
-    public WaitRecord ToRecord() => new(WaitId, Kind, EventName, DueAt, State, MessageId, CorrelationId, GroupId, ChildId, Result, ErrorCode, ErrorMessage);
+    public WaitRecord ToRecord() => new(WaitId, Kind, EventName, DueAt, State, MessageId, CorrelationId, GroupId, ChildId, Result, ErrorCode, ErrorMessage)
+    {
+        CreatedAt = CreatedAt,
+        ResolvedAt = ResolvedAt,
+    };
 }
 
 internal sealed record WfMessage

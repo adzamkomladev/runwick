@@ -116,13 +116,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         tx.Exec(Q(tx, """
             INSERT INTO runwick_wf_runs (run_id, application, name, version, queue, business_id, state, revision, activation_seq, activation_job, input,
                 created_at, updated_at, deadline_at, parent_run_id, parent_wait_id, predecessor_run_id, chain_depth, generation,
-                source_run_id, source_kind, source_step_id)
+                source_run_id, source_kind, source_step_id, trace_parent)
             VALUES (@run, @app, @name, @version, @queue, @business, 'ready', 1, 1, @job, @input, @now, @now, @deadline,
-                @parent, @parentWait, @predecessor, @depth, 1, @source, @sourceKind, @sourceStep)
+                @parent, @parentWait, @predecessor, @depth, 1, @source, @sourceKind, @sourceStep, @trace)
             """).P("run", run.RunId).P("app", run.Application).P("name", run.Name).P("version", run.Version).P("queue", run.Queue)
             .P("business", run.BusinessId).P("job", job).P("input", run.Input).P("now", tx.Now).P("deadline", deadline).P("parent", parentRun)
             .P("parentWait", parentWait).P("predecessor", predecessor).P("depth", depth).P("source", source).P("sourceKind", sourceKind)
-            .P("sourceStep", sourceStep));
+            .P("sourceStep", sourceStep).P("trace", run.TraceParent));
         SaveAttributes(tx, run.RunId, run.Attributes ?? new Dictionary<string, string>());
         if (deadline is not null)
         {
@@ -193,15 +193,21 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             return null;
         }
 
+        // When the run became eligible (24 §19.4): a wake's store time (the ready transition's updated_at) or a timer's due time.
+        var eligible = retake ? default : tx.One(Q(tx, "SELECT updated_at FROM runwick_wf_runs WHERE run_id = @run").P("run", runId), r => r.Time(0));
         if (!retake && waitId is not null)
         {
-            if (row.State != "waiting" || tx.Exec(Q(tx, """
+            var due = row.State != "waiting" ? null : tx.Query(Q(tx, """
                 UPDATE runwick_wf_waits SET state = CASE WHEN kind IN ('sleep', 'retry') THEN 'resolved' ELSE 'timed_out' END, resolved_at = @now
                 WHERE run_id = @run AND wait_id = @wait AND state = 'open'
-                """).P("run", runId).P("wait", waitId).P("now", tx.Now)) == 0)
+                RETURNING coalesce(due_at, @now)
+                """).P("run", runId).P("wait", waitId).P("now", tx.Now), r => r.Time(0));
+            if (due is not [var dueAt])
             {
                 return null;
             }
+
+            eligible = dueAt;
 
             // A group that timed out retires its open members: later deliveries to them are refused (24 §7.2).
             tx.Exec(Q(tx, "UPDATE runwick_wf_waits SET state = 'retired', resolved_at = @now WHERE run_id = @run AND group_id = @wait AND state = 'open'")
@@ -230,7 +236,18 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             UPDATE runwick_wf_runs SET state = 'running', owner_attempt = @attempt, owner_job = @job, revision = revision + 1, updated_at = @now
             WHERE run_id = @run
             """).P("run", runId).P("attempt", attemptId).P("job", jobId).P("now", tx.Now));
-        return Load(tx, runId);
+        var snapshot = Load(tx, runId);
+        if (retake)
+        {
+            return snapshot;
+        }
+
+        var reason = waitId is not null ? "timer" : activationSeq == 1 ? "start" : "wake";
+        tx.Exec(Q(tx, """
+            INSERT INTO runwick_wf_activations (run_id, seq, eligible_at, claimed_at, reason, wait_id) VALUES (@run, @seq, @eligible, @now, @reason, @wait)
+            ON CONFLICT DO NOTHING
+            """).P("run", runId).P("seq", activationSeq).P("eligible", eligible).P("now", tx.Now).P("reason", reason).P("wait", waitId));
+        return snapshot with { Activation = new ActivationTiming(activationSeq, eligible, tx.Now, reason) };
     }, ct);
 
     public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => InTransaction(tx =>
@@ -241,12 +258,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
     static RunSnapshot Load(SqTx tx, Guid runId)
     {
-        var (name, version, input, reason, deadline, depth, generation, app, compensation) = tx.One(Q(tx, """
+        var (name, version, input, reason, deadline, depth, generation, app, compensation, (created, queue, trace)) = tx.One(Q(tx, """
             SELECT name, version, input, abandon_reason, deadline_at, chain_depth, generation, application,
-                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END
+                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END, created_at, queue, trace_parent
             FROM runwick_wf_runs WHERE run_id = @run
             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1), r.Blob(2), r.StrN(3), r.TimeN(4), r.GetInt32(5), r.GetInt32(6), r.GetString(7),
-            r.StrN(8)));
+            r.StrN(8), (r.Time(9), r.GetString(10), r.StrN(11))));
         var steps = tx.Query(Q(tx, """
             SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, generation
             FROM runwick_wf_steps WHERE run_id = @run
@@ -260,10 +277,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         var attempts = tx.Query(Q(tx, "SELECT step_id, max(attempt) FROM runwick_wf_step_attempts WHERE run_id = @run GROUP BY step_id").P("run", runId),
             r => (r.GetString(0), r.GetInt32(1)));
         var waits = tx.Query(Q(tx, """
-            SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result, error_code, error_message
+            SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result, error_code, error_message,
+                   created_at, resolved_at
             FROM runwick_wf_waits WHERE run_id = @run
             """).P("run", runId), r => new WaitRecord(r.GetString(0), r.GetString(1), r.StrN(2), r.TimeN(3), r.GetString(4), r.StrN(5), r.StrN(6),
-            r.StrN(7), r.UuidN(8), r.IsDBNull(9) ? null : r.Blob(9), r.StrN(10), r.StrN(11)));
+            r.StrN(7), r.UuidN(8), r.IsDBNull(9) ? null : r.Blob(9), r.StrN(10), r.StrN(11)) { CreatedAt = r.Time(12), ResolvedAt = r.TimeN(13) });
         var inbox = tx.Query(Q(tx, """
             SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick_wf_inbox WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new InboxMessage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.StrN(4), r.StrN(5), r.Time(6)));
@@ -279,6 +297,10 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             Compensation = compensation is null ? null
                 : System.Text.Json.JsonSerializer.Deserialize(compensation, SqliteWorkflowJson.Default.StringArray)!
                     .Select(id => steps.Single(st => st.StepId == id && st.Kind == "step")).ToList(),
+            CreatedAt = created,
+            Queue = queue,
+            TraceParent = trace,
+            LoadedAt = tx.Now,
         };
     }
 
@@ -334,10 +356,10 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         foreach (var a in c.Attempts)
         {
             tx.Exec(Q(tx, """
-                INSERT INTO runwick_wf_step_attempts (run_id, step_id, attempt, started_at, ended_at, outcome, error_code)
-                VALUES (@run, @step, @attempt, @started, @ended, @outcome, @code) ON CONFLICT DO NOTHING
+                INSERT INTO runwick_wf_step_attempts (run_id, step_id, attempt, started_at, ended_at, outcome, error_code, usage)
+                VALUES (@run, @step, @attempt, @started, @ended, @outcome, @code, @usage) ON CONFLICT DO NOTHING
                 """).P("run", c.RunId).P("step", c.StepId).P("attempt", a.Attempt).P("started", a.StartedAt).P("ended", a.EndedAt)
-                .P("outcome", a.Outcome).P("code", a.ErrorCode));
+                .P("outcome", a.Outcome).P("code", a.ErrorCode).P("usage", a.Usage is { } u ? Worker.ResourceUsageJson.Write(u) : null));
         }
 
         SaveAttributes(tx, c.RunId, c.Attributes);

@@ -4067,6 +4067,14 @@ Durations are in seconds unless noted.
 | `runwick.schedule.oldest_overdue.age` | Gauge, collector only | Most overdue schedule |
 | `runwick.collector.snapshot.age` | Gauge, collector only | Age of the collector's last sample |
 
+### Workflow metrics
+
+Durable workflows add instruments under `runwick.workflow.`: runs started and ended, resumes and parks, step tries, results and durations, wait duration and wake delay, signals, operator commands, settlement, recovery decisions, replay mismatches, cleanups and history reads. Labels are bounded: the workflow name (registered names only), the step name (the first 256 per process), and fixed kinds and results. Run IDs, business IDs and attribute values are never labels.
+
+The collector adds three gauges: `runwick.workflow.runs` (active runs by queue and state), `runwick.workflow.oldest.age` (the oldest ready or needs-attention run) and `runwick.workflow.overdue` (waiting runs with a wait more than a minute past due). A run sleeping for a week is just `waiting`; it never looks late.
+
+Each activation is a short `runwick.workflow.activation` span linked to the span that started the run, so a run that lasts days stays one connected story without a span open across its waits.
+
 In Prometheus the names become `runwick_queue_due`, `runwick_execution_duration_seconds_bucket` and so on.
 
 ## Logs
@@ -4084,6 +4092,9 @@ Categories are `Runwick.Worker`, `Runwick.Dispatch`, `Runwick.Scheduler`, `Runwi
 | 1501 | A cleanup batch failed |
 | 1701 | A role cannot reach the store |
 | 1703 | The store schema does not match this binary |
+| 1801 | A workflow replay did not match its history |
+| 1802 | Waiting workflow runs are overdue (collector) |
+| 1804 | A workflow cleanup failed |
 
 Warnings are limited to 10 a minute per event ID per process. The rest are counted and summarised once a minute (event 1603).
 
@@ -4100,7 +4111,7 @@ Warnings are limited to 10 a minute per event ID per process. The rest are count
 
 `Runwick.OpenTelemetry` ships two files in its package `content` folder (they are also in the repository's `ops` folder):
 
-- `content/grafana/runwick-overview.json`: a Grafana dashboard with dispatch, execution, leases, pools, queues, schedules, management, retention and telemetry-health panels.
+- `content/grafana/runwick-overview.json`: a Grafana dashboard with dispatch, execution, leases, pools, queues, schedules, management, retention telemetry-health and workflow panels.
 - `content/prometheus/runwick-alerts.yml`: alert rules.
 
 | Alert | Fires when |
@@ -4113,6 +4124,10 @@ Warnings are limited to 10 a minute per event ID per process. The rest are count
 | `RunwickScheduleLag` | A schedule is over 2 minutes late or needs review |
 | `RunwickRetentionFailing` | Cleanup fails repeatedly or has not caught up for 24 hours |
 | `RunwickCollectorStale` | No fresh collector sample, or no collector at all |
+| `RunwickWorkflowOverdue` | Waiting workflow runs stay more than a minute past due for 10 minutes |
+| `RunwickWorkflowAttentionGrowing` | More runs need an operator than an hour ago |
+| `RunwickWorkflowCleanupFailing` | A workflow cleanup failed in the last hour |
+| `RunwickWorkflowNoCapableWorker` | A ready workflow run has waited 10 minutes for a worker |
 | `RunwickStoreIncompatible` | Reads `runwick_host_readiness_incompatible`, a gauge **your host must export** from its health checks. Runwick does not emit it |
 
 <Callout type="warning" title="Thresholds are starting points">

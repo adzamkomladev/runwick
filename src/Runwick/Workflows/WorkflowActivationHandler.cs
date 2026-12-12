@@ -26,14 +26,64 @@ internal sealed class WorkflowActivationHandler(
         }
 
         var attempt = job.AttemptId.Value;
-        var run = await store.ClaimAsync(activation.RunId, activation.ActivationSeq, activation.WaitId, job.JobId.Value, attempt,
-            registry.Supports, cancellationToken).ConfigureAwait(false);
+        RunSnapshot? run;
+        var claimStarted = time.GetTimestamp();
+        using (var wake = WorkflowTelemetry.Scope(WorkflowTelemetry.WakeSpan, runId: activation.RunId))
+        {
+            try
+            {
+                run = await store.ClaimAsync(activation.RunId, activation.ActivationSeq, activation.WaitId, job.JobId.Value, attempt,
+                    registry.Supports, cancellationToken).ConfigureAwait(false);
+            }
+            catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowVersionUnsupported)
+            {
+                WorkflowTelemetry.Recovery("version_unsupported", "deferred");
+                WorkflowTelemetry.HistoryRead("activation", "refused", 0, time.GetElapsedTime(claimStarted));
+                throw;
+            }
+
+            wake.Activity?.SetTag("runwick.result", run is null ? "stale" : run.Activation?.Reason ?? "retake");
+        }
+
         if (run is null)
         {
+            WorkflowTelemetry.Recovery("stale_activation", "suppressed");
             return;
         }
 
+        WorkflowTelemetry.HistoryRead("activation", "ok", WorkflowTelemetry.Bytes(run), time.GetElapsedTime(claimStarted));
+        WorkflowTelemetry.Claimed(run);
+        var span = WorkflowTelemetry.StartActivation(run);
+        try
+        {
+            await ActivateAsync(run, attempt, cancellationToken).ConfigureAwait(false);
+            WorkflowTelemetry.Settlement("confirmed");
+        }
+        catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowOwnershipLost)
+        {
+            WorkflowTelemetry.OwnershipLost(run.RunId, attempt);
+            throw;
+        }
+        catch (JobOwnershipLostException)
+        {
+            WorkflowTelemetry.OwnershipLost(run.RunId, attempt);
+            throw;
+        }
+        catch (Protocol.StoreOutcomeUnknownException)
+        {
+            WorkflowTelemetry.Settlement("unresolved");
+            throw;
+        }
+        finally
+        {
+            Telemetry.Telemetry.Stop(span);
+        }
+    }
+
+    async Task ActivateAsync(RunSnapshot run, Guid attempt, CancellationToken cancellationToken)
+    {
         var definition = registry.Find(run.Name, run.Version)!;
+        var recordUsage = (scope.GetService(typeof(Worker.JobContextHolder)) as Worker.JobContextHolder)?.Entry?.Meter is not null;
         NewRun NewRun(object input, string? businessId) => registry.NewRun(input, jobs, businessId, null).Run;
         while (true)
         {
@@ -41,9 +91,10 @@ internal sealed class WorkflowActivationHandler(
             var compensating = run.Compensation is not null;
             var reason = compensating ? null : run.AbandonReason;
             var cleanup = reason is not null;
-            var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun, compensating);
+            var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun, compensating) { RecordUsage = recordUsage };
             var input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
             InvocationOutcome outcome;
+            string? finished = null, finishedCode = null, finishedCleanup = null;
             if (compensating)
             {
                 outcome = definition.Compensate is not { } undo
@@ -101,12 +152,41 @@ internal sealed class WorkflowActivationHandler(
             };
             if (await done.ConfigureAwait(false))
             {
+                // Committed: report it now, outside the transition (24 §19).
+                if (finished is { } state)
+                {
+                    if (state == "needs_attention")
+                    {
+                        WorkflowTelemetry.Attention(run.Name, finishedCode);
+                        if (finishedCode == RunwickErrorCodes.WorkflowReplayMismatch)
+                        {
+                            WorkflowTelemetry.Mismatch(run.RunId, run.Name);
+                        }
+                    }
+                    else
+                    {
+                        WorkflowTelemetry.Ended(run, state, time.GetUtcNow());
+                        WorkflowTelemetry.Cleanup(run.RunId, run.Name, finishedCleanup, state);
+                    }
+                }
+                else if (!compensating && outcome.Kind == InvocationKind.Park)
+                {
+                    WorkflowTelemetry.Parked(run.Name, outcome.Waits);
+                }
+                else if (!compensating && outcome.Kind == InvocationKind.ContinueAsNew)
+                {
+                    WorkflowTelemetry.Ended(run, "continued", time.GetUtcNow());
+                    WorkflowTelemetry.Started(outcome.Next!.Name, "continuation");
+                }
+
                 return;
             }
 
             // Not settled: a wait was answered while the run was running (a message, a finished child), or the run was
             // abandoned (24 §8). Reload and continue in this activation; a latched reason switches to the cleanup.
+            var loadStarted = time.GetTimestamp();
             run = await store.LoadAsync(run.RunId, attempt, cancellationToken).ConfigureAwait(false);
+            WorkflowTelemetry.HistoryRead("activation", "ok", WorkflowTelemetry.Bytes(run), time.GetElapsedTime(loadStarted));
             continue;
 
             async Task<bool> Complete(InvocationOutcome o)
@@ -141,8 +221,12 @@ internal sealed class WorkflowActivationHandler(
                     : Finish("failed", null, RunwickErrorCodes.WorkflowHandlerFailed, message, o.Attributes);
             }
 
-            Task<bool> Finish(string state, byte[]? value, string? code, string? message, IReadOnlyDictionary<string, string> attributes) =>
-                store.FinishAsync(run.RunId, attempt, state, value, code, message, attributes, scope, cancellationToken);
+            async Task<bool> Finish(string state, byte[]? value, string? code, string? message, IReadOnlyDictionary<string, string> attributes)
+            {
+                var settled = await store.FinishAsync(run.RunId, attempt, state, value, code, message, attributes, scope, cancellationToken).ConfigureAwait(false);
+                (finished, finishedCode) = settled ? (state, code) : (null, null);
+                return settled;
+            }
 
             async Task<bool> Compensated(string? error, IReadOnlyDictionary<string, string> attributes)
             {
@@ -151,11 +235,15 @@ internal sealed class WorkflowActivationHandler(
             }
 
             // cancelled or timed_out, with the cleanup's status when one ran (24 §8).
-            Task<bool> Abandoned(string? cleanupState, string? cleanupError, IReadOnlyDictionary<string, string> attributes) =>
-                store.FinishAsync(run.RunId, attempt, reason!, null,
+            async Task<bool> Abandoned(string? cleanupState, string? cleanupError, IReadOnlyDictionary<string, string> attributes)
+            {
+                var settled = await store.FinishAsync(run.RunId, attempt, reason!, null,
                     reason == "cancelled" ? RunwickErrorCodes.WorkflowCancelled : RunwickErrorCodes.WorkflowTimedOut,
                     reason == "cancelled" ? "The run was cancelled." : "The run passed its deadline.",
-                    attributes, scope, cancellationToken, cleanupState, cleanupError);
+                    attributes, scope, cancellationToken, cleanupState, cleanupError).ConfigureAwait(false);
+                (finished, finishedCleanup) = settled ? (reason, cleanupState) : (null, null);
+                return settled;
+            }
         }
     }
 
