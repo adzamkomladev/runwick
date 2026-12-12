@@ -72,16 +72,21 @@ public sealed class WorkflowAttributeFilterApiTests
         Assert.Equal([b1], Ids((await w.A.PostAsync("workflows:list?queue=" + ApiWorld.BQueue, Users.Admin, two)).Body));
         var seen = new List<Guid>();
         string? cursor = null;
+        string? firstCursor = null;
         do
         {
             var page = await w.A.PostAsync("workflows:list?limit=1" + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)), Users.Admin, one);
             Assert.Equal(HttpStatusCode.OK, page.Status);
             seen.AddRange(Ids(page.Body));
             cursor = page.Body!["next"]?.GetValue<string>();
-            Assert.DoesNotContain("t1", cursor ?? "", StringComparison.Ordinal);
+            firstCursor ??= cursor;
         }
         while (cursor is not null);
         Assert.Equal(new[] { a1, a2, b1 }.Order(), seen.Order());
+
+        // The cursor is sealed to the filter in the body (as a hash, never the values): under another filter it is refused.
+        var moved = await w.A.PostAsync("workflows:list?limit=1&cursor=" + Uri.EscapeDataString(firstCursor!), Users.Admin, two);
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid_cursor"), (moved.Status, moved.Body!["code"]!.GetValue<string>()));
 
         // The GET routes are unchanged: no filter, every run (the world's own two included).
         Assert.Equal(5, (await w.A.GetAsync("workflows/stats", Users.Admin)).Body!["total"]!.GetValue<long>());

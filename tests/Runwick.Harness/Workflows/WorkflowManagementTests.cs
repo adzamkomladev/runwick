@@ -1189,7 +1189,6 @@ public abstract class WorkflowManagementTestsBase
         // A cursor is sealed to the filter: it does not continue a list filtered by another value.
         var first = await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Limit: 1, Attributes: one), Ct);
         Assert.NotNull(first.Next);
-        Assert.DoesNotContain("t1", first.Next, StringComparison.Ordinal);
         var moved = await Assert.ThrowsAsync<ManagementValidationException>(() => session.ListWorkflowsAsync(Admin,
             new WorkflowListQuery(Limit: 1, Cursor: first.Next, Attributes: new Dictionary<string, string> { ["tenant"] = "t2" }), Ct));
         Assert.Equal("invalid_cursor", moved.Code);

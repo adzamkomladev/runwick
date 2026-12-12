@@ -16,6 +16,9 @@ public sealed class CliWorkflowAttributeFilterTests
 {
     const string Elsewhere = "elsewhere";
 
+    /// <summary>A request's path and query without the cursor's value: a sealed cursor is random text that may contain any letters.</summary>
+    static string WithoutCursor(string path) => System.Text.RegularExpressions.Regex.Replace(path, "cursor=[^&]*", "cursor=");
+
     static void Ok(CliRun r) => Assert.True(r.Exit == 0, $"exit {r.Exit}\n{r.Out}\n{r.Error}");
 
     static Guid[] Ids(CliRun r) => [.. r.Result!["items"]!.AsArray().Select(i => Guid.Parse(i!["runId"]!.GetValue<string>())).Order()];
@@ -67,7 +70,7 @@ public sealed class CliWorkflowAttributeFilterTests
                     .. filter]);
                 Ok(compare);
                 Assert.Equal((runs.Length, runs.Length), (compare.Result!["a"]!["runs"]!.GetValue<long>(), compare.Result["b"]!["runs"]!.GetValue<long>()));
-                Assert.All(h.LastFault!.Paths, p => Assert.DoesNotContain("acme", p, StringComparison.Ordinal));
+                Assert.All(h.LastFault!.Paths, p => Assert.DoesNotContain("acme-tenant", WithoutCursor(p), StringComparison.Ordinal));
             }
         }
 
@@ -78,7 +81,7 @@ public sealed class CliWorkflowAttributeFilterTests
         var second = await h.AgentAsync(["workflows", "list", "--limit", "1", "--cursor", next, .. one]);
         Ok(second);
         Assert.Equal(new[] { eu, us }.Order(), Ids(first).Concat(Ids(second)).Order());
-        Assert.All(h.LastFault!.Paths, p => Assert.DoesNotContain("acme", p, StringComparison.Ordinal));
+        Assert.All(h.LastFault!.Paths, p => Assert.DoesNotContain("acme-tenant", WithoutCursor(p), StringComparison.Ordinal));
 
         // Without --attr the GET routes still answer with every run.
         var all = await h.AgentAsync("workflows", "stats");

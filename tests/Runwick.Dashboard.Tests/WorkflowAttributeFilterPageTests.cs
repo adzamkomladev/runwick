@@ -92,14 +92,15 @@ public sealed class WorkflowAttributeFilterPageTests
         // "Load more": one run per page, the cursor in the body with the filter.
         var first = (await Json(await PlainAsync(admin, "/runwick/workflows:filter", new { attributes = one, limit = 1 }))).GetProperty("workflows");
         var cursor = first.GetProperty("next").GetString();
-        Assert.DoesNotContain("acme", cursor!, StringComparison.Ordinal);
         var second = (await Json(await PlainAsync(admin, "/runwick/workflows:filter", new { attributes = one, limit = 1, cursor }))).GetProperty("workflows");
         Assert.Equal(new[] { eu, us }.Order(), Ids(first).Concat(Ids(second)).Order());
 
-        // Refusals: no workflow grant is 403; three pairs is 400 invalid_request, never a cut-short answer.
-        var nobody = h.Browser(Users.Nobody);
-        await nobody.LoadAsync("/runwick/runs");
-        Assert.Equal(HttpStatusCode.Forbidden, (await PlainAsync(nobody, "/runwick/workflows:filter", new { attributes = one })).StatusCode);
+        // Refusals: a job role without Workflows.Read is 403 on both routes, as on every workflow POST (24 §18.1); three pairs is 400
+        // invalid_request, never a cut-short answer. (A caller with no grant at all is refused by the mount before any route.)
+        var viewer = h.Browser(Users.Viewer);
+        await viewer.LoadAsync("/runwick/overview");
+        Assert.Equal(HttpStatusCode.Forbidden, (await PlainAsync(viewer, "/runwick/workflows:filter", new { attributes = one })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PlainAsync(viewer, "/runwick/workflows:compare?name=test.suite", new { attributes = one })).StatusCode);
         var three = new Dictionary<string, string> { ["tenant"] = "acme", ["region"] = "eu", ["tier"] = "gold" };
         foreach (var url in new[] { "/runwick/workflows:filter", "/runwick/workflows:compare?name=test.suite" })
         {
