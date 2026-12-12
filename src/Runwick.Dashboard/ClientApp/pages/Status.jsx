@@ -6,7 +6,7 @@ import { Copyable, Layout } from '../lib'
 // A page visit the dashboard could not serve (21 §3.7): no access, nothing there, or the store not answering. The shell stays, so
 // the reader can go anywhere the navigation offers; the main action is the nearest page they can read.
 
-const HOME = [['overview', '/overview', 'Overview'], ['runs', '/runs', 'Runs'], ['jobs', '/jobs', 'Jobs'], ['queues', '/queues', 'Queues'],
+const HOME = [['overview', '/overview', 'Overview'], ['runs', '/runs', 'Runs'], ['jobs', '/jobs', 'Jobs'], ['queues', '/queues', 'Queues'], ['workflows', '/workflows', 'Workflows'],
   ['workers', '/workers', 'Workers'], ['schedules', '/schedules', 'Schedules'], ['audit', '/audit', 'Audit'], ['settings', '/settings', 'Settings']]
 
 const COPY = {

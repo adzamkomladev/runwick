@@ -16,7 +16,9 @@ const STATES = {
   failed: ['red'], cancelled: ['neutral'], paused: ['amber'], active: ['green'], live: ['green'], draining: ['amber'],
   expired: ['neutral'], permanent_failure: ['red'], retryable_failure: ['amber'], user_cancelled: ['neutral'], interrupted: ['amber'],
   timed_out: ['red'], ready: ['green'], degraded: ['amber'], starting: ['blue'], stopping: ['amber'], created: ['blue'], linked_existing: ['neutral'],
-  skipped: ['neutral'],
+  skipped: ['neutral'], waiting: ['blue'], needs_attention: ['red'], completed: ['green'], continued: ['neutral'], open: ['blue'], inherited: ['neutral'],
+  applied: ['green'], accepted: ['green'], rejected: ['red'], not_found: ['neutral'], forbidden: ['red'], unavailable: ['amber'], not_attempted: ['neutral'],
+  compensating: ['amber'], overdue: ['amber'],
 }
 
 export const toneOf = (state) => TONES[STATES[state]?.[0] ?? 'neutral']

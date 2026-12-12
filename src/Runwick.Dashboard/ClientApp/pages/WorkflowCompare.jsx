@@ -1,0 +1,80 @@
+import { router } from '@inertiajs/react'
+import { IconArrowDownRight, IconArrowUpRight, IconMinus } from '@tabler/icons-react'
+import { useState } from 'react'
+import { duration } from '../components/timeline'
+import { Button } from '../components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
+import { Input } from '../components/ui/input'
+import { Label } from '../components/ui/label'
+import { Layout, NameLink, StateBadge, usePoll } from '../lib'
+
+const pct = (v) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`)
+const ms = (v) => (v == null ? '—' : duration(v))
+const local = (iso) => (iso ? new Date(iso).toISOString().slice(0, 16) : '')
+
+/** An unchanged, better or worse figure, in words and an arrow as well as colour. */
+function Delta({ label, value, format, lowerIsBetter }) {
+  const none = value == null || Math.abs(value) < 1e-9
+  const better = lowerIsBetter ? value < 0 : value > 0
+  const Icon = none ? IconMinus : value > 0 ? IconArrowUpRight : IconArrowDownRight
+  return <div data-testid={`delta-${label}`} className="grid gap-0.5 rounded-lg border p-3"><span className="text-xs text-muted-foreground">{label}</span>
+    <span className="flex items-center gap-1 text-lg font-semibold tabular-nums"><Icon className="size-4" aria-hidden />{value == null ? '—' : `${value > 0 ? '+' : ''}${format(value)}`}</span>
+    <span className="text-xs text-muted-foreground">{none ? 'no change' : better ? 'better' : 'worse'}</span></div>
+}
+
+function Side({ title, figures, base, testId }) {
+  const q = Object.entries(figures.drillDown ?? {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+  return (
+    <Card data-testid={testId}><CardHeader><CardTitle className="flex items-center justify-between text-base">{title}<NameLink href={`${base}/workflows?${q}`} testId={`${testId}-drill`}>Show these runs</NameLink></CardTitle></CardHeader>
+      <CardContent className="grid gap-4"><dl className="grid grid-cols-2 gap-3 text-sm">
+        <div><dt className="text-xs text-muted-foreground">Runs</dt><dd className="text-lg font-semibold tabular-nums" data-testid={`${testId}-runs`}>{figures.runs.toLocaleString()}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Read for durations</dt><dd className="tabular-nums">{figures.sampled.toLocaleString()} ({pct(figures.coverage)})</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Completion rate</dt><dd className="tabular-nums">{pct(figures.completionRate)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Duration p50 / p95</dt><dd className="tabular-nums">{ms(figures.durationP50Ms)} / {ms(figures.durationP95Ms)}</dd></div></dl>
+        <ul className="flex flex-wrap gap-1.5">{Object.entries(figures.states).map(([s, n]) => <li key={s}><StateBadge state={s}>{s.replaceAll('_', ' ')}: {n.toLocaleString()}</StateBadge></li>)}</ul>
+        {Object.keys(figures.attentionCodes).length > 0 && <ul className="grid gap-0.5 text-xs">{Object.entries(figures.attentionCodes).map(([c, n]) => <li key={c}><code>{c}</code>: {n}</li>)}</ul>}
+        {figures.coverage < 1 && figures.runs > 0 && <p className="text-xs text-muted-foreground">Durations come from the newest {figures.sampled.toLocaleString()} completed runs of {figures.runs.toLocaleString()}.</p>}
+      </CardContent></Card>
+  )
+}
+
+/** Compare (24 §18.4): two versions or two periods of one workflow, side by side. Step-level alignment is not offered: the read has none. */
+export default function WorkflowCompare({ base, types, comparison, query }) {
+  const live = usePoll(['comparison'], 30)
+  const names = [...new Set(types.map((t) => t.name))]
+  const [form, setForm] = useState({ name: query.name ?? names[0] ?? '', queue: query.queue ?? '', state: query.state ?? '', aVersion: query.aVersion ?? '', aFrom: local(query.aFrom), aTo: local(query.aTo), bVersion: query.bVersion ?? '', bFrom: local(query.bFrom), bTo: local(query.bTo) })
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const versions = types.filter((t) => t.name === form.name).map((t) => t.version).sort((a, b) => a - b)
+  const go = (e) => {
+    e.preventDefault()
+    const iso = (v) => (v ? new Date(v).toISOString() : null)
+    const data = { ...form, aFrom: iso(form.aFrom), aTo: iso(form.aTo), bFrom: iso(form.bFrom), bTo: iso(form.bTo) }
+    router.get(`${base}/workflows/compare`, Object.fromEntries(Object.entries(data).filter(([, v]) => v)), { preserveScroll: true })
+  }
+  const side = (p, title) => (
+    <fieldset className="grid gap-3 rounded-lg border p-3"><legend className="px-1 text-sm font-medium">{title}</legend>
+      <div className="grid gap-1.5"><Label htmlFor={`cmp-${p}v`}>Version</Label>
+        <select id={`cmp-${p}v`} data-testid={`${p}-version`} className="h-9 rounded-md border border-input bg-card px-3 text-sm" value={form[`${p}Version`]} onChange={set(`${p}Version`)}>
+          <option value="">Any</option>{versions.map((v) => <option key={v} value={v}>{v}</option>)}</select></div>
+      <div className="grid gap-1.5"><Label htmlFor={`cmp-${p}f`}>Started from</Label><Input id={`cmp-${p}f`} type="datetime-local" value={form[`${p}From`]} onChange={set(`${p}From`)} /></div>
+      <div className="grid gap-1.5"><Label htmlFor={`cmp-${p}t`}>Started until</Label><Input id={`cmp-${p}t`} type="datetime-local" value={form[`${p}To`]} onChange={set(`${p}To`)} /></div></fieldset>
+  )
+  return (
+    <Layout heading="Compare" live={comparison ? live : null} description="What changed between two versions or two periods of one workflow">
+      <Card><CardContent><form onSubmit={go} className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-1.5"><Label htmlFor="cmp-name">Workflow</Label>
+            <select id="cmp-name" data-testid="compare-name" className="h-9 rounded-md border border-input bg-card px-3 text-sm" value={form.name} onChange={set('name')}>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></div>
+          <div className="grid gap-1.5"><Label htmlFor="cmp-queue">Queue (optional)</Label><Input id="cmp-queue" value={form.queue} onChange={set('queue')} /></div>
+          <div className="grid gap-1.5"><Label htmlFor="cmp-state">State (optional)</Label><Input id="cmp-state" value={form.state} onChange={set('state')} /></div></div>
+        <div className="grid gap-4 md:grid-cols-2">{side('a', 'Side A')}{side('b', 'Side B')}</div>
+        <div><Button type="submit" data-testid="compare-go" disabled={!form.name}>Compare</Button></div></form></CardContent></Card>
+      {query.name && !comparison && <p className="text-sm text-muted-foreground" data-testid="compare-none">That comparison was not accepted. Check the dates and versions.</p>}
+      {comparison && <div className="grid gap-6">
+        <div className="grid gap-4 sm:grid-cols-3"><Delta label="completion rate" value={comparison.completionRateDelta} format={(v) => `${(v * 100).toFixed(1)} pt`} />
+          <Delta label="p50 duration" value={comparison.durationP50DeltaMs} format={(v) => duration(Math.abs(v))} lowerIsBetter /><Delta label="p95 duration" value={comparison.durationP95DeltaMs} format={(v) => duration(Math.abs(v))} lowerIsBetter /></div>
+        <div className="grid gap-6 lg:grid-cols-2"><Side title="Side A" figures={comparison.a} base={base} testId="side-a" /><Side title="Side B" figures={comparison.b} base={base} testId="side-b" /></div>
+        <p className="text-xs text-muted-foreground">Read at {new Date(comparison.observedAt).toLocaleTimeString()}. Counts are exact; durations are of completed runs only.</p></div>}
+    </Layout>
+  )
+}

@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react'
 import { DateRangePicker, presetMs } from '../components/date-range'
 import {
-  IconAlertTriangle, IconArrowDownRight, IconArrowRight, IconArrowUpRight, IconCircleCheck, IconListDetails, IconLoader, IconMinus,
+  IconAlertTriangle, IconArrowDownRight, IconArrowRight, IconArrowUpRight, IconCircleCheck, IconHourglass, IconListDetails, IconLoader, IconMinus, IconRoute,
 } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { Bar, BarList, Chart, Legend, Spark } from '../components/charts'
@@ -82,6 +82,25 @@ function Kpi({ title, value, more, suffix, delta, foot, spark, color, href, test
   )
 }
 
+/** Workflow runs now, and how the newest ones in the range ended (a sample of up to 200, so it says so). */
+function WorkflowTiles({ base, workflows, outcomes, range }) {
+  const count = (pick) => workflows.cells.filter(pick).reduce((t, c) => t + c.runs, 0)
+  const ended = {}
+  for (const w of outcomes?.items ?? []) if (['completed', 'failed', 'cancelled', 'timed_out', 'continued'].includes(w.state)) ended[w.state] = (ended[w.state] ?? 0) + 1
+  return (
+    <>
+      <section aria-label="Workflow figures" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Kpi testId="kpi-wf-active" icon={IconRoute} title="Workflows in progress" href={`${base}/workflows?state=running`} color="text-chart-1" value={count((c) => ['ready', 'running'].includes(c.state))} foot="Live: ready or running" />
+        <Kpi testId="kpi-wf-waiting" icon={IconHourglass} title="Workflows waiting" href={`${base}/workflows?state=waiting`} color="text-chart-4" value={count((c) => c.state === 'waiting')} foot="Waiting for an event or a timer" />
+        <Kpi testId="kpi-wf-attention" icon={IconAlertTriangle} title="Workflows needing attention" href={`${base}/workflows?state=needs_attention`} color="text-chart-3" value={count((c) => c.state === 'needs_attention')} foot="An operator can fix these" />
+      </section>
+      {outcomes && <Panel title="Workflow outcomes" testId="chart-wf-outcomes" description={`The newest ${outcomes.items.length.toLocaleString()} runs created in ${range.label}`}>
+        <BarList items={top(Object.entries(ended), 6).map((x) => ({ ...x, label: x.label.replaceAll('_', ' ') }))} color="text-chart-2" empty="No workflow run has ended in this range." />
+      </Panel>}
+    </>
+  )
+}
+
 const Panel = ({ title, description, action, className, children, testId }) => (
   <Card className={cn('gap-4', className)} data-testid={testId}>
     <CardHeader><CardTitle className="text-base">{title}</CardTitle>{description && <CardDescription>{description}</CardDescription>}{action && <CardAction>{action}</CardAction>}</CardHeader>
@@ -123,7 +142,7 @@ function useStandIn(props) {
   return Object.fromEntries(Object.entries({ ...stand, ...props }).map(([k, v]) => [k, v === undefined ? stand[k] : v]))
 }
 
-function OverviewBody({ base, can, stats, failed, queues, workers, events, now, range }) {
+function OverviewBody({ base, can, stats, failed, queues, workers, events, workflows, workflowOutcomes, now, range }) {
   const span = { from: Date.parse(stats.from), to: Date.parse(stats.to) }
   const n = stats.buckets.length || BUCKETS
   const labelAt = (i) => new Date(span.from + ((i + 0.5) * (span.to - span.from)) / n)
@@ -173,6 +192,8 @@ function OverviewBody({ base, can, stats, failed, queues, workers, events, now, 
           delta={<><StatusBadge state="pending"><AnimatedNumber value={pendingNow} /> pending</StatusBadge><StatusBadge state="running"><AnimatedNumber value={runningNow} /> running</StatusBadge></>}
           foot="Live snapshot, not limited to the range" spark={<Spark data={flightHistory} color="text-chart-4" label="Jobs in flight at each poll" />} />
       </section>
+
+      {workflows && <WorkflowTiles base={base} workflows={workflows} outcomes={workflowOutcomes} range={range} />}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Panel className="xl:col-span-2" title="Throughput" testId="chart-throughput"

@@ -94,7 +94,7 @@ internal static class DashboardControls
 
     /// <summary>Runs one control and answers 303 (applied) or the resource's page with an outcome.</summary>
     public static async Task RunAsync(DashboardRequest r, Guid commandId, Func<Task<(bool Ok, string? Code, long? Actual)>> send, string done,
-        DashboardPage page, string pagePath)
+        DashboardPage page, string pagePath, Func<Task<string?>>? target = null)
     {
         try
         {
@@ -103,7 +103,8 @@ internal static class DashboardControls
             {
                 // 303: the browser follows with a GET and never resends the POST.
                 r.Http.Response.StatusCode = StatusCodes.Status303SeeOther;
-                r.Http.Response.Headers.Location = r.Base + done;
+                // A command that made another resource (a fork) sends the reader there when it can be read.
+                r.Http.Response.Headers.Location = r.Base + (target is null ? done : await target() ?? done);
                 return;
             }
 

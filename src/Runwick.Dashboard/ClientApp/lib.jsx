@@ -2,7 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react'
 import {
   IconAlertTriangle, IconArrowDown, IconArrowRight, IconArrowUp, IconArrowsSort, IconBell, IconBolt, IconCalendarTime, IconCheck, IconChevronRight,
   IconCopy, IconDatabase, IconDeviceDesktop, IconFilter, IconGauge, IconHistory, IconLayoutDashboard, IconListDetails, IconPlayerPlay, IconLoader2, IconLogout,
-  IconMoon, IconPlayerPause, IconSelector, IconServer2, IconSettings, IconStack2, IconStack3, IconSun, IconTrash, IconX,
+  IconMoon, IconPlayerPause, IconRoute, IconSelector, IconServer2, IconSettings, IconStack2, IconStack3, IconSun, IconTrash, IconVersions, IconGitCompare, IconX,
 } from '@tabler/icons-react'
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { NOTIFICATIONS, PLACEHOLDERS } from './components/placeholders'
@@ -28,7 +28,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './components/ui/tooltip
 import { cn } from './components/ui/utils'
 
 // The antiforgery token is in the HTML <meta>, never in page props, so it never enters history state.
-const csrf = () => document.querySelector('meta[name="runwick-csrf"]')?.content ?? ''
+export const csrf = () => document.querySelector('meta[name="runwick-csrf"]')?.content ?? ''
 
 // Controls and reveals in flight on this page: polls wait so a refreshed revision cannot change under a submitted command.
 let acting = 0
@@ -171,7 +171,7 @@ export function useCommand() {
     state,
     ask: (label, url, body, done = 'done') => setState({ label, url, body, done, status: 'confirm' }),
     /** Sends at once, without the confirm dialog (a form in a sheet is its own confirmation). */
-    run: (label, url, body, done = 'done', after) => send({ label, url, body, done, after, commandId: crypto.randomUUID() }),
+    run: (label, url, body, done = 'done', after, commandId = crypto.randomUUID()) => send({ label, url, body, done, after, commandId }),
     confirm: () => send({ ...state, commandId: crypto.randomUUID() }),
     close: () => setState(null),
     bulk: (label, url, items, reason) =>
@@ -300,6 +300,8 @@ const notificationItems = (n) => [
   ...(n?.failed ?? []).map((f) => ({ key: `f${f.jobId}`, kind: 'failed', at: f.at, title: f.jobName, text: `failed on ${f.queue}`, href: `/runs/${f.jobId}` })),
   ...(n?.scaling ?? []).map((e) => ({ key: `s${e.eventId}`, kind: 'scaling', at: e.at, title: e.pool, text: `target ${e.oldTarget} → ${e.newTarget}`, href: '/scaling' })),
   ...(n?.paused ?? []).map((q) => ({ key: `p${q.name}@${q.revision}`, kind: 'paused', at: null, title: q.name, text: 'queue paused', href: '/queues' })),
+  ...(n?.attention ?? []).map((w) => ({ key: `w${w.runId}`, kind: 'attention', at: w.at, title: w.name,
+    text: w.cleanupState === 'failed' ? `cleanup ran out of retries on ${w.queue}` : `needs attention on ${w.queue}`, href: `/workflows/${w.runId}` })),
 ].sort((a, b) => (b.at ? Date.parse(b.at) : Infinity) - (a.at ? Date.parse(a.at) : Infinity))
 
 function useNotifications() {
@@ -322,7 +324,7 @@ function useNotifications() {
   return { loaded: n !== undefined || !!rescuedProps?.includes('notifications'), items, unread, count: items.filter(unread).length, markSeen }
 }
 
-const KIND = { failed: [IconAlertTriangle, 'text-destructive'], scaling: [IconGauge, 'text-primary'], paused: [IconPlayerPause, 'text-warning'] }
+const KIND = { failed: [IconAlertTriangle, 'text-destructive'], scaling: [IconGauge, 'text-primary'], paused: [IconPlayerPause, 'text-warning'], attention: [IconRoute, 'text-destructive'] }
 
 /** The notifications list, in a sheet opened from the account menu; closing it marks everything seen. */
 function NotificationsSheet({ open, onOpenChange, notes }) {
@@ -375,6 +377,11 @@ const NAV = [
     ['pools', 'Pools', '/pools', IconStack3, ['Pools', 'Pool']],
     ['schedules', 'Schedules', '/schedules', IconCalendarTime, ['Schedules', 'Schedule']],
     ['scaling', 'Scaling', '/scaling', IconGauge, ['Scaling']],
+  ]],
+  ['Workflows', [
+    ['workflows', 'Workflows', '/workflows', IconRoute, ['Workflows', 'WorkflowRun', 'WorkflowStep']],
+    ['workflowDefinitions', 'Definitions', '/workflows/definitions', IconVersions, ['WorkflowDefinitions']],
+    ['workflowCompare', 'Compare', '/workflows/compare', IconGitCompare, ['WorkflowCompare']],
   ]],
   ['Govern', [
     ['audit', 'Audit', '/audit', IconHistory, ['Audit']],
@@ -550,7 +557,8 @@ export function SkeletonScope({ className, children }) {
   )
 }
 
-const ROUTES = [[/^\/?$/, 'Runs'], [/^\/runs\/?$/, 'Runs'], [/^\/runs\/[^/]+$/, 'Run'], [/^\/jobs\/?$/, 'Jobs'], [/^\/jobs\/[^/]+$/, 'Job'], [/^\/overview$/, 'Overview'], [/^\/queues$/, 'Queues'], [/^\/workers$/, 'Workers'],
+const ROUTES = [[/^\/workflows\/?$/, 'Workflows'], [/^\/workflows\/definitions$/, 'WorkflowDefinitions'], [/^\/workflows\/compare$/, 'WorkflowCompare'],
+  [/^\/workflows\/[^/]+$/, 'WorkflowRun'], [/^\/workflows\/[^/]+\/steps\/[^/]+$/, 'WorkflowStep'], [/^\/?$/, 'Runs'], [/^\/runs\/?$/, 'Runs'], [/^\/runs\/[^/]+$/, 'Run'], [/^\/jobs\/?$/, 'Jobs'], [/^\/jobs\/[^/]+$/, 'Job'], [/^\/overview$/, 'Overview'], [/^\/queues$/, 'Queues'], [/^\/workers$/, 'Workers'],
   [/^\/queues\/[^/]+$/, 'Queue'], [/^\/workers\/[^/]+$/, 'Worker'], [/^\/pools$/, 'Pools'], [/^\/pools\/[^/]+$/, 'Pool'], [/^\/schedules\/[^/]+$/, 'Schedule'],
   [/^\/schedules$/, 'Schedules'], [/^\/scaling$/, 'Scaling'], [/^\/audit$/, 'Audit'], [/^\/retention$/, 'Retention'], [/^\/settings$/, 'Settings'], [/^\/store$/, 'Store']]
 

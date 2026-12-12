@@ -534,6 +534,8 @@ internal sealed partial class ManagementSession(
         var (start, end) = StatsRange(from, to);
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
         var s = (await Read(() => Store.GetAuditStatsAsync(App, start, end, cancellationToken), cancellationToken).ConfigureAwait(false)).Value;
+        var hidden = SeesWorkflows(caller) ? new List<AuditOperationCount>() : s.Operations.Where(o => o.Operation.StartsWith("Workflow", StringComparison.Ordinal)).ToList();
+        s = s with { Total = s.Total - hidden.Sum(o => o.Count), Operations = [.. s.Operations.Except(hidden)] };
         return s with
         {
             Operations = [.. s.Operations.OrderByDescending(o => o.Count).ThenBy(o => o.Operation, StringComparer.Ordinal)],
@@ -591,9 +593,13 @@ internal sealed partial class ManagementSession(
             // Only allowlisted detail keys leave the store.
             Details = new([.. a.Details.Where(d => AllowedAuditDetails.Contains(d.Key)).Select(d => KeyValuePair.Create(d.Key, d.Value?.DeepClone()))]),
         }).ToList();
-        return Page(new StoreRead<IReadOnlyList<AuditEntry>>(items, read.ObservedAt), size, "audit", filters, "*",
+        var page = Page(new StoreRead<IReadOnlyList<AuditEntry>>(items, read.ObservedAt), size, "audit", filters, "*",
             a => [a.AuditId.ToString(CultureInfo.InvariantCulture)]);
+        // Workflow commands and reveals are visible to callers who can read workflows (24 §18); the page keeps its cursor.
+        return SeesWorkflows(caller) ? page : page with { Items = [.. page.Items.Where(a => a.TargetKind != "workflow")] };
     }
+
+    static bool SeesWorkflows(ManagementCaller caller) => caller.Grants.Any(g => g.Permission == ManagementPermissions.WorkflowsRead);
 
     public async Task<ManagementPage<ScalingEventSummary>> ListScalingEventsAsync(ManagementCaller caller, ScalingEventQuery query,
         CancellationToken cancellationToken = default)

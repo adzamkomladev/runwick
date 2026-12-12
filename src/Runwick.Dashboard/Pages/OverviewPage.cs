@@ -18,11 +18,11 @@ internal sealed class OverviewPage : DashboardPage
     public override string Permission => P.JobsRead;
 
     public override IReadOnlyDictionary<string, string> Props { get; } = Pages.Props.Of(("stats", P.JobsRead), ("failed", P.JobsRead),
-        ("queues", P.QueuesRead), ("workers", P.CapacityRead), ("events", P.CapacityRead));
+        ("queues", P.QueuesRead), ("workers", P.CapacityRead), ("events", P.CapacityRead), ("workflows", P.WorkflowsRead), ("workflowOutcomes", P.WorkflowsRead));
 
     /// <summary>Every prop is deferred, in two groups that load together: the figures and charts, and the side panels.</summary>
     protected override InertiaProp Wrap(string prop, Func<CancellationToken, Task<JsonElement>> load) =>
-        Inertia.Net.Inertia.Defer(load, prop switch { "stats" or "failed" => "charts", _ => "side" });
+        Inertia.Net.Inertia.Defer(load, prop switch { "stats" or "failed" or "workflows" or "workflowOutcomes" => "charts", _ => "side" });
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop)
     {
@@ -39,6 +39,10 @@ internal sealed class OverviewPage : DashboardPage
             "failed" => await r.Session.ListJobsAsync(r.Caller, new JobListQuery(State: "failed", From: from, To: to, Limit: 6), r.Ct),
             "queues" => await r.Session.ListQueuesAsync(r.Caller, Max, null, r.Ct),
             "workers" => await QueuePage.Live(r),
+            // Counts now, whatever the range: runs in progress, waiting and needing attention (24 §18.7).
+            "workflows" => await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(), r.Ct),
+            // shortcut: the newest 200 runs created in the range (a sample, not a series); a bucketed read would make the chart exact.
+            "workflowOutcomes" => await r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(From: from, To: to, Limit: Max), r.Ct),
             _ => await r.Session.ListScalingEventsAsync(r.Caller, new ScalingEventQuery(From: from, To: to, Limit: Max), r.Ct),
         };
     }

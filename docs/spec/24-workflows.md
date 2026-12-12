@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-12 (B6): the dashboard's Workflows pages (§18): list, definitions, compare, run (steps, waterfall, graph, table, bottlenecks, history, audit) and step, with every operator action as a dialog, a business-ID lookup, start, bulk and an audited reveal; workflow parts on the Overview, Runs, Run, Jobs, Queues, Workers, Store, Retention, Audit and notification pages. Workers now publish the workflow versions they can run (worker detail `workflows`), so the Definitions and Workers pages can warn when no live worker can run a version with live runs. The audit list hides workflow rows from a caller without `Workflows.Read`. The dashboard's POST pipeline redirects to a new run (fork, edit and rerun, start) only when the caller can read it.
 - 2026-12-12 (B5): workflow management on all three stores (§17): sixteen explicit `Workflows.*` permissions, session reads and commands, the HTTP routes of the plan's table under `{prefix}/v1`, `runwick workflows …`, management audit rows for every operator command and reveal, and workflow detail retention (410 once expired). B3 review fixes: supply-result binds the JSON to the step's recorded result type with the run serializer profile (§17.4); bulk returns the outcomes already applied when cancelled part-way (§17.3); rerun clears the replaced generation's compensation fields. In-place schema edits (unreleased revisions): `wf_runs.detail_expired_at`, `wf_steps.result_type`, a list index and an expiry index on each SQL store; the `management_audit` operation and target-kind checks admit the workflow operations and `workflow` (PostgreSQL `management_audit_operation_v8_ck`, `management_audit_target_kind_v6_ck`; SQLite rebuilds the table in `0005_workflows`; Redis has no check). The Redis run document gains `DetailExpiredAt` and each step `ResultType`.
 - 2026-12-12 (B4, SQLite): workflows on SQLite (§15). Migration `0005_workflows` (schema revision 5) adds the PostgreSQL tables with the `runwick_wf_` prefix and changes nothing else, so a revision-4 (v0.3.0) store upgrades in place. `ISqliteWorkflowStarter` starts a run inside a caller's `SqliteTransaction`. Caller-transaction steps on PostgreSQL and SQLite (§15.3): `wf.StepInTransactionAsync(name, (tx, step) => …)` commits the step's business writes and its checkpoint in one local transaction, fenced by ownership, with an ambiguous commit resolved by reading the step row. The PostgreSQL workflow test bodies moved to `tests/Runwick.Harness/Workflows` and run on both stores. Store start-up no longer refuses `AddWorkflow` on SQLite.
 - 2026-12-12 (B4, Redis): the Redis store runs workflows (§16). Layout revision 4 adds the workflow keys under each application's prefix; a layout 3 store upgrades in place (22 §9.2, 23 Changes 2026-12-12). Same behaviour and codes as PostgreSQL, proven by the Redis runs of the workflow cases; the differences are listed in §16.4.
@@ -395,3 +396,50 @@ The CLI's `runwick workflows` commands are listed in 19 §2.
 
 Workflow detail expires with the job detail classes (17): `job_detail_completed` covers runs that ended `completed`, `cancelled` or `continued`, `job_detail_failed` those that ended `failed` or `timed_out`, with the same horizons, counted after `completed_at`. An expired run keeps its row (identity, state, error code, lineage, times), its attributes and its business binding; it loses its input, result, error texts, steps, attempts, waits, inbox, superseded records and history, and gets `detail_expired_at`. Never expired: an open, paused or compensating run, a child whose parent is still open, and a chain member whose successor's detail has not expired yet. On Redis the expiry runs in the same cleanup call after the job batch, one guarded script per run.
 
+## 18. Dashboard (B6)
+
+The dashboard (21) shows and operates workflows through the management session of §17, with its own antiforgery token, command ID and 303 pipeline. It adds no store read. Nothing here changes ordinary jobs, except the activation job's labelling (§18.7).
+
+### 18.1 Access
+
+A Workflows navigation group appears only for a caller with `Workflows.Read` on some queue. Each action button needs its own permission (`can.wfPause`, `can.wfRetry` and so on, one per §17.1 permission); the server checks every request again. A caller without `Workflows.Read` gets 403 on every workflow page and POST, and the audit page does not list workflow rows for them (an actor's count and the shared reveal operation names are not adjusted, a known leak).
+
+### 18.2 List
+
+`/workflows`: counts by state with the age of the oldest (exact, from the stats read), state chips, a needs-attention shortcut, filters (name, version, queue, waiting kind, attention code, range) and keyset paging. A run that is waiting shows its state and age as normal, not as a fault; a long sleep is expected. The business-ID and attribute lookup posts its values in the body (`workflows:lookup`) and shows results in the page only. Start posts name, version, JSON input and an optional business ID. Bulk (pause, resume, cancel, retry; at most 100 runs) previews the selection per item, sends each item with its own command ID and revision, and reports each item's outcome; "Retry the unresolved" resends the same command IDs.
+
+### 18.3 Definitions
+
+`/workflows/definitions`: per name and version the live, waiting and attention counts, the oldest open run, and the live workers that can run it (from worker detail; needs `Capacity.Read`, else the page says so). A version with live runs and no capable worker is a warning. Versions are code: nothing here edits them.
+
+### 18.4 Compare
+
+`/workflows/compare`: two sides (version and/or period) of one workflow with run counts, state and attention-code distributions, completion rate, p50 and p95 and their deltas, each side linking to its runs. No step alignment or contract-change marking: the read has no such data.
+
+### 18.5 Run
+
+`/workflows/{id}`: identity, state, a one-line "what next" (waiting for input, sleeping until, overdue, queued, running, paused, needs an operator), open waits (kind, event contract, deadline; a run with several members does not show how many arrived), lineage, the steps (a merge prop: "Load more" appends), a waterfall of steps and waits with back-off tinted, an ordered graph (order of reach; no declared dependencies exist) and a keyboard-accessible table of the same steps, bottlenecks (analysis), operator history and audit. Operator signal: for an open event wait, a JSON payload sent with the wait ID and revision shown; the command ID is the message ID, so a resend is a duplicate. An expired detail shows identity, state and times only.
+
+### 18.6 Step and actions
+
+`/workflows/{id}/steps/{stepId}`: the step, its attempts (outcome and error code), the records earlier generations replaced, and a note on whether a retry repeats an effect. Retry, supply result, rerun, fork, edit and rerun, compensate, pause, resume, cancel and wake are dialogs. Each one reads its preview (`workflows:preview`) for the revision on screen and reloads it when that moves, asks for the reason or acknowledgment §17.3 requires, sends once (the same command ID is reused only for an identical body, so Resend after an unknown outcome is safe), and shows a stale revision or generation as a message with a refreshed preview. Edit and rerun loads the current input only through an audited reveal; the editor then holds it in the dialog and nowhere else.
+
+### 18.7 Existing pages
+
+- Overview: workflows in progress, waiting and needing attention, and a sample of how the newest 200 runs ended.
+- Runs and Run: activation jobs are hidden by default (`activations=show` lists them), labelled, and their cancel, retry, rerun and reveal are off with a link to Workflows. A link from a job to its run is not offered: the job read does not carry the run ID.
+- Jobs and Job: the activation job type is explained, with dispatch, retry-failed and cancel-pending off.
+- Queues: runs parked per queue, with the note that a parked run holds no job and is not backlog. Workers and Worker: the versions each worker can run and a warning for a version no live worker can run.
+- Store: run counts by state (no byte sizes: the diagnostics do not cover the workflow tables). Retention: the statement that an active run is never pruned. Audit: a `workflow` target kind. Notifications: runs needing attention in the last 24 hours. Status pages: Workflows is a home target.
+
+### 18.8 What never reaches a prop
+
+Input, results, error messages, reasons, event payloads and business values from a reveal are never in the initial HTML, page props, history state or a poll response. A reveal is a plain JSON POST whose answer the client keeps in component state until the dialog closes. A business ID may appear in a run page because it is an identity, not content.
+
+### 18.9 Polling
+
+Visible pages poll their own props (5 s by default, the reader's choice, 60 s after failures, none in a hidden tab); an expired or denied read shows as a state, not a stale page. The list's counts and each run's open waits come from the same read as the rows.
+
+### 18.10 Not claimed
+
+No overdue-wake filter or tile (list summaries carry no due time; a run shows its own overdue sleep). No count of received members of a group. No contract-schema validation of a signal beyond JSON syntax and size (the session validates name and size). No link from an activation job or from a job started by a step to its run. No step alignment in Compare. The dashboard body limit stays 64 KiB, below the API's 272 KiB for start, edit-and-rerun and supply-result.

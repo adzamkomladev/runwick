@@ -24,6 +24,7 @@ export default function Worker({ base, can, worker: w, events }) {
       heading={<span className="flex min-w-0 items-center gap-3"><span data-testid="worker-host" className="truncate">{w.hostName}</span><StateBadge state={w.status} /></span>}
       description={<Copyable value={w.instanceId} label="Copy instance ID"><code className="text-xs">{w.instanceId}</code></Copyable>}>
       {!d && <p data-testid="no-detail" className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">This worker publishes no host or pool detail (an older Runwick version); only its presence row is shown.</p>}
+      {(d?.workflows ?? []).length > 0 && <p data-testid="worker-workflows" className="rounded-lg border bg-card p-3 text-sm">Can run workflows: {d.workflows.map((x) => `${x.name} v${x.version}`).join(', ')}.</p>}
       <section aria-label="Worker stats" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard testId="stat-cpu" icon={IconCpu} label="Process CPU" value={host ? percent(host.processCpuPercent) : '—'}
           foot={host ? `Of ${host.cpus} CPU${host.cpus === 1 ? '' : 's'} on this machine` : null}>

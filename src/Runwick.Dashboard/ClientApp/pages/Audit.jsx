@@ -17,7 +17,7 @@ export default function Audit({ audit, stats, query }) {
         <Kpi testId="kpi-operation" icon={IconBolt} label="Top action" value={stats.operations[0]?.operation ?? '—'} foot={stats.operations[0] ? `${stats.operations[0].count.toLocaleString()} times` : 'None'} />
         <Kpi testId="kpi-kinds" icon={IconListDetails} label="Kinds of action" value={stats.operations.length} foot={stats.operations.length ? stats.operations.slice(0, 3).map((o) => o.operation).join(', ') : 'None'} />
       </KpiStrip>
-      <TableCard toolbar={<div className="ml-auto flex items-center gap-2"><DateRangePicker query={query} /><FilterSheet values={query} fields={[{ name: 'targetKind', label: 'Target kind', options: ['job', 'queue', 'schedule', 'scope', 'rate_scope', 'application'], free: true }, { name: 'targetId', label: 'Target ID' }]} /></div>} pager={<Pager page={audit} />}
+      <TableCard toolbar={<div className="ml-auto flex items-center gap-2"><DateRangePicker query={query} /><FilterSheet values={query} fields={[{ name: 'targetKind', label: 'Target kind', options: ['job', 'queue', 'schedule', 'scope', 'rate_scope', 'application', 'workflow'], free: true }, { name: 'targetId', label: 'Target ID' }]} /></div>} pager={<Pager page={audit} />}
         empty={audit.items.length === 0 && 'No audit rows in this range.'}>
         <Table data-testid="audit">
           <TableHeader><TableRow className="hover:bg-transparent">

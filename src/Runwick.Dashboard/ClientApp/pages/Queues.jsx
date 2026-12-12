@@ -5,7 +5,9 @@ import { duration } from '../components/timeline'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { CommandBar, CommandButton, Copyable, flash, Layout, NameLink, OpenButton, Pager, StateBadge, TableCard, useChanged, useCommand, usePoll, useSort } from '../lib'
 
-export default function Queues({ base, can, queues, counts, stats, query }) {
+export default function Queues({ base, can, queues, counts, stats, workflows, query }) {
+  const parked = {}
+  for (const c of workflows?.cells ?? []) if (['waiting', 'needs_attention'].includes(c.state)) parked[c.queue] = (parked[c.queue] ?? 0) + c.runs
   const live = usePoll(['queues', 'counts', ...(can.jobs ? ['stats'] : [])], 10)
   const groups = Object.fromEntries((stats?.queues ?? []).map((g) => [g.key, g]))
   const command = useCommand()
@@ -22,6 +24,8 @@ export default function Queues({ base, can, queues, counts, stats, query }) {
           <Kpi testId="kpi-failed" icon={IconAlertTriangle} label="Failed" value={stats.states.failed ?? 0} foot="Runs created in the range" spark={stats.buckets.map((b) => b.failed)} color="text-chart-3" />
         </>}
       </KpiStrip>
+      {Object.keys(parked).length > 0 && <p data-testid="queue-workflows" className="rounded-lg border bg-card p-3 text-sm">
+        Workflow runs parked by queue: {Object.entries(parked).map(([q, n]) => `${q} ${n.toLocaleString()}`).join(', ')}. A parked run holds no job, so it is not counted as pending. Pausing a queue stops new activations from running; waiting runs keep waiting.</p>}
       <TableCard pager={<Pager page={queues} />} empty={queues.items.length === 0 && 'No queues.'}>
         <Table data-testid="queues">
           <TableHeader><TableRow className="hover:bg-transparent">

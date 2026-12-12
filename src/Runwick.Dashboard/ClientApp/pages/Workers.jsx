@@ -48,8 +48,8 @@ function CapacitySheet({ scope, url, command, onClose }) {
   )
 }
 
-export default function Workers({ base, can, workers, fleet, scopes, query }) {
-  const live = usePoll(['workers', 'fleet', 'scopes'], 10)
+export default function Workers({ base, can, workers, fleet, scopes, workflowGaps, query }) {
+  const live = usePoll(['workers', 'fleet', 'scopes', ...(can.workflows ? ['workflowGaps'] : [])], 10)
   const command = useCommand()
   const [workerRows, workerHead] = useSort(workers.items)
   const [scopeRows, scopeHead] = useSort(scopes.items)
@@ -66,6 +66,8 @@ export default function Workers({ base, can, workers, fleet, scopes, query }) {
         <Kpi testId="kpi-memory" icon={IconMemory} label="Machine memory" value={fleet.memoryTotalBytes ? `${Math.round((1 - fleet.memoryAvailableBytes / fleet.memoryTotalBytes) * 100)} %` : '—'}
           foot={fleet.memoryTotalBytes ? `${bytes(fleet.memoryAvailableBytes)} free of ${bytes(fleet.memoryTotalBytes)}` : 'Not published'} />
       </KpiStrip>
+      {(workflowGaps ?? []).map((t) => <p key={`${t.name}@${t.version}`} role="alert" data-testid="workflow-gap" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+        No live worker can run <b className="font-medium">{t.name}</b> version {t.version}; {t.activeRuns} live runs are parked until one starts.</p>)}
       <Tabs defaultValue="workers">
         <TabsList>
           <TabsTrigger value="workers">Workers <Badge variant="secondary" className="px-1.5">{workers.next ? '50+' : workers.items.length}</Badge></TabsTrigger>

@@ -1,6 +1,7 @@
 // Usage: Runwick.Dashboard.Host [--build v2]
 //   RUNWICK_DASH_PG    PostgreSQL connection string (required); the schema is migrated at start
 //   RUNWICK_DASH_PORT  port on 127.0.0.1 (default 5791)
+//   RUNWICK_DASH_WORKFLOWS  "1" registers the demo.order workflow (charge, approval wait, parallel ship, sleep); RUNWICK_DASH_DEMO also starts orders
 //   RUNWICK_DASH_DEMO  "1" adds a steady stream of mixed jobs (imports, emails, thumbnails; some slow, some failing) so the
 //                      Overview charts have data to show. Off by default: the browser flows never set it.
 // A host with its own Inertia.Net page at /ops/ and the Runwick dashboard at /ops/runwick, mounted before the host's UseInertia().
@@ -19,6 +20,8 @@ const string Hostile = "</script><script>alert(1)</script>\"'&<img src=x onerror
 var conn = Environment.GetEnvironmentVariable("RUNWICK_DASH_PG") ?? throw new InvalidOperationException("Set RUNWICK_DASH_PG.");
 var port = Environment.GetEnvironmentVariable("RUNWICK_DASH_PORT") ?? "5791";
 var demo = Environment.GetEnvironmentVariable("RUNWICK_DASH_DEMO") == "1";
+// "1" registers the demo.order workflow (the browser flows set it; RUNWICK_DASH_DEMO implies it and also starts orders).
+var workflows = demo || Environment.GetEnvironmentVariable("RUNWICK_DASH_WORKFLOWS") == "1";
 await RunwickPostgresMigrations.MigrateAsync(conn);
 var application = "dashhost_" + Guid.NewGuid().ToString("N")[..8];
 
@@ -49,6 +52,11 @@ builder.Services.AddRunwick(r =>
     r.AddJob<Flaky>().Named("sample.flaky").ToQueue("default");
     r.AddHandler<Report, ReportHandler>();
     r.AddHandler<Flaky, FlakyHandler>();
+    if (workflows)
+    {
+        r.AddWorkflow<DemoOrder, DemoOrderHandler>();
+    }
+
     r.AddScheduler();
     r.AddSchedule("sample.yearly-report", new Report("finance@example.com")).Cron("0 6 1 1 *"); // never due during a run: the counts the flows check stay put
     r.AddWorker(w =>
@@ -74,9 +82,12 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 // The presets leave out payload, error and audit reads (16 §1); the sample's staff get them explicitly.
 IReadOnlyList<ManagementGrant> WithDisclosure(IReadOnlyList<ManagementGrant> preset) => [.. preset,
     new(ManagementPermissions.JobsReadPayload), new(ManagementPermissions.JobsReadError), new(ManagementPermissions.AuditRead)];
+// Workflow permissions are explicit: no job role implies them (24 §17.1). The sample gives admin and operator all of them, and wfviewer read only.
+IReadOnlyList<ManagementGrant> WorkflowGrants = [.. ManagementPermissions.Workflows.Select(p => new ManagementGrant(p))];
 var grants = new Dictionary<string, IReadOnlyList<ManagementGrant>>(StringComparer.Ordinal)
 {
-    ["admin"] = [.. WithDisclosure(ManagementRoles.Administrator), new(ManagementPermissions.JobsDispatch)], ["operator"] = WithDisclosure(ManagementRoles.Operator), ["viewer"] = ManagementRoles.Viewer,
+    ["admin"] = [.. WithDisclosure(ManagementRoles.Administrator), new(ManagementPermissions.JobsDispatch), .. WorkflowGrants], ["operator"] = [.. WithDisclosure(ManagementRoles.Operator), .. WorkflowGrants],
+    ["viewer"] = ManagementRoles.Viewer, ["wfviewer"] = [.. ManagementRoles.Viewer, new(ManagementPermissions.WorkflowsRead)],
 };
 builder.Services.AddRunwickManagement(m => m
     .AuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -126,6 +137,16 @@ await dispatcher.DispatchAsync(new Report(Hostile), later); // newest, so first 
 await dispatcher.DispatchAsync(new Flaky("fails with a hostile error code"));
 if (demo)
 {
+    var client = app.Services.GetRequiredService<IWorkflowClient>();
+    _ = Task.Run(async () =>
+    {
+        for (var n = 0; !app.Lifetime.ApplicationStopping.IsCancellationRequested; n++)
+        {
+            try { await client.StartAsync(new DemoOrder($"order-{n}", 10 + n % 90), new WorkflowStartOptions { BusinessId = $"demo-{n}" }); }
+            catch (Exception ex) { Console.WriteLine($"demo workflow: {ex.Message}"); }
+            await Task.Delay(Random.Shared.Next(4000, 9000));
+        }
+    });
     _ = Task.Run(async () =>
     {
         // Bursty arrivals, a little faster than the three demo slots drain, so pending work builds and clears.
@@ -140,6 +161,22 @@ if (demo)
 
 Console.WriteLine($"ready http://127.0.0.1:{port}/ops/runwick");
 await app.WaitForShutdownAsync();
+
+[WorkflowName("demo.order")]
+sealed record DemoOrder(string OrderId, int Amount) : IWorkflow<string>;
+
+/// <summary>An order: charge, wait for approval, ship two parcels in parallel, settle for a few seconds.</summary>
+sealed class DemoOrderHandler : IWorkflowHandler<DemoOrder, string>
+{
+    public async Task<string> RunAsync(DemoOrder input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        var charge = await wf.StepAsync("charge", () => Task.FromResult($"ch_{input.OrderId}"));
+        var approval = await wf.WaitForEventAsync<string>("approval");
+        await Task.WhenAll(wf.StepAsync("ship", () => Task.FromResult(1), key: "parcel-1"), wf.StepAsync("ship", () => Task.FromResult(2), key: "parcel-2"));
+        await wf.SleepAsync("settle", TimeSpan.FromSeconds(5));
+        return $"{charge}:{approval.Value}";
+    }
+}
 
 sealed record Report(string To) : IQueueJob;
 

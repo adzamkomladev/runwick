@@ -30,17 +30,23 @@ internal sealed class RunsPage : DashboardPage
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop switch
     {
-        "jobs" => await r.ListAsync(cursor =>
+        "jobs" => await r.ListAsync(async cursor =>
         {
             var (from, to) = r.Range();
-            return r.Session.ListJobsAsync(r.Caller, new JobListQuery(r.Q("queue"), r.Q("state"), r.Q("jobName"), from, to, r.QInt("limit"), cursor), r.Ct);
+            var page = await r.Session.ListJobsAsync(r.Caller, new JobListQuery(r.Q("queue"), r.Q("state"), r.Q("jobName"), from, to, r.QInt("limit"), cursor), r.Ct);
+            // shortcut: the default view drops activation rows from each page after the read, so a page can be short; a store-side exclusion would fill it.
+            return r.Q("activations") != "show" && r.Q("jobName") != WorkflowActivationJob ? page with { Items = [.. page.Items.Where(j => j.JobName != WorkflowActivationJob)] } : page;
         }),
-        "stats" => await JobTypesPage.Stats(r, r.Q("jobName"), queue: r.Q("queue"), fallbackDays: 7), // the list's default range (16 §2)
+        // Grouped by job name (when no name is chosen) so the totals can show how many runs are workflow activations.
+        "stats" => await JobTypesPage.Stats(r, r.Q("jobName"), queue: r.Q("queue"), byJobName: r.Q("jobName") is null, fallbackDays: 7), // the list's default range (16 §2)
         "queueNames" => r.Has(P.QueuesRead)
             ? (await r.Session.ListQueuesAsync(r.Caller, ManagementSession.MaxPageSize, null, r.Ct)).Items.Select(q => q.Name).ToList()
             : null,
-        _ => new { queue = r.Q("queue"), state = r.Q("state"), jobName = r.Q("jobName"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
+        _ => new { queue = r.Q("queue"), state = r.Q("state"), jobName = r.Q("jobName"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to"), activations = r.Q("activations") },
     };
+
+    /// <summary>The internal job that runs a workflow's body (24 §3): shown as a workflow activation and never given the job controls.</summary>
+    internal const string WorkflowActivationJob = "runwick.workflow.activation";
 
     /// <summary><c>POST /runs:cancel</c>: one command ID per item, in the body; results in request order (16 §4).</summary>
     public static async Task BulkCancelAsync(DashboardRequest r)

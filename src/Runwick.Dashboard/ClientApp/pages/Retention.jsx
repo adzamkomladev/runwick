@@ -81,6 +81,7 @@ export default function Retention({ base, can, retention }) {
           </dl>
         </CardContent>
       </Card>
+      <p data-testid="retention-workflows" className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">Workflow history follows the same policy once a run has ended. A run that is still active, waiting or needing attention is never pruned.</p>
       <TableCard title="Cleanup progress" pager={<p className="px-4 pt-3 text-xs text-muted-foreground border-t">as of {new Date(retention.observedAt).toLocaleTimeString()}</p>}>
         <Table data-testid="classes">
           <TableHeader><TableRow className="hover:bg-transparent"><TableHead>Record class</TableHead><TableHead>Last batch</TableHead><TableHead>Caught up</TableHead>

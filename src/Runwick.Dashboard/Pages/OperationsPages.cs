@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Inertia.Net;
 using Runwick.Management;
 using Runwick.Scheduling;
@@ -16,11 +17,13 @@ internal sealed class QueuesPage : DashboardPage
     public override string Permission => P.QueuesRead;
 
     public override IReadOnlyDictionary<string, string> Props { get; } =
-        Pages.Props.Of(("queues", P.QueuesRead), ("counts", P.QueuesRead), ("stats", P.JobsRead), ("query", P.QueuesRead));
+        Pages.Props.Of(("queues", P.QueuesRead), ("counts", P.QueuesRead), ("stats", P.JobsRead), ("workflows", P.WorkflowsRead), ("query", P.QueuesRead));
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop switch
     {
         "queues" => await r.ListAsync(cursor => r.Session.ListQueuesAsync(r.Caller, r.QInt("limit"), cursor, r.Ct)),
+        // Runs parked on each queue (a parked run holds no slot and is not backlog; 24 §18.7).
+        "workflows" => r.Has(P.WorkflowsRead) ? await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(), r.Ct) : null,
         "counts" => await Counts(r),
         "stats" => r.Has(P.JobsRead) ? await JobTypesPage.Stats(r, null, queue: null, byQueue: true) : null,
         _ => new { range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
@@ -61,15 +64,25 @@ internal sealed class WorkersPage : DashboardPage
     public override string Permission => P.CapacityRead;
 
     public override IReadOnlyDictionary<string, string> Props { get; } =
-        Pages.Props.Of(("workers", P.CapacityRead), ("fleet", P.CapacityRead), ("scopes", P.CapacityRead), ("query", P.CapacityRead));
+        Pages.Props.Of(("workers", P.CapacityRead), ("fleet", P.CapacityRead), ("scopes", P.CapacityRead), ("workflowGaps", P.WorkflowsRead), ("query", P.CapacityRead));
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop switch
     {
+        "workflowGaps" => r.Has(P.WorkflowsRead) ? await Gaps(r) : null,
         "workers" => await r.ListAsync(cursor => r.Session.ListWorkersAsync(r.Caller, r.Q("expired") is "true" or "1", r.QInt("limit"), cursor, r.Ct)),
         "scopes" => await r.ListAsync(cursor => r.Session.ListScopesAsync(r.Caller, null, r.QInt("limit"), cursor, r.Ct), "scopeCursor"),
         "fleet" => Fleet.Of(await QueuePage.Live(r)),
         _ => new { expired = r.Q("expired") is "true" or "1" },
     };
+
+    /// <summary>Workflow versions with live runs that no live worker can run (24 §18.7).</summary>
+    static async Task<object> Gaps(DashboardRequest r)
+    {
+        var can = (await QueuePage.Live(r)).SelectMany(w => w.Detail?["workflows"] is JsonArray a ? a.Select(x => (x?["name"]?.GetValue<string>(), x?["version"]?.GetValue<int>())) : [])
+            .ToHashSet();
+        return (await r.Session.ListWorkflowTypesAsync(r.Caller, r.Ct)).Where(t => t.ActiveRuns > 0 && !can.Contains((t.Name, t.Version)))
+            .Select(t => new { t.Name, t.Version, t.ActiveRuns }).ToList();
+    }
 
     /// <summary><c>POST /scopes/{kind}/{key}/capacity</c>.</summary>
     public static async Task CapacityAsync(DashboardRequest r, string kind, string key)
