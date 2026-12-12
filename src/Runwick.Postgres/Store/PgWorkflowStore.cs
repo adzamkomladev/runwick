@@ -502,9 +502,10 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         {
             // The parked retry's due time, with its tries (24 §2.5); the park stages its timer.
             await Exec(conn, tx, """
-                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, due_at, state, created_at, depends_on)
-                VALUES (@run, @wait, 'retry', @due, 'open', now(), @depends::text) ON CONFLICT DO NOTHING
-                """, ct, ("run", runId), ("wait", retry.WaitId), ("due", retry.DueAt!.Value), ("depends", WorkflowValues.JoinDepends(retry.DependsOn)))
+                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, due_at, state, created_at, depends_on, digest)
+                VALUES (@run, @wait, 'retry', @due, 'open', now(), @depends::text, @digest::bytea) ON CONFLICT DO NOTHING
+                """, ct, ("run", runId), ("wait", retry.WaitId), ("due", retry.DueAt!.Value), ("depends", WorkflowValues.JoinDepends(retry.DependsOn)),
+                ("digest", retry.Digest))
                 .ConfigureAwait(false);
         }
 

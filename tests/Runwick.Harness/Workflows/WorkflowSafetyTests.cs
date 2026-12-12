@@ -136,6 +136,38 @@ public abstract class WorkflowSafetyTestsBase
         Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(next, "go", "two", "m2")).Disposition);
         Assert.Equal("two", (await client.WaitForResultAsync<string>(next).WaitAsync(Long)).Value);
     }
+
+    [Fact]
+    [Trait("Case", "WF-CLEANUP-RETRY")]
+    public async Task A_renamed_cleanup_step_whose_parked_retry_its_timer_resolved_fails_the_cleanup_as_a_replay_mismatch()
+    {
+        await using var f = await Start("wf_cleanup_retry");
+        var scripts = new SuiteScripts();
+        var name = "refund";
+        scripts.Scripts["wait"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go")).Value!;
+        scripts.Cleanups["wait"] = (wf, _) =>
+        {
+            var step = name;
+            return wf.TryStepAsync(step, () => Task.FromResult(scripts.Hit(step) == 1
+                ? StepResult<int>.Retry("busy", TimeSpan.FromSeconds(3)) : StepResult<int>.Succeeded(1)));
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var run = (await client.StartAsync(new SuiteWorkflow("wait"))).RunId;
+        await WorkerHost.WaitUntil(() => client.GetAsync(run).GetAwaiter().GetResult()!.State == "waiting", Long, "waiting");
+        Assert.True(await client.CancelAsync(run));
+
+        // The cleanup parked on its retry (the store keeps whose retry it is); a deployment renames the step before the timer.
+        await WorkerHost.WaitUntil(() => Waits(w, run).GetAwaiter().GetResult().Contains("retry||open"), Long, "cleanup retry parked");
+        name = "refund-renamed";
+        var outcome = await client.WaitForResultAsync<string>(run).WaitAsync(Long);
+        Assert.Equal(WorkflowOutcomeStatus.Cancelled, outcome.Status);
+        Assert.Equal((1, 0), (scripts.Count("refund"), scripts.Count("refund-renamed")));
+        var read = (await Store(w).ReadRunAsync(run.Value, CancellationToken.None))!;
+        Assert.Equal("failed", read.Head.CleanupState);
+        Assert.StartsWith(RunwickErrorCodes.WorkflowReplayMismatch, read.CleanupError, StringComparison.Ordinal);
+    }
 }
 
 /// <summary>Real activation attempts for the fence tests: reserved and begun as a worker would, their leases expired and recovered.</summary>

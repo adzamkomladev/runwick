@@ -1201,4 +1201,116 @@ public sealed class WorkflowSuspensionTests
             await wf.StepAsync("a", () => Task.FromResult("")))).Kind);
         Assert.Contains(12_347d, sizes); // the JSON string with its quotes
     }
+
+    // ------------------------------------------------------------------ Astra round 3 blockers (engine)
+
+    [Fact]
+    public async Task A_removed_approval_stops_a_new_step_started_beside_saved_steps_whose_reads_are_still_outstanding()
+    {
+        foreach (var width in new[] { 1, WorkflowValues.MaxDependencies, WorkflowValues.MaxDependencies + 1, 40 })
+        {
+            var live = new MemoryStore();
+            var parked = await Invoke(Snapshot(), live, async wf =>
+            {
+                await Task.WhenAll(Ids[..width].Select(k => wf.StepAsync("part", () => Task.FromResult(1), key: k)));
+                await wf.WaitForEventAsync<string>("approval");
+                return "done";
+            });
+            var wait = Assert.Single(parked.Waits);
+
+            // The approval is gone and shipping starts together with the saved parts, whose replay reads are held back.
+            var calls = 0;
+            var outcome = await Invoke(Deferred(live, [wait]), new MemoryStore { OnRead = From(live, TimeSpan.FromMilliseconds(100)) }, async wf =>
+            {
+                await Task.WhenAll([.. Ids[..width].Select(k => wf.StepAsync("part", () => Task.FromResult(1), key: k)),
+                    wf.StepAsync("ship", () => Task.FromResult(++calls))]);
+                return "done";
+            }).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(outcome.Code == RunwickErrorCodes.WorkflowReplayMismatch, $"{width}: {outcome.Kind} {outcome.Code}");
+            Assert.Equal(0, calls);
+        }
+    }
+
+    [Fact]
+    public async Task A_callback_that_a_running_callback_queues_behind_the_drains_check_still_faults_the_invocation()
+    {
+        // A race: the old drain missed it in a few percent of tries, so the test makes enough of them to see it.
+        for (var i = 0; i < 300; i++)
+        {
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var context = new WorkflowContext(Snapshot(), new MemoryStore(), Guid.NewGuid(), TimeProvider.System, CancellationToken.None);
+            var outcome = await context.RunAsync(async (wf, _) =>
+            {
+                SynchronizationContext.Current!.Post(_ =>
+                {
+                    var pump = (HandlerPump)SynchronizationContext.Current!;
+                    started.SetResult();
+
+                    // Still running when the drain looks: the drain's check is queued, then this callback queues another behind it.
+                    SpinWait.SpinUntil(() => pump.Queued > 0, TimeSpan.FromSeconds(5));
+                    pump.Post(_ =>
+                    {
+                        Thread.Sleep(20); // still running when an outcome read too early would happen
+                        throw new InvalidOperationException("nested callback");
+                    }, null);
+                }, null);
+                await started.Task.ConfigureAwait(false); // the handler returns off its context while the callback runs
+                return "done";
+            }).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(outcome.Kind == InvocationKind.Faulted, $"try {i}: {outcome.Kind}");
+        }
+    }
+
+    [Fact]
+    public async Task An_undo_marker_waits_for_a_refund_that_a_callback_the_undo_posted_starts()
+    {
+        var store = new MemoryStore();
+        var target = new SavedStep("t1", 0, "step", "charge", null, 0, new byte[32], "succeeded", Json("ch-1"), null, null, 1);
+        var context = new WorkflowContext(Snapshot(steps: [target]), store, Guid.NewGuid(), TimeProvider.System, CancellationToken.None, compensate: true);
+        var outcome = await context.RunAsync(async (wf, _) =>
+        {
+            await context.UndoAsync(target, _ =>
+            {
+                // The undo returns at once; the callback it posted starts the refund later.
+                SynchronizationContext.Current!.Post(_ => _ = wf.StepAsync("refund", async () =>
+                {
+                    await Task.Delay(50);
+                    return 1;
+                }), null);
+                return Task.CompletedTask;
+            }).ConfigureAwait(true);
+            return null;
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(InvocationKind.Completed, outcome.Kind);
+        Assert.Equal(["undo", "undone"], store.Saved.Select(s => s.Step!.Kind));
+    }
+
+    [Fact]
+    public async Task A_renamed_cleanup_step_whose_retry_its_timer_resolved_is_skipped_history_of_the_cleanup_only()
+    {
+        static Task<InvocationOutcome> Run(RunSnapshot run, bool cleanup, Func<IWorkflowContext, Task<object?>> body) =>
+            new WorkflowContext(run, new MemoryStore(), Guid.NewGuid(), TimeProvider.System, CancellationToken.None, cleanup).RunAsync((wf, _) => body(wf));
+
+        var store = new MemoryStore();
+        var parked = await new WorkflowContext(Snapshot(), store, Guid.NewGuid(), TimeProvider.System, CancellationToken.None, cleanup: true)
+            .RunAsync(async (wf, _) => (await wf.TryStepAsync<string>("refund", () => Task.FromResult(StepResult<string>.Retry("busy", TimeSpan.FromSeconds(5))))).Value);
+        Assert.Equal(InvocationKind.Park, parked.Kind);
+        var callId = store.Saved.Single(s => s.Step is null).StepId;
+
+        // The timer resolved the cleanup's retry; the step has saved tries and no row.
+        var run = Saved(store, [Assert.Single(store.Retries) with { State = "resolved" }]) with { AttemptCounts = new Dictionary<string, int> { [callId] = 1 } };
+        var calls = 0;
+        var renamed = await Run(run, cleanup: true, async wf => await wf.StepAsync("refund-renamed", () => Task.FromResult(++calls)));
+        Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowReplayMismatch), (renamed.Kind, renamed.Code));
+        Assert.Equal(0, calls);
+
+        var unchanged = await Run(run, cleanup: true, async wf =>
+            (await wf.TryStepAsync<string>("refund", () => Task.FromResult(StepResult<string>.Succeeded("ok")))).Value);
+        Assert.Equal((InvocationKind.Completed, (object?)"ok"), (unchanged.Kind, unchanged.Result));
+
+        // The handler's own replay does not count the cleanup's retry as its history.
+        var handler = await Run(run, cleanup: false, async wf => await wf.StepAsync("ship", () => Task.FromResult(1)));
+        Assert.Equal(InvocationKind.Completed, handler.Kind);
+    }
 }

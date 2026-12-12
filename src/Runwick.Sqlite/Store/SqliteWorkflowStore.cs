@@ -521,9 +521,10 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         {
             // The parked retry's due time, with its tries (24 §2.5); the park stages its timer.
             tx.Exec(Q(tx, """
-                INSERT INTO runwick_wf_waits (run_id, wait_id, kind, due_at, state, created_at, depends_on)
-                VALUES (@run, @wait, 'retry', @due, 'open', @now, @depends) ON CONFLICT DO NOTHING
-                """).P("run", runId).P("wait", retry.WaitId).P("due", retry.DueAt).P("now", tx.Now).P("depends", WorkflowValues.JoinDepends(retry.DependsOn)));
+                INSERT INTO runwick_wf_waits (run_id, wait_id, kind, due_at, state, created_at, depends_on, digest)
+                VALUES (@run, @wait, 'retry', @due, 'open', @now, @depends, @digest) ON CONFLICT DO NOTHING
+                """).P("run", runId).P("wait", retry.WaitId).P("due", retry.DueAt).P("now", tx.Now).P("depends", WorkflowValues.JoinDepends(retry.DependsOn))
+                .P("digest", retry.Digest));
         }
 
         return true;
