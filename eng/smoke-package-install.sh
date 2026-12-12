@@ -4,8 +4,379 @@
 # temporary SQLite file and run them on an in-process worker. The job and wiring are the ones in docs/guide/getting-started.md.
 # Usage: eng/smoke-package-install.sh [linux-x64|win-x64]   (default linux-x64; win-x64 runs from Git Bash on Windows)
 # Needs the packages first: eng/check-release.sh (or `dotnet pack <each src project> -c Release -o artifacts/packages`).
+# WF23 and WF43 (a packed workflow consumer per store): see the block below, `eng/smoke-package-install.sh wf23 <store|all>`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if [[ ${1:-} == wf23 || ${1:-} == wf43 ]]; then
+# ---------------------------------------------------------------------------------------------------------------------------------
+# WF23 and WF43 (Workflows B8, docs/plans/durable-workflows-test-plan.md): a packed workflow consumer, per store.
+#   eng/smoke-package-install.sh wf23 <postgres|sqlite|redis|all> [evidence-dir]   (default docs/reports/evidence/wf23)
+#   eng/wf43.sh <store|all> [evidence-dir] runs the same with the WF43 egress, telemetry and Cloud checks.
+# Setup (with network): eng/check-package-graph.sh and eng/check-release.sh pack every src project into artifacts/packages
+# (SKIP_PACK=1 reuses them); a clean consumer (eng/evidence/Consumer.cs + the sample's OrderFulfilment.cs, PackageReference only,
+# empty NuGet cache) is published; the single-file CLI is published by eng/smoke-cli-publish.sh. WF23 also runs the workflow
+# sample's own Program.cs from the packages and checks the packaged Grafana and Prometheus files.
+# Per store: the consumer runs inside the network namespace of a `--network none` container (the store itself; busybox for SQLite),
+# so only loopback exists. Checks: webhook signal, run completion, CLI list/get/stats/compare/attribute filter/analyze, a viewer
+# refused, dashboard sign-in, workflows/compare/run pages and the run analysis, assets equal to the package's prebuilt dist and no
+# Node; WF23 then runs the consumer once with no exporters and no workflow registration (ordinary jobs only).
+# Needs root (nsenter), docker with postgres:18, redis:8.2 and busybox:musl, jq, curl, unzip, python3; WF43 also strace.
+# Writes <evidence-dir>/<store>/log.txt and summary.md (and setup-log.txt). Exit code 0 only if every check passed. ~3-6 min to
+# pack, then ~2-4 min per store.
+mode=$1
+stores=${2:?usage: eng/smoke-package-install.sh $1 <postgres|sqlite|redis|all> [evidence-dir]}
+[ "$stores" = all ] && stores="postgres sqlite redis"
+evid=${3:-docs/reports/evidence/$mode}
+export PATH="$HOME/.dotnet:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
+feed="$PWD/artifacts/packages"
+sdk=$(sed -n 's|.*"version": *"\([^"]*\)".*|\1|p' global.json | head -1)
+work=$(mktemp -d)
+holder="" hostpid="" otlppid="" NS=() tracer=() run="" dir="" store="" conn=""
+base=http://127.0.0.1:5800
+api=$base/api/runwick
+clean_path="$HOME/.dotnet:/usr/local/bin:/usr/bin:/bin" # the hosts and the CLI get only this, HOME and their own settings (env -i)
+cleanup_wf() {
+  [ -n "$hostpid" ] && kill -9 "$hostpid" 2>/dev/null
+  [ -n "$otlppid" ] && kill "$otlppid" 2>/dev/null
+  [ -n "$holder" ] && docker rm -f "$holder" >/dev/null 2>&1
+  rm -rf "$work"
+}
+trap cleanup_wf EXIT
+mkdir -p "$evid" "$work/home"
+log="$evid/setup-log.txt"
+: >"$log"
+results=()
+
+# check "<what is expected>" command...: runs the command with its output in the log and records PASS or FAIL.
+check() {
+  local name=$1; shift
+  echo "--- $name" >>"$log"
+  if "$@" >>"$log" 2>&1; then results+=("PASS $name"); echo "PASS $name"; else results+=("FAIL $name"); echo "FAIL $name"; fi
+}
+
+feed_config() { # $1: a project directory. Pins the SDK; Runwick* comes only from the local feed, everything else from nuget.org.
+  cat >"$1/global.json" <<EOF
+{ "sdk": { "version": "$sdk", "rollForward": "disable" } }
+EOF
+  cat >"$1/nuget.config" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="local" value="$feed" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="local"><package pattern="Runwick*" /></packageSource>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+EOF
+}
+
+packaged_ops() { # the Grafana and Prometheus files ship in Runwick.OpenTelemetry, equal to ops/, and land in the restored package
+  local nupkg="$feed/Runwick.OpenTelemetry.$version.nupkg" restored="$work/nuget/runwick.opentelemetry/$version/content"
+  unzip -l "$nupkg" | grep -E 'content/(grafana|prometheus)/' || return 1
+  cmp "$restored/grafana/runwick-overview.json" ops/grafana/runwick-overview.json && cmp "$restored/prometheus/runwick-alerts.yml" ops/prometheus/runwick-alerts.yml
+}
+
+sample_runs() { # samples/Runwick.Samples.Workflows as its README says: its two files in a console project on the packages
+  local out
+  out=$(cd "$work/sample" && NUGET_PACKAGES="$work/nuget" dotnet run -c Release --nologo -v quiet 2>&1) || { echo "$out"; return 1; }
+  echo "$out"
+  grep -q '^Completed: shipped' <<<"$out" && grep -q 'payment provider saw 1 charge' <<<"$out"
+}
+
+inns() { "${NS[@]}" "$@"; } # run a command inside the store container's network namespace (loopback only)
+
+no_route() { # no default route, and a connection to a public address fails
+  inns ip -o addr
+  inns ip route show default | grep -q . && return 1
+  ! inns curl -sS -m 5 -o /dev/null http://1.1.1.1/
+}
+
+hook() { # $1: the secret. POSTs the approval to the application's own webhook; prints the body and the status code
+  inns curl -sS -X POST "$base/hooks/approval" -H "X-Hook-Secret: $1" -H 'Content-Type: application/json' \
+    -d "{\"runId\":\"$run\",\"approved\":true,\"by\":\"alice\",\"messageId\":\"approve-$run\"}" -w '\n%{http_code}\n'
+}
+hook_refused() { hook wrong-secret | tail -1 | grep -qx 401; }
+hook_signal() { local out; out=$(hook local-hook-secret); echo "$out"; [ "$(tail -1 <<<"$out")" = 200 ] && grep -q '"disposition":"Accepted"' <<<"$out"; }
+
+cli() { # cli <user> <args...>: the single-file CLI as that user (Bearer token-for-<user>); the agent envelope on stdout, kept as cli-*.json
+  local user=$1; shift
+  local name t=()
+  name=cli-$(tr -c 'a-zA-Z0-9=.-' '_' <<<"$user $*" | cut -c1-90).json
+  [ "$mode" = wf43 ] && t=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg -o "$dir/strace-$name.txt")
+  echo "\$ runwick --agent --url $api $* (as $user)" >&2
+  inns env -i PATH="$clean_path" HOME="$work/home" RUNWICK_CONFIG="$work/home/runwick-cli.json" RUNWICK_SECRET="token-for-$user" \
+    "${t[@]}" "$work/cli/Runwick.Cli" --agent --url "$api" "$@" | tee "$dir/$name"
+}
+run_completes() {
+  local s=""
+  for _ in $(seq 90); do
+    s=$(cli admin workflows get "$run" | jq -r '.result.run.state // empty')
+    [ "$s" = completed ] && return 0
+    sleep 1
+  done
+  echo "last state: $s"; return 1
+}
+cli_list() { cli admin workflows list | jq -e --arg r "$run" 'any(.result.items[]; .runId == $r)'; }
+cli_get() { cli admin workflows get "$run" | jq -e '.result.run.state == "completed" and .result.run.version == 1 and .result.attributes.tenant == "acme"'; }
+cli_stats() { cli admin workflows stats --name order.fulfil | jq -e '.ok and .result.total >= 1'; }
+cli_compare() { cli admin workflows compare --name order.fulfil | jq -e '.ok'; }
+cli_attr() {
+  cli admin workflows list --attr tenant=acme | jq -e --arg r "$run" 'any(.result.items[]; .runId == $r)' \
+    && cli admin workflows list --attr tenant=nobody | jq -e '.ok and (.result.items | length) == 0'
+}
+cli_analyze() { cli admin workflows analyze "$run" --baseline | jq -e '.ok and .result != null'; }
+cli_viewer() { local out rc=0; out=$(cli viewer workflows list) || rc=$?; echo "$out"; [ "$rc" = 5 ] && jq -e '.ok == false' <<<"$out"; }
+
+jar() { echo "$work/cookies-$store"; }
+dash_login() { inns curl -sS -o /dev/null -w '%{http_code}\n' -c "$(jar)" "$base/login/admin" | grep -qx 302; }
+dash_html() { # the first visit: HTML with the page object; kept as page.html
+  inns curl -sS -b "$(jar)" -c "$(jar)" -o "$dir/page.html" -w '%{http_code}\n' "$base/runwick/workflows" | grep -qx 200 \
+    && grep -q '<script data-page="app" type="application/json">' "$dir/page.html"
+}
+page_field() { python3 -c 'import re, sys, json
+m = re.search(r"<script data-page=\"app\" type=\"application/json\">(.*?)</script>", open(sys.argv[1]).read(), re.S)
+print(json.loads(m.group(1))[sys.argv[2]])' "$dir/page.html" "$1"; }
+dash_json() { # dash_json <path> <jq test> [component data]: an Inertia visit (or a partial reload of one prop) tested with jq
+  local h=(-H 'X-Inertia: true' -H "X-Inertia-Version: $(page_field version)")
+  [ -n "${4:-}" ] && h+=(-H "X-Inertia-Partial-Component: $3" -H "X-Inertia-Partial-Data: $4")
+  inns curl -sS -f -b "$(jar)" -c "$(jar)" "${h[@]}" "$base$1" | jq -e "$2"
+}
+dash_assets() { # every script and style the HTML names is served by the host and equals the prebuilt dist inside Runwick.Dashboard
+  local n=0 f parents
+  for f in $(grep -oE '/runwick/assets/[^"]+' "$dir/page.html" | sort -u); do
+    inns curl -sS -f -b "$(jar)" -o "$work/asset" "$base$f" || return 1
+    cmp "$work/asset" "src/Runwick.Dashboard/dist/assets/${f##*/}" || return 1
+    echo "served from the package: $f ($(stat -c %s "$work/asset") bytes)"; n=$((n + 1))
+  done
+  [ "$n" -ge 2 ] || return 1
+  # No Node: nothing JavaScript in the published app, and no node process under the host.
+  find "$work/consumer/out" \( -name '*.js' -o -name '*.mjs' -o -name node_modules \) | grep . && return 1
+  parents=$(pgrep -d, -P "$hostpid" || true)
+  ! pgrep -l -x node -P "${parents:+$parents,}$hostpid"
+}
+
+otlp_seen() { # the local receiver got OTLP trace and metric exports from the host
+  for _ in $(seq 40); do
+    [ -s "$dir/otlp-counts.json" ] && jq -e '(.["/v1/traces"] // 0) > 0 and (.["/v1/metrics"] // 0) > 0' "$dir/otlp-counts.json" && return 0
+    sleep 1
+  done
+  cat "$dir/otlp-counts.json" 2>/dev/null; return 1
+}
+egress_none() { # every inet address the host and the CLI connected or sent to: loopback only, and no DNS
+  python3 - "$dir"/strace-*.txt <<'PY'
+import ipaddress, re, sys
+call = re.compile(r"\b(connect|sendto|sendmsg)\(")
+addr = re.compile(r'sa_family=AF_INET6?, sin6?_port=htons\((\d+)\).*?(?:inet_addr\("([^"]+)"\)|inet_pton\(AF_INET6, "([^"]+)")')
+total, bad = 0, []
+for name in sys.argv[1:]:
+    for line in open(name):
+        if not call.search(line):
+            continue
+        for m in addr.finditer(line):
+            total += 1
+            ip = ipaddress.ip_address(m.group(2) or m.group(3))
+            ip = getattr(ip, "ipv4_mapped", None) or ip
+            if not ip.is_loopback or int(m.group(1)) == 53:
+                bad.append(f"{name}: {line.strip()}")
+print(f"{len(sys.argv) - 1} trace files, {total} inet connect/send calls, {len(bad)} to a non-loopback address or DNS")
+for b in bad[:50]:
+    print("EGRESS", b)
+sys.exit(1 if bad or len(sys.argv) < 2 else 0)
+PY
+}
+no_cloud() { # nothing asks for or mentions a Cloud setting, enrollment, entitlement or billing; the app has no settings file
+  ! grep -i -n -E 'cloud|enrol|entitlement|licen[cs]e.?key|billing' "$dir/host.txt" "$dir/host-env.txt" "$dir"/cli-*.json \
+    && ! find "$work/consumer/out" -name 'appsettings*.json' | grep .
+}
+plain_jobs() {
+  local out
+  out=$(inns env -i PATH="$clean_path" HOME="$work/home" RW_STORE="$store" RW_CONN="$conn" RW_PLAIN=1 dotnet "$work/consumer/out/Consumer.dll" 2>&1)
+  echo "$out"; grep -q '^5 handled' <<<"$out"
+}
+
+stop_host() { # SIGTERM to the dotnet process (under strace it is strace's child), then wait; kill -9 after 60 s
+  [ -n "$hostpid" ] || return 0
+  local target=$hostpid
+  [ ${#tracer[@]} -gt 0 ] && target=$(pgrep -P "$hostpid" | head -1)
+  kill -TERM "${target:-$hostpid}" 2>/dev/null || true
+  for _ in $(seq 60); do kill -0 "$hostpid" 2>/dev/null || break; sleep 1; done
+  kill -9 "$hostpid" ${target:+"$target"} 2>/dev/null || true
+  wait "$hostpid" 2>/dev/null || true
+  hostpid=""
+}
+
+run_store() {
+  store=$1 dir="$evid/$1"
+  mkdir -p "$dir"
+  rm -f "$dir"/cli-*.json "$dir"/strace-*.txt "$dir/otlp-counts.json"
+  log="$dir/log.txt"
+  : >"$log"
+  results=("${setup[@]}")
+  echo "== $mode $store: commit $(git rev-parse --short HEAD), Runwick $version, $(date -u +%FT%TZ)" | tee -a "$log"
+  holder="rw-ev-$mode-$store-$$"
+  case $store in
+    postgres) docker run -d --name "$holder" --network none -e POSTGRES_PASSWORD=pg postgres:18 -c max_connections=500
+      conn="Host=127.0.0.1;Port=5432;Username=postgres;Password=pg;Database=postgres" ;;
+    redis) docker run -d --name "$holder" --network none redis:8.2 redis-server --appendonly yes --appendfsync always \
+        --no-appendfsync-on-rewrite no --maxmemory-policy noeviction --aof-load-truncated no
+      conn="127.0.0.1:6379" ;;
+    sqlite) docker run -d --name "$holder" --network none busybox:musl sleep 86400
+      conn="Data Source=$work/sqlite.db" ;;
+    *) echo "unknown store $store"; return 1 ;;
+  esac >>"$log" 2>&1
+  for _ in $(seq 60); do
+    case $store in
+      postgres) docker exec "$holder" pg_isready -q -h 127.0.0.1 -U postgres && break ;;
+      redis) [ "$(docker exec "$holder" redis-cli ping 2>/dev/null)" = PONG ] && break ;;
+      *) break ;;
+    esac
+    sleep 1
+  done
+  NS=(nsenter -t "$(docker inspect -f '{{.State.Pid}}' "$holder")" -n)
+  check "the host's network namespace has only loopback: no route, a public address is unreachable" no_route
+
+  local envs=(PATH="$clean_path" HOME="$work/home" RW_STORE="$store" RW_CONN="$conn" RW_PORT=5800)
+  tracer=()
+  if [ "$mode" = wf43 ]; then
+    envs+=(RW_OTLP=http://127.0.0.1:4318)
+    tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg -o "$dir/strace-host.txt")
+    # shortcut: the receiver counts OTLP/HTTP requests per path and does not decode them; a collector would be needed to inspect spans.
+    inns python3 -c 'import http.server, json, sys
+counts = {}
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        counts[self.path] = counts.get(self.path, 0) + 1
+        open(sys.argv[1], "w").write(json.dumps(counts))
+        self.send_response(200); self.send_header("Content-Type", "application/x-protobuf"); self.send_header("Content-Length", "0"); self.end_headers()
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-counts.json" >>"$log" 2>&1 &
+    otlppid=$!
+  fi
+  for e in "${envs[@]}"; do case $e in RW_CONN=*) echo "RW_CONN=<the store connection, not recorded>" ;; *) echo "$e" ;; esac; done >"$dir/host-env.txt"
+  "${NS[@]}" env -i "${envs[@]}" "${tracer[@]}" dotnet "$work/consumer/out/Consumer.dll" >"$dir/host.txt" 2>&1 &
+  hostpid=$!
+  for _ in $(seq 240); do grep -q '^READY' "$dir/host.txt" && break; kill -0 "$hostpid" 2>/dev/null || break; sleep 1; done
+  check "the packed consumer starts: order parked for approval, 3 ordinary jobs handled beside it" grep -q '^READY' "$dir/host.txt"
+  run=$(sed -n 's/^RUN //p' "$dir/host.txt")
+  if [ -n "$run" ]; then
+    check "the application's webhook refuses a wrong secret (401)" hook_refused
+    check "a signal delivered through the application's webhook is Accepted" hook_signal
+    check "the run completes after the signal (CLI workflows get)" run_completes
+    check "CLI workflows list shows the run" cli_list
+    check "CLI workflows get: completed, version 1, attribute tenant=acme" cli_get
+    check "CLI workflows stats counts it" cli_stats
+    check "CLI workflows compare answers" cli_compare
+    check "CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none" cli_attr
+    check "CLI workflows analyze answers" cli_analyze
+    check "a viewer without workflow grants is refused (exit 5)" cli_viewer
+    check "dashboard: local cookie sign-in" dash_login
+    check "dashboard: the workflows page HTML is served by the host" dash_html
+    check "dashboard: scripts and styles are the package's prebuilt assets; no Node" dash_assets
+    check "dashboard: workflows list" dash_json /runwick/workflows '.component == "Workflows"'
+    check "dashboard: compare page" dash_json "/runwick/workflows/compare?name=order.fulfil" '.component == "WorkflowCompare" and (.props | has("comparison"))'
+    check "dashboard: run page" dash_json "/runwick/workflows/$run" '.component == "WorkflowRun" and .props.run != null'
+    check "dashboard: run analysis (deferred prop)" dash_json "/runwick/workflows/$run" '.props.analysis != null' WorkflowRun analysis
+    [ "$mode" = wf43 ] && check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
+  fi
+  stop_host
+  [ -n "$otlppid" ] && { kill "$otlppid" 2>/dev/null; wait "$otlppid" 2>/dev/null; otlppid=""; }
+  if [ "$mode" = wf43 ]; then
+    check "no outbound attempt to a non-loopback address or DNS (strace of the host and every CLI run)" egress_none
+    check "no Cloud setting, enrollment, entitlement or billing in the config, environment, output or logs" no_cloud
+  else
+    check "production defaults: no exporters, no workflow registration, ordinary jobs run" plain_jobs
+  fi
+  docker rm -f "$holder" >/dev/null 2>&1; holder=""
+
+  local fails
+  fails=$(printf '%s\n' "${results[@]}" | grep -c '^FAIL' || true)
+  {
+    echo "# ${mode^^} on $store"
+    echo
+    echo "Commit $(git rev-parse --short HEAD), Runwick $version, $(date -u +%FT%TZ). Verdict: **$([ "$fails" = 0 ] && echo PASS || echo "FAIL, $fails checks")**."
+    echo
+    echo "The consumer is a clean project that references the packed packages only (eng/evidence/Consumer.cs with the sample's"
+    echo "OrderFulfilment.cs), run inside the network namespace of a \`--network none\` container that holds the store, so only loopback"
+    echo "exists. The CLI is the single-file publish. Sign-in is local: a cookie for the dashboard, a fixed bearer token for the CLI."
+    if [ "$mode" = wf43 ]; then
+      echo
+      echo "Egress capture: strace (seccomp-bpf) records every connect, sendto and sendmsg of the host and of each CLI run. Any inet"
+      echo "address that is not loopback, or any DNS port, counts as an attempt. With no route a connect fails before a packet exists,"
+      echo "so a packet capture would see nothing; the system call is the attempt. Telemetry goes to a local OTLP/HTTP receiver."
+    fi
+    echo
+    printf -- '- %s\n' "${results[@]}"
+    echo
+    echo "Files: log.txt (every check's output), host.txt (the consumer's console), host-env.txt (its whole environment), cli-*.json$([ "$mode" = wf43 ] && echo ", strace-*.txt, otlp-counts.json")."
+  } >"$dir/summary.md"
+  [ "$fails" = 0 ]
+}
+
+# ---- setup, with the network
+if [ "${SKIP_PACK:-0}" != 1 ]; then
+  check "no package graph drift (eng/check-package-graph.sh)" bash eng/check-package-graph.sh
+  check "every package packs with no warning and passes its inspection (eng/check-release.sh)" bash eng/check-release.sh
+fi
+ls "$feed/Runwick.Dashboard.$version.nupkg" >/dev/null || { echo "no Runwick $version packages in $feed"; exit 1; }
+mkdir -p "$work/consumer" "$work/sample"
+feed_config "$work/consumer"
+cat >"$work/consumer/Consumer.csproj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Runwick.Postgres" Version="$version" />
+    <PackageReference Include="Runwick.Sqlite" Version="$version" />
+    <PackageReference Include="Runwick.Redis" Version="$version" />
+    <PackageReference Include="Runwick.Dashboard" Version="$version" />
+    <PackageReference Include="Runwick.OpenTelemetry" Version="$version" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
+  </ItemGroup>
+</Project>
+EOF
+cp eng/evidence/Consumer.cs "$work/consumer/Program.cs"
+cp samples/Runwick.Samples.Workflows/OrderFulfilment.cs "$work/consumer/"
+check "a clean consumer restores from the local feed and builds (PackageReference only, empty NuGet cache)" \
+  env NUGET_PACKAGES="$work/nuget" dotnet publish "$work/consumer" -c Release -o "$work/consumer/out" --nologo -v quiet
+check "the single-file CLI publishes and passes its smoke (eng/smoke-cli-publish.sh)" bash eng/smoke-cli-publish.sh linux-x64 "$work/cli"
+if [ "$mode" = wf23 ]; then
+  check "the packaged Grafana dashboard and Prometheus alerts ship in Runwick.OpenTelemetry, equal to ops/" packaged_ops
+  feed_config "$work/sample"
+  cat >"$work/sample/Sample.csproj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Runwick.Sqlite" Version="$version" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.14" />
+  </ItemGroup>
+</Project>
+EOF
+  cp samples/Runwick.Samples.Workflows/Program.cs samples/Runwick.Samples.Workflows/OrderFulfilment.cs "$work/sample/"
+  check "the workflow sample runs unchanged from the packages, as its README says (SQLite)" sample_runs
+fi
+setup=("${results[@]}")
+failed=0
+for s in $stores; do run_store "$s" || failed=1; done
+exit $failed
+fi
+
 rid=${1:-linux-x64}
 feed="$PWD/artifacts/packages"
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)

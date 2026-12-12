@@ -1,0 +1,206 @@
+// Packed-consumer host for WF23 and WF43 (eng/smoke-package-install.sh wf23|wf43). Built from the local package feed only, with the
+// sample's OrderFulfilment.cs next to it. Env: RW_STORE (postgres|sqlite|redis), RW_CONN, RW_PORT (default 5800),
+// RW_OTLP (OTLP/HTTP base URL; unset = no OpenTelemetry at all), RW_HOOK_SECRET (default local-hook-secret), RW_PLAIN=1.
+// Full mode: dashboard at /runwick (cookie sign-in at /login/{admin|viewer}), management API at /api/runwick (Bearer token-for-{admin|viewer}),
+// an application-owned webhook POST /hooks/approval that signals a run. It starts one order (attribute tenant=acme), waits until it
+// is parked for approval, runs 3 ordinary jobs, prints "RUN <id>" and "READY <url>", then serves until SIGTERM.
+// RW_PLAIN=1: production defaults with no exporters and no workflow registration: 5 ordinary jobs, prints "5 handled", exits.
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.Extensions.Options;
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+using Runwick;
+using Runwick.Management;
+using Runwick.Postgres.Migrations;
+using Runwick.Samples.Workflows;
+
+var store = Environment.GetEnvironmentVariable("RW_STORE") ?? throw new InvalidOperationException("RW_STORE is not set");
+var conn = Environment.GetEnvironmentVariable("RW_CONN") ?? throw new InvalidOperationException("RW_CONN is not set");
+var port = Environment.GetEnvironmentVariable("RW_PORT") ?? "5800";
+var otlp = Environment.GetEnvironmentVariable("RW_OTLP");
+var hookSecret = Environment.GetEnvironmentVariable("RW_HOOK_SECRET") ?? "local-hook-secret";
+await (store switch
+{
+    "postgres" => (Task)RunwickPostgresMigrations.MigrateAsync(conn),
+    "sqlite" => RunwickSqliteMigrations.MigrateAsync(conn),
+    "redis" => RunwickRedisMigrations.MigrateAsync(conn),
+    _ => throw new InvalidOperationException($"unknown store {store}"),
+});
+RunwickBuilder UseStore(RunwickBuilder r) => store switch { "postgres" => r.UsePostgres(conn), "sqlite" => r.UseSqlite(conn), _ => r.UseRedis(conn) };
+
+if (Environment.GetEnvironmentVariable("RW_PLAIN") == "1")
+{
+    var plain = Host.CreateApplicationBuilder();
+    plain.Logging.SetMinimumLevel(LogLevel.Warning);
+    plain.Services.AddRunwick(r =>
+    {
+        UseStore(r.Application("consumer-plain"));
+        r.AddJob<Ping>();
+        r.AddHandler<Ping, PingHandler>();
+        r.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(4)));
+    });
+    using var jobsOnly = plain.Build();
+    await jobsOnly.StartAsync();
+    var handled = await RunPingsAsync(jobsOnly.Services, 5);
+    await jobsOnly.StopAsync();
+    Console.WriteLine(handled ? "5 handled" : $"timed out: {PingHandler.Handled} handled");
+    return handled ? 0 : 1;
+}
+
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+builder.Logging.SetMinimumLevel(LogLevel.Warning);
+builder.Services.AddSingleton<IPayments, FakePayments>();
+builder.Services.AddSingleton<IWarehouse, FakeWarehouse>();
+builder.Services.AddRunwick(r =>
+{
+    UseStore(r.Application("consumer"));
+    r.AddWorkflow<FulfilOrder, FulfilOrderWorkflow>();
+    r.AddJob<SendReceipt>();
+    r.AddHandler<SendReceipt, SendReceiptHandler>();
+    r.AddJob<Ping>();
+    r.AddHandler<Ping, PingHandler>();
+    r.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(4)));
+});
+if (otlp is not null)
+{
+    builder.Services.AddOpenTelemetry()
+        .WithTracing(t => t.AddRunwickInstrumentation()
+            .AddOtlpExporter(o => (o.Endpoint, o.Protocol) = (new Uri(otlp + "/v1/traces"), OtlpExportProtocol.HttpProtobuf)))
+        .WithMetrics(m => m.AddRunwickInstrumentation()
+            .AddOtlpExporter((o, reader) =>
+            {
+                (o.Endpoint, o.Protocol) = (new Uri(otlp + "/v1/metrics"), OtlpExportProtocol.HttpProtobuf);
+                reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = 2000;
+            }));
+}
+
+// Local sign-in only: a cookie for the dashboard, a fixed bearer token per user for the CLI. Stand-ins for the host's real schemes.
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o => o.LoginPath = "/login")
+    .AddScheme<AuthenticationSchemeOptions, BearerHandler>("Bearer", null);
+var grants = new Dictionary<string, IReadOnlyList<ManagementGrant>>(StringComparer.Ordinal)
+{
+    ["admin"] = [.. ManagementRoles.Administrator, new(ManagementPermissions.JobsReadPayload), new(ManagementPermissions.JobsReadError),
+        new(ManagementPermissions.AuditRead), .. ManagementPermissions.Workflows.Select(p => new ManagementGrant(p))],
+    ["viewer"] = ManagementRoles.Viewer, // no workflow permission: workflow reads must be refused
+};
+builder.Services.AddRunwickManagement(m => m
+    .AuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme, "Bearer")
+    .MapGrants(p => grants.GetValueOrDefault(p.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", [])));
+builder.Services.AddRunwickDashboard("default", _ => { });
+
+var app = builder.Build();
+app.UseAuthentication();
+app.MapRunwickDashboard("/runwick");
+app.MapRunwickManagement("/api/runwick");
+app.MapGet("/login", () => "sign in at /login/admin");
+app.MapGet("/login/{user}", async (HttpContext ctx, string user) =>
+{
+    if (!grants.ContainsKey(user))
+    {
+        return Results.NotFound();
+    }
+
+    await ctx.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity(
+        [new Claim(ClaimTypes.NameIdentifier, user), new Claim(ClaimTypes.Name, user)], CookieAuthenticationDefaults.AuthenticationScheme)));
+    return Results.LocalRedirect("/runwick/workflows");
+});
+
+// The application's own webhook: it authenticates the caller its own way and turns the request into a workflow signal.
+app.MapPost("/hooks/approval", async (HttpRequest request, IWorkflowClient client) =>
+{
+    if (request.Headers["X-Hook-Secret"] != hookSecret)
+    {
+        return Results.Unauthorized();
+    }
+
+    var hook = await request.ReadFromJsonAsync<ApprovalHook>();
+    if (hook is null)
+    {
+        return Results.BadRequest();
+    }
+
+    var receipt = await client.SignalAsync(new WorkflowRunId(hook.RunId), "approval", new Approval(hook.Approved, hook.By), messageId: hook.MessageId);
+    return Results.Ok(new { disposition = receipt.Disposition.ToString() });
+});
+
+await app.StartAsync();
+var workflows = app.Services.GetRequiredService<IWorkflowClient>();
+var order = new FulfilOrder(Guid.NewGuid(), 42.50m, [new("book", 1), new("pen", 3)], CoolOff: TimeSpan.FromSeconds(1));
+var start = await workflows.StartAsync(order, new WorkflowStartOptions
+{
+    BusinessId = $"order-{order.OrderId}",
+    Attributes = new Dictionary<string, string> { ["tenant"] = "acme" },
+});
+for (var i = 0; i < 600 && (await workflows.GetAsync(start.RunId))?.State != "waiting"; i++)
+{
+    await Task.Delay(100);
+}
+
+if (!await RunPingsAsync(app.Services, 3))
+{
+    Console.WriteLine($"ordinary jobs timed out: {PingHandler.Handled} handled");
+    return 1;
+}
+
+Console.WriteLine($"3 ordinary jobs handled beside the workflow");
+Console.WriteLine($"RUN {start.RunId.Value}");
+Console.WriteLine($"READY http://127.0.0.1:{port}");
+await app.WaitForShutdownAsync();
+return 0;
+
+static async Task<bool> RunPingsAsync(IServiceProvider services, int count)
+{
+    PingHandler.Expected = PingHandler.Handled + count;
+    var dispatcher = services.GetRequiredService<IJobDispatcher>();
+    for (var i = 0; i < count; i++)
+    {
+        await dispatcher.DispatchAsync(new Ping(i));
+    }
+
+    for (var i = 0; i < 600 && Volatile.Read(ref PingHandler.Handled) < PingHandler.Expected; i++)
+    {
+        await Task.Delay(100);
+    }
+
+    return Volatile.Read(ref PingHandler.Handled) >= PingHandler.Expected;
+}
+
+[JobName("consumer.ping")]
+public sealed record Ping(int N) : IQueueJob;
+
+public sealed class PingHandler : IJobHandler<Ping>
+{
+    public static int Handled;
+    public static int Expected;
+
+    public Task HandleAsync(Ping job, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref Handled);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed record ApprovalHook(Guid RunId, bool Approved, string By, string MessageId);
+
+/// <summary>Accepts "Authorization: Bearer token-for-NAME" (as samples/Runwick.Scenarios/Auth.cs). Names without grants get none.</summary>
+sealed class BearerHandler(IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l, UrlEncoder e) : AuthenticationHandler<AuthenticationSchemeOptions>(o, l, e)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var h = Request.Headers.Authorization.ToString();
+        if (!h.StartsWith("Bearer token-for-", StringComparison.Ordinal))
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        var user = h["Bearer token-for-".Length..];
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user), new Claim(ClaimTypes.Name, user)], Scheme.Name));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+    }
+}
