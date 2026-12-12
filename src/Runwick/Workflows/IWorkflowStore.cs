@@ -1,12 +1,22 @@
+using Runwick.Protocol;
+
 namespace Runwick.Workflows;
 
 /// <summary>A run to create: a start, a child workflow (parent link set by the store from the wait) or a continuation.</summary>
 internal sealed record NewRun(Guid RunId, string Application, string Name, int Version, string Queue, string BusinessId, byte[] Input, byte[] InputDigest,
-    TimeSpan? Timeout = null);
+    TimeSpan? Timeout = null)
+{
+    /// <summary>Attributes set at start (decision 13), validated against the limits of 24 §2.4.</summary>
+    public IReadOnlyDictionary<string, string>? Attributes { get; init; }
+}
 
 internal sealed record SavedStep(
     string StepId, int Ordinal, string Kind, string Name, string? Key, int Occurrence, byte[] Digest,
-    string State, byte[]? Result, string? ErrorCode, string? ErrorMessage, int Attempts);
+    string State, byte[]? Result, string? ErrorCode, string? ErrorMessage, int Attempts)
+{
+    /// <summary>The execution generation that produced the step (24 §13.4); inherited steps keep theirs.</summary>
+    public int Generation { get; init; } = 1;
+}
 
 internal sealed record StepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode);
 
@@ -36,11 +46,78 @@ internal sealed record RunSnapshot(
     public DateTimeOffset? DeadlineAt { get; init; }
 
     public int ChainDepth { get; init; }
+
+    /// <summary>The execution generation (24 §13): a rerun advances it, and with it every new step's idempotency key.</summary>
+    public int Generation { get; init; } = 1;
+
+    /// <summary>Stored attributes: the limit counts them, and setting an unchanged value writes nothing.</summary>
+    public IReadOnlyDictionary<string, string> Attributes { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Per step, the tries spent before its last operator retry or rerun: the attempt budget counts from there.</summary>
+    public IReadOnlyDictionary<string, int> AttemptBase { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>Set while an operator compensation is requested (24 §13.6): the steps to undo, in order.</summary>
+    public IReadOnlyList<SavedStep>? Compensation { get; init; }
+
+    /// <summary>The application: part of every idempotency key.</summary>
+    public string Application { get; init; } = "";
 }
 
 internal sealed record RunRow(
     Guid RunId, string Name, int Version, string BusinessId, string State, byte[]? Result, string? ErrorCode, string? ErrorMessage,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? CompletedAt, string? CleanupState = null, Guid? SuccessorRunId = null);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? CompletedAt, string? CleanupState = null, Guid? SuccessorRunId = null)
+{
+    public long Revision { get; init; }
+
+    public int Generation { get; init; }
+
+    public bool Paused { get; init; }
+
+    public string? CompensationState { get; init; }
+}
+
+/// <summary>
+/// An operator command on one run (24 §13): command ID, expected revision (and generation where the action needs it), actor and reason.
+/// A repeated command ID replays the original answer; a stale revision or generation is a <c>VersionConflict</c>.
+/// </summary>
+internal sealed record WorkflowCommand(Guid CommandId, Guid RunId, long ExpectedRevision, ControlActor Actor, int? ExpectedGeneration = null)
+{
+    public DateTimeOffset? NotAfter { get; init; }
+}
+
+/// <summary>What an operator command does (24 §13). Fields beyond <see cref="Kind"/> are set by the control service per action.</summary>
+internal sealed record WorkflowAction(string Kind)
+{
+    public const string Pause = "WorkflowPause", Resume = "WorkflowResume", Cancel = "WorkflowCancel", RetryStep = "WorkflowRetryStep",
+        SupplyResult = "WorkflowSupplyResult", Rerun = "WorkflowRerun", Fork = "WorkflowFork", EditAndRerun = "WorkflowEditAndRerun",
+        Compensate = "WorkflowCompensate";
+
+    public string? StepId { get; init; }
+
+    /// <summary>Supply-result: the serialized value and its contract type name (<c>void</c> for a void step).</summary>
+    public byte[]? Value { get; init; }
+
+    public string? ResultType { get; init; }
+
+    /// <summary>Fork and edit-and-rerun: the business ID the caller asked for (null: the new run's ID).</summary>
+    public string? BusinessId { get; init; }
+
+    /// <summary>Fork and edit-and-rerun: the new run (its ID is fresh per call and not part of the command's intent).</summary>
+    public NewRun? NewRun { get; init; }
+
+    /// <summary>Compensate: the step IDs to undo.</summary>
+    public IReadOnlyList<string>? Steps { get; init; }
+
+    /// <summary>Compensate: the step names the handler registered undo operations for.</summary>
+    public IReadOnlyCollection<string>? Undoable { get; init; }
+}
+
+/// <summary>The answer to an operator command; <see cref="Effect"/> names what happened (e.g. <c>paused</c>, <c>pause_requested</c>).</summary>
+internal sealed record WorkflowControlResult(Guid RunId, long Revision, int Generation, string State, string Effect, Guid? NewRunId = null);
+
+/// <summary>A read-only rerun preview (24 §13.4). Empty <see cref="Blockers"/> means the rerun would be accepted at this revision.</summary>
+internal sealed record RerunPreview(Guid RunId, long Revision, int Generation, string StepId, IReadOnlyList<string> Inherited,
+    IReadOnlyList<string> Invalidated, IReadOnlyList<string> FreshInput, IReadOnlyList<string> ImpactedChildren, IReadOnlyList<string> Blockers);
 
 /// <summary>
 /// Store side of workflows (24 §2.2, §2.3). Every write after the claim is fenced on <c>owner_attempt</c> and throws
@@ -107,4 +184,17 @@ internal interface IWorkflowStore
     Task<int> RepairAsync(int page, CancellationToken ct);
 
     Task<RunRow?> GetAsync(Guid runId, CancellationToken ct);
+
+    /// <summary>Applies one operator command atomically with its receipt and history row (24 §13).</summary>
+    Task<StoreReply<WorkflowControlResult>> ControlAsync(WorkflowCommand command, WorkflowAction action, CancellationToken ct);
+
+    /// <summary>The read-only impact of rerunning from <paramref name="stepId"/>; null for an unknown run.</summary>
+    Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct);
+
+    /// <summary>Ends an operator compensation (24 §13.6) and restores the run's earlier state. Fenced like a finish.</summary>
+    Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
+        CancellationToken ct);
+
+    /// <summary>Runs carrying every given attribute (decision 13), newest first, at most <paramref name="limit"/>.</summary>
+    Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct);
 }

@@ -39,6 +39,12 @@ internal sealed record WorkflowDefinition(
     /// <summary>The default whole-run deadline from <see cref="WorkflowTimeoutAttribute"/>.</summary>
     public TimeSpan? Timeout { get; init; }
 
+    /// <summary>The handler's <see cref="IWorkflowCompensation{TInput}"/>, when it has one (24 §13.6).</summary>
+    public Func<IServiceProvider, object, CompensationTarget, IWorkflowContext, CancellationToken, Task>? Compensate { get; init; }
+
+    /// <summary>Step names the handler can undo (<see cref="CompensatesAttribute"/>).</summary>
+    public IReadOnlyCollection<string> Undoable { get; init; } = [];
+
     internal static void Register(RunwickBuilder builder, Type input, Type handler)
     {
         var attribute = input.GetCustomAttribute<WorkflowNameAttribute>(inherit: false);
@@ -81,15 +87,34 @@ internal sealed record WorkflowDefinition(
             ? (Func<IServiceProvider, object, IWorkflowContext, AbandonReason, CancellationToken, Task>)typeof(WorkflowDefinition)
                 .GetMethod(nameof(Cleaner), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(input, handler).Invoke(null, null)!
             : null;
-        builder.Workflows.Add(new WorkflowDefinition(attribute.Name, attribute.Version, input, result, handler, invoke) { Cleanup = cleanup, Timeout = timeout });
+        var undoable = handler.GetCustomAttributes<CompensatesAttribute>(inherit: false).Select(a => a.StepName).ToHashSet(StringComparer.Ordinal);
+        var compensates = typeof(IWorkflowCompensation<>).MakeGenericType(input).IsAssignableFrom(handler);
+        if (compensates != undoable.Count > 0)
+        {
+            builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidWorkflow, attribute.Name,
+                "A handler with [Compensates] must implement IWorkflowCompensation<TInput>, and one that implements it must name its steps with [Compensates]."));
+            return;
+        }
+
+        var compensate = compensates
+            ? (Func<IServiceProvider, object, CompensationTarget, IWorkflowContext, CancellationToken, Task>)typeof(WorkflowDefinition)
+                .GetMethod(nameof(Compensator), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(input, handler).Invoke(null, null)!
+            : null;
+        builder.Workflows.Add(new WorkflowDefinition(attribute.Name, attribute.Version, input, result, handler, invoke)
+        {
+            Cleanup = cleanup, Timeout = timeout, Compensate = compensate, Undoable = undoable,
+        });
 
         builder.Services.TryAddScoped(handler);
         if (builder.Workflows.Count == 1)
         {
             builder.AddJob<WorkflowActivation>();
             builder.AddHandler<WorkflowActivation, WorkflowActivationHandler>();
+            builder.AddJob<WorkflowStartIntent>();
+            builder.AddHandler<WorkflowStartIntent, WorkflowStartIntentHandler>();
             builder.Services.AddSingleton(sp => new WorkflowRegistry(builder.Workflows));
             builder.Services.AddSingleton<IWorkflowClient, WorkflowClient>();
+            builder.Services.AddSingleton<IWorkflowControl, WorkflowControl>();
         }
     }
 
@@ -97,6 +122,11 @@ internal sealed record WorkflowDefinition(
         where TInput : class, IWorkflow<TResult>
         where THandler : class, IWorkflowHandler<TInput, TResult> =>
         async (scope, input, wf, ct) => await scope.GetRequiredService<THandler>().RunAsync((TInput)input, wf, ct).ConfigureAwait(false);
+
+    static Func<IServiceProvider, object, CompensationTarget, IWorkflowContext, CancellationToken, Task> Compensator<TInput, THandler>()
+        where TInput : class
+        where THandler : class, IWorkflowCompensation<TInput> =>
+        (scope, input, target, wf, ct) => scope.GetRequiredService<THandler>().CompensateAsync((TInput)input, target, wf, ct);
 
     static Func<IServiceProvider, object, IWorkflowContext, AbandonReason, CancellationToken, Task> Cleaner<TInput, THandler>()
         where TInput : class
@@ -113,11 +143,21 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
 
     public bool Supports(string name, int version) => Find(name, version) is not null;
 
+    /// <summary>The newest registered version of a workflow name (a start intent pins to it).</summary>
+    public WorkflowDefinition? Newest(string name) => workflows.Where(w => w.Name == name).MaxBy(w => w.Version);
+
     /// <summary>A new run for <paramref name="input"/> pinned to the newest registered version (a start, child or continuation).</summary>
-    public (WorkflowDefinition Definition, NewRun Run) NewRun(object input, JobRegistry jobs, string? businessId, TimeSpan? timeout)
+    public (WorkflowDefinition Definition, NewRun Run) NewRun(object input, JobRegistry jobs, string? businessId, TimeSpan? timeout,
+        IReadOnlyDictionary<string, string>? attributes = null, WorkflowDefinition? pinned = null)
     {
-        var definition = ForInput(input.GetType())
+        var definition = pinned ?? ForInput(input.GetType())
             ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotRegistered, $"No workflow is registered for {input.GetType().Name}.");
+        if (input.GetType() != definition.InputType)
+        {
+            throw new ArgumentException($"Workflow {definition.Name} version {definition.Version} takes {definition.InputType.Name}.", nameof(input));
+        }
+
+        WorkflowValues.CheckAttributes(attributes);
         var runId = Guid.CreateVersion7();
         businessId ??= runId.ToString("D");
         if (!Identifiers.IsKey(businessId))
@@ -133,7 +173,7 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
 
         var bytes = WorkflowValues.Serialize(input, definition.InputType, WorkflowValues.MaxInputBytes, "workflow input");
         return (definition, new NewRun(runId, jobs.Application, definition.Name, definition.Version, jobs.ByType(typeof(WorkflowActivation))!.Queue,
-            businessId, bytes, WorkflowValues.InputDigest(bytes), timeout));
+            businessId, bytes, WorkflowValues.InputDigest(bytes), timeout) { Attributes = attributes });
     }
 }
 
@@ -157,6 +197,36 @@ internal static class WorkflowValues
 
     const string IdentityDomain = "runwick.workflow-identity.v1";
     const string StepDomain = "runwick.workflow-step.v1";
+
+    /// <summary>Checks a set of attributes against the limits (decision 13): count, name and value bytes. Never truncates.</summary>
+    public static void CheckAttributes(IReadOnlyDictionary<string, string>? attributes)
+    {
+        if (attributes is null)
+        {
+            return;
+        }
+
+        if (attributes.Count > MaxAttributes)
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"A run may have at most {MaxAttributes} attributes.");
+        }
+
+        foreach (var (name, value) in attributes)
+        {
+            CheckAttribute(name, value);
+        }
+    }
+
+    public static void CheckAttribute(string name, string value)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(value);
+        if (System.Text.Encoding.UTF8.GetByteCount(name) > MaxAttributeNameBytes || System.Text.Encoding.UTF8.GetByteCount(value) > MaxAttributeValueBytes)
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded,
+                $"Attribute names are at most {MaxAttributeNameBytes} bytes and values at most {MaxAttributeValueBytes} bytes.");
+        }
+    }
 
     public static byte[] Serialize(object? value, Type type, int limit, string what)
     {
@@ -190,6 +260,14 @@ internal static class WorkflowValues
     public static int Capability(string name, int version) =>
         1 + (int)(BitConverter.ToUInt32(Fingerprints.Digest("runwick.workflow-capability.v1",
             CanonicalValue.Object().Add("name", name).Add("version", version).Build()), 0) % (int.MaxValue - 1));
+
+    /// <summary>
+    /// The stable external idempotency key of a step (24 §13.5): application, run, step and execution generation. Retries keep it; a
+    /// rerun (new generation) changes it.
+    /// </summary>
+    public static string IdempotencyKey(string application, Guid runId, string stepId, int generation) =>
+        Convert.ToHexStringLower(Fingerprints.Digest("runwick.workflow-effect.v1", CanonicalValue.Object().Add("application", application)
+            .Add("run", runId.ToString("D")).Add("step", stepId).Add("generation", generation).Build()));
 
     /// <summary>Due instants are kept at whole milliseconds, rounded up, like job eligibility.</summary>
     public static DateTimeOffset CeilMs(DateTimeOffset value) =>

@@ -11,7 +11,7 @@ internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry job
     public Task<WorkflowStart> StartAsync<TResult>(IWorkflow<TResult> input, WorkflowStartOptions? options = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return Store.StartAsync(workflows.NewRun(input, jobs, options?.BusinessId, options?.Timeout).Run, ct);
+        return Store.StartAsync(workflows.NewRun(input, jobs, options?.BusinessId, options?.Timeout, options?.Attributes).Run, ct);
     }
 
     public async Task<SignalReceipt> SignalAsync<T>(WorkflowRunId runId, string eventName, T payload, string messageId, string? correlationId = null,

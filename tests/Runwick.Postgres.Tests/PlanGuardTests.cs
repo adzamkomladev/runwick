@@ -31,6 +31,13 @@ public sealed class PlanGuardTests
     /// <summary>Growing tables whose every index leads with run_id: each query reads one run, so no plan can go wrong (24 §5).</summary>
     static readonly string[] KeyedByRun = ["wf_inbox"];
 
+    /// <summary>
+    /// Growing tables with one secondary index for an operator filter: wf_attributes (name, value, run_id). Writes and reads by the
+    /// engine use the run_id primary key; only the operator filter (FindByAttributes) reads the second index, off the job path, so a
+    /// misjudged plan there costs one slow operator page, never a stalled claim (24 §5).
+    /// </summary>
+    static readonly string[] FilterIndex = ["wf_attributes"];
+
     const string RowsReadSql = """
         SELECT ((SELECT coalesce(sum(idx_tup_read), 0) FROM pg_stat_user_indexes WHERE schemaname = 'runwick')
               + (SELECT coalesce(sum(seq_tup_read), 0) FROM pg_stat_user_tables WHERE schemaname = 'runwick'))::bigint
@@ -356,7 +363,7 @@ public sealed class PlanGuardTests
         Assert.True(list.Success, "the guard's table list was not found");
         var guarded = Regex.Matches(list.Groups[1].Value, @"'([a-z_]+)'").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
 
-        var forgotten = tables.Where(t => !guarded.Contains(t) && !SmallByDesign.Contains(t) && !KeyedByRun.Contains(t)).ToList();
+        var forgotten = tables.Where(t => !guarded.Contains(t) && !SmallByDesign.Contains(t) && !KeyedByRun.Contains(t) && !FilterIndex.Contains(t)).ToList();
         Assert.True(forgotten.Count == 0, "neither guarded nor small by design: " + string.Join(", ", forgotten));
         var unknown = guarded.Where(t => !tables.Contains(t)).ToList();
         Assert.True(unknown.Count == 0, "guarded but not a table with two indexes: " + string.Join(", ", unknown));

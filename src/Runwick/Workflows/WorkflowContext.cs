@@ -1,4 +1,3 @@
-using System.Text;
 using Runwick.Registration;
 
 namespace Runwick.Workflows;
@@ -40,11 +39,12 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly Dictionary<(string Kind, string Name, string? Key), int> _occurrences = [];
     readonly List<Task> _inflight = [];
     readonly List<WaitRecord> _pending = [];
-    readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal);
+    readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal); // only values that differ from the stored ones
     readonly SemaphoreSlim _bodies = new(WorkflowValues.MaxParallelBodies, WorkflowValues.MaxParallelBodies);
     readonly CancellationTokenSource _user;
     readonly string _stepKind;
     readonly bool _cleanup;
+    readonly string _prefix;
     readonly Func<object, string?, NewRun>? _newRun;
     readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     readonly Dictionary<string, bool> _decisions = new(StringComparer.Ordinal);
@@ -59,8 +59,9 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     // cleanup: runs OnAbandonedAsync, whose steps and waits have identities of their own (24 §8).
     // newRun: builds a child or successor run from a workflow input and an optional business ID.
+    // compensate: runs operator undo operations, whose steps and waits have identities of their own too (24 §13.6).
     public WorkflowContext(RunSnapshot run, IWorkflowStore store, Guid attempt, TimeProvider time, CancellationToken ct, bool cleanup = false,
-        Func<object, string?, NewRun>? newRun = null)
+        Func<object, string?, NewRun>? newRun = null, bool compensate = false)
     {
         _run = run;
         _store = store;
@@ -69,7 +70,8 @@ internal sealed class WorkflowContext : IWorkflowContext
         _ct = ct;
         _cleanup = cleanup;
         _newRun = newRun;
-        _stepKind = cleanup ? "cleanup" : "step";
+        _stepKind = compensate ? "undo" : cleanup ? "cleanup" : "step";
+        _prefix = compensate ? "undo." : cleanup ? "cleanup." : "";
         _user = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _saved = run.Steps.ToDictionary(s => s.StepId, StringComparer.Ordinal);
         _byOrdinal = run.Steps.Where(s => s.Kind == _stepKind).ToDictionary(s => s.Ordinal);
@@ -77,7 +79,7 @@ internal sealed class WorkflowContext : IWorkflowContext
     }
 
     /// <summary>The identity kind of a wait or marker: cleanup code has its own namespace, so it never replays the main history.</summary>
-    string K(string kind) => _cleanup ? "cleanup." + kind : kind;
+    string K(string kind) => _prefix + kind;
 
     public WorkflowRunId RunId => new(_run.RunId);
 
@@ -236,10 +238,28 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     // ------------------------------------------------------------------ steps
 
-    public async Task<T> StepAsync<T>(string name, Func<Task<T>> body, string? key = null)
+    public Task<T> StepAsync<T>(string name, Func<Task<T>> body, string? key = null)
     {
         ArgumentNullException.ThrowIfNull(body);
-        var outcome = await Step(name, key, TypeName(typeof(T)), async () => StepResult<T>.Succeeded(await body().ConfigureAwait(false))).ConfigureAwait(false);
+        return StepAsync<T>(name, _ => body(), key);
+    }
+
+    public Task StepAsync(string name, Func<Task> body, string? key = null)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return StepAsync(name, _ => body(), key);
+    }
+
+    public Task<StepOutcome<T>> TryStepAsync<T>(string name, Func<Task<StepResult<T>>> body, string? key = null)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return TryStepAsync<T>(name, _ => body(), key);
+    }
+
+    public async Task<T> StepAsync<T>(string name, Func<IStepContext, Task<T>> body, string? key = null)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var outcome = await Step(name, key, TypeName(typeof(T)), async s => StepResult<T>.Succeeded(await body(s).ConfigureAwait(false))).ConfigureAwait(false);
         if (outcome.Error is { } e)
         {
             Attention(e.Code, e.Message);
@@ -249,12 +269,12 @@ internal sealed class WorkflowContext : IWorkflowContext
         return outcome.Value!;
     }
 
-    public async Task StepAsync(string name, Func<Task> body, string? key = null)
+    public async Task StepAsync(string name, Func<IStepContext, Task> body, string? key = null)
     {
         ArgumentNullException.ThrowIfNull(body);
-        var outcome = await Step<object?>(name, key, "void", async () =>
+        var outcome = await Step<object?>(name, key, "void", async s =>
         {
-            await body().ConfigureAwait(false);
+            await body(s).ConfigureAwait(false);
             return StepResult<object?>.Succeeded(null);
         }).ConfigureAwait(false);
         if (outcome.Error is { } e)
@@ -264,13 +284,15 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
     }
 
-    public Task<StepOutcome<T>> TryStepAsync<T>(string name, Func<Task<StepResult<T>>> body, string? key = null)
+    public Task<StepOutcome<T>> TryStepAsync<T>(string name, Func<IStepContext, Task<StepResult<T>>> body, string? key = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         return Step(name, key, TypeName(typeof(T)), body);
     }
 
-    Task<StepOutcome<T>> Step<T>(string name, string? key, string resultType, Func<Task<StepResult<T>>> body)
+    sealed record StepContext(string IdempotencyKey, int Attempt, CancellationToken CancellationToken) : IStepContext;
+
+    Task<StepOutcome<T>> Step<T>(string name, string? key, string resultType, Func<IStepContext, Task<StepResult<T>>> body)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (Latched)
@@ -331,10 +353,12 @@ internal sealed class WorkflowContext : IWorkflowContext
     }
 
     /// <summary>Runs the body under the step's attempt budget and saves the result. Null when the run must park or stop.</summary>
-    async Task<StepOutcome<T>?> RunBodyAsync<T>(string id, SavedStep shape, Func<Task<StepResult<T>>> body)
+    async Task<StepOutcome<T>?> RunBodyAsync<T>(string id, SavedStep shape, Func<IStepContext, Task<StepResult<T>>> body)
     {
         var attempts = new List<StepAttempt>();
         var prior = _run.AttemptCounts.GetValueOrDefault(id);
+        var budgetBase = _run.AttemptBase.GetValueOrDefault(id); // an operator retry or rerun gives a fresh budget (24 §13.3)
+        var effectKey = WorkflowValues.IdempotencyKey(_run.Application, _run.RunId, id, _run.Generation);
         if (prior > 0 && _waits.TryGetValue(RetryWaitId(id, prior), out var retry) && retry.State == "open" && retry.DueAt > Now)
         {
             Suspend(retry); // woken by something else before the retry is due
@@ -354,7 +378,8 @@ internal sealed class WorkflowContext : IWorkflowContext
                 var outcome = "exception";
                 try
                 {
-                    result = await body().ConfigureAwait(false) ?? throw new InvalidOperationException("A step body returned no StepResult.");
+                    result = await body(new StepContext(effectKey, n, _user.Token)).ConfigureAwait(false)
+                        ?? throw new InvalidOperationException("A step body returned no StepResult.");
                     outcome = result.Kind switch { StepResultKind.Succeeded => "succeeded", StepResultKind.Failed => "failed", _ => "retry" };
                 }
                 catch (OperationCanceledException) when (_ct.IsCancellationRequested)
@@ -399,7 +424,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                     return null;
                 }
 
-                if (n >= WorkflowValues.StepAttemptBudget)
+                if (n - budgetBase >= WorkflowValues.StepAttemptBudget)
                 {
                     return await SaveFailedAsync<T>(id, shape, attempts, RunwickErrorCodes.WorkflowStepRetriesExhausted, result.Message ?? "").ConfigureAwait(false);
                 }
@@ -763,12 +788,44 @@ internal sealed class WorkflowContext : IWorkflowContext
         {
             // A child workflow is validated here (an error at the call); the business ID binds it to this wait.
             var created = kind == "workflow"
-                ? (_newRun ?? throw new InvalidOperationException("Child workflows need the activation's run factory."))(child, $"{_run.RunId:D}/{id}")
+                ? (_newRun ?? throw new InvalidOperationException("Child workflows need the activation's run factory."))(child,
+                    _run.Generation == 1 ? $"{_run.RunId:D}/{id}" : $"{_run.RunId:D}/{id}/{_run.Generation}") // a rerun's child binds anew
                 : child;
             Suspend(new WaitRecord(id, kind, null, null, "open", null, Child: created));
         }
 
         return await Never<StepOutcome<T>>().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// One logical undo of an operator compensation (24 §13.6): skipped when its marker is saved, otherwise the developer's undo runs
+    /// (its own steps are checkpointed) and the marker is saved after it returns, so a crash repeats only the unfinished part.
+    /// </summary>
+    public async Task UndoAsync(SavedStep target, Func<CompensationTarget, Task> undo)
+    {
+        var id = WorkflowValues.Id("undone", target.StepId, null, target.Generation); // a rerun's new effect is a new target
+        if (Latched || _saved.ContainsKey(id))
+        {
+            return;
+        }
+
+        await undo(new CompensationTarget(target.Name, target.Key, target.StepId, target.Result,
+            WorkflowValues.IdempotencyKey(_run.Application, _run.RunId, "undo/" + target.StepId, target.Generation))).ConfigureAwait(false);
+        if (Latched)
+        {
+            return;
+        }
+
+        try
+        {
+            await SaveAsync(id, new SavedStep(id, -1, "undone", target.StepId, null, target.Generation,
+                WorkflowValues.StepDigest("undone", target.StepId, null, target.Generation, "void"),
+                "succeeded", null, null, null, 0), []).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Fatal(ex);
+        }
     }
 
     public bool Patched(string changeId)
@@ -852,18 +909,21 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     public void SetAttribute(string name, string value)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
-        ArgumentNullException.ThrowIfNull(value);
-        if (Encoding.UTF8.GetByteCount(name) > WorkflowValues.MaxAttributeNameBytes || Encoding.UTF8.GetByteCount(value) > WorkflowValues.MaxAttributeValueBytes)
-        {
-            throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded,
-                $"Attribute names are at most {WorkflowValues.MaxAttributeNameBytes} bytes and values at most {WorkflowValues.MaxAttributeValueBytes} bytes.");
-        }
+        WorkflowValues.CheckAttribute(name, value);
 
         lock (_lock)
         {
-            // shortcut: counts only the attributes set in this activation, not ones saved earlier; count stored rows when B3 reads them back.
-            if (!_attributes.ContainsKey(name) && _attributes.Count >= WorkflowValues.MaxAttributes)
+            // The limit counts the stored attributes and the new names of this activation; an unchanged value writes nothing.
+            if (_run.Attributes.TryGetValue(name, out var stored))
+            {
+                if (stored == value)
+                {
+                    _attributes.Remove(name);
+                    return;
+                }
+            }
+            else if (!_attributes.ContainsKey(name)
+                && _run.Attributes.Count + _attributes.Keys.Count(k => !_run.Attributes.ContainsKey(k)) >= WorkflowValues.MaxAttributes)
             {
                 throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"A run may have at most {WorkflowValues.MaxAttributes} attributes.");
             }

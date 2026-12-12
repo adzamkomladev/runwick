@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-12 (B3 part 2, PostgreSQL): operator controls with command receipts and run history (§13): pause and resume, retry a failed step, supply a step result, rerun from a step with a preview, fork from a checkpoint, edit and rerun, compensation through registered undo steps, and bulk. Execution generation and the stable external idempotency key (§13.6). Start paths (§14): a staged start inside a caller's `NpgsqlTransaction`, the start-intent job used by the outbox and by schedules. Run attributes as a start option, counted across activations, and filterable (§14.4). Revision 34 is edited in place: `wf_runs` gains `generation`, `paused_at`, `source_run_id`, `source_kind`, `source_step_id`, `compensation_state`, `compensation_steps`, `compensation_error`, `prior_state`; `wf_steps` gains `generation`; new tables `wf_superseded` and `wf_history`; index `wf_attributes (name, value, run_id)` (PLAN-04 lists it as a filter index, §5).
 - 2026-12-12 (B3 review): finishing or continuing a run whose deadline has passed on the store clock latches `timed_out` first, even if the activation's watcher has not noticed yet, so a result that arrives after the deadline cannot complete the run.
 - 2026-12-12 (B3 part 1, PostgreSQL): event groups, FIFO reads and correlated waits (§7); cancellation, whole-run deadlines and cleanup (§8); child jobs, child workflows and continuation (§9); the version capability filter and patch markers (§10); the recovery pass (§11). Revision 34 is edited in place (unreleased): `wf_runs` gains deadline, abandonment, cleanup, parent, chain and current-activation columns and three states; `wf_waits` gains six kinds, the state `retired` and correlation, group and child columns; `wf_inbox` gains `correlation_id`; new table `wf_child_jobs`. The activation job's payload version is now the workflow version's capability number. `SignalAsync` takes an optional correlation ID and can answer `Retired`. `ResolveWaitAsync` takes a list; `FinishAsync` and `ContinueAsync` report whether they settled. Deviations from the plan are listed in §12.
 - 2026-12-11 (B2 review): the three secondary indexes are dropped from revision 34. Nothing in B2 reads them, and PLAN-04 requires a plan guard for a growing table with two indexes. A store error or lost ownership inside an activation is now an orchestration fault (retried, the last execution fails the run) instead of leaving the run `running`. A handler that returns after a wait suspended the invocation parks instead of completing.
@@ -140,7 +141,9 @@ Migration `0002_workflows` adds tables only. No job data is rewritten, so a revi
 
 B3 columns: `wf_runs` adds `activation_job` (the job of the current ready activation), `deadline_at`, `abandon_reason` (`cancelled`, `timed_out`), `cleanup_state` (`completed`, `failed`), `cleanup_error`, `parent_run_id`, `parent_wait_id`, `predecessor_run_id`, `successor_run_id` and `chain_depth`. `wf_waits` adds the kinds `read`, `any`, `all`, `member`, `job`, `workflow`, the state `retired`, and `correlation_id`, `group_id`, `child_id`, `result`, `error_code`, `error_message`. `wf_inbox` adds `correlation_id`. `wf_child_jobs (application, job_id)` holds one row per unfinished child job (§9).
 
-Indexes: primary keys and `wf_inbox (run_id, message_id)` unique only. Every B2 query reads one run by `run_id`, so no plan guard is needed (PLAN-04 lists `wf_inbox` as keyed by run). The list indexes `wf_runs (application, state, created_at)` and `wf_attributes (name, value)` arrive with the management reads in B5, together with their plan-guard entries.
+B3 part 2 columns and tables: `wf_runs` adds `generation` (starts at 1, §13.6), `paused_at`, `source_run_id`/`source_kind` (`fork`, `edit`)/`source_step_id` (the run a fork or an edit came from), and the compensation columns `compensation_state` (`requested`, `completed`, `failed`), `compensation_steps` (target step IDs), `compensation_error`, `prior_state` (the state the run returns to). `wf_steps` adds `generation` (the run generation that wrote the step). `wf_superseded (run_id, command_id, record_kind, record_id)` keeps every step (`step`) and wait (`wait`) row a retry, supply or rerun replaced, as a JSON copy of the whole row with its generation. `wf_history (run_id, command_id)` holds one row per applied operator command: operation, actor subject, display name, scheme and reason, expected and resulting revision, generation, details and time.
+
+Indexes: primary keys, `wf_inbox (run_id, message_id)` unique, and `wf_attributes (name, value, run_id)`. Every engine query reads one run by `run_id`, so no plan guard is needed (PLAN-04 lists `wf_inbox` as keyed by run). The attribute index serves only the operator filter (§14.4); the engine reads and writes attributes by the primary key, so PLAN-04 lists `wf_attributes` as a filter index rather than guarding it: a misjudged plan there costs one slow operator page, never a stalled claim. The list index `wf_runs (application, state, created_at)` arrives with the management reads in B5.
 
 `ordinal` is the step's position among the step calls of an invocation. A new step whose position is already held by a saved step of another identity is a replay mismatch (`workflow_replay_mismatch`), which is how a renamed step is caught; the digest catches a changed result type at the same identity. Wait IDs use the same identity digest with kind `event` (name = event name), `sleep`, or `retry` (name = step ID, occurrence = the try number).
 
@@ -211,4 +214,63 @@ Deviations and limits, to revisit:
 - The FIFO cursor is the per-message consumption link, not a separate per-stream number.
 - Child job outcomes are delivered by the recovery pass, so a parent wakes up to about a second after its child job ends. Child workflows wake their parent at once.
 - The running-owner poll (1 s), the recovery interval (1 s) and page size (100) are fixed.
-- WF12 (caller-transaction starts and steps) and the operator controls are not in this part. Killing a worker during cleanup is covered only by the general retake rule (§2.3), not by its own test.
+- WF12 (caller-transaction starts) and the operator controls are in part 2 (§13, §14); caller-transaction steps are not built. Killing a worker during cleanup is covered only by the general retake rule (§2.3), not by its own test.
+
+## 13. Operator controls (B3 part 2)
+
+An internal core service, `IWorkflowControl` (registered by the first `AddWorkflow`), is what B5's management session, HTTP API, CLI and dashboard will call. It has no endpoint of its own yet.
+
+### 13.1 Commands, receipts and history
+
+Every command is a `WorkflowCommand`: command ID, run ID, expected revision, actor (`ControlActor`: subject, display name, scheme, reason; validated as for job controls), an expected generation where the action needs one (rerun, fork) and an optional expiry. The store applies it through the same receipt protocol as job controls (`storage_commands`, operation `Workflow*`, fingerprint over the canonical body): the transition, a revision bump, one `wf_history` row and the receipt commit in one transaction. The same command ID with the same body replays the stored answer (`Replayed`) and changes nothing; with another body it is a `UniquenessConflict`. A revision (or generation) that does not match is a `VersionConflict` (`revision_conflict`) and changes nothing. Refusals carry a code: `workflow_paused`, `workflow_not_paused`, `workflow_run_closed`, `workflow_abandoned`, `workflow_not_needs_attention`, `workflow_step_not_found`, `workflow_step_not_failed`, `workflow_result_type_mismatch`, `workflow_rerun_blocked`, `workflow_fork_blocked`, `workflow_start_conflict`, `workflow_compensation_in_progress`, `workflow_not_quiescent`, `workflow_step_not_succeeded`, `workflow_compensation_unregistered`, `workflow_step_compensated`, `workflow_limit_exceeded`. A refused command writes no receipt, so it can be resent after the cause is fixed. The reply carries the run's new revision, generation, state, an effect word and, for fork and edit, the new run ID.
+
+Deviation: operator history is the per-run `wf_history` table, not `management_audit`, whose released operation and target-kind checks do not admit workflow targets. B5 decides whether management audit also records these commands.
+
+### 13.2 Pause and resume
+
+Pause sets `paused_at` on an open run (effect `paused`, or `pause_requested` for a `running` run: its body runs on to its next park or finish). A paused run keeps its waits. Signals are accepted into the inbox and due timers fire, but the wake they cause is held: the run becomes `ready` with no activation job. A claim that finds the run paused holds it the same way. Cancellation and deadlines still apply to a paused run. Resume clears `paused_at` and, if the run is `ready`, stages exactly one activation with the next activation sequence.
+
+### 13.3 Retry a step and supply a result
+
+Both act on a run in `needs_attention` and a step in state `failed`. The failed step row moves to `wf_superseded` and the run becomes `ready` (one activation). Retry runs the step again with a fresh attempt budget: the try number carries on from the superseded attempts (the budget counts from there) and the idempotency key is unchanged (same step, same generation). Supply result writes the step as `succeeded` with the operator's value: the value's declared type name must equal the one in the step digest (`workflow_result_type_mismatch` otherwise), the serialized value must fit the step result limit, and for a void step the value is an explicit empty success (`null`, type `void`).
+
+### 13.4 Rerun from a step, with a preview
+
+`PreviewRerunAsync(run, step)` is read-only and lists: the inherited steps (call order before the selected step), the invalidated steps (the selected step and every later one), the event names of waits that will need fresh input (waits created at or after the selected step finished), impacted children, and blockers. Blockers: `run_not_quiescent` (`ready`/`running`), `superseded_chain_member` (`continued`), `run_abandoned`, `active_cleanup`, `compensation_in_progress`, `live_child` (an open child job or workflow wait), `result_delivered_to_parent` (a finished child run), `ambiguous_parallel_cut` (call order and completion order disagree across the cut, as with parallel steps), and `step_not_found`.
+
+`Rerun` needs the expected generation and no blockers. In one transaction the generation advances, the invalidated steps and the later waits move to `wf_superseded` (kept as history, never deleted), inbox messages consumed by those waits are kept but marked consumed by the superseded wait, so a fresh message is needed and the old message ID stays a duplicate, error, result and completion time are cleared, and the run becomes `ready`. A rerun of a completed run is allowed (it is not a child whose parent has the result). Child workflows started after the cut get the business ID suffix `/{generation}` so the new generation starts its own child.
+
+### 13.5 Fork, edit and rerun, compensation, bulk
+
+- Fork (needs the expected generation, the source's current one): a new independent run of the same workflow and version with the source's input and attributes, a new binding under the given business ID (an ID already bound, even to the same input, is `workflow_start_conflict`), and copies of the inherited steps only. Waits, inbox messages and approvals are not copied. The source gets a history row and a revision bump, nothing else. A lost reply replays the same new run. Blockers as in the preview, except the in-place ones.
+- Edit and rerun: a new run pinned to the source's version with a replacement input (its type must be the workflow's input type), the source's attributes and a link to the source (`source_kind = edit`). It reuses no step.
+- Compensation: a handler opts in with `[Compensates("step name")]` (repeatable) and `IWorkflowCompensation<TInput>.CompensateAsync(input, CompensationTarget, wf, ct)`; registration fails if one is present without the other. The command names 1 to 100 succeeded steps of quiescent runs; each must be registered (`workflow_compensation_unregistered`) and not undone already (`workflow_step_compensated`). The run keeps its state for readers (`prior_state`) while activations run `CompensateAsync` once per target; steps inside it are checkpointed with kind `undo` (so a fault replays, never repeats, them) and a target is closed by an `undone` marker. The run then returns to its prior state with `compensation_state` `completed`, or `failed` with the error if an undo fails on its last execution. Nothing runs that the developer did not register.
+- Bulk: an explicit, ordered list of up to 200 items, each with its own command (and receipt); only pause, resume, cancel and retry. Each item gets its own status, so a conflict on one does not stop the rest. Resending the list replays the applied items.
+
+### 13.6 Generation and idempotency key
+
+Every step saved records the run generation that wrote it. `IStepContext.IdempotencyKey`, passed to the step overloads that take an `IStepContext`, is the hex digest (domain `runwick.workflow-effect.v1`) of application, run ID, step ID and generation. It is stable across retries, replays and worker loss within a generation and changes on rerun, so an external system sees a rerun as a new request. A compensation target carries the key of the step it undoes.
+
+## 14. Start paths and attributes (B3 part 2)
+
+### 14.1 Staged start
+
+`IPostgresWorkflowStarter.StartAsync(input, NpgsqlTransaction, options)` writes the run, binding, attributes and the first activation job inside the caller's transaction (under a savepoint, as the staged job dispatcher does). Nothing is visible until the caller commits; a rollback leaves nothing. An identical start returns the existing run; a different input under the same business ID throws `workflow_start_conflict` and leaves the caller's transaction usable.
+
+### 14.2 Start intent (outbox and other producers)
+
+`WorkflowStartIntent` (job name `runwick.workflow.start`, version 1) carries the workflow name, the input as JSON, an optional business ID and attributes; `WorkflowStartIntent.For(input, businessId, attributes)` builds one. Its handler starts the newest registered version. With no business ID the job ID is the business ID, so one delivered job starts at most one run however often it is retried. Two deliveries with one business ID start one run. An unknown workflow, bad input or a changed input under an existing business ID fails the job permanently. Through the PostgreSQL and SQLite outboxes the intent is staged like any job and deduplicated at the destination by the start binding.
+
+### 14.3 Schedules
+
+`AddSchedule(key, WorkflowStartIntent.For(...))` starts a workflow per occurrence: each occurrence creates one job, and that job's ID is the run's business ID, so one occurrence starts one run.
+
+### 14.4 Attributes
+
+`WorkflowStartOptions.Attributes` and `wf.SetAttribute` share the rules: at most 16 per run, names 1 to 64 UTF-8 bytes, values up to 256 UTF-8 bytes. The count includes attributes already stored by earlier activations; setting an unchanged value writes nothing. Fork and edit copy the source's attributes. `IWorkflowStore.FindByAttributesAsync` returns run IDs of the application that match every given name/value pair, newest run ID first, at most 200; B5 exposes it.
+
+### 14.5 Tests and limits (B3 part 2)
+
+`tests/Runwick.Postgres.Tests/WorkflowControlTests.cs` covers pause/resume with a held signal and a held due timer, receipt replay and stale revisions (WF35); retry with a fresh budget and the same key, typed and void supplied results; rerun preview, rerun from a later step (inherited prefix kept, new key) and from an earlier one (fresh approval needed, old message a duplicate), the ambiguous parallel cut; fork (WF32) and edit and rerun (WF33); compensation with a fault after the undo (WF34); bulk with per-item outcomes and replay; attributes at start, in the handler, across activations and in the filter (WF44 store part). `WorkflowStartPathTests.cs` covers the staged start, the start intent and a schedule occurrence. `tests/Runwick.Outbox.Tests/WorkflowOutboxTests.cs` covers a start staged twice through each outbox source.
+
+Limits, to revisit: fork is only from the current generation; superseded rows and history are never pruned (retention arrives with B5 cleanup); preview lists are bounded only by the step limit; compensation runs one target per activation pass in list order; HTTP, CLI and dashboard surfaces are B5; SQLite and Redis stores have no workflow support yet.

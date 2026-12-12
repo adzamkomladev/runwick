@@ -25,7 +25,7 @@ internal sealed partial class PgStore(PgDataSources sources, PgRunner runner, Ti
 
     public ValueTask DisposeAsync() => sources.DisposeAsync();
 
-    async Task<Guid> EnsureStoreIdAsync(string application, CancellationToken ct) =>
+    internal async Task<Guid> EnsureStoreIdAsync(string application, CancellationToken ct) =>
         runner.StoreId ?? (await DescribeAsync(application, ct).ConfigureAwait(false)).StoreId;
 
     PgOp Op(string application, Guid commandId, string operation, DateTimeOffset notAfter, byte[]? fingerprint, PgLane lane, Guid? storeId = null) =>

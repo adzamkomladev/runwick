@@ -37,12 +37,29 @@ internal sealed class WorkflowActivationHandler(
         NewRun NewRun(object input, string? businessId) => registry.NewRun(input, jobs, businessId, null).Run;
         while (true)
         {
-            var reason = run.AbandonReason;
+            // An operator compensation runs before anything else (24 §13.6); the run's own reason, if any, is handled after it.
+            var compensating = run.Compensation is not null;
+            var reason = compensating ? null : run.AbandonReason;
             var cleanup = reason is not null;
-            var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun);
+            var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun, compensating);
             var input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
             InvocationOutcome outcome;
-            if (!cleanup)
+            if (compensating)
+            {
+                outcome = definition.Compensate is not { } undo
+                    ? new InvocationOutcome(InvocationKind.NeedsAttention, null, null, RunwickErrorCodes.WorkflowNotRegistered,
+                        "This version of the handler registers no compensation.", [], new Dictionary<string, string>())
+                    : await context.RunAsync(async (wf, ct) =>
+                    {
+                        foreach (var target in run.Compensation!)
+                        {
+                            await context.UndoAsync(target, t => undo(scope, input, t, wf, ct)).ConfigureAwait(false);
+                        }
+
+                        return null;
+                    }).ConfigureAwait(false);
+            }
+            else if (!cleanup)
             {
                 using var watch = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 var watcher = WatchAsync(run, context, watch.Token);
@@ -64,7 +81,14 @@ internal sealed class WorkflowActivationHandler(
                 outcome = new InvocationOutcome(InvocationKind.Completed, null, null, null, null, [], new Dictionary<string, string>());
             }
 
-            var done = outcome.Kind switch
+            var done = compensating ? outcome.Kind switch
+            {
+                InvocationKind.Completed => Compensated(null, outcome.Attributes),
+                InvocationKind.NeedsAttention => Compensated(outcome.Code + ": " + outcome.Message, outcome.Attributes),
+                InvocationKind.Park => store.ParkAsync(run.RunId, attempt, outcome.Waits, outcome.Attributes, scope, cancellationToken, cleanup: true),
+                InvocationKind.ContinueAsNew => Compensated("A compensation cannot continue as new.", outcome.Attributes),
+                _ => Fault(outcome),
+            } : outcome.Kind switch
             {
                 InvocationKind.Completed when cleanup => Abandoned(definition.Cleanup is null ? null : "completed", null, outcome.Attributes),
                 InvocationKind.Completed => Complete(outcome),
@@ -111,13 +135,20 @@ internal sealed class WorkflowActivationHandler(
                 }
 
                 var message = o.Error!.GetType().Name + ": " + o.Error.Message;
-                return cleanup
+                return compensating ? Compensated(RunwickErrorCodes.WorkflowHandlerFailed + ": " + message, o.Attributes)
+                    : cleanup
                     ? Abandoned("failed", RunwickErrorCodes.WorkflowHandlerFailed + ": " + message, o.Attributes)
                     : Finish("failed", null, RunwickErrorCodes.WorkflowHandlerFailed, message, o.Attributes);
             }
 
             Task<bool> Finish(string state, byte[]? value, string? code, string? message, IReadOnlyDictionary<string, string> attributes) =>
                 store.FinishAsync(run.RunId, attempt, state, value, code, message, attributes, scope, cancellationToken);
+
+            async Task<bool> Compensated(string? error, IReadOnlyDictionary<string, string> attributes)
+            {
+                await store.EndCompensationAsync(run.RunId, attempt, error, attributes, scope, cancellationToken).ConfigureAwait(false);
+                return true;
+            }
 
             // cancelled or timed_out, with the cleanup's status when one ran (24 §8).
             Task<bool> Abandoned(string? cleanupState, string? cleanupError, IReadOnlyDictionary<string, string> attributes) =>

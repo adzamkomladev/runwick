@@ -80,6 +80,15 @@ public interface IWorkflowContext
 
     Task<StepOutcome<T>> TryStepAsync<T>(string name, Func<Task<StepResult<T>>> body, string? key = null);
 
+    /// <summary>A step whose body receives its <see cref="IStepContext"/>: the stable idempotency key and the attempt (24 §13.5).</summary>
+    Task<T> StepAsync<T>(string name, Func<IStepContext, Task<T>> body, string? key = null);
+
+    /// <inheritdoc cref="StepAsync{T}(string, Func{IStepContext, Task{T}}, string?)"/>
+    Task StepAsync(string name, Func<IStepContext, Task> body, string? key = null);
+
+    /// <inheritdoc cref="StepAsync{T}(string, Func{IStepContext, Task{T}}, string?)"/>
+    Task<StepOutcome<T>> TryStepAsync<T>(string name, Func<IStepContext, Task<StepResult<T>>> body, string? key = null);
+
     /// <summary>A one-shot event. With a correlation ID the address is retired once the wait closes: later deliveries are refused.</summary>
     Task<EventOutcome<T>> WaitForEventAsync<T>(string eventName, TimeSpan? timeout = null, string? correlationId = null);
 
@@ -170,7 +179,7 @@ public enum StepResultKind
 
 public sealed record StepError(string Code, string Message);
 
-/// <summary>The result of <see cref="IWorkflowContext.TryStepAsync{T}"/>: a value or the step's final error.</summary>
+/// <summary>The result of <c>TryStepAsync</c>: a value or the step's final error.</summary>
 public sealed record StepOutcome<T>(T? Value, StepError? Error)
 {
     public bool Succeeded => Error is null;
@@ -198,6 +207,9 @@ public sealed record WorkflowStartOptions
 
     /// <summary>Whole-run deadline; overrides <see cref="WorkflowTimeoutAttribute"/>.</summary>
     public TimeSpan? Timeout { get; init; }
+
+    /// <summary>Searchable attributes (decision 13), at most 16, names up to 64 bytes and values up to 256 bytes. Not for secrets.</summary>
+    public IReadOnlyDictionary<string, string>? Attributes { get; init; }
 }
 
 /// <summary><see cref="Created"/> is false when an earlier start with the same business ID and input already made the run.</summary>
@@ -241,3 +253,38 @@ public sealed class WorkflowException(string code, string message) : Exception(m
 {
     public string Code { get; } = code;
 }
+
+/// <summary>
+/// What a step body can see about its own execution (24 §13.5). <see cref="IdempotencyKey"/> is derived from the application, run,
+/// step and execution generation: every try and every operator retry of the step get the same key, a rerun gets a new one. Pass it
+/// to an outside system that deduplicates requests. Runwick never promises exactly-once outside effects.
+/// </summary>
+public interface IStepContext
+{
+    string IdempotencyKey { get; }
+
+    /// <summary>The try number, from 1, counted across operator retries.</summary>
+    int Attempt { get; }
+
+    CancellationToken CancellationToken { get; }
+}
+
+/// <summary>
+/// Operator compensation (24 §13.6). The handler lists the step names it can undo with <see cref="CompensatesAttribute"/>; an operator
+/// picks succeeded steps among them and a worker calls this once per step, latest first. The undo runs with checkpointed steps of its
+/// own, so a crash repeats only the unfinished part. Operators cannot submit code.
+/// </summary>
+public interface IWorkflowCompensation<in TInput> where TInput : class
+{
+    Task CompensateAsync(TInput input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken);
+}
+
+/// <summary>Names a step that <see cref="IWorkflowCompensation{TInput}"/> can undo. Put it on the handler class, once per step name.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class CompensatesAttribute(string stepName) : Attribute
+{
+    public string StepName { get; } = stepName;
+}
+
+/// <summary>The step being undone: its name, key, saved result (JSON) and the undo's stable idempotency key.</summary>
+public sealed record CompensationTarget(string StepName, string? StepKey, string StepId, byte[]? Result, string IdempotencyKey);

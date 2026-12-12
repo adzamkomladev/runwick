@@ -13,6 +13,8 @@ internal sealed class PgTx(NpgsqlConnection connection, NpgsqlTransaction transa
 
     public NpgsqlConnection Connection => connection;
 
+    public NpgsqlTransaction Transaction => transaction;
+
     public PgOp Op => op;
 
     public string Application => op.Application;

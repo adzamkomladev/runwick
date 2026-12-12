@@ -68,6 +68,17 @@ public sealed class WorkflowSuspensionTests
         public Task<int> RepairAsync(int page, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<RunRow?> GetAsync(Guid runId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<Runwick.Protocol.StoreReply<WorkflowControlResult>> ControlAsync(WorkflowCommand command, WorkflowAction action, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes,
+            IServiceProvider scope, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> FindByAttributesAsync(IReadOnlyDictionary<string, string> attributes, int limit, CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 
     static readonly Guid Run = Guid.NewGuid();

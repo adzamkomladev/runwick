@@ -33,7 +33,10 @@ internal static partial class PostgresServices
         services.AddSingleton<IManagementQueryStore>(sp => sp.GetRequiredService<PgStore>());
         services.AddScoped<IPostgresJobCompletion, PostgresJobCompletion>();
         services.AddSingleton<IPostgresJobDispatcher, PostgresJobDispatcher>();
-        services.AddSingleton<Runwick.Workflows.IWorkflowStore>(sp => new PgWorkflowStore(
-            sp.GetRequiredService<PgDataSources>(), sp.GetRequiredService<IPostgresJobDispatcher>(), sp.GetRequiredService<Hosting.RunwickRuntime>()));
+        services.AddSingleton(sp => new PgWorkflowStore(
+            sp.GetRequiredService<PgDataSources>(), sp.GetRequiredService<IPostgresJobDispatcher>(), sp.GetRequiredService<Hosting.RunwickRuntime>(),
+            sp.GetRequiredService<PgRunner>(), sp.GetRequiredService<PgStore>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<Runwick.Workflows.IWorkflowStore>(sp => sp.GetRequiredService<PgWorkflowStore>());
+        services.AddSingleton<IPostgresWorkflowStarter, PostgresWorkflowStarter>();
     }
 }

@@ -30,11 +30,22 @@ CREATE TABLE runwick.wf_runs (
     predecessor_run_id uuid,
     successor_run_id uuid,
     chain_depth integer NOT NULL,
+    generation integer NOT NULL,
+    paused_at timestamp with time zone,
+    source_run_id uuid,
+    source_kind text COLLATE pg_catalog."C",
+    source_step_id text COLLATE pg_catalog."C",
+    compensation_state text COLLATE pg_catalog."C",
+    compensation_steps text[],
+    compensation_error text,
+    prior_state text COLLATE pg_catalog."C",
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id),
     CONSTRAINT wf_runs_state_ck CHECK ((state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'completed'::text, 'failed'::text, 'needs_attention'::text, 'cancelled'::text, 'timed_out'::text, 'continued'::text]))),
     CONSTRAINT wf_runs_abandon_ck CHECK (((abandon_reason IS NULL) OR (abandon_reason = ANY (ARRAY['cancelled'::text, 'timed_out'::text])))),
     CONSTRAINT wf_runs_cleanup_ck CHECK (((cleanup_state IS NULL) OR (cleanup_state = ANY (ARRAY['completed'::text, 'failed'::text])))),
-    CONSTRAINT wf_runs_version_ck CHECK ((version >= 1))
+    CONSTRAINT wf_runs_version_ck CHECK ((version >= 1)),
+    CONSTRAINT wf_runs_source_ck CHECK (((source_kind IS NULL) OR (source_kind = ANY (ARRAY['fork'::text, 'edit'::text])))),
+    CONSTRAINT wf_runs_compensation_ck CHECK (((compensation_state IS NULL) OR (compensation_state = ANY (ARRAY['requested'::text, 'completed'::text, 'failed'::text]))))
 );
 
 CREATE TABLE runwick.wf_bindings (
@@ -61,6 +72,7 @@ CREATE TABLE runwick.wf_steps (
     error_code text COLLATE pg_catalog."C",
     error_message text,
     attempts integer NOT NULL,
+    generation integer NOT NULL,
     created_at timestamp with time zone NOT NULL,
     completed_at timestamp with time zone NOT NULL,
     CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, step_id),
@@ -118,6 +130,40 @@ CREATE TABLE runwick.wf_attributes (
     name text NOT NULL COLLATE pg_catalog."C",
     value text NOT NULL COLLATE pg_catalog."C",
     CONSTRAINT wf_attributes_pk PRIMARY KEY (run_id, name)
+);
+
+-- Attribute filters (decision 13): a filter reads by name and value, never scans runs. Workflow statements do not run on the
+-- store's forced generic plans (rw_plan_guard), so the planner sees fresh statistics; PLAN-04 lists the table as such.
+CREATE INDEX wf_attributes_value_ix ON runwick.wf_attributes (name, value, run_id);
+
+-- Superseded history (24 §13): a step or wait row replaced by an operator retry, supplied result or rerun, kept whole.
+CREATE TABLE runwick.wf_superseded (
+    run_id uuid NOT NULL,
+    command_id uuid NOT NULL,
+    record_kind text NOT NULL COLLATE pg_catalog."C",
+    record_id text NOT NULL COLLATE pg_catalog."C",
+    generation integer NOT NULL,
+    data jsonb NOT NULL,
+    superseded_at timestamp with time zone NOT NULL,
+    CONSTRAINT wf_superseded_pk PRIMARY KEY (run_id, command_id, record_kind, record_id),
+    CONSTRAINT wf_superseded_kind_ck CHECK ((record_kind = ANY (ARRAY['step'::text, 'wait'::text])))
+);
+
+-- Operator command history (24 §13): one row per applied command on a run, written with its effect and receipt.
+CREATE TABLE runwick.wf_history (
+    run_id uuid NOT NULL,
+    command_id uuid NOT NULL,
+    operation text NOT NULL COLLATE pg_catalog."C",
+    actor_subject text NOT NULL,
+    actor_display text,
+    actor_scheme text NOT NULL,
+    reason text,
+    expected_revision bigint NOT NULL,
+    resulting_revision bigint NOT NULL,
+    generation integer NOT NULL,
+    details jsonb NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    CONSTRAINT wf_history_pk PRIMARY KEY (run_id, command_id)
 );
 
 -- Unfinished child jobs (24 §9): one row per child job a parked run waits for, deleted when the recovery pass delivers the

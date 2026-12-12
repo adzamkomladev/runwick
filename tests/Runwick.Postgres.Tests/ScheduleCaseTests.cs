@@ -112,7 +112,7 @@ public sealed class ScheduleCaseTests
         Assert.Equal(StoreStatus.Applied, reply.Status);
     }
 
-    static async Task<TestClient> OpenAsync(DriverFixture f)
+    internal static async Task<TestClient> OpenAsync(DriverFixture f)
     {
         var c = await f.OpenClient(configure: Register);
         await ActivateAsync(c);
