@@ -96,7 +96,7 @@ The CLI library is testable in-process: `RunwickCli.RunAsync(string[] args, CliE
 | `workflows get <id>`, `workflows analyze <id> [--baseline]`, `workflows steps <id> [--step <stepId>]`, `workflows history <id>` | `GET workflows/{id}[/analysis\|/steps[/{stepId}]\|/history]` | `Workflows.Read` | |
 | `workflows lookup --filter @file\|-`, `workflows preview --request @file\|-` | `POST workflows:lookup`, `POST workflows:preview` | `Workflows.Read` (+ the action's grants) | read-only; body keeps business IDs out of URLs |
 | `workflows rerun-preview <id> <step>` | `GET workflows/{id}/steps/{stepId}/rerun-preview` | `Workflows.Rerun` | |
-| `workflows start <name> --input @file\|- [--version] [--business-id]` | `POST workflows:start` | `Workflows.Start` | same command ID reuses the run |
+| `workflows start <name> --input @file\|- [--version] [--business-id]` | `POST workflows:start` | `Workflows.Start` | same command ID reuses the run; reused for another request it is `command_conflict`; no `--reason` (a start writes no audit row) |
 | `workflows signal (--run <id> \| --name --business-id) --event --message-id --payload @file\|- [--correlation-id]` | `POST workflows/{id}/signal`, `POST workflows:signal` | `Workflows.Signal` | |
 | `workflows wake <id> --wait`, `pause <id>`, `resume <id>`, `cancel <id> --confirm`, `compensate <id> --steps --confirm`, `edit-and-rerun <id> --input @file\|- --confirm` | `POST workflows/{id}/{action}` | `Workflows.<Action>` | `--expected-revision`, `--expected-generation` |
 | `workflows retry <id> <step>`, `supply-result <id> <step> --value @file\|-`, `rerun <id> <step> --confirm`, `fork <id> <step> --confirm` | `POST workflows/{id}/steps/{stepId}/{action}` | `Workflows.<Action>` | supply-result and rerun need `--reason` |

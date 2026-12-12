@@ -13,7 +13,7 @@ namespace Runwick.Harness.Workflows;
 /// B8 coverage batch 4 on every store: double-resolution and ordering races (WF03, WF06, WF15, WF25, WF32, WF35, WF36, WF37). Every body
 /// reads the store through <see cref="IWorkflowStore"/> and the management session, so one body runs on PostgreSQL, SQLite and Redis.
 /// </summary>
-public abstract class WorkflowRaceTestsBase
+public abstract class WorkflowResolutionTestsBase
 {
     /// <summary>The store this run of the shared bodies uses.</summary>
     protected abstract StoreKind Kind { get; }

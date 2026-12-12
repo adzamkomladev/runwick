@@ -84,7 +84,7 @@ internal static partial class CliCommands
                 var body = new JsonObject { ["name"] = inv.Arg("name"), ["input"] = await JsonFrom(inv, "--input", ct) };
                 Set(body, inv, ("version", "--version"), ("businessId", "--business-id"));
                 return await MutateAsync(inv, "workflows:start", body, ct);
-            }, runs);
+            }, runs, reason: false); // a start writes no audit row (24 §17.3), so it takes no reason
         yield return Mutation("workflows signal", "Deliver an event to a run (--run) or to the run bound to --name and --business-id.", P.WorkflowsSignal,
             typeof(WorkflowSignalResult), [],
             [Opt("--run", V.Uuid, "Run ID."), Opt("--name", V.String, "Workflow name (with --business-id)."), Opt("--business-id", V.String, "Business ID (with --name)."),

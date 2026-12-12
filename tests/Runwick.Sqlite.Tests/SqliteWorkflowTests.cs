@@ -55,7 +55,7 @@ public sealed class SqliteWorkflowManagementTests : WorkflowManagementTestsBase
 
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
-public sealed class SqliteWorkflowRaceTests : WorkflowRaceTestsBase
+public sealed class SqliteWorkflowResolutionTests : WorkflowResolutionTestsBase
 {
     protected override StoreKind Kind => StoreKind.Sqlite;
 }

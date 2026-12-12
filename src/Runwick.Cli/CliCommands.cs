@@ -72,8 +72,8 @@ internal static partial class CliCommands
             (inv, ct) => list ? ListAsync(inv, path(inv), ct) : GetAsync(inv, path(inv), ct));
 
     static CliCommand Mutation(string name, string summary, string permission, Type result, CliArgument[] args, CliOption[] options,
-        Func<CliInvocation, CancellationToken, Task<CommandOutcome>> run, HumanColumn[]? columns = null) =>
-        new(name, summary, args, [.. options, CommandIdOption, ReasonOption], true, false, permission, result, columns ?? [], run);
+        Func<CliInvocation, CancellationToken, Task<CommandOutcome>> run, HumanColumn[]? columns = null, bool reason = true) =>
+        new(name, summary, args, reason ? [.. options, CommandIdOption, ReasonOption] : [.. options, CommandIdOption], true, false, permission, result, columns ?? [], run);
 
     static CliCommand Local(string name, string summary, Type result, Func<CliInvocation, CancellationToken, Task<CommandOutcome>> run,
         CliArgument[]? args = null, CliOption[]? options = null, string? permission = null) =>

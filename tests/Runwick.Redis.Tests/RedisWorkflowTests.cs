@@ -1091,7 +1091,7 @@ public sealed class RedisWorkflowManagementTests : WorkflowManagementTestsBase
 
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
-public sealed class RedisWorkflowRaceTests : WorkflowRaceTestsBase
+public sealed class RedisWorkflowResolutionTests : WorkflowResolutionTestsBase
 {
     protected override StoreKind Kind => StoreKind.Redis;
 }
