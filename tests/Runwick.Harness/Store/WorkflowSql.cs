@@ -7,7 +7,8 @@ namespace Runwick.Harness.Store;
 
 /// <summary>
 /// Assertion reads for the store-neutral workflow tests (tests/Runwick.Harness/Workflows): the SQL is written for PostgreSQL and
-/// rewritten for SQLite (table prefix, casts, UUID text). Results are strings; a 16-byte UUID BLOB reads as its GUID text.
+/// rewritten for SQLite (table prefix, casts, UUID text); on Redis it runs on an in-memory SQLite copy of the keys
+/// (<see cref="RedisWorkflowRows"/>). Results are strings; a 16-byte UUID BLOB reads as its GUID text.
 /// </summary>
 internal static partial class WorkflowSql
 {
@@ -38,10 +39,21 @@ internal static partial class WorkflowSql
 
     public static async Task<List<string>> TextAsync(DriverFixture f, string sql, params (string Name, object Value)[] parameters)
     {
-        if (f.Kind == StoreKind.Sqlite)
+        if (f.Kind == StoreKind.Redis && sql.TrimStart().StartsWith("UPDATE", StringComparison.Ordinal))
         {
-            using var conn = new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False");
-            conn.Open();
+            await RedisWorkflowRows.UpdateDueAsync(f.Application, sql, parameters).ConfigureAwait(false);
+            return [];
+        }
+
+        if (f.Kind is StoreKind.Sqlite or StoreKind.Redis)
+        {
+            using var conn = f.Kind == StoreKind.Redis ? await RedisWorkflowRows.MirrorAsync(f.Application).ConfigureAwait(false)
+                : new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False");
+            if (f.Kind == StoreKind.Sqlite)
+            {
+                conn.Open();
+            }
+
             using var cmd = conn.CreateCommand();
             cmd.CommandText = ForSqlite(sql);
             foreach (var (name, value) in parameters)
@@ -81,6 +93,7 @@ internal static partial class WorkflowSql
         return list;
     }
 
-    public static Task<long> CountAsync(DriverFixture f, string sql, params (string Name, object Value)[] parameters) =>
-        f.CountAsync(f.Kind == StoreKind.Sqlite ? ForSqlite(sql) : sql, parameters);
+    public static async Task<long> CountAsync(DriverFixture f, string sql, params (string Name, object Value)[] parameters) => f.Kind == StoreKind.Redis
+        ? long.Parse((await TextAsync(f, sql, parameters).ConfigureAwait(false)).Single(), CultureInfo.InvariantCulture)
+        : await f.CountAsync(f.Kind == StoreKind.Sqlite ? ForSqlite(sql) : sql, parameters).ConfigureAwait(false);
 }

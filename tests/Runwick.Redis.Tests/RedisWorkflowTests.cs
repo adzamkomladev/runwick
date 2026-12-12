@@ -12,9 +12,10 @@ using static Runwick.Harness.Workflows.WorkflowSuite;
 namespace Runwick.Redis.Tests;
 
 /// <summary>
-/// Workflows on Redis (24 §16, layout 4): the PostgreSQL workflow cases run through the store-neutral suite (first proof, fence,
-/// signal race, timers, mismatch, starts, step budgets, cancellation, deadlines, children, continuation, controls, start intents),
-/// plus the Redis-only cases: an interrupted commit script and an early signal racing a park.
+/// Workflows on Redis (24 §16, layout 4) beyond the shared bodies (WorkflowTestsBase, WorkflowLifecycleTestsBase and
+/// WorkflowControlTestsBase run below on Redis too): the first proof and signal race read through the Redis probe, concurrent
+/// any-group signals, controls, start intents, and the Redis-only cases (an interrupted commit script, an early signal racing a
+/// park, recovery sweeps in real time, drain gates, retention, limits and the layout upgrade).
 /// </summary>
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B4")]
@@ -97,34 +98,6 @@ public sealed class RedisWorkflowTests
     }
 
     [Fact]
-    [Trait("Case", "WF-FENCE")]
-    public async Task A_stale_attempt_cannot_save_a_step_or_park_after_another_attempt_claimed_the_run()
-    {
-        await using var f = await Start("wf_fence");
-        var p = Probe(f);
-        await using var w = Host(f, new SuiteScripts());
-        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
-        var store = w.Services.GetRequiredService<IWorkflowStore>();
-        var (_, stale, current) = await WorkflowLeases.StaleAndCurrentAsync(f, w, run); // a real attempt whose lease expired, then the job's next attempt
-
-        var step = new SavedStep("s1", 0, "step", "charge", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
-        StepAttempt[] attempts = [new(1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "succeeded", null)];
-        var save = await Assert.ThrowsAsync<WorkflowException>(() =>
-            store.SaveStepAsync(run.Value, stale, "s1", step, attempts, new Dictionary<string, string>(), CancellationToken.None));
-        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, save.Code);
-        var park = await Assert.ThrowsAsync<WorkflowException>(() => store.ParkAsync(run.Value, stale,
-            [new WaitRecord("w1", "event", "go", null, "open", null)], new Dictionary<string, string>(), w.Services, CancellationToken.None));
-        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, park.Code);
-        Assert.Empty(await p.StepsAsync(run));
-        Assert.Empty(await p.WaitsAsync(run));
-
-        await store.SaveStepAsync(run.Value, current, "s1", step, attempts, new Dictionary<string, string>(), CancellationToken.None);
-        Assert.Equal("running", await p.RunStateAsync(run));
-        Assert.Single(await p.StepsAsync(run));
-        Assert.Null(await store.ClaimAsync(run.Value, 1, null, Guid.NewGuid(), Guid.NewGuid(), (_, _) => true, CancellationToken.None));
-    }
-
-    [Fact]
     [Trait("Case", "WF-SIGNAL-RACE")]
     public async Task A_signal_while_running_is_consumed_in_the_same_activation_and_one_while_waiting_creates_one_activation()
     {
@@ -176,136 +149,6 @@ public sealed class RedisWorkflowTests
     }
 
     [Fact]
-    [Trait("Case", "WF-TIMER")]
-    public async Task A_wait_times_out_and_an_early_event_leaves_a_stale_timer_that_finishes_as_a_no_op()
-    {
-        await using var f = await Start("wf_timer");
-        var p = Probe(f);
-        var scripts = new SuiteScripts();
-        scripts.Scripts["timeout"] = async (_, wf, _) =>
-        {
-            var e = await wf.WaitForEventAsync<string>("never", TimeSpan.FromSeconds(1));
-            return e.TimedOut ? "timed out" : e.Value!;
-        };
-        scripts.Scripts["early"] = async (_, wf, _) =>
-        {
-            var e = await wf.WaitForEventAsync<string>("go", TimeSpan.FromSeconds(4));
-            await wf.SleepAsync("pause", TimeSpan.FromMilliseconds(1500));
-            return e.TimedOut ? "timed out" : e.Value!;
-        };
-
-        await using var w = Host(f, scripts);
-        await w.StartAsync();
-        var client = Client(w);
-        var timeout = (await client.StartAsync(new SuiteWorkflow("timeout"))).RunId;
-        Assert.Equal("timed out", (await Result(w, timeout)).Value);
-        Assert.Equal(["event|timed_out"], await p.WaitsAsync(timeout));
-
-        var early = (await client.StartAsync(new SuiteWorkflow("early"))).RunId;
-        await WaitRunState(p, early, "waiting");
-        await client.SignalAsync(early, "go", "on time", "e-1");
-        Assert.Equal("on time", (await Result(w, early)).Value);
-        await WorkerHost.WaitUntil(() => p.ActivationsAsync(unfinishedOnly: true).GetAwaiter().GetResult() == 0, Long, "the stale timer job");
-        Assert.Equal(6, await p.ActivationsAsync());
-        Assert.Equal(["event|resolved", "sleep|resolved"], await p.WaitsAsync(early));
-        Assert.Equal(3, scripts.Count("invoke:early"));
-    }
-
-    [Fact]
-    [Trait("Case", "WF-MISMATCH")]
-    public async Task Renaming_a_step_between_activations_parks_in_needs_attention()
-    {
-        await using var f = await Start("wf_mismatch");
-        var p = Probe(f);
-        var scripts = new SuiteScripts();
-        var stepName = "reserve";
-        scripts.Scripts["m"] = async (_, wf, _) =>
-        {
-            var name = stepName;
-            await wf.StepAsync(name, () => Task.FromResult(scripts.Hit("body:" + name)));
-            return (await wf.WaitForEventAsync<string>("go")).Value!;
-        };
-
-        await using var w = Host(f, scripts);
-        await w.StartAsync();
-        var run = (await Client(w).StartAsync(new SuiteWorkflow("m"))).RunId;
-        await WaitRunState(p, run, "waiting");
-        stepName = "reserve-renamed";
-        await Client(w).SignalAsync(run, "go", "x", "m-1");
-        await WaitRunState(p, run, "needs_attention");
-        Assert.Equal(RunwickErrorCodes.WorkflowReplayMismatch, await p.RunFieldAsync(run, "error_code"));
-        Assert.Equal(0, scripts.Count("body:reserve-renamed"));
-        Assert.Equal("needs_attention", (await Client(w).GetAsync(run))!.State);
-    }
-
-    [Fact]
-    [Trait("Case", "WF03")]
-    public async Task Concurrent_identical_starts_make_one_run_and_a_changed_input_conflicts()
-    {
-        await using var f = await Start("wf03");
-        var p = Probe(f);
-        await using var w = Host(f, new SuiteScripts());
-        var client = Client(w);
-        var starts = await Task.WhenAll(Enumerable.Range(0, 32).Select(_ =>
-            Task.Run(() => client.StartAsync(new SuiteWorkflow("idle", Note: "same"), new WorkflowStartOptions { BusinessId = "b-1" }))));
-        Assert.Single(starts.Select(s => s.RunId).Distinct());
-        Assert.Single(starts, s => s.Created);
-        Assert.Equal((1, 1), await p.CountsAsync());
-        Assert.Equal(1, await p.ActivationsAsync());
-        var conflict = await Assert.ThrowsAsync<WorkflowException>(() =>
-            client.StartAsync(new SuiteWorkflow("idle", Note: "different"), new WorkflowStartOptions { BusinessId = "b-1" }));
-        Assert.Equal(RunwickErrorCodes.WorkflowStartConflict, conflict.Code);
-    }
-
-    [Fact]
-    [Trait("Case", "WF04")]
-    public async Task Step_results_retries_and_failures_follow_the_attempt_budget()
-    {
-        await using var f = await Start("wf04");
-        var p = Probe(f);
-        var scripts = new SuiteScripts();
-        scripts.Scripts["mixed"] = async (_, wf, _) =>
-        {
-            var flaky = await wf.StepAsync("flaky", () => scripts.Hit("flaky") < 3 ? throw new InvalidOperationException("boom") : Task.FromResult("ok"));
-            var later = await wf.TryStepAsync("later", () => Task.FromResult(scripts.Hit("later") == 1
-                ? StepResult<string>.Retry("busy", TimeSpan.FromSeconds(1)) : StepResult<string>.Succeeded("done")));
-            var declined = await wf.TryStepAsync("declined", () =>
-            {
-                scripts.Hit("declined");
-                return Task.FromResult(StepResult<int>.Failed("card_declined", "Card was declined."));
-            });
-            await wf.SleepAsync("between", TimeSpan.FromMilliseconds(1200));
-            return $"{flaky}|{later.Value}|{declined.Error!.Code}";
-        };
-        scripts.Scripts["unhandled"] = async (_, wf, _) =>
-        {
-            await wf.StepAsync<int>("refund", () => throw new InvalidOperationException("never succeeds"));
-            return "unreachable";
-        };
-        scripts.Scripts["throws"] = (_, _, _) => throw new InvalidOperationException("orchestration bug");
-
-        await using var w = Host(f, scripts, maxExecutions: 2);
-        await w.StartAsync();
-        var client = Client(w);
-        var mixed = (await client.StartAsync(new SuiteWorkflow("mixed"))).RunId;
-        Assert.Equal("ok|done|card_declined", (await Result(w, mixed)).Value);
-        Assert.Equal(1, scripts.Count("declined"));
-        Assert.Equal(["declined|1|failed", "flaky|1|exception", "flaky|2|exception", "flaky|3|succeeded", "later|1|retry", "later|2|succeeded"],
-            await p.AttemptsAsync(mixed));
-        Assert.Equal(["retry|resolved", "sleep|resolved"], await p.WaitsAsync(mixed));
-
-        var unhandled = (await client.StartAsync(new SuiteWorkflow("unhandled"))).RunId;
-        await WaitRunState(p, unhandled, "needs_attention");
-        Assert.Equal(RunwickErrorCodes.WorkflowStepRetriesExhausted, await p.RunFieldAsync(unhandled, "error_code"));
-        Assert.Equal(["refund|failed|3"], await p.StepsAsync(unhandled));
-
-        var throws = (await client.StartAsync(new SuiteWorkflow("throws"))).RunId;
-        var outcome = await Result(w, throws);
-        Assert.Equal((WorkflowOutcomeStatus.Failed, RunwickErrorCodes.WorkflowHandlerFailed), (outcome.Status, outcome.Error!.Code));
-        Assert.Equal(2, scripts.Count("invoke:throws"));
-    }
-
-    [Fact]
     [Trait("Case", "WF36")]
     public async Task An_any_group_takes_the_first_member_once_and_an_all_group_resolves_only_when_complete()
     {
@@ -334,114 +177,6 @@ public sealed class RedisWorkflowTests
         await client.SignalAsync(all, "b", "2", "b-1");
         Assert.Equal("both", (await Result(w, all)).Value);
         Assert.Equal(4, await p.ActivationsAsync());
-    }
-
-    [Fact]
-    [Trait("Case", "WF08")]
-    public async Task Cancellation_runs_the_checkpointed_cleanup_once_and_a_due_deadline_times_out_a_parked_run()
-    {
-        await using var f = await Start("wf08");
-        var p = Probe(f);
-        var scripts = new SuiteScripts();
-        scripts.Scripts["parked"] = async (_, wf, _) =>
-        {
-            await wf.StepAsync("charge", () => Task.FromResult(scripts.Hit("charge")));
-            await wf.WaitForEventAsync<string>("approval");
-            return "approved";
-        };
-        scripts.Cleanups["parked"] = (wf, reason) => wf.StepAsync("refund", () => Task.FromResult(scripts.Hit("refund:" + reason)));
-        await using var w = Host(f, scripts, concurrency: 2);
-        await w.StartAsync();
-        var client = Client(w);
-
-        var parked = (await client.StartAsync(new SuiteWorkflow("parked"), new WorkflowStartOptions { Timeout = TimeSpan.FromSeconds(3) })).RunId;
-        await WaitRunState(p, parked, "waiting");
-        Assert.True(await client.CancelAsync(parked));
-        var outcome = await Result(w, parked);
-        Assert.Equal((WorkflowOutcomeStatus.Cancelled, RunwickErrorCodes.WorkflowCancelled), (outcome.Status, outcome.Error!.Code));
-        Assert.Equal(("completed", 1, 1), ((await client.GetAsync(parked))!.CleanupState, scripts.Count("charge"), scripts.Count("refund:Cancelled")));
-        Assert.False(await client.CancelAsync(parked));
-        Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(parked, "approval", "late", "a-1")).Disposition);
-
-        var timed = (await client.StartAsync(new SuiteWorkflow("parked", 1), new WorkflowStartOptions { Timeout = TimeSpan.FromSeconds(1.5) })).RunId;
-        var late = await Result(w, timed);
-        Assert.Equal((WorkflowOutcomeStatus.TimedOut, RunwickErrorCodes.WorkflowTimedOut), (late.Status, late.Error!.Code));
-        Assert.Equal(1, scripts.Count("refund:TimedOut"));
-
-        // Both deadline jobs settle; the cancelled outcome stands.
-        await Task.Delay(TimeSpan.FromSeconds(3.5));
-        await WorkerHost.WaitUntil(() => p.ActivationsAsync(unfinishedOnly: true).GetAwaiter().GetResult() == 0, Long, "deadline jobs settled");
-        Assert.Equal("cancelled", await p.RunStateAsync(parked));
-    }
-
-    [Fact]
-    [Trait("Case", "WF09")]
-    public async Task Child_jobs_and_workflows_run_while_the_parent_holds_no_slot_and_finish_once()
-    {
-        await using var f = await Start("wf09");
-        var p = Probe(f);
-        var scripts = new SuiteScripts();
-        scripts.Scripts["parent"] = async (_, wf, _) =>
-        {
-            await wf.RunJobAsync("receipt", new WorkJob("child-ok"));
-            var failed = await wf.TryRunJobAsync("label", new WorkJob("child-bad"));
-            var invoice = await wf.RunWorkflowAsync("invoice", new SuiteWorkflow("child", 41));
-            var broken = await wf.TryRunWorkflowAsync("broken", new SuiteWorkflow("child-throws"));
-            return $"{failed.Error!.Code}|{invoice}|{broken.Error!.Code}";
-        };
-        scripts.Scripts["child"] = async (input, wf, _) => (await wf.StepAsync("compute", () => Task.FromResult(input.N + 1))).ToString();
-        scripts.Scripts["child-throws"] = (_, _, _) => throw new InvalidOperationException("child bug");
-
-        await using var w = Host(f, scripts, concurrency: 1, maxExecutions: 2);
-        w.Script.On("child-bad", (_, _, _) => throw new PermanentJobFailureException("label_rejected", "No label."));
-        await w.StartAsync();
-        var parent = (await Client(w).StartAsync(new SuiteWorkflow("parent"))).RunId;
-        var outcome = await Result(w, parent);
-        Assert.Equal((WorkflowOutcomeStatus.Completed, $"{RunwickErrorCodes.WorkflowChildFailed}|42|{RunwickErrorCodes.WorkflowHandlerFailed}"),
-            (outcome.Status, outcome.Value));
-        Assert.Equal(1, w.Script.InvocationsOf("child-ok"));
-        Assert.Equal(1, scripts.Count("invoke:child"));
-        Assert.Equal(["job|resolved", "job|resolved", "workflow|resolved", "workflow|resolved"], await p.WaitsAsync(parent));
-        Assert.Equal(3, (await p.CountsAsync()).Runs);
-    }
-
-    [Fact]
-    [Trait("Case", "WF10-CONTINUE")]
-    public async Task Continue_as_new_moves_the_binding_and_pending_messages_once_and_the_result_follows_the_chain()
-    {
-        await using var f = await Start("wf10c");
-        var p = Probe(f);
-        var scripts = new SuiteScripts();
-        scripts.Scripts["loop"] = async (input, wf, _) =>
-        {
-            var tick = await wf.ReadEventAsync<string>("tick");
-            if (input.N < 2)
-            {
-                await wf.ContinueAsNewAsync(new SuiteWorkflow("loop", input.N + 1));
-            }
-
-            return $"{input.N}:{tick.Value}";
-        };
-
-        await using var w = Host(f, scripts);
-        var client = Client(w);
-        var first = (await client.StartAsync(new SuiteWorkflow("loop"), new WorkflowStartOptions { BusinessId = "order-7" })).RunId;
-        foreach (var (body, id) in new[] { ("a", "t-1"), ("b", "t-2"), ("c", "t-3"), ("d", "t-4") })
-        {
-            await client.SignalAsync(first, "tick", body, id);
-        }
-
-        await w.StartAsync();
-        Assert.Equal("2:c", (await Result(w, first)).Value);
-        Assert.Equal("continued", await p.RunStateAsync(first));
-        var second = new WorkflowRunId(Guid.Parse((await p.RunFieldAsync(first, "successor_run_id"))!));
-        var last = new WorkflowRunId(Guid.Parse((await p.RunFieldAsync(second, "successor_run_id"))!));
-        Assert.Equal(("completed", "2"), (await p.RunStateAsync(last), await p.RunFieldAsync(last, "chain_depth")));
-        Assert.Equal((3, 1), await p.CountsAsync());
-        Assert.Equal((2, 1), await p.InboxAsync(last)); // c consumed, d moved on unconsumed
-        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(last, "tick", "d again", "t-4")).Disposition); // a stored ID first
-        Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(first, "tick", "e", "t-5")).Disposition);
-        Assert.Equal(second, (await client.GetAsync(first))!.SuccessorRunId);
     }
 
     [Fact]
@@ -1080,6 +815,34 @@ public sealed class RedisWorkflowTests
             await mux.GetServer(mux.GetEndPoints()[0]).FlushDatabaseAsync(9);
         }
     }
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class RedisWorkflowBasicTests : WorkflowTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class RedisWorkflowLifecycleTests : WorkflowLifecycleTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class RedisWorkflowControlTests : WorkflowControlTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class RedisWorkflowRaceTests : WorkflowRaceTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
 }
 
 [Trait("Category", "Fault")]

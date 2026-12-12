@@ -246,7 +246,7 @@ Deviations and limits, to revisit:
 - The FIFO cursor is the per-message consumption link, not a separate per-stream number.
 - Child job outcomes are delivered by the recovery pass, so a parent wakes up to about a second after its child job ends. Child workflows wake their parent at once.
 - The running-owner poll (1 s), the recovery interval (1 s) and page size (100) are fixed.
-- WF12 (caller-transaction starts) and the operator controls are in part 2 (§13, §14); caller-transaction steps are not built. Killing a worker during cleanup is covered only by the general retake rule (§2.3), not by its own test.
+- WF12 (caller-transaction starts) and the operator controls are in part 2 (§13, §14); caller-transaction steps are not built. Killing a worker during cleanup follows the general retake rule (§2.3); since B8 a test on every store (WorkflowRaceTests) kills the worker after a cleanup checkpoint and shows the cleanup resumes without repeating it.
 
 ## 13. Operator controls (B3 part 2)
 
