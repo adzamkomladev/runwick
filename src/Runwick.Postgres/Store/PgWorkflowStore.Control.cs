@@ -81,6 +81,12 @@ internal sealed partial class PgWorkflowStore
                 new StoreError("revision_conflict", ActualRevision: run.Revision, Detail: $"actual={run.Generation}/{run.Revision}"), tx.Now));
         }
 
+        // Retention marked the run (24 §17.6): the steps and input a rerun, fork or compensation would use are being deleted.
+        if (run.DetailExpired && a.Kind is WorkflowAction.Rerun or WorkflowAction.Fork or WorkflowAction.Compensate)
+        {
+            return No(tx, StoreStatus.InvalidState, "detail_expired");
+        }
+
         var id = c.RunId;
         var details = new JsonObject();
         string effect;
@@ -413,6 +419,11 @@ internal sealed partial class PgWorkflowStore
             r => (Id: r.GetString(0), Kind: r.GetString(1), Event: Text(r, 2), State: r.GetString(3), Child: r.IsDBNull(4) ? (Guid?)null : r.GetGuid(4),
                 Created: r.GetFieldValue<DateTimeOffset>(5)), ct, ("run", runId)).ConfigureAwait(false);
         var blockers = new List<string>();
+        if (run.DetailExpired)
+        {
+            blockers.Add("detail_expired");
+        }
+
         if (rerun)
         {
             if (run.State is "ready" or "running")

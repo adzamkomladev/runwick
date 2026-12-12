@@ -347,6 +347,7 @@ internal sealed partial class ManagementSession
         var h = run.Head;
         var closed = ClosedStates.Contains(h.State);
         var registered = Registered.Find(h.Name, h.Version);
+        var kept = h.DetailExpiredAt is null; // an expired run's steps and input are gone or going (24 §17.6)
         return
         [
             .. Actions.Where(a => Covers(caller, Permission(a), h.Queue) && a switch
@@ -356,11 +357,11 @@ internal sealed partial class ManagementSession
                 "cancel" => !closed && h.AbandonReason is null,
                 "wake" => h.State == "waiting" && run.Waits.Any(w => w is { State: "open", Kind: "sleep" }),
                 "retry" or "supply-result" => h.State == "needs_attention" && run.Steps.Any(s => s.State == "failed"),
-                "rerun" => (closed || h.State == "needs_attention") && h.State != "continued" && run.Steps.Any(s => s.Kind == "step"),
-                "fork" => DestinationQueue.Length > 0 && Covers(caller, P.WorkflowsStart, DestinationQueue) && run.Steps.Any(s => s.Kind == "step"),
+                "rerun" => kept && (closed || h.State == "needs_attention") && h.State != "continued" && run.Steps.Any(s => s.Kind == "step"),
+                "fork" => kept && DestinationQueue.Length > 0 && Covers(caller, P.WorkflowsStart, DestinationQueue) && run.Steps.Any(s => s.Kind == "step"),
                 "edit-and-rerun" => DestinationQueue.Length > 0 && Covers(caller, P.WorkflowsStart, DestinationQueue) && registered is not null && closed,
                 // As the store admits it: a finished compensation does not stop a later one for the steps not yet undone.
-                "compensate" => registered is { Undoable.Count: > 0 } && Compensable(h.State) && h.CompensationState != "requested",
+                "compensate" => kept && registered is { Undoable.Count: > 0 } && Compensable(h.State) && h.CompensationState != "requested",
                 _ => false,
             }),
         ];
@@ -1077,6 +1078,8 @@ internal sealed partial class ManagementSession
                 throw new ManagementNotFoundException(code, reply.Error?.Detail ?? "Not found.");
             case StoreStatus.InvalidRequest:
                 throw new ManagementValidationException(code, reply.Error?.Detail ?? "The request is not valid.");
+            case StoreStatus.InvalidState when code == "detail_expired":
+                throw new ManagementDetailExpiredException(runId, workflow: true);
             case StoreStatus.CommandExpired:
                 throw new StoreUnavailableException("The command expired before it applied.");
         }

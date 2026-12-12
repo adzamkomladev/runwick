@@ -1,5 +1,6 @@
 -- CleanupBatch/1 (17 §4.1, 22 §7.3): one intent per batch, no receipt, explicit deletions chosen from the retention indexes.
--- ARGS: 1 record class, 2 mode ('batch' or 'fail'), 3 row limit, 4 detail byte budget, 5 error code (fail), 6 default policy hours JSON.
+-- ARGS: 1 record class, 2 mode ('batch' or 'fail'), 3 row limit, 4 detail byte budget, 5 error code (fail), 6 default policy hours JSON,
+-- 7 whether the workflow phase reached its horizon, 8 whether it deleted anything in this batch (detail classes).
 -- The `retention` hash holds `policy` ({rev, hs = hours JSON, at, by}) and `p:<class>` (progress). A batch stops adding work when
 -- its intent would write more than 230 distinct keys (22 §4.3); the pass then simply continues in the next batch.
 local M = {}
@@ -29,8 +30,8 @@ local HORIZON = { job_detail_completed = 1, job_detail_failed = 2, job_history =
 
 local function full() return #WO >= KEY_BUDGET end
 
--- Workflow runs expired in the detail class since the last batch (wf:ix:sweep n:<class>, 24 §17.6): set by decide.
-local WF_PENDING = 0
+-- Whether the workflow phase of this batch deleted anything (ARGS 8): the batch's one oversized first item is then taken (17 §4.1).
+local WF_WORKED = false
 
 -- Members of a score index below an exclusive score bound, oldest first.
 local function below(index, bound, limit)
@@ -112,7 +113,7 @@ local function expire_detail(p, states, cutoff, rows, bytes)
       if string.match(j[i], '^a:[0-9a-f]+:error$') then size = size + #j[i + 1] end
     end
     -- Only the first item of the whole batch may exceed the budget: none here when workflow runs already took it.
-    if (#picked > 0 or WF_PENDING > 0) and total + size > bytes then return 'stop' end
+    if (#picked > 0 or WF_WORKED) and total + size > bytes then return 'stop' end
     total = total + size
     picked[#picked + 1] = id
     return true
@@ -241,20 +242,31 @@ function M.decide()
     U.jset('retention', 'p:' .. CLASS, p)
     return U.applied({ status = 'failed', rows = 0, complete = false, caughtUp = false })
   end
-  if p.day and p.day < td then
-    U.audit('RetentionSummary', { subject = 'runwick:retention', scheme = 'system' }, { targetKind = 'application', targetId = CLASS,
-      details = { batches = p.db or 0, day = ymd(p.day), failures = p.df or 0, rows = p.dr or 0 } })
-  end
-  local rows = math.min(tonumber(ARGS(3)), 100)
-  -- The workflow runs the detail class expired since the last batch (each expiry counted itself in wf:ix:sweep, 24 §17.6) join
-  -- this batch's progress and are consumed here, so an interruption between the two loses no count. ARGS 7: whether the workflow
-  -- phase reached its horizon; a budget it used up leaves this phase nothing.
-  local wfield = CLASS == 'job_detail_completed' and 'n:completed' or CLASS == 'job_detail_failed' and 'n:failed' or nil
+  -- The workflow runs the detail class expired since the last batch (each expiry counted itself in wf:ix:sweep under its UTC day,
+  -- 24 §17.6) join this batch's progress and are consumed here, so an interruption between the two loses no count; one from before
+  -- today belongs to the day being closed. ARGS 7: whether the workflow phase reached its horizon; a budget it used up leaves this
+  -- phase nothing.
+  local wfield = CLASS == 'job_detail_completed' and 'n:completed:' or CLASS == 'job_detail_failed' and 'n:failed:' or nil
+  local extra, earlier = 0, 0
   if wfield then
-    WF_PENDING = tonumber(U.hget('wf:ix:sweep', wfield) or '0')
-    if WF_PENDING > 0 then U.hset('wf:ix:sweep', wfield, nil) end
+    local h = redis.call('HGETALL', P .. 'wf:ix:sweep')
+    for i = 1, #h, 2 do
+      if string.sub(h[i], 1, #wfield) == wfield then
+        if tonumber(string.sub(h[i], #wfield + 1)) < td then earlier = earlier + tonumber(h[i + 1]) else extra = extra + tonumber(h[i + 1]) end
+        U.hset('wf:ix:sweep', h[i], nil)
+      end
+    end
   end
-  local extra, extraDone = WF_PENDING, (ARGS(7) or '1') ~= '0'
+  if p.day and p.day < td then
+    p.dr = (p.dr or 0) + earlier
+    U.audit('RetentionSummary', { subject = 'runwick:retention', scheme = 'system' }, { targetKind = 'application', targetId = CLASS,
+      details = { batches = p.db or 0, day = ymd(p.day), failures = p.df or 0, rows = p.dr } })
+    p.tr, p.pr, earlier = (p.tr or 0) + earlier, (p.pr or 0) + earlier, 0
+  end
+  extra = extra + earlier -- no day to close: they join today's
+  WF_WORKED = ARGS(8) == '1'
+  local rows = math.min(tonumber(ARGS(3)), 100)
+  local extraDone = (ARGS(7) or '1') ~= '0'
   local deleted, complete, cs, ca, ck
   if rows > 0 then
     deleted, complete, cs, ca, ck = sweep(p, rows)

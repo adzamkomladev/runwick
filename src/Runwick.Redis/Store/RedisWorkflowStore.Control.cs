@@ -29,9 +29,10 @@ internal sealed partial class RedisWorkflowStore
         var notAfter = DateTimeOffset.FromUnixTimeMilliseconds((command.NotAfter ?? time.GetUtcNow() + DefaultCommandWindow).ToUnixTimeMilliseconds());
         var fp = CommandEnvelopes.Fingerprint(runtime.StoreId, App, action.Kind, command.CommandId, command.NotAfter ?? DateTimeOffset.UnixEpoch,
             Intent(command, action));
+        var deferWakes = false;
         for (var attempt = 0; ; attempt++)
         {
-            var wx = new Wx(ct);
+            var wx = new Wx(ct) { DeferWakes = deferWakes };
             var decided = await DecideAsync(wx, command, action).ConfigureAwait(false);
             var refusal = decided.Refusal is { } no
                 ? RedisStore.Json(new JsonObject { ["status"] = no.Status.ToString(), ["code"] = no.Error!.Code, ["detail"] = no.Error.Detail })
@@ -41,6 +42,13 @@ internal sealed partial class RedisWorkflowStore
             if (r.Code == "workflow_conflict" && !r.HasValue)
             {
                 await BackoffAsync(attempt, ct).ConfigureAwait(false);
+                continue;
+            }
+
+            // A cancel or wake during drain is kept without its activation, which recovery stages after reopen (24 §11).
+            if (r.Code == "application_draining" && !r.HasValue && !deferWakes && action.Kind is WorkflowAction.Cancel or WorkflowAction.Wake)
+            {
+                deferWakes = true;
                 continue;
             }
 
@@ -103,6 +111,12 @@ internal sealed partial class RedisWorkflowStore
         if (d.Revision != c.ExpectedRevision || (c.ExpectedGeneration is { } g && g != d.Generation))
         {
             return No(StoreStatus.VersionConflict, "revision_conflict", $"actual={d.Generation}/{d.Revision}", d.Revision);
+        }
+
+        // Retention marked the run (24 §17.6): the steps and input a rerun, fork or compensation would use are being deleted.
+        if (d.DetailExpiredAt is not null && a.Kind is WorkflowAction.Rerun or WorkflowAction.Fork or WorkflowAction.Compensate)
+        {
+            return No(StoreStatus.InvalidState, "detail_expired");
         }
 
         var details = new JsonObject();
@@ -410,6 +424,11 @@ internal sealed partial class RedisWorkflowStore
 
         var waits = run.Waits.Values.OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).ToList();
         var blockers = new List<string>();
+        if (d.DetailExpiredAt is not null)
+        {
+            blockers.Add("detail_expired");
+        }
+
         if (rerun)
         {
             if (d.State is "ready" or "running")
@@ -546,7 +565,7 @@ internal sealed partial class RedisWorkflowStore
                 throw new StoreNotAppliedException("statement_timeout");
             }
 
-            var members = (RedisResult[])(await ReadAsync(wx, [("W", AttrIndex, "[" + prefix + "\n" + hi, "100")]).ConfigureAwait(false))[0]!;
+            var members = (RedisResult[])(await ReadAsync(wx, [("W", AttrIndex, Lex("[" + prefix, hi), "100")]).ConfigureAwait(false))[0]!;
             if (members.Length == 0)
             {
                 break;

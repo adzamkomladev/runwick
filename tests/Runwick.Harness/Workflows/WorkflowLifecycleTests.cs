@@ -665,6 +665,66 @@ public abstract class WorkflowLifecycleTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF-RECOVERY-TIMER")]
+    public async Task Recovery_wraps_back_to_an_earlier_lost_timer_while_later_timers_keep_falling_due()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfrecwrap"), Kind);
+        var scripts = new LifeScripts();
+        scripts.Scripts["long"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("a", TimeSpan.FromHours(1))).Value ?? "-";
+        var runs = new List<WorkflowRunId>();
+        await using (var w = Host(f, scripts))
+        {
+            await w.StartAsync();
+            for (var i = 0; i < 5; i++)
+            {
+                runs.Add((await Client(w).StartAsync(new LifeWorkflow("long", i))).RunId);
+            }
+
+            foreach (var run in runs)
+            {
+                await WaitState(f, run, "waiting");
+            }
+        }
+
+        // A wait falls due as time passes (its timer job keeps its own time, so it stays healthy).
+        Task Due(WorkflowRunId run, TimeSpan ago) => f.Kind == StoreKind.Sqlite
+            ? TextAsync(f, "UPDATE runwick.wf_waits SET due_at = @d WHERE run_id = @r AND due_at IS NOT NULL",
+                ("d", (DateTimeOffset.UtcNow - ago).ToUnixTimeMilliseconds()), ("r", run.Value))
+            : TextAsync(f, "UPDATE runwick.wf_waits SET due_at = now() - @ago WHERE run_id = @r AND due_at IS NOT NULL", ("ago", ago), ("r", run.Value));
+
+        await using var w2 = Host(f, scripts);
+        var store = w2.Services.GetRequiredService<IWorkflowStore>();
+        var control = w2.Services.GetRequiredService<IJobControl>();
+
+        // The first wait is due and its timer healthy when a page of one passes it.
+        await Due(runs[0], TimeSpan.FromMinutes(1));
+        Assert.Equal(0, await store.RepairAsync(1, CancellationToken.None));
+
+        // Then its timer job is lost, while one more wait falls due before every pass: each would fill the next page, and a sweep
+        // without a fixed end would follow them forever and never come back to the lost timer.
+        foreach (var row in await Text(f, """
+            SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j
+            WHERE j.state = 'pending' AND j.job_id = (SELECT timer_job FROM runwick.wf_waits WHERE run_id = @r)
+            """, runs[0]))
+        {
+            var parts = row.Split('|');
+            Assert.Equal("cancelled", (await control.CancelAsync(new JobTarget(new JobId(Guid.Parse(parts[0])), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+                long.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture)), new ManagementActor("test", null, "test"), "test")).Effect);
+        }
+
+        var repaired = 0;
+        foreach (var run in runs.Skip(1))
+        {
+            await Task.Delay(20);
+            await Due(run, TimeSpan.Zero);
+            await Task.Delay(20);
+            repaired += await store.RepairAsync(1, CancellationToken.None);
+        }
+
+        Assert.Equal(1, repaired);
+    }
+
+    [Fact]
     [Trait("Case", "WF-RECOVERY")]
     public async Task Recovery_repairs_a_ready_run_without_an_activation_and_an_unlatched_deadline_and_a_second_pass_finds_nothing()
     {

@@ -701,6 +701,52 @@ public sealed class RedisWorkflowTests
     }
 
     [Fact]
+    [Trait("Case", "WF-REDIS-GATES")]
+    public async Task During_drain_a_childs_finish_and_an_operator_cancel_commit_and_keep_their_wakes_for_reopen()
+    {
+        await using var f = await Start("wf_drainwake");
+        var p = Probe(f);
+        var scripts = new SuiteScripts();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["parent"] = async (_, wf, _) => await wf.RunWorkflowAsync("child", new SuiteWorkflow("child"));
+        scripts.Scripts["child"] = async (_, wf, _) => await wf.StepAsync("work", () =>
+        {
+            entered.TrySetResult();
+            return release.Task;
+        });
+        scripts.Scripts["wait"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("go")).Value!;
+        await using var w = Host(f, scripts, concurrency: 2);
+        await w.StartAsync();
+        var parent = (await Client(w).StartAsync(new SuiteWorkflow("parent"))).RunId;
+        var waiting = (await Client(w).StartAsync(new SuiteWorkflow("wait"))).RunId;
+        await entered.Task.WaitAsync(Long);
+        await WaitRunState(p, parent, "waiting");
+        await WaitRunState(p, waiting, "waiting");
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var control = w.Services.GetRequiredService<IWorkflowControl>();
+        var row = (await store.GetAsync(waiting.Value, CancellationToken.None))!;
+        var activations = await p.ActivationsAsync();
+
+        // Drain: the child's finish commits (its outcome and the parent's wake, without the parent's activation), and so does an
+        // operator cancel of a waiting run; neither dispatches anything until admission reopens (24 §11).
+        await RunwickRedisMigrations.SetAdmissionModeAsync(RedisServer.Configuration, f.Application, "drain", "ops", Ct);
+        release.SetResult("done");
+        await WorkerHost.WaitUntil(() => p.WaitsAsync(parent).GetAwaiter().GetResult().SequenceEqual(["workflow|resolved"]), Long, "child answered");
+        Assert.Equal("ready", await p.RunStateAsync(parent));
+        var cancel = await control.CancelAsync(new WorkflowCommand(Guid.CreateVersion7(), waiting.Value, row.Revision, Operator, row.Generation));
+        Assert.Equal((StoreStatus.Applied, "cancelled"), (cancel.Status, cancel.Value?.Effect));
+        Assert.Equal("ready", await p.RunStateAsync(waiting));
+        Assert.Equal(activations, await p.ActivationsAsync());
+
+        await RunwickRedisMigrations.SetAdmissionModeAsync(RedisServer.Configuration, f.Application, "open", "ops", Ct);
+        Assert.True(await store.RepairAsync(100, CancellationToken.None) >= 2);
+        Assert.Equal("done", (await Result(w, parent)).Value);
+        Assert.Equal(WorkflowOutcomeStatus.Cancelled, (await Result(w, waiting)).Status);
+        Assert.Equal(1, scripts.Count("invoke:child"));
+    }
+
+    [Fact]
     [Trait("Case", "WF-REDIS-RETENTION")]
     public async Task Workflow_detail_expiry_counts_every_record_byte_and_an_interrupted_batch_keeps_its_count()
     {
@@ -750,6 +796,95 @@ public sealed class RedisWorkflowTests
         var next = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10)), Ct);
         Assert.Equal(2, next.Rows); // the interrupted run's expiry and this batch's own
         Assert.Equal(3, await Expired());
+    }
+
+    [Fact]
+    [Trait("Case", "WF-REDIS-RETENTION")]
+    public async Task A_batch_that_finishes_an_earlier_purge_gives_the_jobs_no_first_item_exception()
+    {
+        await using var f = await Start("wf_retbudget");
+        var scripts = new SuiteScripts();
+        var big = new string('x', 40 * 1024);
+        scripts.Scripts["two"] = async (_, wf, _) =>
+        {
+            await wf.RunJobAsync("payload", new WorkJob(big)); // a finished job with a 40 KiB payload
+            await wf.StepAsync("a", () => Task.FromResult(big));
+            await wf.StepAsync("b", () => Task.FromResult(big));
+            return "ok";
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("two"))).RunId;
+        Assert.Equal("ok", (await Result(w, run)).Value);
+        await AgeAsync(f, [run.Value], TimeSpan.FromDays(30));
+        var mux = await RedisServer.AdminAsync();
+        var db = mux.GetDatabase();
+        var server = mux.GetServers()[0];
+        await foreach (var key in server.KeysAsync(pattern: RedisServer.Key(f.Application, "job:*")))
+        {
+            if (await db.KeyTypeAsync(key) == StackExchange.Redis.RedisType.Hash && (string?)await db.HashGetAsync(key, "terminalat") is { } at)
+            {
+                var ms = long.Parse(at, System.Globalization.CultureInfo.InvariantCulture) - (long)TimeSpan.FromDays(30).TotalMilliseconds;
+                await db.HashSetAsync(key, "terminalat", ms.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        async Task<bool> BigPayloadKept()
+        {
+            await foreach (var key in server.KeysAsync(pattern: RedisServer.Key(f.Application, "pay:*")))
+            {
+                if (await db.StringLengthAsync(key) >= big.Length)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Batch 1 marks the run and deletes one step result (the second does not fit in 64 KiB); the job payload waits too.
+        var retention = (IRetentionStore)w.Services.GetRequiredService<IRunwickStore>();
+        var limits = new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10));
+        Assert.Equal("done", (await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).Status);
+        Assert.True(await BigPayloadKept());
+
+        // Batch 2 takes the run's last 40 KiB result as its one oversized first item: 24 KiB are left, so the 40 KiB payload waits.
+        Assert.Equal("done", (await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).Status);
+        Assert.True(await BigPayloadKept(), "the job batch took a second first-item exception");
+        Assert.Equal(0L, await db.HashLengthAsync(RedisServer.Key(f.Application, "wf:" + run.Value.ToString("N") + ":r")));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-REDIS-RETENTION")]
+    public async Task A_workflow_expiry_left_over_midnight_counts_in_the_summary_of_its_own_day()
+    {
+        await using var f = await Start("wf_retday");
+        await using var w = Host(f, new SuiteScripts());
+        await w.StartAsync();
+        var retention = (IRetentionStore)w.Services.GetRequiredService<IRunwickStore>();
+        var limits = new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10));
+        Assert.Equal("done", (await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).Status);
+
+        // Yesterday's last batch counted 5; then two runs expired before midnight and one after, all before the next cleanup script.
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var today = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 86_400_000;
+        var progressKey = RedisServer.Key(f.Application, "retention");
+        var progress = JsonNode.Parse((string)(await db.HashGetAsync(progressKey, "p:job_detail_completed"))!)!.AsObject();
+        (progress["day"], progress["dr"]) = (today - 1, 5);
+        await db.HashSetAsync(progressKey, "p:job_detail_completed", progress.ToJsonString());
+        var sweep = RedisServer.Key(f.Application, "wf:ix:sweep");
+        await db.HashSetAsync(sweep, "n:completed:" + (today - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), 2);
+        await db.HashSetAsync(sweep, "n:completed:" + today.ToString(System.Globalization.CultureInfo.InvariantCulture), 1);
+
+        Assert.Equal("done", (await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).Status);
+        var session = w.Services.GetRequiredService<IManagementSession>();
+        var admin = new ManagementCaller(new ManagementActor("ops@example.test", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+        var summary = Assert.Single((await session.ListAuditAsync(admin, new AuditQuery("application", RecordClasses.JobDetailCompleted), Ct)).Items,
+            e => e.Operation == "RetentionSummary");
+        Assert.Equal(7, (int)summary.Details["rows"]!);
+        var classes = (await retention.GetRetentionAsync(f.Application, Ct)).Value.Classes;
+        Assert.Equal(1, classes.Single(c => c.RecordClass == RecordClasses.JobDetailCompleted).TodayRows);
+        Assert.DoesNotContain(await db.HashGetAllAsync(sweep), e => ((string)e.Name!).StartsWith("n:", StringComparison.Ordinal));
     }
 
     /// <summary>Moves runs' finish times (doc and retention index) into the past.</summary>

@@ -150,12 +150,16 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     /// <summary>The run row read under the write lock: what transitions and staging need.</summary>
     sealed record RunRef(string Application, string Name, int Version, string Queue, string State, long Seq, Guid? OwnerJob, Guid? ActivationJob,
         string BusinessId, string? AbandonReason, bool Due, Guid? ParentRun, string? ParentWait, int ChainDepth, long Revision, int Generation,
-        bool Paused, bool Compensating, string? PriorState);
+        bool Paused, bool Compensating, string? PriorState)
+    {
+        /// <summary>Retention marked the run (24 §17.6): its detail is going, so nothing may act on it again.</summary>
+        public bool DetailExpired { get; init; }
+    }
 
     const string RunRefColumns = """
         application, name, version, queue, state, activation_seq, owner_job, activation_job, business_id, abandon_reason,
         coalesce(deadline_at <= @now, 0), parent_run_id, parent_wait_id, chain_depth, revision, generation, paused_at IS NOT NULL,
-        compensation_state IS 'requested', prior_state
+        compensation_state IS 'requested', prior_state, detail_expired_at IS NOT NULL
         """;
 
     // Due is never set on a closed run: a deadline no longer acts on a terminal run or on the compensation of one (24 §8, §13.5).
@@ -163,7 +167,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     {
         var run = new RunRef(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetInt64(5),
             r.UuidN(6), r.UuidN(7), r.GetString(8), r.StrN(9), r.Bool(10), r.UuidN(11), r.StrN(12), r.GetInt32(13), r.GetInt64(14), r.GetInt32(15),
-            r.Bool(16), r.Bool(17), r.StrN(18));
+            r.Bool(16), r.Bool(17), r.StrN(18)) { DetailExpired = r.Bool(19) };
         return run.Due && Closed(run) ? run with { Due = false } : run;
     }
 
@@ -921,7 +925,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
     Guid? _sweepEnd, _kidsEnd;
 
-    (DateTimeOffset At, Guid Run, string Wait)? _timers;
+    (DateTimeOffset At, Guid Run, string Wait, DateTimeOffset End)? _timers;
 
     static bool JobEnded(string? state) => state is null or "succeeded" or "failed" or "cancelled";
 
@@ -1035,7 +1039,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         // the later ones as separate index range scans (an optional cursor predicate would rescan the earlier due entries).
         var timers = _timers;
         var after = timers is null ? "" : "AND (due_at, run_id, wait_id) > (@cursorAt, @cursorRun, @cursorWait)";
-        var overdue = await Read(tx => tx.Query(Q(tx, $"""
+        // As PostgreSQL, the sweep's end time is fixed when it begins, so new due timers cannot keep it from wrapping.
+        var end = default(DateTimeOffset);
+        var overdue = await Read(tx =>
+        {
+            end = timers?.End ?? tx.Now;
+            return tx.Query(Q(tx, $"""
             SELECT w.run_id, w.wait_id, w.due_at, (r.application = @application AND r.state = 'waiting'
                 AND (j.job_id IS NULL OR j.state IN ('succeeded', 'failed', 'cancelled')))
             FROM (SELECT run_id, wait_id, due_at, timer_job FROM runwick_wf_waits
@@ -1044,9 +1053,10 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             JOIN runwick_wf_runs AS r ON r.run_id = w.run_id
             LEFT JOIN runwick_jobs AS j ON j.application = r.application AND j.job_id = w.timer_job
             ORDER BY w.due_at, w.run_id, w.wait_id
-            """).P("page", page).P("now", tx.Now).P("cursorAt", timers?.At ?? default).P("cursorRun", timers?.Run ?? default).P("cursorWait", timers?.Wait ?? ""),
-            r => (Run: r.Uuid(0), Wait: r.GetString(1), Due: r.Time(2), Lost: r.Bool(3))), ct).ConfigureAwait(false);
-        _timers = overdue.Count == page ? (overdue[^1].Due, overdue[^1].Run, overdue[^1].Wait) : null;
+            """).P("page", page).P("now", end).P("cursorAt", timers?.At ?? default).P("cursorRun", timers?.Run ?? default).P("cursorWait", timers?.Wait ?? ""),
+                r => (Run: r.Uuid(0), Wait: r.GetString(1), Due: r.Time(2), Lost: r.Bool(3)));
+        }, ct).ConfigureAwait(false);
+        _timers = overdue.Count == page ? (overdue[^1].Due, overdue[^1].Run, overdue[^1].Wait, end) : null;
         foreach (var t in overdue.Where(t => t.Lost))
         {
             repaired += await InTransaction(tx =>
