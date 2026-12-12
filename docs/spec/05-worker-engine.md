@@ -4,6 +4,10 @@
 
 Numeric values are restated here where the engine behavior depends on them; [06-defaults.md](06-defaults.md) is the single table of defaults, derived formulas and startup inequalities. Where the two disagree, 06 is authoritative for the number and this file for the behavior.
 
+## Changes (2026-12-12, B8 coverage, drain and reopen)
+
+A claim the store refuses with `AdmissionClosed` because an operator set drain or maintenance (`application_draining`, `application_maintenance`, `store_maintenance`; 23 §3.1) no longer closes the worker's admission for good. Reserve and ReserveAndBegin treat it like `QueuePaused` (cool the queue, end the visit; a batch stays on), and a Begin refused this way loses only that attempt. The pool keeps polling, so after the operator reopens it claims again within one cooldown (2 s cap) or idle back-off (10 s cap). Before, one Reserve that landed in the drain window (often a stale readiness hint right after a finish) latched admission closed until the process restarted, and work staged after reopen was never claimed. Other `AdmissionClosed` codes and `UnsupportedVersion` still close admission (§8.6, §9.4, §15.2). Proof: `WorkflowRaceTestsBase.A_signal_during_drain_keeps_its_fact_admits_nothing_and_the_run_wakes_once_after_reopen` (WF26).
+
 ## Changes (2026-12-07, worker default qualification)
 
 Stage 7 keeps `ClaimAhead = 0`, `ClaimsInFlight = 1` and the existing per-store buffered finish defaults. Redis continues to offer combined finish and claim as an opt-in. The [Stage 7 report](../reports/queue-stage7.md#phase-4-worker-defaults) records the paired throughput and post-kill pickup times.
@@ -527,7 +531,8 @@ A lane visit issues Reserve commands for one lane until it ends. Each command us
 | `CapacityBlocked`, resource or unknown scope | `cursor := ResumeAfter` | — | Discard | Continues on the same lane in a **new** command/transaction while blocked count < 8 and `roundReserves` < 32; on reaching 8 blocked candidates: cool down lane, end |
 | `CommandExpired` (definitive) / confirmed rollback | Unchanged | — | Discard | Ends |
 | Unknown commit | Unchanged | — | Discard (pending) | Suspend pool fresh claims; resolve same command (§9.2) |
-| `AdmissionClosed`, `UnsupportedVersion` | Unchanged | — | Discard | Close admission for the group; readiness unhealthy |
+| `AdmissionClosed` for an operator drain or maintenance (Changes 2026-12-12) | Unchanged | Cool down queue `q` (all lanes) | Discard | Ends |
+| Other `AdmissionClosed`, `UnsupportedVersion` | Unchanged | — | Discard | Close admission for the group; readiness unhealthy |
 | `CommandConflict`, malformed reply | Unchanged | — | Discard | Invariant fault: critical (§2 rule 3) |
 
 For every non-Applied, non-unknown result the PendingClaim retires and releases its ticket; the next Reserve acquires a ticket again. Cursors are retained across rounds. Polling and cooldown expiry eventually recheck older skipped candidates and newly eligible jobs before the cursor. Recent examples of one job type in a lane are only a cost hint and never authorize a lane exclusion.

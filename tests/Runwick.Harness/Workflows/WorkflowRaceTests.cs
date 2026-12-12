@@ -305,7 +305,22 @@ public abstract class WorkflowRaceTestsBase
             Assert.Equal(SignalDisposition.Accepted, (await Client(w).SignalAsync(run, "go", "kept", "d-1")).Disposition);
         }
 
-        Assert.Equal("kept", (await Result(w, run)).Value);
+        WorkflowOutcome<string> outcome;
+        try
+        {
+            outcome = await Result(w, run);
+        }
+        catch (TimeoutException ex)
+        {
+            // A stuck run explains itself: its state, inbox and activation jobs, and whether the worker still claims.
+            var inbox = await TextAsync(f, "SELECT message_id || '|' || event_name || '|' || coalesce(consumed_by_wait, '') FROM runwick.wf_inbox WHERE run_id = @r ORDER BY seq",
+                ("r", run.Value));
+            var jobs = await TextAsync(f, "SELECT job_id::text || '|' || state || '|' || eligible_at::text FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation' ORDER BY created_at");
+            throw new TimeoutException($"run {run} is {await State(f, run)}; inbox [{string.Join("; ", inbox)}]; activations [{string.Join("; ", jobs)}]; "
+                + $"worker admission open {w.Engine.AdmissionOpen}, closed reason '{w.Engine.ClosedReason}'", ex);
+        }
+
+        Assert.Equal("kept", outcome.Value);
         Assert.Equal(2, scripts.Count("invoke:wait"));
         Assert.Equal(before + 1, await Activations(f));
         await WorkerHost.WaitUntil(() => Unfinished(f).GetAwaiter().GetResult() == 0, Long, "settled activations");

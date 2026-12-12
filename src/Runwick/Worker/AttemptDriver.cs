@@ -548,6 +548,10 @@ internal sealed partial class WorkerEngine
                 Diagnose($"Begin of {entry} returned RateLimited without a committed effect");
                 LoseAuthority(entry, LossCause.InvariantFault);
                 return null;
+            case StoreStatus.AdmissionClosed when OperatorClosed(r.Status, r.Error):
+                // Drain or maintenance refused the Begin: this attempt is lost, but the pool keeps polling until the operator reopens.
+                LoseAuthority(entry, LossCause.InvalidState);
+                return null;
             case StoreStatus.AdmissionClosed or StoreStatus.UnsupportedVersion:
                 CloseAdmission($"Begin returned {r.Status}");
                 LoseAuthority(entry, LossCause.InvalidState);
