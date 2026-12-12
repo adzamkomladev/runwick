@@ -18,6 +18,7 @@
     <Compile Include="..\Runwick.Harness\Workflows\BoundedReads.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowStoreDataTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowSafetyTests.cs" Link="Workflows\%(Filename)%(Extension)" />
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowTelemetrySafetyTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowContractTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowResolutionTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowFaultTests.cs" Link="Workflows\%(Filename)%(Extension)" />

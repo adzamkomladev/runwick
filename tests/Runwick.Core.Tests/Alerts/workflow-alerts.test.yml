@@ -1,0 +1,112 @@
+# Fixtures for the four workflow alerts of ops/prometheus/runwick-alerts.yml (docs/spec/24-workflows.md §19.2, 18 §9). Each alert is
+# shown not firing before its "for" time (or while the fixture is quiet), firing once the fixture has held long enough, and
+# clearing when the fixture ends. Run with: promtool test rules workflow-alerts.test.yml (the OpsAssetTests case does it).
+rule_files:
+  - ../../../ops/prometheus/runwick-alerts.yml
+evaluation_interval: 1m
+tests:
+  # Waits more than a minute past due on "default" for longer than 10 minutes, then the gauge reports nothing; "quiet" never reports.
+  - interval: 1m
+    input_series:
+      - series: 'runwick_workflow_overdue{runwick_queue="default", runwick_collector="a"}'
+        values: '2x30 stale'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RunwickWorkflowOverdue
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RunwickWorkflowOverdue
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              runwick_queue: default
+            exp_annotations:
+              summary: "default: workflow waits are more than a minute past their due time and nothing woke them."
+              description: "Timers are not being fired: check the scheduler and recovery loops. Runbook: docs/runbooks/workflows.md#overdue."
+      - eval_time: 40m
+        alertname: RunwickWorkflowOverdue
+        exp_alerts: []
+
+  # Runs needing an operator rise by one a minute for an hour (fires after 30 minutes), then are all settled (0 runs: clears).
+  - interval: 1m
+    input_series:
+      - series: 'runwick_workflow_runs{runwick_queue="default", runwick_workflow_state="needs_attention", runwick_collector="a"}'
+        values: '1+1x59 0x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RunwickWorkflowAttentionGrowing
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: RunwickWorkflowAttentionGrowing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              runwick_queue: default
+            exp_annotations:
+              summary: "default: more workflow runs need an operator than an hour ago."
+              description: "Starting-point threshold. Runbook: docs/runbooks/workflows.md#attention."
+      - eval_time: 100m
+        alertname: RunwickWorkflowAttentionGrowing
+        exp_alerts: []
+
+  # A steady number of runs needing an operator, however large, never fires (it must be growing); a long sleep is a waiting run and is not read.
+  - interval: 1m
+    input_series:
+      - series: 'runwick_workflow_runs{runwick_queue="default", runwick_workflow_state="needs_attention", runwick_collector="a"}'
+        values: '5x120'
+      - series: 'runwick_workflow_runs{runwick_queue="default", runwick_workflow_state="waiting", runwick_collector="a"}'
+        values: '1+10x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: RunwickWorkflowAttentionGrowing
+        exp_alerts: []
+
+  # A cleanup fails at minute 11: the alert fires at once (no "for") and clears when the failure is more than an hour old. Nothing failed before.
+  - interval: 1m
+    input_series:
+      - series: 'runwick_workflow_cleanups_total{runwick_result="failed"}'
+        values: '0x10 1x120'
+      - series: 'runwick_workflow_cleanups_total{runwick_result="completed"}'
+        values: '0+5x130'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RunwickWorkflowCleanupFailing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RunwickWorkflowCleanupFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              runwick_result: failed
+            exp_annotations:
+              summary: "A workflow cleanup failed in the last hour."
+              description: "Runbook: docs/runbooks/workflows.md#cleanup."
+      - eval_time: 80m
+        alertname: RunwickWorkflowCleanupFailing
+        exp_alerts: []
+
+  # A ready run is 700 s old on "default" for longer than 10 minutes (fires), the gauge then reports nothing (clears); "quiet" holds at 120 s and never fires.
+  - interval: 1m
+    input_series:
+      - series: 'runwick_workflow_oldest_age_seconds{runwick_queue="default", runwick_reason="ready", runwick_collector="a"}'
+        values: '700x30 stale'
+      - series: 'runwick_workflow_oldest_age_seconds{runwick_queue="quiet", runwick_reason="ready", runwick_collector="a"}'
+        values: '120x60'
+      - series: 'runwick_workflow_oldest_age_seconds{runwick_queue="default", runwick_reason="attention", runwick_collector="a"}'
+        values: '9000x60'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RunwickWorkflowNoCapableWorker
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RunwickWorkflowNoCapableWorker
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              runwick_queue: default
+            exp_annotations:
+              summary: "default: a ready workflow run has waited 10 minutes for an activation."
+              description: "No worker that registers this workflow (and version) is draining the queue. Runbook: docs/runbooks/workflows.md#no-worker."
+      - eval_time: 40m
+        alertname: RunwickWorkflowNoCapableWorker
+        exp_alerts: []

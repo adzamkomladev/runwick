@@ -1067,3 +1067,10 @@ public sealed class RedisWorkflowStoreDataTests : WorkflowStoreDataTestsBase
 {
     protected override StoreKind Kind => StoreKind.Redis;
 }
+
+[Trait("Category", "Fault")]
+[Trait("Item", "WF-B8")]
+public sealed class RedisWorkflowTelemetrySafetyTests : WorkflowTelemetrySafetyTestsBase
+{
+    protected override StoreKind Kind => StoreKind.Redis;
+}
