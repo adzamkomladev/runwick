@@ -219,6 +219,10 @@ CREATE INDEX wf_runs_sweep_ix ON runwick.wf_runs (application, run_id) WHERE sta
 CREATE INDEX wf_runs_deadline_ix ON runwick.wf_runs (application, deadline_at) WHERE abandon_reason IS NULL AND deadline_at IS NOT NULL AND state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]);
 CREATE INDEX wf_runs_business_ix ON runwick.wf_runs (application, name, business_id);
 
+-- Management pages (24 §17.2, PLAN-04): a run's steps and operator history in page order, so a page reads its rows from the index.
+CREATE INDEX wf_steps_page_ix ON runwick.wf_steps (run_id, ordinal, step_id);
+CREATE INDEX wf_history_page_ix ON runwick.wf_history (run_id, resulting_revision, command_id);
+
 -- The plan guard (0031, 04 §Changes 2026-12-04) covers the two workflow tables that grow with run volume and have secondary
 -- indexes besides the run key: wf_runs (list, expiry, purge, recovery, gauges) and wf_waits (due timers). Every other workflow table
 -- is read by run_id only or through one operator filter (PLAN-04). Appended, so the size signature of the earlier tables keeps its places;

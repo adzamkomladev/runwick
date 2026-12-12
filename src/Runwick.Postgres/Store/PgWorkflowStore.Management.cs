@@ -6,7 +6,7 @@ namespace Runwick.Postgres.Store;
 
 /// <summary>
 /// Management reads of workflow runs (24 §17): one read transaction each, under the management statement budget (1 s, 16 §2),
-/// never a lock. A timeout is <c>statement_timeout</c>, which the session reports as <c>query_budget_exceeded</c>.
+/// never a lock. Repeatable read, so a run's head and its pages come from one snapshot (a rerun between them is not mixed in). A timeout is <c>statement_timeout</c>, which the session reports as <c>query_budget_exceeded</c>.
 /// </summary>
 internal sealed partial class PgWorkflowStore
 {
@@ -32,7 +32,7 @@ internal sealed partial class PgWorkflowStore
             {
                 await Exec(conn, tx, "SELECT set_config('statement_timeout', '1000ms', true)", ct).ConfigureAwait(false);
                 return await body(conn, tx).ConfigureAwait(false);
-            }, ct).ConfigureAwait(false);
+            }, ct, System.Data.IsolationLevel.RepeatableRead).ConfigureAwait(false);
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.QueryCanceled && !ct.IsCancellationRequested)
         {
@@ -101,10 +101,18 @@ internal sealed partial class PgWorkflowStore
             """, r => (r.GetInt32(0), r.GetString(1), r.GetInt64(2)), ct, [.. p, ("step", (long)bucket.TotalMilliseconds)]).ConfigureAwait(false), ct);
     }
 
-    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => Budgeted<WorkflowRunRead?>(async (conn, tx) =>
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: true, ct);
+
+    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: false, ct);
+
+    /// <summary>The run's records; without <paramref name="values"/> no value column, inbox, history or activation is read (24 §17.2).</summary>
+    Task<WorkflowRunRead?> ReadRunAsync(Guid runId, bool values, CancellationToken ct) => Budgeted<WorkflowRunRead?>(async (conn, tx) =>
     {
+        // Without values a stored input or result reads as empty bytes (present, not read) and step and wait results as null.
+        var (input, result, stepResult, waitResult) = values ? ("input", "result", "result", "result")
+            : ("''::bytea", "CASE WHEN result IS NULL THEN NULL ELSE ''::bytea END", "NULL::bytea", "NULL::bytea");
         var head = (await Rows(conn, tx, $"""
-            SELECT {HeadColumns}, input, result, error_message, cleanup_error, compensation_error, now()
+            SELECT {HeadColumns}, {input}, {result}, error_message, cleanup_error, compensation_error, now()
             FROM runwick.wf_runs AS r WHERE r.run_id = @run AND r.application = @app
             """, r => (Head: Head(r), Input: (byte[])r[26], Result: r.IsDBNull(27) ? null : (byte[])r[27], Error: Text(r, 28), Cleanup: Text(r, 29),
             Compensation: Text(r, 30), Now: r.GetFieldValue<DateTimeOffset>(31)), ct, ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault();
@@ -116,30 +124,31 @@ internal sealed partial class PgWorkflowStore
         var p = ("run", (object?)runId);
         var attributes = (await Rows(conn, tx, "SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run", r => (r.GetString(0), r.GetString(1)), ct, p)
             .ConfigureAwait(false)).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
-        var steps = await Rows(conn, tx, """
-            SELECT step_id, ordinal, kind, name, key, occurrence, state, result, error_code, error_message, attempts, generation, created_at, completed_at,
-                   result_type, depends_on, inherited_from
+        var steps = await Rows(conn, tx, $"""
+            SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
+                   result_type, depends_on, inherited_from, result IS NOT NULL
             FROM runwick.wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
             """, r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), r.GetString(6),
             r.IsDBNull(7) ? null : (byte[])r[7], Text(r, 8), Text(r, 9), r.GetInt32(10), r.GetInt32(11), r.GetFieldValue<DateTimeOffset>(12),
-            r.GetFieldValue<DateTimeOffset>(13), Text(r, 14)) { DependsOn = WorkflowValues.SplitDepends(Text(r, 15)), InheritedFrom = Id(r, 16) }, ct, p).ConfigureAwait(false);
+            r.GetFieldValue<DateTimeOffset>(13), Text(r, 14))
+            { DependsOn = WorkflowValues.SplitDepends(Text(r, 15)), InheritedFrom = Id(r, 16), HasResult = r.GetBoolean(17) }, ct, p).ConfigureAwait(false);
         var attempts = await Rows(conn, tx, """
             SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick.wf_step_attempts WHERE run_id = @run
             ORDER BY started_at, step_id, attempt
             """, r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.GetFieldValue<DateTimeOffset>(2), r.GetFieldValue<DateTimeOffset>(3), r.GetString(4),
             Text(r, 5), Worker.ResourceUsageJson.Read(Text(r, 6))), ct, p).ConfigureAwait(false);
-        var activations = await Rows(conn, tx, """
+        var activations = !values ? [] : await Rows(conn, tx, """
             SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick.wf_activations WHERE run_id = @run ORDER BY seq
             """, r => new WorkflowActivationRow(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4)),
             ct, p).ConfigureAwait(false);
-        var waits = await Rows(conn, tx, """
-            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id, event_type,
+        var waits = await Rows(conn, tx, $"""
+            SELECT wait_id, kind, event_name, due_at, state, child_id, {waitResult}, error_code, error_message, created_at, resolved_at, group_id, event_type,
                    depends_on, correlation_id
             FROM runwick.wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
             """, r => new WorkflowWaitRow(r.GetString(0), r.GetString(1), Text(r, 2), Time(r, 3), r.GetString(4), Id(r, 5), r.IsDBNull(6) ? null : (byte[])r[6],
             Text(r, 7), Text(r, 8), r.GetFieldValue<DateTimeOffset>(9), Time(r, 10), Text(r, 11))
             { EventType = Text(r, 12), DependsOn = WorkflowValues.SplitDepends(Text(r, 13)), CorrelationId = Text(r, 14) }, ct, p).ConfigureAwait(false);
-        var inbox = await Rows(conn, tx, """
+        var inbox = !values ? [] : await Rows(conn, tx, """
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
             """, r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.GetFieldValue<DateTimeOffset>(4), Text(r, 5)), ct, p)
             .ConfigureAwait(false);
@@ -148,7 +157,7 @@ internal sealed partial class PgWorkflowStore
             FROM runwick.wf_superseded WHERE run_id = @run ORDER BY superseded_at, record_kind, record_id
             """, r => new WorkflowSupersededRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), Text(r, 4), Text(r, 5),
             r.IsDBNull(6) ? null : r.GetInt32(6), r.GetFieldValue<DateTimeOffset>(7)), ct, p).ConfigureAwait(false);
-        var history = await Rows(conn, tx, """
+        var history = !values ? [] : await Rows(conn, tx, """
             SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details::text,
                    occurred_at
             FROM runwick.wf_history WHERE run_id = @run ORDER BY resulting_revision, command_id
@@ -174,10 +183,10 @@ internal sealed partial class PgWorkflowStore
             }
 
             var p = ("run", (object?)runId);
-            var steps = await Rows(conn, tx, """
+            var steps = await Rows(conn, tx, $"""
                 SELECT step_id, ordinal, kind, name, key, occurrence, state, result IS NOT NULL, error_code, error_message, attempts, generation, created_at,
                        completed_at, result_type, depends_on, inherited_from
-                FROM runwick.wf_steps WHERE run_id = @run AND (@after_id::text IS NULL OR (ordinal, step_id) > (@after_ordinal, @after_id::text))
+                FROM runwick.wf_steps WHERE run_id = @run{(after is null ? "" : " AND (ordinal, step_id) > (@after_ordinal, @after_id::text)")}
                 ORDER BY ordinal, step_id LIMIT @limit
                 """, r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), r.GetString(6),
                 null, Text(r, 8), Text(r, 9), r.GetInt32(10), r.GetInt32(11), r.GetFieldValue<DateTimeOffset>(12), r.GetFieldValue<DateTimeOffset>(13), Text(r, 14))
@@ -199,10 +208,10 @@ internal sealed partial class PgWorkflowStore
                 return null;
             }
 
-            var history = await Rows(conn, tx, """
+            var history = await Rows(conn, tx, $"""
                 SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details::text,
                        occurred_at
-                FROM runwick.wf_history WHERE run_id = @run AND (@after_id::uuid IS NULL OR (resulting_revision, command_id) > (@after_revision, @after_id::uuid))
+                FROM runwick.wf_history WHERE run_id = @run{(after is null ? "" : " AND (resulting_revision, command_id) > (@after_revision, @after_id::uuid)")}
                 ORDER BY resulting_revision, command_id LIMIT @limit
                 """, r => new WorkflowHistoryRow(r.GetGuid(0), r.GetString(1), r.GetString(2), Text(r, 3), r.GetString(4), Text(r, 5), r.GetInt64(6), r.GetInt64(7),
                 r.GetInt32(8), r.GetString(9), r.GetFieldValue<DateTimeOffset>(10)), ct, ("run", runId), ("after_revision", after?.Revision ?? 0L),

@@ -14,7 +14,15 @@ namespace Runwick.Sqlite.Store;
 /// </summary>
 internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaultInjector faults, TimeProvider time)
 {
-    const int MaxTransientRetries = 3;
+    /// <summary>Busy retries of one command (20 §4.1, the P-13 policy); the workflow store uses the same (<see cref="BusyBackoff"/>).</summary>
+    internal const int MaxTransientRetries = 3;
+
+    /// <summary>The wait before busy retry <paramref name="attempt"/> (0-based): half to all of 100 ms doubled per retry, at most 1 s.</summary>
+    internal static TimeSpan BusyBackoff(int attempt)
+    {
+        var nominal = Math.Min(1000, 100 << attempt);
+        return TimeSpan.FromMilliseconds((nominal + 1) / 2 + RandomNumberGenerator.GetInt32(nominal / 2 + 1));
+    }
     static readonly TimeSpan DefaultBudget = TimeSpan.FromSeconds(5);
 
     long _commits;
@@ -137,9 +145,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
                 }
                 catch (SqBusyException) when (attempt < MaxTransientRetries && time.GetUtcNow() < op.NotAfter && !ct.IsCancellationRequested)
                 {
-                    var nominal = Math.Min(1000, 100 << attempt);
-                    var delay = (nominal + 1) / 2 + RandomNumberGenerator.GetInt32(nominal / 2 + 1);
-                    await Task.Delay(TimeSpan.FromMilliseconds(delay), time, ct).ConfigureAwait(false);
+                    await Task.Delay(BusyBackoff(attempt), time, ct).ConfigureAwait(false);
                 }
                 catch (SqBusyException) when (time.GetUtcNow() >= op.NotAfter)
                 {

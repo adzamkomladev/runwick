@@ -67,12 +67,13 @@ function useLoadMore(steps, generation) {
   const load = () => {
     setState((x) => ({ ...x, loading: true }))
     let moved = false
-    // A cursor belongs to one generation: after a rerun the server refuses it and answers the first page (notice invalid_cursor), so
-    // the list is replaced, not mixed. The run and steps are separate reads: a rerun between them shows in either signal.
+    // A cursor belongs to one generation: after a rerun the server refuses it and answers no rows (notice invalid_cursor), so nothing
+    // of the new generation is appended to the old list; the list and the run are then read again together and replace what is shown.
+    // The run and steps are separate reads: a rerun between them shows in either signal.
     router.reload({ only: ['steps', 'run', 'notice'], data: { cursor: steps.next }, preserveUrl: true, preserveScroll: true,
       onSuccess: (page) => {
         moved = page.props.run?.run?.generation !== generation || page.props.notice === 'invalid_cursor'
-        if (moved) router.reload({ only: ['steps', 'notice'], reset: ['steps'], preserveUrl: true, preserveScroll: true })
+        if (moved) router.reload({ only: ['steps', 'run', 'notice'], reset: ['steps'], preserveUrl: true, preserveScroll: true })
       },
       onFinish: () => setState((x) => ({ ...x, more: !moved, loading: false })) })
   }
@@ -195,7 +196,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
                 <span className="grid gap-0.5"><span><b className="font-medium">{WAIT_LABEL[w.kind] ?? w.kind}</b>{w.eventName && <> · contract <code className="text-xs">{w.eventName}</code></>}
                   {w.members != null && <span className="text-muted-foreground" data-testid="wait-members"> · {w.received} of {w.members} received{w.kind === 'any' ? ' (one is enough)' : ''}</span>}</span>
                   <span className="text-xs text-muted-foreground">since {time(w.createdAt)}{w.dueAt ? ` · ${w.kind === 'sleep' ? 'due' : 'deadline'} ${time(w.dueAt)}` : ' · no deadline'}{late && <> · <StateBadge state="overdue" /></>}</span></span>
-                {can.wfSignal && isEventWait(w) && !r.paused && <Button size="sm" variant="outline" data-testid="send-signal" onClick={() => setDialog({ action: 'signal' })}><IconSend />Send signal</Button>}
+                {can.wfSignal && isEventWait(w) && !r.paused && <Button size="sm" variant="outline" data-testid="send-signal" onClick={() => setDialog({ action: 'signal', waitId: w.waitId })}><IconSend />Send signal</Button>}
               </li>
             })}</ul>
 </CardContent></Card>}
@@ -245,7 +246,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
               {(audit.items ?? []).length === 0 && <li className="text-sm text-muted-foreground">No audit rows for this run.</li>}</ol></CardContent>}</Card>}
         </div>
       </div>
-      {dialog?.action && <ActionDialog action={dialog.action} run={run} command={command} onClose={() => setDialog(null)} />}
+      {dialog?.action && <ActionDialog action={dialog.action} run={run} waitId={dialog.waitId} command={command} onClose={() => setDialog(null)} />}
       {dialog?.reveal && <RevealDialog reveal={dialog.reveal} run={run} onClose={() => setDialog(null)} />}
     </Layout>
   )

@@ -97,6 +97,18 @@ public sealed class WorkflowApiTests
         });
         Assert.Equal((HttpStatusCode.Conflict, "workflow_activation_job"), (retry.Status, retry.Body!["code"]!.GetValue<string>()));
 
+        // Both signal routes carry the wait the sender saw: another address or a stale revision is 409 stale_wait and stores nothing.
+        detail = (await h.GetAsync($"workflows/{run}", Users.Admin)).Body!;
+        var waitId = detail["openWaits"]![0]!["waitId"]!.GetValue<string>();
+        revision = detail["run"]!["revision"]!.GetValue<long>();
+        var other = await h.PostAsync($"workflows/{run}/signal", Users.Admin,
+            new { eventName = "approval", messageId = "m-0", payload = "no", correlationId = "other", waitId });
+        Assert.Equal((HttpStatusCode.Conflict, "stale_wait"), (other.Status, other.Body!["code"]!.GetValue<string>()));
+        var moved = await h.PostAsync("workflows:signal", Users.Admin,
+            new { name = "test.api", businessId = "order-7", eventName = "approval", messageId = "m-0", payload = "no", waitId, expectedRevision = revision - 1 });
+        Assert.Equal((HttpStatusCode.Conflict, "stale_wait"), (moved.Status, moved.Body!["code"]!.GetValue<string>()));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @r", ("r", run)));
+
         // Signal by business ID (202), then an audited reveal of the result.
         var signal = await h.PostAsync("workflows:signal", Users.Admin, new { name = "test.api", businessId = "order-7", eventName = "approval", messageId = "m-1", payload = "yes" });
         Assert.Equal(HttpStatusCode.Accepted, signal.Status);

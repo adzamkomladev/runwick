@@ -29,7 +29,7 @@ public sealed class PlanGuardTests
     ];
 
     /// <summary>Growing tables whose every index leads with run_id: each query reads one run, so no plan can go wrong (24 §5).</summary>
-    static readonly string[] KeyedByRun = ["wf_inbox"];
+    static readonly string[] KeyedByRun = ["wf_inbox", "wf_steps", "wf_history"];
 
     /// <summary>
     /// Growing tables with one secondary index for an operator filter: wf_attributes (name, value, run_id). Writes and reads by the

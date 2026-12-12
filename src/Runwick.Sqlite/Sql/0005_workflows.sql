@@ -204,6 +204,10 @@ CREATE INDEX runwick_wf_runs_deadline ON runwick_wf_runs (application, deadline_
     WHERE abandon_reason IS NULL AND deadline_at IS NOT NULL AND state IN ('ready', 'running', 'waiting', 'needs_attention');
 CREATE INDEX runwick_wf_runs_business ON runwick_wf_runs (application, name, business_id);
 
+-- Management pages (24 §17.2, PLAN-04): a run's steps and operator history in page order, so a page needs no sort.
+CREATE INDEX runwick_wf_steps_page ON runwick_wf_steps (run_id, ordinal, step_id);
+CREATE INDEX runwick_wf_history_page ON runwick_wf_history (run_id, resulting_revision, command_id);
+
 -- Workflow commands and disclosures are management audit rows (24 §17.3). SQLite cannot alter a CHECK, so the table is rebuilt with
 -- the new operations and the target kind 'workflow'; rows, audit IDs and the AUTOINCREMENT sequence carry over.
 CREATE TABLE runwick_management_audit_next (

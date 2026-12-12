@@ -30,7 +30,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     /// <summary>
     /// As above with the operation given; the body says whether to commit (false rolls back and still returns). Like every store
     /// command (20 §4–5): the lane's admission permit, the store and application gates inside the write lock, and the runner's busy
-    /// rules. A busy BEGIN (nothing ran) is retried with back-off inside the operation's deadline; a busy COMMIT is retried on the same
+    /// rules. A busy BEGIN (nothing ran) is retried with the runner's back-off and retry count inside the operation's deadline; a busy COMMIT is retried on the same
     /// transaction, never by running the body again (it may have staged the activation's completion). Past the deadline the answer is
     /// <c>command_expired</c>, after the retries <c>transient_conflict_exhausted</c>, never a raw SQLite error.
     /// </summary>
@@ -47,10 +47,9 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 {
                     return await executor.WriteAsync(op.Lane, conn => Write(conn, op, body, ct), ct, op.Operation).ConfigureAwait(false);
                 }
-                catch (SqBusyException ex) when (!ex.Committing && attempt < 5 && Remaining(op) > TimeSpan.Zero && !ct.IsCancellationRequested)
+                catch (SqBusyException ex) when (!ex.Committing && attempt < SqRunner.MaxTransientRetries && Remaining(op) > TimeSpan.Zero && !ct.IsCancellationRequested)
                 {
-                    var delay = TimeSpan.FromMilliseconds(Math.Min(1000, 50 << attempt) + Random.Shared.Next(25));
-                    await Task.Delay(delay < Remaining(op) ? delay : Remaining(op), time, ct).ConfigureAwait(false);
+                    await BusyDelay(op, attempt, ct).ConfigureAwait(false);
                 }
                 catch (SqBusyException ex)
                 {
@@ -62,6 +61,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         {
             lane.Release();
         }
+    }
+
+    /// <summary>The runner's busy back-off (20 §4.1), never past the operation's deadline.</summary>
+    Task BusyDelay(SqOp op, int attempt, CancellationToken ct)
+    {
+        var delay = SqRunner.BusyBackoff(attempt);
+        return Task.Delay(delay < Remaining(op) ? delay : Remaining(op), time, ct);
     }
 
     /// <summary>What is left of the operation's deadline; an operation without one has the runner's default budget per wait.</summary>
@@ -769,7 +775,8 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         tx.Exec(Q(tx, "INSERT INTO runwick_wf_attributes (run_id, name, value) SELECT @to, name, value FROM runwick_wf_attributes WHERE run_id = @from")
             .P("from", from).P("to", to));
 
-    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct) =>
+    public Task<SignalDisposition?> SignalAsync(Guid runId, string eventName, string? correlationId, string messageId, byte[] payload, CancellationToken ct,
+        string? waitId = null, long? expectedRevision = null) =>
         InTransaction<SignalDisposition?>(tx =>
     {
         if (Lock(tx, runId) is not { } run)
@@ -777,19 +784,30 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             return null;
         }
 
-        if (Closed(run))
-        {
-            return SignalDisposition.RunClosed;
-        }
-
         // A message ID is a duplicate across the whole continuation chain (24 §9): every member keeps the business ID, and a
         // consumed message stays in its member's inbox, so a resend after a lost reply is not delivered to the successor again.
+        // Checked first, so the resend of a stored message gets the same answer after its run closed.
         if (tx.Count(Q(tx, """
             SELECT count(*) FROM runwick_wf_inbox
             WHERE message_id = @message AND run_id IN (SELECT run_id FROM runwick_wf_runs WHERE application = @application AND name = @name AND business_id = @business)
             """).P("message", messageId).P("name", run.Name).P("business", run.BusinessId)) > 0)
         {
             return SignalDisposition.Duplicate;
+        }
+
+        if (Closed(run))
+        {
+            return SignalDisposition.RunClosed;
+        }
+
+        // Bound to a wait (24 §17.4): under the write lock, the run is at the revision the caller saw and that wait is open at this address.
+        if (waitId is not null && ((expectedRevision is { } rev && rev != run.Revision) || tx.Count(Q(tx, """
+            SELECT count(*) FROM runwick_wf_waits
+            WHERE run_id = @run AND wait_id = @wait AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
+              AND correlation_id IS @correlation AND (due_at IS NULL OR due_at > @now)
+            """).P("run", runId).P("wait", waitId).P("event", eventName).P("correlation", correlationId).P("now", tx.Now)) == 0))
+        {
+            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address.");
         }
 
         // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
@@ -818,9 +836,9 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         var wait = tx.One(Q(tx, """
             SELECT wait_id, kind, group_id FROM runwick_wf_waits
             WHERE run_id = @run AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
-              AND correlation_id IS @correlation AND (due_at IS NULL OR due_at > @now)
+              AND correlation_id IS @correlation AND (due_at IS NULL OR due_at > @now) AND (@wait IS NULL OR wait_id = @wait)
             ORDER BY created_at, wait_id LIMIT 1
-            """).P("run", runId).P("event", eventName).P("correlation", correlationId).P("now", tx.Now),
+            """).P("run", runId).P("event", eventName).P("correlation", correlationId).P("now", tx.Now).P("wait", waitId),
             r => (Id: r.GetString(0), Kind: r.GetString(1), Group: r.StrN(2)));
         if (wait.Id is null)
         {

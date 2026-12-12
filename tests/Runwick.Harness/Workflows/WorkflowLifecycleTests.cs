@@ -568,7 +568,8 @@ public abstract class WorkflowLifecycleTestsBase
         // Each message was consumed once across the chain; the unread one moved to the last run.
         Assert.Equal(["t-4"], await Text(f, "SELECT message_id FROM runwick.wf_inbox WHERE run_id = @r AND consumed_by_wait IS NULL", last));
         Assert.Equal(3L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_inbox WHERE consumed_by_wait IS NOT NULL AND consumed_by_wait <> 'continued'"));
-        Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(last, "tick", "d again", "t-4")).Disposition);
+        // A stored message ID is a duplicate before the closed check: a resend after a lost reply reads as applied (24 §7.3).
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(last, "tick", "d again", "t-4")).Disposition);
         Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(first, "tick", "e", "t-5")).Disposition);
         Assert.Equal(new WorkflowRunId(Guid.Parse(chain[1].Split('|')[0])), (await client.GetAsync(first))!.SuccessorRunId);
         await w.DisposeAsync();

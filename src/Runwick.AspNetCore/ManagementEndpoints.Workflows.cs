@@ -92,7 +92,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
     {
         var b = await Body<SignalBody>(ctx);
         var r = await Session(ctx).SignalWorkflowAsync(Caller(ctx), id, new WorkflowSignalRequest(b.EventName ?? "", b.MessageId ?? "", b.Payload,
-            b.CorrelationId, b.Name, b.BusinessId), ctx.RequestAborted);
+            b.CorrelationId, b.Name, b.BusinessId, b.WaitId, b.ExpectedRevision), ctx.RequestAborted);
         return Results.Json(r, Json, statusCode: r.Disposition == "accepted" ? 202 : 200);
     }
 
@@ -157,6 +157,11 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         public string? CorrelationId { get; set; }
 
         public JsonNode? Payload { get; set; }
+
+        /// <summary>The open wait the sender saw (24 §17.4): refused as 409 <c>stale_wait</c> unless still open at this address.</summary>
+        public string? WaitId { get; set; }
+
+        public long? ExpectedRevision { get; set; }
     }
 
     sealed class WorkflowBody

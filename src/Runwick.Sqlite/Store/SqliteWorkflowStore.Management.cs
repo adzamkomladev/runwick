@@ -110,10 +110,10 @@ internal sealed partial class SqliteWorkflowStore
             return null;
         }
 
-        var steps = tx.Query(Q(tx, """
+        var steps = tx.Query(Q(tx, $"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, result IS NOT NULL, error_code, error_message, attempts, generation, created_at,
                    completed_at, result_type, depends_on, inherited_from
-            FROM runwick_wf_steps WHERE run_id = @run AND (@after_id IS NULL OR (ordinal, step_id) > (@after_ordinal, @after_id))
+            FROM runwick_wf_steps WHERE run_id = @run{(after is null ? "" : " AND (ordinal, step_id) > (@after_ordinal, @after_id)")}
             ORDER BY ordinal, step_id LIMIT @limit
             """).P("run", runId).P("after_ordinal", after?.Ordinal ?? 0).P("after_id", after?.StepId).P("limit", limit),
             r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5), r.GetString(6), null, r.StrN(8),
@@ -133,10 +133,10 @@ internal sealed partial class SqliteWorkflowStore
             return null;
         }
 
-        var history = tx.Query(Q(tx, """
+        var history = tx.Query(Q(tx, $"""
             SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details,
                    occurred_at
-            FROM runwick_wf_history WHERE run_id = @run AND (@after_id IS NULL OR (resulting_revision, command_id) > (@after_revision, @after_id))
+            FROM runwick_wf_history WHERE run_id = @run{(after is null ? "" : " AND (resulting_revision, command_id) > (@after_revision, @after_id)")}
             ORDER BY resulting_revision, command_id LIMIT @limit
             """).P("run", runId).P("after_revision", after?.Revision ?? 0L).P("after_id", after?.CommandId).P("limit", limit),
             r => new WorkflowHistoryRow(r.Uuid(0), r.GetString(1), r.GetString(2), r.StrN(3), r.GetString(4), r.StrN(5), r.GetInt64(6),
@@ -144,10 +144,18 @@ internal sealed partial class SqliteWorkflowStore
         return (WorkflowHistoryPage?)new WorkflowHistoryPage(head, history, tx.Now);
     }, ct);
 
-    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => Budgeted(tx =>
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: true, ct);
+
+    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: false, ct);
+
+    /// <summary>The run's records; without <paramref name="values"/> no value column, inbox, history or activation is read (24 §17.2).</summary>
+    Task<WorkflowRunRead?> ReadRunAsync(Guid runId, bool values, CancellationToken ct) => Budgeted(tx =>
     {
+        // Without values a stored input or result reads as empty bytes (present, not read) and step and wait results as null.
+        var (input, result, stepResult, waitResult) = values ? ("r.input", "r.result", "result", "result")
+            : ("x''", "CASE WHEN r.result IS NULL THEN NULL ELSE x'' END", "NULL", "NULL");
         var head = tx.One(Q(tx, $"""
-            SELECT {HeadColumns}, r.input, r.result, r.error_message, r.cleanup_error, r.compensation_error
+            SELECT {HeadColumns}, {input}, {result}, r.error_message, r.cleanup_error, r.compensation_error
             FROM runwick_wf_runs AS r WHERE r.run_id = @run AND r.application = @application
             """).P("run", runId), r => (Head: Head(r), Input: r.Blob(26), Result: r.IsDBNull(27) ? null : r.Blob(27), Error: r.StrN(28), Cleanup: r.StrN(29),
             Compensation: r.StrN(30)));
@@ -158,29 +166,29 @@ internal sealed partial class SqliteWorkflowStore
 
         var attributes = tx.Query(Q(tx, "SELECT name, value FROM runwick_wf_attributes WHERE run_id = @run").P("run", runId), r => (r.GetString(0), r.GetString(1)))
             .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
-        var steps = tx.Query(Q(tx, """
-            SELECT step_id, ordinal, kind, name, key, occurrence, state, result, error_code, error_message, attempts, generation, created_at, completed_at,
-                   result_type, depends_on, inherited_from
+        var steps = tx.Query(Q(tx, $"""
+            SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
+                   result_type, depends_on, inherited_from, result IS NOT NULL
             FROM runwick_wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
             """).P("run", runId), r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5),
             r.GetString(6), r.IsDBNull(7) ? null : r.Blob(7), r.StrN(8), r.StrN(9), r.GetInt32(10), r.GetInt32(11), r.Time(12), r.Time(13), r.StrN(14))
-            { DependsOn = WorkflowValues.SplitDepends(r.StrN(15)), InheritedFrom = r.UuidN(16) });
+            { DependsOn = WorkflowValues.SplitDepends(r.StrN(15)), InheritedFrom = r.UuidN(16), HasResult = r.GetInt64(17) != 0 });
         var attempts = tx.Query(Q(tx, """
             SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick_wf_step_attempts WHERE run_id = @run
             ORDER BY started_at, step_id, attempt
             """).P("run", runId), r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.Time(2), r.Time(3), r.GetString(4), r.StrN(5),
             Worker.ResourceUsageJson.Read(r.StrN(6))));
-        var activations = tx.Query(Q(tx, """
+        var activations = !values ? [] : tx.Query(Q(tx, """
             SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick_wf_activations WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowActivationRow(r.GetInt64(0), r.Time(1), r.Time(2), r.GetString(3), r.StrN(4)));
-        var waits = tx.Query(Q(tx, """
-            SELECT wait_id, kind, event_name, due_at, state, child_id, result, error_code, error_message, created_at, resolved_at, group_id, event_type,
+        var waits = tx.Query(Q(tx, $"""
+            SELECT wait_id, kind, event_name, due_at, state, child_id, {waitResult}, error_code, error_message, created_at, resolved_at, group_id, event_type,
                    depends_on, correlation_id
             FROM runwick_wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
             """).P("run", runId), r => new WorkflowWaitRow(r.GetString(0), r.GetString(1), r.StrN(2), r.TimeN(3), r.GetString(4), r.UuidN(5),
             r.IsDBNull(6) ? null : r.Blob(6), r.StrN(7), r.StrN(8), r.Time(9), r.TimeN(10), r.StrN(11))
             { EventType = r.StrN(12), DependsOn = WorkflowValues.SplitDepends(r.StrN(13)), CorrelationId = r.StrN(14) });
-        var inbox = tx.Query(Q(tx, """
+        var inbox = !values ? [] : tx.Query(Q(tx, """
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick_wf_inbox WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.Time(4), r.StrN(5)));
         var superseded = tx.Query(Q(tx, """
@@ -189,7 +197,7 @@ internal sealed partial class SqliteWorkflowStore
             FROM runwick_wf_superseded WHERE run_id = @run ORDER BY superseded_at, record_kind, record_id
             """).P("run", runId), r => new WorkflowSupersededRow(r.Uuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.StrN(4), r.StrN(5), r.IntN(6),
             r.Time(7)));
-        var history = tx.Query(Q(tx, """
+        var history = !values ? [] : tx.Query(Q(tx, """
             SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details,
                    occurred_at
             FROM runwick_wf_history WHERE run_id = @run ORDER BY resulting_revision, command_id

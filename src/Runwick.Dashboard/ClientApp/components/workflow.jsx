@@ -71,7 +71,7 @@ const Preview = ({ items, title, tone }) => items?.length > 0 && (
  * API needs one, an acknowledgment for the actions that can repeat effects, one submit. The same command ID is sent again only for
  * the same body (an unknown outcome); a rejected submit reloads the preview at the run's new revision and asks again.
  */
-export function ActionDialog({ action, run, step, command, onClose }) {
+export function ActionDialog({ action, run, step, waitId: clicked, command, onClose }) {
   const { base } = usePage().props
   const cfg = ACTIONS[action]
   const head = run.run
@@ -82,7 +82,8 @@ export function ActionDialog({ action, run, step, command, onClose }) {
   const [correlation, setCorrelation] = useState('')
   const sleeps = run.openWaits.filter((w) => w.kind === 'sleep')
   const events = run.openWaits.filter(isEventWait)
-  const [waitId, setWaitId] = useState((action === 'signal' ? events : sleeps)[0]?.waitId ?? '')
+  // A row's own button names its wait; the dialog starts on that member, never on the first one listed.
+  const [waitId, setWaitId] = useState(clicked ?? (action === 'signal' ? events : sleeps)[0]?.waitId ?? '')
   const [businessId, setBusinessId] = useState(() => `${run.businessId}:${action}:${crypto.randomUUID().slice(0, 8)}`)
   const [preview, setPreview] = useState(cfg.preview ? { status: 'loading' } : null)
   const [skipped, setSkipped] = useState([])

@@ -993,7 +993,7 @@ public sealed class WorkflowHarnessTests
         Assert.Equal((first.Value, 2), ((await Read(f, second)).Head.PredecessorRunId!.Value, (await Read(f, last)).Head.ChainDepth));
         Assert.Equal(last, (await f.Client.StartAsync(new SuiteWorkflow("loop"), new WorkflowStartOptions { BusinessId = "order-7" })).RunId);
         Assert.Equal(["t-4"], (await Read(f, last)).Inbox.Where(m => m.ConsumedByWait is null).Select(m => m.MessageId));
-        Assert.Equal(SignalDisposition.RunClosed, (await f.Client.SignalAsync(last, "tick", "d again", "t-4")).Disposition);
+        Assert.Equal(SignalDisposition.Duplicate, (await f.Client.SignalAsync(last, "tick", "d again", "t-4")).Disposition);
         Assert.Equal(SignalDisposition.RunClosed, (await f.Client.SignalAsync(first, "tick", "e", "t-5")).Disposition);
         Assert.Equal(second, (await f.Client.GetAsync(first))!.SuccessorRunId);
     }
