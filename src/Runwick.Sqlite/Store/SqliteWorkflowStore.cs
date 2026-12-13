@@ -189,18 +189,30 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             failure = item => new StoreOutcomeUnknownException("commit_outcome_unknown", item.Op.CommandId, item.Op.Operation, ex);
         }
 
+        var rolledBack = true;
         try
         {
             transaction.Dispose(); // rolls back a transaction the failed COMMIT left open
         }
         catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
         {
-            group[0].Broken = true; // the writer loop replaces the connection
+            rolledBack = false;
         }
 
-        if (SqExecutor.InTransaction(conn))
+        if (!rolledBack || SqExecutor.InTransaction(conn))
         {
+            // The connection may still hold the write lock: close it (SQLite rolls back on close) before anyone is answered; the
+            // writer loop sees it closed and opens a new one.
             group[0].Broken = true;
+            try
+            {
+                conn.Close();
+            }
+#pragma warning disable CA1031 // a failing close must not keep the answers back; the connection is replaced either way
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+            }
         }
 
         items.ForEach(item => item.Fail(failure(item)));
@@ -713,9 +725,41 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null)
     {
         var c = new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes);
+        AttributeOrder order;
+        long seq;
+        lock (_attributeOrder)
+        {
+            if (!_attributeOrder.TryGetValue(attemptId, out order!))
+            {
+                _attributeOrder[attemptId] = order = new AttributeOrder();
+            }
+
+            seq = ++order.Issued;
+            order.InFlight++;
+        }
+
         try
         {
-            await Settle(attemptId, tx => SaveCheckpoint(tx, c, retry), ct).ConfigureAwait(false);
+            await SaveStepAsync(c, retry, order, seq, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_attributeOrder)
+            {
+                if (--order.InFlight == 0)
+                {
+                    _attributeOrder.Remove(attemptId);
+                }
+            }
+        }
+    }
+
+    async Task SaveStepAsync(StepCheckpoint c, WaitRecord? retry, AttributeOrder order, long seq, CancellationToken ct)
+    {
+        var (runId, attemptId) = (c.RunId, c.AttemptId);
+        try
+        {
+            await Settle(attemptId, tx => SaveCheckpoint(tx, c, retry, order, seq), ct).ConfigureAwait(false);
         }
         catch (StoreOutcomeUnknownException unknown)
         {
@@ -728,7 +772,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                         throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
                     }
 
-                    return CheckpointSaved(tx, c, retry) || SaveCheckpoint(tx, c, retry);
+                    return CheckpointSaved(tx, c, retry) || SaveCheckpoint(tx, c, retry, order, seq);
                 }, ct).ConfigureAwait(false);
             }
             catch (WorkflowException ex) when (ex.Code == RunwickErrorCodes.WorkflowOwnershipLost)
@@ -744,9 +788,55 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
     }
 
-    static bool SaveCheckpoint(SqTx tx, StepCheckpoint c, WaitRecord? retry)
+    /// <summary>
+    /// The call order of one attempt's step checkpoints (parallel steps save concurrently), so that a checkpoint written late, by the
+    /// resolution of an unknown outcome, never replaces a newer attribute snapshot (24 §15.2). <see cref="Issued"/> and
+    /// <see cref="InFlight"/> change under the store's map lock; the rest only on the writer thread, under this object's lock.
+    /// </summary>
+    sealed class AttributeOrder
     {
-        SaveStep(tx, c);
+        public long Issued;
+        public int InFlight;
+
+        /// <summary>The newest snapshot committed.</summary>
+        public long Committed;
+
+        /// <summary>The newest snapshot written in <see cref="PendingIn"/>, the open transaction, not yet committed.</summary>
+        public long Pending;
+
+        public SqliteTransaction? PendingIn;
+    }
+
+    /// <summary>Attempts with a step checkpoint in flight; an entry goes when its last checkpoint returns.</summary>
+    readonly Dictionary<Guid, AttributeOrder> _attributeOrder = [];
+
+    static readonly IReadOnlyDictionary<string, string> NoAttributes = new Dictionary<string, string>();
+
+    static bool SaveCheckpoint(SqTx tx, StepCheckpoint c, WaitRecord? retry, AttributeOrder order, long seq)
+    {
+        bool newer;
+        lock (order)
+        {
+            newer = Math.Max(order.Committed, ReferenceEquals(order.PendingIn, tx.Transaction) ? order.Pending : 0) > seq;
+            if (!newer)
+            {
+                (order.Pending, order.PendingIn) = (seq, tx.Transaction);
+            }
+        }
+
+        // A newer snapshot of this attempt is already written: this older one keeps its step rows and leaves the attributes alone.
+        SaveStep(tx, newer ? c with { Attributes = NoAttributes } : c);
+        if (!newer)
+        {
+            tx.AfterCommit.Add(() =>
+            {
+                lock (order)
+                {
+                    order.Committed = Math.Max(order.Committed, seq);
+                }
+            });
+        }
+
         if (retry is not null)
         {
             // The parked retry's due time, with its tries (24 §2.5); the park stages its timer.

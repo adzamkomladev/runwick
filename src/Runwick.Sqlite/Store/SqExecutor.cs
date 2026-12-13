@@ -165,6 +165,18 @@ internal sealed class SqExecutor : IDisposable
         return group;
     }
 
+    /// <summary>Shared writes waiting in the writer queue (tests: to know a call has reached the queue).</summary>
+    internal int QueuedSharedWrites
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _writes.UnorderedItems.Count(e => e.Element is ISharedWrite);
+            }
+        }
+    }
+
     /// <summary>The shared writes of the same owner at the front of the queue behind <paramref name="first"/>, as dispatch groups: no wait.</summary>
     List<Work>? CollectSharedGroup(Work first)
     {
@@ -263,7 +275,16 @@ internal sealed class SqExecutor : IDisposable
             // A connection left inside a transaction (a failed ROLLBACK) is replaced (20 §4.3).
             if (conn is not null && (work.Broken || !conn.State.HasFlag(System.Data.ConnectionState.Open) || InTransaction(conn)))
             {
-                conn.Dispose();
+                try
+                {
+                    conn.Dispose();
+                }
+#pragma warning disable CA1031 // a failing close must not end the writer thread; the next write opens a new connection
+                catch (Exception)
+#pragma warning restore CA1031
+                {
+                }
+
                 conn = null;
             }
         }
