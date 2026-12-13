@@ -475,7 +475,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     }
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null)
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
     {
         lock (_lock)
         {

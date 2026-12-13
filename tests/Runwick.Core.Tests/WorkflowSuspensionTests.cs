@@ -31,7 +31,7 @@ public sealed class WorkflowSuspensionTests
         public Func<string, SavedStep?, Task>? OnSave { get; init; }
 
         public async Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-            IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null)
+            IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
         {
             if (OnSave is { } hook)
             {

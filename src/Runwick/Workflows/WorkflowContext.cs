@@ -43,6 +43,7 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly List<Task> _inflight = [];
     readonly List<WaitRecord> _pending = [];
     readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal); // only values that differ from the stored ones
+    long _attributeSeq; // numbers each checkpoint's attribute snapshot in capture order, under _lock (24 §15.2)
     readonly SemaphoreSlim _bodies = new(WorkflowValues.MaxParallelBodies, WorkflowValues.MaxParallelBodies);
     readonly CancellationTokenSource _user;
     readonly string _stepKind;
@@ -940,13 +941,15 @@ internal sealed class WorkflowContext : IWorkflowContext
                         }
 
                         Dictionary<string, string> attributes;
+                        long seq;
                         lock (_lock)
                         {
                             attributes = new(_attributes, StringComparer.Ordinal);
+                            seq = ++_attributeSeq;
                         }
 
                         return new StepCheckpoint(_run.RunId, _attempt, id, shape with { State = "succeeded", Result = bytes, Attempts = n1 },
-                            [.. tries, new StepAttempt(n1, started, Now, "succeeded", null)], attributes);
+                            [.. tries, new StepAttempt(n1, started, Now, "succeeded", null)], attributes) { AttributeSeq = seq };
                     },
                 };
                 // One short span and one resource window per try; neither stays open across a save or a wait (24 §19.3).
@@ -1101,12 +1104,14 @@ internal sealed class WorkflowContext : IWorkflowContext
     Task SaveAsync(string id, SavedStep? step, List<StepAttempt> attempts, WaitRecord? retry = null)
     {
         Dictionary<string, string> attributes;
+        long seq;
         lock (_lock)
         {
             attributes = new(_attributes, StringComparer.Ordinal);
+            seq = ++_attributeSeq;
         }
 
-        return _store.SaveStepAsync(_run.RunId, _attempt, id, step, attempts, attributes, _ct, retry);
+        return _store.SaveStepAsync(_run.RunId, _attempt, id, step, attempts, attributes, _ct, retry, seq);
     }
 
     bool Abandoned()

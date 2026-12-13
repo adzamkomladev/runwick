@@ -939,7 +939,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     // ------------------------------------------------------------------ steps, waits, park
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) => Do("WorkflowSaveStep", async wx =>
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) => Do("WorkflowSaveStep", async wx =>
     {
         var run = Fence(wx, await ReadRunAsync(wx, runId, retry is null ? Parts.Attrs : Parts.Attrs | Parts.Waits, (Sub(runId, 's'), stepId))
             .ConfigureAwait(false), runId, attemptId);

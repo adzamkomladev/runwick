@@ -44,6 +44,8 @@ CREATE TABLE runwick_wf_runs (
     trace_parent       TEXT,
     woke_waits         TEXT,
     detail_purge_at    INTEGER,
+    attr_attempt       BLOB,    -- the attempt and capture number of the attribute snapshot last written by a step checkpoint (24 §15.2)
+    attr_seq           INTEGER,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id)
 ) STRICT, WITHOUT ROWID;
 

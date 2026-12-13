@@ -509,7 +509,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     }
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) => InTransaction(async (conn, tx) =>
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) => InTransaction(async (conn, tx) =>
     {
         await SaveStep(conn, tx, new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes), ct).ConfigureAwait(false);
         if (retry is not null)
