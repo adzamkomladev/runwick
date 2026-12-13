@@ -1,0 +1,1 @@
+590 objects and columns in a fresh store, 590 after the upgrade, 12 workflow tables

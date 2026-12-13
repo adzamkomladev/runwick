@@ -1,0 +1,1 @@
+{"schemaVersion":1,"command":"workflows list","ok":false,"result":null,"error":{"code":"forbidden","message":"The caller lacks the permission for this operation.","retryable":false,"hint":"Ask for permission Workflows.Read.","actualRevision":null},"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":"http://127.0.0.1:5800/api/runwick"}}

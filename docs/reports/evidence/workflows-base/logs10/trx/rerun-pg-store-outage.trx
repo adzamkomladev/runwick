@@ -1,0 +1,53 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="eceb0f37-7e0c-4115-b948-38a8cad9e58e" name="@vmi3696848 2026-12-12 19:33:19" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-12T19:33:19.7985442+01:00" queuing="2026-12-12T19:33:19.7985443+01:00" start="2026-12-12T19:33:15.7815378+01:00" finish="2026-12-12T19:33:19.8084577+01:00" />
+  <TestSettings name="default" id="0fb54f97-6f9e-4c21-bb7b-5c6d2ee0aa48">
+    <Deployment runDeploymentRoot="_vmi3696848_2026-12-12_19_33_19" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="dd2db4dc-2461-45aa-8f50-5bb7429acf7b" testId="79e29be5-a1fd-d2f7-3f75-c047b9b3ac31" testName="Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay" computerName="vmi3696848" duration="00:00:01.6200000" startTime="2026-12-12T19:33:17.9467841+01:00" endTime="2026-12-12T19:33:19.6080131+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="dd2db4dc-2461-45aa-8f50-5bb7429acf7b">
+      <Output>
+        <ErrorInfo>
+          <Message>WRK-08 needs a Docker-managed server (no RUNWICK_TEST_PG)</Message>
+          <StackTrace>   at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay() in /root/work/Spindle/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs:line 618
+   at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay() in /root/work/Spindle/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs:line 670
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay" storage="/root/work/spindle/tests/runwick.postgres.tests/bin/debug/net10.0/runwick.postgres.tests.dll" id="79e29be5-a1fd-d2f7-3f75-c047b9b3ac31">
+      <Execution id="dd2db4dc-2461-45aa-8f50-5bb7429acf7b" />
+      <TestMethod codeBase="/root/work/Spindle/tests/Runwick.Postgres.Tests/bin/Debug/net10.0/Runwick.Postgres.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Runwick.Postgres.Tests.StoreOutageTests" name="Store_outage_after_handler_success_resolves_every_finish_without_replay" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="79e29be5-a1fd-d2f7-3f75-c047b9b3ac31" executionId="dd2db4dc-2461-45aa-8f50-5bb7429acf7b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="1" executed="1" passed="0" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.1+0f7d528729 (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.47]   Discovering: Runwick.Postgres.Tests
+[xUnit.net 00:00:01.15]   Discovered:  Runwick.Postgres.Tests
+[xUnit.net 00:00:01.45]   Starting:    Runwick.Postgres.Tests
+[xUnit.net 00:00:03.27]       WRK-08 needs a Docker-managed server (no RUNWICK_TEST_PG)
+[xUnit.net 00:00:03.27]       Stack Trace:
+[xUnit.net 00:00:03.27]         /root/work/Spindle/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs(618,0): at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay()
+[xUnit.net 00:00:03.27]         /root/work/Spindle/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs(670,0): at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay()
+[xUnit.net 00:00:03.27]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:03.32]   Finished:    Runwick.Postgres.Tests (ID = '287c5a378636ba864852de56de50e73e89b17b40382afb3dbd4d175907d9bfd2')
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="vmi3696848" outcome="Error" timestamp="2026-12-12T19:33:19.6201221+01:00">
+        <Text>[xUnit.net 00:00:03.27]     Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

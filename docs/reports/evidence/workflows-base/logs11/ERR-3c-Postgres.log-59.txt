@@ -1,0 +1,7 @@
+  Failed Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay [318 ms]
+  Error Message:
+   WRK-08 needs a Docker-managed server (no RUNWICK_TEST_PG)
+  Stack Trace:
+     at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs:line 618
+   at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs:line 670
+--- End of stack trace from previous location ---

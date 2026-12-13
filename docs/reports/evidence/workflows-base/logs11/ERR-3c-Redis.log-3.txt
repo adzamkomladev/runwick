@@ -1,0 +1,8 @@
+  Failed Runwick.Redis.Tests.RedisWorkflowResolutionTests.An_all_group_paused_with_partial_progress_gives_one_complete_result_or_an_explicit_timeout_when_its_last_member_races_expiry [17 s]
+  Error Message:
+   stale_revision
+  Stack Trace:
+     at Runwick.Harness.Workflows.WorkflowResolutionTestsBase.An_all_group_paused_with_partial_progress_gives_one_complete_result_or_an_explicit_timeout_when_its_last_member_races_expiry() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Workflows/WorkflowResolutionTests.cs:line 485
+   at Runwick.Harness.Workflows.WorkflowResolutionTestsBase.An_all_group_paused_with_partial_progress_gives_one_complete_result_or_an_explicit_timeout_when_its_last_member_races_expiry() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Workflows/WorkflowResolutionTests.cs:line 512
+   at Runwick.Harness.Workflows.WorkflowResolutionTestsBase.An_all_group_paused_with_partial_progress_gives_one_complete_result_or_an_explicit_timeout_when_its_last_member_races_expiry() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Workflows/WorkflowResolutionTests.cs:line 512
+--- End of stack trace from previous location ---

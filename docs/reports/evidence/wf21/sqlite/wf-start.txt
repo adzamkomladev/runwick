@@ -1,0 +1,2 @@
+runwick 0.3.0+fa6c1df733f19effc3b8daa48990ab873d58f50e mode wf-start store sqlite
+WF_STARTED signal=01a26f02-50ca-70b2-b32f-c758002d0a3d timer=01a26f02-514b-76bb-9f7e-45bbeffef812 active=01a26f02-5165-7bd5-b535-44ffc543c355 (active is inside its step)

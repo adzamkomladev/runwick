@@ -1,0 +1,92 @@
+Test run for /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/bin/Debug/net10.0/Runwick.Postgres.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.07]     Runwick.Postgres.Tests.RateAdmissionClockTests.A_backward_store_clock_never_reverses_rate_time_or_refills_early [SKIP]
+  Skipped Runwick.Postgres.Tests.RateAdmissionClockTests.A_backward_store_clock_never_reverses_rate_time_or_refills_early [1 ms]
+[xUnit.net 00:00:06.50]     Runwick.Postgres.Tests.HarnessSelfTests.Store_restart_keeps_data_and_clients_reconnect [SKIP]
+  Skipped Runwick.Postgres.Tests.HarnessSelfTests.Store_restart_keeps_data_and_clients_reconnect [1 ms]
+[xUnit.net 00:00:09.39]     Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations [SKIP]
+  Skipped Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations [1 ms]
+[xUnit.net 00:02:29.39]     Runwick.Postgres.Tests.DeploymentModeTests.One_process_produces_works_and_controls [FAIL]
+  Failed Runwick.Postgres.Tests.DeploymentModeTests.One_process_produces_works_and_controls [1 m 31 s]
+  Error Message:
+   System.TimeoutException : event queue_paused not observed through the cursor
+  Stack Trace:
+     at Runwick.Postgres.Tests.DeploymentModeTests.ObserveAsync(IServiceProvider reader, String application, String kind, Nullable`1 job) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 74
+   at Runwick.Postgres.Tests.DeploymentModeTests.PauseAsync(DriverFixture f, IServiceProvider control, IServiceProvider reader, String queue) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 89
+   at Runwick.Postgres.Tests.DeploymentModeTests.One_process_produces_works_and_controls() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 107
+   at Runwick.Postgres.Tests.DeploymentModeTests.One_process_produces_works_and_controls() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 119
+   at Runwick.Postgres.Tests.DeploymentModeTests.One_process_produces_works_and_controls() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 119
+--- End of stack trace from previous location ---
+[xUnit.net 00:04:01.72]     Runwick.Postgres.Tests.DeploymentModeTests.Worker_only_processes_on_disjoint_queues_take_only_their_own_lane [FAIL]
+  Failed Runwick.Postgres.Tests.DeploymentModeTests.Worker_only_processes_on_disjoint_queues_take_only_their_own_lane [1 m 32 s]
+  Error Message:
+   System.TimeoutException : event queue_paused not observed through the cursor
+  Stack Trace:
+     at Runwick.Postgres.Tests.DeploymentModeTests.ObserveAsync(IServiceProvider reader, String application, String kind, Nullable`1 job) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 74
+   at Runwick.Postgres.Tests.DeploymentModeTests.PauseAsync(DriverFixture f, IServiceProvider control, IServiceProvider reader, String queue) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 89
+   at Runwick.Postgres.Tests.DeploymentModeTests.Worker_only_processes_on_disjoint_queues_take_only_their_own_lane() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 188
+   at Runwick.Postgres.Tests.DeploymentModeTests.Worker_only_processes_on_disjoint_queues_take_only_their_own_lane() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 198
+   at Runwick.Postgres.Tests.DeploymentModeTests.Worker_only_processes_on_disjoint_queues_take_only_their_own_lane() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 198
+   at Runwick.Postgres.Tests.DeploymentModeTests.Worker_only_processes_on_disjoint_queues_take_only_their_own_lane() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 198
+   at Runwick.Postgres.Tests.DeploymentModeTests.Worker_only_processes_on_disjoint_queues_take_only_their_own_lane() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 198
+   at Runwick.Postgres.Tests.DeploymentModeTests.Worker_only_processes_on_disjoint_queues_take_only_their_own_lane() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 198
+--- End of stack trace from previous location ---
+[xUnit.net 00:04:17.93]     Runwick.Postgres.Tests.PeerDeploymentModeTests.One_peer_process_produces_works_and_controls [FAIL]
+  Failed Runwick.Postgres.Tests.PeerDeploymentModeTests.One_peer_process_produces_works_and_controls [3 m 5 s]
+  Error Message:
+   Runwick.Harness.Peer.PeerCommandException : Peer command 'workerObserve' failed: TimeoutException: event queue_paused not observed through the cursor
+  Stack Trace:
+     at Runwick.Harness.Peer.PeerClient.SendAsync(String cmd, JsonObject args, Nullable`1 timeout) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Peer/PeerClient.cs:line 125
+   at Runwick.Postgres.Tests.PeerDeploymentModeTests.PeerWorkerHandle.ObserveAsync(String kind, Nullable`1 job) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/PeerDeploymentModeTests.cs:line 80
+   at Runwick.Postgres.Tests.PeerDeploymentModeTests.One_peer_process_produces_works_and_controls() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/PeerDeploymentModeTests.cs:line 156
+   at Runwick.Postgres.Tests.PeerDeploymentModeTests.One_peer_process_produces_works_and_controls() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/PeerDeploymentModeTests.cs:line 177
+--- End of stack trace from previous location ---
+[xUnit.net 00:05:33.60]     Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers [FAIL]
+  Failed Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers [1 m 31 s]
+  Error Message:
+   System.TimeoutException : event queue_paused not observed through the cursor
+  Stack Trace:
+     at Runwick.Postgres.Tests.DeploymentModeTests.ObserveAsync(IServiceProvider reader, String application, String kind, Nullable`1 job) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 74
+   at Runwick.Postgres.Tests.DeploymentModeTests.PauseAsync(DriverFixture f, IServiceProvider control, IServiceProvider reader, String queue) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 89
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 151
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 154
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 154
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 154
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 154
+--- End of stack trace from previous location ---
+[xUnit.net 00:08:33.11]     Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget [SKIP]
+  Skipped Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget [1 ms]
+[xUnit.net 00:10:52.11]     Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay [FAIL]
+  Failed Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay [318 ms]
+  Error Message:
+   WRK-08 needs a Docker-managed server (no RUNWICK_TEST_PG)
+  Stack Trace:
+     at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs:line 618
+   at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs:line 670
+--- End of stack trace from previous location ---
+[xUnit.net 00:10:59.00]     Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes [FAIL]
+  Failed Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes [6 s]
+  Error Message:
+   System.InvalidOperationException : RestartStore needs a container; RUNWICK_TEST_PG points at an external server.
+  Stack Trace:
+     at Runwick.Harness.Store.TestDatabase.RestartAsync(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Store/TestDatabase.cs:line 195
+   at Runwick.Harness.Store.DriverFixture.RestartStore(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Store/DriverFixture.cs:line 179
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 466
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 470
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 483
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 483
+--- End of stack trace from previous location ---
+[xUnit.net 00:11:04.93]     Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound [FAIL]
+  Failed Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound [5 s]
+  Error Message:
+   System.InvalidOperationException : RestartStore needs a container; RUNWICK_TEST_PG points at an external server.
+  Stack Trace:
+     at Runwick.Harness.Store.TestDatabase.RestartAsync(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Store/TestDatabase.cs:line 195
+   at Runwick.Harness.Store.DriverFixture.RestartStore(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Store/DriverFixture.cs:line 179
+   at Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/CapacityFaultTests.cs:line 386
+   at Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/CapacityFaultTests.cs:line 391
+   at Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/CapacityFaultTests.cs:line 403
+   at Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/CapacityFaultTests.cs:line 403
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     7, Passed:   497, Skipped:     4, Total:   508, Duration: 12 m 41 s - Runwick.Postgres.Tests.dll (net10.0)

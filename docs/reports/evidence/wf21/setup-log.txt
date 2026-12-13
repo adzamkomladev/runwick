@@ -1,0 +1,25 @@
+--- the fixture builds on Runwick 0.3.0 packages
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:06.66
+--- the fixture builds on this branch's packages (with workflows)
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.09
+--- the Runwick.Cli 0.3.0 tool installs
+You can invoke the tool using the following command: runwick
+Tool 'runwick.cli' (version '0.3.0') was successfully installed.
+--- the new single-file CLI publishes (eng/smoke-cli-publish.sh)
+linux-x64 single-file publish smoke OK (83M)
+runwick 0.3.0+f40bec523c0f53e5d6823f3b6cdb81dc86348c66 mode version store x
+runwick 0.3.0+fa6c1df733f19effc3b8daa48990ab873d58f50e mode version store x
+version: 0.3.0
+apiVersion: v1
+version: 0.3.0
+apiVersion: v1

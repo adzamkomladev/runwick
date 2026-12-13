@@ -1,0 +1,11 @@
+  Failed Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound [5 s]
+  Error Message:
+   System.InvalidOperationException : RestartStore needs a container; RUNWICK_TEST_PG points at an external server.
+  Stack Trace:
+     at Runwick.Harness.Store.TestDatabase.RestartAsync(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Store/TestDatabase.cs:line 195
+   at Runwick.Harness.Store.DriverFixture.RestartStore(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Store/DriverFixture.cs:line 179
+   at Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/CapacityFaultTests.cs:line 386
+   at Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/CapacityFaultTests.cs:line 391
+   at Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/CapacityFaultTests.cs:line 403
+   at Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/CapacityFaultTests.cs:line 403
+--- End of stack trace from previous location ---

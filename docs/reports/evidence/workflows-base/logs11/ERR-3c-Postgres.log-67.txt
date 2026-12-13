@@ -1,0 +1,11 @@
+  Failed Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes [6 s]
+  Error Message:
+   System.InvalidOperationException : RestartStore needs a container; RUNWICK_TEST_PG points at an external server.
+  Stack Trace:
+     at Runwick.Harness.Store.TestDatabase.RestartAsync(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Store/TestDatabase.cs:line 195
+   at Runwick.Harness.Store.DriverFixture.RestartStore(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Store/DriverFixture.cs:line 179
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 466
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 470
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 483
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 483
+--- End of stack trace from previous location ---

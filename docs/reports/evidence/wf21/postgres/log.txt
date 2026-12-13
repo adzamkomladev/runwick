@@ -1,0 +1,144 @@
+== WF21 postgres: commit 262fe2f8, Runwick 0.3.0 -> 0.3.0, 2026-12-13T10:58:00Z
+--- v0.3.0 creates the store and seeds finished, pending, scheduled and running jobs; its worker is killed holding a lease
+runwick 0.3.0+f40bec523c0f53e5d6823f3b6cdb81dc86348c66 mode seed store postgres
+jobs: 5 succeeded
+SEEDED
+killed the v0.3.0 worker (pid 1182601) while it held the running job's lease
+      5 finished
+      5 pending
+      1 running
+      3 scheduled
+--- the v0.3.0 store is at revision 33
+{"schemaVersion":1,"command":"store status","ok":true,"result":{"storeId":"230a2363-191e-490b-a95f-68b6487ddc8d","storeRevision":33,"binaryRevision":33,"migrationMode":"normal","applications":[{"application":"wf21","admissionMode":"open","gateRevision":1,"requiredCapabilities":"{}"}],"ownedLeases":1,"workerPresences":1,"expiredWorkerPresences":0,"quiescence":"unverified: expired or absent lease and presence rows do not prove that no old process is running; stop processes yourself"},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+revision 33 (expected 33)
+--- runbook step 2: drain (v0.3.0 CLI)
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"open","mode":"drain","revision":2,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- drained: a new v0.3.0 process is refused at startup (admission closed)
+runwick 0.3.0+f40bec523c0f53e5d6823f3b6cdb81dc86348c66 mode smoke store postgres
+fail: Microsoft.Extensions.Hosting.Internal.Host[11]
+      Hosting failed to start
+      Runwick.AdmissionClosedException: Startup refused: the application's admission is closed (application_draining). Reopen it with 'runwick store admission --mode open', then start this process again.
+         at Runwick.Hosting.RunwickRuntime.Applied[T](Task`1 call)
+         at Runwick.Hosting.RunwickRuntime.HandshakeAsync(CancellationToken ct)
+         at Runwick.Hosting.RunwickRuntime.EnsureReadyAsync(CancellationToken ct)
+         at Runwick.Hosting.RunwickHostedService.StartAsync(CancellationToken cancellationToken)
+         at Microsoft.Extensions.Hosting.Internal.Host.<StartAsync>b__14_1(IHostedService service, CancellationToken token)
+         at Microsoft.Extensions.Hosting.Internal.Host.ForeachService[T](IEnumerable`1 services, CancellationToken token, Boolean concurrent, Boolean abortOnFirstException, List`1 exceptions, Func`3 operation)
+REFUSED admission: Startup refused: the application's admission is closed (application_draining). Reopen it with 'runwick store admission --mode open', then start this process again.
+exit 75 (expected 75)
+--- runbook step 3: status shows the killed worker's lease (abandoned, it expires)
+{"schemaVersion":1,"command":"store status","ok":true,"result":{"storeId":"230a2363-191e-490b-a95f-68b6487ddc8d","storeRevision":33,"binaryRevision":33,"migrationMode":"normal","applications":[{"application":"wf21","admissionMode":"drain","gateRevision":2,"requiredCapabilities":"{}"}],"ownedLeases":1,"workerPresences":1,"expiredWorkerPresences":0,"quiescence":"unverified: expired or absent lease and presence rows do not prove that no old process is running; stop processes yourself"},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- runbook step 1, with every process stopped: backup
+-rw-r--r-- 1 root root 397323 Dec 13 11:58 /tmp/tmp.T8VyFPKOND/backup.dump
+--- maintenance (v0.3.0 CLI)
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"drain","mode":"maintenance","revision":3,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- maintenance: a new v0.3.0 process is refused at startup
+runwick 0.3.0+f40bec523c0f53e5d6823f3b6cdb81dc86348c66 mode smoke store postgres
+fail: Microsoft.Extensions.Hosting.Internal.Host[11]
+      Hosting failed to start
+      Runwick.AdmissionClosedException: Startup refused: the application's admission is closed (application_maintenance). Reopen it with 'runwick store admission --mode open', then start this process again.
+         at Runwick.Hosting.RunwickRuntime.Applied[T](Task`1 call)
+         at Runwick.Hosting.RunwickRuntime.HandshakeAsync(CancellationToken ct)
+         at Runwick.Hosting.RunwickRuntime.EnsureReadyAsync(CancellationToken ct)
+         at Runwick.Hosting.RunwickHostedService.StartAsync(CancellationToken cancellationToken)
+         at Microsoft.Extensions.Hosting.Internal.Host.<StartAsync>b__14_1(IHostedService service, CancellationToken token)
+         at Microsoft.Extensions.Hosting.Internal.Host.ForeachService[T](IEnumerable`1 services, CancellationToken token, Boolean concurrent, Boolean abortOnFirstException, List`1 exceptions, Func`3 operation)
+REFUSED admission: Startup refused: the application's admission is closed (application_maintenance). Reopen it with 'runwick store admission --mode open', then start this process again.
+exit 75 (expected 75)
+--- an injected failure makes the new migrate fail with the documented code
+{"schemaVersion":1,"command":"migrate","ok":false,"result":null,"error":{"code":"migration_lock_timeout","message":"Migration 0002_workflows phase expand failed (55P03).","retryable":true,"hint":"Retry when the store is reachable and no other migration runs.","actualRevision":null},"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+exit 4, code migration_lock_timeout (expected migration_lock_timeout)
+--- the failed migration leaves the store at revision 33
+{"schemaVersion":1,"command":"store status","ok":true,"result":{"storeId":"230a2363-191e-490b-a95f-68b6487ddc8d","storeRevision":33,"binaryRevision":33,"migrationMode":"normal","applications":[{"application":"wf21","admissionMode":"maintenance","gateRevision":3,"requiredCapabilities":"{}"}],"ownedLeases":1,"workerPresences":1,"expiredWorkerPresences":1,"quiescence":"unverified: expired or absent lease and presence rows do not prove that no old process is running; stop processes yourself"},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+revision 33 (expected 33)
+--- reopened, the store is usable by v0.3.0: a new job runs (written after the backup)
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"maintenance","mode":"open","revision":4,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+runwick 0.3.0+f40bec523c0f53e5d6823f3b6cdb81dc86348c66 mode smoke store postgres
+jobs: 1 succeeded
+smoke job 01a26f0d-f0cd-7ec5-8f5e-ffdbb33bfea6 succeeded
+--- drain and maintenance again before the real migration
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"open","mode":"drain","revision":5,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"drain","mode":"maintenance","revision":6,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- runbook step 4: the new CLI migrates in place
+{"schemaVersion":1,"command":"migrate","ok":true,"result":{"storeId":"230a2363-191e-490b-a95f-68b6487ddc8d","schemaRevision":34,"appliedPhases":["0002_workflows:expand","0002_workflows:validate","0002_workflows:activate"]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- the store is at revision 34 with the same store ID
+{"schemaVersion":1,"command":"store status","ok":true,"result":{"storeId":"230a2363-191e-490b-a95f-68b6487ddc8d","storeRevision":34,"binaryRevision":34,"migrationMode":"normal","applications":[{"application":"wf21","admissionMode":"maintenance","gateRevision":6,"requiredCapabilities":"{}"}],"ownedLeases":1,"workerPresences":2,"expiredWorkerPresences":1,"quiescence":"unverified: expired or absent lease and presence rows do not prove that no old process is running; stop processes yourself"},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+revision 34 (expected 34)
+store ID 230a2363-191e-490b-a95f-68b6487ddc8d (before 230a2363-191e-490b-a95f-68b6487ddc8d)
+--- runbook step 5: reopen (new CLI)
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"maintenance","mode":"open","revision":7,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- the v0.3.0 binary is refused at revision 34
+runwick 0.3.0+f40bec523c0f53e5d6823f3b6cdb81dc86348c66 mode probe store postgres
+fail: Runwick.Hosting.RunwickRuntime[1703]
+      Store schema incompatible: expected this binary's schema and protocol, actual Store handshake failed: UnsupportedVersion schema_incompatible .
+fail: Microsoft.Extensions.Hosting.Internal.Host[11]
+      Hosting failed to start
+      Runwick.StoreIncompatibleException: Store handshake failed: UnsupportedVersion schema_incompatible 
+         at Runwick.Hosting.RunwickRuntime.Applied[T](Task`1 call)
+         at Runwick.Hosting.RunwickRuntime.HandshakeAsync(CancellationToken ct)
+         at Runwick.Hosting.RunwickRuntime.EnsureReadyAsync(CancellationToken ct)
+         at Runwick.Hosting.RunwickHostedService.StartAsync(CancellationToken cancellationToken)
+         at Microsoft.Extensions.Hosting.Internal.Host.<StartAsync>b__14_1(IHostedService service, CancellationToken token)
+         at Microsoft.Extensions.Hosting.Internal.Host.ForeachService[T](IEnumerable`1 services, CancellationToken token, Boolean concurrent, Boolean abortOnFirstException, List`1 exceptions, Func`3 operation)
+REFUSED StoreIncompatibleException: Store handshake failed: UnsupportedVersion schema_incompatible 
+exit 3 (expected 3)
+--- the v0.3.0 CLI's migrate answers migration_unknown
+{"schemaVersion":1,"command":"migrate","ok":false,"result":null,"error":{"code":"migration_unknown","message":"Applied migration 0002_workflows is not known to this binary (newer store).","retryable":false,"hint":"See the message.","actualRevision":null},"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- every job survives and finishes on the new binary (finished, pending, scheduled, the killed worker's, the after-backup one)
+runwick 0.3.0+fa6c1df733f19effc3b8daa48990ab873d58f50e mode verify store postgres
+jobs: 15 succeeded
+--- no workflow table, index, constraint or function is missing: the upgraded schema equals a fresh migration
+fresh migrate: {"schemaVersion":1,"command":"migrate","ok":true,"result":{"storeId":"4c9922c0-3365-402d-986c-cea5fdb1572c","schemaRevision":34,"appliedPhases":["0001_layout2:expand","0001_layout2:validate","0001_layout2:activate","0002_workflows:expand","0002_workflows:validate","0002_workflows:activate"]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+1484 catalog lines in a fresh store, 1484 after the upgrade, 12 workflow tables after the upgrade
+diff (< fresh, > upgraded), also in schema-diff.txt:
+--- the new CLI's doctor passes on the upgraded store
+{"schemaVersion":1,"command":"doctor","ok":true,"result":{"cliVersion":"0.3.0","cliSchemaRevision":34,"checks":[{"name":"api.reachable","status":"unverified","detail":"context_not_found"},{"name":"store.settings","status":"pass","detail":"server_version_num=180007 encoding=UTF8 synchronous_commit=on"},{"name":"store.migration","status":"pass","detail":"revision 34"}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- new build: two parked runs (signal, timer) and one inside a step, then SIGTERM
+runwick 0.3.0+fa6c1df733f19effc3b8daa48990ab873d58f50e mode wf-start store postgres
+WF_STARTED signal=01a26f0e-fc7d-74c3-914f-8c7c8e7c43e0 timer=01a26f0e-fd40-7cad-b4df-c76930575476 active=01a26f0e-fd5f-781a-a454-02ae9158f31b (active is inside its step)
+Forward change: this branch has no store revision after 34, so the supported forward change is a restart with version 2 of the workflow deployed beside version 1 (migrate run again first).
+--- the forward step: migrate again applies nothing
+{"schemaVersion":1,"command":"migrate","ok":true,"result":{"storeId":"230a2363-191e-490b-a95f-68b6487ddc8d","schemaRevision":34,"appliedPhases":[]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+true
+--- after the restart with v2 beside v1: the parked runs wake and finish on v1 (signal, timer, interrupted step); a new run starts on v2
+runwick 0.3.0+fa6c1df733f19effc3b8daa48990ab873d58f50e mode wf-finish store postgres
+signal to 01a26f0e-fc7d-74c3-914f-8c7c8e7c43e0: Accepted
+ok run 01a26f0e-fc7d-74c3-914f-8c7c8e7c43e0 v1 Completed: signal finished on v1
+ok run 01a26f0e-fd40-7cad-b4df-c76930575476 v1 Completed: timer finished on v1
+ok run 01a26f0e-fd5f-781a-a454-02ae9158f31b v1 Completed: active finished on v1
+ok run 01a26f0f-5833-7c74-8597-f40ff3ef77e8 v2 Completed: new finished on v2
+--- restore step 1: drain and maintenance (new CLI)
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"open","mode":"drain","revision":8,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"drain","mode":"maintenance","revision":9,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- restore step 3: the pre-migration backup is restored over the store
+--- the restored store is at revision 33 with the original store ID
+{"schemaVersion":1,"command":"store status","ok":true,"result":{"storeId":"230a2363-191e-490b-a95f-68b6487ddc8d","storeRevision":33,"binaryRevision":33,"migrationMode":"normal","applications":[{"application":"wf21","admissionMode":"drain","gateRevision":2,"requiredCapabilities":"{}"}],"ownedLeases":1,"workerPresences":1,"expiredWorkerPresences":1,"quiescence":"unverified: expired or absent lease and presence rows do not prove that no old process is running; stop processes yourself"},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+revision 33 (expected 33), store ID 230a2363-191e-490b-a95f-68b6487ddc8d (before the upgrade 230a2363-191e-490b-a95f-68b6487ddc8d)
+--- restore step 5: reopen with the v0.3.0 CLI
+{"schemaVersion":1,"command":"store admission","ok":true,"result":{"changes":[{"application":"wf21","previousMode":"drain","mode":"open","revision":3,"changed":true}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+--- the new binary does not take the reopened restored store as ready (refused)
+runwick 0.3.0+fa6c1df733f19effc3b8daa48990ab873d58f50e mode probe store postgres
+fail: Runwick.Hosting.RunwickRuntime[1703]
+      Store schema incompatible: expected this binary's schema and protocol, actual The store is at schema revision 33; run migrate to upgrade it in place to 34. (schema_incompatible).
+fail: Microsoft.Extensions.Hosting.Internal.Host[11]
+      Hosting failed to start
+      Runwick.StoreIncompatibleException: The store is at schema revision 33; run migrate to upgrade it in place to 34. (schema_incompatible)
+         at Runwick.Postgres.Store.PgStore.DescribeAsync(String application, CancellationToken ct)
+         at Runwick.Postgres.Store.PgStore.DescribeAsync(String application, CancellationToken ct)
+         at Runwick.Postgres.Store.PgStore.DescribeAsync(String application, CancellationToken ct)
+         at Runwick.Hosting.RunwickRuntime.HandshakeAsync(CancellationToken ct)
+         at Runwick.Hosting.RunwickRuntime.EnsureReadyAsync(CancellationToken ct)
+         at Runwick.Hosting.RunwickHostedService.StartAsync(CancellationToken cancellationToken)
+         at Microsoft.Extensions.Hosting.Internal.Host.<StartAsync>b__14_1(IHostedService service, CancellationToken token)
+         at Microsoft.Extensions.Hosting.Internal.Host.ForeachService[T](IEnumerable`1 services, CancellationToken token, Boolean concurrent, Boolean abortOnFirstException, List`1 exceptions, Func`3 operation)
+REFUSED StoreIncompatibleException: The store is at schema revision 33; run migrate to upgrade it in place to 34. (schema_incompatible)
+exit 3 (expected 3)
+--- the new CLI's doctor does not pass the restored store: store.migration warns "run migrate"
+{"schemaVersion":1,"command":"doctor","ok":true,"result":{"cliVersion":"0.3.0","cliSchemaRevision":34,"checks":[{"name":"api.reachable","status":"unverified","detail":"context_not_found"},{"name":"store.settings","status":"pass","detail":"server_version_num=180007 encoding=UTF8 synchronous_commit=on"},{"name":"store.migration","status":"warn","detail":"store revision 33 \u003C CLI 34: run migrate"}]},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":null}}
+exit 0
+true
+--- restore step 6: v0.3.0 finishes every pre-backup job; the job written after the backup is gone
+runwick 0.3.0+f40bec523c0f53e5d6823f3b6cdb81dc86348c66 mode verify store postgres
+jobs: 14 succeeded
+absent 01a26f0d-f0cd-7ec5-8f5e-ffdbb33bfea6: written after the backup, lost by the restore (reconcile: its effect happened, its record is gone)
+Reconcile (restore step 6), written after the backup and lost by the restore: after-backup 01a26f0d-f0cd-7ec5-8f5e-ffdbb33bfea6;wf-signal 01a26f0e-fc7d-74c3-914f-8c7c8e7c43e0;wf-timer 01a26f0e-fd40-7cad-b4df-c76930575476;wf-active 01a26f0e-fd5f-781a-a454-02ae9158f31b;

@@ -1,0 +1,14 @@
+--- a clean consumer restores from the local feed and builds (PackageReference only, empty NuGet cache)
+--- the single-file CLI publishes and passes its smoke (eng/smoke-cli-publish.sh)
+linux-x64 single-file publish smoke OK (83M)
+--- the packaged Grafana dashboard and Prometheus alerts ship in Runwick.OpenTelemetry, equal to ops/
+    27747  2026-12-12 03:24   content/grafana//runwick-overview.json
+     6708  2026-12-12 03:24   content/prometheus//runwick-alerts.yml
+--- the workflow sample runs unchanged from the packages, as its README says (SQLite)
+started run 01a26f06-1b4e-7a3c-822a-34b82cb5c386 (new: True)
+charged; the run is parked and waiting for approval
+approval signal: Accepted
+warn: Runwick.Samples.Workflows.SendReceiptHandler[0]
+      Receipt sent for order d36d67ac-2bbc-453a-9681-3ede6b9a86de.
+Completed: shipped, parcels [parcel-bookx1, parcel-penx3]
+payment provider saw 1 charge

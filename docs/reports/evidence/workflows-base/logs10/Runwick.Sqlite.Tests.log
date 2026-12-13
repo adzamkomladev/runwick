@@ -1,0 +1,7 @@
+Test run for /root/work/Spindle/tests/Runwick.Sqlite.Tests/bin/Debug/net10.0/Runwick.Sqlite.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:56.79]     Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget [SKIP]
+  Skipped Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget [1 ms]
+Results File: /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/logs10/trx/Runwick.Sqlite.Tests.trx
+
+Passed!  - Failed:     0, Passed:   233, Skipped:     1, Total:   234, Duration: 5 m 6 s - Runwick.Sqlite.Tests.dll (net10.0)

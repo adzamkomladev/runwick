@@ -1,0 +1,5 @@
+3 ordinary jobs handled beside the workflow
+RUN 01a26f06-8dc9-7f25-aece-5f56b12b7da6
+READY http://127.0.0.1:5800
+warn: Runwick.Samples.Workflows.SendReceiptHandler[0]
+      Receipt sent for order 9c9dba58-b5de-462f-bc49-14596ded8afa.

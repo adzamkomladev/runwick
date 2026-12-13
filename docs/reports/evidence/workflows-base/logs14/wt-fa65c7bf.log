@@ -1,0 +1,2 @@
+Preparing worktree (detached HEAD fa65c7bf)
+HEAD is now at fa65c7bf SqExecutor: the reader loop's NextRead replaces Next(write), whose write branch had no callers

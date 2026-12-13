@@ -1,0 +1,1484 @@
+column application_controls.actor_subject text
+column application_controls.admission_mode text not null
+column application_controls.application runwick.rw_identifier not null
+column application_controls.created_at timestamp with time zone not null
+column application_controls.required_capabilities jsonb not null
+column application_controls.required_protocol_epoch integer not null
+column application_controls.revision bigint not null
+column application_controls.updated_at timestamp with time zone not null
+column cleanup_progress.application runwick.rw_identifier not null
+column cleanup_progress.caught_up_at timestamp with time zone
+column cleanup_progress.cursor_at timestamp with time zone
+column cleanup_progress.cursor_key text
+column cleanup_progress.day_batches integer not null
+column cleanup_progress.day_failures integer not null
+column cleanup_progress.day_rows bigint not null
+column cleanup_progress.last_batch_at timestamp with time zone
+column cleanup_progress.last_error_at timestamp with time zone
+column cleanup_progress.last_error_code text
+column cleanup_progress.last_rows integer not null
+column cleanup_progress.pass_rows bigint not null
+column cleanup_progress.pass_started_at timestamp with time zone
+column cleanup_progress.record_class text not null
+column cleanup_progress.summary_day date
+column cleanup_progress.total_rows bigint not null
+column concurrency_permits.application runwick.rw_identifier not null
+column concurrency_permits.attempt_id uuid not null
+column concurrency_permits.fencing_value bigint
+column concurrency_permits.job_id uuid not null
+column concurrency_permits.lease_expires_at timestamp with time zone not null
+column concurrency_permits.ownership_token uuid not null
+column concurrency_permits.scope_id uuid not null
+column concurrency_scopes.application runwick.rw_identifier not null
+column concurrency_scopes.capacity integer not null
+column concurrency_scopes.created_at timestamp with time zone not null
+column concurrency_scopes.fencing_counter bigint not null
+column concurrency_scopes.fencing_enabled boolean not null
+column concurrency_scopes.policy_revision bigint not null
+column concurrency_scopes.scope_id uuid not null
+column concurrency_scopes.scope_key runwick.rw_key not null
+column concurrency_scopes.scope_kind text not null
+column concurrency_scopes.updated_at timestamp with time zone not null
+column dispatch_keys.application runwick.rw_identifier not null
+column dispatch_keys.bound_job_id uuid
+column dispatch_keys.business_fingerprint runwick.rw_digest
+column dispatch_keys.created_at timestamp with time zone not null
+column dispatch_keys.expires_at timestamp with time zone
+column dispatch_keys.fingerprint_version integer
+column dispatch_keys.job_name runwick.rw_job_name not null
+column dispatch_keys.key runwick.rw_key not null
+column dispatch_keys.key_kind text not null
+column dispatch_keys.policy_fingerprint runwick.rw_digest
+column dispatch_keys.updated_at timestamp with time zone not null
+column job_attempts.application runwick.rw_identifier not null
+column job_attempts.applied_reason text
+column job_attempts.attempt_id uuid not null
+column job_attempts.authorized_at timestamp with time zone
+column job_attempts.closed_by_command_id uuid
+column job_attempts.disposition text
+column job_attempts.error jsonb
+column job_attempts.execution_elapsed_ms bigint
+column job_attempts.execution_number integer
+column job_attempts.finished_at timestamp with time zone
+column job_attempts.generation integer not null
+column job_attempts.job_id uuid not null
+column job_attempts.next_eligible_at timestamp with time zone
+column job_attempts.outcome text
+column job_attempts.ownership_token uuid not null
+column job_attempts.reservation_number bigint not null
+column job_attempts.reserved_at timestamp with time zone not null
+column job_attempts.retry_delay_ms bigint
+column job_attempts.usage jsonb
+column job_attempts.worker_instance_id uuid not null
+column job_concurrency_requirements.application runwick.rw_identifier not null
+column job_concurrency_requirements.job_id uuid not null
+column job_concurrency_requirements.scope_id uuid not null
+column job_generations.application runwick.rw_identifier not null
+column job_generations.consecutive_unstarted_count integer not null
+column job_generations.created_at timestamp with time zone not null
+column job_generations.created_by text
+column job_generations.created_reason text not null
+column job_generations.execution_timeout_ms bigint
+column job_generations.generation integer not null
+column job_generations.job_id uuid not null
+column job_generations.max_executions integer not null
+column job_generations.max_unstarted_abandonments integer not null
+column job_generations.policy_snapshot_version integer not null
+column job_generations.retry_policy jsonb not null
+column job_generations.retry_policy_version integer not null
+column job_generations.started_count integer not null
+column job_generations.unstarted_retry_policy jsonb not null
+column job_generations.unstarted_retry_policy_version integer not null
+column job_payloads.application runwick.rw_identifier not null
+column job_payloads.headers jsonb not null
+column job_payloads.job_id uuid not null
+column job_payloads.payload_encoding_version integer not null
+column job_payloads.payload_utf8 bytea not null
+column job_payloads.serializer_profile_id runwick.rw_identifier not null
+column job_payloads.serializer_profile_version integer not null
+column job_rate_requirements.application runwick.rw_identifier not null
+column job_rate_requirements.job_id uuid not null
+column job_rate_requirements.rate_scope_id uuid not null
+column jobs.active_unique_key runwick.rw_key
+column jobs.application runwick.rw_identifier not null
+column jobs.cancel_reason text
+column jobs.cancel_requested_at timestamp with time zone
+column jobs.cancel_requested_by text
+column jobs.created_at timestamp with time zone not null
+column jobs.current_attempt_id uuid
+column jobs.detail_expired_at timestamp with time zone
+column jobs.eligible_at timestamp with time zone not null
+column jobs.execution_count bigint not null
+column jobs.generation integer not null
+column jobs.job_id uuid not null
+column jobs.job_name runwick.rw_job_name not null
+column jobs.lease_expires_at timestamp with time zone
+column jobs.ownership_token uuid
+column jobs.payload_retained boolean not null
+column jobs.payload_version integer not null
+column jobs.priority text not null
+column jobs.queue runwick.rw_identifier not null
+column jobs.reservation_count bigint not null
+column jobs.revision bigint not null
+column jobs.serializer_profile_id runwick.rw_identifier not null
+column jobs.serializer_profile_version integer not null
+column jobs.state text not null
+column jobs.terminal_at timestamp with time zone
+column jobs.terminal_reason text
+column jobs.updated_at timestamp with time zone not null
+column jobs.worker_instance_id uuid
+column management_audit.actor_display text
+column management_audit.actor_scheme text not null
+column management_audit.actor_subject text not null
+column management_audit.application runwick.rw_identifier not null
+column management_audit.audit_id bigint not null
+column management_audit.command_id uuid not null
+column management_audit.details jsonb not null
+column management_audit.expected_revision bigint
+column management_audit.occurred_at timestamp with time zone not null
+column management_audit.operation text not null
+column management_audit.reason text
+column management_audit.resulting_revision bigint
+column management_audit.target_id text not null
+column management_audit.target_kind text not null
+column outbox_deliveries.accept_until timestamp with time zone not null
+column outbox_deliveries.application runwick.rw_identifier not null
+column outbox_deliveries.confirmed_profile text not null
+column outbox_deliveries.delivered_at timestamp with time zone not null
+column outbox_deliveries.delivery_fingerprint bytea not null
+column outbox_deliveries.disposition text not null
+column outbox_deliveries.duplicate_match text not null
+column outbox_deliveries.fingerprint_version integer not null
+column outbox_deliveries.first_command_id uuid not null
+column outbox_deliveries.job_id uuid not null
+column outbox_deliveries.message_id uuid not null
+column outbox_deliveries.policy_drift boolean not null
+column outbox_deliveries.retain_until timestamp with time zone not null
+column outbox_deliveries.source_store_id uuid not null
+column pool_controls.application runwick.rw_identifier not null
+column pool_controls.expires_at timestamp with time zone
+column pool_controls.instance_id uuid not null
+column pool_controls.pool_name text not null
+column pool_controls.reason text
+column pool_controls.revision bigint not null
+column pool_controls.target integer
+column pool_controls.updated_at timestamp with time zone not null
+column pool_controls.updated_by text
+column queue_controls.application runwick.rw_identifier not null
+column queue_controls.created_at timestamp with time zone not null
+column queue_controls.paused boolean not null
+column queue_controls.queue runwick.rw_identifier not null
+column queue_controls.revision bigint not null
+column queue_controls.updated_at timestamp with time zone not null
+column queue_controls.updated_by text
+column queue_events.actor_id text
+column queue_events.application runwick.rw_identifier not null
+column queue_events.attempt_id uuid
+column queue_events.command_id uuid
+column queue_events.details jsonb not null
+column queue_events.event_id bigint not null
+column queue_events.event_kind text not null
+column queue_events.job_id uuid
+column queue_events.occurred_at timestamp with time zone not null
+column queue_events.schema_version smallint not null
+column queue_events.tx_id xid8 not null
+column rate_grants.application runwick.rw_identifier not null
+column rate_grants.attempt_id uuid not null
+column rate_grants.authorized_at timestamp with time zone not null
+column rate_grants.job_id uuid not null
+column rate_grants.policy_revision bigint not null
+column rate_grants.rate_scope_id uuid not null
+column rate_scopes.application runwick.rw_identifier not null
+column rate_scopes.created_at timestamp with time zone not null
+column rate_scopes.last_decision_at timestamp with time zone
+column rate_scopes.limit_count integer not null
+column rate_scopes.not_before timestamp with time zone
+column rate_scopes.policy_revision bigint not null
+column rate_scopes.rate_scope_id uuid not null
+column rate_scopes.scope_key runwick.rw_key not null
+column rate_scopes.scope_kind text not null
+column rate_scopes.updated_at timestamp with time zone not null
+column rate_scopes.updated_by text
+column rate_scopes.window_ms bigint not null
+column retention_policies.application runwick.rw_identifier not null
+column retention_policies.audit_hours integer
+column retention_policies.completed_detail_hours integer
+column retention_policies.failed_detail_hours integer
+column retention_policies.job_history_hours integer
+column retention_policies.occurrence_hours integer
+column retention_policies.presence_hours integer not null
+column retention_policies.revision bigint not null
+column retention_policies.scaling_events_hours integer
+column retention_policies.updated_at timestamp with time zone not null
+column retention_policies.updated_by text
+column scaling_events.application runwick.rw_identifier not null
+column scaling_events.candidate integer
+column scaling_events.created_at timestamp with time zone not null
+column scaling_events.desired integer
+column scaling_events.event_id uuid not null
+column scaling_events.instance_id uuid not null
+column scaling_events.membership_digest bigint
+column scaling_events.new_target integer not null
+column scaling_events.old_target integer not null
+column scaling_events.pool_name text not null
+column scaling_events.reason text not null
+column scaling_events.snapshot_at timestamp with time zone
+column schedule_audit_ranges.application runwick.rw_identifier not null
+column schedule_audit_ranges.audit_id bigint not null
+column schedule_audit_ranges.command_id uuid not null
+column schedule_audit_ranges.created_at timestamp with time zone not null
+column schedule_audit_ranges.definition_revision bigint not null
+column schedule_audit_ranges.from_exclusive timestamp with time zone
+column schedule_audit_ranges.reason text not null
+column schedule_audit_ranges.schedule_id uuid not null
+column schedule_audit_ranges.through_inclusive timestamp with time zone not null
+column schedule_definitions.allow_reuse boolean not null
+column schedule_definitions.application runwick.rw_identifier not null
+column schedule_definitions.created_at timestamp with time zone not null
+column schedule_definitions.created_by text
+column schedule_definitions.cron_dialect text
+column schedule_definitions.cron_text text
+column schedule_definitions.cutoff_at timestamp with time zone not null
+column schedule_definitions.definition_fingerprint runwick.rw_digest not null
+column schedule_definitions.due_at timestamp with time zone
+column schedule_definitions.evaluator_profile text
+column schedule_definitions.fold_policy text not null
+column schedule_definitions.gap_policy text not null
+column schedule_definitions.job_name runwick.rw_job_name not null
+column schedule_definitions.kind text not null
+column schedule_definitions.max_batch integer not null
+column schedule_definitions.max_catchup_age_ms bigint not null
+column schedule_definitions.max_episode_jobs integer not null
+column schedule_definitions.misfire_grace_ms bigint not null
+column schedule_definitions.misfire_policy text not null
+column schedule_definitions.overlap_policy text not null
+column schedule_definitions.payload_template bytea not null
+column schedule_definitions.payload_version integer not null
+column schedule_definitions.revision bigint not null
+column schedule_definitions.schedule_id uuid not null
+column schedule_definitions.serializer_profile_id text not null
+column schedule_definitions.serializer_profile_version integer not null
+column schedule_definitions.template jsonb not null
+column schedule_definitions.tzdb_sha256 bytea
+column schedule_definitions.tzdb_version text
+column schedule_definitions.zone_id text
+column schedule_occurrences.application runwick.rw_identifier not null
+column schedule_occurrences.coalesced boolean not null
+column schedule_occurrences.command_id uuid not null
+column schedule_occurrences.covered_from timestamp with time zone
+column schedule_occurrences.covered_through timestamp with time zone
+column schedule_occurrences.definition_revision bigint not null
+column schedule_occurrences.disposition text not null
+column schedule_occurrences.job_id uuid
+column schedule_occurrences.materialized_at timestamp with time zone not null
+column schedule_occurrences.occurrence_key text not null
+column schedule_occurrences.occurrence_kind text not null
+column schedule_occurrences.schedule_id uuid not null
+column schedule_occurrences.scheduled_at timestamp with time zone
+column schedules.application runwick.rw_identifier not null
+column schedules.control_revision bigint not null
+column schedules.created_at timestamp with time zone not null
+column schedules.cursor_revision bigint not null
+column schedules.definition_revision bigint not null
+column schedules.enabled boolean not null
+column schedules.episode_cutoff timestamp with time zone
+column schedules.episode_emitted integer not null
+column schedules.episode_id uuid
+column schedules.episode_limit integer
+column schedules.evaluated_through timestamp with time zone
+column schedules.needs_review boolean not null
+column schedules.next_due_at timestamp with time zone
+column schedules.paused boolean not null
+column schedules.resume_cutoff timestamp with time zone
+column schedules.resume_policy text
+column schedules.review_reason text
+column schedules.scan_after_at timestamp with time zone not null
+column schedules.schedule_id uuid not null
+column schedules.schedule_key runwick.rw_key not null
+column schedules.updated_at timestamp with time zone not null
+column schedules.updated_by text
+column schema_migrations.checkpoint jsonb
+column schema_migrations.checksum runwick.rw_digest not null
+column schema_migrations.completed_at timestamp with time zone
+column schema_migrations.diagnostic_code text
+column schema_migrations.migration_id text not null
+column schema_migrations.phase text not null
+column schema_migrations.runner_build text not null
+column schema_migrations.started_at timestamp with time zone not null
+column schema_migrations.state text not null
+column schema_migrations.target_schema_revision bigint not null
+column storage_commands_durable.application runwick.rw_identifier not null
+column storage_commands_durable.command_id uuid not null
+column storage_commands_durable.decided_at timestamp with time zone
+column storage_commands_durable.fingerprint runwick.rw_digest not null
+column storage_commands_durable.fingerprint_version integer not null
+column storage_commands_durable.not_after timestamp with time zone not null
+column storage_commands_durable.operation text not null
+column storage_commands_durable.operation_version integer not null
+column storage_commands_durable.protocol_epoch integer not null
+column storage_commands_durable.receipt_codec_version integer not null
+column storage_commands_durable.result jsonb
+column storage_commands_durable.retain_until timestamp with time zone not null
+column storage_commands_durable.retention_class text not null
+column storage_commands_durable.status text
+column storage_commands_ownership.application runwick.rw_identifier not null
+column storage_commands_ownership.command_id uuid not null
+column storage_commands_ownership.decided_at timestamp with time zone
+column storage_commands_ownership.fingerprint runwick.rw_digest not null
+column storage_commands_ownership.fingerprint_version integer not null
+column storage_commands_ownership.not_after timestamp with time zone not null
+column storage_commands_ownership.operation text not null
+column storage_commands_ownership.operation_version integer not null
+column storage_commands_ownership.protocol_epoch integer not null
+column storage_commands_ownership.receipt_codec_version integer not null
+column storage_commands_ownership.result jsonb
+column storage_commands_ownership.retain_until timestamp with time zone not null
+column storage_commands_ownership.retention_class text not null
+column storage_commands_ownership.status text
+column store_metadata.compatibility_manifest jsonb not null
+column store_metadata.compatibility_manifest_version integer not null
+column store_metadata.fault_hooks boolean not null
+column store_metadata.manifest_digest runwick.rw_digest not null
+column store_metadata.migration_mode text not null
+column store_metadata.protocol_epoch integer not null
+column store_metadata.revision bigint not null
+column store_metadata.schema_revision bigint not null
+column store_metadata.singleton_id smallint not null
+column store_metadata.store_id uuid not null
+column store_metadata.updated_at timestamp with time zone not null
+column wf_activations.claimed_at timestamp with time zone not null
+column wf_activations.eligible_at timestamp with time zone not null
+column wf_activations.reason text not null
+column wf_activations.run_id uuid not null
+column wf_activations.seq bigint not null
+column wf_activations.wait_id text
+column wf_attributes.name text not null
+column wf_attributes.run_id uuid not null
+column wf_attributes.value text not null
+column wf_bindings.application runwick.rw_identifier not null
+column wf_bindings.business_id runwick.rw_key not null
+column wf_bindings.created_at timestamp with time zone not null
+column wf_bindings.input_digest runwick.rw_digest not null
+column wf_bindings.name runwick.rw_identifier not null
+column wf_bindings.run_id uuid not null
+column wf_child_jobs.application runwick.rw_identifier not null
+column wf_child_jobs.created_at timestamp with time zone not null
+column wf_child_jobs.job_id uuid not null
+column wf_child_jobs.run_id uuid not null
+column wf_child_jobs.wait_id text not null
+column wf_history.actor_display text
+column wf_history.actor_scheme text not null
+column wf_history.actor_subject text not null
+column wf_history.command_id uuid not null
+column wf_history.details jsonb not null
+column wf_history.expected_revision bigint not null
+column wf_history.generation integer not null
+column wf_history.occurred_at timestamp with time zone not null
+column wf_history.operation text not null
+column wf_history.reason text
+column wf_history.resulting_revision bigint not null
+column wf_history.run_id uuid not null
+column wf_inbox.accepted_at timestamp with time zone not null
+column wf_inbox.consumed_by_wait text
+column wf_inbox.correlation_id text
+column wf_inbox.event_name text not null
+column wf_inbox.message_id runwick.rw_key not null
+column wf_inbox.payload bytea not null
+column wf_inbox.run_id uuid not null
+column wf_inbox.seq bigint not null
+column wf_runs.abandon_reason text
+column wf_runs.activation_job uuid
+column wf_runs.activation_seq bigint not null
+column wf_runs.application runwick.rw_identifier not null
+column wf_runs.attr_attempt uuid
+column wf_runs.attr_seq bigint
+column wf_runs.business_id runwick.rw_key not null
+column wf_runs.chain_depth integer not null
+column wf_runs.cleanup_error text
+column wf_runs.cleanup_state text
+column wf_runs.compensation_error text
+column wf_runs.compensation_state text
+column wf_runs.compensation_steps text[]
+column wf_runs.completed_at timestamp with time zone
+column wf_runs.created_at timestamp with time zone not null
+column wf_runs.deadline_at timestamp with time zone
+column wf_runs.detail_expired_at timestamp with time zone
+column wf_runs.detail_purge_at timestamp with time zone
+column wf_runs.error_code text
+column wf_runs.error_message text
+column wf_runs.generation integer not null
+column wf_runs.input bytea not null
+column wf_runs.name runwick.rw_identifier not null
+column wf_runs.owner_attempt uuid
+column wf_runs.owner_job uuid
+column wf_runs.parent_run_id uuid
+column wf_runs.parent_wait_id text
+column wf_runs.paused_at timestamp with time zone
+column wf_runs.predecessor_run_id uuid
+column wf_runs.prior_state text
+column wf_runs.queue runwick.rw_identifier not null
+column wf_runs.result bytea
+column wf_runs.revision bigint not null
+column wf_runs.run_id uuid not null
+column wf_runs.source_kind text
+column wf_runs.source_run_id uuid
+column wf_runs.source_step_id text
+column wf_runs.state text not null
+column wf_runs.successor_run_id uuid
+column wf_runs.trace_parent text
+column wf_runs.updated_at timestamp with time zone not null
+column wf_runs.version integer not null
+column wf_runs.woke_waits text
+column wf_start_commands.application runwick.rw_identifier not null
+column wf_start_commands.business_id runwick.rw_key not null
+column wf_start_commands.command_id uuid not null
+column wf_start_commands.created_at timestamp with time zone not null
+column wf_start_commands.input_digest runwick.rw_digest not null
+column wf_start_commands.name runwick.rw_identifier not null
+column wf_step_attempts.attempt integer not null
+column wf_step_attempts.ended_at timestamp with time zone not null
+column wf_step_attempts.error_code text
+column wf_step_attempts.outcome text not null
+column wf_step_attempts.run_id uuid not null
+column wf_step_attempts.started_at timestamp with time zone not null
+column wf_step_attempts.step_id text not null
+column wf_step_attempts.usage text
+column wf_steps.attempts integer not null
+column wf_steps.completed_at timestamp with time zone not null
+column wf_steps.created_at timestamp with time zone not null
+column wf_steps.depends_on text
+column wf_steps.digest runwick.rw_digest not null
+column wf_steps.error_code text
+column wf_steps.error_message text
+column wf_steps.generation integer not null
+column wf_steps.inherited_from uuid
+column wf_steps.key text
+column wf_steps.kind text not null
+column wf_steps.name text not null
+column wf_steps.occurrence integer not null
+column wf_steps.ordinal integer not null
+column wf_steps.result bytea
+column wf_steps.result_type text
+column wf_steps.run_id uuid not null
+column wf_steps.state text not null
+column wf_steps.step_id text not null
+column wf_superseded.command_id uuid not null
+column wf_superseded.data jsonb not null
+column wf_superseded.generation integer not null
+column wf_superseded.record_id text not null
+column wf_superseded.record_kind text not null
+column wf_superseded.run_id uuid not null
+column wf_superseded.superseded_at timestamp with time zone not null
+column wf_waits.child_id uuid
+column wf_waits.correlation_id text
+column wf_waits.created_at timestamp with time zone not null
+column wf_waits.depends_on text
+column wf_waits.digest bytea
+column wf_waits.due_at timestamp with time zone
+column wf_waits.error_code text
+column wf_waits.error_message text
+column wf_waits.event_name text
+column wf_waits.event_type text
+column wf_waits.group_id text
+column wf_waits.kind text not null
+column wf_waits.message_id text
+column wf_waits.resolved_at timestamp with time zone
+column wf_waits.result bytea
+column wf_waits.run_id uuid not null
+column wf_waits.state text not null
+column wf_waits.timer_job uuid
+column wf_waits.wait_id text not null
+column worker_capabilities.application runwick.rw_identifier not null
+column worker_capabilities.capability_revision bigint not null
+column worker_capabilities.instance_id uuid not null
+column worker_capabilities.job_name runwick.rw_job_name not null
+column worker_capabilities.payload_version integer not null
+column worker_capabilities.serializer_profile_id runwick.rw_identifier not null
+column worker_capabilities.serializer_profile_version integer not null
+column worker_instances.application runwick.rw_identifier not null
+column worker_instances.build_id text not null
+column worker_instances.capability_revision bigint not null
+column worker_instances.detail jsonb
+column worker_instances.expires_at timestamp with time zone not null
+column worker_instances.heartbeat_at timestamp with time zone not null
+column worker_instances.host_name text not null
+column worker_instances.instance_id uuid not null
+column worker_instances.pool_targets jsonb not null
+column worker_instances.presence_sequence bigint not null
+column worker_instances.process_id integer not null
+column worker_instances.started_at timestamp with time zone not null
+column worker_instances.status text not null
+column worker_instances.subscriptions jsonb not null
+column worker_subscriptions.application runwick.rw_identifier not null
+column worker_subscriptions.instance_id uuid not null
+column worker_subscriptions.queue runwick.rw_identifier not null
+constraint - rw_digest_length CHECK ((octet_length(VALUE) = 32))
+constraint - rw_identifier_grammar CHECK (((octet_length(VALUE) >= 1) AND (octet_length(VALUE) <= 128) AND (VALUE ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$'::text)))
+constraint - rw_job_name_grammar CHECK (((octet_length(VALUE) >= 1) AND (octet_length(VALUE) <= 200) AND (VALUE ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$'::text)))
+constraint - rw_key_bytes CHECK (((octet_length(VALUE) >= 1) AND (octet_length(VALUE) <= 512)))
+constraint - rw_key_no_control CHECK ((VALUE !~ '[\u0001-\u001F\u007F-\u009F]'::text))
+constraint runwick.application_controls application_controls_actor_ck CHECK (((actor_subject IS NULL) OR ((octet_length(actor_subject) >= 1) AND (octet_length(actor_subject) <= 256))))
+constraint runwick.application_controls application_controls_admission_mode_not_null NOT NULL admission_mode
+constraint runwick.application_controls application_controls_application_not_null NOT NULL application
+constraint runwick.application_controls application_controls_capabilities_ck CHECK ((jsonb_typeof(required_capabilities) = 'object'::text))
+constraint runwick.application_controls application_controls_created_at_not_null NOT NULL created_at
+constraint runwick.application_controls application_controls_epoch_ck CHECK ((required_protocol_epoch >= 1))
+constraint runwick.application_controls application_controls_mode_ck CHECK ((admission_mode = ANY (ARRAY['open'::text, 'drain'::text, 'maintenance'::text])))
+constraint runwick.application_controls application_controls_pk PRIMARY KEY (application)
+constraint runwick.application_controls application_controls_required_capabilities_not_null NOT NULL required_capabilities
+constraint runwick.application_controls application_controls_required_protocol_epoch_not_null NOT NULL required_protocol_epoch
+constraint runwick.application_controls application_controls_revision_ck CHECK ((revision >= 1))
+constraint runwick.application_controls application_controls_revision_not_null NOT NULL revision
+constraint runwick.application_controls application_controls_updated_at_not_null NOT NULL updated_at
+constraint runwick.cleanup_progress cleanup_progress_application_not_null NOT NULL application
+constraint runwick.cleanup_progress cleanup_progress_class_ck CHECK ((record_class = ANY (ARRAY['job_detail_completed'::text, 'job_detail_failed'::text, 'job_history'::text, 'job_events'::text, 'management_audit'::text, 'schedule_audit'::text, 'scaling_events'::text, 'schedule_occurrences'::text, 'worker_presence'::text, 'receipts_ownership'::text, 'receipts_durable'::text, 'dispatch_keys'::text, 'rate_grants'::text, 'outbox_deliveries'::text])))
+constraint runwick.cleanup_progress cleanup_progress_day_batches_not_null NOT NULL day_batches
+constraint runwick.cleanup_progress cleanup_progress_day_failures_not_null NOT NULL day_failures
+constraint runwick.cleanup_progress cleanup_progress_day_rows_not_null NOT NULL day_rows
+constraint runwick.cleanup_progress cleanup_progress_error_ck CHECK (((last_error_code IS NULL) OR (octet_length(last_error_code) <= 64)))
+constraint runwick.cleanup_progress cleanup_progress_last_rows_not_null NOT NULL last_rows
+constraint runwick.cleanup_progress cleanup_progress_pass_rows_not_null NOT NULL pass_rows
+constraint runwick.cleanup_progress cleanup_progress_pk PRIMARY KEY (application, record_class)
+constraint runwick.cleanup_progress cleanup_progress_record_class_not_null NOT NULL record_class
+constraint runwick.cleanup_progress cleanup_progress_total_rows_not_null NOT NULL total_rows
+constraint runwick.concurrency_permits concurrency_permits_application_not_null NOT NULL application
+constraint runwick.concurrency_permits concurrency_permits_attempt_fk FOREIGN KEY (application, job_id, attempt_id) REFERENCES runwick.job_attempts(application, job_id, attempt_id)
+constraint runwick.concurrency_permits concurrency_permits_attempt_id_not_null NOT NULL attempt_id
+constraint runwick.concurrency_permits concurrency_permits_fence_ck CHECK (((fencing_value IS NULL) OR (fencing_value >= 1)))
+constraint runwick.concurrency_permits concurrency_permits_job_id_not_null NOT NULL job_id
+constraint runwick.concurrency_permits concurrency_permits_lease_expires_at_not_null NOT NULL lease_expires_at
+constraint runwick.concurrency_permits concurrency_permits_lease_ms_ck CHECK ((lease_expires_at = runwick.ms_floor(lease_expires_at)))
+constraint runwick.concurrency_permits concurrency_permits_ownership_token_not_null NOT NULL ownership_token
+constraint runwick.concurrency_permits concurrency_permits_pk PRIMARY KEY (application, scope_id, attempt_id)
+constraint runwick.concurrency_permits concurrency_permits_requirement_fk FOREIGN KEY (application, job_id, scope_id) REFERENCES runwick.job_concurrency_requirements(application, job_id, scope_id)
+constraint runwick.concurrency_permits concurrency_permits_scope_fk FOREIGN KEY (application, scope_id) REFERENCES runwick.concurrency_scopes(application, scope_id)
+constraint runwick.concurrency_permits concurrency_permits_scope_id_not_null NOT NULL scope_id
+constraint runwick.concurrency_scopes concurrency_scopes_application_not_null NOT NULL application
+constraint runwick.concurrency_scopes concurrency_scopes_capacity_ck CHECK ((capacity >= 0))
+constraint runwick.concurrency_scopes concurrency_scopes_capacity_not_null NOT NULL capacity
+constraint runwick.concurrency_scopes concurrency_scopes_created_at_not_null NOT NULL created_at
+constraint runwick.concurrency_scopes concurrency_scopes_fencing_ck CHECK (((fencing_counter >= 0) AND (fencing_enabled OR (fencing_counter = 0))))
+constraint runwick.concurrency_scopes concurrency_scopes_fencing_counter_not_null NOT NULL fencing_counter
+constraint runwick.concurrency_scopes concurrency_scopes_fencing_enabled_not_null NOT NULL fencing_enabled
+constraint runwick.concurrency_scopes concurrency_scopes_fencing_kind_ck CHECK (((NOT fencing_enabled) OR (scope_kind = 'resource'::text)))
+constraint runwick.concurrency_scopes concurrency_scopes_kind_v2_ck CHECK ((scope_kind = ANY (ARRAY['queue'::text, 'job-type'::text, 'resource'::text, 'schedule'::text])))
+constraint runwick.concurrency_scopes concurrency_scopes_natural_uq UNIQUE (application, scope_kind, scope_key)
+constraint runwick.concurrency_scopes concurrency_scopes_pk PRIMARY KEY (application, scope_id)
+constraint runwick.concurrency_scopes concurrency_scopes_policy_revision_not_null NOT NULL policy_revision
+constraint runwick.concurrency_scopes concurrency_scopes_revision_ck CHECK ((policy_revision >= 1))
+constraint runwick.concurrency_scopes concurrency_scopes_scope_id_not_null NOT NULL scope_id
+constraint runwick.concurrency_scopes concurrency_scopes_scope_key_not_null NOT NULL scope_key
+constraint runwick.concurrency_scopes concurrency_scopes_scope_kind_not_null NOT NULL scope_kind
+constraint runwick.concurrency_scopes concurrency_scopes_updated_at_not_null NOT NULL updated_at
+constraint runwick.dispatch_keys dispatch_keys_application_not_null NOT NULL application
+constraint runwick.dispatch_keys dispatch_keys_binding_ck CHECK (
+CASE key_kind
+    WHEN 'active'::text THEN ((business_fingerprint IS NULL) AND (policy_fingerprint IS NULL) AND (fingerprint_version IS NULL) AND (expires_at IS NULL))
+    ELSE (((bound_job_id IS NULL) AND (business_fingerprint IS NULL) AND (policy_fingerprint IS NULL) AND (fingerprint_version IS NULL) AND (expires_at IS NULL)) OR ((bound_job_id IS NOT NULL) AND (business_fingerprint IS NOT NULL) AND (policy_fingerprint IS NOT NULL) AND (fingerprint_version IS NOT NULL) AND (expires_at IS NOT NULL)))
+END)
+constraint runwick.dispatch_keys dispatch_keys_created_at_not_null NOT NULL created_at
+constraint runwick.dispatch_keys dispatch_keys_expires_ms_ck CHECK (((expires_at IS NULL) OR (expires_at = runwick.ms_floor(expires_at))))
+constraint runwick.dispatch_keys dispatch_keys_fingerprint_version_ck CHECK (((fingerprint_version IS NULL) OR (fingerprint_version >= 1)))
+constraint runwick.dispatch_keys dispatch_keys_job_name_not_null NOT NULL job_name
+constraint runwick.dispatch_keys dispatch_keys_key_kind_not_null NOT NULL key_kind
+constraint runwick.dispatch_keys dispatch_keys_key_not_null NOT NULL key
+constraint runwick.dispatch_keys dispatch_keys_kind_ck CHECK ((key_kind = ANY (ARRAY['active'::text, 'window'::text])))
+constraint runwick.dispatch_keys dispatch_keys_pk PRIMARY KEY (application, job_name, key_kind, key)
+constraint runwick.dispatch_keys dispatch_keys_updated_at_not_null NOT NULL updated_at
+constraint runwick.job_attempts job_attempts_application_not_null NOT NULL application
+constraint runwick.job_attempts job_attempts_attempt_id_not_null NOT NULL attempt_id
+constraint runwick.job_attempts job_attempts_authorized_ck CHECK (((execution_number IS NULL) = (authorized_at IS NULL)))
+constraint runwick.job_attempts job_attempts_closed_ck CHECK ((((finished_at IS NULL) = (outcome IS NULL)) AND ((finished_at IS NULL) = (disposition IS NULL)) AND ((finished_at IS NULL) = (closed_by_command_id IS NULL))))
+constraint runwick.job_attempts job_attempts_disposition_ck CHECK (((disposition IS NULL) OR (disposition = ANY (ARRAY['pending'::text, 'retrying'::text, 'succeeded'::text, 'failed'::text, 'cancelled'::text]))))
+constraint runwick.job_attempts job_attempts_elapsed_ck CHECK (((execution_elapsed_ms IS NULL) OR ((execution_elapsed_ms >= 0) AND (execution_number IS NOT NULL))))
+constraint runwick.job_attempts job_attempts_error_ck CHECK (((error IS NULL) OR ((jsonb_typeof(error) = 'object'::text) AND (octet_length((error)::text) <= 20480))))
+constraint runwick.job_attempts job_attempts_executed_outcome_ck CHECK (((outcome IS NULL) OR ((outcome = ANY (ARRAY['succeeded'::text, 'retryable_failure'::text, 'permanent_failure'::text, 'user_cancelled'::text, 'interrupted'::text, 'timed_out'::text, 'abandoned_running'::text])) = (execution_number IS NOT NULL))))
+constraint runwick.job_attempts job_attempts_execution_number_ck CHECK (((execution_number IS NULL) OR (execution_number >= 1)))
+constraint runwick.job_attempts job_attempts_execution_uq UNIQUE (application, job_id, generation, execution_number)
+constraint runwick.job_attempts job_attempts_generation_fk FOREIGN KEY (application, job_id, generation) REFERENCES runwick.job_generations(application, job_id, generation) ON DELETE CASCADE
+constraint runwick.job_attempts job_attempts_generation_not_null NOT NULL generation
+constraint runwick.job_attempts job_attempts_job_attempt_uq UNIQUE (application, job_id, attempt_id)
+constraint runwick.job_attempts job_attempts_job_id_not_null NOT NULL job_id
+constraint runwick.job_attempts job_attempts_outcome_ck CHECK (((outcome IS NULL) OR (outcome = ANY (ARRAY['succeeded'::text, 'retryable_failure'::text, 'permanent_failure'::text, 'user_cancelled'::text, 'interrupted'::text, 'timed_out'::text, 'abandoned_before_start'::text, 'abandoned_running'::text, 'released'::text, 'cancelled_before_start'::text, 'admission_deferred'::text]))))
+constraint runwick.job_attempts job_attempts_ownership_token_not_null NOT NULL ownership_token
+constraint runwick.job_attempts job_attempts_pk PRIMARY KEY (application, attempt_id)
+constraint runwick.job_attempts job_attempts_reason_ck CHECK (((applied_reason IS NOT NULL) = (disposition = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text]))))
+constraint runwick.job_attempts job_attempts_reservation_number_ck CHECK ((reservation_number >= 1))
+constraint runwick.job_attempts job_attempts_reservation_number_not_null NOT NULL reservation_number
+constraint runwick.job_attempts job_attempts_reservation_uq UNIQUE (application, job_id, reservation_number)
+constraint runwick.job_attempts job_attempts_reserved_at_not_null NOT NULL reserved_at
+constraint runwick.job_attempts job_attempts_retry_ck CHECK ((((retry_delay_ms IS NULL) = (next_eligible_at IS NULL)) AND ((retry_delay_ms IS NULL) OR ((retry_delay_ms >= 1) AND (disposition = ANY (ARRAY['pending'::text, 'retrying'::text]))))))
+constraint runwick.job_attempts job_attempts_worker_instance_id_not_null NOT NULL worker_instance_id
+constraint runwick.job_concurrency_requirements job_concurrency_requirements_application_not_null NOT NULL application
+constraint runwick.job_concurrency_requirements job_concurrency_requirements_job_fk FOREIGN KEY (application, job_id) REFERENCES runwick.jobs(application, job_id) ON DELETE CASCADE
+constraint runwick.job_concurrency_requirements job_concurrency_requirements_job_id_not_null NOT NULL job_id
+constraint runwick.job_concurrency_requirements job_concurrency_requirements_pk PRIMARY KEY (application, job_id, scope_id)
+constraint runwick.job_concurrency_requirements job_concurrency_requirements_scope_fk FOREIGN KEY (application, scope_id) REFERENCES runwick.concurrency_scopes(application, scope_id)
+constraint runwick.job_concurrency_requirements job_concurrency_requirements_scope_id_not_null NOT NULL scope_id
+constraint runwick.job_generations job_generations_application_not_null NOT NULL application
+constraint runwick.job_generations job_generations_consecutive_unstarted_count_not_null NOT NULL consecutive_unstarted_count
+constraint runwick.job_generations job_generations_created_at_not_null NOT NULL created_at
+constraint runwick.job_generations job_generations_created_by_ck CHECK (((created_by IS NULL) OR ((octet_length(created_by) >= 1) AND (octet_length(created_by) <= 256))))
+constraint runwick.job_generations job_generations_created_reason_not_null NOT NULL created_reason
+constraint runwick.job_generations job_generations_generation_ck CHECK ((generation >= 1))
+constraint runwick.job_generations job_generations_generation_not_null NOT NULL generation
+constraint runwick.job_generations job_generations_job_fk FOREIGN KEY (application, job_id) REFERENCES runwick.jobs(application, job_id) ON DELETE CASCADE
+constraint runwick.job_generations job_generations_job_id_not_null NOT NULL job_id
+constraint runwick.job_generations job_generations_max_executions_ck CHECK (((max_executions >= 1) AND (max_executions <= 100)))
+constraint runwick.job_generations job_generations_max_executions_not_null NOT NULL max_executions
+constraint runwick.job_generations job_generations_max_unstarted_abandonments_not_null NOT NULL max_unstarted_abandonments
+constraint runwick.job_generations job_generations_max_unstarted_ck CHECK (((max_unstarted_abandonments >= 1) AND (max_unstarted_abandonments <= 100)))
+constraint runwick.job_generations job_generations_pk PRIMARY KEY (application, job_id, generation)
+constraint runwick.job_generations job_generations_policy_snapshot_version_not_null NOT NULL policy_snapshot_version
+constraint runwick.job_generations job_generations_reason_ck CHECK ((created_reason = ANY (ARRAY['initial'::text, 'scheduled'::text, 'manual_retry'::text, 'rerun_succeeded'::text])))
+constraint runwick.job_generations job_generations_retry_ck CHECK (((jsonb_typeof(retry_policy) = 'object'::text) AND (retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text])))
+constraint runwick.job_generations job_generations_retry_policy_not_null NOT NULL retry_policy
+constraint runwick.job_generations job_generations_retry_policy_version_not_null NOT NULL retry_policy_version
+constraint runwick.job_generations job_generations_retry_version_ck CHECK (((retry_policy_version >= 1) AND (unstarted_retry_policy_version >= 1)))
+constraint runwick.job_generations job_generations_snapshot_version_ck CHECK ((policy_snapshot_version >= 1))
+constraint runwick.job_generations job_generations_started_ck CHECK (((started_count >= 0) AND (started_count <= max_executions)))
+constraint runwick.job_generations job_generations_started_count_not_null NOT NULL started_count
+constraint runwick.job_generations job_generations_timeout_ck CHECK (((execution_timeout_ms IS NULL) OR ((execution_timeout_ms >= 1) AND (execution_timeout_ms <= '2592000000'::bigint))))
+constraint runwick.job_generations job_generations_unstarted_ck CHECK (((consecutive_unstarted_count >= 0) AND (consecutive_unstarted_count <= max_unstarted_abandonments)))
+constraint runwick.job_generations job_generations_unstarted_retry_ck CHECK (((jsonb_typeof(unstarted_retry_policy) = 'object'::text) AND (unstarted_retry_policy ?& ARRAY['backoff'::text, 'evaluatorVersion'::text, 'initialDelay'::text, 'jitterKind'::text, 'maximumDelay'::text])))
+constraint runwick.job_generations job_generations_unstarted_retry_policy_not_null NOT NULL unstarted_retry_policy
+constraint runwick.job_generations job_generations_unstarted_retry_policy_version_not_null NOT NULL unstarted_retry_policy_version
+constraint runwick.job_payloads job_payloads_application_not_null NOT NULL application
+constraint runwick.job_payloads job_payloads_encoding_ck CHECK ((payload_encoding_version = 1))
+constraint runwick.job_payloads job_payloads_headers_ck CHECK (((jsonb_typeof(headers) = 'object'::text) AND (jsonb_typeof((headers -> 'business'::text)) = 'object'::text) AND (jsonb_typeof((headers -> 'diagnostic'::text)) = 'object'::text)))
+constraint runwick.job_payloads job_payloads_headers_not_null NOT NULL headers
+constraint runwick.job_payloads job_payloads_job_fk FOREIGN KEY (application, job_id) REFERENCES runwick.jobs(application, job_id) ON DELETE CASCADE
+constraint runwick.job_payloads job_payloads_job_id_not_null NOT NULL job_id
+constraint runwick.job_payloads job_payloads_payload_encoding_version_not_null NOT NULL payload_encoding_version
+constraint runwick.job_payloads job_payloads_payload_utf8_not_null NOT NULL payload_utf8
+constraint runwick.job_payloads job_payloads_pk PRIMARY KEY (application, job_id)
+constraint runwick.job_payloads job_payloads_serializer_profile_id_not_null NOT NULL serializer_profile_id
+constraint runwick.job_payloads job_payloads_serializer_profile_version_not_null NOT NULL serializer_profile_version
+constraint runwick.job_payloads job_payloads_size_ck CHECK (((octet_length(payload_utf8) >= 2) AND (octet_length(payload_utf8) <= 1048576)))
+constraint runwick.job_rate_requirements job_rate_requirements_application_not_null NOT NULL application
+constraint runwick.job_rate_requirements job_rate_requirements_job_fk FOREIGN KEY (application, job_id) REFERENCES runwick.jobs(application, job_id) ON DELETE CASCADE
+constraint runwick.job_rate_requirements job_rate_requirements_job_id_not_null NOT NULL job_id
+constraint runwick.job_rate_requirements job_rate_requirements_pk PRIMARY KEY (application, job_id, rate_scope_id)
+constraint runwick.job_rate_requirements job_rate_requirements_rate_scope_id_not_null NOT NULL rate_scope_id
+constraint runwick.job_rate_requirements job_rate_requirements_scope_fk FOREIGN KEY (application, rate_scope_id) REFERENCES runwick.rate_scopes(application, rate_scope_id)
+constraint runwick.jobs jobs_application_not_null NOT NULL application
+constraint runwick.jobs jobs_cancel_by_ck CHECK (((cancel_requested_by IS NULL) OR ((octet_length(cancel_requested_by) >= 1) AND (octet_length(cancel_requested_by) <= 256))))
+constraint runwick.jobs jobs_cancel_ck CHECK (((cancel_requested_at IS NOT NULL) OR ((cancel_reason IS NULL) AND (cancel_requested_by IS NULL))))
+constraint runwick.jobs jobs_cancel_reason_ck CHECK (((cancel_reason IS NULL) OR (octet_length(cancel_reason) <= 512)))
+constraint runwick.jobs jobs_created_at_not_null NOT NULL created_at
+constraint runwick.jobs jobs_current_attempt_fk FOREIGN KEY (application, job_id, current_attempt_id) REFERENCES runwick.job_attempts(application, job_id, attempt_id) DEFERRABLE INITIALLY DEFERRED
+constraint runwick.jobs jobs_current_generation_fk FOREIGN KEY (application, job_id, generation) REFERENCES runwick.job_generations(application, job_id, generation) DEFERRABLE INITIALLY DEFERRED
+constraint runwick.jobs jobs_detail_expired_ck CHECK (((detail_expired_at IS NULL) OR (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text]))))
+constraint runwick.jobs jobs_eligible_at_not_null NOT NULL eligible_at
+constraint runwick.jobs jobs_eligible_ms_ck CHECK ((eligible_at = runwick.ms_floor(eligible_at)))
+constraint runwick.jobs jobs_execution_count_ck CHECK (((execution_count >= 0) AND (execution_count <= reservation_count)))
+constraint runwick.jobs jobs_execution_count_not_null NOT NULL execution_count
+constraint runwick.jobs jobs_generation_ck CHECK ((generation >= 1))
+constraint runwick.jobs jobs_generation_not_null NOT NULL generation
+constraint runwick.jobs jobs_job_id_not_null NOT NULL job_id
+constraint runwick.jobs jobs_job_name_not_null NOT NULL job_name
+constraint runwick.jobs jobs_lease_ms_ck CHECK (((lease_expires_at IS NULL) OR (lease_expires_at = runwick.ms_floor(lease_expires_at))))
+constraint runwick.jobs jobs_ownership_ck CHECK (
+CASE
+    WHEN (state = ANY (ARRAY['reserved'::text, 'running'::text])) THEN ((current_attempt_id IS NOT NULL) AND (worker_instance_id IS NOT NULL) AND (ownership_token IS NOT NULL) AND (lease_expires_at IS NOT NULL))
+    ELSE ((current_attempt_id IS NULL) AND (worker_instance_id IS NULL) AND (ownership_token IS NULL) AND (lease_expires_at IS NULL))
+END)
+constraint runwick.jobs jobs_payload_retained_ck CHECK ((payload_retained OR (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text]))))
+constraint runwick.jobs jobs_payload_retained_not_null NOT NULL payload_retained
+constraint runwick.jobs jobs_payload_version_ck CHECK ((payload_version >= 1))
+constraint runwick.jobs jobs_payload_version_not_null NOT NULL payload_version
+constraint runwick.jobs jobs_pk PRIMARY KEY (application, job_id)
+constraint runwick.jobs jobs_priority_ck CHECK ((priority = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))
+constraint runwick.jobs jobs_priority_not_null NOT NULL priority
+constraint runwick.jobs jobs_profile_fixed TRIGGER
+constraint runwick.jobs jobs_profile_version_ck CHECK ((serializer_profile_version >= 1))
+constraint runwick.jobs jobs_queue_not_null NOT NULL queue
+constraint runwick.jobs jobs_reservation_count_ck CHECK ((reservation_count >= 0))
+constraint runwick.jobs jobs_reservation_count_not_null NOT NULL reservation_count
+constraint runwick.jobs jobs_revision_ck CHECK ((revision >= 1))
+constraint runwick.jobs jobs_revision_not_null NOT NULL revision
+constraint runwick.jobs jobs_serializer_profile_id_not_null NOT NULL serializer_profile_id
+constraint runwick.jobs jobs_serializer_profile_version_not_null NOT NULL serializer_profile_version
+constraint runwick.jobs jobs_state_ck CHECK ((state = ANY (ARRAY['pending'::text, 'reserved'::text, 'running'::text, 'retrying'::text, 'succeeded'::text, 'failed'::text, 'cancelled'::text])))
+constraint runwick.jobs jobs_state_not_null NOT NULL state
+constraint runwick.jobs jobs_terminal_ck CHECK (
+CASE
+    WHEN (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])) THEN ((terminal_at IS NOT NULL) AND (terminal_reason IS NOT NULL))
+    ELSE ((terminal_at IS NULL) AND (terminal_reason IS NULL))
+END)
+constraint runwick.jobs jobs_terminal_reason_ck CHECK (((terminal_reason IS NULL) OR ((state = 'succeeded'::text) AND (terminal_reason = 'succeeded'::text)) OR ((state = 'failed'::text) AND (terminal_reason = ANY (ARRAY['permanent_failure'::text, 'execution_budget_exhausted'::text, 'reservation_abandonment_exhausted'::text]))) OR ((state = 'cancelled'::text) AND (terminal_reason = ANY (ARRAY['user_cancelled'::text, 'cancellation_requested'::text, 'cancelled_before_start'::text, 'cancelled_while_waiting'::text])))))
+constraint runwick.jobs jobs_updated_at_not_null NOT NULL updated_at
+constraint runwick.management_audit management_audit_actor_scheme_not_null NOT NULL actor_scheme
+constraint runwick.management_audit management_audit_actor_subject_not_null NOT NULL actor_subject
+constraint runwick.management_audit management_audit_application_not_null NOT NULL application
+constraint runwick.management_audit management_audit_audit_id_not_null NOT NULL audit_id
+constraint runwick.management_audit management_audit_command_id_not_null NOT NULL command_id
+constraint runwick.management_audit management_audit_command_uq UNIQUE (application, command_id, target_kind, target_id)
+constraint runwick.management_audit management_audit_details_ck CHECK (((jsonb_typeof(details) = 'object'::text) AND (octet_length((details)::text) <= 4096)))
+constraint runwick.management_audit management_audit_details_not_null NOT NULL details
+constraint runwick.management_audit management_audit_display_ck CHECK (((actor_display IS NULL) OR (octet_length(actor_display) <= 256)))
+constraint runwick.management_audit management_audit_occurred_at_not_null NOT NULL occurred_at
+constraint runwick.management_audit management_audit_operation_not_null NOT NULL operation
+constraint runwick.management_audit management_audit_operation_v8_ck CHECK ((operation = ANY (ARRAY['Cancel'::text, 'ManualRetry'::text, 'RerunSucceeded'::text, 'SetQueueState'::text, 'EditScopePolicy'::text, 'EditRatePolicy'::text, 'ActivateCapabilities'::text, 'SetScheduleState'::text, 'UpdateSchedule'::text, 'TriggerSchedule'::text, 'ResolveCatchUp'::text, 'RevalidateSchedule'::text, 'RecordScheduleEvaluationFailure'::text, 'SetPoolOverride'::text, 'RevealPayload'::text, 'RevealError'::text, 'EditRetentionPolicy'::text, 'RetentionSummary'::text, 'Dispatch'::text, 'WorkflowPause'::text, 'WorkflowResume'::text, 'WorkflowCancel'::text, 'WorkflowRetryStep'::text, 'WorkflowSupplyResult'::text, 'WorkflowRerun'::text, 'WorkflowFork'::text, 'WorkflowEditAndRerun'::text, 'WorkflowCompensate'::text, 'WorkflowWake'::text])))
+constraint runwick.management_audit management_audit_pk PRIMARY KEY (application, audit_id)
+constraint runwick.management_audit management_audit_reason_ck CHECK (((reason IS NULL) OR (octet_length(reason) <= 512)))
+constraint runwick.management_audit management_audit_scheme_ck CHECK ((actor_scheme ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$'::text))
+constraint runwick.management_audit management_audit_subject_ck CHECK (((octet_length(actor_subject) >= 1) AND (octet_length(actor_subject) <= 256)))
+constraint runwick.management_audit management_audit_target_ck CHECK (((octet_length(target_id) >= 1) AND (octet_length(target_id) <= 1024)))
+constraint runwick.management_audit management_audit_target_id_not_null NOT NULL target_id
+constraint runwick.management_audit management_audit_target_kind_not_null NOT NULL target_kind
+constraint runwick.management_audit management_audit_target_kind_v6_ck CHECK ((target_kind = ANY (ARRAY['job'::text, 'queue'::text, 'scope'::text, 'rate_scope'::text, 'application'::text, 'schedule'::text, 'pool'::text, 'attempt'::text, 'workflow'::text])))
+constraint runwick.outbox_deliveries outbox_deliveries_accept_until_not_null NOT NULL accept_until
+constraint runwick.outbox_deliveries outbox_deliveries_application_not_null NOT NULL application
+constraint runwick.outbox_deliveries outbox_deliveries_confirmed_profile_not_null NOT NULL confirmed_profile
+constraint runwick.outbox_deliveries outbox_deliveries_delivered_at_not_null NOT NULL delivered_at
+constraint runwick.outbox_deliveries outbox_deliveries_delivery_fingerprint_not_null NOT NULL delivery_fingerprint
+constraint runwick.outbox_deliveries outbox_deliveries_disposition_ck CHECK ((disposition = ANY (ARRAY['Created'::text, 'Reused'::text])))
+constraint runwick.outbox_deliveries outbox_deliveries_disposition_not_null NOT NULL disposition
+constraint runwick.outbox_deliveries outbox_deliveries_duplicate_match_not_null NOT NULL duplicate_match
+constraint runwick.outbox_deliveries outbox_deliveries_fingerprint_ck CHECK (((octet_length(delivery_fingerprint) = 32) AND (fingerprint_version = 1)))
+constraint runwick.outbox_deliveries outbox_deliveries_fingerprint_version_not_null NOT NULL fingerprint_version
+constraint runwick.outbox_deliveries outbox_deliveries_first_command_id_not_null NOT NULL first_command_id
+constraint runwick.outbox_deliveries outbox_deliveries_job_id_not_null NOT NULL job_id
+constraint runwick.outbox_deliveries outbox_deliveries_match_ck CHECK ((duplicate_match = ANY (ARRAY['None'::text, 'Active'::text, 'Window'::text, 'ActiveAndWindow'::text])))
+constraint runwick.outbox_deliveries outbox_deliveries_message_id_not_null NOT NULL message_id
+constraint runwick.outbox_deliveries outbox_deliveries_pk PRIMARY KEY (application, source_store_id, message_id)
+constraint runwick.outbox_deliveries outbox_deliveries_policy_drift_not_null NOT NULL policy_drift
+constraint runwick.outbox_deliveries outbox_deliveries_profile_ck CHECK (((octet_length(confirmed_profile) >= 1) AND (octet_length(confirmed_profile) <= 64)))
+constraint runwick.outbox_deliveries outbox_deliveries_retain_until_not_null NOT NULL retain_until
+constraint runwick.outbox_deliveries outbox_deliveries_source_store_id_not_null NOT NULL source_store_id
+constraint runwick.outbox_deliveries outbox_deliveries_window_ck CHECK (((delivered_at < accept_until) AND (retain_until >= (accept_until + '24:00:00'::interval))))
+constraint runwick.pool_controls pool_controls_application_not_null NOT NULL application
+constraint runwick.pool_controls pool_controls_expiry_ck CHECK (((target IS NOT NULL) OR (expires_at IS NULL)))
+constraint runwick.pool_controls pool_controls_instance_id_not_null NOT NULL instance_id
+constraint runwick.pool_controls pool_controls_pk PRIMARY KEY (application, instance_id, pool_name)
+constraint runwick.pool_controls pool_controls_pool_ck CHECK (((octet_length(pool_name) >= 1) AND (octet_length(pool_name) <= 64)))
+constraint runwick.pool_controls pool_controls_pool_name_not_null NOT NULL pool_name
+constraint runwick.pool_controls pool_controls_reason_ck CHECK (((reason IS NULL) OR (octet_length(reason) <= 512)))
+constraint runwick.pool_controls pool_controls_revision_ck CHECK ((revision >= 1))
+constraint runwick.pool_controls pool_controls_revision_not_null NOT NULL revision
+constraint runwick.pool_controls pool_controls_target_ck CHECK (((target IS NULL) OR ((target >= 0) AND (target <= 10000))))
+constraint runwick.pool_controls pool_controls_updated_at_not_null NOT NULL updated_at
+constraint runwick.pool_controls pool_controls_updated_by_ck CHECK (((updated_by IS NULL) OR ((octet_length(updated_by) >= 1) AND (octet_length(updated_by) <= 256))))
+constraint runwick.queue_controls queue_controls_application_not_null NOT NULL application
+constraint runwick.queue_controls queue_controls_created_at_not_null NOT NULL created_at
+constraint runwick.queue_controls queue_controls_paused_not_null NOT NULL paused
+constraint runwick.queue_controls queue_controls_pk PRIMARY KEY (application, queue)
+constraint runwick.queue_controls queue_controls_queue_not_null NOT NULL queue
+constraint runwick.queue_controls queue_controls_revision_ck CHECK ((revision >= 1))
+constraint runwick.queue_controls queue_controls_revision_not_null NOT NULL revision
+constraint runwick.queue_controls queue_controls_updated_at_not_null NOT NULL updated_at
+constraint runwick.queue_controls queue_controls_updated_by_ck CHECK (((updated_by IS NULL) OR ((octet_length(updated_by) >= 1) AND (octet_length(updated_by) <= 256))))
+constraint runwick.queue_events queue_events_actor_ck CHECK (((actor_id IS NULL) OR ((octet_length(actor_id) >= 1) AND (octet_length(actor_id) <= 256))))
+constraint runwick.queue_events queue_events_application_not_null NOT NULL application
+constraint runwick.queue_events queue_events_details_ck CHECK (((jsonb_typeof(details) = 'object'::text) AND (octet_length((details)::text) <= 4096)))
+constraint runwick.queue_events queue_events_details_not_null NOT NULL details
+constraint runwick.queue_events queue_events_event_id_not_null NOT NULL event_id
+constraint runwick.queue_events queue_events_event_kind_not_null NOT NULL event_kind
+constraint runwick.queue_events queue_events_kind_v5_ck CHECK ((event_kind = ANY (ARRAY['dispatched'::text, 'policy_drift'::text, 'attempt_reserved'::text, 'attempt_started'::text, 'attempt_cancelled_before_start'::text, 'attempt_finished'::text, 'attempt_recovered'::text, 'attempt_released'::text, 'job_cancelled'::text, 'job_cancel_requested'::text, 'job_retried'::text, 'job_rerun'::text, 'queue_paused'::text, 'queue_resumed'::text, 'scope_policy_edited'::text, 'attempt_admission_deferred'::text, 'rate_policy_edited'::text, 'capabilities_activated'::text, 'schedule_registered'::text, 'schedule_updated'::text, 'schedule_materialized'::text, 'schedule_paused'::text, 'schedule_resumed'::text, 'schedule_triggered'::text, 'schedule_needs_review'::text, 'schedule_revalidated'::text, 'catch_up_resolved'::text, 'pool_override_set'::text])))
+constraint runwick.queue_events queue_events_occurred_at_not_null NOT NULL occurred_at
+constraint runwick.queue_events queue_events_pk PRIMARY KEY (application, event_id)
+constraint runwick.queue_events queue_events_schema_version_ck CHECK ((schema_version = 1))
+constraint runwick.queue_events queue_events_schema_version_not_null NOT NULL schema_version
+constraint runwick.queue_events queue_events_tx_id_not_null NOT NULL tx_id
+constraint runwick.rate_grants rate_grants_application_not_null NOT NULL application
+constraint runwick.rate_grants rate_grants_attempt_id_not_null NOT NULL attempt_id
+constraint runwick.rate_grants rate_grants_authorized_at_not_null NOT NULL authorized_at
+constraint runwick.rate_grants rate_grants_job_id_not_null NOT NULL job_id
+constraint runwick.rate_grants rate_grants_pk PRIMARY KEY (application, rate_scope_id, attempt_id)
+constraint runwick.rate_grants rate_grants_policy_revision_not_null NOT NULL policy_revision
+constraint runwick.rate_grants rate_grants_rate_scope_id_not_null NOT NULL rate_scope_id
+constraint runwick.rate_grants rate_grants_revision_ck CHECK ((policy_revision >= 1))
+constraint runwick.rate_grants rate_grants_scope_fk FOREIGN KEY (application, rate_scope_id) REFERENCES runwick.rate_scopes(application, rate_scope_id)
+constraint runwick.rate_scopes rate_scopes_application_not_null NOT NULL application
+constraint runwick.rate_scopes rate_scopes_created_at_not_null NOT NULL created_at
+constraint runwick.rate_scopes rate_scopes_kind_ck CHECK ((scope_kind = ANY (ARRAY['queue'::text, 'job-type'::text, 'resource'::text])))
+constraint runwick.rate_scopes rate_scopes_limit_ck CHECK (((limit_count >= 1) AND (limit_count <= 100000)))
+constraint runwick.rate_scopes rate_scopes_limit_count_not_null NOT NULL limit_count
+constraint runwick.rate_scopes rate_scopes_natural_uq UNIQUE (application, scope_kind, scope_key)
+constraint runwick.rate_scopes rate_scopes_pk PRIMARY KEY (application, rate_scope_id)
+constraint runwick.rate_scopes rate_scopes_policy_revision_not_null NOT NULL policy_revision
+constraint runwick.rate_scopes rate_scopes_rate_scope_id_not_null NOT NULL rate_scope_id
+constraint runwick.rate_scopes rate_scopes_revision_ck CHECK ((policy_revision >= 1))
+constraint runwick.rate_scopes rate_scopes_scope_key_not_null NOT NULL scope_key
+constraint runwick.rate_scopes rate_scopes_scope_kind_not_null NOT NULL scope_kind
+constraint runwick.rate_scopes rate_scopes_updated_at_not_null NOT NULL updated_at
+constraint runwick.rate_scopes rate_scopes_updated_by_ck CHECK (((updated_by IS NULL) OR ((octet_length(updated_by) >= 1) AND (octet_length(updated_by) <= 256))))
+constraint runwick.rate_scopes rate_scopes_window_ck CHECK (((window_ms >= 1000) AND (window_ms <= 86400000)))
+constraint runwick.rate_scopes rate_scopes_window_ms_not_null NOT NULL window_ms
+constraint runwick.retention_policies retention_policies_application_not_null NOT NULL application
+constraint runwick.retention_policies retention_policies_order_ck CHECK (((job_history_hours IS NULL) OR ((completed_detail_hours IS NOT NULL) AND (failed_detail_hours IS NOT NULL) AND (job_history_hours >= GREATEST(completed_detail_hours, failed_detail_hours)))))
+constraint runwick.retention_policies retention_policies_pk PRIMARY KEY (application)
+constraint runwick.retention_policies retention_policies_presence_hours_not_null NOT NULL presence_hours
+constraint runwick.retention_policies retention_policies_range_ck CHECK (((COALESCE(completed_detail_hours, 1) >= 1) AND (COALESCE(completed_detail_hours, 1) <= 87600) AND ((COALESCE(failed_detail_hours, 1) >= 1) AND (COALESCE(failed_detail_hours, 1) <= 87600)) AND ((COALESCE(job_history_hours, 1) >= 1) AND (COALESCE(job_history_hours, 1) <= 87600)) AND ((COALESCE(audit_hours, 168) >= 168) AND (COALESCE(audit_hours, 168) <= 87600)) AND ((COALESCE(scaling_events_hours, 1) >= 1) AND (COALESCE(scaling_events_hours, 1) <= 87600)) AND ((COALESCE(occurrence_hours, 1) >= 1) AND (COALESCE(occurrence_hours, 1) <= 87600)) AND ((presence_hours >= 1) AND (presence_hours <= 87600))))
+constraint runwick.retention_policies retention_policies_revision_ck CHECK ((revision >= 1))
+constraint runwick.retention_policies retention_policies_revision_not_null NOT NULL revision
+constraint runwick.retention_policies retention_policies_updated_at_not_null NOT NULL updated_at
+constraint runwick.retention_policies retention_policies_updated_by_ck CHECK (((updated_by IS NULL) OR ((octet_length(updated_by) >= 1) AND (octet_length(updated_by) <= 256))))
+constraint runwick.scaling_events scaling_events_application_not_null NOT NULL application
+constraint runwick.scaling_events scaling_events_created_at_not_null NOT NULL created_at
+constraint runwick.scaling_events scaling_events_event_id_not_null NOT NULL event_id
+constraint runwick.scaling_events scaling_events_instance_id_not_null NOT NULL instance_id
+constraint runwick.scaling_events scaling_events_new_target_not_null NOT NULL new_target
+constraint runwick.scaling_events scaling_events_old_target_not_null NOT NULL old_target
+constraint runwick.scaling_events scaling_events_pk PRIMARY KEY (application, event_id)
+constraint runwick.scaling_events scaling_events_pool_ck CHECK (((octet_length(pool_name) >= 1) AND (octet_length(pool_name) <= 64)))
+constraint runwick.scaling_events scaling_events_pool_name_not_null NOT NULL pool_name
+constraint runwick.scaling_events scaling_events_reason_ck CHECK (((octet_length(reason) >= 1) AND (octet_length(reason) <= 64)))
+constraint runwick.scaling_events scaling_events_reason_not_null NOT NULL reason
+constraint runwick.scaling_events scaling_events_targets_ck CHECK (((old_target >= 0) AND (new_target >= 0) AND (old_target <> new_target)))
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_application_not_null NOT NULL application
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_audit_id_not_null NOT NULL audit_id
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_command_id_not_null NOT NULL command_id
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_created_at_not_null NOT NULL created_at
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_definition_revision_not_null NOT NULL definition_revision
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_order_ck CHECK (((from_exclusive IS NULL) OR (from_exclusive < through_inclusive)))
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_pk PRIMARY KEY (application, audit_id)
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_reason_ck CHECK ((reason = ANY (ARRAY['misfire_skip'::text, 'run_once_covered'::text, 'skipped_paused'::text, 'skipped_by_edit'::text, 'catch_up_skipped'::text])))
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_reason_not_null NOT NULL reason
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_schedule_fk FOREIGN KEY (application, schedule_id) REFERENCES runwick.schedules(application, schedule_id)
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_schedule_id_not_null NOT NULL schedule_id
+constraint runwick.schedule_audit_ranges schedule_audit_ranges_through_inclusive_not_null NOT NULL through_inclusive
+constraint runwick.schedule_definitions schedule_definitions_age_ck CHECK (((max_catchup_age_ms >= 60000) AND (max_catchup_age_ms <= '2678400000'::bigint)))
+constraint runwick.schedule_definitions schedule_definitions_allow_reuse_not_null NOT NULL allow_reuse
+constraint runwick.schedule_definitions schedule_definitions_application_not_null NOT NULL application
+constraint runwick.schedule_definitions schedule_definitions_batch_ck CHECK (((max_batch >= 1) AND (max_batch <= 32)))
+constraint runwick.schedule_definitions schedule_definitions_created_at_not_null NOT NULL created_at
+constraint runwick.schedule_definitions schedule_definitions_created_by_ck CHECK (((created_by IS NULL) OR ((octet_length(created_by) >= 1) AND (octet_length(created_by) <= 256))))
+constraint runwick.schedule_definitions schedule_definitions_cutoff_at_not_null NOT NULL cutoff_at
+constraint runwick.schedule_definitions schedule_definitions_definition_fingerprint_not_null NOT NULL definition_fingerprint
+constraint runwick.schedule_definitions schedule_definitions_episode_ck CHECK (((max_episode_jobs >= 1) AND (max_episode_jobs <= 10000)))
+constraint runwick.schedule_definitions schedule_definitions_fold_ck CHECK ((fold_policy = ANY (ARRAY['earlier'::text, 'later'::text, 'both'::text])))
+constraint runwick.schedule_definitions schedule_definitions_fold_policy_not_null NOT NULL fold_policy
+constraint runwick.schedule_definitions schedule_definitions_gap_ck CHECK ((gap_policy = ANY (ARRAY['skip'::text, 'shift'::text])))
+constraint runwick.schedule_definitions schedule_definitions_gap_policy_not_null NOT NULL gap_policy
+constraint runwick.schedule_definitions schedule_definitions_grace_ck CHECK (((misfire_grace_ms >= 0) AND (misfire_grace_ms <= 86400000)))
+constraint runwick.schedule_definitions schedule_definitions_job_name_not_null NOT NULL job_name
+constraint runwick.schedule_definitions schedule_definitions_kind_ck CHECK ((((kind = 'cron'::text) AND (due_at IS NULL) AND (cron_text IS NOT NULL) AND (cron_dialect IS NOT NULL) AND (evaluator_profile IS NOT NULL) AND (tzdb_version IS NOT NULL) AND (octet_length(tzdb_sha256) = 32)) OR ((kind = 'one_time'::text) AND (due_at IS NOT NULL) AND (cron_text IS NULL) AND (tzdb_sha256 IS NULL))))
+constraint runwick.schedule_definitions schedule_definitions_kind_not_null NOT NULL kind
+constraint runwick.schedule_definitions schedule_definitions_max_batch_not_null NOT NULL max_batch
+constraint runwick.schedule_definitions schedule_definitions_max_catchup_age_ms_not_null NOT NULL max_catchup_age_ms
+constraint runwick.schedule_definitions schedule_definitions_max_episode_jobs_not_null NOT NULL max_episode_jobs
+constraint runwick.schedule_definitions schedule_definitions_misfire_ck CHECK ((misfire_policy = ANY (ARRAY['skip'::text, 'run_once'::text, 'catch_up'::text])))
+constraint runwick.schedule_definitions schedule_definitions_misfire_grace_ms_not_null NOT NULL misfire_grace_ms
+constraint runwick.schedule_definitions schedule_definitions_misfire_policy_not_null NOT NULL misfire_policy
+constraint runwick.schedule_definitions schedule_definitions_overlap_ck CHECK ((overlap_policy = ANY (ARRAY['allow'::text, 'serialize'::text])))
+constraint runwick.schedule_definitions schedule_definitions_overlap_policy_not_null NOT NULL overlap_policy
+constraint runwick.schedule_definitions schedule_definitions_payload_template_not_null NOT NULL payload_template
+constraint runwick.schedule_definitions schedule_definitions_payload_version_not_null NOT NULL payload_version
+constraint runwick.schedule_definitions schedule_definitions_pk PRIMARY KEY (application, schedule_id, revision)
+constraint runwick.schedule_definitions schedule_definitions_revision_not_null NOT NULL revision
+constraint runwick.schedule_definitions schedule_definitions_schedule_fk FOREIGN KEY (application, schedule_id) REFERENCES runwick.schedules(application, schedule_id)
+constraint runwick.schedule_definitions schedule_definitions_schedule_id_not_null NOT NULL schedule_id
+constraint runwick.schedule_definitions schedule_definitions_serializer_profile_id_not_null NOT NULL serializer_profile_id
+constraint runwick.schedule_definitions schedule_definitions_serializer_profile_version_not_null NOT NULL serializer_profile_version
+constraint runwick.schedule_definitions schedule_definitions_template_ck CHECK ((jsonb_typeof(template) = 'object'::text))
+constraint runwick.schedule_definitions schedule_definitions_template_not_null NOT NULL template
+constraint runwick.schedule_definitions schedule_definitions_text_ck CHECK (((cron_text IS NULL) OR ((octet_length(cron_text) >= 1) AND (octet_length(cron_text) <= 256))))
+constraint runwick.schedule_definitions schedule_definitions_versions_ck CHECK (((payload_version >= 1) AND (serializer_profile_version >= 1)))
+constraint runwick.schedule_definitions schedule_definitions_zone_ck CHECK (((zone_id IS NULL) OR ((octet_length(zone_id) >= 1) AND (octet_length(zone_id) <= 64))))
+constraint runwick.schedule_occurrences schedule_occurrences_application_not_null NOT NULL application
+constraint runwick.schedule_occurrences schedule_occurrences_coalesced_not_null NOT NULL coalesced
+constraint runwick.schedule_occurrences schedule_occurrences_command_id_not_null NOT NULL command_id
+constraint runwick.schedule_occurrences schedule_occurrences_coverage_ck CHECK ((((covered_from IS NULL) AND (covered_through IS NULL)) OR ((covered_from IS NOT NULL) AND (covered_through IS NOT NULL) AND (covered_from <= covered_through))))
+constraint runwick.schedule_occurrences schedule_occurrences_definition_revision_not_null NOT NULL definition_revision
+constraint runwick.schedule_occurrences schedule_occurrences_disposition_ck CHECK ((((disposition = ANY (ARRAY['created'::text, 'linked_existing'::text])) AND (job_id IS NOT NULL)) OR ((disposition = 'skipped'::text) AND (job_id IS NULL))))
+constraint runwick.schedule_occurrences schedule_occurrences_disposition_not_null NOT NULL disposition
+constraint runwick.schedule_occurrences schedule_occurrences_key_ck CHECK (((octet_length(occurrence_key) >= 1) AND (octet_length(occurrence_key) <= 64)))
+constraint runwick.schedule_occurrences schedule_occurrences_kind_ck CHECK ((((occurrence_kind = 'scheduled'::text) AND (scheduled_at IS NOT NULL)) OR (occurrence_kind = 'manual'::text)))
+constraint runwick.schedule_occurrences schedule_occurrences_materialized_at_not_null NOT NULL materialized_at
+constraint runwick.schedule_occurrences schedule_occurrences_occurrence_key_not_null NOT NULL occurrence_key
+constraint runwick.schedule_occurrences schedule_occurrences_occurrence_kind_not_null NOT NULL occurrence_kind
+constraint runwick.schedule_occurrences schedule_occurrences_pk PRIMARY KEY (application, schedule_id, occurrence_kind, occurrence_key)
+constraint runwick.schedule_occurrences schedule_occurrences_schedule_fk FOREIGN KEY (application, schedule_id) REFERENCES runwick.schedules(application, schedule_id)
+constraint runwick.schedule_occurrences schedule_occurrences_schedule_id_not_null NOT NULL schedule_id
+constraint runwick.schedules schedules_application_not_null NOT NULL application
+constraint runwick.schedules schedules_control_revision_not_null NOT NULL control_revision
+constraint runwick.schedules schedules_created_at_not_null NOT NULL created_at
+constraint runwick.schedules schedules_cursor_revision_not_null NOT NULL cursor_revision
+constraint runwick.schedules schedules_definition_revision_not_null NOT NULL definition_revision
+constraint runwick.schedules schedules_enabled_not_null NOT NULL enabled
+constraint runwick.schedules schedules_episode_ck CHECK ((((episode_id IS NULL) AND (episode_cutoff IS NULL) AND (episode_emitted = 0) AND (episode_limit IS NULL)) OR ((episode_id IS NOT NULL) AND (episode_cutoff IS NOT NULL) AND (episode_emitted >= 0) AND ((episode_limit >= 1) AND (episode_limit <= 10000)) AND (episode_emitted <= episode_limit))))
+constraint runwick.schedules schedules_episode_emitted_not_null NOT NULL episode_emitted
+constraint runwick.schedules schedules_key_uq UNIQUE (application, schedule_key)
+constraint runwick.schedules schedules_needs_review_not_null NOT NULL needs_review
+constraint runwick.schedules schedules_paused_not_null NOT NULL paused
+constraint runwick.schedules schedules_pk PRIMARY KEY (application, schedule_id)
+constraint runwick.schedules schedules_resume_ck CHECK ((((resume_policy IS NULL) AND (resume_cutoff IS NULL)) OR ((resume_policy = ANY (ARRAY['skip_paused'::text, 'run_once'::text, 'catch_up'::text, 'skipped_by_edit'::text])) AND (resume_cutoff IS NOT NULL))))
+constraint runwick.schedules schedules_review_ck CHECK (((review_reason IS NULL) OR ((octet_length(review_reason) >= 1) AND (octet_length(review_reason) <= 64))))
+constraint runwick.schedules schedules_revisions_ck CHECK (((definition_revision >= 1) AND (control_revision >= 1) AND (cursor_revision >= 1)))
+constraint runwick.schedules schedules_scan_after_at_not_null NOT NULL scan_after_at
+constraint runwick.schedules schedules_schedule_id_not_null NOT NULL schedule_id
+constraint runwick.schedules schedules_schedule_key_not_null NOT NULL schedule_key
+constraint runwick.schedules schedules_updated_at_not_null NOT NULL updated_at
+constraint runwick.schedules schedules_updated_by_ck CHECK (((updated_by IS NULL) OR ((octet_length(updated_by) >= 1) AND (octet_length(updated_by) <= 256))))
+constraint runwick.schema_migrations schema_migrations_checkpoint_ck CHECK (((checkpoint IS NULL) OR (jsonb_typeof(checkpoint) = 'object'::text)))
+constraint runwick.schema_migrations schema_migrations_checksum_not_null NOT NULL checksum
+constraint runwick.schema_migrations schema_migrations_completed_ck CHECK (((state = 'started'::text) = (completed_at IS NULL)))
+constraint runwick.schema_migrations schema_migrations_diagnostic_ck CHECK (((diagnostic_code IS NULL) OR (state = 'failed'::text)))
+constraint runwick.schema_migrations schema_migrations_id_ck CHECK ((migration_id ~ '^[0-9]{4}_[a-z0-9_]{1,100}$'::text))
+constraint runwick.schema_migrations schema_migrations_migration_id_not_null NOT NULL migration_id
+constraint runwick.schema_migrations schema_migrations_phase_ck CHECK ((phase = ANY (ARRAY['preflight'::text, 'expand'::text, 'backfill'::text, 'validate'::text, 'activate'::text, 'contract'::text])))
+constraint runwick.schema_migrations schema_migrations_phase_not_null NOT NULL phase
+constraint runwick.schema_migrations schema_migrations_pk PRIMARY KEY (migration_id, phase)
+constraint runwick.schema_migrations schema_migrations_runner_build_not_null NOT NULL runner_build
+constraint runwick.schema_migrations schema_migrations_runner_ck CHECK (((octet_length(runner_build) >= 1) AND (octet_length(runner_build) <= 256)))
+constraint runwick.schema_migrations schema_migrations_started_at_not_null NOT NULL started_at
+constraint runwick.schema_migrations schema_migrations_state_ck CHECK ((state = ANY (ARRAY['started'::text, 'applied'::text, 'failed'::text])))
+constraint runwick.schema_migrations schema_migrations_state_not_null NOT NULL state
+constraint runwick.schema_migrations schema_migrations_target_ck CHECK ((target_schema_revision >= 1))
+constraint runwick.schema_migrations schema_migrations_target_schema_revision_not_null NOT NULL target_schema_revision
+constraint runwick.storage_commands storage_commands_application_not_null NOT NULL application
+constraint runwick.storage_commands storage_commands_class_ck CHECK ((retention_class = ANY (ARRAY['ownership'::text, 'durable'::text])))
+constraint runwick.storage_commands storage_commands_command_id_not_null NOT NULL command_id
+constraint runwick.storage_commands storage_commands_decision_ck CHECK ((((status IS NULL) = (result IS NULL)) AND ((result IS NULL) = (decided_at IS NULL))))
+constraint runwick.storage_commands storage_commands_fingerprint_not_null NOT NULL fingerprint
+constraint runwick.storage_commands storage_commands_fingerprint_version_not_null NOT NULL fingerprint_version
+constraint runwick.storage_commands storage_commands_no_renew_ck CHECK ((operation <> 'Renew'::text))
+constraint runwick.storage_commands storage_commands_not_after_ms_ck CHECK ((not_after = runwick.ms_floor(not_after)))
+constraint runwick.storage_commands storage_commands_not_after_not_null NOT NULL not_after
+constraint runwick.storage_commands storage_commands_operation_ck CHECK ((operation ~ '^[A-Z][A-Za-z]{1,63}$'::text))
+constraint runwick.storage_commands storage_commands_operation_class_v2_ck CHECK (((operation = ANY (ARRAY['Reserve'::text, 'Begin'::text, 'Recover'::text, 'ReleaseReservation'::text, 'ReserveAndBegin'::text])) = (retention_class = 'ownership'::text)))
+constraint runwick.storage_commands storage_commands_operation_not_null NOT NULL operation
+constraint runwick.storage_commands storage_commands_operation_version_not_null NOT NULL operation_version
+constraint runwick.storage_commands storage_commands_pk PRIMARY KEY (application, retention_class, command_id)
+constraint runwick.storage_commands storage_commands_protocol_epoch_not_null NOT NULL protocol_epoch
+constraint runwick.storage_commands storage_commands_receipt_codec_version_not_null NOT NULL receipt_codec_version
+constraint runwick.storage_commands storage_commands_result_ck CHECK (((result IS NULL) OR (jsonb_typeof(result) = 'object'::text)))
+constraint runwick.storage_commands storage_commands_retain_ck CHECK ((retain_until >= (not_after +
+CASE retention_class
+    WHEN 'ownership'::text THEN '00:10:00'::interval
+    ELSE '24:00:00'::interval
+END)))
+constraint runwick.storage_commands storage_commands_retain_until_not_null NOT NULL retain_until
+constraint runwick.storage_commands storage_commands_retention_class_not_null NOT NULL retention_class
+constraint runwick.storage_commands storage_commands_versions_ck CHECK (((operation_version >= 1) AND (protocol_epoch >= 1) AND (fingerprint_version >= 1) AND (receipt_codec_version >= 1)))
+constraint runwick.storage_commands_durable storage_commands_class_ck CHECK ((retention_class = ANY (ARRAY['ownership'::text, 'durable'::text])))
+constraint runwick.storage_commands_durable storage_commands_decision_ck CHECK ((((status IS NULL) = (result IS NULL)) AND ((result IS NULL) = (decided_at IS NULL))))
+constraint runwick.storage_commands_durable storage_commands_durable_application_not_null NOT NULL application
+constraint runwick.storage_commands_durable storage_commands_durable_command_id_not_null NOT NULL command_id
+constraint runwick.storage_commands_durable storage_commands_durable_decided TRIGGER DEFERRABLE INITIALLY DEFERRED
+constraint runwick.storage_commands_durable storage_commands_durable_fingerprint_not_null NOT NULL fingerprint
+constraint runwick.storage_commands_durable storage_commands_durable_fingerprint_version_not_null NOT NULL fingerprint_version
+constraint runwick.storage_commands_durable storage_commands_durable_not_after_not_null NOT NULL not_after
+constraint runwick.storage_commands_durable storage_commands_durable_operation_not_null NOT NULL operation
+constraint runwick.storage_commands_durable storage_commands_durable_operation_version_not_null NOT NULL operation_version
+constraint runwick.storage_commands_durable storage_commands_durable_pkey PRIMARY KEY (application, retention_class, command_id)
+constraint runwick.storage_commands_durable storage_commands_durable_protocol_epoch_not_null NOT NULL protocol_epoch
+constraint runwick.storage_commands_durable storage_commands_durable_receipt_codec_version_not_null NOT NULL receipt_codec_version
+constraint runwick.storage_commands_durable storage_commands_durable_retain_until_not_null NOT NULL retain_until
+constraint runwick.storage_commands_durable storage_commands_durable_retention_class_not_null NOT NULL retention_class
+constraint runwick.storage_commands_durable storage_commands_no_renew_ck CHECK ((operation <> 'Renew'::text))
+constraint runwick.storage_commands_durable storage_commands_not_after_ms_ck CHECK ((not_after = runwick.ms_floor(not_after)))
+constraint runwick.storage_commands_durable storage_commands_operation_ck CHECK ((operation ~ '^[A-Z][A-Za-z]{1,63}$'::text))
+constraint runwick.storage_commands_durable storage_commands_operation_class_v2_ck CHECK (((operation = ANY (ARRAY['Reserve'::text, 'Begin'::text, 'Recover'::text, 'ReleaseReservation'::text, 'ReserveAndBegin'::text])) = (retention_class = 'ownership'::text)))
+constraint runwick.storage_commands_durable storage_commands_result_ck CHECK (((result IS NULL) OR (jsonb_typeof(result) = 'object'::text)))
+constraint runwick.storage_commands_durable storage_commands_retain_ck CHECK ((retain_until >= (not_after +
+CASE retention_class
+    WHEN 'ownership'::text THEN '00:10:00'::interval
+    ELSE '24:00:00'::interval
+END)))
+constraint runwick.storage_commands_durable storage_commands_versions_ck CHECK (((operation_version >= 1) AND (protocol_epoch >= 1) AND (fingerprint_version >= 1) AND (receipt_codec_version >= 1)))
+constraint runwick.storage_commands_ownership storage_commands_class_ck CHECK ((retention_class = ANY (ARRAY['ownership'::text, 'durable'::text])))
+constraint runwick.storage_commands_ownership storage_commands_decision_ck CHECK ((((status IS NULL) = (result IS NULL)) AND ((result IS NULL) = (decided_at IS NULL))))
+constraint runwick.storage_commands_ownership storage_commands_no_renew_ck CHECK ((operation <> 'Renew'::text))
+constraint runwick.storage_commands_ownership storage_commands_not_after_ms_ck CHECK ((not_after = runwick.ms_floor(not_after)))
+constraint runwick.storage_commands_ownership storage_commands_operation_ck CHECK ((operation ~ '^[A-Z][A-Za-z]{1,63}$'::text))
+constraint runwick.storage_commands_ownership storage_commands_operation_class_v2_ck CHECK (((operation = ANY (ARRAY['Reserve'::text, 'Begin'::text, 'Recover'::text, 'ReleaseReservation'::text, 'ReserveAndBegin'::text])) = (retention_class = 'ownership'::text)))
+constraint runwick.storage_commands_ownership storage_commands_ownership_application_not_null NOT NULL application
+constraint runwick.storage_commands_ownership storage_commands_ownership_command_id_not_null NOT NULL command_id
+constraint runwick.storage_commands_ownership storage_commands_ownership_decided TRIGGER DEFERRABLE INITIALLY DEFERRED
+constraint runwick.storage_commands_ownership storage_commands_ownership_fingerprint_not_null NOT NULL fingerprint
+constraint runwick.storage_commands_ownership storage_commands_ownership_fingerprint_version_not_null NOT NULL fingerprint_version
+constraint runwick.storage_commands_ownership storage_commands_ownership_not_after_not_null NOT NULL not_after
+constraint runwick.storage_commands_ownership storage_commands_ownership_operation_not_null NOT NULL operation
+constraint runwick.storage_commands_ownership storage_commands_ownership_operation_version_not_null NOT NULL operation_version
+constraint runwick.storage_commands_ownership storage_commands_ownership_pkey PRIMARY KEY (application, retention_class, command_id)
+constraint runwick.storage_commands_ownership storage_commands_ownership_protocol_epoch_not_null NOT NULL protocol_epoch
+constraint runwick.storage_commands_ownership storage_commands_ownership_receipt_codec_version_not_null NOT NULL receipt_codec_version
+constraint runwick.storage_commands_ownership storage_commands_ownership_retain_until_not_null NOT NULL retain_until
+constraint runwick.storage_commands_ownership storage_commands_ownership_retention_class_not_null NOT NULL retention_class
+constraint runwick.storage_commands_ownership storage_commands_result_ck CHECK (((result IS NULL) OR (jsonb_typeof(result) = 'object'::text)))
+constraint runwick.storage_commands_ownership storage_commands_retain_ck CHECK ((retain_until >= (not_after +
+CASE retention_class
+    WHEN 'ownership'::text THEN '00:10:00'::interval
+    ELSE '24:00:00'::interval
+END)))
+constraint runwick.storage_commands_ownership storage_commands_versions_ck CHECK (((operation_version >= 1) AND (protocol_epoch >= 1) AND (fingerprint_version >= 1) AND (receipt_codec_version >= 1)))
+constraint runwick.store_metadata store_metadata_compatibility_manifest_not_null NOT NULL compatibility_manifest
+constraint runwick.store_metadata store_metadata_compatibility_manifest_version_not_null NOT NULL compatibility_manifest_version
+constraint runwick.store_metadata store_metadata_fault_hooks_not_null NOT NULL fault_hooks
+constraint runwick.store_metadata store_metadata_manifest_ck CHECK ((jsonb_typeof(compatibility_manifest) = 'object'::text))
+constraint runwick.store_metadata store_metadata_manifest_digest_not_null NOT NULL manifest_digest
+constraint runwick.store_metadata store_metadata_manifest_version_ck CHECK ((compatibility_manifest_version >= 1))
+constraint runwick.store_metadata store_metadata_migration_mode_ck CHECK ((migration_mode = ANY (ARRAY['normal'::text, 'expand'::text, 'maintenance'::text])))
+constraint runwick.store_metadata store_metadata_migration_mode_not_null NOT NULL migration_mode
+constraint runwick.store_metadata store_metadata_pk PRIMARY KEY (singleton_id)
+constraint runwick.store_metadata store_metadata_protocol_epoch_ck CHECK ((protocol_epoch >= 1))
+constraint runwick.store_metadata store_metadata_protocol_epoch_not_null NOT NULL protocol_epoch
+constraint runwick.store_metadata store_metadata_revision_ck CHECK ((revision >= 1))
+constraint runwick.store_metadata store_metadata_revision_not_null NOT NULL revision
+constraint runwick.store_metadata store_metadata_schema_revision_ck CHECK ((schema_revision >= 0))
+constraint runwick.store_metadata store_metadata_schema_revision_not_null NOT NULL schema_revision
+constraint runwick.store_metadata store_metadata_singleton_ck CHECK ((singleton_id = 1))
+constraint runwick.store_metadata store_metadata_singleton_id_not_null NOT NULL singleton_id
+constraint runwick.store_metadata store_metadata_store_id_not_null NOT NULL store_id
+constraint runwick.store_metadata store_metadata_store_id_uq UNIQUE (store_id)
+constraint runwick.store_metadata store_metadata_unvalidated_ck CHECK (((schema_revision >= 1) OR (migration_mode = 'maintenance'::text)))
+constraint runwick.store_metadata store_metadata_updated_at_not_null NOT NULL updated_at
+constraint runwick.wf_activations wf_activations_claimed_at_not_null NOT NULL claimed_at
+constraint runwick.wf_activations wf_activations_eligible_at_not_null NOT NULL eligible_at
+constraint runwick.wf_activations wf_activations_pk PRIMARY KEY (run_id, seq)
+constraint runwick.wf_activations wf_activations_reason_ck CHECK ((reason = ANY (ARRAY['start'::text, 'wake'::text, 'timer'::text])))
+constraint runwick.wf_activations wf_activations_reason_not_null NOT NULL reason
+constraint runwick.wf_activations wf_activations_run_id_not_null NOT NULL run_id
+constraint runwick.wf_activations wf_activations_seq_not_null NOT NULL seq
+constraint runwick.wf_attributes wf_attributes_name_not_null NOT NULL name
+constraint runwick.wf_attributes wf_attributes_pk PRIMARY KEY (run_id, name)
+constraint runwick.wf_attributes wf_attributes_run_id_not_null NOT NULL run_id
+constraint runwick.wf_attributes wf_attributes_value_not_null NOT NULL value
+constraint runwick.wf_bindings wf_bindings_application_not_null NOT NULL application
+constraint runwick.wf_bindings wf_bindings_business_id_not_null NOT NULL business_id
+constraint runwick.wf_bindings wf_bindings_created_at_not_null NOT NULL created_at
+constraint runwick.wf_bindings wf_bindings_input_digest_not_null NOT NULL input_digest
+constraint runwick.wf_bindings wf_bindings_name_not_null NOT NULL name
+constraint runwick.wf_bindings wf_bindings_pk PRIMARY KEY (application, name, business_id)
+constraint runwick.wf_bindings wf_bindings_run_id_not_null NOT NULL run_id
+constraint runwick.wf_child_jobs wf_child_jobs_application_not_null NOT NULL application
+constraint runwick.wf_child_jobs wf_child_jobs_created_at_not_null NOT NULL created_at
+constraint runwick.wf_child_jobs wf_child_jobs_job_id_not_null NOT NULL job_id
+constraint runwick.wf_child_jobs wf_child_jobs_pk PRIMARY KEY (application, job_id)
+constraint runwick.wf_child_jobs wf_child_jobs_run_id_not_null NOT NULL run_id
+constraint runwick.wf_child_jobs wf_child_jobs_wait_id_not_null NOT NULL wait_id
+constraint runwick.wf_history wf_history_actor_scheme_not_null NOT NULL actor_scheme
+constraint runwick.wf_history wf_history_actor_subject_not_null NOT NULL actor_subject
+constraint runwick.wf_history wf_history_command_id_not_null NOT NULL command_id
+constraint runwick.wf_history wf_history_details_not_null NOT NULL details
+constraint runwick.wf_history wf_history_expected_revision_not_null NOT NULL expected_revision
+constraint runwick.wf_history wf_history_generation_not_null NOT NULL generation
+constraint runwick.wf_history wf_history_occurred_at_not_null NOT NULL occurred_at
+constraint runwick.wf_history wf_history_operation_not_null NOT NULL operation
+constraint runwick.wf_history wf_history_pk PRIMARY KEY (run_id, command_id)
+constraint runwick.wf_history wf_history_resulting_revision_not_null NOT NULL resulting_revision
+constraint runwick.wf_history wf_history_run_id_not_null NOT NULL run_id
+constraint runwick.wf_inbox wf_inbox_accepted_at_not_null NOT NULL accepted_at
+constraint runwick.wf_inbox wf_inbox_event_name_not_null NOT NULL event_name
+constraint runwick.wf_inbox wf_inbox_message_id_not_null NOT NULL message_id
+constraint runwick.wf_inbox wf_inbox_message_uq UNIQUE (run_id, message_id)
+constraint runwick.wf_inbox wf_inbox_payload_not_null NOT NULL payload
+constraint runwick.wf_inbox wf_inbox_pk PRIMARY KEY (run_id, seq)
+constraint runwick.wf_inbox wf_inbox_run_id_not_null NOT NULL run_id
+constraint runwick.wf_inbox wf_inbox_seq_not_null NOT NULL seq
+constraint runwick.wf_runs wf_runs_abandon_ck CHECK (((abandon_reason IS NULL) OR (abandon_reason = ANY (ARRAY['cancelled'::text, 'timed_out'::text]))))
+constraint runwick.wf_runs wf_runs_activation_seq_not_null NOT NULL activation_seq
+constraint runwick.wf_runs wf_runs_application_not_null NOT NULL application
+constraint runwick.wf_runs wf_runs_business_id_not_null NOT NULL business_id
+constraint runwick.wf_runs wf_runs_chain_depth_not_null NOT NULL chain_depth
+constraint runwick.wf_runs wf_runs_cleanup_ck CHECK (((cleanup_state IS NULL) OR (cleanup_state = ANY (ARRAY['completed'::text, 'failed'::text]))))
+constraint runwick.wf_runs wf_runs_compensation_ck CHECK (((compensation_state IS NULL) OR (compensation_state = ANY (ARRAY['requested'::text, 'completed'::text, 'failed'::text]))))
+constraint runwick.wf_runs wf_runs_created_at_not_null NOT NULL created_at
+constraint runwick.wf_runs wf_runs_generation_not_null NOT NULL generation
+constraint runwick.wf_runs wf_runs_input_not_null NOT NULL input
+constraint runwick.wf_runs wf_runs_name_not_null NOT NULL name
+constraint runwick.wf_runs wf_runs_pk PRIMARY KEY (run_id)
+constraint runwick.wf_runs wf_runs_queue_not_null NOT NULL queue
+constraint runwick.wf_runs wf_runs_revision_not_null NOT NULL revision
+constraint runwick.wf_runs wf_runs_run_id_not_null NOT NULL run_id
+constraint runwick.wf_runs wf_runs_source_ck CHECK (((source_kind IS NULL) OR (source_kind = ANY (ARRAY['fork'::text, 'edit'::text]))))
+constraint runwick.wf_runs wf_runs_state_ck CHECK ((state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'completed'::text, 'failed'::text, 'needs_attention'::text, 'cancelled'::text, 'timed_out'::text, 'continued'::text])))
+constraint runwick.wf_runs wf_runs_state_not_null NOT NULL state
+constraint runwick.wf_runs wf_runs_updated_at_not_null NOT NULL updated_at
+constraint runwick.wf_runs wf_runs_version_ck CHECK ((version >= 1))
+constraint runwick.wf_runs wf_runs_version_not_null NOT NULL version
+constraint runwick.wf_start_commands wf_start_commands_application_not_null NOT NULL application
+constraint runwick.wf_start_commands wf_start_commands_business_id_not_null NOT NULL business_id
+constraint runwick.wf_start_commands wf_start_commands_command_id_not_null NOT NULL command_id
+constraint runwick.wf_start_commands wf_start_commands_created_at_not_null NOT NULL created_at
+constraint runwick.wf_start_commands wf_start_commands_input_digest_not_null NOT NULL input_digest
+constraint runwick.wf_start_commands wf_start_commands_name_not_null NOT NULL name
+constraint runwick.wf_start_commands wf_start_commands_pk PRIMARY KEY (application, command_id)
+constraint runwick.wf_step_attempts wf_step_attempts_attempt_not_null NOT NULL attempt
+constraint runwick.wf_step_attempts wf_step_attempts_ended_at_not_null NOT NULL ended_at
+constraint runwick.wf_step_attempts wf_step_attempts_outcome_ck CHECK ((outcome = ANY (ARRAY['succeeded'::text, 'failed'::text, 'retry'::text, 'exception'::text])))
+constraint runwick.wf_step_attempts wf_step_attempts_outcome_not_null NOT NULL outcome
+constraint runwick.wf_step_attempts wf_step_attempts_pk PRIMARY KEY (run_id, step_id, attempt)
+constraint runwick.wf_step_attempts wf_step_attempts_run_id_not_null NOT NULL run_id
+constraint runwick.wf_step_attempts wf_step_attempts_started_at_not_null NOT NULL started_at
+constraint runwick.wf_step_attempts wf_step_attempts_step_id_not_null NOT NULL step_id
+constraint runwick.wf_steps wf_steps_attempts_not_null NOT NULL attempts
+constraint runwick.wf_steps wf_steps_completed_at_not_null NOT NULL completed_at
+constraint runwick.wf_steps wf_steps_created_at_not_null NOT NULL created_at
+constraint runwick.wf_steps wf_steps_digest_not_null NOT NULL digest
+constraint runwick.wf_steps wf_steps_generation_not_null NOT NULL generation
+constraint runwick.wf_steps wf_steps_kind_not_null NOT NULL kind
+constraint runwick.wf_steps wf_steps_name_not_null NOT NULL name
+constraint runwick.wf_steps wf_steps_occurrence_not_null NOT NULL occurrence
+constraint runwick.wf_steps wf_steps_ordinal_not_null NOT NULL ordinal
+constraint runwick.wf_steps wf_steps_pk PRIMARY KEY (run_id, step_id)
+constraint runwick.wf_steps wf_steps_run_id_not_null NOT NULL run_id
+constraint runwick.wf_steps wf_steps_state_ck CHECK ((state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'pending'::text])))
+constraint runwick.wf_steps wf_steps_state_not_null NOT NULL state
+constraint runwick.wf_steps wf_steps_step_id_not_null NOT NULL step_id
+constraint runwick.wf_superseded wf_superseded_command_id_not_null NOT NULL command_id
+constraint runwick.wf_superseded wf_superseded_data_not_null NOT NULL data
+constraint runwick.wf_superseded wf_superseded_generation_not_null NOT NULL generation
+constraint runwick.wf_superseded wf_superseded_kind_ck CHECK ((record_kind = ANY (ARRAY['step'::text, 'wait'::text])))
+constraint runwick.wf_superseded wf_superseded_pk PRIMARY KEY (run_id, command_id, record_kind, record_id)
+constraint runwick.wf_superseded wf_superseded_record_id_not_null NOT NULL record_id
+constraint runwick.wf_superseded wf_superseded_record_kind_not_null NOT NULL record_kind
+constraint runwick.wf_superseded wf_superseded_run_id_not_null NOT NULL run_id
+constraint runwick.wf_superseded wf_superseded_superseded_at_not_null NOT NULL superseded_at
+constraint runwick.wf_waits wf_waits_created_at_not_null NOT NULL created_at
+constraint runwick.wf_waits wf_waits_kind_ck CHECK ((kind = ANY (ARRAY['event'::text, 'read'::text, 'sleep'::text, 'retry'::text, 'any'::text, 'all'::text, 'member'::text, 'job'::text, 'workflow'::text])))
+constraint runwick.wf_waits wf_waits_kind_not_null NOT NULL kind
+constraint runwick.wf_waits wf_waits_pk PRIMARY KEY (run_id, wait_id)
+constraint runwick.wf_waits wf_waits_run_id_not_null NOT NULL run_id
+constraint runwick.wf_waits wf_waits_state_ck CHECK ((state = ANY (ARRAY['open'::text, 'resolved'::text, 'timed_out'::text, 'retired'::text])))
+constraint runwick.wf_waits wf_waits_state_not_null NOT NULL state
+constraint runwick.wf_waits wf_waits_wait_id_not_null NOT NULL wait_id
+constraint runwick.worker_capabilities worker_capabilities_application_not_null NOT NULL application
+constraint runwick.worker_capabilities worker_capabilities_capability_revision_not_null NOT NULL capability_revision
+constraint runwick.worker_capabilities worker_capabilities_instance_fk FOREIGN KEY (application, instance_id) REFERENCES runwick.worker_instances(application, instance_id) ON DELETE CASCADE
+constraint runwick.worker_capabilities worker_capabilities_instance_id_not_null NOT NULL instance_id
+constraint runwick.worker_capabilities worker_capabilities_job_name_not_null NOT NULL job_name
+constraint runwick.worker_capabilities worker_capabilities_payload_version_not_null NOT NULL payload_version
+constraint runwick.worker_capabilities worker_capabilities_pk PRIMARY KEY (application, instance_id, capability_revision, job_name, payload_version, serializer_profile_id, serializer_profile_version)
+constraint runwick.worker_capabilities worker_capabilities_revision_ck CHECK ((capability_revision >= 1))
+constraint runwick.worker_capabilities worker_capabilities_serializer_profile_id_not_null NOT NULL serializer_profile_id
+constraint runwick.worker_capabilities worker_capabilities_serializer_profile_version_not_null NOT NULL serializer_profile_version
+constraint runwick.worker_capabilities worker_capabilities_versions_ck CHECK (((payload_version >= 1) AND (serializer_profile_version >= 1)))
+constraint runwick.worker_instances worker_instances_application_not_null NOT NULL application
+constraint runwick.worker_instances worker_instances_build_ck CHECK (((octet_length(build_id) >= 1) AND (octet_length(build_id) <= 256)))
+constraint runwick.worker_instances worker_instances_build_id_not_null NOT NULL build_id
+constraint runwick.worker_instances worker_instances_capability_revision_not_null NOT NULL capability_revision
+constraint runwick.worker_instances worker_instances_detail_ck CHECK (((detail IS NULL) OR ((jsonb_typeof(detail) = 'object'::text) AND (octet_length((detail)::text) <= 32768))))
+constraint runwick.worker_instances worker_instances_expires_at_not_null NOT NULL expires_at
+constraint runwick.worker_instances worker_instances_expiry_ck CHECK (((expires_at > heartbeat_at) AND (heartbeat_at >= started_at)))
+constraint runwick.worker_instances worker_instances_heartbeat_at_not_null NOT NULL heartbeat_at
+constraint runwick.worker_instances worker_instances_host_ck CHECK (((octet_length(host_name) >= 1) AND (octet_length(host_name) <= 256)))
+constraint runwick.worker_instances worker_instances_host_name_not_null NOT NULL host_name
+constraint runwick.worker_instances worker_instances_instance_id_not_null NOT NULL instance_id
+constraint runwick.worker_instances worker_instances_pk PRIMARY KEY (application, instance_id)
+constraint runwick.worker_instances worker_instances_pool_targets_ck CHECK ((jsonb_typeof(pool_targets) = 'object'::text))
+constraint runwick.worker_instances worker_instances_pool_targets_not_null NOT NULL pool_targets
+constraint runwick.worker_instances worker_instances_presence_sequence_not_null NOT NULL presence_sequence
+constraint runwick.worker_instances worker_instances_process_ck CHECK ((process_id >= 0))
+constraint runwick.worker_instances worker_instances_process_id_not_null NOT NULL process_id
+constraint runwick.worker_instances worker_instances_revision_ck CHECK ((capability_revision >= 1))
+constraint runwick.worker_instances worker_instances_sequence_ck CHECK ((presence_sequence >= 1))
+constraint runwick.worker_instances worker_instances_started_at_not_null NOT NULL started_at
+constraint runwick.worker_instances worker_instances_status_ck CHECK ((status = ANY (ARRAY['starting'::text, 'ready'::text, 'draining'::text, 'degraded'::text, 'stopping'::text])))
+constraint runwick.worker_instances worker_instances_status_not_null NOT NULL status
+constraint runwick.worker_instances worker_instances_subscriptions_ck CHECK (((jsonb_typeof(subscriptions) = 'array'::text) AND (jsonb_array_length(subscriptions) <= 128)))
+constraint runwick.worker_instances worker_instances_subscriptions_not_null NOT NULL subscriptions
+constraint runwick.worker_subscriptions worker_subscriptions_application_not_null NOT NULL application
+constraint runwick.worker_subscriptions worker_subscriptions_instance_fk FOREIGN KEY (application, instance_id) REFERENCES runwick.worker_instances(application, instance_id) ON DELETE CASCADE
+constraint runwick.worker_subscriptions worker_subscriptions_instance_id_not_null NOT NULL instance_id
+constraint runwick.worker_subscriptions worker_subscriptions_pk PRIMARY KEY (application, instance_id, queue)
+constraint runwick.worker_subscriptions worker_subscriptions_queue_not_null NOT NULL queue
+function begin_v2(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_min_defer interval, p_defer_jitter_ms integer, p_faults jsonb) 420fd802e7fafc3d2a8d8e51d9effa59
+function dispatch_group_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_command_ids uuid[], p_not_afters timestamp with time zone[], p_fingerprints bytea[], p_invalid_items text[], p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_faults jsonb) 930b696e53e679ba28b96304da05b822
+function dispatch_one_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_invalid text, p_job_id uuid, p_job_name text, p_payload_version integer, p_profile_id text, p_profile_version integer, p_queue text, p_priority text, p_not_before_ms bigint, p_payload bytea, p_headers jsonb, p_max_executions integer, p_max_unstarted integer, p_timeout bigint, p_retry jsonb, p_unstarted jsonb, p_faults jsonb) fcc5812a98cadeacd3fc883f08f93558
+function dispatch_v3(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_many boolean, p_continue boolean, p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb) 7c33a313179af8da32eb23ccb4d0e33d
+function dispatch_v4(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_many boolean, p_continue boolean, p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb) 72e0fac89ed3da6f38da0481192b6824
+function dispatch_v5(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_many boolean, p_continue boolean, p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb) e5281472f095a41275a39ba9377d8c91
+function finish_many_v2(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_command_ids uuid[], p_not_afters timestamp with time zone[], p_fingerprints bytea[], p_job_ids uuid[], p_attempt_ids uuid[], p_worker_ids uuid[], p_tokens uuid[], p_generations integer[], p_outcomes text[], p_elapsed_ms bigint[], p_requested_delays_ms bigint[], p_errors jsonb[], p_entropies bigint[], p_faults jsonb) e2766f5634d1915e6cb1e2254f551aaf
+function finish_many_v3(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_command_ids uuid[], p_not_afters timestamp with time zone[], p_fingerprints bytea[], p_job_ids uuid[], p_attempt_ids uuid[], p_worker_ids uuid[], p_tokens uuid[], p_generations integer[], p_outcomes text[], p_elapsed_ms bigint[], p_requested_delays_ms bigint[], p_errors jsonb[], p_entropies bigint[], p_usages jsonb[], p_faults jsonb) d271b641275a41851d0753d3c29aa54c
+function finish_v2(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_outcome text, p_elapsed_ms bigint, p_requested_delay_ms bigint, p_error jsonb, p_entropy bigint, p_faults jsonb) 7baf023c0f7701edd6d4fa17e6b32b6b
+function finish_v3(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_outcome text, p_elapsed_ms bigint, p_requested_delay_ms bigint, p_error jsonb, p_entropy bigint, p_usage jsonb, p_faults jsonb) dad003df3bb70bb84fbe40ea56271827
+function materialize_occurrences_v4(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_schedule_id uuid, p_expected_definition bigint, p_expected_control bigint, p_expected_cursor bigint, p_expected_episode uuid, p_cutoff timestamp with time zone, p_max_plan_bytes bigint, p_occ_scheduled timestamp with time zone[], p_occ_keys text[], p_occ_from timestamp with time zone[], p_occ_through timestamp with time zone[], p_occ_coalesced boolean[], p_after_through timestamp with time zone, p_after_next timestamp with time zone, p_after_scan timestamp with time zone, p_after_episode uuid, p_after_episode_cutoff timestamp with time zone, p_after_episode_emitted integer, p_after_episode_limit integer, p_review_reason text, p_clear boolean, p_audit_from timestamp with time zone[], p_audit_through timestamp with time zone[], p_audit_reasons text[], p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb) cc1e0d0d6083fdaf8c8867359f1dd9f5
+function materialize_schedule_group_v2(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_plans jsonb, p_faults jsonb) c6a84aefc421ec780a22b02e1b8c4871
+function materialize_schedule_group_v3(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_plans jsonb, p_faults jsonb) 59189bbcd733efc2d4bea9592726c9c9
+function ms_ceil(ts timestamp with time zone) d41d8cd98f00b204e9800998ecf8427e
+function ms_floor(ts timestamp with time zone) d41d8cd98f00b204e9800998ecf8427e
+function publish_presence_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_instance_id uuid, p_process_id integer, p_host_name text, p_build_id text, p_status text, p_capability_revision bigint, p_presence_sequence bigint, p_subscriptions jsonb, p_pool_targets jsonb, p_expiry interval, p_names text[], p_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_faults jsonb) 67233795da098540eb123128ccf69e42
+function publish_presence_v2(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_instance_id uuid, p_process_id integer, p_host_name text, p_build_id text, p_status text, p_capability_revision bigint, p_presence_sequence bigint, p_subscriptions jsonb, p_pool_targets jsonb, p_expiry interval, p_names text[], p_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_detail jsonb, p_faults jsonb) a9c0a6e1640aeb4223d3fdff5ccf494f
+function receive_outbox_group_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_items jsonb, p_faults jsonb) 8832a5e52860726c686264d6b19761fa
+function receive_outbox_v3(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_source_store_id uuid, p_message_id uuid, p_delivery_fingerprint bytea, p_accept_until timestamp with time zone, p_profile text, p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb) b6928643546721abf002017cc66c871b
+function recover_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_job_id uuid, p_attempt_id uuid, p_token uuid, p_entropy bigint, p_faults jsonb) 36816be7ed50dee3d4c20e9325df65de
+function release_reservation_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_faults jsonb) 9e3b665852907954bf15e38a9f34afe0
+function renew_many_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_job_ids uuid[], p_attempt_ids uuid[], p_worker_ids uuid[], p_tokens uuid[], p_generations integer[], p_lease interval, p_faults jsonb) 06850b0d9f96f9a4580d9c536e659300
+function renew_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_lease interval, p_faults jsonb) 813f58eddb3bb07ae4ea36729fd2c7b0
+function reserve_and_begin_v3(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_queue text, p_priority text, p_after_eligible_at timestamp with time zone, p_after_job_id uuid, p_names text[], p_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_lease interval, p_worker_id uuid, p_tokens uuid[], p_min_defer interval, p_defer_jitters_ms integer[], p_faults jsonb) f84d166b0a16549eaf5b81a577e462b5
+function reserve_v2(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_queue text, p_priority text, p_after_eligible_at timestamp with time zone, p_after_job_id uuid, p_names text[], p_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_lease interval, p_worker_id uuid, p_token uuid, p_faults jsonb) 002099ab2d738e4aa98e43601fda8d5a
+function rw_applied_v1(p_status text, p_code text, p_decided_at timestamp with time zone, p_result jsonb, p_detail text) df0c39c24498295967b93578301f7d78
+function rw_begin_job_v1(p_application text, p_command_id uuid, p_now timestamp with time zone, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_min_defer interval, p_defer_jitter_ms integer, p_faults jsonb) 50df27da59e4ae0b6bdcbf6bee1ae235
+function rw_claim_plain_v2(p_application text, p_command_id uuid, p_now timestamp with time zone, p_lease interval, p_worker_id uuid, p_queue text, p_priority text, p_ids uuid[], p_tokens uuid[], p_ordinals integer[]) 3eadba84cf1011a28884615635f85f4d
+function rw_close_v1(p_application text, p_command_id uuid, p_now timestamp with time zone, p_job_id uuid, p_attempt_id uuid, p_token uuid, p_generation integer, p_revision bigint, p_job_name text, p_active_key text, p_outcome text, p_new_state text, p_reason text, p_event_kind text, p_elapsed_ms bigint, p_retry_delay_ms bigint, p_next_eligible_at timestamp with time zone, p_error jsonb, p_event_details jsonb) 4e272d050de3017c546d72e1a55d879d
+function rw_discard_receipt_v1(p_application text, p_class text, p_command_id uuid) 5bf7c9231b50b0b417971d4db5f9db75
+function rw_dispatch_core_v3(p_application text, p_command_id uuid, p_not_after timestamp with time zone, p_continue boolean, p_created_reason text, p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb, INOUT p_steps integer, INOUT p_now timestamp with time zone, OUT o_reject runwick.rw_reply_v1, OUT o_items jsonb) 63a25b2fd6e73550e6a5fd90801dada7
+function rw_dispatch_core_v4(p_application text, p_command_id uuid, p_not_after timestamp with time zone, p_continue boolean, p_created_reason text, p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb, INOUT p_steps integer, INOUT p_now timestamp with time zone, OUT o_reject runwick.rw_reply_v1, OUT o_items jsonb) f21bcd53e6341608a8e37b0ef16e3f93
+function rw_finalize_v1(p_application text, p_class text, p_command_id uuid, p_status text, p_result jsonb, p_decided_at timestamp with time zone) 056e2355c5ae58acff7cb3a0fd4d5958
+function rw_finish_job_v1(p_application text, p_command_id uuid, p_now timestamp with time zone, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_outcome text, p_elapsed_ms bigint, p_requested_delay_ms bigint, p_error jsonb, p_entropy bigint, p_faults jsonb) 32f510e4305e8c1f53e0e3920173952e
+function rw_finish_plain_v1(p_application text, p_class text, p_now timestamp with time zone, p_command_ids uuid[], p_job_ids uuid[], p_attempt_ids uuid[], p_tokens uuid[], p_elapsed_ms bigint[], p_errors jsonb[], p_ordinals integer[]) 79cacfd9d237d5c582593435769ff6ff
+function rw_finish_plan_v1(p_found boolean, p_outcome text, p_cancel timestamp with time zone, p_started integer, p_max integer, OUT o_state text, OUT o_reason text) 4a8f604b3592c4d5cd2f23968c5f7816
+function rw_frame_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean) d6d99c29281c30cb2f3f3c5710ab2d5a
+function rw_gate_v1(p_application text, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean) dfd1e715ba8d18bee0b56df80e5c0caa
+function rw_job_profile_fixed() b8252d8a557b49a43bebf9159177cad5
+function rw_materialize_core_v1(p_application text, p_command_id uuid, p_not_after timestamp with time zone, p_class text, p_schedule_id uuid, p_expected_definition bigint, p_expected_control bigint, p_expected_cursor bigint, p_expected_episode uuid, p_cutoff timestamp with time zone, p_max_plan_bytes bigint, p_occ_scheduled timestamp with time zone[], p_occ_keys text[], p_occ_from timestamp with time zone[], p_occ_through timestamp with time zone[], p_occ_coalesced boolean[], p_after_through timestamp with time zone, p_after_next timestamp with time zone, p_after_scan timestamp with time zone, p_after_episode uuid, p_after_episode_cutoff timestamp with time zone, p_after_episode_emitted integer, p_after_episode_limit integer, p_review_reason text, p_clear boolean, p_audit_from timestamp with time zone[], p_audit_through timestamp with time zone[], p_audit_reasons text[], p_invalid text, p_job_ids uuid[], p_job_names text[], p_payload_versions integer[], p_profile_ids text[], p_profile_versions integer[], p_queues text[], p_priorities text[], p_not_before_ms bigint[], p_active_keys text[], p_window_keys text[], p_window_ms bigint[], p_business bytea[], p_policy bytea[], p_payloads bytea[], p_headers jsonb[], p_max_executions integer[], p_max_unstarted integer[], p_timeouts bigint[], p_retry jsonb[], p_unstarted jsonb[], p_scopes jsonb[], p_rates jsonb[], p_faults jsonb) fe590e3b6a56085b687e99b36caccfd5
+function rw_ms_v1(p_t timestamp with time zone) 97f18f4996b373ce88bad9a31f3f2ab2
+function rw_no_effect_v1(p_status text, p_code text, p_decided_at timestamp with time zone, p_detail text, p_conflicting_job_id uuid, p_blocked_scope_id uuid, p_resume_eligible_at timestamp with time zone, p_resume_job_id uuid) ed63893fd4075dbef380c2fb48593ec7
+function rw_ownership_v1(p_found boolean, p_state text, p_attempt_id uuid, p_token uuid, p_worker_id uuid, p_generation integer, p_lease_expires_at timestamp with time zone, p_lease_attempt_id uuid, p_lease_token uuid, p_lease_worker_id uuid, p_lease_generation integer, p_now timestamp with time zone, p_states text[]) 49e677a56e73a6be78b441e19a593a08
+function rw_payload_profile_check() ece9d54def0e24a947e70cd2c1206ceb
+function rw_plan_guard() 71a278bc4d3db4241db4d7624330be81
+function rw_receipt_replay_v1(p_application text, p_class text, p_command_id uuid, p_operation text, p_fingerprint bytea) 9fb19309b1b26e7baf2efcbeb74ec313
+function rw_receipt_v1(p_application text, p_class text, p_command_id uuid, p_operation text, p_fingerprint bytea, p_not_after timestamp with time zone, p_deadline_cap interval) 383f3905fcb5e2a52465ce73dcb4d127
+function rw_reserve_job_v1(p_application text, p_command_id uuid, p_now timestamp with time zone, p_lease interval, p_worker_id uuid, p_token uuid, p_queue text, p_priority text, p_job_id uuid, p_faults jsonb) eda495cdf050da273486ef3ca5ee1fcb
+function rw_retry_delay_v1(p_n integer, p_initial_ms bigint, p_max_ms bigint, p_entropy bigint) 058ef6740488672fff4e195d2f1cd2e4
+function rw_schedule_group_set_v1(p_application text, p_operation text, p_class text, p_deadline_cap interval, p_plans runwick.rw_schedule_group_plan_v1[]) c14e43e9e2987c13dcf6861dbd101129
+function rw_uuid_v7(p_ts timestamp with time zone) 5c94b3a1d9d093c1b7bf2cbfd14c8b26
+function storage_commands_assert_decided() 92be1d6d06b538da9ab1122c95745c6b
+index CREATE INDEX command_retention ON ONLY runwick.storage_commands USING btree (application, retain_until, command_id)
+index CREATE INDEX dispatch_keys_bound_job ON runwick.dispatch_keys USING btree (application, bound_job_id) WHERE (bound_job_id IS NOT NULL)
+index CREATE INDEX dispatch_keys_unbound ON runwick.dispatch_keys USING btree (application, updated_at) WHERE (bound_job_id IS NULL)
+index CREATE INDEX dispatch_keys_window_expiry ON runwick.dispatch_keys USING btree (application, expires_at) WHERE ((key_kind = 'window'::text) AND (bound_job_id IS NOT NULL))
+index CREATE INDEX events_cursor ON runwick.queue_events USING btree (application, tx_id, event_id)
+index CREATE INDEX events_job_history ON runwick.queue_events USING btree (application, job_id, event_id) WHERE (job_id IS NOT NULL)
+index CREATE INDEX events_retention ON runwick.queue_events USING btree (application, occurred_at, event_id)
+index CREATE INDEX job_attempts_errors ON runwick.job_attempts USING btree (application, finished_at) WHERE (error IS NOT NULL)
+index CREATE INDEX job_concurrency_requirements_scope ON runwick.job_concurrency_requirements USING btree (application, scope_id, job_id)
+index CREATE INDEX job_rate_requirements_scope ON runwick.job_rate_requirements USING btree (application, rate_scope_id)
+index CREATE INDEX jobs_created_list ON runwick.jobs USING btree (application, created_at DESC, job_id DESC)
+index CREATE INDEX jobs_detail_retention ON runwick.jobs USING btree (application, state, terminal_at, job_id) WHERE ((detail_expired_at IS NULL) AND (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])))
+index CREATE INDEX jobs_expired_lease ON runwick.jobs USING btree (application, lease_expires_at, job_id) WHERE (state = ANY (ARRAY['reserved'::text, 'running'::text]))
+index CREATE INDEX jobs_name_list ON runwick.jobs USING btree (application, queue, job_name)
+index CREATE INDEX jobs_queue_list ON runwick.jobs USING btree (application, queue, created_at, job_id)
+index CREATE INDEX jobs_ready ON runwick.jobs USING btree (application, queue, priority, eligible_at, job_id) WHERE (state = ANY (ARRAY['pending'::text, 'retrying'::text]))
+index CREATE INDEX jobs_state_list ON runwick.jobs USING btree (application, state, created_at DESC, job_id DESC)
+index CREATE INDEX jobs_terminal_retention ON runwick.jobs USING btree (application, terminal_at, job_id) WHERE ((detail_expired_at IS NOT NULL) AND (state = ANY (ARRAY['succeeded'::text, 'failed'::text, 'cancelled'::text])))
+index CREATE INDEX management_audit_target ON runwick.management_audit USING btree (application, target_kind, target_id, audit_id)
+index CREATE INDEX outbox_deliveries_cleanup ON runwick.outbox_deliveries USING btree (retain_until)
+index CREATE INDEX permits_attempt ON runwick.concurrency_permits USING btree (application, attempt_id, scope_id)
+index CREATE INDEX permits_job_attempt ON runwick.concurrency_permits USING btree (application, job_id, attempt_id)
+index CREATE INDEX permits_job_scope ON runwick.concurrency_permits USING btree (application, job_id, scope_id)
+index CREATE INDEX permits_live_count ON runwick.concurrency_permits USING btree (application, scope_id, lease_expires_at)
+index CREATE INDEX rate_grants_window ON runwick.rate_grants USING btree (application, rate_scope_id, authorized_at)
+index CREATE INDEX scaling_events_instance ON runwick.scaling_events USING btree (application, instance_id, created_at)
+index CREATE INDEX scaling_events_retention ON runwick.scaling_events USING btree (application, created_at, event_id)
+index CREATE INDEX schedule_audit_ranges_schedule ON runwick.schedule_audit_ranges USING btree (application, schedule_id, through_inclusive)
+index CREATE INDEX schedule_occurrences_history ON runwick.schedule_occurrences USING btree (application, schedule_id, scheduled_at, occurrence_kind, occurrence_key)
+index CREATE INDEX schedule_occurrences_retention ON runwick.schedule_occurrences USING btree (application, materialized_at, schedule_id, occurrence_kind, occurrence_key)
+index CREATE INDEX schedules_due ON runwick.schedules USING btree (application, scan_after_at, schedule_id) WHERE (enabled AND (NOT paused) AND (NOT needs_review) AND (next_due_at IS NOT NULL))
+index CREATE INDEX storage_commands_durable_application_retain_until_command_i_idx ON runwick.storage_commands_durable USING btree (application, retain_until, command_id)
+index CREATE INDEX storage_commands_ownership_application_retain_until_command_idx ON runwick.storage_commands_ownership USING btree (application, retain_until, command_id)
+index CREATE INDEX wf_attributes_value_ix ON runwick.wf_attributes USING btree (name, value, run_id)
+index CREATE INDEX wf_history_page_ix ON runwick.wf_history USING btree (run_id, resulting_revision, command_id)
+index CREATE INDEX wf_inbox_consumed_ix ON runwick.wf_inbox USING btree (run_id, consumed_by_wait) WHERE (consumed_by_wait IS NOT NULL)
+index CREATE INDEX wf_runs_active_ix ON runwick.wf_runs USING btree (application, queue, state, updated_at) WHERE (state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]))
+index CREATE INDEX wf_runs_business_ix ON runwick.wf_runs USING btree (application, name, business_id)
+index CREATE INDEX wf_runs_deadline_ix ON runwick.wf_runs USING btree (application, deadline_at) WHERE ((abandon_reason IS NULL) AND (deadline_at IS NOT NULL) AND (state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text])))
+index CREATE INDEX wf_runs_expiry_ix ON runwick.wf_runs USING btree (application, completed_at, run_id) WHERE ((detail_expired_at IS NULL) AND (completed_at IS NOT NULL))
+index CREATE INDEX wf_runs_list_ix ON runwick.wf_runs USING btree (application, created_at, run_id)
+index CREATE INDEX wf_runs_purge_ix ON runwick.wf_runs USING btree (application, detail_purge_at, run_id) WHERE (detail_purge_at IS NOT NULL)
+index CREATE INDEX wf_runs_sweep_ix ON runwick.wf_runs USING btree (application, run_id) WHERE (state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'needs_attention'::text]))
+index CREATE INDEX wf_steps_page_ix ON runwick.wf_steps USING btree (run_id, ordinal, step_id)
+index CREATE INDEX wf_waits_due_ix ON runwick.wf_waits USING btree (due_at, run_id, wait_id) WHERE ((state = 'open'::text) AND (due_at IS NOT NULL) AND (kind <> 'member'::text))
+index CREATE INDEX worker_capabilities_tuple ON runwick.worker_capabilities USING btree (application, job_name, payload_version, serializer_profile_id, serializer_profile_version, instance_id)
+index CREATE INDEX worker_instances_expiry ON runwick.worker_instances USING btree (application, expires_at, instance_id)
+index CREATE INDEX worker_subscriptions_queue ON runwick.worker_subscriptions USING btree (application, queue, instance_id)
+index CREATE UNIQUE INDEX application_controls_pk ON runwick.application_controls USING btree (application)
+index CREATE UNIQUE INDEX cleanup_progress_pk ON runwick.cleanup_progress USING btree (application, record_class)
+index CREATE UNIQUE INDEX concurrency_permits_pk ON runwick.concurrency_permits USING btree (application, scope_id, attempt_id)
+index CREATE UNIQUE INDEX concurrency_scopes_natural_uq ON runwick.concurrency_scopes USING btree (application, scope_kind, scope_key)
+index CREATE UNIQUE INDEX concurrency_scopes_pk ON runwick.concurrency_scopes USING btree (application, scope_id)
+index CREATE UNIQUE INDEX dispatch_keys_pk ON runwick.dispatch_keys USING btree (application, job_name, key_kind, key)
+index CREATE UNIQUE INDEX job_attempts_execution_uq ON runwick.job_attempts USING btree (application, job_id, generation, execution_number)
+index CREATE UNIQUE INDEX job_attempts_job_attempt_uq ON runwick.job_attempts USING btree (application, job_id, attempt_id)
+index CREATE UNIQUE INDEX job_attempts_one_open ON runwick.job_attempts USING btree (application, job_id) WHERE (finished_at IS NULL)
+index CREATE UNIQUE INDEX job_attempts_pk ON runwick.job_attempts USING btree (application, attempt_id)
+index CREATE UNIQUE INDEX job_attempts_reservation_uq ON runwick.job_attempts USING btree (application, job_id, reservation_number)
+index CREATE UNIQUE INDEX job_concurrency_requirements_pk ON runwick.job_concurrency_requirements USING btree (application, job_id, scope_id)
+index CREATE UNIQUE INDEX job_generations_pk ON runwick.job_generations USING btree (application, job_id, generation)
+index CREATE UNIQUE INDEX job_payloads_pk ON runwick.job_payloads USING btree (application, job_id)
+index CREATE UNIQUE INDEX job_rate_requirements_pk ON runwick.job_rate_requirements USING btree (application, job_id, rate_scope_id)
+index CREATE UNIQUE INDEX jobs_pk ON runwick.jobs USING btree (application, job_id)
+index CREATE UNIQUE INDEX management_audit_command_uq ON runwick.management_audit USING btree (application, command_id, target_kind, target_id)
+index CREATE UNIQUE INDEX management_audit_pk ON runwick.management_audit USING btree (application, audit_id)
+index CREATE UNIQUE INDEX outbox_deliveries_pk ON runwick.outbox_deliveries USING btree (application, source_store_id, message_id)
+index CREATE UNIQUE INDEX pool_controls_pk ON runwick.pool_controls USING btree (application, instance_id, pool_name)
+index CREATE UNIQUE INDEX queue_controls_pk ON runwick.queue_controls USING btree (application, queue)
+index CREATE UNIQUE INDEX queue_events_pk ON runwick.queue_events USING btree (application, event_id)
+index CREATE UNIQUE INDEX rate_grants_pk ON runwick.rate_grants USING btree (application, rate_scope_id, attempt_id)
+index CREATE UNIQUE INDEX rate_scopes_natural_uq ON runwick.rate_scopes USING btree (application, scope_kind, scope_key)
+index CREATE UNIQUE INDEX rate_scopes_pk ON runwick.rate_scopes USING btree (application, rate_scope_id)
+index CREATE UNIQUE INDEX retention_policies_pk ON runwick.retention_policies USING btree (application)
+index CREATE UNIQUE INDEX scaling_events_pk ON runwick.scaling_events USING btree (application, event_id)
+index CREATE UNIQUE INDEX schedule_audit_ranges_pk ON runwick.schedule_audit_ranges USING btree (application, audit_id)
+index CREATE UNIQUE INDEX schedule_definitions_pk ON runwick.schedule_definitions USING btree (application, schedule_id, revision)
+index CREATE UNIQUE INDEX schedule_occurrences_pk ON runwick.schedule_occurrences USING btree (application, schedule_id, occurrence_kind, occurrence_key)
+index CREATE UNIQUE INDEX schedules_key_uq ON runwick.schedules USING btree (application, schedule_key)
+index CREATE UNIQUE INDEX schedules_pk ON runwick.schedules USING btree (application, schedule_id)
+index CREATE UNIQUE INDEX schema_migrations_pk ON runwick.schema_migrations USING btree (migration_id, phase)
+index CREATE UNIQUE INDEX storage_commands_durable_pkey ON runwick.storage_commands_durable USING btree (application, retention_class, command_id)
+index CREATE UNIQUE INDEX storage_commands_ownership_pkey ON runwick.storage_commands_ownership USING btree (application, retention_class, command_id)
+index CREATE UNIQUE INDEX storage_commands_pk ON ONLY runwick.storage_commands USING btree (application, retention_class, command_id)
+index CREATE UNIQUE INDEX store_metadata_pk ON runwick.store_metadata USING btree (singleton_id)
+index CREATE UNIQUE INDEX store_metadata_store_id_uq ON runwick.store_metadata USING btree (store_id)
+index CREATE UNIQUE INDEX wf_activations_pk ON runwick.wf_activations USING btree (run_id, seq)
+index CREATE UNIQUE INDEX wf_attributes_pk ON runwick.wf_attributes USING btree (run_id, name)
+index CREATE UNIQUE INDEX wf_bindings_pk ON runwick.wf_bindings USING btree (application, name, business_id)
+index CREATE UNIQUE INDEX wf_child_jobs_pk ON runwick.wf_child_jobs USING btree (application, job_id)
+index CREATE UNIQUE INDEX wf_history_pk ON runwick.wf_history USING btree (run_id, command_id)
+index CREATE UNIQUE INDEX wf_inbox_message_uq ON runwick.wf_inbox USING btree (run_id, message_id)
+index CREATE UNIQUE INDEX wf_inbox_pk ON runwick.wf_inbox USING btree (run_id, seq)
+index CREATE UNIQUE INDEX wf_runs_pk ON runwick.wf_runs USING btree (run_id)
+index CREATE UNIQUE INDEX wf_start_commands_pk ON runwick.wf_start_commands USING btree (application, command_id)
+index CREATE UNIQUE INDEX wf_step_attempts_pk ON runwick.wf_step_attempts USING btree (run_id, step_id, attempt)
+index CREATE UNIQUE INDEX wf_steps_pk ON runwick.wf_steps USING btree (run_id, step_id)
+index CREATE UNIQUE INDEX wf_superseded_pk ON runwick.wf_superseded USING btree (run_id, command_id, record_kind, record_id)
+index CREATE UNIQUE INDEX wf_waits_pk ON runwick.wf_waits USING btree (run_id, wait_id)
+index CREATE UNIQUE INDEX worker_capabilities_pk ON runwick.worker_capabilities USING btree (application, instance_id, capability_revision, job_name, payload_version, serializer_profile_id, serializer_profile_version)
+index CREATE UNIQUE INDEX worker_instances_pk ON runwick.worker_instances USING btree (application, instance_id)
+index CREATE UNIQUE INDEX worker_subscriptions_pk ON runwick.worker_subscriptions USING btree (application, instance_id, queue)
+relation I command_retention
+relation I storage_commands_pk
+relation S management_audit_audit_id_seq
+relation S queue_events_event_id_seq
+relation S schedule_audit_ranges_audit_id_seq
+relation c rw_outbox_group_item_v1
+relation c rw_reply_v1
+relation c rw_schedule_group_plan_v1
+relation i application_controls_pk
+relation i cleanup_progress_pk
+relation i concurrency_permits_pk
+relation i concurrency_scopes_natural_uq
+relation i concurrency_scopes_pk
+relation i dispatch_keys_bound_job
+relation i dispatch_keys_pk
+relation i dispatch_keys_unbound
+relation i dispatch_keys_window_expiry
+relation i events_cursor
+relation i events_job_history
+relation i events_retention
+relation i job_attempts_errors
+relation i job_attempts_execution_uq
+relation i job_attempts_job_attempt_uq
+relation i job_attempts_one_open
+relation i job_attempts_pk
+relation i job_attempts_reservation_uq
+relation i job_concurrency_requirements_pk
+relation i job_concurrency_requirements_scope
+relation i job_generations_pk
+relation i job_payloads_pk
+relation i job_rate_requirements_pk
+relation i job_rate_requirements_scope
+relation i jobs_created_list
+relation i jobs_detail_retention
+relation i jobs_expired_lease
+relation i jobs_name_list
+relation i jobs_pk
+relation i jobs_queue_list
+relation i jobs_ready
+relation i jobs_state_list
+relation i jobs_terminal_retention
+relation i management_audit_command_uq
+relation i management_audit_pk
+relation i management_audit_target
+relation i outbox_deliveries_cleanup
+relation i outbox_deliveries_pk
+relation i permits_attempt
+relation i permits_job_attempt
+relation i permits_job_scope
+relation i permits_live_count
+relation i pool_controls_pk
+relation i queue_controls_pk
+relation i queue_events_pk
+relation i rate_grants_pk
+relation i rate_grants_window
+relation i rate_scopes_natural_uq
+relation i rate_scopes_pk
+relation i retention_policies_pk
+relation i scaling_events_instance
+relation i scaling_events_pk
+relation i scaling_events_retention
+relation i schedule_audit_ranges_pk
+relation i schedule_audit_ranges_schedule
+relation i schedule_definitions_pk
+relation i schedule_occurrences_history
+relation i schedule_occurrences_pk
+relation i schedule_occurrences_retention
+relation i schedules_due
+relation i schedules_key_uq
+relation i schedules_pk
+relation i schema_migrations_pk
+relation i storage_commands_durable_application_retain_until_command_i_idx
+relation i storage_commands_durable_pkey
+relation i storage_commands_ownership_application_retain_until_command_idx
+relation i storage_commands_ownership_pkey
+relation i store_metadata_pk
+relation i store_metadata_store_id_uq
+relation i wf_activations_pk
+relation i wf_attributes_pk
+relation i wf_attributes_value_ix
+relation i wf_bindings_pk
+relation i wf_child_jobs_pk
+relation i wf_history_page_ix
+relation i wf_history_pk
+relation i wf_inbox_consumed_ix
+relation i wf_inbox_message_uq
+relation i wf_inbox_pk
+relation i wf_runs_active_ix
+relation i wf_runs_business_ix
+relation i wf_runs_deadline_ix
+relation i wf_runs_expiry_ix
+relation i wf_runs_list_ix
+relation i wf_runs_pk
+relation i wf_runs_purge_ix
+relation i wf_runs_sweep_ix
+relation i wf_start_commands_pk
+relation i wf_step_attempts_pk
+relation i wf_steps_page_ix
+relation i wf_steps_pk
+relation i wf_superseded_pk
+relation i wf_waits_due_ix
+relation i wf_waits_pk
+relation i worker_capabilities_pk
+relation i worker_capabilities_tuple
+relation i worker_instances_expiry
+relation i worker_instances_pk
+relation i worker_subscriptions_pk
+relation i worker_subscriptions_queue
+relation p storage_commands
+relation r application_controls
+relation r cleanup_progress
+relation r concurrency_permits
+relation r concurrency_scopes
+relation r dispatch_keys
+relation r job_attempts
+relation r job_concurrency_requirements
+relation r job_generations
+relation r job_payloads
+relation r job_rate_requirements
+relation r jobs
+relation r management_audit
+relation r outbox_deliveries
+relation r pool_controls
+relation r queue_controls
+relation r queue_events
+relation r rate_grants
+relation r rate_scopes
+relation r retention_policies
+relation r scaling_events
+relation r schedule_audit_ranges
+relation r schedule_definitions
+relation r schedule_occurrences
+relation r schedules
+relation r schema_migrations
+relation r storage_commands_durable
+relation r storage_commands_ownership
+relation r store_metadata
+relation r wf_activations
+relation r wf_attributes
+relation r wf_bindings
+relation r wf_child_jobs
+relation r wf_history
+relation r wf_inbox
+relation r wf_runs
+relation r wf_start_commands
+relation r wf_step_attempts
+relation r wf_steps
+relation r wf_superseded
+relation r wf_waits
+relation r worker_capabilities
+relation r worker_instances
+relation r worker_subscriptions

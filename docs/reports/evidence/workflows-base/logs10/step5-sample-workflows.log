@@ -1,0 +1,7 @@
+started run 01a26b8f-4a12-7423-91ab-bad292ec09a8 (new: True)
+charged; the run is parked and waiting for approval
+approval signal: Accepted
+warn: Runwick.Samples.Workflows.SendReceiptHandler[0]
+      Receipt sent for order d1fa96e4-dd28-4acf-a65b-0f16a2374616.
+Completed: shipped, parcels [parcel-bookx1, parcel-penx3]
+payment provider saw 1 charge

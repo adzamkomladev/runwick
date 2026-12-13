@@ -1,0 +1,73 @@
+pass  chromium: logged out: the mount redirects to the host login page
+pass  chromium: Store status links, scoped states and mobile width
+pass  chromium: Runs page: hostile payload owner, rows, nav filtered by can
+pass  chromium: Inertia link navigates without a document load; history state is encrypted
+pass  chromium: hostile error code renders as text, no <img>, no dialog
+pass  chromium: reveal error: separate request, shown, never in history
+pass  chromium: retry: confirm, CSRF + command ID, 303, done
+pass  chromium: job page: status timeline shows each step, the retry and its actor
+pass  chromium: job page: resources used shows recorded process figures per attempt
+pass  chromium: sidebar collapses with Ctrl+B, stays collapsed after reload, and expands again
+pass  chromium: partial reload: audit loads on demand
+pass  chromium: cancel a pending job with a hostile payload, then reveal the payload as text
+pass  chromium: Runs page polls at 5 s or more, one request at a time
+pass  chromium: a hidden tab sends no polls; becoming visible sends one at once
+pass  chromium: every other page renders
+pass  chromium: no page scrolls sideways at 1440 px or 390 px, and no scrollbar is drawn
+pass  chromium: detail pages: queue, worker, pool and schedule open from their row links and show their stats
+pass  chromium: Jobs: job types list with exact figures, a job page with charts, definition and runs; the trigger sheet checks JSON
+pass  chromium: old run links: /jobs/{id} redirects to /runs/{id}
+pass  chromium: every list page opens with its stats header
+FAIL  chromium: skeletons: each page draws its own skeleton, and the loaded page replaces it within 2 px and under 0.02 layout shift: locator.waitFor: Timeout 30000ms exceeded. | Call log: |   - waiting for locator('main [data-skeleton]').first() to be visible
+pass  chromium: date range preset and the filter sheet keep each other in the URL query
+pass  chromium: account menu theme switch goes to dark and back to the system setting, keeping the menu open
+pass  chromium: notifications open from the account menu and clear the unread count
+pass  chromium: opening any menu, popover, select or sheet moves nothing on the page and keeps a stable scrollbar gutter
+pass  chromium: polling interval: 30 s shows on the Live pill, is remembered after reload, and Off stops polls
+pass  chromium: queue pause and resume
+pass  chromium: retention page: saving the same policy from the sheet shows a rejection toast (no_change), not an error
+pass  chromium: status pages: a missing run and an unknown path render in the shell with 404
+pass  chromium: sign out: the sign-in page confirms it and lists the three accounts
+pass  chromium: operator: hostile display name renders as text in the header and the audit page
+pass  chromium: reduced motion: presses do not scale and nothing animates or transitions
+pass  chromium: no CSP violations or page errors
+pass  chromium: host Inertia page is unchanged beside the mount
+pass  chromium: admin: the Workflows nav, the list and its start action
+pass  chromium: start a demo.order: the page goes to the new run and it waits for approval
+pass  chromium: steps: waterfall bars, the graph and the keyboard table alternative
+pass  chromium: reveal the input: a reason is required, the value shows only in the dialog and is gone after it closes
+pass  chromium: pause with a preview, then resume
+pass  chromium: send the approval signal: the run sleeps, then completes; the history lists both commands
+pass  chromium: list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row
+pass  chromium: definitions and compare pages load with the sample worker listed
+pass  chromium: viewer: no Workflows nav and the page is a 403 in the shell
+pass  chromium: no CSP violations, dialogs or page errors
+pass  chromium: drill: admin: start demo.refund from JSON; the run needs an operator with a safe code and its actions
+pass  chromium: drill: operator, two tabs at one revision: the retry wins and the supplied result from the other tab is refused as stale
+pass  chromium: drill: the retry fails again; an invalid result is refused, a valid one is applied once
+pass  chromium: drill: pause during the wait, resume, send the confirmation, wake the cool-off: the run completes
+pass  chromium: drill: admin: the audit names the operator as text, the result reveal is audited, earlier generations stay on the step page
+pass  chromium: drill: viewer without Workflows.Read: no nav, the run and step URLs are 403 pages, a hand-made control POST is 403
+pass  chromium: drill: admin: a demo.order waits for approval (an open run whose page polls)
+pass  chromium: drill: a hidden tab sends no polls; becoming visible sends one at once
+pass  chromium: drill: offline: failed polls raise no error and keep the page; back online, polling recovers on its own
+pass  chromium: drill: back/forward: returning to the run shows its current state and polling resumes
+pass  chromium: drill: note: the back navigation reloaded the page (no bfcache entry)
+pass  chromium: drill: focus and filters survive a poll on the list
+pass  chromium: drill: keyboard only: reach Pause, open and close its dialog with focus returned, switch tabs and views with keys
+pass  chromium: drill: screen reader: every control has a name, states are words, and waterfall bars describe themselves
+pass  chromium: drill: narrow viewport (390 px) and 200% zoom (1280x800 at 2x): no sideways scroll, state shown, Pause reachable by keyboard
+pass  chromium: drill: no CSP violations, dialogs or page errors
+pass  chromium: a new build turns the next visit into a full reload of the new entry
+pass  chromium: viewer sees no controls and a direct POST is 403
+pass  webkit: load, navigate, cancel and reveal with no CSP violations
+pass  webkit: admin: the Workflows nav, the list and its start action
+pass  webkit: start a demo.order: the page goes to the new run and it waits for approval
+pass  webkit: steps: waterfall bars, the graph and the keyboard table alternative
+pass  webkit: reveal the input: a reason is required, the value shows only in the dialog and is gone after it closes
+pass  webkit: pause with a preview, then resume
+pass  webkit: send the approval signal: the run sleeps, then completes; the history lists both commands
+pass  webkit: list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row
+pass  webkit: definitions and compare pages load with the sample worker listed
+pass  webkit: viewer: no Workflows nav and the page is a 403 in the shell
+pass  webkit: no CSP violations, dialogs or page errors

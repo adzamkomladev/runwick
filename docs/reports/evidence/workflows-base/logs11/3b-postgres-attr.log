@@ -1,0 +1,6 @@
+Test run for /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/bin/Debug/net10.0/Runwick.Postgres.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:01.64]     Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget [SKIP]
+  Skipped Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget [1 ms]
+
+Passed!  - Failed:     0, Passed:    10, Skipped:     1, Total:    11, Duration: 5 m 56 s - Runwick.Postgres.Tests.dll (net10.0)

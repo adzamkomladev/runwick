@@ -1,0 +1,13 @@
+Test run for /root/work/Spindle/tests/Runwick.Postgres.Tests/bin/Debug/net10.0/Runwick.Postgres.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:03.27]     Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay [FAIL]
+  Failed Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay [1 s]
+  Error Message:
+   WRK-08 needs a Docker-managed server (no RUNWICK_TEST_PG)
+  Stack Trace:
+     at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay() in /root/work/Spindle/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs:line 618
+   at Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay() in /root/work/Spindle/tests/Runwick.Postgres.Tests/WorkerFaultTests.cs:line 670
+--- End of stack trace from previous location ---
+Results File: /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/logs10/trx/rerun-pg-store-outage.trx
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Runwick.Postgres.Tests.dll (net10.0)

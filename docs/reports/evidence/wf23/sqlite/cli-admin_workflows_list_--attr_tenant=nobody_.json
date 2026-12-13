@@ -1,0 +1,1 @@
+{"schemaVersion":1,"command":"workflows list","ok":true,"result":{"items":[],"observedAt":"2026-12-13T10:50:37.1522683\u002B00:00","next":null},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":"http://127.0.0.1:5800/api/runwick"}}

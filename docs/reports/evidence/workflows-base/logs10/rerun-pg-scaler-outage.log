@@ -1,0 +1,17 @@
+Test run for /root/work/Spindle/tests/Runwick.Postgres.Tests/bin/Debug/net10.0/Runwick.Postgres.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:10.59]     Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes [FAIL]
+  Failed Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes [8 s]
+  Error Message:
+   System.InvalidOperationException : RestartStore needs a container; RUNWICK_TEST_PG points at an external server.
+  Stack Trace:
+     at Runwick.Harness.Store.TestDatabase.RestartAsync(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/tests/Runwick.Harness/Store/TestDatabase.cs:line 195
+   at Runwick.Harness.Store.DriverFixture.RestartStore(RestartMode mode, TimeSpan downtime) in /root/work/Spindle/tests/Runwick.Harness/Store/DriverFixture.cs:line 179
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 466
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 470
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 483
+   at Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes() in /root/work/Spindle/tests/Runwick.Postgres.Tests/ScalerCaseTests.cs:line 483
+--- End of stack trace from previous location ---
+Results File: /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/logs10/trx/rerun-pg-scaler-outage.trx
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 8 s - Runwick.Postgres.Tests.dll (net10.0)

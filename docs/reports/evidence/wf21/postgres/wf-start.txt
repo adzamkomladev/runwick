@@ -1,0 +1,2 @@
+runwick 0.3.0+fa6c1df733f19effc3b8daa48990ab873d58f50e mode wf-start store postgres
+WF_STARTED signal=01a26f0e-fc7d-74c3-914f-8c7c8e7c43e0 timer=01a26f0e-fd40-7cad-b4df-c76930575476 active=01a26f0e-fd5f-781a-a454-02ae9158f31b (active is inside its step)

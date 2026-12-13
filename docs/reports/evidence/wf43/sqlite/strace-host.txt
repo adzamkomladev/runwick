@@ -1,0 +1,61 @@
+1164534 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0:h\374\251\361\322Mb"..., 5453, 0, NULL, 0) = 5453
+1164713 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0:h\374\251\361\322Mb"..., 5453, 0, NULL, 0) = 5453
+1163472 connect(288, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164655 sendto(288, "POST /v1/traces HTTP/1.1\r\nHost: "..., 4031, 0, NULL, 0) = 4031
+1164715 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "\1\0\0\0\0\0\0\0\21<\332\247\242\266\312\360\30\31\f2\300\367\267\312\360\30:\31\n\16ru"..., 9438, 0, NULL, 0) = 9438
+1164533 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "ult\22\t\n\7applied!\16\0\0\0\0\0\0\0)r\332SrNl\334?"..., 12160, 0, NULL, 0) = 12160
+1164533 sendto(289, "HTTP/1.1 401 Unauthorized\r\nConte"..., 102, 0, NULL, 0) = 102
+1164717 sendto(289, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 180, 0, NULL, 0) = 180
+1164717 sendto(289, "0\r\n\r\n", 5, 0, NULL, 0) = 5
+1163472 sendto(289, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 1083, 0, NULL, 0) = 1083
+1164717 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "\0\0\0\0$@\n\371\202\200\0\21`m7\242\266\312\360\30\31\324\4\377\345\270\312\360\30J \n"..., 17097, 0, NULL, 0) = 17097
+1164534 connect(288, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164655 sendto(288, "POST /v1/traces HTTP/1.1\r\nHost: "..., 4096, 0, NULL, 0) = 4096
+1164655 sendto(288, "770d-8d8e-00f689d42f03J>\n\24messag"..., 8720, 0, NULL, 0) = 8720
+1164717 sendto(289, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 859, 0, NULL, 0) = 859
+1163472 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "\0\0\0\0$@\n\371\202\200\0\21`m7\242\266\312\360\30\31l16]\271\312\360\30J \n"..., 18010, 0, NULL, 0) = 18010
+1164713 sendto(289, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 914, 0, NULL, 0) = 914
+1164534 sendto(289, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 607, 0, NULL, 0) = 607
+1164717 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "\0\0\0\0$@\n\371\202\200\0\21`m7\242\266\312\360\30\31\304uh\324\271\312\360\30J \n"..., 18443, 0, NULL, 0) = 18443
+1164534 sendto(301, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 916, 0, NULL, 0) = 916
+1164717 sendto(301, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 409, 0, NULL, 0) = 409
+1164717 connect(288, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164655 sendto(288, "POST /v1/traces HTTP/1.1\r\nHost: "..., 2180, 0, NULL, 0) = 2180
+1164717 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "\0\0\0\0$@\n\371\202\200\0\21`m7\242\266\312\360\30\31\244\342\243K\272\312\360\30J \n"..., 18882, 0, NULL, 0) = 18882
+1164534 sendto(301, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 885, 0, NULL, 0) = 885
+1164717 sendto(301, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 607, 0, NULL, 0) = 607
+1164534 sendto(301, "HTTP/1.1 200 OK\r\nContent-Type: a"..., 287, 0, NULL, 0) = 287
+1164534 sendmsg(278, {msg_name=NULL, msg_namelen=0, msg_iov=[{iov_base="HTTP/1.1 200 OK\r\nContent-Type: a"..., iov_len=4096}, {iov_base="from\":\"2026-12-13T10:52:21.18+00"..., iov_len=113}], msg_iovlen=2, msg_controllen=0, msg_flags=0}, 0) = 4209
+1164534 connect(301, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(301, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(301, "\0\0\0\0$@\n\371\202\200\0\21`m7\242\266\312\360\30\31\334\212\311\302\272\312\360\30J \n"..., 19758, 0, NULL, 0) = 19758
+1164534 sendto(278, "HTTP/1.1 403 Forbidden\r\nContent-"..., 317, 0, NULL, 0) = 317
+1164713 sendto(278, "HTTP/1.1 302 Found\r\nContent-Leng"..., 694, 0, NULL, 0) = 694
+1163472 sendto(278, "HTTP/1.1 200 OK\r\nContent-Type: t"..., 3776, 0, NULL, 0) = 3776
+1163472 sendto(278, "0\r\n\r\n", 5, 0, NULL, 0) = 5
+1164534 sendmsg(278, {msg_name=NULL, msg_namelen=0, msg_iov=[{iov_base="HTTP/1.1 200 OK\r\nContent-Length:"..., iov_len=4096}, {iov_base=".83);--color-midnight-violet-400"..., iov_len=4096}, {iov_base="border-collapse:collapse}:-moz-f"..., iov_len=4096}, {iov_base="nts:auto}.pointer-events-none{po"..., iov_len=4096}, {iov_base="ontent-available-height\\){max-he"..., iov_len=4096}, {iov_base="(to bottom, transparent, #000 va"..., iov_len=4096}, {iov_base="er-radius:var(--radius)}.rounded"..., iov_len=4096}, {iov_base="-midnight-violet-100{background-"..., iov_len=4096}, {iov_base="-block:calc(var(--spacing) * 6)}"..., iov_len=4096}, {iov_base="orts (color:color-mix(in lab, re"..., iov_len=4096}, {iov_base="lor-mix(in lab, red, red)){.ring"..., iov_len=4096}, {iov_base="r(--tw-ease,var(--default-transi"..., iov_len=4096}, {iov_base="sed\\]\\/sidebar\\:w-14:is(:where(."..., iov_len=4096}, {iov_base="r{text-decoration-line:underline"..., iov_len=4096}, {iov_base="side=bottom]{--tw-translate-y:va"..., iov_len=4096}, {iov_base=".5[data-state=unchecked]{--tw-tr"..., iov_len=4096}, {iov_base=":color-mix(in lab, red, red)){.d"..., iov_len=4096}, {iov_base="\\:opacity-100{opacity:1}}.\\[\\&_s"..., iov_len=4096}, {iov_base="rc:url(./space-grotesk-vietnames"..., iov_len=4096}, {iov_base="0f0a0f}@supports (color:color-mi"..., iov_len=4096}, {iov_base="one}}@keyframes bar-in{0%{scale:"..., iov_len=4096}, {iov_base="erty --tw-ease{syntax:\"*\";inheri"..., iov_len=806}], msg_iovlen=22, msg_controllen=0, msg_flags=0}, 0) = 86822
+1164533 sendmsg(278, {msg_name=NULL, msg_namelen=0, msg_iov=[{iov_base="HTTP/1.1 200 OK\r\nContent-Length:"..., iov_len=4096}, {iov_base=",n=0,r=0,i=0,a,o=e.length;for(le"..., iov_len=4096}, {iov_base="ase`),v=N(`animate`),y=()=>[`aut"..., iov_len=4096}, {iov_base="s\":E()}],\"col-start-end\":[{col:e"..., iov_len=4096}, {iov_base="e()}],\"bg-size\":[{bg:oe()}],\"bg-"..., iov_len=4096}, {iov_base="pos\":[{\"mask-y-to\":fe()}],\"mask-"..., iov_len=4096}, {iov_base="e`]}],resize:[{resize:[`none`,``"..., iov_len=4096}, {iov_base="ll-mb`],\"scroll-p\":[`scroll-px`,"..., iov_len=4096}, {iov_base="efs=v,this.updater=n||g}var S=x."..., iov_len=4096}, {iov_base="},e.cloneElement=function(e,t,n)"..., iov_len=4096}, {iov_base="[[`path`,{d:`M12 9v4`,key:`svg-0"..., iov_len=4096}, {iov_base=",key:`svg-1`}],[`path`,{d:`M13.0"..., iov_len=4096}, {iov_base=" 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -"..., iov_len=4096}, {iov_base="263 0 .393 0a7.5 7.5 0 0 0 7.92 "..., iov_len=4096}, {iov_base="24 1.756 -3.35 0a1.724 1.724 0 0"..., iov_len=4096}, {iov_base="1 2 2v10a2 2 0 0 1 -2 2h-6a2 2 0"..., iov_len=4096}, {iov_base="case Tr:case Er:case dr:case or:"..., iov_len=4096}, {iov_base="=`.`){i&&=(t.push(i),``);let n=e"..., iov_len=4096}, {iov_base=",e)}function vi(e){return e===`_"..., iov_len=4096}, {iov_base="(e,`${t}[${r}]`,n));if(n instanc"..., iov_len=4096}, {iov_base="\"Precognition-Validate-Only\":Arr"..., iov_len=4096}, {iov_base="(n.indexOf(e),1),xi(_,e,$r(t,e))"..., iov_len=4096}, {iov_base="return await qa(n.subarray(0,Ha)"..., iov_len=4096}, {iov_base="(t=>!t.tags.some(t=>e.includes(t"..., iov_len=4096}, {iov_base="json\"]`);return t?.textContent?P"..., iov_len=4096}, {iov_base="h(`#`)&&!t.toString().startsWith"..., iov_len=4096}, {iov_base="lback?.(e)}setUrlHash(e){this.pa"..., iov_len=4096}, {iov_base="page,scrollRegions:e})}))}saveDo"..., iov_len=4096}, {iov_base="te`:window.performance?.getEntri"..., iov_len=4096}, {iov_base="his.setupVisibilityListener()}ge"..., iov_len=4096}, {iov_base="nd($o)},fs=new class{requestHand"..., iov_len=4096}, {iov_base="}},show(e){let{iframe:t,page:n}="..., iov_len=4096}, ...], msg_iovlen=224, msg_controllen=0, msg_flags=0}, 0) = 916947
+1164713 connect(278, {sa_family=AF_INET6, sin6_port=htons(4318), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::ffff:127.0.0.1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+1164607 sendto(278, "POST /v1/metrics HTTP/1.1\r\nHost:"..., 4096, 0, NULL, 0) = 4096
+1164607 sendto(278, "\0\0\0\0$@\n\371\202\200\0\21`m7\242\266\312\360\30\31(1\5:\273\312\360\30J \n"..., 20311, 0, NULL, 0) = 20311
+1164534 sendto(301, "HTTP/1.1 200 OK\r\nContent-Length:"..., 2788, 0, NULL, 0) = 2788
+1164713 sendto(301, "HTTP/1.1 200 OK\r\nContent-Length:"..., 3280, 0, NULL, 0) = 3280
+1164534 sendto(301, "HTTP/1.1 200 OK\r\nContent-Length:"..., 4027, 0, NULL, 0) = 4027
+1164534 sendmsg(301, {msg_name=NULL, msg_namelen=0, msg_iov=[{iov_base="HTTP/1.1 200 OK\r\nContent-Length:"..., iov_len=4096}, {iov_base="ecorded\",\"recordId\":null,\"ms\":34"..., iov_len=755}], msg_iovlen=2, msg_controllen=0, msg_flags=0}, 0) = 4851
+1163429 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=1161169, si_uid=0} ---

@@ -1,0 +1,2014 @@
+Reading additional input from stdin...
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--config 'approvals_reviewer="auto_review"'` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.177.4
+--------
+workdir: /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+model: gpt-6.3-astra
+provider: openai
+approval: on-request
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a26dd0-cd81-7533-9356-a55295b0df58
+--------
+user
+Read /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/astra/brief-sqlite-group-r7.md and do exactly what it says.
+warning: Codex could not find bubblewrap on PATH. Install bubblewrap with your OS package manager. See the sandbox prerequisites: https://developers.openai.com/codex/concepts/sandboxing#prerequisites. Codex will use the bundled bubblewrap in the meantime.
+2026-12-13T05:12:11.313506Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\"https://orbit.temtem.dev/.well-known/oauth-protected-resource/mcp\", scope=\"tasks:read\"" })
+2026-12-13T05:12:11.313779Z  WARN codex_mcp_startup: MCP server unavailable server_name="orbit" reason="authentication required; sign in to the MCP server"
+codex
+I’ll read the brief first, then follow its instructions and verify the result.
+exec
+/bin/bash -lc 'cat /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/astra/brief-sqlite-group-r7.md' in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+ succeeded in 2ms:
+Seventh round, short. Your round-6 review is in /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/astra/sqlite-group-r6.log.
+The coder answered with commits 5f0acc4f and fa65c7bf in the current directory (`git show 5f0acc4f fa65c7bf`).
+1. Say FIXED or NOT FIXED for the round-6 staged-refusal test finding.
+2. Review adversarially the new SqExecutor.NextWrite (dequeue, start and collect siblings in one hold of _gate): renewal priority, cancelled writes, nested lock in CollectSharedGroup, dispatch-group selection order compared with before, shutdown, lost wakeups. Also check NextRead.
+Read code only. Do NOT build, run tests or benchmarks.
+End with one line: PASS or FAIL. Only real correctness defects, or tests that cannot detect their target defect, justify FAIL.
+
+codex
+The brief calls for a read-only review of two commits. I’ll use the code-review skill to check the staged-refusal test and trace both executor paths. I’ll skip builds, tests, and benchmarks as requested.
+exec
+/bin/bash -lc 'cat /root/.codex/plugins/cache/mattpocock/mattpocock-skills/1.3.2/skills/engineering/code-review/SKILL.md
+wc -lc /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/astra/sqlite-group-r6.log
+tail -60 /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/astra/sqlite-group-r6.log
+git show --stat 5f0acc4f fa65c7bf
+git rev-parse HEAD
+rg --files -g AGENTS.md' in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+ exited 1 in 0ms:
+---
+name: code-review
+description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
+---
+
+Two-axis review of the changes since a fixed point the user supplies:
+
+- **Standards**: does the code conform to this repo's documented coding standards?
+- **Spec**: does the code faithfully implement the originating issue / spec?
+
+Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
+
+The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+
+## Process
+
+### 1. Pin the fixed point
+
+Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
+
+The diff is `git diff --merge-base <fixed-point>` plus the untracked files (`git ls-files --others --exclude-standard`). List the commits with `git log <fixed-point>..HEAD --oneline`.
+
+Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
+
+### 2. Identify the spec source
+
+Look for the originating spec, in this order:
+
+1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
+2. A path the user passed as an argument.
+3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
+4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+
+### 3. Identify the standards sources
+
+Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list.
+
+On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
+
+- **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
+- **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
+
+Each smell reads *what it is* → *how to fix*; match it against the diff:
+
+- **Mysterious Name**: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
+- **Duplicated Code**: the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
+- **Feature Envy**: a method that reaches into another object's data more than its own. → move the method onto the data it envies.
+- **Data Clumps**: the same few fields or params keep travelling together (a type wanting to be born). → bundle them into one type, pass that.
+- **Primitive Obsession**: a primitive or string standing in for a domain concept that deserves its own type. → give the concept its own small type.
+- **Repeated Switches**: the same `switch`/`if`-cascade on the same type recurs across the change. → replace with polymorphism, or one map both sites share.
+- **Shotgun Surgery**: one logical change forces scattered edits across many files in the diff. → gather what changes together into one module.
+- **Divergent Change**: one file or module is edited for several unrelated reasons. → split so each module changes for one reason.
+- **Speculative Generality**: abstraction, parameters, or hooks added for needs the spec doesn't have. → delete it; inline back until a real need shows.
+- **Message Chains**: long `a.b().c().d()` navigation the caller shouldn't depend on. → hide the walk behind one method on the first object.
+- **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
+- **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
+
+### 4. Spawn both sub-agents in parallel
+
+Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
+
+**Standards sub-agent prompt** should include:
+
+- Both diff commands and the commit list.
+- The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
+
+**Spec sub-agent prompt** should include:
+
+- Both diff commands and the commit list.
+- The path or fetched contents of the spec.
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
+
+If the spec is missing, skip the Spec sub-agent and note this in the final report.
+
+### 5. Aggregate
+
+Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+
+End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+
+## Why two axes
+
+A change can pass one axis and fail the other:
+
+- Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
+- Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
+
+Reporting them separately stops one axis from masking the other.
+  4442 315121 /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/astra/sqlite-group-r6.log
+
+**The coder’s explanation is plausible.** `SqRunner.cs:543` counts job-side commits, including successful lease renewals. The exact source of the observed extra commit cannot be established from code alone.
+
+Two successful finish groups cannot explain that extra count at the first reply barrier. `SqliteWorkflowStore.cs:186–187,310–313` and `SqTx.cs:86–92` establish that the sole writer blocks synchronously before it could commit another group.
+
+**Finishes can nevertheless split.** `SqExecutor.cs:208–216,331–340,189–195` releases the queue lock between dequeuing the first write and collecting its siblings. A higher-priority renewal arriving in that interval can separate them. The four-success test detects such a split through its completed-run and succeeded-job assertions at lines 423–424. The staged-refusal test has the coverage gap described above.
+
+## Other checks and notes
+
+- **Production seam:** `BeforeCheckpointRecovery` has no operational effect when null. The callback runs after the original settlement releases its permit and before recovery queues.
+- **Commit counter:** `CountWorkflowCommits` correctly excludes job-side commits. Its comment slightly overstates its precision because standalone workflow transactions also invoke `CommitWrite`.
+- **Production correctness:** No new production correctness defects found in `47b94082`.
+
+Read-only review completed. No builds, tests or benchmarks were run.
+
+FAIL
+tokens used
+102,547
+## Findings
+
+**Medium — `SqliteWorkflowGroupTests.cs:504–543` — The staged-refusal test can pass without exercising savepoint isolation.**
+
+If the first finish runs alone and is refused, `SqliteWorkflowStore.cs:176–180,295–301` rolls back its entire transaction and skips the reply barrier. The sibling then commits separately and reaches the barrier.
+
+The test still observes one workflow commit, two staging events, one completed run and one successful receipt. Even the final receipt assertions can pass. A regression that rolls back the entire transaction on the first refusal and processes the sibling separately would escape detection.
+
+**Suggested fix:** Capture the first two `SqliteTransaction` references in `RefuseFirstAfterStaging` and assert `Assert.Same` at the barrier.
+
+## Round-five findings
+
+| Item | Verdict | Reason |
+|---|---|---|
+| Old 7 | FIXED | `SqliteWorkflowGroupTests.cs:442–450` verifies the receiving attempt, exception identity and diagnostic. |
+| Round-3 new 2 | FIXED | `WorkflowContext.cs:950–954,1113–1117` numbers both snapshots under their respective locks. |
+| Round-3 new 4 | FIXED | `CountingStore.cs:89–106` captures the actual inner-store exception. |
+| Round-4 new 1 | FIXED | `WorkflowActivationHandler.cs:91–110` shares the counter across contexts of the same attempt. |
+| Round-4 new 2 | FIXED | `SqliteWorkflowGroupTests.cs:565–570` checks the three exact receipt outcomes and absence of the refused command. |
+| Round-4 new 3 | FIXED | `SqliteWorkflowGroupTests.cs:442–450` checks the exception identity directly and waits for diagnostic publication. |
+| Round-4 new 4 / round-5 finding | FIXED | `SqliteWorkflowGroupTests.cs:693–735` holds A before recovery, lets B commit ambiguously and resolve, confirms A is absent, then verifies both checkpoints and B’s surviving attributes. A callback-only implementation would fail. |
+| Round-5 receipt note | FIXED | Line 568 asserts the exact sorted outcomes. |
+| Round-5 XML summary note | FIXED | `SqliteWorkflowStore.cs:106–113` restores the correct summaries. |
+
+## Extra commit under suite load
+
+**The coder’s explanation is plausible.** `SqRunner.cs:543` counts job-side commits, including successful lease renewals. The exact source of the observed extra commit cannot be established from code alone.
+
+Two successful finish groups cannot explain that extra count at the first reply barrier. `SqliteWorkflowStore.cs:186–187,310–313` and `SqTx.cs:86–92` establish that the sole writer blocks synchronously before it could commit another group.
+
+**Finishes can nevertheless split.** `SqExecutor.cs:208–216,331–340,189–195` releases the queue lock between dequeuing the first write and collecting its siblings. A higher-priority renewal arriving in that interval can separate them. The four-success test detects such a split through its completed-run and succeeded-job assertions at lines 423–424. The staged-refusal test has the coverage gap described above.
+
+## Other checks and notes
+
+- **Production seam:** `BeforeCheckpointRecovery` has no operational effect when null. The callback runs after the original settlement releases its permit and before recovery queues.
+- **Commit counter:** `CountWorkflowCommits` correctly excludes job-side commits. Its comment slightly overstates its precision because standalone workflow transactions also invoke `CommitWrite`.
+- **Production correctness:** No new production correctness defects found in `47b94082`.
+
+Read-only review completed. No builds, tests or benchmarks were run.
+
+FAIL
+codex exit 0
+commit 5f0acc4fe140259d111b40ec16408bb8c14b5793
+Author: Komla Adzam <<author-email>>
+Date:   Sun Dec 13 06:11:33 2026 +0100
+
+    WF22 B round 6: shared-write siblings collected in the same queue lock hold, staged-refusal test proves one shared transaction
+    
+    The writer takes the next write, starts it and collects its shared-write siblings in one hold of the queue lock, so a renewal queued in between can no longer split a group. The staged-savepoint test records the transactions of the first two stagings and asserts they are the same one at the barrier. CountWorkflowCommits says it counts every workflow-store commit, standalone ones included.
+
+ src/Runwick.Sqlite/Store/SqExecutor.cs             | 41 +++++++++++++++++-----
+ .../SqliteWorkflowGroupTests.cs                    | 18 ++++++++--
+ 2 files changed, 48 insertions(+), 11 deletions(-)
+
+commit fa65c7bfe88c33d8f9e502140e668d16fcdd65ed
+Author: Komla Adzam <<author-email>>
+Date:   Sun Dec 13 06:11:53 2026 +0100
+
+    SqExecutor: the reader loop's NextRead replaces Next(write), whose write branch had no callers
+
+ src/Runwick.Sqlite/Store/SqExecutor.cs | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+fa65c7bfe88c33d8f9e502140e668d16fcdd65ed
+
+exec
+/bin/bash -lc 'git rev-parse 5f0acc4f''^
+git diff --merge-base 5f0acc4f''^
+git ls-files --others --exclude-standard
+git log 5f0acc4f''^..HEAD --oneline
+git ls-files | grep -Ei '"'("'^|/)(.*(contribut|standards|convention|guidelines|style-guide|coding|architecture)|CLAUDE|AGENTS|README)'"\\.md"'$|editorconfig$'"'" in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+ succeeded in 151ms:
+47b94082d195dd6892a15a77f12ef7546ed8f3b6
+diff --git a/src/Runwick.Sqlite/Store/SqExecutor.cs b/src/Runwick.Sqlite/Store/SqExecutor.cs
+index c3fbc978..14bd9b80 100644
+--- a/src/Runwick.Sqlite/Store/SqExecutor.cs
++++ b/src/Runwick.Sqlite/Store/SqExecutor.cs
+@@ -205,15 +205,10 @@ internal sealed class SqExecutor : IDisposable
+     void WriterLoop()
+     {
+         SqliteConnection? conn = null;
+-        while (Next(write: true) is { } work)
++        while (NextWrite() is { } next)
+         {
+-            if (!work.TryStart())
+-            {
+-                continue;
+-            }
+-
+-            var group = CollectDispatchGroup(work);
+-            var shared = group is null ? CollectSharedGroup(work) : null;
++            var (work, shared) = next;
++            var group = shared is null ? CollectDispatchGroup(work) : null;
+             try
+             {
+                 if (work.Operation is { } operation)
+@@ -295,7 +290,7 @@ internal sealed class SqExecutor : IDisposable
+     void ReaderLoop()
+     {
+         SqliteConnection? conn = null;
+-        while (Next(write: false) is { } work)
++        while (NextRead() is { } work)
+         {
+             if (!work.TryStart())
+             {
+@@ -328,13 +323,43 @@ internal sealed class SqExecutor : IDisposable
+     internal static bool InTransaction(SqliteConnection conn) =>
+         conn.Handle is { } h && SQLitePCL.raw.sqlite3_get_autocommit(h) == 0;
+ 
+-    Work? Next(bool write)
++    /// <summary>
++    /// The next write, started, with its shared-write siblings taken in the same hold of the queue lock, so a write queued meanwhile
++    /// (a renewal, which sorts first) cannot split the group. Null when stopped.
++    /// </summary>
++    (Work Work, List<Work>? Shared)? NextWrite()
++    {
++        lock (_gate)
++        {
++            while (true)
++            {
++                if (_writes.TryDequeue(out var w, out _))
++                {
++                    if (!w.TryStart())
++                    {
++                        continue; // cancelled while queued
++                    }
++
++                    return (w, CollectSharedGroup(w));
++                }
++
++                if (_stopped)
++                {
++                    return null;
++                }
++
++                Monitor.Wait(_gate);
++            }
++        }
++    }
++
++    Work? NextRead()
+     {
+         lock (_gate)
+         {
+             while (true)
+             {
+-                if (write ? _writes.TryDequeue(out var w, out _) : _reads.TryDequeue(out w))
++                if (_reads.TryDequeue(out var w))
+                 {
+                     return w;
+                 }
+diff --git a/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs b/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
+index af623274..e8cd6dd6 100644
+--- a/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
++++ b/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
+@@ -118,8 +118,9 @@ public sealed class SqliteWorkflowGroupTests
+     static Dictionary<string, string> Status(string value) => new() { ["status"] = value };
+ 
+     /// <summary>
+-    /// Counts the workflow store's commits from now on (its post-COMMIT seam): job-side commits under load, such as lease renewals,
+-    /// are not counted, so the count is exactly the workflow groups that committed.
++    /// Counts the workflow store's commits from now on (its post-COMMIT seam). Every workflow-store transaction commits through
++    /// CommitWrite, standalone ones as well as groups, so this counts all of them; job-side commits under load, such as lease
++    /// renewals, are not counted.
+     /// </summary>
+     static System.Runtime.CompilerServices.StrongBox<int> CountWorkflowCommits(WorkerHost w)
+     {
+@@ -498,6 +499,9 @@ public sealed class SqliteWorkflowGroupTests
+     {
+         public int Calls;
+         public Guid Refused;
++
++        /// <summary>The transactions the first two stagings ran in: the same one when they shared a group.</summary>
++        public readonly SqliteTransaction?[] Transactions = new SqliteTransaction?[2];
+     }
+ 
+     /// <summary>The real staged completion of the attempt; the first one staged is then refused, after its Finish was applied in the transaction.</summary>
+@@ -506,7 +510,13 @@ public sealed class SqliteWorkflowGroupTests
+         public async Task<StagedCompletion> CompleteInTransactionAsync(SqliteTransaction transaction, CancellationToken cancellationToken = default)
+         {
+             var staged = await inner.CompleteInTransactionAsync(transaction, cancellationToken);
+-            if (Interlocked.Increment(ref refusals.Calls) == 1)
++            var call = Interlocked.Increment(ref refusals.Calls);
++            if (call <= 2)
++            {
++                refusals.Transactions[call - 1] = transaction;
++            }
++
++            if (call == 1)
+             {
+                 refusals.Refused = staged.CommandId;
+                 throw new CompletionRefusedException();
+@@ -538,6 +548,8 @@ public sealed class SqliteWorkflowGroupTests
+             await DriverFixture.WaitAtBarrier(first);
+             Assert.Equal(1, commits.Value);
+             Assert.Equal(2, w.EventCount("completionStaged"));
++            Assert.NotNull(refusals.Transactions[0]);
++            Assert.Same(refusals.Transactions[0], refusals.Transactions[1]); // one shared transaction: the refusal rolled back a savepoint only
+             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'"));
+             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'"));
+             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'"));
+fa65c7bf SqExecutor: the reader loop's NextRead replaces Next(write), whose write branch had no callers
+5f0acc4f WF22 B round 6: shared-write siblings collected in the same queue lock hold, staged-refusal test proves one shared transaction
+.editorconfig
+README.md
+docs/Runwick.Docs/README.md
+docs/conformance/README.md
+docs/guide/README.md
+docs/reports/evidence/stage6/recoverable/README.md
+docs/reports/evidence/stage6/throttled/README.md
+docs/reports/evidence/stage6/transactional/README.md
+eng/bench-compare/ci/README.md
+samples/Runwick.Samples.Workflows/README.md
+
+2026-12-13T05:12:35.171072Z  WARN codex_mcp_startup: MCP server unavailable server_name="orbit" reason="startup still pending; omitted from this turn"
+2026-12-13T05:12:35.215011Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\"https://orbit.temtem.dev/.well-known/oauth-protected-resource/mcp\", scope=\"tasks:read\"" })
+2026-12-13T05:12:47.937608Z  WARN codex_mcp_startup: MCP server unavailable server_name="orbit" reason="startup still pending; omitted from this turn"
+2026-12-13T05:12:48.066425Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\"https://orbit.temtem.dev/.well-known/oauth-protected-resource/mcp\", scope=\"tasks:read\"" })
+exec
+/bin/bash -lc 'git show 5f0acc4f fa65c7bf
+cat -n src/Runwick.Sqlite/Store/SqExecutor.cs' in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+ succeeded in 35ms:
+commit 5f0acc4fe140259d111b40ec16408bb8c14b5793
+Author: Komla Adzam <<author-email>>
+Date:   Sun Dec 13 06:11:33 2026 +0100
+
+    WF22 B round 6: shared-write siblings collected in the same queue lock hold, staged-refusal test proves one shared transaction
+    
+    The writer takes the next write, starts it and collects its shared-write siblings in one hold of the queue lock, so a renewal queued in between can no longer split a group. The staged-savepoint test records the transactions of the first two stagings and asserts they are the same one at the barrier. CountWorkflowCommits says it counts every workflow-store commit, standalone ones included.
+
+diff --git a/src/Runwick.Sqlite/Store/SqExecutor.cs b/src/Runwick.Sqlite/Store/SqExecutor.cs
+index c3fbc978..4829fdeb 100644
+--- a/src/Runwick.Sqlite/Store/SqExecutor.cs
++++ b/src/Runwick.Sqlite/Store/SqExecutor.cs
+@@ -205,15 +205,10 @@ internal sealed class SqExecutor : IDisposable
+     void WriterLoop()
+     {
+         SqliteConnection? conn = null;
+-        while (Next(write: true) is { } work)
++        while (NextWrite() is { } next)
+         {
+-            if (!work.TryStart())
+-            {
+-                continue;
+-            }
+-
+-            var group = CollectDispatchGroup(work);
+-            var shared = group is null ? CollectSharedGroup(work) : null;
++            var (work, shared) = next;
++            var group = shared is null ? CollectDispatchGroup(work) : null;
+             try
+             {
+                 if (work.Operation is { } operation)
+@@ -328,6 +323,36 @@ internal sealed class SqExecutor : IDisposable
+     internal static bool InTransaction(SqliteConnection conn) =>
+         conn.Handle is { } h && SQLitePCL.raw.sqlite3_get_autocommit(h) == 0;
+ 
++    /// <summary>
++    /// The next write, started, with its shared-write siblings taken in the same hold of the queue lock, so a write queued meanwhile
++    /// (a renewal, which sorts first) cannot split the group. Null when stopped.
++    /// </summary>
++    (Work Work, List<Work>? Shared)? NextWrite()
++    {
++        lock (_gate)
++        {
++            while (true)
++            {
++                if (_writes.TryDequeue(out var w, out _))
++                {
++                    if (!w.TryStart())
++                    {
++                        continue; // cancelled while queued
++                    }
++
++                    return (w, CollectSharedGroup(w));
++                }
++
++                if (_stopped)
++                {
++                    return null;
++                }
++
++                Monitor.Wait(_gate);
++            }
++        }
++    }
++
+     Work? Next(bool write)
+     {
+         lock (_gate)
+diff --git a/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs b/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
+index af623274..e8cd6dd6 100644
+--- a/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
++++ b/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
+@@ -118,8 +118,9 @@ public sealed class SqliteWorkflowGroupTests
+     static Dictionary<string, string> Status(string value) => new() { ["status"] = value };
+ 
+     /// <summary>
+-    /// Counts the workflow store's commits from now on (its post-COMMIT seam): job-side commits under load, such as lease renewals,
+-    /// are not counted, so the count is exactly the workflow groups that committed.
++    /// Counts the workflow store's commits from now on (its post-COMMIT seam). Every workflow-store transaction commits through
++    /// CommitWrite, standalone ones as well as groups, so this counts all of them; job-side commits under load, such as lease
++    /// renewals, are not counted.
+     /// </summary>
+     static System.Runtime.CompilerServices.StrongBox<int> CountWorkflowCommits(WorkerHost w)
+     {
+@@ -498,6 +499,9 @@ public sealed class SqliteWorkflowGroupTests
+     {
+         public int Calls;
+         public Guid Refused;
++
++        /// <summary>The transactions the first two stagings ran in: the same one when they shared a group.</summary>
++        public readonly SqliteTransaction?[] Transactions = new SqliteTransaction?[2];
+     }
+ 
+     /// <summary>The real staged completion of the attempt; the first one staged is then refused, after its Finish was applied in the transaction.</summary>
+@@ -506,7 +510,13 @@ public sealed class SqliteWorkflowGroupTests
+         public async Task<StagedCompletion> CompleteInTransactionAsync(SqliteTransaction transaction, CancellationToken cancellationToken = default)
+         {
+             var staged = await inner.CompleteInTransactionAsync(transaction, cancellationToken);
+-            if (Interlocked.Increment(ref refusals.Calls) == 1)
++            var call = Interlocked.Increment(ref refusals.Calls);
++            if (call <= 2)
++            {
++                refusals.Transactions[call - 1] = transaction;
++            }
++
++            if (call == 1)
+             {
+                 refusals.Refused = staged.CommandId;
+                 throw new CompletionRefusedException();
+@@ -538,6 +548,8 @@ public sealed class SqliteWorkflowGroupTests
+             await DriverFixture.WaitAtBarrier(first);
+             Assert.Equal(1, commits.Value);
+             Assert.Equal(2, w.EventCount("completionStaged"));
++            Assert.NotNull(refusals.Transactions[0]);
++            Assert.Same(refusals.Transactions[0], refusals.Transactions[1]); // one shared transaction: the refusal rolled back a savepoint only
+             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'"));
+             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'"));
+             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'"));
+
+commit fa65c7bfe88c33d8f9e502140e668d16fcdd65ed
+Author: Komla Adzam <<author-email>>
+Date:   Sun Dec 13 06:11:53 2026 +0100
+
+    SqExecutor: the reader loop's NextRead replaces Next(write), whose write branch had no callers
+
+diff --git a/src/Runwick.Sqlite/Store/SqExecutor.cs b/src/Runwick.Sqlite/Store/SqExecutor.cs
+index 4829fdeb..14bd9b80 100644
+--- a/src/Runwick.Sqlite/Store/SqExecutor.cs
++++ b/src/Runwick.Sqlite/Store/SqExecutor.cs
+@@ -290,7 +290,7 @@ internal sealed class SqExecutor : IDisposable
+     void ReaderLoop()
+     {
+         SqliteConnection? conn = null;
+-        while (Next(write: false) is { } work)
++        while (NextRead() is { } work)
+         {
+             if (!work.TryStart())
+             {
+@@ -353,13 +353,13 @@ internal sealed class SqExecutor : IDisposable
+         }
+     }
+ 
+-    Work? Next(bool write)
++    Work? NextRead()
+     {
+         lock (_gate)
+         {
+             while (true)
+             {
+-                if (write ? _writes.TryDequeue(out var w, out _) : _reads.TryDequeue(out w))
++                if (_reads.TryDequeue(out var w))
+                 {
+                     return w;
+                 }
+     1	using Microsoft.Data.Sqlite;
+     2	using Runwick.Internal;
+     3	
+     4	namespace Runwick.Sqlite.Store;
+     5	
+     6	/// <summary>
+     7	/// The store's own threads (20 §5.1): one writer thread with one long-lived connection, taking queued writes highest class
+     8	/// first (renewal → settlement → admission → producer → background, FIFO within a class), and <c>ReaderThreads</c> reader
+     9	/// threads with one connection each. Microsoft.Data.Sqlite blocks on every call, so no caller or engine loop ever waits
+    10	/// inside SQLite; callers get a TaskCompletionSource completed asynchronously.
+    11	/// </summary>
+    12	internal sealed class SqExecutor : IDisposable
+    13	{
+    14	    const int MaxDispatchGroupCount = 8;
+    15	    const long MaxDispatchGroupBytes = 1024 * 1024;
+    16	
+    17	    /// <summary>
+    18	    /// The most shared writes (the workflow store's settlement writes, 24 §15.2) in one commit, and the settlement lane's permits: the
+    19	    /// group, not the permit, is the unit, so every write a full group can take may wait in the queue at once (20 §5.1).
+    20	    /// </summary>
+    21	    internal const int MaxSharedGroupCount = 16;
+    22	
+    23	    readonly string _connectionString;
+    24	    readonly SqliteOptions _options;
+    25	    readonly object _gate = new();
+    26	    readonly PriorityQueue<Work, (int, long)> _writes = new();
+    27	    readonly Queue<Work> _reads = new();
+    28	    readonly Thread _writer;
+    29	    readonly Thread[] _readers;
+    30	    readonly Dictionary<SqLane, SemaphoreSlim> _lanes;
+    31	    long _sequence;
+    32	    bool _stopped;
+    33	
+    34	    public SqExecutor(string connectionString, SqliteOptions options, int producerCalls)
+    35	    {
+    36	        _connectionString = connectionString;
+    37	        _options = options;
+    38	        Persistence = options.Persistence;
+    39	        _lanes = new()
+    40	        {
+    41	            [SqLane.Renewal] = new SemaphoreSlim(4, 4),
+    42	            [SqLane.Settlement] = new SemaphoreSlim(MaxSharedGroupCount, MaxSharedGroupCount),
+    43	            [SqLane.Admission] = new SemaphoreSlim(4, 4),
+    44	            [SqLane.Producer] = new SemaphoreSlim(producerCalls, producerCalls),
+    45	            [SqLane.Background] = new SemaphoreSlim(2, 2),
+    46	        };
+    47	        _writer = new Thread(WriterLoop) { IsBackground = true, Name = "runwick-sqlite-writer" };
+    48	        _readers = [.. Enumerable.Range(0, options.ReaderThreads).Select(i => new Thread(ReaderLoop) { IsBackground = true, Name = $"runwick-sqlite-reader-{i}" })];
+    49	        _writer.Start();
+    50	        foreach (var r in _readers)
+    51	        {
+    52	            r.Start();
+    53	        }
+    54	    }
+    55	
+    56	    public string ConnectionString => _connectionString;
+    57	
+    58	    public SqlitePersistence Persistence { get; }
+    59	
+    60	    /// <summary>Writer connections opened so far (SQL-06: settings are read back after each replacement).</summary>
+    61	    public int WriterConnectionsOpened { get; private set; }
+    62	
+    63	    public SemaphoreSlim Gate(SqLane lane) => _lanes[lane];
+    64	
+    65	    /// <summary>Runs <paramref name="work"/> on the writer thread with the writer connection.</summary>
+    66	    public Task<T> WriteAsync<T>(SqLane lane, Func<SqliteConnection, T> work, CancellationToken ct, string? operation = null) =>
+    67	        Enqueue((int)lane, work, write: true, ct, operation);
+    68	
+    69	    /// <summary>Queues <paramref name="item"/> as a write; an <see cref="ISharedWrite"/> may share its transaction with the ones queued behind it.</summary>
+    70	    public Task<T> WriteAsync<T>(SqLane lane, Work<T> item, CancellationToken ct)
+    71	    {
+    72	        Enqueue(item, (int)lane, write: true, ct);
+    73	        return item.Task;
+    74	    }
+    75	
+    76	    /// <summary>Runs <paramref name="work"/> on a reader thread with that reader's connection.</summary>
+    77	    public Task<T> ReadAsync<T>(Func<SqliteConnection, T> work, CancellationToken ct) => Enqueue(0, work, write: false, ct);
+    78	
+    79	    Task<T> Enqueue<T>(int priority, Func<SqliteConnection, T> work, bool write, CancellationToken ct, string? operation = null)
+    80	    {
+    81	        var item = new Work<T>(work, ct)
+    82	        {
+    83	            Operation = operation,
+    84	            QueuedAt = operation is null ? 0 : PhaseTimings.Start(),
+    85	        };
+    86	        Enqueue(item, priority, write, ct);
+    87	        return item.Task;
+    88	    }
+    89	
+    90	    public Task<SqRow> DispatchAsync(SqRunner runner, SqOp op, Func<SqTx, SqRow> body, long bytes, CancellationToken ct)
+    91	    {
+    92	        var item = new DispatchWork(runner, op, body, bytes, ct) { Operation = op.Operation, QueuedAt = PhaseTimings.Start() };
+    93	        Enqueue(item, (int)SqLane.Producer, write: true, ct);
+    94	        return item.Task;
+    95	    }
+    96	
+    97	    void Enqueue(Work item, int priority, bool write, CancellationToken ct)
+    98	    {
+    99	        lock (_gate)
+   100	        {
+   101	            ObjectDisposedException.ThrowIf(_stopped, this);
+   102	            if (ct.CanBeCanceled)
+   103	            {
+   104	                item.Registration = ct.Register(() => CancelQueued(item, write));
+   105	            }
+   106	
+   107	            if (!item.IsQueued)
+   108	            {
+   109	                return;
+   110	            }
+   111	
+   112	            if (write)
+   113	            {
+   114	                _writes.Enqueue(item, (priority, _sequence++));
+   115	            }
+   116	            else
+   117	            {
+   118	                _reads.Enqueue(item);
+   119	            }
+   120	
+   121	            Monitor.PulseAll(_gate);
+   122	        }
+   123	    }
+   124	
+   125	    void CancelQueued(Work item, bool write)
+   126	    {
+   127	        lock (_gate)
+   128	        {
+   129	            if (item.TryCancelQueued() && write)
+   130	            {
+   131	                // A cancelled call releases its lane slot. Remove it so new callers cannot grow a backlog
+   132	                // of cancelled entries while the writer is held in a transaction.
+   133	                _writes.Remove(item, out _, out _);
+   134	            }
+   135	        }
+   136	    }
+   137	
+   138	    List<DispatchWork>? CollectDispatchGroup(Work first)
+   139	    {
+   140	        if (first is not DispatchWork head || head.Bytes > MaxDispatchGroupBytes)
+   141	        {
+   142	            return null;
+   143	        }
+   144	
+   145	        List<DispatchWork>? group = null;
+   146	        var bytes = head.Bytes;
+   147	        lock (_gate)
+   148	        {
+   149	            // The next queue entry must be compatible. Higher priorities and other producer calls keep their
+   150	            // position. There is no coalescing timer or wait for another command.
+   151	            while ((group?.Count ?? 1) < MaxDispatchGroupCount
+   152	                   && _writes.TryPeek(out var next, out _)
+   153	                   && next is DispatchWork candidate
+   154	                   && ReferenceEquals(head.Runner, candidate.Runner)
+   155	                   && head.Op.Application == candidate.Op.Application && head.Op.ExpectedStoreId == candidate.Op.ExpectedStoreId
+   156	                   && candidate.Bytes <= MaxDispatchGroupBytes - bytes)
+   157	            {
+   158	                _writes.Dequeue();
+   159	                candidate.TryStart(); // The queue lock excludes cancellation of this entry.
+   160	                (group ??= [head]).Add(candidate);
+   161	                bytes += candidate.Bytes;
+   162	            }
+   163	        }
+   164	
+   165	        return group;
+   166	    }
+   167	
+   168	    /// <summary>Shared writes waiting in the writer queue (tests: to know a call has reached the queue).</summary>
+   169	    internal int QueuedSharedWrites
+   170	    {
+   171	        get
+   172	        {
+   173	            lock (_gate)
+   174	            {
+   175	                return _writes.UnorderedItems.Count(e => e.Element is ISharedWrite);
+   176	            }
+   177	        }
+   178	    }
+   179	
+   180	    /// <summary>The shared writes of the same owner at the front of the queue behind <paramref name="first"/>, as dispatch groups: no wait.</summary>
+   181	    List<Work>? CollectSharedGroup(Work first)
+   182	    {
+   183	        if (first is not ISharedWrite head)
+   184	        {
+   185	            return null;
+   186	        }
+   187	
+   188	        List<Work>? group = null;
+   189	        lock (_gate)
+   190	        {
+   191	            while ((group?.Count ?? 1) < MaxSharedGroupCount
+   192	                   && _writes.TryPeek(out var next, out _)
+   193	                   && next is ISharedWrite candidate
+   194	                   && ReferenceEquals(head.Owner, candidate.Owner))
+   195	            {
+   196	                _writes.Dequeue();
+   197	                next.TryStart(); // The queue lock excludes cancellation of this entry.
+   198	                (group ??= [first]).Add(next);
+   199	            }
+   200	        }
+   201	
+   202	        return group;
+   203	    }
+   204	
+   205	    void WriterLoop()
+   206	    {
+   207	        SqliteConnection? conn = null;
+   208	        while (NextWrite() is { } next)
+   209	        {
+   210	            var (work, shared) = next;
+   211	            var group = shared is null ? CollectDispatchGroup(work) : null;
+   212	            try
+   213	            {
+   214	                if (work.Operation is { } operation)
+   215	                {
+   216	                    PhaseTimings.Lap(work.QueuedAt, operation, "writerQueue");
+   217	                }
+   218	
+   219	                if (conn is null)
+   220	                {
+   221	                    conn = SqFile.Open(_connectionString, (int)_options.WriterBusyTimeout.TotalMilliseconds, Persistence);
+   222	                    WriterConnectionsOpened++;
+   223	                }
+   224	
+   225	                if (shared is not null)
+   226	                {
+   227	                    for (var i = 1; i < shared.Count; i++)
+   228	                    {
+   229	                        PhaseTimings.Lap(shared[i].QueuedAt, shared[i].Operation!, "writerQueue");
+   230	                    }
+   231	
+   232	                    ((ISharedWrite)work).RunGroup(conn, shared);
+   233	                }
+   234	                else if (group is null)
+   235	                {
+   236	                    work.Run(conn);
+   237	                }
+   238	                else
+   239	                {
+   240	                    for (var i = 1; i < group.Count; i++)
+   241	                    {
+   242	                        PhaseTimings.Lap(group[i].QueuedAt, group[i].Op.Operation, "writerQueue");
+   243	                    }
+   244	
+   245	                    group[0].Runner.RunDispatchGroup(conn, group);
+   246	                }
+   247	            }
+   248	            catch (Exception ex)
+   249	            {
+   250	                if (shared is not null)
+   251	                {
+   252	                    foreach (var item in shared)
+   253	                    {
+   254	                        item.Fail(ex);
+   255	                    }
+   256	                }
+   257	                else if (group is null)
+   258	                {
+   259	                    work.Fail(ex);
+   260	                }
+   261	                else
+   262	                {
+   263	                    foreach (var item in group)
+   264	                    {
+   265	                        item.Fail(ex);
+   266	                    }
+   267	                }
+   268	            }
+   269	
+   270	            // A connection left inside a transaction (a failed ROLLBACK) is replaced (20 §4.3).
+   271	            if (conn is not null && (work.Broken || !conn.State.HasFlag(System.Data.ConnectionState.Open) || InTransaction(conn)))
+   272	            {
+   273	                try
+   274	                {
+   275	                    conn.Dispose();
+   276	                }
+   277	#pragma warning disable CA1031 // a failing close must not end the writer thread; the next write opens a new connection
+   278	                catch (Exception)
+   279	#pragma warning restore CA1031
+   280	                {
+   281	                }
+   282	
+   283	                conn = null;
+   284	            }
+   285	        }
+   286	
+   287	        conn?.Dispose();
+   288	    }
+   289	
+   290	    void ReaderLoop()
+   291	    {
+   292	        SqliteConnection? conn = null;
+   293	        while (NextRead() is { } work)
+   294	        {
+   295	            if (!work.TryStart())
+   296	            {
+   297	                continue;
+   298	            }
+   299	
+   300	            try
+   301	            {
+   302	                conn ??= SqFile.Open(_connectionString, 1000, Persistence);
+   303	                work.Run(conn);
+   304	            }
+   305	            catch (Exception ex)
+   306	            {
+   307	                work.Fail(ex);
+   308	                conn?.Dispose();
+   309	                conn = null;
+   310	            }
+   311	
+   312	            if (conn is not null && InTransaction(conn))
+   313	            {
+   314	                conn.Dispose();
+   315	                conn = null;
+   316	            }
+   317	        }
+   318	
+   319	        conn?.Dispose();
+   320	    }
+   321	
+   322	    /// <summary>Whether the connection is inside a transaction (autocommit off).</summary>
+   323	    internal static bool InTransaction(SqliteConnection conn) =>
+   324	        conn.Handle is { } h && SQLitePCL.raw.sqlite3_get_autocommit(h) == 0;
+   325	
+   326	    /// <summary>
+   327	    /// The next write, started, with its shared-write siblings taken in the same hold of the queue lock, so a write queued meanwhile
+   328	    /// (a renewal, which sorts first) cannot split the group. Null when stopped.
+   329	    /// </summary>
+   330	    (Work Work, List<Work>? Shared)? NextWrite()
+   331	    {
+   332	        lock (_gate)
+   333	        {
+   334	            while (true)
+   335	            {
+   336	                if (_writes.TryDequeue(out var w, out _))
+   337	                {
+   338	                    if (!w.TryStart())
+   339	                    {
+   340	                        continue; // cancelled while queued
+   341	                    }
+   342	
+   343	                    return (w, CollectSharedGroup(w));
+   344	                }
+   345	
+   346	                if (_stopped)
+   347	                {
+   348	                    return null;
+   349	                }
+   350	
+   351	                Monitor.Wait(_gate);
+   352	            }
+   353	        }
+   354	    }
+   355	
+   356	    Work? NextRead()
+   357	    {
+   358	        lock (_gate)
+   359	        {
+   360	            while (true)
+   361	            {
+   362	                if (_reads.TryDequeue(out var w))
+   363	                {
+   364	                    return w;
+   365	                }
+   366	
+   367	                if (_stopped)
+   368	                {
+   369	                    return null;
+   370	                }
+   371	
+   372	                Monitor.Wait(_gate);
+   373	            }
+   374	        }
+   375	    }
+   376	
+   377	    public void Dispose()
+   378	    {
+   379	        lock (_gate)
+   380	        {
+   381	            _stopped = true;
+   382	            Monitor.PulseAll(_gate);
+   383	        }
+   384	
+   385	        _writer.Join(TimeSpan.FromSeconds(10));
+   386	        foreach (var r in _readers)
+   387	        {
+   388	            r.Join(TimeSpan.FromSeconds(10));
+   389	        }
+   390	
+   391	        foreach (var g in _lanes.Values)
+   392	        {
+   393	            g.Dispose();
+   394	        }
+   395	    }
+   396	
+   397	    internal abstract class Work
+   398	    {
+   399	        int _state; // 0 queued, 1 running, 2 cancelled
+   400	
+   401	        public CancellationTokenRegistration Registration { get; set; }
+   402	
+   403	        public string? Operation { get; init; }
+   404	
+   405	        public long QueuedAt { get; init; }
+   406	
+   407	        /// <summary>The work asks for its connection to be replaced.</summary>
+   408	        public bool Broken { get; set; }
+   409	
+   410	        public bool IsQueued => Volatile.Read(ref _state) == 0;
+   411	
+   412	        public bool TryStart() => Interlocked.CompareExchange(ref _state, 1, 0) == 0;
+   413	
+   414	        public bool TryCancelQueued()
+   415	        {
+   416	            if (Interlocked.CompareExchange(ref _state, 2, 0) == 0)
+   417	            {
+   418	                Cancel();
+   419	                return true;
+   420	            }
+   421	
+   422	            return false;
+   423	        }
+   424	
+   425	        public abstract void Run(SqliteConnection conn);
+   426	
+   427	        public abstract void Fail(Exception ex);
+   428	
+   429	        protected abstract void Cancel();
+   430	    }
+   431	
+   432	    internal class Work<T>(Func<SqliteConnection, T> work, CancellationToken ct) : Work
+   433	    {
+   434	        readonly TaskCompletionSource<T> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+   435	
+   436	        public Task<T> Task => _tcs.Task;
+   437	
+   438	        public override void Run(SqliteConnection conn)
+   439	        {
+   440	            Registration.Dispose();
+   441	            Complete(work(conn));
+   442	        }
+   443	
+   444	        public void Complete(T result) => _tcs.TrySetResult(result);
+   445	
+   446	        public override void Fail(Exception ex)
+   447	        {
+   448	            Registration.Dispose();
+   449	            if (ex is SqBrokenConnectionException broken)
+   450	            {
+   451	                Broken = true;
+   452	                ex = broken.InnerException ?? broken;
+   453	            }
+   454	
+   455	            _tcs.TrySetException(ex);
+   456	        }
+   457	
+   458	        protected override void Cancel() => _tcs.TrySetCanceled(ct);
+   459	    }
+   460	
+   461	    /// <summary>A write that may share one transaction with the shared writes of the same owner queued behind it.</summary>
+   462	    internal interface ISharedWrite
+   463	    {
+   464	        /// <summary>Writes share a transaction only with writes of the same owner.</summary>
+   465	        object Owner { get; }
+   466	
+   467	        /// <summary>Runs <paramref name="group"/> (this write first) on the writer connection and completes every member.</summary>
+   468	        void RunGroup(SqliteConnection conn, List<Work> group);
+   469	    }
+   470	
+   471	    internal sealed class DispatchWork(SqRunner runner, SqOp op, Func<SqTx, SqRow> body, long bytes, CancellationToken ct)
+   472	        : Work<SqRow>(conn => runner.RunDispatchOnce(conn, op, body, ct), ct)
+   473	    {
+   474	        public SqRunner Runner { get; } = runner;
+   475	        public SqOp Op { get; } = op;
+   476	        public Func<SqTx, SqRow> Body { get; } = body;
+   477	        public long Bytes { get; } = bytes;
+   478	        public CancellationToken Ct { get; } = ct;
+   479	    }
+   480	}
+   481	
+   482	/// <summary>Thrown by work whose connection must be replaced; the inner exception reaches the caller.</summary>
+   483	internal sealed class SqBrokenConnectionException(Exception inner) : Exception("connection broken", inner);
+
+exec
+/bin/bash -lc "rg -n 'enum SqLane|ISharedWrite|TryCancelQueued\\(|\\.TryStart\\(' src/Runwick.Sqlite
+rg --files | grep -E 'SqliteWorkflowStore.cs"'$|SqTx.cs$|20-.*sqlite|24-.*workflow'"'
+nl -ba tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs | sed -n '1,150p;450,601p'" in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+ succeeded in 103ms:
+src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs:244:            SqExecutor.ISharedWrite, IGroupedWrite
+src/Runwick.Sqlite/Store/SqCore.cs:8:internal enum SqLane
+src/Runwick.Sqlite/Store/SqExecutor.cs:69:    /// <summary>Queues <paramref name="item"/> as a write; an <see cref="ISharedWrite"/> may share its transaction with the ones queued behind it.</summary>
+src/Runwick.Sqlite/Store/SqExecutor.cs:129:            if (item.TryCancelQueued() && write)
+src/Runwick.Sqlite/Store/SqExecutor.cs:159:                candidate.TryStart(); // The queue lock excludes cancellation of this entry.
+src/Runwick.Sqlite/Store/SqExecutor.cs:175:                return _writes.UnorderedItems.Count(e => e.Element is ISharedWrite);
+src/Runwick.Sqlite/Store/SqExecutor.cs:183:        if (first is not ISharedWrite head)
+src/Runwick.Sqlite/Store/SqExecutor.cs:193:                   && next is ISharedWrite candidate
+src/Runwick.Sqlite/Store/SqExecutor.cs:197:                next.TryStart(); // The queue lock excludes cancellation of this entry.
+src/Runwick.Sqlite/Store/SqExecutor.cs:232:                    ((ISharedWrite)work).RunGroup(conn, shared);
+src/Runwick.Sqlite/Store/SqExecutor.cs:295:            if (!work.TryStart())
+src/Runwick.Sqlite/Store/SqExecutor.cs:338:                    if (!w.TryStart())
+src/Runwick.Sqlite/Store/SqExecutor.cs:414:        public bool TryCancelQueued()
+src/Runwick.Sqlite/Store/SqExecutor.cs:462:    internal interface ISharedWrite
+src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+src/Runwick.Sqlite/Store/SqTx.cs
+docs/spec/20-sqlite.md
+docs/spec/24-workflows.md
+     1	using Microsoft.Data.Sqlite;
+     2	using Microsoft.Extensions.DependencyInjection;
+     3	using Runwick.Harness.Engine;
+     4	using Runwick.Harness.Faults;
+     5	using Runwick.Harness.Store;
+     6	using Runwick.Harness.Workflows;
+     7	using Runwick.Protocol;
+     8	using Runwick.Registration;
+     9	using Runwick.Sqlite.Store;
+    10	using Runwick.Workflows;
+    11	using static Runwick.Harness.Store.WorkflowSql;
+    12	using static Runwick.Harness.Workflows.WorkflowSuite;
+    13	
+    14	namespace Runwick.Sqlite.Tests;
+    15	
+    16	/// <summary>
+    17	/// Settlement-lane workflow writes of different calls share one commit on SQLite (24 §15.2, WF22 B): each keeps its own savepoint,
+    18	/// fence and answer, nobody is answered before the commit, an unknown commit outcome is reported per write under its attempt (a step
+    19	/// checkpoint resolves it by checking for itself), and a running owner's abandon poll takes no writer slot.
+    20	/// </summary>
+    21	[Trait("Category", "Fault")]
+    22	[Trait("Item", "WF22")]
+    23	public sealed class SqliteWorkflowGroupTests
+    24	{
+    25	    static CancellationToken Ct => TestContext.Current.CancellationToken;
+    26	
+    27	    static readonly Dictionary<string, string> None = [];
+    28	
+    29	    static SavedStep Step(string id) => new(id, 0, "step", "charge", null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+    30	
+    31	    static StepAttempt[] Attempts => [new(1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "succeeded", null)];
+    32	
+    33	    static Task<DriverFixture> Start(string name) => DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
+    34	
+    35	    /// <summary>Starts a run and reserves its start activation as a worker would (the host's engine is not started).</summary>
+    36	    static async Task<(Guid Run, Guid Job, Guid Attempt)> TakeAsync(DriverFixture f, WorkerHost w, TestClient c, int n, WorkflowStartOptions? options = null)
+    37	    {
+    38	        var run = (await Client(w).StartAsync(new SuiteWorkflow("never", n), options)).RunId;
+    39	        var taken = await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromMinutes(2));
+    40	        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND activation_job = @j",
+    41	            ("r", run.Value), ("j", taken.Handle.JobId)));
+    42	        return (run.Value, taken.Handle.JobId, taken.Handle.AttemptId);
+    43	    }
+    44	
+    45	    static async Task<(Guid Run, Guid Job, Guid Attempt)> ClaimedAsync(DriverFixture f, WorkerHost w, TestClient c, int n, WorkflowStartOptions? options = null)
+    46	    {
+    47	        var r = await TakeAsync(f, w, c, n, options);
+    48	        Assert.NotNull(await Store(w).ClaimAsync(r.Run, 1, null, r.Job, r.Attempt, (_, _) => true, Ct));
+    49	        return r;
+    50	    }
+    51	
+    52	    static IWorkflowStore Store(WorkerHost w) => w.Services.GetRequiredService<IWorkflowStore>();
+    53	
+    54	    /// <summary>
+    55	    /// Holds the writer thread until <paramref name="queue"/> has run, so every call it makes waits in the writer queue. Each store
+    56	    /// call reaches the queue before it returns its task (the store is ready and the settlement lane has permits), so the writer then
+    57	    /// takes them, in call order, as one group.
+    58	    /// </summary>
+    59	    static async Task<T> QueueBehindWriterAsync<T>(WorkerHost w, Func<T> queue)
+    60	    {
+    61	        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    62	        using var release = new ManualResetEventSlim();
+    63	        var held = w.Services.GetRequiredService<SqExecutor>().WriteAsync(SqLane.Renewal, _ =>
+    64	        {
+    65	            entered.SetResult();
+    66	            release.Wait(TimeSpan.FromSeconds(30));
+    67	            return true;
+    68	        }, Ct);
+    69	        T queued;
+    70	        try
+    71	        {
+    72	            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+    73	            queued = queue();
+    74	        }
+    75	        finally
+    76	        {
+    77	            release.Set();
+    78	        }
+    79	
+    80	        Assert.True(await held);
+    81	        return queued;
+    82	    }
+    83	
+    84	    static Task<long> Steps(DriverFixture f, Guid run) => f.CountAsync("SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r", ("r", run));
+    85	
+    86	    static Task<long> Revision(DriverFixture f, Guid run) => f.CountAsync("SELECT revision FROM runwick.wf_runs WHERE run_id = @r", ("r", run));
+    87	
+    88	    /// <summary>Thrown by <see cref="FakeAttemptScope"/> when it refuses a completion.</summary>
+    89	    sealed class CompletionRefusedException() : Exception("The test refused the staged completion.");
+    90	
+    91	    /// <summary>
+    92	    /// The attempt scope a park, continue or end of compensation stages its completion through, for store-level calls with no worker
+    93	    /// attempt: it stages nothing and answers, or refuses after the write's own staged jobs.
+    94	    /// </summary>
+    95	    sealed class FakeAttemptScope(bool refuse) : IServiceProvider, ISqliteJobCompletion
+    96	    {
+    97	        public object? GetService(Type serviceType) => serviceType == typeof(ISqliteJobCompletion) ? this : null;
+    98	
+    99	        public Task<StagedCompletion> CompleteInTransactionAsync(SqliteTransaction transaction, CancellationToken cancellationToken = default) =>
+   100	            refuse ? throw new CompletionRefusedException() : Task.FromResult<StagedCompletion>(null!);
+   101	    }
+   102	
+   103	    /// <summary>A wait named <c>poison</c> breaks the COMMIT of the transaction that inserts it (a deferred foreign key), nothing else.</summary>
+   104	    static Task PoisonWaitsAsync(DriverFixture f) => f.ExecAsync("""
+   105	        CREATE TABLE group_test_parent (id INTEGER PRIMARY KEY);
+   106	        CREATE TABLE group_test_child (id INTEGER REFERENCES group_test_parent (id) DEFERRABLE INITIALLY DEFERRED);
+   107	        CREATE TRIGGER group_test_commit AFTER INSERT ON runwick_wf_waits WHEN NEW.wait_id = 'poison'
+   108	        BEGIN INSERT INTO group_test_child VALUES (1); END;
+   109	        """);
+   110	
+   111	    static Task ResolvePoisonAsync(IWorkflowStore store, (Guid Run, Guid Job, Guid Attempt) x) =>
+   112	        store.ResolveWaitAsync(x.Run, x.Attempt, [new WaitRecord("poison", "sleep", "nap", DateTimeOffset.UtcNow, "resolved", null)], Ct);
+   113	
+   114	    /// <summary>1 when the run's <c>status</c> attribute is <paramref name="value"/>.</summary>
+   115	    static Task<long> StatusIs(DriverFixture f, Guid run, string value) =>
+   116	        f.CountAsync("SELECT count(*) FROM runwick.wf_attributes WHERE run_id = @r AND name = 'status' AND value = @v", ("r", run), ("v", value));
+   117	
+   118	    static Dictionary<string, string> Status(string value) => new() { ["status"] = value };
+   119	
+   120	    /// <summary>
+   121	    /// Counts the workflow store's commits from now on (its post-COMMIT seam). Every workflow-store transaction commits through
+   122	    /// CommitWrite, standalone ones as well as groups, so this counts all of them; job-side commits under load, such as lease
+   123	    /// renewals, are not counted.
+   124	    /// </summary>
+   125	    static System.Runtime.CompilerServices.StrongBox<int> CountWorkflowCommits(WorkerHost w)
+   126	    {
+   127	        var commits = new System.Runtime.CompilerServices.StrongBox<int>();
+   128	        w.Services.GetRequiredService<SqliteWorkflowStore>().AfterCommitTest = () => Interlocked.Increment(ref commits.Value);
+   129	        return commits;
+   130	    }
+   131	
+   132	    static FaultHandle CountWrites(DriverFixture f, Guid attempt) =>
+   133	        f.ArmFault(FaultPoint.BeforeFirstMutation, FaultSpec.Sleep(TimeSpan.Zero), FaultTarget.Command(attempt), times: 100);
+   134	
+   135	    [Fact]
+   136	    [Trait("Case", "WF22-SQLITE-GROUP-ISOLATION")]
+   137	    public async Task Each_write_of_a_group_rolls_back_alone_and_nobody_is_answered_before_the_commit()
+   138	    {
+   139	        await using var f = await Start("wf_group_iso");
+   140	        await using var w = Host(f, new SuiteScripts());
+   141	        var c = await f.OpenClient();
+   142	        var store = Store(w);
+   143	        var r = new List<(Guid Run, Guid Job, Guid Attempt)>();
+   144	        for (var i = 0; i < 5; i++)
+   145	        {
+   146	            r.Add(await ClaimedAsync(f, w, c, i));
+   147	        }
+   148	
+   149	        var revisions = new List<long>();
+   150	        foreach (var x in r)
+   450	        Assert.Contains($"/{target} ", late, StringComparison.Ordinal);
+   451	        Assert.EndsWith("handler threw after a committed staged completion: " + nameof(StoreOutcomeUnknownException), late, StringComparison.Ordinal);
+   452	        Assert.Equal(4, scripts.Count("invoke:gated")); // no activation ran again, the lost one included
+   453	        Assert.Equal(4, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'succeeded'"));
+   454	        Assert.Equal(4, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts"));
+   455	        Assert.Equal(4, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'"));
+   456	    }
+   457	
+   458	    [Fact]
+   459	    [Trait("Case", "WF22-SQLITE-GROUP-STAGED-ROLLBACK")]
+   460	    public async Task Staged_completions_roll_back_with_a_failed_shared_commit_and_the_activations_run_again()
+   461	    {
+   462	        await using var f = await Start("wf_group_staged_rb");
+   463	        var scripts = new SuiteScripts();
+   464	        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+   465	        await using var w = Host(f, scripts, concurrency: 8);
+   466	        var runs = await StartGatedAsync(w, scripts, gate, 2);
+   467	
+   468	        // The first run's finish by its current attempt breaks the shared COMMIT (a deferred foreign key); its retry's finish does not.
+   469	        await f.ExecAsync("""
+   470	            CREATE TABLE group_test_parent (id INTEGER PRIMARY KEY);
+   471	            CREATE TABLE group_test_child (id INTEGER REFERENCES group_test_parent (id) DEFERRABLE INITIALLY DEFERRED);
+   472	            CREATE TABLE group_test_target (attempt BLOB);
+   473	            CREATE TRIGGER group_test_commit AFTER UPDATE ON runwick_wf_runs
+   474	            WHEN NEW.state = 'completed' AND OLD.owner_attempt IN (SELECT attempt FROM group_test_target)
+   475	            BEGIN INSERT INTO group_test_child VALUES (1); END;
+   476	            """);
+   477	        await f.ExecAsync("INSERT INTO group_test_target SELECT owner_attempt FROM runwick_wf_runs WHERE run_id = @r", ("r", runs[0].Value));
+   478	        await ReleaseFinishesBehindWriterAsync(w, gate, 2);
+   479	
+   480	        // Both finishes had staged their completions; the failed commit rolled them back, so each handler failed with the unknown
+   481	        // outcome, the worker found no receipt, and the activation ran again and finished.
+   482	        foreach (var run in runs)
+   483	        {
+   484	            Assert.Equal(WorkflowOutcomeStatus.Completed, (await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long, Ct)).Status);
+   485	        }
+   486	
+   487	        Assert.Equal(4, scripts.Count("invoke:gated"));
+   488	        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'retryable_failure'"));
+   489	        Assert.Equal(2, await f.CountAsync("""
+   490	            SELECT count(*) FROM runwick.job_attempts
+   491	            WHERE outcome = 'retryable_failure' AND (error LIKE '%StoreOutcomeUnknownException%' OR error LIKE '%commit_outcome_unknown%')
+   492	            """));
+   493	        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'succeeded'"));
+   494	        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'"));
+   495	    }
+   496	
+   497	    /// <summary>What <see cref="RefuseFirstAfterStaging"/> saw: its calls and the staged Finish command it refused.</summary>
+   498	    sealed class Refusals
+   499	    {
+   500	        public int Calls;
+   501	        public Guid Refused;
+   502	
+   503	        /// <summary>The transactions the first two stagings ran in: the same one when they shared a group.</summary>
+   504	        public readonly SqliteTransaction?[] Transactions = new SqliteTransaction?[2];
+   505	    }
+   506	
+   507	    /// <summary>The real staged completion of the attempt; the first one staged is then refused, after its Finish was applied in the transaction.</summary>
+   508	    sealed class RefuseFirstAfterStaging(ISqliteJobCompletion inner, Refusals refusals) : ISqliteJobCompletion
+   509	    {
+   510	        public async Task<StagedCompletion> CompleteInTransactionAsync(SqliteTransaction transaction, CancellationToken cancellationToken = default)
+   511	        {
+   512	            var staged = await inner.CompleteInTransactionAsync(transaction, cancellationToken);
+   513	            var call = Interlocked.Increment(ref refusals.Calls);
+   514	            if (call <= 2)
+   515	            {
+   516	                refusals.Transactions[call - 1] = transaction;
+   517	            }
+   518	
+   519	            if (call == 1)
+   520	            {
+   521	                refusals.Refused = staged.CommandId;
+   522	                throw new CompletionRefusedException();
+   523	            }
+   524	
+   525	            return staged;
+   526	        }
+   527	    }
+   528	
+   529	    [Fact]
+   530	    [Trait("Case", "WF22-SQLITE-GROUP-STAGED-SAVEPOINT")]
+   531	    public async Task A_finish_rolled_back_after_staging_its_completion_undoes_it_alone_while_its_sibling_commits()
+   532	    {
+   533	        await using var f = await Start("wf_group_staged_sp");
+   534	        var scripts = new SuiteScripts();
+   535	        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+   536	        var refusals = new Refusals();
+   537	        await using var w = GroupHost(f, scripts, s => s.AddScoped<ISqliteJobCompletion>(sp =>
+   538	            new RefuseFirstAfterStaging(ActivatorUtilities.CreateInstance<SqliteJobCompletion>(sp, sp), refusals)));
+   539	        var runs = await StartGatedAsync(w, scripts, gate, 2);
+   540	
+   541	        // Both finishes share one group. The first stages its real completion (the job's Finish applied in the transaction) and is then
+   542	        // refused: its savepoint undoes the run's end and the Finish together, and the sibling's finish commits in the same transaction.
+   543	        var first = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.Barrier, FaultTarget.Op(SqRunner.WorkflowWrite));
+   544	        var commits = CountWorkflowCommits(w);
+   545	        await ReleaseFinishesBehindWriterAsync(w, gate, 2);
+   546	        try
+   547	        {
+   548	            await DriverFixture.WaitAtBarrier(first);
+   549	            Assert.Equal(1, commits.Value);
+   550	            Assert.Equal(2, w.EventCount("completionStaged"));
+   551	            Assert.NotNull(refusals.Transactions[0]);
+   552	            Assert.Same(refusals.Transactions[0], refusals.Transactions[1]); // one shared transaction: the refusal rolled back a savepoint only
+   553	            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'"));
+   554	            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'"));
+   555	            Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'"));
+   556	        }
+   557	        finally
+   558	        {
+   559	            DriverFixture.ReleaseBarrier(first);
+   560	        }
+   561	
+   562	        // The refused attempt found no receipt, failed with the refusal, and its activation ran again and finished.
+   563	        foreach (var run in runs)
+   564	        {
+   565	            Assert.Equal(WorkflowOutcomeStatus.Completed, (await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long, Ct)).Status);
+   566	        }
+   567	
+   568	        Assert.Equal(3, refusals.Calls); // two stagings in the group, then the retry's
+   569	        Assert.Equal(3, scripts.Count("invoke:gated"));
+   570	        Assert.Equal(1, await f.CountAsync("""
+   571	            SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'retryable_failure' AND error LIKE '%CompletionRefusedException%'
+   572	            """));
+   573	        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'succeeded'"));
+   574	
+   575	        // Three applied Finish receipts: the sibling's success, the refused attempt's ordinary retryable-failure Finish and the retry's
+   576	        // success (two receipts share one outcome, the failure's differs); the refused staged command left no receipt at all.
+   577	        var outcomes = await TextAsync(f, """
+   578	            SELECT json_extract(result, '$.attemptOutcome') FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'
+   579	            """);
+   580	        Assert.Equal(["retryable_failure", "succeeded", "succeeded"], outcomes.Order(StringComparer.Ordinal).ToArray());
+   581	        Assert.NotEqual(Guid.Empty, refusals.Refused);
+   582	        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE command_id = @c", ("c", refusals.Refused)));
+   583	    }
+   584	
+   585	    [Fact]
+   586	    [Trait("Case", "WF22-SQLITE-GROUP-ATTRIBUTE-ORDER")]
+   587	    public async Task A_checkpoint_resolved_after_a_failed_commit_never_replaces_a_newer_attribute_snapshot()
+   588	    {
+   589	        await using var f = await Start("wf_group_order");
+   590	        await using var w = Host(f, new SuiteScripts());
+   591	        var c = await f.OpenClient();
+   592	        var store = Store(w);
+   593	        var a = await ClaimedAsync(f, w, c, 0);
+   594	        var x = await ClaimedAsync(f, w, c, 1);
+   595	        await PoisonWaitsAsync(f);
+   596	
+   597	        // Step A (snapshot 1, status=old) shares a commit that will fail. While that group runs, parallel step B (snapshot 2,
+   598	        // status=new) is called and queues ahead of A's check, so B commits first; A's check then finds A missing and writes its
+   599	        // rows, but not its older attributes.
+   600	        var hold = f.ArmFault(FaultPoint.AfterMutation, FaultSpec.Barrier, new FaultTarget { CommandId = x.Attempt, Step = 1 });
+   601	        var (stepA, poison) = await QueueBehindWriterAsync(w, () => (
+
+exec
+/bin/bash -lc "head -25 src/Runwick.Sqlite/Store/SqCore.cs
+nl -ba src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs | sed -n '92,395p'
+rg -n '5\\.1|renewal|group|cancell' docs/spec/20-sqlite.md | head -40
+rg -n '15\\.2|shared commit|savepoint' docs/spec/24-workflows.md | tail -15
+nl -ba tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs | sed -n '310,395p'" in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+ succeeded in 31ms:
+using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
+using Runwick.Protocol;
+
+namespace Runwick.Sqlite.Store;
+
+/// <summary>Call classes of 04 §9.1, kept on SQLite as admission limits and writer priority (20 §5.1); lower runs first.</summary>
+internal enum SqLane
+{
+    Renewal,
+    Settlement,
+    Admission,
+    Producer,
+    Background,
+}
+
+/// <summary>Instants are UTC epoch milliseconds (20 §3); floor/ceil happen here, before binding.</summary>
+internal static class SqTime
+{
+    public static DateTimeOffset Floor(DateTimeOffset value) =>
+        new(value.UtcTicks - value.UtcTicks % TimeSpan.TicksPerMillisecond, TimeSpan.Zero);
+
+    public static DateTimeOffset Ceil(DateTimeOffset value) =>
+        value.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? value.ToUniversalTime() : Floor(value) + TimeSpan.FromMilliseconds(1);
+
+    92	    /// <summary>Begins <c>BEGIN IMMEDIATE</c> under the operation's budget; busy is <see cref="SqBusyException"/> (nothing ran).</summary>
+    93	    SqliteTransaction BeginWrite(SqliteConnection conn, SqOp op)
+    94	    {
+    95	        BusyWait(conn, op);
+    96	        try
+    97	        {
+    98	            return conn.BeginTransaction(deferred: false);
+    99	        }
+   100	        catch (SqliteException ex) when (ex.SqliteErrorCode == 5)
+   101	        {
+   102	            throw new SqBusyException(ex);
+   103	        }
+   104	    }
+   105	
+   106	    /// <summary>Test seam: awaited by a step checkpoint whose outcome is unknown, before its recovery is queued.</summary>
+   107	    internal Func<StepCheckpoint, Task>? BeforeCheckpointRecovery { get; set; }
+   108	
+   109	    /// <summary>Test seam: runs right after a workflow COMMIT succeeded; an exception from it is an applied commit that failed.</summary>
+   110	    internal Action? AfterCommitTest { get; set; }
+   111	
+   112	    /// <summary>Commits, retrying a busy COMMIT on the same open transaction while the budget lasts (20 §4.3).</summary>
+   113	    void CommitWrite(SqliteConnection conn, SqliteTransaction transaction, SqOp op)
+   114	    {
+   115	        for (var tries = 0; ; tries++)
+   116	        {
+   117	            try
+   118	            {
+   119	                transaction.Commit(); // the busy wait set at BEGIN applies (a pragma cannot run inside the open transaction)
+   120	                runner.CountCommit();
+   121	                AfterCommitTest?.Invoke(); // a test's COMMIT that applied and then failed, before any reply or callback
+   122	                return;
+   123	            }
+   124	            catch (SqliteException ex) when (ex.SqliteErrorCode == 5 && tries < 5 && Remaining(op) > TimeSpan.Zero)
+   125	            {
+   126	                Thread.Sleep(20);
+   127	            }
+   128	            catch (SqliteException ex) when (ex.SqliteErrorCode == 5)
+   129	            {
+   130	                throw new SqBusyException(ex) { Committing = true }; // rolled back when the transaction is disposed: known not applied
+   131	            }
+   132	        }
+   133	    }
+   134	
+   135	    T Write<T>(SqliteConnection conn, SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct)
+   136	    {
+   137	        using var transaction = BeginWrite(conn, op);
+   138	        var tx = NewTx(conn, transaction, op, ct);
+   139	        Gate(tx);
+   140	        var (result, commit) = body(tx);
+   141	        if (!commit)
+   142	        {
+   143	            transaction.Rollback();
+   144	            return result;
+   145	        }
+   146	
+   147	        CommitWrite(conn, transaction, op);
+   148	        foreach (var after in tx.AfterCommit)
+   149	        {
+   150	            after();
+   151	        }
+   152	
+   153	        return result;
+   154	    }
+   155	
+   156	    /// <summary>
+   157	    /// Settlement-lane writes of different calls in one transaction (24 §15.2; plan "Performance is a release requirement": coalesce
+   158	    /// independent writes only where each keeps its own authority check, durable decision and answer). Each write runs in its own
+   159	    /// savepoint with its own gates, decision time, fence and staged jobs; one that throws or declines rolls back to its savepoint
+   160	    /// alone. Nothing is answered before the transaction has ended. A refused commit fails every write as not applied; any other commit
+   161	    /// failure fails every write as <see cref="StoreOutcomeUnknownException"/> under its own identity, as the dispatch group (20 §5.1).
+   162	    /// A failed commit's transaction is rolled back first, and a connection that cannot roll back is replaced, before any caller
+   163	    /// hears of it: a staged completion's caller then sees its transaction ended and resolves the receipt.
+   164	    /// </summary>
+   165	    void RunGroup(SqliteConnection conn, List<SqExecutor.Work> group)
+   166	    {
+   167	        var items = group.ConvertAll(w => (IGroupedWrite)w);
+   168	        var op = items[0].Op;
+   169	        using var transaction = BeginWrite(conn, op); // busy: nothing ran, and every caller retries as a single write would
+   170	        var commits = false;
+   171	        foreach (var item in items)
+   172	        {
+   173	            commits |= item.Stage(conn, transaction);
+   174	        }
+   175	
+   176	        if (!commits)
+   177	        {
+   178	            transaction.Rollback();
+   179	            items.ForEach(item => item.Reply());
+   180	            return;
+   181	        }
+   182	
+   183	        Func<IGroupedWrite, Exception> failure;
+   184	        try
+   185	        {
+   186	            CommitWrite(conn, transaction, op);
+   187	            items.ForEach(item => item.Reply());
+   188	            return;
+   189	        }
+   190	        catch (SqBusyException ex)
+   191	        {
+   192	            failure = _ => ex; // rolled back below: known not applied, never run again
+   193	        }
+   194	        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+   195	        {
+   196	            failure = item => new StoreOutcomeUnknownException("commit_outcome_unknown", item.Op.CommandId, item.Op.Operation, ex);
+   197	        }
+   198	
+   199	        var rolledBack = true;
+   200	        try
+   201	        {
+   202	            transaction.Dispose(); // rolls back a transaction the failed COMMIT left open
+   203	        }
+   204	        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+   205	        {
+   206	            rolledBack = false;
+   207	        }
+   208	
+   209	        if (!rolledBack || SqExecutor.InTransaction(conn))
+   210	        {
+   211	            // The connection may still hold the write lock: close it (SQLite rolls back on close) before anyone is answered; the
+   212	            // writer loop sees it closed and opens a new one.
+   213	            group[0].Broken = true;
+   214	            try
+   215	            {
+   216	                conn.Close();
+   217	            }
+   218	#pragma warning disable CA1031 // a failing close must not keep the answers back; the connection is replaced either way
+   219	            catch (Exception)
+   220	#pragma warning restore CA1031
+   221	            {
+   222	            }
+   223	        }
+   224	
+   225	        items.ForEach(item => item.Fail(failure(item)));
+   226	    }
+   227	
+   228	    interface IGroupedWrite
+   229	    {
+   230	        SqOp Op { get; }
+   231	
+   232	        /// <summary>Runs the write in its own savepoint; true when it holds changes for the commit.</summary>
+   233	        bool Stage(SqliteConnection conn, SqliteTransaction transaction);
+   234	
+   235	        /// <summary>Answers after the transaction ended: the write's result, or its own error.</summary>
+   236	        void Reply();
+   237	
+   238	        void Fail(Exception ex);
+   239	    }
+   240	
+   241	    /// <summary>One settlement-lane write in the writer queue; alone it is a group of one.</summary>
+   242	    sealed class SharedWrite<T>(SqliteWorkflowStore store, SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct)
+   243	        : SqExecutor.Work<T>(static _ => throw new InvalidOperationException("A shared write runs through its group."), ct),
+   244	            SqExecutor.ISharedWrite, IGroupedWrite
+   245	    {
+   246	        readonly CancellationToken _ct = ct;
+   247	        T _result = default!;
+   248	        Exception? _error;
+   249	        SqTx? _committed;
+   250	
+   251	        public SqOp Op => op;
+   252	
+   253	        public object Owner => store;
+   254	
+   255	        public void RunGroup(SqliteConnection conn, List<SqExecutor.Work> group) => store.RunGroup(conn, group);
+   256	
+   257	        public override void Run(SqliteConnection conn) => store.RunGroup(conn, [this]);
+   258	
+   259	        public bool Stage(SqliteConnection conn, SqliteTransaction transaction)
+   260	        {
+   261	            var tx = store.NewTx(conn, transaction, op, _ct); // this write's own decision time, read under the lock
+   262	            tx.Raw("SAVEPOINT runwick_wf_write");
+   263	            try
+   264	            {
+   265	                _ct.ThrowIfCancellationRequested();
+   266	                store.Gate(tx);
+   267	                (_result, var commit) = body(tx);
+   268	                if (!commit)
+   269	                {
+   270	                    tx.Raw("ROLLBACK TO runwick_wf_write; RELEASE runwick_wf_write");
+   271	                    return false;
+   272	                }
+   273	
+   274	                _ct.ThrowIfCancellationRequested(); // a cancel that came during the last statement rolls this write back (as SqRunner)
+   275	                tx.Raw("RELEASE runwick_wf_write");
+   276	                _committed = tx;
+   277	                return true;
+   278	            }
+   279	            catch (Exception ex)
+   280	            {
+   281	                try
+   282	                {
+   283	                    tx.Raw("ROLLBACK TO runwick_wf_write; RELEASE runwick_wf_write");
+   284	                }
+   285	                catch (Exception rollback) when (rollback is SqliteException or InvalidOperationException)
+   286	                {
+   287	                    throw new SqBrokenConnectionException(rollback); // the group cannot go on: every write fails, none commits
+   288	                }
+   289	
+   290	                _error = ex;
+   291	                return false;
+   292	            }
+   293	        }
+   294	
+   295	        public void Reply()
+   296	        {
+   297	            if (_error is not null)
+   298	            {
+   299	                Fail(_error);
+   300	                return;
+   301	            }
+   302	
+   303	            if (_committed is { } tx)
+   304	            {
+   305	                foreach (var after in tx.AfterCommit)
+   306	                {
+   307	                    after();
+   308	                }
+   309	
+   310	                try
+   311	                {
+   312	                    tx.Fault(FaultPoint.AfterCommitBeforeReply);
+   313	                }
+   314	                catch (Exception ex)
+   315	                {
+   316	                    Fail(new StoreOutcomeUnknownException("commit_outcome_unknown", op.CommandId, op.Operation, ex));
+   317	                    return;
+   318	                }
+   319	            }
+   320	
+   321	            Registration.Dispose();
+   322	            Complete(_result);
+   323	        }
+   324	    }
+   325	
+   326	    /// <summary>The store and application gates (03 §10.1) under the write lock: maintenance refuses every workflow write.</summary>
+   327	    void Gate(SqTx tx)
+   328	    {
+   329	        if (runner.WorkflowGate(tx) is { } refused)
+   330	        {
+   331	            throw new WorkflowException(refused, $"The store refused the workflow change ({refused}).");
+   332	        }
+   333	    }
+   334	
+   335	    /// <summary>A read on a reader connection (one snapshot).</summary>
+   336	    Task<T> Read<T>(Func<SqTx, T> body, CancellationToken ct) =>
+   337	        runner.ReadAsync(conn => body(NewTx(conn, null, Op(SqLane.Background), ct)), ct);
+   338	
+   339	    static SqliteCommand Q(SqTx tx, string sql) => tx.Sql(sql);
+   340	
+   341	    static bool Terminal(string state) => state is "completed" or "failed" or "cancelled" or "timed_out" or "continued";
+   342	
+   343	    /// <summary>Terminal, or compensating a terminal run (24 §13.6): no signal, cancel or deadline acts on it.</summary>
+   344	    static bool Closed(RunRef run) => Terminal(run.State) || (run.Compensating && run.PriorState is { } prior && Terminal(prior));
+   345	
+   346	    /// <summary>The run row read under the write lock: what transitions and staging need.</summary>
+   347	    sealed record RunRef(string Application, string Name, int Version, string Queue, string State, long Seq, Guid? OwnerJob, Guid? ActivationJob,
+   348	        string BusinessId, string? AbandonReason, bool Due, Guid? ParentRun, string? ParentWait, int ChainDepth, long Revision, int Generation,
+   349	        bool Paused, bool Compensating, string? PriorState)
+   350	    {
+   351	        /// <summary>Retention marked the run (24 §17.6): its detail is going, so nothing may act on it again.</summary>
+   352	        public bool DetailExpired { get; init; }
+   353	    }
+   354	
+   355	    const string RunRefColumns = """
+   356	        application, name, version, queue, state, activation_seq, owner_job, activation_job, business_id, abandon_reason,
+   357	        coalesce(deadline_at <= @now, 0), parent_run_id, parent_wait_id, chain_depth, revision, generation, paused_at IS NOT NULL,
+   358	        compensation_state IS 'requested', prior_state, detail_expired_at IS NOT NULL
+   359	        """;
+   360	
+   361	    // Due is never set on a closed run: a deadline no longer acts on a terminal run or on the compensation of one (24 §8, §13.5).
+   362	    static RunRef ReadRef(SqliteDataReader r)
+   363	    {
+   364	        var run = new RunRef(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetInt64(5),
+   365	            r.UuidN(6), r.UuidN(7), r.GetString(8), r.StrN(9), r.Bool(10), r.UuidN(11), r.StrN(12), r.GetInt32(13), r.GetInt64(14), r.GetInt32(15),
+   366	            r.Bool(16), r.Bool(17), r.StrN(18)) { DetailExpired = r.Bool(19) };
+   367	        return run.Due && Closed(run) ? run with { Due = false } : run;
+   368	    }
+   369	
+   370	    /// <summary>One of this application's runs: a run ID of another application is unknown here. The write lock is the run lock.</summary>
+   371	    static RunRef? Lock(SqTx tx, Guid runId) =>
+   372	        tx.One(Q(tx, $"SELECT {RunRefColumns} FROM runwick_wf_runs WHERE run_id = @run AND application = @application")
+   373	            .P("run", runId).P("now", tx.Now), ReadRef);
+   374	
+   375	    /// <summary>Stages an activation whose payload version is the workflow version's capability number (24 §10).</summary>
+   376	    Guid Stage(SqTx tx, Guid runId, long seq, string queue, string name, int version, string? waitId, DateTimeOffset? notBefore, bool deadline = false) =>
+   377	        StageJob(tx, new WorkflowActivation(runId, seq, waitId, deadline) { Capability = WorkflowValues.Capability(name, version) },
+   378	            new DispatchOptions { Queue = queue, NotBefore = notBefore });
+   379	
+   380	    /// <summary>Caller-transaction dispatch on this transaction (it is ready already, so the call completes synchronously).</summary>
+   381	    Guid StageJob(SqTx tx, IQueueJob job, DispatchOptions? dispatchOptions) =>
+   382	        dispatcher.StageAsync(job, tx.Transaction!, dispatchOptions, tx.Ct).GetAwaiter().GetResult().JobId.Value;
+   383	
+   384	    /// <summary>
+   385	    /// Makes the run ready with a new activation (a wake, an abandonment or a repair; <paramref name="bump"/> fences older jobs).
+   386	    /// A paused run is made ready without an activation, which resume stages (24 §13.1), unless <paramref name="force"/>.
+   387	    /// </summary>
+   388	    void Ready(SqTx tx, Guid runId, RunRef run, bool bump, bool force = false)
+   389	    {
+   390	        var seq = bump ? run.Seq + 1 : run.Seq;
+   391	        Guid? job = run.Paused && run.AbandonReason is null && !force ? null : Stage(tx, runId, seq, run.Queue, run.Name, run.Version, null, null);
+   392	        tx.Exec(Q(tx, """
+   393	            UPDATE runwick_wf_runs SET state = 'ready', activation_seq = @seq, owner_attempt = NULL, owner_job = NULL, activation_job = @job,
+   394	                revision = revision + 1, updated_at = @now
+   395	            WHERE run_id = @run
+24:- (2026-12-13, B8, WF22 B) The settlement class has 16 admission permits (was 4), and the workflow store's settlement writes share one transaction, at most 16, as dispatch groups do (§5.1, 24 §15.2). Sixteen is the WF22 worker's activation slots, so every slot's write can wait in the queue together; at the measured 150–190 commits/s a full group allows about 2,500 workflow writes/s, over three times the 704 jobs/s the WF22 B budget compares with, while one group holds the writer for its statements plus one WAL sync, so a renewal waits for at most one group. The largest group writes at most 16 step results of 256 KiB (4 MiB). Job settlement calls are bounded by the engine's own settlement lane (05 §18), so the wider store limit does not change them. A step checkpoint's attributes are written only when the run row's `attr_attempt`/`attr_seq` (0005, edited in place) name no newer snapshot of the same attempt, a condition read inside the write's own savepoint, so a grouped write's rollback or an ambiguous commit cannot reorder attribute snapshots (24 §15.2).
+30:- (2026-11-15, grouped outbox delivery) `ReceiveOutbox/1` takes the producer group commit that `Dispatch/1` already uses (§5.1): concurrent relay slots queued at the same time share one `BEGIN IMMEDIATE` and one commit, each with its own savepoint, receipt and delivery mapping. No schema change.
+31:- (2026-11-10, exact stats) Schema revision 4: migration `0004_stats_indexes` adds `runwick_jobs_name_list (application, queue, job_name)` and `runwick_job_attempts_errors (application, finished_at) WHERE error IS NOT NULL`, for the same reads and reasons as PostgreSQL revision 20 (04). `GetJobStats` reads one row per job in the range (created, ended with its duration, live) and groups them in the session code shared with Redis, so the figures and percentiles match PostgreSQL's; the read has a 5 s budget. `GetQueueStats` is removed.
+36:- (2026-11-08, user decision, <owner>) **Batched operations from the start.** `ReserveAndBegin/1`, `RenewMany/1` and `FinishMany/1` are in the SQLite manifest and implemented on the writer thread, one `BEGIN IMMEDIATE` per batch (§5.1, §7.2); `DispatchMany/1` uses multi-row statements, the SQLite form of PostgreSQL's set-based dispatch (§7.2). Cases SQL-12 and OWN-04 with `RenewMany`. Replaces the earlier deferral. `synchronous=FULL` stays the only profile.
+92:and reads back `PRAGMA journal_mode` (must be `wal`), `PRAGMA synchronous` (must be `2` for `Full` or `1` for `Normal`) and `PRAGMA foreign_keys` (must be `1`). A mismatch closes the connection and fails the store with `store_profile_mismatch` (03 §9.3 class UnsupportedVersion; the worker does not start). `journal_mode=WAL` is persistent in the file and set by the migration (§9), never by the runtime. `wal_autocheckpoint` stays at SQLite's default (1000 pages) [choice]; SQL-05 measures its effect on renewals.
+148:1. Take a slot in the operation's call class (§5.1) and hand the work to the writer thread.
+184:### 5.1 Threads and call classes
+195:Batches are single writes: `RenewMany/1` (renewal class), `FinishMany/1` (settlement class) and `ReserveAndBegin/1` (admission class) each run as **one** `BEGIN IMMEDIATE … COMMIT` on the writer thread, with one decision time read after the lock for every member, and one WAL sync at commit.
+197:The call classes and ceilings of 04 §9.1 apply unchanged as admission limits (renewal 4, settlement 16 on SQLite (the workflow group size, below), admission 4, producer/admin `MaxConcurrentCalls`, background 2), so `local_capacity_exceeded` and slot waits behave as on PostgreSQL. The writer thread takes queued writes highest class first: renewal → settlement → admission → producer/admin → background; first come first served within a class. A write is never interrupted once its `BEGIN IMMEDIATE` succeeded.
+199:When the writer takes a driver-owned `Dispatch/1` or `ReceiveOutbox/1`, it can include consecutive compatible calls already at the front of its queue. A group shares one application, expected store identity, and durable transaction. Collection waits zero time and stops at 8 calls or a 1 MiB conservative bound on their prepared envelopes. Larger calls run individually. `DispatchMany/1` and caller-owned transactions use their own transaction rules.
+201:Each grouped command reads its decision time after the lock and applies its own deadline, gates, fingerprint and receipt. A savepoint isolates each command's effects and is rolled back on rejection, replay or precommit failure. Releasing a successful command's savepoint hands it to the enclosing commit. Replies go out only after the enclosing commit or rollback, and an unknown commit outcome is resolved under each caller's original command ID. Group selection obeys the writer's existing priority order and a selected group runs as one write. The diagnostics meter records the number of dispatch commands committed per durable transaction.
+203:The workflow store's settlement-class writes (claim, step checkpoint, finish and the other fenced writes of a running activation) group the same way, with their own limit of 16 and no byte bound (a step result is at most 256 KiB): the first such write and every one of the same store directly behind it in the queue, each in its own savepoint with its own gates, decision time and ownership fence. They carry no receipt; an unknown commit outcome is reported under each write's attempt and resolved by its fence, and a failed COMMIT is rolled back before any caller is answered (24 §15.2). A step checkpoint writes its attributes only when `runwick_wf_runs.attr_attempt`/`attr_seq` name no newer snapshot of its attempt, read inside its savepoint, so the order of attribute snapshots survives a sibling's rollback, an ambiguous commit and a late resolution.
+209:A call cancelled while queued is removed from the queue: not applied. Once on the writer thread, cancellation is honoured only between statements and before `COMMIT` (rollback, not applied); a `COMMIT` in progress completes and its result is delivered even if the caller left. The class slot is released only when the thread is done with the call (as 04 §9.1).
+270:    Task<StagedDispatch> StageAsync<TJob>(TJob job, SqliteTransaction transaction, DispatchOptions? options = null, CancellationToken cancellationToken = default) where TJob : class, IQueueJob;
+271:    Task<StagedDispatch> StageAsync(PreparedDispatch prepared, SqliteTransaction transaction, CancellationToken cancellationToken = default);
+272:    Task<StagedBatch> StageManyAsync(IReadOnlyList<BatchDispatchItem> items, SqliteTransaction transaction, BatchDispatchOptions? options = null, CancellationToken cancellationToken = default);
+273:    Task<StagedBatch> StageManyAsync(PreparedBatch prepared, SqliteTransaction transaction, CancellationToken cancellationToken = default);
+278:    Task<StagedCompletion> CompleteInTransactionAsync(SqliteTransaction transaction, CancellationToken cancellationToken = default);
+289:6. **Contention, stated plainly:** while a caller's write transaction is open, every Runwick write in every process on that file waits, renewals included. A long business transaction can therefore make leases expire. SQL-07 measures it; the documentation says to keep staging transactions short.
+298:    public static Task<SqliteMigrationResult> MigrateAsync(string connectionString, CancellationToken cancellationToken = default);
+363:| SQL-05 | Two readers holding long snapshots while 3 processes renew and finish: WAL growth recorded, readers interrupted at the 1 s budget, checkpoint completes after they end, no renewal misses its margin (report numbers; budget from 06 renewal margin) |
+365:| SQL-07 | Executor: while the writer is held 1.5 s by another process, the lease watchdog and pool loops keep their timing (no thread-pool starvation, no coordinator blocked inside SQLite); renewal is served before queued dispatches; an open caller staging transaction delays renewals and the watchdog expires the local lease on time |
+7:- 2026-12-13 (attribute order, every store): attribute snapshots are ordered by the number the engine takes with each snapshot, on PostgreSQL, SQLite, Redis and the memory store alike: a step checkpoint writes its attributes only when the run's `attr_attempt`/`attr_seq` name another attempt or a number no higher than its own (PostgreSQL `wf_runs` revision 34 and SQLite revision 5 edited in place; Redis run doc fields `AttrAttempt`/`AttrSeq`, layout 4 in place; all unreleased), so parallel steps whose saves arrive out of capture order never put an older value back. A name set back to its stored value after an earlier change in the same activation stays in later snapshots, so it replaces that earlier write. Details in §14.4 and §15.2.
+8:- 2026-12-13 (B8, WF22 B): on SQLite, settlement-lane workflow writes of different calls (claim, load, step checkpoint, wait resolution, park, finish, continue, end of compensation) that wait for the writer at the same moment share one commit, at most 16, and the settlement lane has 16 permits (20 Changes 2026-12-13, §15.2). Each write keeps its own savepoint, gates, decision time, fence and staged jobs; one that fails rolls back alone; nothing is answered before the commit; an unclear commit outcome fails every write of the group as `commit_outcome_unknown` under its own attempt, and a step checkpoint resolves it by looking for itself under its fence (found: replayed with no write; not found: written). A running owner's abandon poll (§8) reads a reader snapshot and takes the writer only to latch a due deadline. Measured before: about 160 commits/s for every workflow arm (docs/reports/evidence/wf22/sqlite-b/summary.md). PostgreSQL and Redis unchanged. Step checkpoints carry an attribute snapshot number taken with the snapshot; SQLite `wf_runs` adds `attr_attempt` and `attr_seq` (revision 5 edited in place, unreleased) and writes a snapshot's attributes only when no newer one of the same attempt is stored; PostgreSQL and Redis then took the same rule (next entry above).
+301:`IPostgresWorkflowStarter.StartAsync(input, NpgsqlTransaction, options)` writes the run, binding, attributes and the first activation job inside the caller's transaction (under a savepoint, as the staged job dispatcher does). Nothing is visible until the caller commits; a rollback leaves nothing. An identical start returns the existing run; a different input under the same business ID throws `workflow_start_conflict` and leaves the caller's transaction usable.
+331:### 15.2 Transactions
+333:`SqliteWorkflowStore` runs the same statements as `PgWorkflowStore`. Each engine call is one `BEGIN IMMEDIATE` transaction on the store's writer connection (a `SqliteTransaction`, so the store's own staged paths apply): `ISqliteJobDispatcher` stages the next activation and `ISqliteJobCompletion` settles the current one inside it, exactly as §2.2 requires. The file write lock replaces the PostgreSQL run lock: park, signal, claim and the operator commands serialize on it. Store time is the decision time read after the lock (20 §4.1), so every `now()` of §5–§13 is that one instant. Operator commands use the same receipt frame as job controls (`SqRunner.ExecuteIn`), with `runwick_wf_history` written in the same transaction. Reads that change nothing (`GetAsync`, the rerun preview, the attribute filter, the recovery pass's scans) run on a reader connection. `ISqliteWorkflowStarter.StartAsync(input, SqliteTransaction, options)` checks the caller's connection like the staged dispatcher (20 §8) and starts under a savepoint, so a refusal leaves the caller's transaction usable.
+335:Each workflow transaction takes its lane's admission permit and checks the store and application gates first (maintenance refuses it); a busy write lock (BEGIN or COMMIT refused) rolls back and is retried with back-off. Settlement-lane writes of different calls share one transaction when they wait for the writer together (2026-12-13, B8, WF22 B; plan "Performance is a release requirement": independent writes are combined only where each keeps its own authority check, durable decision and answer, the rule of batched finishes). The writer takes the first such write and every one queued directly behind it from the same store, at most 16, with no wait for more (the dispatch group of 20 §5.1). Each runs in its own savepoint with its own gates, decision time, ownership fence (§2.3) and staged activation or completion, so a staged completion commits or rolls back with its own finish. A write that throws or is refused rolls back to its savepoint and gets its own error; the others commit. Replies go out only after the commit, so a step result is durable before its value returns. A failed COMMIT's transaction is rolled back, and a connection that cannot roll back is closed (which releases the write lock) and replaced, before any caller is answered, so a staged completion's caller always finds its transaction ended. A refused COMMIT fails every write of the group as not applied, and none runs again. Any other COMMIT failure, or a reply lost after it, fails each write with `commit_outcome_unknown` under its own attempt (every settlement-lane write names one: claim, load, step checkpoint, retire-pending, wait resolution, park, finish, continue, end of compensation and the caller-transaction step's commit check; an owner's deadline latch names its run): the activation ends and the next one resolves it by its fence and replay (a committed claim is retaken by the same job, a committed finish is found through the staged completion's receipt). A step checkpoint is resolved at once instead: under the write lock, with this attempt still the live owner, it looks for its exact rows (the step row with its state, attempts, result and error; each attempt row with its times and outcome; the retry wait with its due time). Found, it committed, and it replays with no write at all, so neither the revision nor the attributes move and a later checkpoint of a parallel step is never overwritten. Not found, the checkpoint is written in that transaction. Attribute snapshots are ordered durably, so no path writes an older one over a newer one: the engine numbers each checkpoint's attribute snapshot within its attempt as it takes it, under the same lock (ordinary and caller-transaction steps alike, parallel steps included), from one counter for the whole attempt that the contexts it creates after a reload or for its cleanup share, and the run row keeps the attempt and number of the snapshot last written (`wf_runs.attr_attempt`, `attr_seq`). A checkpoint writes its attributes only when that row names another attempt or a number no higher than its own, and records its own; otherwise it writes its step, attempt and wait rows and leaves the attributes alone. The condition reads the row as the transaction sees it, so a newer snapshot rolled back to its savepoint, a newer one whose commit was ambiguous but applied, and a late resolution are ordered alike. Every store applies the same rule: PostgreSQL with the same `wf_runs` columns, under the row lock its fence takes; Redis with the run doc's `AttrAttempt`/`AttrSeq`, decided on the read that the commit script's cas guard proves unchanged; the memory store under its lock. Ownership lost meanwhile is reported as such; when the check itself fails, or the checkpoint holds none of those rows, the first unknown outcome stands and the activation ends unresolved. A write's own cancellation is checked again just before its savepoint is released, so a cancel during its last statement rolls that write back. The settlement lane has 16 permits, the group size, so every write a group can take may wait in the queue at once. The abandon poll of a running owner (§8) reads a reader snapshot; only a due deadline that nobody latched goes to the writer, where it is read again and latched. Differences from PostgreSQL: none in behaviour. A long caller transaction on the file delays every workflow transition (as it delays every Runwick write, 20 §8). A deadline is the start's decision time plus the timeout in milliseconds.
+   310	
+   311	        Assert.Equal(1, await Steps(f, a.Run));
+   312	    }
+   313	
+   314	    [Fact]
+   315	    [Trait("Case", "WF22-SQLITE-GROUP-IDENTITY")]
+   316	    public async Task Every_fenced_write_with_a_lost_reply_reports_its_own_attempt()
+   317	    {
+   318	        await using var f = await Start("wf_group_identity");
+   319	        await using var w = Host(f, new SuiteScripts());
+   320	        var c = await f.OpenClient();
+   321	        var store = Store(w);
+   322	        var load = await ClaimedAsync(f, w, c, 0);
+   323	        var retire = await ClaimedAsync(f, w, c, 1);
+   324	        var resolve = await ClaimedAsync(f, w, c, 2);
+   325	        var park = await ClaimedAsync(f, w, c, 3);
+   326	        var proceed = await ClaimedAsync(f, w, c, 4);
+   327	        var compensate = await ClaimedAsync(f, w, c, 5);
+   328	        var check = await ClaimedAsync(f, w, c, 6);
+   329	        var checkpoint = new StepCheckpoint(check.Run, check.Attempt, "s1", Step("s1"), Attempts, None);
+   330	        await store.SaveStepAsync(check.Run, check.Attempt, "s1", Step("s1"), Attempts, None, Ct);
+   331	        var successor = w.Services.GetRequiredService<WorkflowRegistry>()
+   332	            .NewRun(new SuiteWorkflow("never", 99), w.Services.GetRequiredService<JobRegistry>(), null, null, newestOfName: true).Run;
+   333	        (Guid Run, Guid Job, Guid Attempt)[] all = [load, retire, resolve, park, proceed, compensate, check];
+   334	        foreach (var r in all)
+   335	        {
+   336	            f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Command(r.Attempt));
+   337	        }
+   338	
+   339	        var scope = new FakeAttemptScope(refuse: false);
+   340	        var calls = await QueueBehindWriterAsync(w, () => new Task[]
+   341	        {
+   342	            store.LoadAsync(load.Run, load.Attempt, Ct),
+   343	            store.RetirePendingAsync(retire.Run, retire.Attempt, "none", Ct),
+   344	            store.ResolveWaitAsync(resolve.Run, resolve.Attempt, [new WaitRecord("nap", "sleep", "nap", DateTimeOffset.UtcNow, "resolved", null)], Ct),
+   345	            store.ParkAsync(park.Run, park.Attempt, [new WaitRecord("go", "event", "go", null, "open", null)], None, scope, Ct),
+   346	            store.ContinueAsync(proceed.Run, proceed.Attempt, successor, None, scope, Ct),
+   347	            store.EndCompensationAsync(compensate.Run, compensate.Attempt, null, None, scope, Ct),
+   348	            w.Services.GetRequiredService<SqliteWorkflowStore>().CommittedAsync(checkpoint, Ct),
+   349	        });
+   350	
+   351	        for (var i = 0; i < all.Length; i++)
+   352	        {
+   353	            Assert.Equal(all[i].Attempt, (await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => calls[i])).CommandId);
+   354	        }
+   355	
+   356	        // Each committed: the reply was lost after the commit.
+   357	        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_waits WHERE run_id = @r AND wait_id = 'nap'", ("r", resolve.Run)));
+   358	        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND state = 'waiting'", ("r", park.Run)));
+   359	        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND state = 'continued'", ("r", proceed.Run)));
+   360	        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND owner_attempt IS NULL", ("r", compensate.Run)));
+   361	    }
+   362	
+   363	    /// <summary>
+   364	    /// Starts <paramref name="count"/> workflows whose handlers wait on <paramref name="gate"/>, and waits until every handler runs (each
+   365	    /// activation claimed by the host's worker).
+   366	    /// </summary>
+   367	    static async Task<WorkflowRunId[]> StartGatedAsync(WorkerHost w, SuiteScripts scripts, TaskCompletionSource gate, int count)
+   368	    {
+   369	        scripts.Scripts["gated"] = async (_, _, _) =>
+   370	        {
+   371	            await gate.Task;
+   372	            return "done";
+   373	        };
+   374	        await w.StartAsync();
+   375	        var runs = await Task.WhenAll(Enumerable.Range(0, count).Select(async i => (await Client(w).StartAsync(new SuiteWorkflow("gated", i))).RunId));
+   376	        await WorkerHost.WaitUntil(() => scripts.Count("invoke:gated") == count, Long, "every handler running");
+   377	        return runs;
+   378	    }
+   379	
+   380	    /// <summary>The suite's worker host (8 slots), with <paramref name="overrides"/> applied after the store's own registrations.</summary>
+   381	    static WorkerHost GroupHost(DriverFixture f, SuiteScripts scripts, Action<IServiceCollection> overrides) =>
+   382	        WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 8,
+   383	            services: s => s.AddSingleton(scripts),
+   384	            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>()
+   385	                .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(3),
+   386	            overrides: overrides);
+   387	
+   388	    /// <summary>Opens the gate while the writer is held and waits until every finish waits in the writer queue.</summary>
+   389	    static Task ReleaseFinishesBehindWriterAsync(WorkerHost w, TaskCompletionSource gate, int count) =>
+   390	        QueueBehindWriterAsync(w, () =>
+   391	        {
+   392	            var executor = w.Services.GetRequiredService<SqExecutor>();
+   393	            gate.TrySetResult();
+   394	            Assert.True(SpinWait.SpinUntil(() => executor.QueuedSharedWrites >= count, TimeSpan.FromSeconds(30)), "the finishes did not queue");
+   395	            return true;
+
+exec
+/bin/bash -lc "rg -n 'CompleteInTransactionAsync\\(|SharedWrite<|WriteAsync\\(' src/Runwick.Sqlite/Store/SqliteWorkflowStore*.cs
+rg -n 'RunDispatchGroup|Registration.Dispose|ThrowIfCancellationRequested' src/Runwick.Sqlite/Store/SqRunner.cs 
+rg -n 'class SqliteJobCompletion|CompletionStaged' src/Runwick.Sqlite" in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+ succeeded in 70ms:
+src/Runwick.Sqlite/Store/SqliteWorkflowStore.Steps.cs:33:            using var transaction = await BeginStepWriteAsync(conn, op, ct).ConfigureAwait(false);
+src/Runwick.Sqlite/Store/SqliteWorkflowStore.Steps.cs:90:    async Task<SqliteTransaction> BeginStepWriteAsync(SqliteConnection conn, SqOp op, CancellationToken ct)
+src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs:59:                        ? executor.WriteAsync(op.Lane, new SharedWrite<T>(this, op, body, ct) { Operation = op.Operation, QueuedAt = PhaseTimings.Start() }, ct)
+src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs:60:                        : executor.WriteAsync(op.Lane, conn => Write(conn, op, body, ct), ct, op.Operation)).ConfigureAwait(false);
+src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs:242:    sealed class SharedWrite<T>(SqliteWorkflowStore store, SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct)
+src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs:1001:        ((ISqliteJobCompletion)attemptScope.GetService(typeof(ISqliteJobCompletion))!).CompleteInTransactionAsync(tx.Transaction!, tx.Ct)
+184:    internal void RunDispatchGroup(SqliteConnection conn, List<SqExecutor.DispatchWork> group)
+227:                item.Registration.Dispose();
+274:                item.Ct.ThrowIfCancellationRequested();
+285:                item.Ct.ThrowIfCancellationRequested();
+452:        ct.ThrowIfCancellationRequested();
+src/Runwick.Sqlite/Store/SqliteJobCompletion.cs:8:internal sealed class SqliteJobCompletion(IServiceProvider scope, SqliteStore store) : ISqliteJobCompletion
+
+exec
+/bin/bash -lc "sed -n '42,80p;991,1007p' src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+head -85 src/Runwick.Sqlite/Store/SqliteJobCompletion.cs
+sed -n '180,235p' src/Runwick.Sqlite/Store/SqRunner.cs" in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702
+ succeeded in 35ms:
+    /// rules. A busy BEGIN (nothing ran) is retried with the runner's back-off and retry count inside the operation's deadline; a busy COMMIT is retried on the same
+    /// transaction, never by running the body again (it may have staged the activation's completion). Past the deadline the answer is
+    /// <c>command_expired</c>, after the retries <c>transient_conflict_exhausted</c>, never a raw SQLite error. A settlement-lane write
+    /// may share its transaction with the ones queued behind it (<see cref="RunGroup"/>).
+    /// </summary>
+    async Task<T> InTransaction<T>(SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct)
+    {
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false); // the staged paths need it ready; done here, off the writer thread
+        var lane = executor.Gate(op.Lane);
+        await lane.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    return await (op.Lane == SqLane.Settlement
+                        ? executor.WriteAsync(op.Lane, new SharedWrite<T>(this, op, body, ct) { Operation = op.Operation, QueuedAt = PhaseTimings.Start() }, ct)
+                        : executor.WriteAsync(op.Lane, conn => Write(conn, op, body, ct), ct, op.Operation)).ConfigureAwait(false);
+                }
+                catch (SqBusyException ex) when (!ex.Committing && attempt < SqRunner.MaxTransientRetries && Remaining(op) > TimeSpan.Zero && !ct.IsCancellationRequested)
+                {
+                    await BusyDelay(op, attempt, ct).ConfigureAwait(false);
+                }
+                catch (SqBusyException ex)
+                {
+                    throw new StoreNotAppliedException(Remaining(op) <= TimeSpan.Zero ? "command_expired" : "transient_conflict_exhausted", ex.InnerException);
+                }
+            }
+        }
+        finally
+        {
+            lane.Release();
+        }
+    }
+
+    /// <summary>The runner's busy back-off (20 §4.1), never past the operation's deadline.</summary>
+    Task BusyDelay(SqOp op, int attempt, CancellationToken ct)
+    {
+            .P("run", runId).P("wait", waitId).P("job", Stage(tx, runId, seq, run.Queue, run.Name, run.Version, waitId, due)));
+
+    /// <summary>
+    /// Retires every open wait when a run is abandoned (24 §8): its normal waits never answer again, so a later message reaches only
+    /// the cleanup's own waits, and their timers end as no-ops.
+    /// </summary>
+    static void RetireWaits(SqTx tx, Guid runId) =>
+        tx.Exec(Q(tx, "UPDATE runwick_wf_waits SET state = 'retired', resolved_at = @now WHERE run_id = @run AND state = 'open'").P("run", runId).P("now", tx.Now));
+
+    static void Complete(IServiceProvider attemptScope, SqTx tx) =>
+        ((ISqliteJobCompletion)attemptScope.GetService(typeof(ISqliteJobCompletion))!).CompleteInTransactionAsync(tx.Transaction!, tx.Ct)
+            .GetAwaiter().GetResult();
+
+    /// <summary>A wait resolved outside an activation: the next fresh claim reports it once as one that woke the run (24 §19.4).</summary>
+    static void Woke(SqTx tx, Guid runId, string waitId) =>
+        tx.Exec(Q(tx, "UPDATE runwick_wf_runs SET woke_waits = CASE WHEN woke_waits IS NULL THEN @wait ELSE woke_waits || ',' || @wait END WHERE run_id = @run")
+            .P("run", runId).P("wait", waitId));
+using Microsoft.Data.Sqlite;
+using Runwick.Protocol;
+using Runwick.Worker;
+
+namespace Runwick.Sqlite.Store;
+
+/// <summary>The scoped R6 service (20 §8, as PostgresJobCompletion). Outside a worker attempt scope every call is <c>no_active_attempt</c>.</summary>
+internal sealed class SqliteJobCompletion(IServiceProvider scope, SqliteStore store) : ISqliteJobCompletion
+{
+    public Task<StagedCompletion> CompleteInTransactionAsync(SqliteTransaction transaction, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        var holder = scope.GetService(typeof(JobContextHolder)) as JobContextHolder;
+        if (holder is not { Entry: { } entry, Engine: { } engine })
+        {
+            throw new JobCompletionException(RunwickErrorCodes.NoActiveAttempt, "Transactional completion is available only inside a job attempt.");
+        }
+
+        if (transaction.Connection is null)
+        {
+            throw new TransactionValidationException(RunwickErrorCodes.TransactionInvalid, "The transaction is completed or has no connection.");
+        }
+
+        var command = engine.PrepareStagedCompletion(entry);
+        StoreReply<FinishedAttempt> reply;
+        try
+        {
+            reply = store.StageFinish(transaction, command, cancellationToken);
+        }
+        catch (SqStagingValidationException ex)
+        {
+            engine.AbandonStagedCompletion(entry, ownershipLost: false);
+            throw new TransactionValidationException(ex.Code, ex.Message);
+        }
+        catch
+        {
+            // SQLite errors (SQLITE_BUSY/BUSY_SNAPSHOT/...) propagate unchanged; the caller's transaction is the caller's to end.
+            engine.AbandonStagedCompletion(entry, ownershipLost: false);
+            throw;
+        }
+
+        switch (reply.Status)
+        {
+            case StoreStatus.Applied:
+                engine.RecordStagedCompletion(entry, command, () => transaction.Connection is not null);
+                return Task.FromResult(new StagedCompletion(new JobId(entry.Lease.JobId), new AttemptId(entry.AttemptId), command.CommandId));
+            case StoreStatus.StaleLease or StoreStatus.InvalidState or StoreStatus.NotFound:
+                engine.AbandonStagedCompletion(entry, ownershipLost: true);
+                throw new JobOwnershipLostException($"The attempt no longer owns job {entry.Lease.JobId} ({reply.Error?.Code}); roll the transaction back.");
+            default:
+                engine.AbandonStagedCompletion(entry, ownershipLost: false);
+                throw new TransactionValidationException(
+                    reply.Error?.Code == "store_identity_mismatch" ? RunwickErrorCodes.TransactionStoreMismatch : reply.Error?.Code ?? RunwickErrorCodes.TransactionInvalid,
+                    $"Transactional completion was rejected: {reply.Status} {reply.Error?.Code}.");
+        }
+    }
+}
+
+    internal SqRow RunDispatchOnce(SqliteConnection conn, SqOp op, Func<SqTx, SqRow> body, CancellationToken ct) =>
+        RunOnce(conn, op, tx => Protocol(tx, body, null), ct);
+
+    internal void RunDispatchGroup(SqliteConnection conn, List<SqExecutor.DispatchWork> group)
+    {
+        var state = new RunState();
+        var first = group[0].Op;
+        var results = new (SqRow? Row, SqTx? Ready, Exception? Error)[group.Count];
+        try
+        {
+            // A busy BEGIN or COMMIT follows the ordinary per-command retry path with the original IDs.
+            var lockDeadline = group.Min(item => item.Op.NotAfter);
+            var rejected = Guard(conn, first, state, () =>
+            {
+                BeginWrite(conn, first.Operation, lockDeadline);
+                var statementsStarted = PhaseTimings.Start();
+                var committedCount = 0;
+                var commitDeadline = DateTimeOffset.MaxValue;
+                for (var i = 0; i < group.Count; i++)
+                {
+                    results[i] = RunDispatchSavepoint(conn, group[i]);
+                    if (results[i].Ready is { } ready)
+                    {
+                        committedCount++;
+                        commitDeadline = ready.Op.NotAfter < commitDeadline ? ready.Op.NotAfter : commitDeadline;
+                    }
+                }
+
+                if (committedCount == 0)
+                {
+                    PhaseTimings.Lap(statementsStarted, first.Operation, "statements");
+                    Rollback(conn);
+                }
+                else
+                {
+                    CommitWrite(conn, first.Operation, commitDeadline, state, statementsStarted);
+                    PhaseTimings.DispatchCommit(committedCount);
+                }
+
+                return null!;
+            });
+
+            for (var i = 0; i < group.Count; i++)
+            {
+                var item = group[i];
+                var (row, ready, error) = results[i];
+                item.Registration.Dispose();
+                if (rejected is not null)
+                {
+                    item.Complete(rejected);
+                }
+                else if (error is not null)
+                {
+                    item.Fail(error);
+                }
+
+codex
+The staged-refusal test now checks that both finishes used the same transaction. That catches the split the old commit count missed. I’ve also traced cancellation and renewal priority, and I’m finishing the shutdown and wakeup review.
+codex
+**Round-6 staged-refusal finding — FIXED.** `SqliteWorkflowGroupTests.cs:512–522,548–552` captures both transactions and asserts reference identity at the barrier. A full rollback followed by a separate sibling commit now fails the test.
+
+**Executor review — no correctness defects found.**
+
+- **Renewals:** Queued renewals retain priority. Later arrivals cannot split a selected shared group.
+- **Cancellation:** Selection and queued cancellation serialize under `_gate`.
+- **Nested lock:** `CollectSharedGroup` safely reenters the same monitor.
+- **Dispatch:** Selection remains equivalent because sealed `DispatchWork` does not implement `ISharedWrite`.
+- **Shutdown and wakeups:** Both loops drain queued work before stopping. Queue checks, waits and notifications use the same lock.
+- **NextRead:** Preserves the previous read path and cancellation checks.
+
+Read-only review completed. No builds, tests or benchmarks ran.
+
+PASS
+tokens used
+38,406
+**Round-6 staged-refusal finding — FIXED.** `SqliteWorkflowGroupTests.cs:512–522,548–552` captures both transactions and asserts reference identity at the barrier. A full rollback followed by a separate sibling commit now fails the test.
+
+**Executor review — no correctness defects found.**
+
+- **Renewals:** Queued renewals retain priority. Later arrivals cannot split a selected shared group.
+- **Cancellation:** Selection and queued cancellation serialize under `_gate`.
+- **Nested lock:** `CollectSharedGroup` safely reenters the same monitor.
+- **Dispatch:** Selection remains equivalent because sealed `DispatchWork` does not implement `ISharedWrite`.
+- **Shutdown and wakeups:** Both loops drain queued work before stopping. Queue checks, waits and notifications use the same lock.
+- **NextRead:** Preserves the previous read path and cancellation checks.
+
+Read-only review completed. No builds, tests or benchmarks ran.
+
+PASS
+codex exit 0

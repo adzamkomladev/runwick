@@ -1,0 +1,5 @@
+PATH=/root/.dotnet:/usr/local/bin:/usr/bin:/bin
+HOME=/tmp/tmp.1BM4TfTdu4/home
+RW_STORE=sqlite
+RW_CONN=<the store connection, not recorded>
+RW_PORT=5800

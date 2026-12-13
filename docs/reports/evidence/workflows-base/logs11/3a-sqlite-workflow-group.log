@@ -1,0 +1,15 @@
+Test run for /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Sqlite.Tests/bin/Debug/net10.0/Runwick.Sqlite.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:17.37]     Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt [FAIL]
+  Failed Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt [210 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 22
+Actual:   23
+  Stack Trace:
+     at Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs:line 413
+   at Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs:line 445
+   at Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs:line 445
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:    13, Skipped:     0, Total:    14, Duration: 17 s - Runwick.Sqlite.Tests.dll (net10.0)

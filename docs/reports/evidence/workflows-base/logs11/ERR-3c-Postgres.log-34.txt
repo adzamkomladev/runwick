@@ -1,0 +1,9 @@
+  Failed Runwick.Postgres.Tests.PeerDeploymentModeTests.One_peer_process_produces_works_and_controls [3 m 5 s]
+  Error Message:
+   Runwick.Harness.Peer.PeerCommandException : Peer command 'workerObserve' failed: TimeoutException: event queue_paused not observed through the cursor
+  Stack Trace:
+     at Runwick.Harness.Peer.PeerClient.SendAsync(String cmd, JsonObject args, Nullable`1 timeout) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Harness/Peer/PeerClient.cs:line 125
+   at Runwick.Postgres.Tests.PeerDeploymentModeTests.PeerWorkerHandle.ObserveAsync(String kind, Nullable`1 job) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/PeerDeploymentModeTests.cs:line 80
+   at Runwick.Postgres.Tests.PeerDeploymentModeTests.One_peer_process_produces_works_and_controls() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/PeerDeploymentModeTests.cs:line 156
+   at Runwick.Postgres.Tests.PeerDeploymentModeTests.One_peer_process_produces_works_and_controls() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/PeerDeploymentModeTests.cs:line 177
+--- End of stack trace from previous location ---

@@ -1,0 +1,5 @@
+Test run for /root/work/Spindle/tests/Runwick.Contract.Tests/bin/Debug/net10.0/Runwick.Contract.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/logs10/trx/Runwick.Contract.Tests.trx
+
+Passed!  - Failed:     0, Passed:   558, Skipped:     0, Total:   558, Duration: 40 m 21 s - Runwick.Contract.Tests.dll (net10.0)

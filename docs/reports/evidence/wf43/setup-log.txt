@@ -1,0 +1,3 @@
+--- a clean consumer restores from the local feed and builds (PackageReference only, empty NuGet cache)
+--- the single-file CLI publishes and passes its smoke (eng/smoke-cli-publish.sh)
+linux-x64 single-file publish smoke OK (83M)

@@ -1,0 +1,10 @@
+  Failed Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt [239 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 21
+Actual:   22
+  Stack Trace:
+     at Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs:line 413
+   at Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs:line 445
+   at Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs:line 445
+--- End of stack trace from previous location ---

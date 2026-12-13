@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="5f0b92e6-74c9-4d80-bcd9-da824a1ac295" name="@vmi3696848 2026-12-12 19:33:02" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-12T19:33:02.3960874+01:00" queuing="2026-12-12T19:33:02.3960876+01:00" start="2026-12-12T19:32:51.9566817+01:00" finish="2026-12-12T19:33:02.4047581+01:00" />
+  <TestSettings name="default" id="93d5f647-d9b9-4801-9260-68da05975c72">
+    <Deployment runDeploymentRoot="_vmi3696848_2026-12-12_19_33_02" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="b682a19a-3e94-43c2-8042-9a5be651836d" testId="90cd0784-6d04-e09d-39cb-bfafea3eb8d2" testName="Runwick.Postgres.Tests.PeerDeploymentModeTests.A_producer_only_process_feeds_three_worker_processes" computerName="vmi3696848" duration="00:00:07.7680000" startTime="2026-12-12T19:32:54.3399783+01:00" endTime="2026-12-12T19:33:02.1278262+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b682a19a-3e94-43c2-8042-9a5be651836d" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Runwick.Postgres.Tests.PeerDeploymentModeTests.A_producer_only_process_feeds_three_worker_processes" storage="/root/work/spindle/tests/runwick.postgres.tests/bin/debug/net10.0/runwick.postgres.tests.dll" id="90cd0784-6d04-e09d-39cb-bfafea3eb8d2">
+      <Execution id="b682a19a-3e94-43c2-8042-9a5be651836d" />
+      <TestMethod codeBase="/root/work/Spindle/tests/Runwick.Postgres.Tests/bin/Debug/net10.0/Runwick.Postgres.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Runwick.Postgres.Tests.PeerDeploymentModeTests" name="A_producer_only_process_feeds_three_worker_processes" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="90cd0784-6d04-e09d-39cb-bfafea3eb8d2" executionId="b682a19a-3e94-43c2-8042-9a5be651836d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.1+0f7d528729 (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.47]   Discovering: Runwick.Postgres.Tests
+[xUnit.net 00:00:01.32]   Discovered:  Runwick.Postgres.Tests
+[xUnit.net 00:00:01.62]   Starting:    Runwick.Postgres.Tests
+[xUnit.net 00:00:09.67]   Finished:    Runwick.Postgres.Tests (ID = '287c5a378636ba864852de56de50e73e89b17b40382afb3dbd4d175907d9bfd2')
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

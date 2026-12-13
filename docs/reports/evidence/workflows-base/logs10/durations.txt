@@ -1,0 +1,9 @@
+Runwick.Core.Tests exit=0 secs=284
+Runwick.Contract.Tests exit=0 secs=2427
+Runwick.Postgres.Tests exit=1 secs=680
+Runwick.Sqlite.Tests exit=0 secs=311
+Runwick.Redis.Tests exit=1 secs=1221
+Runwick.AspNetCore.Tests exit=0 secs=109
+Runwick.Cli.Tests exit=0 secs=35
+Runwick.Outbox.Tests exit=0 secs=133
+Runwick.Dashboard.Tests exit=0 secs=126

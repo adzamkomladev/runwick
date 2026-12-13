@@ -1,0 +1,3 @@
+Preparing worktree (detached HEAD 47b94082)
+Updating files:  94% (7640/8074)Updating files:  95% (7671/8074)Updating files:  96% (7752/8074)Updating files:  97% (7832/8074)Updating files:  98% (7913/8074)Updating files:  99% (7994/8074)Updating files: 100% (8074/8074)Updating files: 100% (8074/8074), done.
+HEAD is now at 47b94082 WF22 B round 5: applied-then-failed commit test orders B before A's recovery, exact receipt outcomes, workflow-only commit counts

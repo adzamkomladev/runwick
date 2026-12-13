@@ -1,0 +1,7 @@
+warn: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[35]
+      No XML encryptor configured. Key {17b499b5-2b46-4c60-8b2f-8d4dd380c69d} may be persisted to storage in unencrypted form.
+3 ordinary jobs handled beside the workflow
+RUN 01a26f07-8b94-75b5-a9b7-c929d07f2cc2
+READY http://127.0.0.1:5800
+warn: Runwick.Samples.Workflows.SendReceiptHandler[0]
+      Receipt sent for order 87964d80-c4ce-491a-998f-31abf8a42af3.

@@ -1,0 +1,3 @@
+sync-snippets exit=0 secs=0
+check-package-graph exit=0 secs=1
+sample-workflows exit=0 secs=15

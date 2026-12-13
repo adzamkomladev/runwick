@@ -1,0 +1,41 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Runwick.Contracts -> /root/work/Spindle/src/Runwick.Contracts/bin/Debug/net10.0/Runwick.Contracts.dll
+  Runwick.ReferenceModel -> /root/work/Spindle/tests/Runwick.ReferenceModel/bin/Debug/net10.0/Runwick.ReferenceModel.dll
+  Runwick.Samples.Contracts -> /root/work/Spindle/samples/Runwick.Samples.Contracts/bin/Debug/net10.0/Runwick.Samples.Contracts.dll
+  Runwick.Redis.Prototype.Tests -> /root/work/Spindle/tests/Runwick.Redis.Prototype.Tests/bin/Debug/net10.0/Runwick.Redis.Prototype.Tests.dll
+  Runwick -> /root/work/Spindle/src/Runwick/bin/Debug/net10.0/Runwick.dll
+  Runwick.AspNetCore -> /root/work/Spindle/src/Runwick.AspNetCore/bin/Debug/net10.0/Runwick.AspNetCore.dll
+  Runwick.Sqlite -> /root/work/Spindle/src/Runwick.Sqlite/bin/Debug/net10.0/Runwick.Sqlite.dll
+  Runwick.Outbox -> /root/work/Spindle/src/Runwick.Outbox/bin/Debug/net10.0/Runwick.Outbox.dll
+  Runwick.OpenTelemetry -> /root/work/Spindle/src/Runwick.OpenTelemetry/bin/Debug/net10.0/Runwick.OpenTelemetry.dll
+  Runwick.Redis -> /root/work/Spindle/src/Runwick.Redis/bin/Debug/net10.0/Runwick.Redis.dll
+  Runwick.Postgres -> /root/work/Spindle/src/Runwick.Postgres/bin/Debug/net10.0/Runwick.Postgres.dll
+  Runwick.Samples.Workflows -> /root/work/Spindle/samples/Runwick.Samples.Workflows/bin/Debug/net10.0/Runwick.Samples.Workflows.dll
+  Runwick.Outbox.Postgres -> /root/work/Spindle/src/Runwick.Outbox.Postgres/bin/Debug/net10.0/Runwick.Outbox.Postgres.dll
+  Runwick.Testing -> /root/work/Spindle/src/Runwick.Testing/bin/Debug/net10.0/Runwick.Testing.dll
+  Runwick.Outbox.Sqlite -> /root/work/Spindle/src/Runwick.Outbox.Sqlite/bin/Debug/net10.0/Runwick.Outbox.Sqlite.dll
+  Runwick.Dashboard -> /root/work/Spindle/src/Runwick.Dashboard/bin/Debug/net10.0/Runwick.Dashboard.dll
+  Runwick.Harness -> /root/work/Spindle/tests/Runwick.Harness/bin/Debug/net10.0/Runwick.Harness.dll
+  Runwick.Cli -> /root/work/Spindle/src/Runwick.Cli/bin/Debug/net10.0/Runwick.Cli.dll
+  Runwick.Samples.Host -> /root/work/Spindle/samples/Runwick.Samples.Host/bin/Debug/net10.0/Runwick.Samples.Host.dll
+  Runwick.Docs.Snippets -> /root/work/Spindle/samples/Runwick.Docs.Snippets/bin/Debug/net10.0/Runwick.Docs.Snippets.dll
+  Runwick.Harness.Peer -> /root/work/Spindle/tests/Runwick.Harness.Peer/bin/Debug/net10.0/Runwick.Harness.Peer.dll
+  Runwick.Dashboard.Host -> /root/work/Spindle/samples/Runwick.Dashboard.Host/bin/Debug/net10.0/Runwick.Dashboard.Host.dll
+  Runwick.Contract.Tests -> /root/work/Spindle/tests/Runwick.Contract.Tests/bin/Debug/net10.0/Runwick.Contract.Tests.dll
+  Runwick.Workloads -> /root/work/Spindle/tests/Runwick.Workloads/bin/Debug/net10.0/Runwick.Workloads.dll
+  Runwick.Redis.Tests -> /root/work/Spindle/tests/Runwick.Redis.Tests/bin/Debug/net10.0/Runwick.Redis.Tests.dll
+  Runwick.AspNetCore.Tests -> /root/work/Spindle/tests/Runwick.AspNetCore.Tests/bin/Debug/net10.0/Runwick.AspNetCore.Tests.dll
+  Runwick.Postgres.Tests -> /root/work/Spindle/tests/Runwick.Postgres.Tests/bin/Debug/net10.0/Runwick.Postgres.Tests.dll
+  Runwick.Sqlite.Tests -> /root/work/Spindle/tests/Runwick.Sqlite.Tests/bin/Debug/net10.0/Runwick.Sqlite.Tests.dll
+  Runwick.Cli.Tests -> /root/work/Spindle/tests/Runwick.Cli.Tests/bin/Debug/net10.0/Runwick.Cli.Tests.dll
+  Runwick.Dashboard.Tests -> /root/work/Spindle/tests/Runwick.Dashboard.Tests/bin/Debug/net10.0/Runwick.Dashboard.Tests.dll
+  Runwick.Outbox.Tests -> /root/work/Spindle/tests/Runwick.Outbox.Tests/bin/Debug/net10.0/Runwick.Outbox.Tests.dll
+  Runwick.Core.Tests -> /root/work/Spindle/tests/Runwick.Core.Tests/bin/Debug/net10.0/Runwick.Core.Tests.dll
+  Runwick.Scenarios -> /root/work/Spindle/samples/Runwick.Scenarios/bin/Debug/net10.0/Runwick.Scenarios.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:08.98

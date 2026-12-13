@@ -1,0 +1,12 @@
+  Failed Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers [1 m 31 s]
+  Error Message:
+   System.TimeoutException : event queue_paused not observed through the cursor
+  Stack Trace:
+     at Runwick.Postgres.Tests.DeploymentModeTests.ObserveAsync(IServiceProvider reader, String application, String kind, Nullable`1 job) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 74
+   at Runwick.Postgres.Tests.DeploymentModeTests.PauseAsync(DriverFixture f, IServiceProvider control, IServiceProvider reader, String queue) in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 89
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 151
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 154
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 154
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 154
+   at Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers() in /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Postgres.Tests/DeploymentModeTests.cs:line 154
+--- End of stack trace from previous location ---

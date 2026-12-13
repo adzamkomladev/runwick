@@ -1,0 +1,56 @@
+== wf23 redis: commit fa6c1df7, Runwick 0.3.0, 2026-12-13T10:50:41Z
+65ee9cb0c11339c67f40668343440250025427c3d92ef3af7e1a18450842026c
+--- the host's network namespace has only loopback: no route, a public address is unreachable
+1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
+1: lo    inet6 ::1/128 scope host \       valid_lft forever preferred_lft forever
+curl: (7) Failed to connect to 1.1.1.1 port 80 after 0 ms: Couldn't connect to server
+--- the packed consumer starts: order parked for approval, 3 ordinary jobs handled beside it
+--- the application's webhook refuses a wrong secret (401)
+--- a signal delivered through the application's webhook is Accepted
+{"disposition":"Accepted"}
+200
+--- the run completes after the signal (CLI workflows get)
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows get 01a26f06-c53a-7766-8ead-e58326fb41be (as admin)
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows get 01a26f06-c53a-7766-8ead-e58326fb41be (as admin)
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows get 01a26f06-c53a-7766-8ead-e58326fb41be (as admin)
+--- CLI workflows list shows the run
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows list (as admin)
+true
+--- CLI workflows get: completed, version 1, attribute tenant=acme
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows get 01a26f06-c53a-7766-8ead-e58326fb41be (as admin)
+true
+--- CLI workflows stats counts it
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows stats --name order.fulfil (as admin)
+true
+--- CLI workflows compare answers
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows compare --name order.fulfil (as admin)
+true
+--- CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows list --attr tenant=acme (as admin)
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows list --attr tenant=nobody (as admin)
+tenant=acme: {"schemaVersion":1,"command":"workflows list","ok":true,"result":{"items":[{"runId":"01a26f06-c53a-7766-8ead-e58326fb41be","name":"order.fulfil","version":1,"queue":"default","state":"completed","revision":14,"generation":1,"paused":false,"createdAt":"2026-12-13T10:50:44.457743\u002B00:00","updatedAt":"2026-12-13T10:50:48.117959\u002B00:00","completedAt":"2026-12-13T10:50:48.117959\u002B00:00","detailExpired":false}],"observedAt":"2026-12-13T10:50:50.9407542\u002B00:00","next":null},"error":null,"commandId":null,"revisions":{"queue:default":14},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":"http://127.0.0.1:5800/api/runwick"}}
+tenant=nobody: {"schemaVersion":1,"command":"workflows list","ok":true,"result":{"items":[],"observedAt":"2026-12-13T10:50:51.2494143\u002B00:00","next":null},"error":null,"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":"http://127.0.0.1:5800/api/runwick"}}
+true
+true
+--- CLI workflows analyze answers
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows analyze 01a26f06-c53a-7766-8ead-e58326fb41be --baseline (as admin)
+true
+--- a viewer without workflow grants is refused (exit 5)
+$ runwick --agent --url http://127.0.0.1:5800/api/runwick workflows list (as viewer)
+{"schemaVersion":1,"command":"workflows list","ok":false,"result":null,"error":{"code":"forbidden","message":"The caller lacks the permission for this operation.","retryable":false,"hint":"Ask for permission Workflows.Read.","actualRevision":null},"commandId":null,"revisions":{},"nextActions":[],"cli":{"version":"0.3.0","context":null,"url":"http://127.0.0.1:5800/api/runwick"}}
+true
+--- dashboard: local cookie sign-in
+--- dashboard: the workflows page HTML is served by the host
+--- dashboard: scripts and styles are the package's prebuilt assets; no Node
+served from the package: /runwick/assets/app-BY9UYPGE.css (86572 bytes)
+served from the package: /runwick/assets/app-CvsFhBsu.js (916689 bytes)
+--- dashboard: workflows list
+true
+--- dashboard: compare page
+true
+--- dashboard: run page
+true
+--- dashboard: run analysis (deferred prop)
+true
+--- production defaults: no exporters, no workflow registration, ordinary jobs run
+5 handled

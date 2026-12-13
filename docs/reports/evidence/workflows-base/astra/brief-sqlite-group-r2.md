@@ -1,0 +1,5 @@
+Second round. Read the first-round brief at /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/astra/brief-sqlite-group.md and your first-round findings at /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/tasks/bupone9ey.output (the 8 numbered findings at the end).
+The coder answered with commit 1ec9d606 (on top of 4568c089) in the current directory. See `git show 1ec9d606`.
+Check that each of the 8 findings is truly fixed, and review the new code adversarially for any new defect (the exact-checkpoint check after an unknown outcome, Settle(identity,...), rollback-before-reply and connection replacement, the cancellation check before RELEASE, and the seven rewritten tests in tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs).
+Read code only. Do NOT build, run tests or benchmarks.
+Output: for each first-round finding, FIXED or NOT FIXED with reason; then new findings, most severe first, with file:line, failure scenario and fix. End with one line: PASS or FAIL.

@@ -1,0 +1,2 @@
+runwick 0.3.0+fa6c1df733f19effc3b8daa48990ab873d58f50e mode wf-start store redis
+WF_STARTED signal=01a26f04-a326-7ea4-b33a-0734a1312dd7 timer=01a26f04-a419-74aa-967a-9243910e6f4c active=01a26f04-a421-754e-afa4-6c99157dd32a (active is inside its step)

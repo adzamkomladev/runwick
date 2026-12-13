@@ -1,0 +1,38 @@
+Test run for /root/work/Spindle/.claude/worktrees/agent-a1408f9b8dfcac702/tests/Runwick.Contract.Tests/bin/Debug/net10.0/Runwick.Contract.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:01.65]     Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store [FAIL]
+  Failed Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.ManagementContractTests.A_read_the_caller_cancels_is_a_cancellation_not_an_unavailable_store
+
+[xUnit.net 00:00:04.09]     Runwick.Contract.Tests.ScheduleContractTests.The_set_path_refuses_a_stale_or_paused_plan_and_applies_the_rest_of_the_group [SKIP]
+[xUnit.net 00:00:04.09]     Runwick.Contract.Tests.ScheduleContractTests.A_schedule_group_rolls_back_one_item_after_mutation_and_replays_another_after_lost_commit_reply [SKIP]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.The_set_path_refuses_a_stale_or_paused_plan_and_applies_the_rest_of_the_group [1 ms]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_schedule_group_rolls_back_one_item_after_mutation_and_replays_another_after_lost_commit_reply [1 ms]
+[xUnit.net 00:00:04.99]     Runwick.Contract.Tests.ScheduleContractTests.A_clean_schedule_group_is_written_in_one_pass_and_replays_exactly_after_a_lost_reply [SKIP]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_clean_schedule_group_is_written_in_one_pass_and_replays_exactly_after_a_lost_reply [1 ms]
+[xUnit.net 00:00:09.64]     Runwick.Contract.Tests.ScheduleContractTests.A_set_path_failure_after_its_writes_leaves_nothing_and_version_two_decides_each_plan [SKIP]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.A_set_path_failure_after_its_writes_leaves_nothing_and_version_two_decides_each_plan [1 ms]
+[xUnit.net 00:00:10.61]     Runwick.Contract.Tests.ScheduleContractTests.Overlapping_schedule_groups_preserve_each_commands_identity_and_deadline [SKIP]
+  Skipped Runwick.Contract.Tests.ScheduleContractTests.Overlapping_schedule_groups_preserve_each_commands_identity_and_deadline [1 ms]
+[xUnit.net 00:00:23.95]     Runwick.Contract.Tests.JobStatsContractTests.Redis_stores_each_ended_job_s_stats_row_when_it_ends [FAIL]
+  Failed Runwick.Contract.Tests.JobStatsContractTests.Redis_stores_each_ended_job_s_stats_row_when_it_ends [1 ms]
+  Error Message:
+   No data found for Runwick.Contract.Tests.JobStatsContractTests.Redis_stores_each_ended_job_s_stats_row_when_it_ends
+
+The active test run was aborted. Reason: Test host process crashed
+Data collector 'Blame' message: The specified inactivity time of 90 seconds has elapsed. Collecting hang dumps from testhost and its child processes.
+
+Failed!  - Failed:     2, Passed:   131, Skipped:     5, Total:   138, Duration: 58 s - Runwick.Contract.Tests.dll (net10.0)
+Test Run Aborted.
+
+The active Test Run was aborted because the host process exited unexpectedly. Please inspect the call stack above, if available, to get more information about where the exception originated from.
+The test running when the crash occurred: 
+Runwick.Contract.Tests.WorkflowRaceSweepContractTests.A_pause_racing_a_timer
+
+This test may, or may not be the source of the crash.
+
+Attachments:
+  /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/logs13/blame/ab257093-c118-42cb-9f7b-cf530115855d/Runwick.Contract.Tests_317700_20261213T064001_hangdump.dmp
+  /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/logs13/blame/ab257093-c118-42cb-9f7b-cf530115855d/dotnet_317591_20261213T064001_hangdump.dmp
+  /tmp/claude-0/-root-work-Spindle/4e0fca4c-863d-4c46-b89e-78afc8c3ba73/scratchpad/wf/logs13/blame/ab257093-c118-42cb-9f7b-cf530115855d/Sequence_262e2c55513c48bf950c774ffe0f6796.xml
