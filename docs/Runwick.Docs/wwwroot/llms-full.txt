@@ -3138,6 +3138,9 @@ PostgreSQL is the reference store. Its workflow tables sit next to the job table
 
 SQLite runs the same statements as PostgreSQL. Each engine call is one transaction on the store's single writer connection, so the file's write lock does the work of the row lock.
 
+- Claims, step checkpoints and finishes of different runs that are waiting for the writer at the same moment share one commit, up to 16 at a time. Each one still checks its own ownership and gets its own answer, and none is answered before the commit. If one is refused, the others still commit. This is what lets many short workflows run at once on one file: each commit waits for the disk, and sharing it spreads that wait over many runs.
+- A running workflow checks once a second whether it was cancelled or timed out. That check reads the file without taking the writer, unless a deadline has just passed and must be recorded.
+
 - Caller-transaction features work, in your SQLite file. Remember that the write lock is held while your step body runs, so keep it to a few quick statements.
 - A long transaction of your own delays every Runwick write on the file, including every workflow change. That is true of jobs too.
 - One machine only. Several processes on the same machine may share the file.

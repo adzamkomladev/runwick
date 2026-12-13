@@ -14,6 +14,12 @@ internal sealed class SqExecutor : IDisposable
     const int MaxDispatchGroupCount = 8;
     const long MaxDispatchGroupBytes = 1024 * 1024;
 
+    /// <summary>
+    /// The most shared writes (the workflow store's settlement writes, 24 §15.2) in one commit, and the settlement lane's permits: the
+    /// group, not the permit, is the unit, so every write a full group can take may wait in the queue at once (20 §5.1).
+    /// </summary>
+    internal const int MaxSharedGroupCount = 16;
+
     readonly string _connectionString;
     readonly SqliteOptions _options;
     readonly object _gate = new();
@@ -33,7 +39,7 @@ internal sealed class SqExecutor : IDisposable
         _lanes = new()
         {
             [SqLane.Renewal] = new SemaphoreSlim(4, 4),
-            [SqLane.Settlement] = new SemaphoreSlim(4, 4),
+            [SqLane.Settlement] = new SemaphoreSlim(MaxSharedGroupCount, MaxSharedGroupCount),
             [SqLane.Admission] = new SemaphoreSlim(4, 4),
             [SqLane.Producer] = new SemaphoreSlim(producerCalls, producerCalls),
             [SqLane.Background] = new SemaphoreSlim(2, 2),
@@ -59,6 +65,13 @@ internal sealed class SqExecutor : IDisposable
     /// <summary>Runs <paramref name="work"/> on the writer thread with the writer connection.</summary>
     public Task<T> WriteAsync<T>(SqLane lane, Func<SqliteConnection, T> work, CancellationToken ct, string? operation = null) =>
         Enqueue((int)lane, work, write: true, ct, operation);
+
+    /// <summary>Queues <paramref name="item"/> as a write; an <see cref="ISharedWrite"/> may share its transaction with the ones queued behind it.</summary>
+    public Task<T> WriteAsync<T>(SqLane lane, Work<T> item, CancellationToken ct)
+    {
+        Enqueue(item, (int)lane, write: true, ct);
+        return item.Task;
+    }
 
     /// <summary>Runs <paramref name="work"/> on a reader thread with that reader's connection.</summary>
     public Task<T> ReadAsync<T>(Func<SqliteConnection, T> work, CancellationToken ct) => Enqueue(0, work, write: false, ct);
@@ -152,6 +165,31 @@ internal sealed class SqExecutor : IDisposable
         return group;
     }
 
+    /// <summary>The shared writes of the same owner at the front of the queue behind <paramref name="first"/>, as dispatch groups: no wait.</summary>
+    List<Work>? CollectSharedGroup(Work first)
+    {
+        if (first is not ISharedWrite head)
+        {
+            return null;
+        }
+
+        List<Work>? group = null;
+        lock (_gate)
+        {
+            while ((group?.Count ?? 1) < MaxSharedGroupCount
+                   && _writes.TryPeek(out var next, out _)
+                   && next is ISharedWrite candidate
+                   && ReferenceEquals(head.Owner, candidate.Owner))
+            {
+                _writes.Dequeue();
+                next.TryStart(); // The queue lock excludes cancellation of this entry.
+                (group ??= [first]).Add(next);
+            }
+        }
+
+        return group;
+    }
+
     void WriterLoop()
     {
         SqliteConnection? conn = null;
@@ -163,6 +201,7 @@ internal sealed class SqExecutor : IDisposable
             }
 
             var group = CollectDispatchGroup(work);
+            var shared = group is null ? CollectSharedGroup(work) : null;
             try
             {
                 if (work.Operation is { } operation)
@@ -176,7 +215,16 @@ internal sealed class SqExecutor : IDisposable
                     WriterConnectionsOpened++;
                 }
 
-                if (group is null)
+                if (shared is not null)
+                {
+                    for (var i = 1; i < shared.Count; i++)
+                    {
+                        PhaseTimings.Lap(shared[i].QueuedAt, shared[i].Operation!, "writerQueue");
+                    }
+
+                    ((ISharedWrite)work).RunGroup(conn, shared);
+                }
+                else if (group is null)
                 {
                     work.Run(conn);
                 }
@@ -192,7 +240,14 @@ internal sealed class SqExecutor : IDisposable
             }
             catch (Exception ex)
             {
-                if (group is null)
+                if (shared is not null)
+                {
+                    foreach (var item in shared)
+                    {
+                        item.Fail(ex);
+                    }
+                }
+                else if (group is null)
                 {
                     work.Fail(ex);
                 }
@@ -355,6 +410,16 @@ internal sealed class SqExecutor : IDisposable
         }
 
         protected override void Cancel() => _tcs.TrySetCanceled(ct);
+    }
+
+    /// <summary>A write that may share one transaction with the shared writes of the same owner queued behind it.</summary>
+    internal interface ISharedWrite
+    {
+        /// <summary>Writes share a transaction only with writes of the same owner.</summary>
+        object Owner { get; }
+
+        /// <summary>Runs <paramref name="group"/> (this write first) on the writer connection and completes every member.</summary>
+        void RunGroup(SqliteConnection conn, List<Work> group);
     }
 
     internal sealed class DispatchWork(SqRunner runner, SqOp op, Func<SqTx, SqRow> body, long bytes, CancellationToken ct)

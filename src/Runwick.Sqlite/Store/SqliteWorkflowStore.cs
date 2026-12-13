@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Runwick.Internal;
 using Runwick.Protocol;
 using Runwick.Workflows;
 
@@ -23,29 +24,43 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         return new SqTx(conn, transaction, op, runner.Faults, ct) { Clock = clock, Now = SqTime.Floor(clock) };
     }
 
-    /// <summary>One write transaction on the writer connection; any exception rolls it back and propagates.</summary>
-    Task<T> InTransaction<T>(Func<SqTx, T> body, CancellationToken ct, SqLane lane = SqLane.Settlement) =>
-        InTransaction(Op(lane), tx => (body(tx), true), ct);
+    /// <summary>
+    /// One write on the writer connection; any exception rolls it back and propagates. <paramref name="identity"/> (the attempt) names
+    /// the write in an unknown commit outcome; an <paramref name="idempotent"/> write resolves that outcome by running once more.
+    /// </summary>
+    Task<T> InTransaction<T>(Func<SqTx, T> body, CancellationToken ct, SqLane lane = SqLane.Settlement, Guid identity = default,
+        bool idempotent = false) =>
+        InTransaction(Op(lane) with { CommandId = identity }, tx => (body(tx), true), ct, idempotent);
 
     /// <summary>
     /// As above with the operation given; the body says whether to commit (false rolls back and still returns). Like every store
     /// command (20 §4–5): the lane's admission permit, the store and application gates inside the write lock, and the runner's busy
     /// rules. A busy BEGIN (nothing ran) is retried with the runner's back-off and retry count inside the operation's deadline; a busy COMMIT is retried on the same
     /// transaction, never by running the body again (it may have staged the activation's completion). Past the deadline the answer is
-    /// <c>command_expired</c>, after the retries <c>transient_conflict_exhausted</c>, never a raw SQLite error.
+    /// <c>command_expired</c>, after the retries <c>transient_conflict_exhausted</c>, never a raw SQLite error. A settlement-lane write
+    /// may share its transaction with the ones queued behind it (<see cref="RunGroup"/>).
     /// </summary>
-    async Task<T> InTransaction<T>(SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct)
+    async Task<T> InTransaction<T>(SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct, bool idempotent = false)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false); // the staged paths need it ready; done here, off the writer thread
         var lane = executor.Gate(op.Lane);
         await lane.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            var rerun = idempotent;
             for (var attempt = 0; ; attempt++)
             {
                 try
                 {
-                    return await executor.WriteAsync(op.Lane, conn => Write(conn, op, body, ct), ct, op.Operation).ConfigureAwait(false);
+                    return await (op.Lane == SqLane.Settlement
+                        ? executor.WriteAsync(op.Lane, new SharedWrite<T>(this, op, body, ct) { Operation = op.Operation, QueuedAt = PhaseTimings.Start() }, ct)
+                        : executor.WriteAsync(op.Lane, conn => Write(conn, op, body, ct), ct, op.Operation)).ConfigureAwait(false);
+                }
+                catch (StoreOutcomeUnknownException) when (rerun && !ct.IsCancellationRequested)
+                {
+                    // A step checkpoint is idempotent under its own fence (the step row changes only while pending, attempt and wait
+                    // rows insert once): one more run is a no-op when the lost commit took effect and the write when it did not.
+                    rerun = false;
                 }
                 catch (SqBusyException ex) when (!ex.Committing && attempt < SqRunner.MaxTransientRetries && Remaining(op) > TimeSpan.Zero && !ct.IsCancellationRequested)
                 {
@@ -99,6 +114,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             try
             {
                 transaction.Commit(); // the busy wait set at BEGIN applies (a pragma cannot run inside the open transaction)
+                runner.CountCommit();
                 return;
             }
             catch (SqliteException ex) when (ex.SqliteErrorCode == 5 && tries < 5 && Remaining(op) > TimeSpan.Zero)
@@ -131,6 +147,146 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Settlement-lane writes of different calls in one transaction (24 §15.2; plan "Performance is a release requirement": coalesce
+    /// independent writes only where each keeps its own authority check, durable decision and answer). Each write runs in its own
+    /// savepoint with its own gates, decision time, fence and staged jobs; one that throws or declines rolls back to its savepoint
+    /// alone. Nothing is answered before the commit. A refused commit fails every write as not applied; any other commit failure
+    /// fails every write as <see cref="StoreOutcomeUnknownException"/> under its own identity, as the dispatch group (20 §5.1).
+    /// </summary>
+    void RunGroup(SqliteConnection conn, List<SqExecutor.Work> group)
+    {
+        var items = group.ConvertAll(w => (IGroupedWrite)w);
+        var op = items[0].Op;
+        using var transaction = BeginWrite(conn, op); // busy: nothing ran, and every caller retries as a single write would
+        var commits = false;
+        foreach (var item in items)
+        {
+            commits |= item.Stage(conn, transaction);
+        }
+
+        if (!commits)
+        {
+            transaction.Rollback();
+            items.ForEach(item => item.Reply());
+            return;
+        }
+
+        try
+        {
+            CommitWrite(conn, transaction, op);
+        }
+        catch (SqBusyException ex)
+        {
+            items.ForEach(item => item.Fail(ex)); // rolled back with the transaction: known not applied, never run again
+            return;
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+        {
+            items.ForEach(item => item.Fail(new StoreOutcomeUnknownException("commit_outcome_unknown", item.Op.CommandId, item.Op.Operation, ex)));
+            return;
+        }
+
+        items.ForEach(item => item.Reply());
+    }
+
+    interface IGroupedWrite
+    {
+        SqOp Op { get; }
+
+        /// <summary>Runs the write in its own savepoint; true when it holds changes for the commit.</summary>
+        bool Stage(SqliteConnection conn, SqliteTransaction transaction);
+
+        /// <summary>Answers after the transaction ended: the write's result, or its own error.</summary>
+        void Reply();
+
+        void Fail(Exception ex);
+    }
+
+    /// <summary>One settlement-lane write in the writer queue; alone it is a group of one.</summary>
+    sealed class SharedWrite<T>(SqliteWorkflowStore store, SqOp op, Func<SqTx, (T Result, bool Commit)> body, CancellationToken ct)
+        : SqExecutor.Work<T>(static _ => throw new InvalidOperationException("A shared write runs through its group."), ct),
+            SqExecutor.ISharedWrite, IGroupedWrite
+    {
+        readonly CancellationToken _ct = ct;
+        T _result = default!;
+        Exception? _error;
+        SqTx? _committed;
+
+        public SqOp Op => op;
+
+        public object Owner => store;
+
+        public void RunGroup(SqliteConnection conn, List<SqExecutor.Work> group) => store.RunGroup(conn, group);
+
+        public override void Run(SqliteConnection conn) => store.RunGroup(conn, [this]);
+
+        public bool Stage(SqliteConnection conn, SqliteTransaction transaction)
+        {
+            var tx = store.NewTx(conn, transaction, op, _ct); // this write's own decision time, read under the lock
+            tx.Raw("SAVEPOINT runwick_wf_write");
+            try
+            {
+                _ct.ThrowIfCancellationRequested();
+                store.Gate(tx);
+                (_result, var commit) = body(tx);
+                if (!commit)
+                {
+                    tx.Raw("ROLLBACK TO runwick_wf_write; RELEASE runwick_wf_write");
+                    return false;
+                }
+
+                tx.Raw("RELEASE runwick_wf_write");
+                _committed = tx;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    tx.Raw("ROLLBACK TO runwick_wf_write; RELEASE runwick_wf_write");
+                }
+                catch (Exception rollback) when (rollback is SqliteException or InvalidOperationException)
+                {
+                    throw new SqBrokenConnectionException(rollback); // the group cannot go on: every write fails, none commits
+                }
+
+                _error = ex;
+                return false;
+            }
+        }
+
+        public void Reply()
+        {
+            if (_error is not null)
+            {
+                Fail(_error);
+                return;
+            }
+
+            if (_committed is { } tx)
+            {
+                foreach (var after in tx.AfterCommit)
+                {
+                    after();
+                }
+
+                try
+                {
+                    tx.Fault(FaultPoint.AfterCommitBeforeReply);
+                }
+                catch (Exception ex)
+                {
+                    Fail(new StoreOutcomeUnknownException("commit_outcome_unknown", op.CommandId, op.Operation, ex));
+                    return;
+                }
+            }
+
+            Registration.Dispose();
+            Complete(_result);
+        }
     }
 
     /// <summary>The store and application gates (03 §10.1) under the write lock: maintenance refuses every workflow write.</summary>
@@ -393,7 +549,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 Woke = [.. (WorkflowValues.SplitDepends(woke) ?? []).Concat(waitId is null ? [] : [waitId]).Distinct(StringComparer.Ordinal)],
             },
         };
-    }, ct);
+    }, ct, identity: attemptId);
 
     public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => InTransaction(tx =>
     {
@@ -546,7 +702,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
 
         return true;
-    }, ct);
+    }, ct, identity: attemptId, idempotent: true);
 
     /// <summary>
     /// A step and its attempt rows, fenced; also the checkpoint of a caller-transaction step (24 §15.3), which is
@@ -779,7 +935,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
         Complete(attemptScope, tx);
         return true;
-    }, ct);
+    }, ct, identity: attemptId);
 
     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => InTransaction(tx =>
@@ -965,15 +1121,21 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
     }
 
-    public Task<string?> AbandonReasonAsync(Guid runId, CancellationToken ct) => InTransaction(tx =>
+    /// <summary>
+    /// A running owner's poll (24 §8): read on a reader snapshot, so it takes no writer slot. Only a due deadline nobody latched yet goes
+    /// to the writer, where it is read again and latched under the lock.
+    /// </summary>
+    public async Task<string?> AbandonReasonAsync(Guid runId, CancellationToken ct)
     {
-        if (Lock(tx, runId) is not { State: "running" } run)
+        var seen = await Read(tx => Lock(tx, runId), ct).ConfigureAwait(false);
+        if (seen is not { State: "running" } || seen.AbandonReason is not null || !seen.Due)
         {
-            return null;
+            return seen is { State: "running" } ? seen.AbandonReason : null;
         }
 
-        return LatchIfDue(tx, runId, run) ? "timed_out" : run.AbandonReason;
-    }, ct);
+        return await InTransaction<string?>(tx => Lock(tx, runId) is not { State: "running" } run ? null
+            : LatchIfDue(tx, runId, run) ? "timed_out" : run.AbandonReason, ct).ConfigureAwait(false);
+    }
 
     // As PostgreSQL: each cursor walks one sweep up to the end key captured when the sweep began (24 §11).
     Guid _sweep, _kids;
