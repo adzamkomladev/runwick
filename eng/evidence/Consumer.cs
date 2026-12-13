@@ -89,15 +89,17 @@ var grants = new Dictionary<string, IReadOnlyList<ManagementGrant>>(StringCompar
         new(ManagementPermissions.AuditRead), .. ManagementPermissions.Workflows.Select(p => new ManagementGrant(p))],
     ["viewer"] = ManagementRoles.Viewer, // no workflow permission: workflow reads must be refused
 };
+// The CLI signs in with a bearer token, so the API is a machine-client group (no antiforgery, 16 §5, 19 §3): bearer only.
+// The dashboard takes the cookie scheme on its own mount; a cookie scheme on the API would make every POST need antiforgery.
 builder.Services.AddRunwickManagement(m => m
-    .AuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme, "Bearer")
+    .AuthenticationSchemes("Bearer")
     .MapGrants(p => grants.GetValueOrDefault(p.FindFirstValue(ClaimTypes.NameIdentifier) ?? "", [])));
-builder.Services.AddRunwickDashboard("default", _ => { });
+builder.Services.AddRunwickDashboard("default", d => d.AuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme));
 
 var app = builder.Build();
 app.UseAuthentication();
 app.MapRunwickDashboard("/runwick");
-app.MapRunwickManagement("/api/runwick");
+app.MapRunwickManagement("/api/runwick").ForMachineClients();
 app.MapGet("/login", () => "sign in at /login/admin");
 app.MapGet("/login/{user}", async (HttpContext ctx, string user) =>
 {
