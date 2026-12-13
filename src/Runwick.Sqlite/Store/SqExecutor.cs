@@ -290,7 +290,7 @@ internal sealed class SqExecutor : IDisposable
     void ReaderLoop()
     {
         SqliteConnection? conn = null;
-        while (Next(write: false) is { } work)
+        while (NextRead() is { } work)
         {
             if (!work.TryStart())
             {
@@ -353,13 +353,13 @@ internal sealed class SqExecutor : IDisposable
         }
     }
 
-    Work? Next(bool write)
+    Work? NextRead()
     {
         lock (_gate)
         {
             while (true)
             {
-                if (write ? _writes.TryDequeue(out var w, out _) : _reads.TryDequeue(out w))
+                if (_reads.TryDequeue(out var w))
                 {
                     return w;
                 }
