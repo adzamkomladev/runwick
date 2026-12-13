@@ -118,8 +118,9 @@ public sealed class SqliteWorkflowGroupTests
     static Dictionary<string, string> Status(string value) => new() { ["status"] = value };
 
     /// <summary>
-    /// Counts the workflow store's commits from now on (its post-COMMIT seam): job-side commits under load, such as lease renewals,
-    /// are not counted, so the count is exactly the workflow groups that committed.
+    /// Counts the workflow store's commits from now on (its post-COMMIT seam). Every workflow-store transaction commits through
+    /// CommitWrite, standalone ones as well as groups, so this counts all of them; job-side commits under load, such as lease
+    /// renewals, are not counted.
     /// </summary>
     static System.Runtime.CompilerServices.StrongBox<int> CountWorkflowCommits(WorkerHost w)
     {
@@ -498,6 +499,9 @@ public sealed class SqliteWorkflowGroupTests
     {
         public int Calls;
         public Guid Refused;
+
+        /// <summary>The transactions the first two stagings ran in: the same one when they shared a group.</summary>
+        public readonly SqliteTransaction?[] Transactions = new SqliteTransaction?[2];
     }
 
     /// <summary>The real staged completion of the attempt; the first one staged is then refused, after its Finish was applied in the transaction.</summary>
@@ -506,7 +510,13 @@ public sealed class SqliteWorkflowGroupTests
         public async Task<StagedCompletion> CompleteInTransactionAsync(SqliteTransaction transaction, CancellationToken cancellationToken = default)
         {
             var staged = await inner.CompleteInTransactionAsync(transaction, cancellationToken);
-            if (Interlocked.Increment(ref refusals.Calls) == 1)
+            var call = Interlocked.Increment(ref refusals.Calls);
+            if (call <= 2)
+            {
+                refusals.Transactions[call - 1] = transaction;
+            }
+
+            if (call == 1)
             {
                 refusals.Refused = staged.CommandId;
                 throw new CompletionRefusedException();
@@ -538,6 +548,8 @@ public sealed class SqliteWorkflowGroupTests
             await DriverFixture.WaitAtBarrier(first);
             Assert.Equal(1, commits.Value);
             Assert.Equal(2, w.EventCount("completionStaged"));
+            Assert.NotNull(refusals.Transactions[0]);
+            Assert.Same(refusals.Transactions[0], refusals.Transactions[1]); // one shared transaction: the refusal rolled back a savepoint only
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'"));
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'"));
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'"));

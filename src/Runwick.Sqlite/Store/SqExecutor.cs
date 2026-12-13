@@ -205,15 +205,10 @@ internal sealed class SqExecutor : IDisposable
     void WriterLoop()
     {
         SqliteConnection? conn = null;
-        while (Next(write: true) is { } work)
+        while (NextWrite() is { } next)
         {
-            if (!work.TryStart())
-            {
-                continue;
-            }
-
-            var group = CollectDispatchGroup(work);
-            var shared = group is null ? CollectSharedGroup(work) : null;
+            var (work, shared) = next;
+            var group = shared is null ? CollectDispatchGroup(work) : null;
             try
             {
                 if (work.Operation is { } operation)
@@ -327,6 +322,36 @@ internal sealed class SqExecutor : IDisposable
     /// <summary>Whether the connection is inside a transaction (autocommit off).</summary>
     internal static bool InTransaction(SqliteConnection conn) =>
         conn.Handle is { } h && SQLitePCL.raw.sqlite3_get_autocommit(h) == 0;
+
+    /// <summary>
+    /// The next write, started, with its shared-write siblings taken in the same hold of the queue lock, so a write queued meanwhile
+    /// (a renewal, which sorts first) cannot split the group. Null when stopped.
+    /// </summary>
+    (Work Work, List<Work>? Shared)? NextWrite()
+    {
+        lock (_gate)
+        {
+            while (true)
+            {
+                if (_writes.TryDequeue(out var w, out _))
+                {
+                    if (!w.TryStart())
+                    {
+                        continue; // cancelled while queued
+                    }
+
+                    return (w, CollectSharedGroup(w));
+                }
+
+                if (_stopped)
+                {
+                    return null;
+                }
+
+                Monitor.Wait(_gate);
+            }
+        }
+    }
 
     Work? Next(bool write)
     {
