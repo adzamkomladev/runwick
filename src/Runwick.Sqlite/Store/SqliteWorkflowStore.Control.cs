@@ -489,7 +489,7 @@ internal sealed partial class SqliteWorkflowStore
     }, ct);
 
     public Task EndCompensationAsync(Guid runId, Guid attemptId, string? error, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
-        CancellationToken ct) => InTransaction(tx =>
+        CancellationToken ct) => Settle(attemptId, tx =>
     {
         var run = Fence(tx, runId, attemptId);
         var prior = run.PriorState ?? "failed";

@@ -111,7 +111,7 @@ internal sealed partial class SqliteWorkflowStore
     /// this attempt's commit only under the fence a save takes (as PgWorkflowStore): this attempt owns the run and its job's lease is
     /// unexpired at the store clock, the revision left alone. Otherwise the activation ends.
     /// </summary>
-    internal Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => InTransaction(tx =>
+    internal Task<bool> CommittedAsync(StepCheckpoint c, CancellationToken ct) => Settle(c.AttemptId, tx =>
         tx.Count(Q(tx, LiveOwner).P("run", c.RunId).P("attempt", c.AttemptId).P("now", tx.Now)) == 0
             ? throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {c.AttemptId} no longer owns workflow run {c.RunId}.")
             : tx.Count(Q(tx, "SELECT count(*) FROM runwick_wf_steps WHERE run_id = @run AND step_id = @step AND state = 'succeeded' AND attempts = @attempts")
