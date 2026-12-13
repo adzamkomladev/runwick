@@ -42,7 +42,7 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly Dictionary<(string Kind, string Name, string? Key), int> _occurrences = [];
     readonly List<Task> _inflight = [];
     readonly List<WaitRecord> _pending = [];
-    readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal); // only values that differ from the stored ones
+    readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal); // names this activation set to a new value, with their latest value
     long _attributeSeq; // numbers each checkpoint's attribute snapshot in capture order, under _lock (24 §15.2)
     readonly SemaphoreSlim _bodies = new(WorkflowValues.MaxParallelBodies, WorkflowValues.MaxParallelBodies);
     readonly CancellationTokenSource _user;
@@ -1705,12 +1705,13 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         lock (_lock)
         {
-            // The limit counts the stored attributes and the new names of this activation; an unchanged value writes nothing.
+            // The limit counts the stored attributes and the new names of this activation. A value equal to the stored one writes
+            // nothing, unless this activation changed the name before: then later snapshots carry it, so it replaces an earlier
+            // snapshot's write of that name (24 §15.2).
             if (_run.Attributes.TryGetValue(name, out var stored))
             {
-                if (stored == value)
+                if (stored == value && !_attributes.ContainsKey(name))
                 {
-                    _attributes.Remove(name);
                     return;
                 }
             }

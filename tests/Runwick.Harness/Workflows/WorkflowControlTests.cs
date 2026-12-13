@@ -580,4 +580,29 @@ public abstract class WorkflowControlTestsBase
         Assert.Contains("at most 16 attributes", outcome.Error!.Message, StringComparison.Ordinal);
         Assert.Equal(16L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_attributes WHERE run_id = @r", ("r", many.Value))); // a15 fitted
     }
+
+    [Fact]
+    [Trait("Case", "WF44")]
+    public async Task An_attribute_set_back_to_its_stored_value_replaces_the_earlier_write_of_the_same_activation()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfattrback"), Kind);
+        var scripts = new CtlScripts();
+        scripts.Scripts["back"] = async (_, wf, _) =>
+        {
+            wf.SetAttribute("status", "x");
+            await wf.StepAsync("one", () => Task.FromResult("1")); // its checkpoint stores status=x
+            wf.SetAttribute("status", "s"); // back to the value stored at start: the next snapshot must still carry it
+            await wf.StepAsync("two", () => Task.FromResult("2"));
+            await wf.WaitForEventAsync<string>("go");
+            return "done";
+        };
+        await using var w = Host(f, scripts, maxExecutions: 1);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new CtlWorkflow("back"), new WorkflowStartOptions
+        {
+            Attributes = new Dictionary<string, string> { ["status"] = "s" },
+        })).RunId;
+        await WaitState(f, run, "waiting");
+        Assert.Equal(["status=s"], await Text(f, "SELECT name || '=' || value FROM runwick.wf_attributes WHERE run_id = @r ORDER BY name", run));
+    }
 }

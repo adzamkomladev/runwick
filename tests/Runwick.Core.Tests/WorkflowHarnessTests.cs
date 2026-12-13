@@ -259,6 +259,17 @@ public sealed class WorkflowHarnessTests
     }
 
     [Fact]
+    [Trait("Case", "WF-ATTRIBUTE-ORDER")]
+    public async Task An_older_attribute_snapshot_saved_last_never_replaces_a_newer_one()
+    {
+        await using var f = Start();
+        var run = (await f.Client.StartAsync(new SuiteWorkflow("never"))).RunId;
+        var attempt = Guid.NewGuid();
+        Assert.NotNull(await f.Store.ClaimAsync(run.Value, 1, null, f.Store.Jobs.Single().JobId, attempt, (_, _) => true, CancellationToken.None));
+        await AttributeOrder.SnapshotsKeepTheirOrderAsync(f.Store, run.Value, attempt);
+    }
+
+    [Fact]
     [Trait("Case", "WF-FENCE-READ")]
     public async Task A_crashed_attempt_cannot_read_saved_values_before_another_attempt_claims_the_run()
     {

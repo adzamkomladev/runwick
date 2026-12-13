@@ -6,6 +6,10 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls were **not in M2** and were not created by the revision-1 script; later migrations added them, and `0001_layout2.sql` creates them all (§3, §8.6).
 
+## Changes (2026-12-13, workflow attribute order)
+
+`wf_runs` gains `attr_attempt uuid` and `attr_seq bigint` (`0002_workflows.sql`, revision 34 edited in place: workflows are unreleased). A step checkpoint writes its attributes only when those name another attempt or a snapshot number no higher than its own, and records its own, in the checkpoint's transaction under the row lock of its fence (24 §15.2).
+
 ## Changes (2026-12-07, v0.3.0 storage revision)
 
 The v0.3.0 store uses PostgreSQL layout 2 at revision 33. The baseline SQL defines the tables and indexes (§4). Mutations follow §5's lock order. Driver-owned plain dispatch uses the scalar path and replays its command receipt before admitting another job (§6.3). The migrator requires a fresh store when moving from layout 1 (§8.2).

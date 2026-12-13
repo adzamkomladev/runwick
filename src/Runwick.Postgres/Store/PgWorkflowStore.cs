@@ -511,7 +511,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
         IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) => InTransaction(async (conn, tx) =>
     {
-        await SaveStep(conn, tx, new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes), ct).ConfigureAwait(false);
+        await SaveStep(conn, tx, new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes) { AttributeSeq = attributeSeq }, ct).ConfigureAwait(false);
         if (retry is not null)
         {
             // The parked retry's due time, with its tries (24 §2.5); the park stages its timer.
@@ -572,7 +572,14 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
                 ("outcome", a.Outcome), ("code", a.ErrorCode), ("usage", a.Usage is { } u ? Worker.ResourceUsageJson.Write(u) : null)).ConfigureAwait(false);
         }
 
-        await SaveAttributes(conn, tx, runId, attributes, ct).ConfigureAwait(false);
+        // The attributes go only when no newer snapshot of this attempt is stored (24 §15.2): the run row is locked by the fence.
+        if (await Exec(conn, tx, """
+            UPDATE runwick.wf_runs SET attr_attempt = @attempt, attr_seq = @seq
+            WHERE run_id = @run AND (attr_attempt IS DISTINCT FROM @attempt OR attr_seq <= @seq)
+            """, ct, ("run", runId), ("attempt", c.AttemptId), ("seq", c.AttributeSeq)).ConfigureAwait(false) == 1)
+        {
+            await SaveAttributes(conn, tx, runId, attributes, ct).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Writes a closed wait (inserting it, or closing it while open) and consumes its inbox message.</summary>

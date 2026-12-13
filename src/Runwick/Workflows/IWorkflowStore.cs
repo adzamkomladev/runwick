@@ -121,7 +121,7 @@ internal sealed record RunSnapshot(
     /// <summary>The execution generation (24 §13): a rerun advances it, and with it every new step's idempotency key.</summary>
     public int Generation { get; init; } = 1;
 
-    /// <summary>Stored attributes: the limit counts them, and setting an unchanged value writes nothing.</summary>
+    /// <summary>Stored attributes: the limit counts them, and setting a stored value the activation did not change writes nothing.</summary>
     public IReadOnlyDictionary<string, string> Attributes { get; init; } = new Dictionary<string, string>();
 
     /// <summary>Per step, the tries spent before its last operator retry or rerun: the attempt budget counts from there.</summary>
