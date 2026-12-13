@@ -244,12 +244,12 @@ migrate_for_real() { # runbook step 4; retries the codes the runbook says to wai
 old_cli_refused() { local out rc=0; out=$(ocli migrate) || rc=$?; echo "$out"; [ "$rc" != 0 ] && [ "$(jq -r '.error.code' <<<"$out")" = migration_unknown ]; }
 
 pg_shape() { psql_ -d "$1" <<'SQL'
-SELECT 'relation ' || c.relkind || ' ' || c.relname FROM pg_class c WHERE c.relnamespace = 'runwick'::regnamespace
+SELECT 'relation ' || c.relkind::text || ' ' || c.relname FROM pg_class c WHERE c.relnamespace = 'runwick'::regnamespace
 UNION ALL SELECT 'column ' || c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || CASE WHEN a.attnotnull THEN ' not null' ELSE '' END
   FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relnamespace = 'runwick'::regnamespace AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
 UNION ALL SELECT 'index ' || pg_get_indexdef(i.indexrelid) || CASE WHEN i.indisvalid THEN '' ELSE ' INVALID' END
   FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relnamespace = 'runwick'::regnamespace
-UNION ALL SELECT 'constraint ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = 'runwick'::regnamespace
+UNION ALL SELECT 'constraint ' || conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = 'runwick'::regnamespace
 UNION ALL SELECT 'function ' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ') ' || md5(p.prosrc) FROM pg_proc p WHERE p.pronamespace = 'runwick'::regnamespace
 ORDER BY 1;
 SQL
