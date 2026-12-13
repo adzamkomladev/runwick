@@ -103,10 +103,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
     }
 
-    /// <summary>Commits, retrying a busy COMMIT on the same open transaction while the budget lasts (20 §4.3).</summary>
+    /// <summary>Test seam: awaited by a step checkpoint whose outcome is unknown, before its recovery is queued.</summary>
+    internal Func<StepCheckpoint, Task>? BeforeCheckpointRecovery { get; set; }
+
     /// <summary>Test seam: runs right after a workflow COMMIT succeeded; an exception from it is an applied commit that failed.</summary>
     internal Action? AfterCommitTest { get; set; }
 
+    /// <summary>Commits, retrying a busy COMMIT on the same open transaction while the budget lasts (20 §4.3).</summary>
     void CommitWrite(SqliteConnection conn, SqliteTransaction transaction, SqOp op)
     {
         for (var tries = 0; ; tries++)
@@ -735,6 +738,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
         catch (StoreOutcomeUnknownException unknown)
         {
+            if (BeforeCheckpointRecovery is { } hold)
+            {
+                await hold(c).ConfigureAwait(false);
+            }
+
             try
             {
                 await Settle(attemptId, tx =>

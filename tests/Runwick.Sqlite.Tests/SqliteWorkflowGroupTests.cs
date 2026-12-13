@@ -117,6 +117,17 @@ public sealed class SqliteWorkflowGroupTests
 
     static Dictionary<string, string> Status(string value) => new() { ["status"] = value };
 
+    /// <summary>
+    /// Counts the workflow store's commits from now on (its post-COMMIT seam): job-side commits under load, such as lease renewals,
+    /// are not counted, so the count is exactly the workflow groups that committed.
+    /// </summary>
+    static System.Runtime.CompilerServices.StrongBox<int> CountWorkflowCommits(WorkerHost w)
+    {
+        var commits = new System.Runtime.CompilerServices.StrongBox<int>();
+        w.Services.GetRequiredService<SqliteWorkflowStore>().AfterCommitTest = () => Interlocked.Increment(ref commits.Value);
+        return commits;
+    }
+
     static FaultHandle CountWrites(DriverFixture f, Guid attempt) =>
         f.ArmFault(FaultPoint.BeforeFirstMutation, FaultSpec.Sleep(TimeSpan.Zero), FaultTarget.Command(attempt), times: 100);
 
@@ -128,7 +139,6 @@ public sealed class SqliteWorkflowGroupTests
         await using var w = Host(f, new SuiteScripts());
         var c = await f.OpenClient();
         var store = Store(w);
-        var runner = w.Services.GetRequiredService<SqRunner>();
         var r = new List<(Guid Run, Guid Job, Guid Attempt)>();
         for (var i = 0; i < 5; i++)
         {
@@ -148,7 +158,7 @@ public sealed class SqliteWorkflowGroupTests
         // its completion is refused (a real staged completion rolled back: see the worker tests below); r4 is held at its fence until the earlier writes have all run.
         f.ArmFault(FaultPoint.AfterMutation, FaultSpec.Throw(), new FaultTarget { CommandId = r[1].Attempt, Step = 2 });
         var hold = f.ArmFault(FaultPoint.AfterMutation, FaultSpec.Barrier, new FaultTarget { CommandId = r[4].Attempt, Step = 1 });
-        var commits = runner.Commits;
+        var commits = CountWorkflowCommits(w);
         var calls = await QueueBehindWriterAsync(w, () => new Task[]
         {
             store.SaveStepAsync(r[0].Run, r[0].Attempt, "s1", Step("s1"), Attempts, status, Ct),
@@ -175,7 +185,7 @@ public sealed class SqliteWorkflowGroupTests
         Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, (await Assert.ThrowsAsync<WorkflowException>(() => calls[2])).Code);
         await Assert.ThrowsAsync<CompletionRefusedException>(() => calls[3]); // after its timer activation was staged
         await calls[4];
-        Assert.Equal(commits + 1, runner.Commits);
+        Assert.Equal(1, commits.Value);
 
         // The committed writes are there; every effect of the failed ones is gone, staged jobs included.
         foreach (var i in new[] { 0, 4 })
@@ -398,19 +408,18 @@ public sealed class SqliteWorkflowGroupTests
             s.Add(ServiceDescriptor.Singleton<IWorkflowStore>(sp => counting = new CountingStore((IWorkflowStore)inner.ImplementationFactory!(sp), new())));
         });
         var runs = await StartGatedAsync(w, scripts, gate, 4);
-        var runner = w.Services.GetRequiredService<SqRunner>();
         var observed = Interlocked.Read(ref w.Engine.StagedCompletionsObserved);
 
         // The first reply of the group waits (all four finishes are then durable, or they did not share the commit); the second
         // finish's reply is lost, so its handler fails with an unknown outcome and the worker settles it from the staged receipt.
         var first = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.Barrier, FaultTarget.Op(SqRunner.WorkflowWrite));
         var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Op(SqRunner.WorkflowWrite));
-        var commits = runner.Commits;
+        var commits = CountWorkflowCommits(w);
         await ReleaseFinishesBehindWriterAsync(w, gate, 4);
         try
         {
             await DriverFixture.WaitAtBarrier(first);
-            Assert.Equal(commits + 1, runner.Commits);
+            Assert.Equal(1, commits.Value);
             Assert.Equal(4, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'"));
             Assert.Equal(4, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'"));
         }
@@ -518,17 +527,16 @@ public sealed class SqliteWorkflowGroupTests
         await using var w = GroupHost(f, scripts, s => s.AddScoped<ISqliteJobCompletion>(sp =>
             new RefuseFirstAfterStaging(ActivatorUtilities.CreateInstance<SqliteJobCompletion>(sp, sp), refusals)));
         var runs = await StartGatedAsync(w, scripts, gate, 2);
-        var runner = w.Services.GetRequiredService<SqRunner>();
 
         // Both finishes share one group. The first stages its real completion (the job's Finish applied in the transaction) and is then
         // refused: its savepoint undoes the run's end and the Finish together, and the sibling's finish commits in the same transaction.
         var first = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.Barrier, FaultTarget.Op(SqRunner.WorkflowWrite));
-        var commits = runner.Commits;
+        var commits = CountWorkflowCommits(w);
         await ReleaseFinishesBehindWriterAsync(w, gate, 2);
         try
         {
             await DriverFixture.WaitAtBarrier(first);
-            Assert.Equal(commits + 1, runner.Commits);
+            Assert.Equal(1, commits.Value);
             Assert.Equal(2, w.EventCount("completionStaged"));
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'"));
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'"));
@@ -557,8 +565,7 @@ public sealed class SqliteWorkflowGroupTests
         var outcomes = await TextAsync(f, """
             SELECT json_extract(result, '$.attemptOutcome') FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'
             """);
-        Assert.Equal(3, outcomes.Count);
-        Assert.Equal([1, 2], outcomes.GroupBy(o => o).Select(g => g.Count()).Order().ToArray());
+        Assert.Equal(["retryable_failure", "succeeded", "succeeded"], outcomes.Order(StringComparer.Ordinal).ToArray());
         Assert.NotEqual(Guid.Empty, refusals.Refused);
         Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE command_id = @c", ("c", refusals.Refused)));
     }
@@ -676,50 +683,55 @@ public sealed class SqliteWorkflowGroupTests
         await using var w = Host(f, new SuiteScripts());
         var c = await f.OpenClient();
         var store = Store(w);
-        var executor = w.Services.GetRequiredService<SqExecutor>();
         var a = await ClaimedAsync(f, w, c, 0);
         var x = await ClaimedAsync(f, w, c, 1);
         await PoisonWaitsAsync(f);
 
-        // A (snapshot 1) shares a commit that fails, so A waits for its recovery. B (snapshot 2) queues meanwhile, and a renewal-lane
-        // write holds the writer until A's check has queued too: B and A's check share the next group, whose COMMIT applies and then
-        // fails right after, before any reply or after-commit callback (the seam), so every write of it gets an unknown outcome.
+        // A (snapshot 1) shares a commit that fails and is held before its recovery is queued. B (snapshot 2) then commits alone; its
+        // COMMIT applies and fails right after, before any reply or after-commit callback (the seam), and B's own check finds it.
+        // Only then is A released: its recovery finds A missing and writes A's rows, but B's newer attributes stay.
+        var sqlite = w.Services.GetRequiredService<SqliteWorkflowStore>();
+        var aHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sqlite.BeforeCheckpointRecovery = checkpoint => checkpoint.StepId == "sA" ? HoldA() : Task.CompletedTask;
+        async Task HoldA()
+        {
+            aHeld.TrySetResult();
+            await releaseA.Task;
+        }
+
         var armed = 0;
-        w.Services.GetRequiredService<SqliteWorkflowStore>().AfterCommitTest = () =>
+        sqlite.AfterCommitTest = () =>
         {
             if (Interlocked.Exchange(ref armed, 0) == 1)
             {
                 throw new InvalidOperationException("injected: the COMMIT applied, then failed");
             }
         };
-        var hold = f.ArmFault(FaultPoint.AfterMutation, FaultSpec.Barrier, new FaultTarget { CommandId = x.Attempt, Step = 1 });
-        var (stepA, poison) = await QueueBehindWriterAsync(w, () => (
-            store.SaveStepAsync(a.Run, a.Attempt, "sA", Step("sA"), Attempts, Status("old"), Ct, attributeSeq: 1),
-            ResolvePoisonAsync(store, x)));
-        Task stepB;
-        Task<bool> paired;
         try
         {
-            await DriverFixture.WaitAtBarrier(hold);
-            stepB = store.SaveStepAsync(a.Run, a.Attempt, "sB", Step("sB"), Attempts, Status("new"), Ct, attributeSeq: 2);
-            paired = executor.WriteAsync(SqLane.Renewal, _ => SpinWait.SpinUntil(() => executor.QueuedSharedWrites >= 2, TimeSpan.FromSeconds(30)), Ct);
-            Interlocked.Exchange(ref armed, 1); // the poisoned group's COMMIT fails by itself, so the seam fires on the next one
+            var (stepA, poison) = await QueueBehindWriterAsync(w, () => (
+                store.SaveStepAsync(a.Run, a.Attempt, "sA", Step("sA"), Attempts, Status("old"), Ct, attributeSeq: 1),
+                ResolvePoisonAsync(store, x)));
+            await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => poison);
+            await aHeld.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+            Interlocked.Exchange(ref armed, 1);
+            await store.SaveStepAsync(a.Run, a.Attempt, "sB", Step("sB"), Attempts, Status("new"), Ct, attributeSeq: 2); // resolved by its check
+            Assert.Equal(0, armed); // the seam fired on B's COMMIT
+            Assert.False(stepA.IsCompleted);
+            Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps WHERE run_id = @r AND step_id = 'sA'", ("r", a.Run)));
+            Assert.Equal(1, await StatusIs(f, a.Run, "new"));
+
+            releaseA.TrySetResult();
+            await stepA;
         }
         finally
         {
-            DriverFixture.ReleaseBarrier(hold);
+            releaseA.TrySetResult();
         }
 
-        Assert.True(await paired, "A's check did not queue behind B");
-        await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => poison);
-        await stepB; // its own check finds it committed
-        Assert.Equal(a.Attempt, (await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => stepA)).CommandId); // its check's outcome unknown too
-        Assert.Equal(0, armed);
         Assert.Equal(2, await Steps(f, a.Run));
-        Assert.Equal(1, await StatusIs(f, a.Run, "new"));
-
-        // A's next resolution (here written again directly) still leaves B's newer value.
-        await store.SaveStepAsync(a.Run, a.Attempt, "sA", Step("sA"), Attempts, Status("old"), Ct, attributeSeq: 1);
         Assert.Equal(1, await StatusIs(f, a.Run, "new"));
     }
 
