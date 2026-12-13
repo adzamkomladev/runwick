@@ -4,9 +4,13 @@
 # Usage: eng/rehearse-wf21.sh <postgres|sqlite|redis|all> [evidence-dir]   (default docs/reports/evidence/wf21; <dir>/<store>/)
 #
 # Binaries, all from packages (no ProjectReference): eng/evidence/Wf21Fixture.cs built twice, once on Runwick $OLD_VERSION
-# (default 0.3.0 from nuget.org; OLD_FEED=<dir> uses a local feed, e.g. packed from ~/.cache/runwick-wf22/control-v0.3.0) and once on
-# this branch's packages (artifacts/packages, packed by eng/check-release.sh unless SKIP_PACK=1); the old CLI is the
-# Runwick.Cli $OLD_VERSION tool, the new CLI the single-file publish (eng/smoke-cli-publish.sh).
+# (default 0.3.0) and once on this branch's packages (artifacts/packages, packed by eng/check-release.sh unless SKIP_PACK=1); the
+# old CLI is the Runwick.Cli $OLD_VERSION tool, the new CLI the single-file publish (eng/smoke-cli-publish.sh).
+# Old packages: by default from nuget.org. Offline (or before the release is on nuget.org), point OLD_FEED at a local feed: the
+# WF22 control tree packed with its own eng/check-release.sh, i.e.
+#   OLD_FEED=$HOME/.cache/runwick-wf22/control-v0.3.0/artifacts/packages
+# Third-party packages still come from nuget.org (or the NuGet cache). The old CLI is a framework-dependent tool: DOTNET_ROOT is
+# set to the dotnet on PATH unless already set.
 # Per store, in order:
 #  1. v0.3.0 creates the store and seeds finished, pending, scheduled and running jobs; the worker holding the running job is killed.
 #  2. Runbook: status, drain (a new old process is refused), backup (pg_dump -Fc / file copy / AOF directory copy of a stopped
@@ -32,9 +36,13 @@ stores=${1:?usage: eng/rehearse-wf21.sh <postgres|sqlite|redis|all> [evidence-di
 [ "$stores" = all ] && stores="postgres sqlite redis"
 evid=${2:-docs/reports/evidence/wf21}
 export PATH="$HOME/.dotnet:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+# The Runwick.Cli $OLD_VERSION tool's apphost finds the runtime only through DOTNET_ROOT when dotnet is not in a default location.
+DOTNET_ROOT=${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}
+export DOTNET_ROOT
+nuget_org=https://api.nuget.org/v3/index.json
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
 old_version=${OLD_VERSION:-0.3.0}
-old_feed=${OLD_FEED:-https://api.nuget.org/v3/index.json}
+old_feed=${OLD_FEED:-$nuget_org}
 feed="$PWD/artifacts/packages"
 sdk=$(sed -n 's|.*"version": *"\([^"]*\)".*|\1|p' global.json | head -1)
 work=$(mktemp -d)
@@ -57,6 +65,13 @@ note() { echo "$*" | tee -a "$log"; notes+=("$*"); }
 
 fixture_project() { # $1 dir, $2 Runwick version, $3 feed for Runwick*, $4 extra properties
   mkdir -p "$1"
+  # Runwick* from its own source unless that is nuget.org itself: NuGet merges two keys with one URL, and the mapping would then
+  # name a key that no longer exists.
+  local source="" mapping=""
+  if [ "$3" != "$nuget_org" ]; then
+    source="<add key=\"runwick\" value=\"$3\" />"
+    mapping='<packageSource key="runwick"><package pattern="Runwick*" /></packageSource>'
+  fi
   cat >"$1/global.json" <<EOF
 { "sdk": { "version": "$sdk", "rollForward": "disable" } }
 EOF
@@ -65,11 +80,11 @@ EOF
 <configuration>
   <packageSources>
     <clear />
-    <add key="runwick" value="$3" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    $source
+    <add key="nuget.org" value="$nuget_org" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="runwick"><package pattern="Runwick*" /></packageSource>
+    $mapping
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>
   </packageSourceMapping>
 </configuration>
@@ -155,7 +170,8 @@ start_store() {
 revision() { "$1" store status | jq -r '.result.storeRevision'; }
 store_id() { "$1" store status | jq -r '.result.storeId'; }
 revision_is() { local r; r=$(revision "$1"); "$1" store status; echo "revision $r (expected $2)"; [ "$r" = "$2" ]; }
-ok_json() { "$@" | tee /dev/stderr | jq -e '.ok' >/dev/null; }
+# Not `tee /dev/stderr`: inside check() stderr is log.txt, and tee reopening it through /dev/stderr truncates the whole log.
+ok_json() { local out rc=0; out=$("$@") || rc=$?; echo "$out"; [ "$rc" = 0 ] && jq -e '.ok' >/dev/null <<<"$out"; }
 
 seed() {
   env FIX_STORE="$store" FIX_CONN="$conn" FIX_IDS="$dir/ids.txt" dotnet "$work/old/out/Wf21Fixture.dll" seed >"$dir/seed.txt" 2>&1 &
@@ -243,14 +259,24 @@ same_as_fresh() { # the upgraded store has every object a fresh migration of thi
   local fresh
   case $store in
     postgres)
-      psql_ -c "CREATE DATABASE wf21_fresh" && RUNWICK_STORE="${conn/Database=wf21/Database=wf21_fresh}" \
-        "$work/new-cli/Runwick.Cli" --agent migrate --provider postgres --connection-env RUNWICK_STORE | jq -e .ok || return 1
-      pg_shape wf21 >"$work/shape-upgraded.txt" && pg_shape wf21_fresh >"$work/shape-fresh.txt" || return 1
-      echo "$(wc -l <"$work/shape-fresh.txt") catalog lines in a fresh store, $(grep -c '^relation r runwick_wf\|^relation r wf_' "$work/shape-upgraded.txt" || true) workflow tables after the upgrade"
-      diff "$work/shape-fresh.txt" "$work/shape-upgraded.txt" ;;
+      # Both catalogs and their diff are kept beside log.txt: schema-fresh.txt, schema-upgraded.txt, schema-diff.txt.
+      psql_ -c "CREATE DATABASE wf21_fresh" || { echo "CREATE DATABASE wf21_fresh failed"; return 1; }
+      local out
+      out=$(RUNWICK_STORE="${conn/Database=wf21/Database=wf21_fresh}" "$work/new-cli/Runwick.Cli" --agent migrate --provider postgres \
+        --connection-env RUNWICK_STORE) || true
+      echo "fresh migrate: $out"
+      jq -e .ok <<<"$out" >/dev/null || { echo "the fresh migration failed"; return 1; }
+      pg_shape wf21 >"$dir/schema-upgraded.txt" || { echo "reading the upgraded catalog failed"; return 1; }
+      pg_shape wf21_fresh >"$dir/schema-fresh.txt" || { echo "reading the fresh catalog failed"; return 1; }
+      echo "$(wc -l <"$dir/schema-fresh.txt") catalog lines in a fresh store, $(wc -l <"$dir/schema-upgraded.txt") after the upgrade," \
+        "$(grep -c '^relation r wf_' "$dir/schema-upgraded.txt" || true) workflow tables after the upgrade"
+      local rc=0
+      diff "$dir/schema-fresh.txt" "$dir/schema-upgraded.txt" >"$dir/schema-diff.txt" || rc=$?
+      echo "diff (< fresh, > upgraded), also in schema-diff.txt:"; cat "$dir/schema-diff.txt"
+      [ "$rc" = 0 ] ;;
     sqlite)
       RUNWICK_STORE="Data Source=$work/fresh.db" "$work/new-cli/Runwick.Cli" --agent migrate --provider sqlite --connection-env RUNWICK_STORE | jq -e .ok || return 1
-      python3 - "$work/wf21.db" "$work/fresh.db" <<'PY'
+      python3 - "$work/wf21.db" "$work/fresh.db" <<'PY' | tee "$dir/schema-diff.txt"
 import sqlite3, sys
 def shape(path):
     c = sqlite3.connect(path)
@@ -319,7 +345,12 @@ restored_ok() { # restore runbook step 3: the old revision and the original stor
 reopen_and_run() { ok_json ocli store admission --mode open && fx_old smoke; }
 quiesce() { ok_json "$1" store admission --mode drain && ok_json "$1" store admission --mode maintenance; }
 migrated_ok() { local id; id=$(store_id ncli); revision_is ncli "$new_rev" && echo "store ID $id (before $orig_id)" && [ "$id" = "$orig_id" ]; }
-new_doctor_fails() { local out rc=0; out=$(ncli doctor) || rc=$?; echo "$out"; [ "$rc" != 0 ] && jq -e '.ok == false' <<<"$out"; }
+# 19 §7: a store revision below the CLI's is a store.migration warn "run migrate" (ok stays true), never a pass.
+new_doctor_warns() {
+  local out rc=0; out=$(ncli doctor) || rc=$?; echo "$out"; echo "exit $rc"
+  jq -e 'any(.result.checks[]; .name == "store.migration" and .status == "warn" and (.detail | contains("run migrate")))
+    and all(.result.checks[]; .name != "store.migration" or .status != "pass")' <<<"$out"
+}
 
 rehearse() {
   store=$1 dir="$evid/$1"
@@ -364,7 +395,7 @@ rehearse() {
   check "the restored store is at revision $old_rev with the original store ID" restored_ok
   check "restore step 5: reopen with the v$old_version CLI" ok_json ocli store admission --mode open
   check "the new binary does not take the reopened restored store as ready (refused)" rc_is 3 fx_new probe
-  check "the new CLI's doctor does not pass the restored store" new_doctor_fails
+  check "the new CLI's doctor does not pass the restored store: store.migration warns \"run migrate\"" new_doctor_warns
   check "restore step 6: v$old_version finishes every pre-backup job; the job written after the backup is gone" fx_old verify --absent after-backup
   [ "$store" = redis ] && check "a Redis without the AOF-always profile: migrate refuses and doctor does not pass" redis_profile_refused
   note "Reconcile (restore step 6), written after the backup and lost by the restore: $(grep -E '^(after-backup|wf-)' "$dir/ids.txt" | tr '\n' ';')"
@@ -386,10 +417,12 @@ rehearse() {
     local profile_fails
     profile_fails=$(printf '%s\n' "${results[@]}" | grep -E '^FAIL .*(refused at revision|migration_unknown|not take|does not pass)' || true)
     echo "Is an unsupported profile ever reported as ready? $([ -z "$profile_fails" ] && echo "No." || echo "Yes, see below.") Checked: the v$old_version binary"
-    echo "and CLI at revision $new_rev, the new binary and doctor at revision $old_rev after the restore$([ "$store" = redis ] && echo ", and a Redis without the AOF-always profile")."
+    echo "and CLI at revision $new_rev, the new binary at revision $old_rev after the restore (refused), the new CLI's doctor there (store.migration"
+    echo "warns \"run migrate\", as 19 §7 specifies, and is not a pass)$([ "$store" = redis ] && echo ", and a Redis without the AOF-always profile")."
     [ -n "$profile_fails" ] && echo "$profile_fails"
     echo
-    echo "Files: log.txt (every step's output), seed.txt, wf-start.txt, ids.txt (job and run IDs by kind)."
+    echo "Files: log.txt (every step's output), seed.txt, wf-start.txt, ids.txt (job and run IDs by kind)$(
+      [ "$store" = redis ] || echo ", schema-diff.txt (upgraded against fresh)")$([ "$store" = postgres ] && echo ", schema-fresh.txt and schema-upgraded.txt (the two catalogs)")."
   } >"$dir/summary.md"
   [ "$fails" = 0 ]
 }

@@ -126,9 +126,13 @@ cli_list() { cli admin workflows list | jq -e --arg r "$run" 'any(.result.items[
 cli_get() { cli admin workflows get "$run" | jq -e '.result.run.state == "completed" and .result.run.version == 1 and .result.attributes.tenant == "acme"'; }
 cli_stats() { cli admin workflows stats --name order.fulfil | jq -e '.ok and .result.total >= 1'; }
 cli_compare() { cli admin workflows compare --name order.fulfil | jq -e '.ok'; }
-cli_attr() {
-  cli admin workflows list --attr tenant=acme | jq -e --arg r "$run" 'any(.result.items[]; .runId == $r)' \
-    && cli admin workflows list --attr tenant=nobody | jq -e '.ok and (.result.items | length) == 0'
+cli_attr() { # both raw replies go to the log first, so a refusal (ok:false) shows its error code
+  local acme nobody
+  acme=$(cli admin workflows list --attr tenant=acme) || true
+  nobody=$(cli admin workflows list --attr tenant=nobody) || true
+  echo "tenant=acme: $acme"; echo "tenant=nobody: $nobody"
+  jq -e --arg r "$run" '.ok and any(.result.items[]; .runId == $r)' <<<"$acme" \
+    && jq -e '.ok and (.result.items | length) == 0' <<<"$nobody"
 }
 cli_analyze() { cli admin workflows analyze "$run" --baseline | jq -e '.ok and .result != null'; }
 cli_viewer() { local out rc=0; out=$(cli viewer workflows list) || rc=$?; echo "$out"; [ "$rc" = 5 ] && jq -e '.ok == false' <<<"$out"; }
