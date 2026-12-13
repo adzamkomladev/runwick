@@ -14,6 +14,12 @@ internal sealed class SqExecutor : IDisposable
     const int MaxDispatchGroupCount = 8;
     const long MaxDispatchGroupBytes = 1024 * 1024;
 
+    /// <summary>
+    /// The most shared writes (the workflow store's settlement writes, 24 §15.2) in one commit, and the settlement lane's permits: the
+    /// group, not the permit, is the unit, so every write a full group can take may wait in the queue at once (20 §5.1).
+    /// </summary>
+    internal const int MaxSharedGroupCount = 16;
+
     readonly string _connectionString;
     readonly SqliteOptions _options;
     readonly object _gate = new();
@@ -33,7 +39,7 @@ internal sealed class SqExecutor : IDisposable
         _lanes = new()
         {
             [SqLane.Renewal] = new SemaphoreSlim(4, 4),
-            [SqLane.Settlement] = new SemaphoreSlim(4, 4),
+            [SqLane.Settlement] = new SemaphoreSlim(MaxSharedGroupCount, MaxSharedGroupCount),
             [SqLane.Admission] = new SemaphoreSlim(4, 4),
             [SqLane.Producer] = new SemaphoreSlim(producerCalls, producerCalls),
             [SqLane.Background] = new SemaphoreSlim(2, 2),
@@ -59,6 +65,13 @@ internal sealed class SqExecutor : IDisposable
     /// <summary>Runs <paramref name="work"/> on the writer thread with the writer connection.</summary>
     public Task<T> WriteAsync<T>(SqLane lane, Func<SqliteConnection, T> work, CancellationToken ct, string? operation = null) =>
         Enqueue((int)lane, work, write: true, ct, operation);
+
+    /// <summary>Queues <paramref name="item"/> as a write; an <see cref="ISharedWrite"/> may share its transaction with the ones queued behind it.</summary>
+    public Task<T> WriteAsync<T>(SqLane lane, Work<T> item, CancellationToken ct)
+    {
+        Enqueue(item, (int)lane, write: true, ct);
+        return item.Task;
+    }
 
     /// <summary>Runs <paramref name="work"/> on a reader thread with that reader's connection.</summary>
     public Task<T> ReadAsync<T>(Func<SqliteConnection, T> work, CancellationToken ct) => Enqueue(0, work, write: false, ct);
@@ -152,17 +165,50 @@ internal sealed class SqExecutor : IDisposable
         return group;
     }
 
+    /// <summary>Shared writes waiting in the writer queue (tests: to know a call has reached the queue).</summary>
+    internal int QueuedSharedWrites
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _writes.UnorderedItems.Count(e => e.Element is ISharedWrite);
+            }
+        }
+    }
+
+    /// <summary>The shared writes of the same owner at the front of the queue behind <paramref name="first"/>, as dispatch groups: no wait.</summary>
+    List<Work>? CollectSharedGroup(Work first)
+    {
+        if (first is not ISharedWrite head)
+        {
+            return null;
+        }
+
+        List<Work>? group = null;
+        lock (_gate)
+        {
+            while ((group?.Count ?? 1) < MaxSharedGroupCount
+                   && _writes.TryPeek(out var next, out _)
+                   && next is ISharedWrite candidate
+                   && ReferenceEquals(head.Owner, candidate.Owner))
+            {
+                _writes.Dequeue();
+                next.TryStart(); // The queue lock excludes cancellation of this entry.
+                (group ??= [first]).Add(next);
+            }
+        }
+
+        return group;
+    }
+
     void WriterLoop()
     {
         SqliteConnection? conn = null;
-        while (Next(write: true) is { } work)
+        while (NextWrite() is { } next)
         {
-            if (!work.TryStart())
-            {
-                continue;
-            }
-
-            var group = CollectDispatchGroup(work);
+            var (work, shared) = next;
+            var group = shared is null ? CollectDispatchGroup(work) : null;
             try
             {
                 if (work.Operation is { } operation)
@@ -176,7 +222,16 @@ internal sealed class SqExecutor : IDisposable
                     WriterConnectionsOpened++;
                 }
 
-                if (group is null)
+                if (shared is not null)
+                {
+                    for (var i = 1; i < shared.Count; i++)
+                    {
+                        PhaseTimings.Lap(shared[i].QueuedAt, shared[i].Operation!, "writerQueue");
+                    }
+
+                    ((ISharedWrite)work).RunGroup(conn, shared);
+                }
+                else if (group is null)
                 {
                     work.Run(conn);
                 }
@@ -192,7 +247,14 @@ internal sealed class SqExecutor : IDisposable
             }
             catch (Exception ex)
             {
-                if (group is null)
+                if (shared is not null)
+                {
+                    foreach (var item in shared)
+                    {
+                        item.Fail(ex);
+                    }
+                }
+                else if (group is null)
                 {
                     work.Fail(ex);
                 }
@@ -208,7 +270,16 @@ internal sealed class SqExecutor : IDisposable
             // A connection left inside a transaction (a failed ROLLBACK) is replaced (20 §4.3).
             if (conn is not null && (work.Broken || !conn.State.HasFlag(System.Data.ConnectionState.Open) || InTransaction(conn)))
             {
-                conn.Dispose();
+                try
+                {
+                    conn.Dispose();
+                }
+#pragma warning disable CA1031 // a failing close must not end the writer thread; the next write opens a new connection
+                catch (Exception)
+#pragma warning restore CA1031
+                {
+                }
+
                 conn = null;
             }
         }
@@ -219,7 +290,7 @@ internal sealed class SqExecutor : IDisposable
     void ReaderLoop()
     {
         SqliteConnection? conn = null;
-        while (Next(write: false) is { } work)
+        while (NextRead() is { } work)
         {
             if (!work.TryStart())
             {
@@ -252,13 +323,43 @@ internal sealed class SqExecutor : IDisposable
     internal static bool InTransaction(SqliteConnection conn) =>
         conn.Handle is { } h && SQLitePCL.raw.sqlite3_get_autocommit(h) == 0;
 
-    Work? Next(bool write)
+    /// <summary>
+    /// The next write, started, with its shared-write siblings taken in the same hold of the queue lock, so a write queued meanwhile
+    /// (a renewal, which sorts first) cannot split the group. Null when stopped.
+    /// </summary>
+    (Work Work, List<Work>? Shared)? NextWrite()
     {
         lock (_gate)
         {
             while (true)
             {
-                if (write ? _writes.TryDequeue(out var w, out _) : _reads.TryDequeue(out w))
+                if (_writes.TryDequeue(out var w, out _))
+                {
+                    if (!w.TryStart())
+                    {
+                        continue; // cancelled while queued
+                    }
+
+                    return (w, CollectSharedGroup(w));
+                }
+
+                if (_stopped)
+                {
+                    return null;
+                }
+
+                Monitor.Wait(_gate);
+            }
+        }
+    }
+
+    Work? NextRead()
+    {
+        lock (_gate)
+        {
+            while (true)
+            {
+                if (_reads.TryDequeue(out var w))
                 {
                     return w;
                 }
@@ -355,6 +456,16 @@ internal sealed class SqExecutor : IDisposable
         }
 
         protected override void Cancel() => _tcs.TrySetCanceled(ct);
+    }
+
+    /// <summary>A write that may share one transaction with the shared writes of the same owner queued behind it.</summary>
+    internal interface ISharedWrite
+    {
+        /// <summary>Writes share a transaction only with writes of the same owner.</summary>
+        object Owner { get; }
+
+        /// <summary>Runs <paramref name="group"/> (this write first) on the writer connection and completes every member.</summary>
+        void RunGroup(SqliteConnection conn, List<Work> group);
     }
 
     internal sealed class DispatchWork(SqRunner runner, SqOp op, Func<SqTx, SqRow> body, long bytes, CancellationToken ct)

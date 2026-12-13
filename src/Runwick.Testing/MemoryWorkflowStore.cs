@@ -23,6 +23,8 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         public long Seq { get; set; } = 1;
         public Guid? OwnerAttempt { get; set; }
         public Guid? OwnerJob { get; set; }
+        public Guid? AttrAttempt { get; set; } // the attempt and number of the attribute snapshot a step checkpoint last wrote (24 §15.2)
+        public long AttrSeq { get; set; }
         public string BusinessId { get; set; } = "";
         public byte[]? Result { get; set; }
         public string? ErrorCode { get; set; }
@@ -475,7 +477,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     }
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null)
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
     {
         lock (_lock)
         {
@@ -499,7 +501,12 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 run.Attempts.TryAdd((stepId, a.Attempt), a);
             }
 
-            SaveAttributes(run, attributes);
+            if (run.AttrAttempt != attemptId || run.AttrSeq <= attributeSeq)
+            {
+                (run.AttrAttempt, run.AttrSeq) = (attemptId, attributeSeq);
+                SaveAttributes(run, attributes);
+            }
+
             return Task.CompletedTask;
         }
     }

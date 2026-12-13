@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Runwick.Harness\Workflows\BoundedReads.cs" Link="Workflows\%(Filename)%(Extension)" />
+    <Compile Include="..\Runwick.Harness\Workflows\AttributeOrder.cs" Link="Workflows\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

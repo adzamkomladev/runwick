@@ -37,6 +37,9 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
     /// <summary>Committed write transactions (SQL-12 counts one commit per batch).</summary>
     public long Commits => Interlocked.Read(ref _commits);
 
+    /// <summary>Counts a commit of the workflow store's own transactions (one per shared group, 24 §15.2).</summary>
+    internal void CountCommit() => Interlocked.Increment(ref _commits);
+
     /// <summary>Busy lock waits that ran out (each retried or surfaced).</summary>
     public long BusyConflicts => Interlocked.Read(ref _busy);
 

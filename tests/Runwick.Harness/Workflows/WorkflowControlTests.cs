@@ -580,4 +580,99 @@ public abstract class WorkflowControlTestsBase
         Assert.Contains("at most 16 attributes", outcome.Error!.Message, StringComparison.Ordinal);
         Assert.Equal(16L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_attributes WHERE run_id = @r", ("r", many.Value))); // a15 fitted
     }
+
+    static Task<List<string>> Attributes(DriverFixture f, WorkflowRunId run) =>
+        Text(f, "SELECT name || '=' || value FROM runwick.wf_attributes WHERE run_id = @r ORDER BY name", run);
+
+    [Fact]
+    [Trait("Case", "WF44")]
+    public async Task An_attribute_set_back_to_its_stored_value_replaces_the_earlier_write_of_the_same_activation()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfattrback"), Kind);
+        var scripts = new CtlScripts();
+        var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["back"] = async (_, wf, _) =>
+        {
+            wf.SetAttribute("status", "x");
+            await wf.StepAsync("one", () => Task.FromResult("1")); // its checkpoint stores status=x
+            wf.SetAttribute("status", "s"); // back to the value stored at start: the next snapshot must still carry it
+            await wf.StepAsync("two", () => Task.FromResult("2"));
+            await wf.StepAsync("hold", async () =>
+            {
+                holding.TrySetResult(); // step two's checkpoint is saved; nothing else writes attributes until the test has read them
+                await read.Task;
+                return "3";
+            });
+            return "done";
+        };
+        await using var w = Host(f, scripts, maxExecutions: 1);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new CtlWorkflow("back"), new WorkflowStartOptions
+        {
+            Attributes = new Dictionary<string, string> { ["status"] = "s" },
+        })).RunId;
+        await holding.Task.WaitAsync(Long);
+        try
+        {
+            Assert.Equal(["status=s"], await Attributes(f, run));
+        }
+        finally
+        {
+            read.TrySetResult();
+        }
+
+        Assert.Equal("done", (await Result(w, run)).Value);
+    }
+
+    [Fact]
+    [Trait("Case", "WF44")]
+    public async Task A_checkpoint_after_a_reload_in_the_same_activation_still_writes_its_attributes()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfattrreload"), Kind);
+        var scripts = new CtlScripts();
+        var inTwo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var signalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["reload"] = async (_, wf, _) =>
+        {
+            wf.SetAttribute("status", "one");
+            await wf.StepAsync("s1", () => Task.FromResult("1"));
+            wf.SetAttribute("status", "two");
+            await wf.StepAsync("s2", async () =>
+            {
+                inTwo.TrySetResult(); // the signal arrives while the run is running, so the park below finds it answered
+                await signalled.Task;
+                return "2";
+            });
+            await wf.WaitForEventAsync<string>("go"); // the park returns false; the activation reloads and runs the handler again
+            wf.SetAttribute("status", "three");
+            await wf.StepAsync("s3", () => Task.FromResult("3")); // the reloaded context's first checkpoint
+            await wf.StepAsync("hold", async () =>
+            {
+                holding.TrySetResult(); // s3 is saved; no park or finish has written attributes since
+                await read.Task;
+                return "4";
+            });
+            return "done";
+        };
+        await using var w = Host(f, scripts, maxExecutions: 1);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new CtlWorkflow("reload"))).RunId;
+        await inTwo.Task.WaitAsync(Long);
+        await Client(w).SignalAsync(run, "go", "", "g");
+        signalled.TrySetResult();
+        await holding.Task.WaitAsync(Long);
+        try
+        {
+            Assert.Equal(["status=three"], await Attributes(f, run));
+        }
+        finally
+        {
+            read.TrySetResult();
+        }
+
+        Assert.Equal("done", (await Result(w, run)).Value);
+    }
 }

@@ -57,7 +57,14 @@ internal sealed record SavedStep(
 /// attributes. A caller-transaction step (24 §15.3) writes it inside the user's own transaction.
 /// </summary>
 internal sealed record StepCheckpoint(Guid RunId, Guid AttemptId, string StepId, SavedStep? Step, IReadOnlyList<StepAttempt> Attempts,
-    IReadOnlyDictionary<string, string> Attributes);
+    IReadOnlyDictionary<string, string> Attributes)
+{
+    /// <summary>
+    /// The attribute snapshot's number within its attempt, taken with the snapshot (24 §15.2): a store that keeps it never lets an older
+    /// snapshot of the same attempt replace a newer one. 0 when the caller does not order its snapshots.
+    /// </summary>
+    public long AttributeSeq { get; init; }
+}
 
 /// <summary>One try of a step. <see cref="Usage"/> is the process-wide resource window of the try (24 §19.4), null when not recorded.</summary>
 internal sealed record StepAttempt(int Attempt, DateTimeOffset StartedAt, DateTimeOffset EndedAt, string Outcome, string? ErrorCode,
@@ -114,7 +121,7 @@ internal sealed record RunSnapshot(
     /// <summary>The execution generation (24 §13): a rerun advances it, and with it every new step's idempotency key.</summary>
     public int Generation { get; init; } = 1;
 
-    /// <summary>Stored attributes: the limit counts them, and setting an unchanged value writes nothing.</summary>
+    /// <summary>Stored attributes: the limit counts them, and setting a stored value the activation did not change writes nothing.</summary>
     public IReadOnlyDictionary<string, string> Attributes { get; init; } = new Dictionary<string, string>();
 
     /// <summary>Per step, the tries spent before its last operator retry or rerun: the attempt budget counts from there.</summary>
@@ -253,9 +260,10 @@ internal interface IWorkflowStore
     /// A finished step (or, with <paramref name="step"/> null, only the tries before a parked retry) and its attempt rows. A step in state
     /// <c>pending</c> (a compensatable effect about to run, 24 §2.5) is replaced by its final save; no other saved step is ever replaced.
     /// <paramref name="retry"/>, when set, is the open retry wait of a parked retry, saved with the tries so its due time survives a crash.
+    /// <paramref name="attributeSeq"/> is the snapshot's <see cref="StepCheckpoint.AttributeSeq"/>.
     /// </summary>
     Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null);
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0);
 
     /// <summary>
     /// Deletes the <c>pending</c> row (24 §2.5) this attempt saved for a compensatable step whose body then never started because the run was

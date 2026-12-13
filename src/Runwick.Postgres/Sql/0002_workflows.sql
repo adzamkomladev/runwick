@@ -43,6 +43,8 @@ CREATE TABLE runwick.wf_runs (
     trace_parent text,
     woke_waits text COLLATE pg_catalog."C",
     detail_purge_at timestamp with time zone,
+    attr_attempt uuid,
+    attr_seq bigint,
     CONSTRAINT wf_runs_pk PRIMARY KEY (run_id),
     CONSTRAINT wf_runs_state_ck CHECK ((state = ANY (ARRAY['ready'::text, 'running'::text, 'waiting'::text, 'completed'::text, 'failed'::text, 'needs_attention'::text, 'cancelled'::text, 'timed_out'::text, 'continued'::text]))),
     CONSTRAINT wf_runs_abandon_ck CHECK (((abandon_reason IS NULL) OR (abandon_reason = ANY (ARRAY['cancelled'::text, 'timed_out'::text])))),

@@ -42,7 +42,7 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly Dictionary<(string Kind, string Name, string? Key), int> _occurrences = [];
     readonly List<Task> _inflight = [];
     readonly List<WaitRecord> _pending = [];
-    readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal); // only values that differ from the stored ones
+    readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal); // names this activation set to a new value, with their latest value
     readonly SemaphoreSlim _bodies = new(WorkflowValues.MaxParallelBodies, WorkflowValues.MaxParallelBodies);
     readonly CancellationTokenSource _user;
     readonly string _stepKind;
@@ -86,6 +86,12 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     /// <summary>Measure each step try's process-wide resource window (the worker's <c>RecordResourceUsage</c>, 24 §19.4).</summary>
     public bool RecordUsage { get; init; }
+
+    /// <summary>
+    /// Numbers each checkpoint's attribute snapshot in capture order, taken under the lock that copies it (24 §15.2). One counter per
+    /// attempt: every context an activation creates for it (after a reload, for the cleanup) shares it, so numbers never restart.
+    /// </summary>
+    public System.Runtime.CompilerServices.StrongBox<long> AttributeSeq { get; init; } = new();
 
     // cleanup: runs OnAbandonedAsync, whose steps and waits have identities of their own (24 §8).
     // newRun: builds a child or successor run from a workflow input, an optional business ID and the result type read (null: this run's).
@@ -940,13 +946,15 @@ internal sealed class WorkflowContext : IWorkflowContext
                         }
 
                         Dictionary<string, string> attributes;
+                        long seq;
                         lock (_lock)
                         {
                             attributes = new(_attributes, StringComparer.Ordinal);
+                            seq = Interlocked.Increment(ref AttributeSeq.Value);
                         }
 
                         return new StepCheckpoint(_run.RunId, _attempt, id, shape with { State = "succeeded", Result = bytes, Attempts = n1 },
-                            [.. tries, new StepAttempt(n1, started, Now, "succeeded", null)], attributes);
+                            [.. tries, new StepAttempt(n1, started, Now, "succeeded", null)], attributes) { AttributeSeq = seq };
                     },
                 };
                 // One short span and one resource window per try; neither stays open across a save or a wait (24 §19.3).
@@ -1101,12 +1109,14 @@ internal sealed class WorkflowContext : IWorkflowContext
     Task SaveAsync(string id, SavedStep? step, List<StepAttempt> attempts, WaitRecord? retry = null)
     {
         Dictionary<string, string> attributes;
+        long seq;
         lock (_lock)
         {
             attributes = new(_attributes, StringComparer.Ordinal);
+            seq = Interlocked.Increment(ref AttributeSeq.Value);
         }
 
-        return _store.SaveStepAsync(_run.RunId, _attempt, id, step, attempts, attributes, _ct, retry);
+        return _store.SaveStepAsync(_run.RunId, _attempt, id, step, attempts, attributes, _ct, retry, seq);
     }
 
     bool Abandoned()
@@ -1700,12 +1710,13 @@ internal sealed class WorkflowContext : IWorkflowContext
 
         lock (_lock)
         {
-            // The limit counts the stored attributes and the new names of this activation; an unchanged value writes nothing.
+            // The limit counts the stored attributes and the new names of this activation. A value equal to the stored one writes
+            // nothing, unless this activation changed the name before: then later snapshots carry it, so it replaces an earlier
+            // snapshot's write of that name (24 §15.2).
             if (_run.Attributes.TryGetValue(name, out var stored))
             {
-                if (stored == value)
+                if (stored == value && !_attributes.ContainsKey(name))
                 {
-                    _attributes.Remove(name);
                     return;
                 }
             }

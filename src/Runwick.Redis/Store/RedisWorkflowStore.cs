@@ -939,7 +939,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     // ------------------------------------------------------------------ steps, waits, park
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null) => Do("WorkflowSaveStep", async wx =>
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) => Do("WorkflowSaveStep", async wx =>
     {
         var run = Fence(wx, await ReadRunAsync(wx, runId, retry is null ? Parts.Attrs : Parts.Attrs | Parts.Waits, (Sub(runId, 's'), stepId))
             .ConfigureAwait(false), runId, attemptId);
@@ -959,7 +959,14 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             PutWait(wx, run, WfWait.From(retry, wx.Now)); // the parked retry's due time, with its tries (24 §2.5); the park stages its timer
         }
 
-        SaveAttributes(wx, run, attributes);
+        // The attributes go only when no newer snapshot of this attempt is stored (24 §15.2); the commit's cas guard on the run doc
+        // makes this decision atomic with the write (a doc changed since the read is workflow_conflict, decided again).
+        if (run.Doc.AttrAttempt != attemptId || run.Doc.AttrSeq <= attributeSeq)
+        {
+            (run.Doc.AttrAttempt, run.Doc.AttrSeq) = (attemptId, attributeSeq);
+            SaveAttributes(wx, run, attributes);
+        }
+
         return true;
     }, ct, lane: RxLane.Settlement);
 
@@ -1668,6 +1675,11 @@ internal sealed class WfRunDoc
 
     /// <summary>Waits resolved outside an activation since the last fresh claim, which reports them (24 §19.4).</summary>
     public List<string>? Woke { get; set; }
+
+    /// <summary>The attempt and number of the attribute snapshot a step checkpoint last wrote (24 §15.2, SQL <c>attr_attempt</c>, <c>attr_seq</c>).</summary>
+    public Guid? AttrAttempt { get; set; }
+
+    public long AttrSeq { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Compensating => CompensationState == "requested";

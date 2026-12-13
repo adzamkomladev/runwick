@@ -64,4 +64,17 @@ public abstract class WorkflowStoreDataTestsBase
         Assert.Equal(("succeeded", 1), loaded.Steps.Single(s => s.StepId == "s2") is var s2 ? (s2.State, s2.Attempts) : default);
         Assert.Equal(digest, loaded.Waits.Single(x => x.WaitId == "w1").Digest);
     }
+
+    [Fact]
+    [Trait("Case", "WF-ATTRIBUTE-ORDER")]
+    public async Task An_older_attribute_snapshot_saved_last_never_replaces_a_newer_one()
+    {
+        await using var f = await Start("wf_attr_order");
+        await using var w = Host(f, new SuiteScripts());
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, taken.Handle.JobId, taken.Handle.AttemptId, (_, _) => true, CancellationToken.None));
+        await AttributeOrder.SnapshotsKeepTheirOrderAsync(store, run.Value, taken.Handle.AttemptId);
+    }
 }
