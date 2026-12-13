@@ -104,6 +104,9 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     }
 
     /// <summary>Commits, retrying a busy COMMIT on the same open transaction while the budget lasts (20 §4.3).</summary>
+    /// <summary>Test seam: runs right after a workflow COMMIT succeeded; an exception from it is an applied commit that failed.</summary>
+    internal Action? AfterCommitTest { get; set; }
+
     void CommitWrite(SqliteConnection conn, SqliteTransaction transaction, SqOp op)
     {
         for (var tries = 0; ; tries++)
@@ -112,6 +115,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             {
                 transaction.Commit(); // the busy wait set at BEGIN applies (a pragma cannot run inside the open transaction)
                 runner.CountCommit();
+                AfterCommitTest?.Invoke(); // a test's COMMIT that applied and then failed, before any reply or callback
                 return;
             }
             catch (SqliteException ex) when (ex.SqliteErrorCode == 5 && tries < 5 && Remaining(op) > TimeSpan.Zero)

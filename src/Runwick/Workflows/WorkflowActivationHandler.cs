@@ -88,6 +88,7 @@ internal sealed class WorkflowActivationHandler(
         // A child (its declared result type) or a successor (this run's result type): the newest version must return that type.
         NewRun NewRun(object input, string? businessId, Type? result) =>
             registry.NewRun(input, jobs, businessId, null, newestOfName: true, result: result ?? definition.ResultType).Run;
+        var attributeSeq = new System.Runtime.CompilerServices.StrongBox<long>(); // shared by every context of this attempt
         while (true)
         {
             if (run.Compensation is null && run.AbandonReason is null && run.DeadlineAt <= run.LoadedAt
@@ -106,6 +107,7 @@ internal sealed class WorkflowActivationHandler(
             var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun, compensating, definition.Undoable)
             {
                 RecordUsage = recordUsage,
+                AttributeSeq = attributeSeq,
             };
             var input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
             InvocationOutcome outcome;

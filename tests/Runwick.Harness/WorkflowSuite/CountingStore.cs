@@ -86,8 +86,24 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
     public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
         IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct, string? cleanupState = null,
         string? cleanupError = null) =>
-        C(Lost(inner.FinishAsync(runId, attemptId, state, result, errorCode, errorMessage, attributes, attemptScope, ct, cleanupState, cleanupError), "finish",
-            () => Interlocked.Decrement(ref LoseFinishReplies) >= 0));
+        C(Lost(Observed(inner.FinishAsync(runId, attemptId, state, result, errorCode, errorMessage, attributes, attemptScope, ct, cleanupState, cleanupError),
+            attemptId), "finish", () => Interlocked.Decrement(ref LoseFinishReplies) >= 0));
+
+    /// <summary>Every exception a finish of the inner store threw, with the attempt that called it.</summary>
+    public ConcurrentQueue<(Guid Attempt, Exception Error)> FinishErrors { get; } = new();
+
+    async Task<bool> Observed(Task<bool> finish, Guid attempt)
+    {
+        try
+        {
+            return await finish.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            FinishErrors.Enqueue((attempt, ex));
+            throw;
+        }
+    }
 
     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => C(inner.ContinueAsync(runId, attemptId, next, attributes, attemptScope, ct));

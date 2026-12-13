@@ -43,7 +43,6 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly List<Task> _inflight = [];
     readonly List<WaitRecord> _pending = [];
     readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal); // names this activation set to a new value, with their latest value
-    long _attributeSeq; // numbers each checkpoint's attribute snapshot in capture order, under _lock (24 §15.2)
     readonly SemaphoreSlim _bodies = new(WorkflowValues.MaxParallelBodies, WorkflowValues.MaxParallelBodies);
     readonly CancellationTokenSource _user;
     readonly string _stepKind;
@@ -87,6 +86,12 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     /// <summary>Measure each step try's process-wide resource window (the worker's <c>RecordResourceUsage</c>, 24 §19.4).</summary>
     public bool RecordUsage { get; init; }
+
+    /// <summary>
+    /// Numbers each checkpoint's attribute snapshot in capture order, taken under the lock that copies it (24 §15.2). One counter per
+    /// attempt: every context an activation creates for it (after a reload, for the cleanup) shares it, so numbers never restart.
+    /// </summary>
+    public System.Runtime.CompilerServices.StrongBox<long> AttributeSeq { get; init; } = new();
 
     // cleanup: runs OnAbandonedAsync, whose steps and waits have identities of their own (24 §8).
     // newRun: builds a child or successor run from a workflow input, an optional business ID and the result type read (null: this run's).
@@ -945,7 +950,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                         lock (_lock)
                         {
                             attributes = new(_attributes, StringComparer.Ordinal);
-                            seq = ++_attributeSeq;
+                            seq = Interlocked.Increment(ref AttributeSeq.Value);
                         }
 
                         return new StepCheckpoint(_run.RunId, _attempt, id, shape with { State = "succeeded", Result = bytes, Attempts = n1 },
@@ -1108,7 +1113,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         lock (_lock)
         {
             attributes = new(_attributes, StringComparer.Ordinal);
-            seq = ++_attributeSeq;
+            seq = Interlocked.Increment(ref AttributeSeq.Value);
         }
 
         return _store.SaveStepAsync(_run.RunId, _attempt, id, step, attempts, attributes, _ct, retry, seq);

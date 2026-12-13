@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
@@ -9,6 +8,7 @@ using Runwick.Protocol;
 using Runwick.Registration;
 using Runwick.Sqlite.Store;
 using Runwick.Workflows;
+using static Runwick.Harness.Store.WorkflowSql;
 using static Runwick.Harness.Workflows.WorkflowSuite;
 
 namespace Runwick.Sqlite.Tests;
@@ -366,6 +366,14 @@ public sealed class SqliteWorkflowGroupTests
         return runs;
     }
 
+    /// <summary>The suite's worker host (8 slots), with <paramref name="overrides"/> applied after the store's own registrations.</summary>
+    static WorkerHost GroupHost(DriverFixture f, SuiteScripts scripts, Action<IServiceCollection> overrides) =>
+        WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 8,
+            services: s => s.AddSingleton(scripts),
+            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>()
+                .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(3),
+            overrides: overrides);
+
     /// <summary>Opens the gate while the writer is held and waits until every finish waits in the writer queue.</summary>
     static Task ReleaseFinishesBehindWriterAsync(WorkerHost w, TaskCompletionSource gate, int count) =>
         QueueBehindWriterAsync(w, () =>
@@ -383,7 +391,12 @@ public sealed class SqliteWorkflowGroupTests
         await using var f = await Start("wf_group_staged");
         var scripts = new SuiteScripts();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var w = Host(f, scripts, concurrency: 8);
+        CountingStore? counting = null;
+        await using var w = GroupHost(f, scripts, s =>
+        {
+            var inner = s.Last(d => d.ServiceType == typeof(IWorkflowStore));
+            s.Add(ServiceDescriptor.Singleton<IWorkflowStore>(sp => counting = new CountingStore((IWorkflowStore)inner.ImplementationFactory!(sp), new())));
+        });
         var runs = await StartGatedAsync(w, scripts, gate, 4);
         var runner = w.Services.GetRequiredService<SqRunner>();
         var observed = Interlocked.Read(ref w.Engine.StagedCompletionsObserved);
@@ -414,10 +427,16 @@ public sealed class SqliteWorkflowGroupTests
         Assert.Equal(1, lost.Fired);
         await WorkerHost.WaitUntil(() => Interlocked.Read(ref w.Engine.StagedCompletionsObserved) == observed + 4, Long, "staged receipts observed");
 
-        // The lost reply reached exactly its own attempt as the unknown outcome: the worker found the receipt applied and kept the
-        // late exception as that attempt's diagnostic (the write's identity is the activation's attempt).
+        // The lost reply reached exactly its own attempt as the unknown outcome, carrying that attempt (the write's identity is the
+        // activation's attempt); the worker found the receipt applied and kept the late exception as that attempt's diagnostic,
+        // published after the observed count moves, so it is waited for.
         var target = Assert.Single(lost.Contexts).CommandId;
-        var late = Assert.Single(w.Engine.Health().Diagnostics, d => d.Contains(nameof(StoreOutcomeUnknownException), StringComparison.Ordinal));
+        var (caller, error) = Assert.Single(counting!.FinishErrors);
+        Assert.Equal(target, caller);
+        Assert.Equal(target, Assert.IsType<StoreOutcomeUnknownException>(error).CommandId);
+        static bool Late(string d) => d.Contains(nameof(StoreOutcomeUnknownException), StringComparison.Ordinal);
+        await WorkerHost.WaitUntil(() => w.Engine.Health().Diagnostics.Any(Late), Long, "the late exception's diagnostic");
+        var late = Assert.Single(w.Engine.Health().Diagnostics, Late);
         Assert.Contains($"/{target} ", late, StringComparison.Ordinal);
         Assert.EndsWith("handler threw after a committed staged completion: " + nameof(StoreOutcomeUnknownException), late, StringComparison.Ordinal);
         Assert.Equal(4, scripts.Count("invoke:gated")); // no activation ran again, the lost one included
@@ -465,13 +484,26 @@ public sealed class SqliteWorkflowGroupTests
         Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'"));
     }
 
+    /// <summary>What <see cref="RefuseFirstAfterStaging"/> saw: its calls and the staged Finish command it refused.</summary>
+    sealed class Refusals
+    {
+        public int Calls;
+        public Guid Refused;
+    }
+
     /// <summary>The real staged completion of the attempt; the first one staged is then refused, after its Finish was applied in the transaction.</summary>
-    sealed class RefuseFirstAfterStaging(ISqliteJobCompletion inner, StrongBox<int> refused) : ISqliteJobCompletion
+    sealed class RefuseFirstAfterStaging(ISqliteJobCompletion inner, Refusals refusals) : ISqliteJobCompletion
     {
         public async Task<StagedCompletion> CompleteInTransactionAsync(SqliteTransaction transaction, CancellationToken cancellationToken = default)
         {
             var staged = await inner.CompleteInTransactionAsync(transaction, cancellationToken);
-            return Interlocked.Increment(ref refused.Value) == 1 ? throw new CompletionRefusedException() : staged;
+            if (Interlocked.Increment(ref refusals.Calls) == 1)
+            {
+                refusals.Refused = staged.CommandId;
+                throw new CompletionRefusedException();
+            }
+
+            return staged;
         }
     }
 
@@ -482,13 +514,9 @@ public sealed class SqliteWorkflowGroupTests
         await using var f = await Start("wf_group_staged_sp");
         var scripts = new SuiteScripts();
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var refused = new StrongBox<int>();
-        await using var w = WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 8,
-            services: s => s.AddSingleton(scripts),
-            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>()
-                .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(3),
-            overrides: s => s.AddScoped<ISqliteJobCompletion>(sp =>
-                new RefuseFirstAfterStaging(ActivatorUtilities.CreateInstance<SqliteJobCompletion>(sp, sp), refused)));
+        var refusals = new Refusals();
+        await using var w = GroupHost(f, scripts, s => s.AddScoped<ISqliteJobCompletion>(sp =>
+            new RefuseFirstAfterStaging(ActivatorUtilities.CreateInstance<SqliteJobCompletion>(sp, sp), refusals)));
         var runs = await StartGatedAsync(w, scripts, gate, 2);
         var runner = w.Services.GetRequiredService<SqRunner>();
 
@@ -517,13 +545,22 @@ public sealed class SqliteWorkflowGroupTests
             Assert.Equal(WorkflowOutcomeStatus.Completed, (await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long, Ct)).Status);
         }
 
-        Assert.Equal(3, refused.Value); // two stagings in the group, then the retry's
+        Assert.Equal(3, refusals.Calls); // two stagings in the group, then the retry's
         Assert.Equal(3, scripts.Count("invoke:gated"));
         Assert.Equal(1, await f.CountAsync("""
             SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'retryable_failure' AND error LIKE '%CompletionRefusedException%'
             """));
         Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.job_attempts WHERE outcome = 'succeeded'"));
-        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'"));
+
+        // Three applied Finish receipts: the sibling's success, the refused attempt's ordinary retryable-failure Finish and the retry's
+        // success (two receipts share one outcome, the failure's differs); the refused staged command left no receipt at all.
+        var outcomes = await TextAsync(f, """
+            SELECT json_extract(result, '$.attemptOutcome') FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'
+            """);
+        Assert.Equal(3, outcomes.Count);
+        Assert.Equal([1, 2], outcomes.GroupBy(o => o).Select(g => g.Count()).Order().ToArray());
+        Assert.NotEqual(Guid.Empty, refusals.Refused);
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE command_id = @c", ("c", refusals.Refused)));
     }
 
     [Fact]
@@ -633,27 +670,56 @@ public sealed class SqliteWorkflowGroupTests
 
     [Fact]
     [Trait("Case", "WF22-SQLITE-GROUP-ATTRIBUTE-ORDER")]
-    public async Task An_older_recovery_after_an_applied_commit_with_a_lost_reply_keeps_the_newer_attributes()
+    public async Task A_commit_that_applied_and_then_failed_keeps_the_newer_attributes_through_the_older_recovery()
     {
         await using var f = await Start("wf_group_order_applied");
         await using var w = Host(f, new SuiteScripts());
         var c = await f.OpenClient();
         var store = Store(w);
+        var executor = w.Services.GetRequiredService<SqExecutor>();
         var a = await ClaimedAsync(f, w, c, 0);
         var x = await ClaimedAsync(f, w, c, 1);
         await PoisonWaitsAsync(f);
 
-        // B (snapshot 2) commits but its reply is lost; its check finds it. Then A (snapshot 1) shares a commit that fails, and A's
-        // check writes A's rows: B's attributes stay, as the run row records B's snapshot whatever happened to B's reply.
-        var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Command(a.Attempt));
-        await store.SaveStepAsync(a.Run, a.Attempt, "sB", Step("sB"), Attempts, Status("new"), Ct, attributeSeq: 2);
-        Assert.Equal(1, lost.Fired);
+        // A (snapshot 1) shares a commit that fails, so A waits for its recovery. B (snapshot 2) queues meanwhile, and a renewal-lane
+        // write holds the writer until A's check has queued too: B and A's check share the next group, whose COMMIT applies and then
+        // fails right after, before any reply or after-commit callback (the seam), so every write of it gets an unknown outcome.
+        var armed = 0;
+        w.Services.GetRequiredService<SqliteWorkflowStore>().AfterCommitTest = () =>
+        {
+            if (Interlocked.Exchange(ref armed, 0) == 1)
+            {
+                throw new InvalidOperationException("injected: the COMMIT applied, then failed");
+            }
+        };
+        var hold = f.ArmFault(FaultPoint.AfterMutation, FaultSpec.Barrier, new FaultTarget { CommandId = x.Attempt, Step = 1 });
         var (stepA, poison) = await QueueBehindWriterAsync(w, () => (
             store.SaveStepAsync(a.Run, a.Attempt, "sA", Step("sA"), Attempts, Status("old"), Ct, attributeSeq: 1),
             ResolvePoisonAsync(store, x)));
-        await stepA;
+        Task stepB;
+        Task<bool> paired;
+        try
+        {
+            await DriverFixture.WaitAtBarrier(hold);
+            stepB = store.SaveStepAsync(a.Run, a.Attempt, "sB", Step("sB"), Attempts, Status("new"), Ct, attributeSeq: 2);
+            paired = executor.WriteAsync(SqLane.Renewal, _ => SpinWait.SpinUntil(() => executor.QueuedSharedWrites >= 2, TimeSpan.FromSeconds(30)), Ct);
+            Interlocked.Exchange(ref armed, 1); // the poisoned group's COMMIT fails by itself, so the seam fires on the next one
+        }
+        finally
+        {
+            DriverFixture.ReleaseBarrier(hold);
+        }
+
+        Assert.True(await paired, "A's check did not queue behind B");
         await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => poison);
+        await stepB; // its own check finds it committed
+        Assert.Equal(a.Attempt, (await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => stepA)).CommandId); // its check's outcome unknown too
+        Assert.Equal(0, armed);
         Assert.Equal(2, await Steps(f, a.Run));
+        Assert.Equal(1, await StatusIs(f, a.Run, "new"));
+
+        // A's next resolution (here written again directly) still leaves B's newer value.
+        await store.SaveStepAsync(a.Run, a.Attempt, "sA", Step("sA"), Attempts, Status("old"), Ct, attributeSeq: 1);
         Assert.Equal(1, await StatusIs(f, a.Run, "new"));
     }
 
