@@ -589,6 +589,10 @@ producer.
 
 ### WF23 cold installation
 
+The [retained `7990cf4b` feed](evidence/workflows-post-base/candidate-7990cf4b.json)
+passed 27/27 checks on each store, including setup and the dashboard
+step-link walk. All 13 hashes matched the WF21 manifest after installation.
+
 The [same 13 packages](evidence/workflows-post-base/integrated-packages.json)
 from the `3c805468` upgrade rehearsal matched by hash before and after the
 fresh-store installation. All three stores passed 26/26 checks, including

@@ -29,5 +29,19 @@
       "sha256": "285bb2273e95b85b1683709c93f4e8f7b134f5449e2da41f88092dd050520b68"
     }
   },
-  "feedCheckLogSha256": "71a5856a039cd33059ef7228e31d0f98e1f06118b89393ae6411cf484e3f9248"
+  "feedCheckLogSha256": "71a5856a039cd33059ef7228e31d0f98e1f06118b89393ae6411cf484e3f9248",
+  "wf23": {
+    "postgres": {
+      "passed": 27,
+      "sha256": "05d11c7ef1cddfb9cdd182b1172492f9590168794f662f89089bbb88f61b637c"
+    },
+    "sqlite": {
+      "passed": 27,
+      "sha256": "c0790e19033ec517587b820e4a68d45c5cb183bbecbbbb06a1434fa7d41138f3"
+    },
+    "redis": {
+      "passed": 27,
+      "sha256": "d6ed27074317671661501fc96183fc74888354908c4885d5b4a561871f7cac25"
+    }
+  }
 }
