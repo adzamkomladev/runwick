@@ -409,7 +409,8 @@ internal static partial class WorkflowBench
         return code;
     }
 
-    static Task<Stage2Mode.Setup> SetupAsync(Args a, string store, WfProbe probe, bool withWorker = true) =>
+    static Task<Stage2Mode.Setup> SetupAsync(Args a, string store, WfProbe probe, bool withWorker = true,
+        Action<string>? onJobReturned = null) =>
         Stage2Mode.BuildAsync(a, store, o =>
             {
                 if (a.OptStr("lease-seconds") is not null)
@@ -422,7 +423,7 @@ internal static partial class WorkflowBench
             services: sc =>
             {
                 sc.AddSingleton(probe);
-                sc.AddSingleton(new LoadBehaviour(TimeSpan.FromMilliseconds(a.Double("body-ms", 0))));
+                sc.AddSingleton(new LoadBehaviour(TimeSpan.FromMilliseconds(a.Double("body-ms", 0))) { OnReturned = onJobReturned });
             },
             configure: r =>
             {
@@ -902,7 +903,10 @@ internal static partial class WorkflowBench
         }
 
         var payload = a.Int("payload", 1024);
-        await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
+        var returns = new ConcurrentDictionary<long, int>();
+        void RecordReturn(string sequence) =>
+            returns.AddOrUpdate(long.Parse(sequence, System.Globalization.CultureInfo.InvariantCulture), 1, (_, count) => count + 1);
+        await using var setup = await SetupAsync(a, store, probe, onJobReturned: RecordReturn).ConfigureAwait(false);
         var sp = setup.Provider;
         probe.Hook(sp.GetRequiredService<WorkerEngine>());
         var hosted = Hosted(sp);
@@ -979,8 +983,7 @@ internal static partial class WorkflowBench
             var finished = jobs.Count(probe.JobFinishedAt.ContainsKey);
             safety["ordinaryJobsAccepted"] = jobs.Count;
             safety["ordinaryJobsFinished"] = finished;
-            accounted &= jobs.Count > 0 && finished == jobs.Count && LoadHandler.Returned == jobs.Count;
-            safety["ordinaryBodiesReturned"] = LoadHandler.Returned;
+            accounted &= jobs.Count > 0 && finished == jobs.Count;
             if (drained)
             {
                 // Finish hooks include activation jobs. Independently enumerate
@@ -1024,6 +1027,37 @@ internal static partial class WorkflowBench
         }
 
         await StopAsync(hosted).ConfigureAwait(false);
+        // Join only after shutdown: a body may return before DispatchAsync
+        // supplies the job ID, or after a replacement attempt has settled.
+        if (arm != "wf")
+        {
+            var anomalies = new JsonArray();
+            var mismatches = 0;
+            foreach (var sequence in offers.Accepted.Keys.Where(IsJob).Union(returns.Keys))
+            {
+                var known = offers.Accepted.TryGetValue(sequence, out var id) && IsJob(sequence);
+                var count = returns.GetValueOrDefault(sequence);
+                if (known && count == 1)
+                {
+                    continue;
+                }
+
+                mismatches++;
+                if (anomalies.Count < 20)
+                {
+                    anomalies.Add(new JsonObject
+                    {
+                        ["sequence"] = sequence, ["jobId"] = known ? id.ToString("D") : null, ["returns"] = count,
+                    });
+                }
+            }
+
+            safety["ordinaryBodiesReturned"] = LoadHandler.Returned;
+            safety["ordinaryReturnMismatches"] = mismatches;
+            safety["ordinaryReturnSamples"] = anomalies;
+            accounted &= mismatches == 0 && LoadHandler.Returned == jobs.Count;
+        }
+
         var losses = probe.Counts.Counter("authorityLost");
         var committed = probe.Counts.Counter("step.attempts:succeeded");
         safety["authorityLost"] = losses;

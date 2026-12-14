@@ -1552,6 +1552,29 @@ at 4/s it completed 32/32 with no refusals. An undrained run with 234 still
 outstanding failed, as did an invalid arm. See [counts and raw result
 hashes](evidence/workflows-post-base/c-identities.json).
 
+For new C job and mixed runs, the handler records each successful
+return against the offer sequence in the payload. After shutdown the
+harness joins those sequences to accepted job IDs. This catches a
+missing return offset by a duplicate even when aggregate counts match.
+`ordinaryReturnMismatches` counts affected sequences; `ordinaryReturnSamples`
+retains up to 20 with the return count and accepted job ID, if known.
+The summary requires zero mismatches and an empty sample list alongside
+the persisted execution checks. Older results lack this evidence.
+
+The `valid_steady` predicate passed 21 offline checks across job,
+mixed and workflow-only arms. With matching totals, job and mixed
+records failed for missing, nonzero or Boolean mismatch counts and
+missing or nonempty samples. These synthetic checks exercise the
+predicate only; they are not performance samples.
+
+Six-second SQLite Release probes passed with 24/24 ordinary returns
+in the job arm and 12/12 in mixed. A detached negative control
+attributed sequence 2's return to sequence 4. The aggregate still
+matched 12/12 and persisted executions remained valid. The harness
+reported both job IDs with counts zero and two, failed safety and
+exited 3. Both analyzer builds had zero warnings and errors. This
+validates detection, not the cause of the earlier SQLite failure.
+
 ### Mixed C: one-hour development screen
 
 The [default-admission follow-up](evidence/workflows-post-base/restart-screen.json)

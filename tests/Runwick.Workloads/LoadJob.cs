@@ -37,7 +37,10 @@ public sealed record ThrottledJob(string Id) : IQueueJob;
 public sealed record ForeignJob(string Id) : IQueueJob;
 
 /// <summary>Handler duration for this worker process (0 = no-op); every <see cref="SlowEvery"/>-th job by sequence takes <see cref="SlowDelay"/> instead.</summary>
-public sealed record LoadBehaviour(TimeSpan Delay, int SlowEvery = 0, TimeSpan SlowDelay = default);
+public sealed record LoadBehaviour(TimeSpan Delay, int SlowEvery = 0, TimeSpan SlowDelay = default)
+{
+    internal Action<string>? OnReturned { get; init; }
+}
 
 internal sealed class LoadHandler(LoadBehaviour behaviour) : IJobHandler<LoadJob>
 {
@@ -68,6 +71,7 @@ internal sealed class LoadHandler(LoadBehaviour behaviour) : IJobHandler<LoadJob
         }
 
         Interlocked.Increment(ref Returned);
+        behaviour.OnReturned?.Invoke(job.Id);
     }
 }
 

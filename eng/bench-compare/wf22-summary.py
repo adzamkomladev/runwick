@@ -215,7 +215,9 @@ def valid_steady(r, j):
     if arm != "wf" and (any(value(j, "safety." + key, "") != jobs for key in
                             ("ordinaryJobsAccepted", "ordinaryJobsFinished", "ordinaryBodiesReturned"))
                         or any(value(j, "safety." + key, "") != 0 for key in
-                               ("acceptedJobIdsMissing", "unexpectedOrRepeatedJobIds", "invalidJobExecutions"))):
+                               ("acceptedJobIdsMissing", "unexpectedOrRepeatedJobIds", "invalidJobExecutions",
+                                "ordinaryReturnMismatches"))
+                        or get(j, "safety.ordinaryReturnSamples") != []):
         return False
     return (value(j, "safety.authorityLost", "") == 0
             and all(value(j, "safety." + key, "") == total - jobs for key in ("storeCompleted", "observedCompleted", "committedSteps"))
