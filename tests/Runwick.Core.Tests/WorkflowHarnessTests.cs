@@ -714,14 +714,19 @@ public sealed class WorkflowHarnessTests
         scripts.Hit("busy");
         scripts.Scripts["order"] = async (_, wf, _) =>
         {
-            await wf.StepAsync("price", new Price<int>(scripts), 7);
-            return "unreachable";
+            var price = await wf.StepAsync("price", new Price<int>(scripts), 7);
+            return $"price {price}";
         };
         var run = (await f.H.StartAsync(new SuiteWorkflow("order"))).RunId;
         await WaitState(f, run, "needs_attention");
         Assert.Equal(RunwickErrorCodes.WorkflowStepRetriesExhausted, (await Read(f, run)).Head.ErrorCode);
         Assert.Equal((3, 1), (scripts.Count("price"), scripts.Count("invoke:order")));
-        Assert.Equal(3, Assert.Single((await Read(f, run)).Steps).Attempts);
+        var failed = Assert.Single((await Read(f, run)).Steps);
+        Assert.Equal(3, failed.Attempts);
+        var control = f.Services.GetRequiredService<IWorkflowControl>();
+        Applied(await control.SupplyResultAsync(await Cmd(f, run), failed.StepId, "19"), "result_supplied");
+        Assert.Equal("price 19", await Result(f, run));
+        Assert.Equal(3, scripts.Count("price"));
     }
 
     sealed class DelayedQuote(SuiteScripts scripts) : IWorkflowStep<Dictionary<string, int>, int>

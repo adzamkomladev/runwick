@@ -150,7 +150,7 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
             return Refuse(StoreStatus.NotFound, "workflow_step_not_found");
         }
 
-        // The type is the step's own recorded one, never one the caller names (24 §17.4); the store still checks it against the digest.
+        // The type is the step's own recorded one, never one the caller names (24 §17.4).
         byte[] bytes;
         try
         {
@@ -174,7 +174,10 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
             return Refuse(StoreStatus.InvalidRequest, ex.Code, ex.Message);
         }
 
-        var reply = await Apply(command, action with { Value = bytes, ResultType = step.ResultType }, ct)
+        // A reusable step's digest includes its input, which is not stored
+        // separately. Fence the exact digest we bound, not an inline digest
+        // reconstructed from the result type alone.
+        var reply = await Apply(command, action with { Value = bytes, ResultType = step.ResultType, ExpectedStepDigest = step.FailedDigest }, ct)
             .ConfigureAwait(false);
         if (reply.Value is not null && !reply.Replayed)
         {

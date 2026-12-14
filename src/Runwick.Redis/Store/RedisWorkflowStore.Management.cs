@@ -659,7 +659,10 @@ internal sealed partial class RedisWorkflowStore
         var steps = Records('s').Values.Select(v => Dec<WfStep>(v)).Select(s => new WorkflowStepRow(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence,
             s.State, !values ? null : s.Result ?? (results.TryGetValue(s.StepId, out var r) ? (byte[])r! : null), s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation,
             s.CreatedAt, s.CompletedAt, s.ResultType)
-        { DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom, HasResult = s.HasResult || s.Result is not null || results.ContainsKey(s.StepId) })
+        {
+            DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom, HasResult = s.HasResult || s.Result is not null || results.ContainsKey(s.StepId),
+            FailedDigest = s.State == "failed" ? s.Digest : null,
+        })
             .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).ToList();
         var attempts = Records('t').Select(kv => (Step: kv.Key[..kv.Key.LastIndexOf('|')], Attempt: Dec<StepAttempt>(kv.Value)))
             .Select(x => new WorkflowAttemptRow(x.Step, x.Attempt.Attempt, x.Attempt.StartedAt, x.Attempt.EndedAt, x.Attempt.Outcome, x.Attempt.ErrorCode,

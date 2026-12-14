@@ -923,8 +923,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 }
 
                 var supply = a.Kind == WorkflowAction.SupplyResult;
-                if (supply && (a.Value is null || a.ResultType is null
-                    || !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType).AsSpan().SequenceEqual(step.Digest)))
+                if (supply && !a.CanSupply(step.ResultType, step.Digest))
                 {
                     return No(StoreStatus.InvalidRequest, "workflow_result_type_mismatch", $"Step '{step.Name}' was not declared with {a.ResultType}.");
                 }
@@ -968,7 +967,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 new Dictionary<string, string>(r.Attributes, StringComparer.Ordinal),
                 [.. r.Steps.Values.OrderBy(s => s.Step.Ordinal).Select(s => new WorkflowStepRow(s.Step.StepId, s.Step.Ordinal, s.Step.Kind, s.Step.Name,
                     s.Step.Key, s.Step.Occurrence, s.Step.State, s.Step.Result, s.Step.ErrorCode, s.Step.ErrorMessage, s.Step.Attempts, 1, s.CreatedAt,
-                    s.CompletedAt, s.Step.ResultType) { DependsOn = s.Step.DependsOn })],
+                    s.CompletedAt, s.Step.ResultType) { DependsOn = s.Step.DependsOn, FailedDigest = s.Step.State == "failed" ? s.Step.Digest : null })],
                 [.. r.Attempts.Select(x => new WorkflowAttemptRow(x.Key.Step, x.Value.Attempt, x.Value.StartedAt, x.Value.EndedAt, x.Value.Outcome,
                     x.Value.ErrorCode))],
                 [.. r.Waits.Values.Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId, w.Result, w.ErrorCode,

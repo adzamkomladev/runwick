@@ -88,6 +88,57 @@ public abstract class WorkflowManagementTestsBase
     static async Task WaitState(WorkerHost w, Guid run, string state) =>
         await WorkerHost.WaitUntil(() => Session(w).GetWorkflowAsync(Admin, run, Ct).GetAwaiter().GetResult().Run.State == state, Long, $"run {run} {state}");
 
+    sealed class UnavailablePrice(SuiteScripts scripts) : IWorkflowStep<int, int>
+    {
+        public Task<StepResult<int>> RunAsync(int input, IStepContext context)
+        {
+            scripts.Hit("price");
+            return Task.FromResult(StepResult<int>.Failed("price_missing", "Reconcile price."));
+        }
+    }
+
+    [Fact]
+    [Trait("Case", "WF04")]
+    [Trait("Case", "WF34")]
+    public async Task Supply_result_preserves_the_reusable_input_contract_and_replays_after_completion()
+    {
+        await using var f = await Start("wf_price");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["price"] = async (_, wf, _) =>
+        {
+            var price = await wf.StepAsync("quote", new UnavailablePrice(scripts), 7, key: "book");
+            return $"price {price}";
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("price"), ct: Ct)).RunId;
+        await WaitState(w, run.Value, "needs_attention");
+        var detail = await session.GetWorkflowAsync(Admin, run.Value, Ct);
+        var step = Assert.Single((await session.ListWorkflowStepsAsync(Admin, run.Value, cancellationToken: Ct)).Items);
+        // A valid typed value bound to a different step intent must not
+        // replace this row, even with the current revision and generation.
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var other = new WorkflowAction(WorkflowAction.SupplyResult)
+        {
+            StepId = step.StepId, ResultType = step.ResultType, Value = "19"u8.ToArray(),
+            ExpectedStepDigest = WorkflowValues.StepDigest("step", "quote", "book", step.Occurrence, step.ResultType!),
+            SuppliedDigest = Convert.ToHexStringLower(WorkflowValues.InputDigest("19"u8.ToArray())),
+        };
+        var refused = await store.ControlAsync(new WorkflowCommand(Guid.CreateVersion7(), run.Value, detail.Run.Revision,
+            new ControlActor("ops", null, "test", "different intent"), detail.Run.Generation), other, Ct);
+        Assert.Equal("workflow_result_type_mismatch", refused.Error?.Code);
+        var command = Command(detail, "reconciled") with { StepId = step.StepId, Value = JsonValue.Create(19) };
+        var wrong = await Assert.ThrowsAsync<ManagementValidationException>(() => session.ControlWorkflowAsync(Admin, run.Value,
+            "supply-result", command with { Value = JsonValue.Create("wrong") }, Ct));
+        Assert.Equal("workflow_result_type_mismatch", wrong.Code);
+        var applied = await session.ControlWorkflowAsync(Admin, run.Value, "supply-result", command, Ct);
+        Assert.True(applied.Succeeded && !applied.Replayed);
+        Assert.Equal("price 19", (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        Assert.Equal(applied with { Replayed = true }, await session.ControlWorkflowAsync(Admin, run.Value, "supply-result", command, Ct));
+        Assert.Equal(1, scripts.Count("price"));
+    }
+
     static WorkflowControlRequest Command(WorkflowDetail d, string? reason = null) =>
         new(Guid.CreateVersion7(), d.Run.Revision, d.Run.Generation, reason);
 

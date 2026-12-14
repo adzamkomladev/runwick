@@ -470,6 +470,8 @@ A management signal (by run ID or business ID) is checked against the open wait 
 
 Supply-result binds the JSON to the step's recorded result type (`wf_steps.result_type`, the CLR type's full name, written at the step's save) with the run serializer profile (`runwick.json` v1, strict numbers); JSON that does not bind is 400 `workflow_result_type_mismatch`, more than 256 KiB is `workflow_limit_exceeded`, and a void step takes only `null`. A step saved before B5 has no recorded type and refuses a supplied value.
 
+The store compares the bound type and the exact failed-step digest read during binding with the row under the write fence. A reusable step keeps its original input-bound digest when the operator supplies the result. Neither the type nor the digest is caller input or part of the command fingerprint; a lost reply can still be replayed after the failed row is replaced.
+
 `POST workflows/{id}/payload:reveal` (input, result, event by inbox sequence, step result, wait result) and `…/error:reveal` (run error, cleanup error, compensation error, step or wait error message) select the target in the body. The audit row (`RevealPayload`/`RevealError`, target kind `workflow`, details `{target}`) commits first, in a transaction that also checks the run still exists and its detail has not expired; only then are the bytes read and returned.
 
 ### 17.5 HTTP and CLI

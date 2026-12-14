@@ -149,8 +149,7 @@ internal sealed partial class SqliteWorkflowStore
                 }
 
                 var supply = a.Kind == WorkflowAction.SupplyResult;
-                if (supply && (a.Value is null || a.ResultType is null
-                    || !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType).AsSpan().SequenceEqual(step.Digest)))
+                if (supply && !a.CanSupply(step.Type, step.Digest))
                 {
                     return No(tx, StoreStatus.InvalidRequest, "workflow_result_type_mismatch", $"Step '{step.Name}' was not declared with {a.ResultType}.");
                 }

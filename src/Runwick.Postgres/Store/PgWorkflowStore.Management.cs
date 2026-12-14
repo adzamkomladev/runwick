@@ -196,12 +196,15 @@ internal sealed partial class PgWorkflowStore : IWorkflowAlignmentStore
         var attributes = analysis ? [] : Collect("SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run", r => (r.GetString(0), r.GetString(1)));
         var steps = Collect($"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
-                   result_type, depends_on, inherited_from, result IS NOT NULL
+                   result_type, depends_on, inherited_from, result IS NOT NULL, CASE WHEN state = 'failed' THEN digest END
             FROM runwick.wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
             """, r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), r.GetString(6),
             r.IsDBNull(7) ? null : (byte[])r[7], Text(r, 8), Text(r, 9), r.GetInt32(10), r.GetInt32(11), r.GetFieldValue<DateTimeOffset>(12),
             r.GetFieldValue<DateTimeOffset>(13), Text(r, 14))
-            { DependsOn = WorkflowValues.SplitDepends(Text(r, 15)), InheritedFrom = Id(r, 16), HasResult = r.GetBoolean(17) });
+            {
+                DependsOn = WorkflowValues.SplitDepends(Text(r, 15)), InheritedFrom = Id(r, 16), HasResult = r.GetBoolean(17),
+                FailedDigest = r.IsDBNull(18) ? null : (byte[])r[18],
+            });
         var attempts = Collect("""
             SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick.wf_step_attempts WHERE run_id = @run
             ORDER BY started_at, step_id, attempt

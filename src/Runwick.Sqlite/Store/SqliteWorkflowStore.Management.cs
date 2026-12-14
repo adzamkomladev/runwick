@@ -209,11 +209,14 @@ internal sealed partial class SqliteWorkflowStore
 
         var steps = tx.Query(Q(tx, $"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
-                   result_type, depends_on, inherited_from, result IS NOT NULL
+                   result_type, depends_on, inherited_from, result IS NOT NULL, CASE WHEN state = 'failed' THEN digest END
             FROM runwick_wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
             """).P("run", runId), r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5),
             r.GetString(6), r.IsDBNull(7) ? null : r.Blob(7), r.StrN(8), r.StrN(9), r.GetInt32(10), r.GetInt32(11), r.Time(12), r.Time(13), r.StrN(14))
-            { DependsOn = WorkflowValues.SplitDepends(r.StrN(15)), InheritedFrom = r.UuidN(16), HasResult = r.GetInt64(17) != 0 });
+            {
+                DependsOn = WorkflowValues.SplitDepends(r.StrN(15)), InheritedFrom = r.UuidN(16), HasResult = r.GetInt64(17) != 0,
+                FailedDigest = r.IsDBNull(18) ? null : r.Blob(18),
+            });
         var attempts = tx.Query(Q(tx, """
             SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick_wf_step_attempts WHERE run_id = @run
             ORDER BY started_at, step_id, attempt

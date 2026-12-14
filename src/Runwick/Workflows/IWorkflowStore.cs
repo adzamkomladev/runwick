@@ -209,6 +209,14 @@ internal sealed record WorkflowAction(string Kind)
 
     public string? ResultType { get; init; }
 
+    // The failed step read during binding. Like ResultType this is a write
+    // precondition, not part of the caller's receipt fingerprint.
+    public byte[]? ExpectedStepDigest { get; init; }
+
+    public bool CanSupply(string? storedType, byte[] digest) =>
+        Value is not null && ResultType is not null && ResultType == storedType
+        && ExpectedStepDigest is { Length: 32 } expected && expected.AsSpan().SequenceEqual(digest);
+
     /// <summary>The caller's canonical JSON digest, independent of the currently loaded step contract.</summary>
     public string? SuppliedDigest { get; init; }
 
@@ -486,6 +494,9 @@ internal sealed record WorkflowCountCell(string Name, int Version, string Queue,
 internal sealed record WorkflowStepRow(string StepId, int Ordinal, string Kind, string Name, string? Key, int Occurrence, string State, byte[]? Result,
     string? ErrorCode, string? ErrorMessage, int Attempts, int Generation, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt, string? ResultType)
 {
+    /// <summary>Failed-step binding witness for supply-result; never projected to management callers.</summary>
+    public byte[]? FailedDigest { get; init; }
+
     public IReadOnlyList<string>? DependsOn { get; init; }
 
     /// <summary>The run a fork copied this record from (24 §13.5): its effect is that run's, never undone here.</summary>
