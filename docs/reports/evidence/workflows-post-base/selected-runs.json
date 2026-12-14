@@ -2752,5 +2752,372 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "restart-listener/Postgres.trx": {
+    "start": "2026-12-14T16:28:52.7088732+01:00",
+    "finish": "2026-12-14T16:29:08.0714548+01:00",
+    "sha256": "a7af141881d71dc44bec45e7b9b8ffa7b100c9010d5d1fb08d51ad0447712d89",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "restart-listener/Redis.trx": {
+    "start": "2026-12-14T16:29:24.7908304+01:00",
+    "finish": "2026-12-14T16:29:33.2292653+01:00",
+    "sha256": "9d405b8012c149874206ffc1008e771ff037a4a624f7767d099685f049a6a9d3",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "restart-listener/Sqlite.trx": {
+    "start": "2026-12-14T16:28:23.3927916+01:00",
+    "finish": "2026-12-14T16:28:33.9113405+01:00",
+    "sha256": "87f5bdb7a7b6d2b77855581560270eaf8c8a75469bd01af95b1b2dd871593a32",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "supply-strong/AspNetCore-Postgres.trx": {
+    "start": "2026-12-14T16:27:31.1108026+01:00",
+    "finish": "2026-12-14T16:27:46.1747964+01:00",
+    "sha256": "a0c2f255c5ef2c91258f36b5064c8beb845851ef454d36b1f5e0dd8c3e5e5c73",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/AspNetCore-Redis.trx": {
+    "start": "2026-12-14T16:28:02.0606149+01:00",
+    "finish": "2026-12-14T16:28:14.9497281+01:00",
+    "sha256": "d4e312b496b6d17ce77ae6153ee542c309694ff996b8f214e0b2343890fc5993",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/AspNetCore-Sqlite.trx": {
+    "start": "2026-12-14T16:27:48.4315428+01:00",
+    "finish": "2026-12-14T16:27:58.7269108+01:00",
+    "sha256": "5abb6af93c4baec9aac53130741fc79e70675a752de268e5f2f42b7daebeb5e2",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/Cli-Postgres.trx": {
+    "start": "2026-12-14T16:28:17.4957298+01:00",
+    "finish": "2026-12-14T16:28:31.9938250+01:00",
+    "sha256": "f243f903ed394ab649246d124016e10e8f9b695699a5f125c487b1eb2c4d228e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/Cli-Redis.trx": {
+    "start": "2026-12-14T16:28:48.6440257+01:00",
+    "finish": "2026-12-14T16:28:58.8691131+01:00",
+    "sha256": "cca8ba49a25df795c29b3376906f2c124263cf6c5f5eb5a53e06d67e1b4411e2",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/Cli-Sqlite.trx": {
+    "start": "2026-12-14T16:28:36.1233606+01:00",
+    "finish": "2026-12-14T16:28:44.8418333+01:00",
+    "sha256": "365a3771c17e6ce9f7c0d058dd21985dea976611995fc6efd982b708e027e692",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/Dashboard-Postgres.trx": {
+    "start": "2026-12-14T16:29:01.0361928+01:00",
+    "finish": "2026-12-14T16:29:15.5264005+01:00",
+    "sha256": "775b8b5664d2def762239da46bef786ab24161e3fdbb23c844d5c594862c3ffa",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/Dashboard-Redis.trx": {
+    "start": "2026-12-14T16:29:29.9198097+01:00",
+    "finish": "2026-12-14T16:29:37.7404005+01:00",
+    "sha256": "4b1ccb73324397f3f319051c632673a9119809f083eb437e3781e98265726ca7",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/Dashboard-Sqlite.trx": {
+    "start": "2026-12-14T16:29:17.7092799+01:00",
+    "finish": "2026-12-14T16:29:28.2156132+01:00",
+    "sha256": "fb1c2cca5c28f785833da06dc25fb356cc67cfbfb1b542174bb280c95e3a11e2",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/provider-Postgres.trx": {
+    "start": "2026-12-14T16:26:55.2319857+01:00",
+    "finish": "2026-12-14T16:27:08.9462677+01:00",
+    "sha256": "ec3e4922da79cf46a7ff2cb1813dddeb6e991bf19001b42c4431dea5acfc6f0d",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/provider-Redis.trx": {
+    "start": "2026-12-14T16:27:19.7368011+01:00",
+    "finish": "2026-12-14T16:27:28.5145979+01:00",
+    "sha256": "c64fea2d1e4351bade6096b5f28a35847dd87cb0e115a02356b77e2e6fe817a0",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "supply-strong/provider-Sqlite.trx": {
+    "start": "2026-12-14T16:27:11.2608142+01:00",
+    "finish": "2026-12-14T16:27:17.7487454+01:00",
+    "sha256": "26d7cd143a7e9904640c4d6ae5c5adf722635164c557b059e985bd7794fa8494",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-AspNetCore-Postgres.trx": {
+    "start": "2026-12-14T16:29:52.2920830+01:00",
+    "finish": "2026-12-14T16:30:11.8660262+01:00",
+    "sha256": "2633c6084055ca91dc6f477bdad1eb0297932f65cdd02ca3da777e9bb6f3ef9f",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-AspNetCore-Redis.trx": {
+    "start": "2026-12-14T16:30:26.7714750+01:00",
+    "finish": "2026-12-14T16:30:35.8733544+01:00",
+    "sha256": "c35b4671d5d7fa4de86db637b10d17d268b9baeac8cc1c26992be31b7ca8e384",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-AspNetCore-Sqlite.trx": {
+    "start": "2026-12-14T16:30:14.2431988+01:00",
+    "finish": "2026-12-14T16:30:24.9834223+01:00",
+    "sha256": "7746d06de7706a475fe7ebf5133d73e20b7258dc388008cadb7f7d347520857c",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-Cli-Postgres.trx": {
+    "start": "2026-12-14T16:30:37.7314782+01:00",
+    "finish": "2026-12-14T16:30:54.4554045+01:00",
+    "sha256": "e193e23988362a643ffa0e0ee5f7bf27feccbd8ca9cd702d7ce38babb2d0bffc",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-Cli-Redis.trx": {
+    "start": "2026-12-14T16:31:12.2211498+01:00",
+    "finish": "2026-12-14T16:31:23.4981624+01:00",
+    "sha256": "7500025a23495e9c9f0e11f110783a3e79daa0c82951e35ff6a42ce8589c1087",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-Cli-Sqlite.trx": {
+    "start": "2026-12-14T16:30:57.0889001+01:00",
+    "finish": "2026-12-14T16:31:09.9525660+01:00",
+    "sha256": "2fbf72c362207e3c85fed2220257042db8e20d4f0d8665057b67bd0653737ab9",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-Dashboard-Postgres.trx": {
+    "start": "2026-12-14T16:31:25.5216918+01:00",
+    "finish": "2026-12-14T16:31:40.5660304+01:00",
+    "sha256": "bc5ddd2af0a6b2dca3ffb602db301cd26d05b73944d54a4aeee1fcba890244a2",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-Dashboard-Redis.trx": {
+    "start": "2026-12-14T16:31:59.8602941+01:00",
+    "finish": "2026-12-14T16:32:12.2731998+01:00",
+    "sha256": "90afc380b19e7190de2592c341a3027c1c537728f9f169d388c606f228fca5c4",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-strong/repair-Dashboard-Sqlite.trx": {
+    "start": "2026-12-14T16:31:42.9778405+01:00",
+    "finish": "2026-12-14T16:31:56.4720642+01:00",
+    "sha256": "985e0bc436f62eb4b14974a6e47df7d7098de56c81b1bf7206ebd8ce71bd4bd9",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "supply-input/red/core.trx": {
+    "start": "2026-12-14T16:23:27.7344951+01:00",
+    "finish": "2026-12-14T16:23:32.8013312+01:00",
+    "sha256": "8170f1ca9051bf44450676982f09116e9dfdc52727a36b4ba662b0de5dec6da6",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Core.Tests.WorkflowHarnessTests.Exhausting_a_reusable_step_parks_without_spending_another_invocation"
+    ]
+  },
+  "supply-input/red/sqlite.trx": {
+    "start": "2026-12-14T16:23:51.9908068+01:00",
+    "finish": "2026-12-14T16:23:59.2333478+01:00",
+    "sha256": "bd4ef7df0abbba2d7fe93662d324bee75aa02fa7264ba08d1a76576731e5101e",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowManagementTests.Supply_result_preserves_the_reusable_input_contract_and_replays_after_completion"
+    ]
+  },
+  "supply-input/green/AspNetCore.trx": {
+    "start": "2026-12-14T16:29:43.9535849+01:00",
+    "finish": "2026-12-14T16:30:38.0848782+01:00",
+    "sha256": "57cb649ee16614999a1b51a70b8b33e280a4d8e78541cf964c5aa69ecffc3aa8",
+    "outcomes": {
+      "Passed": 12
+    },
+    "failures": []
+  },
+  "supply-input/green/Cli.trx": {
+    "start": "2026-12-14T16:30:51.3911569+01:00",
+    "finish": "2026-12-14T16:31:45.7778694+01:00",
+    "sha256": "baef0928506ad331cd14f4d2a3d7fc6238a837149b6fba6020ba2124a716c1c2",
+    "outcomes": {
+      "Passed": 12
+    },
+    "failures": []
+  },
+  "supply-input/green/Dashboard.trx": {
+    "start": "2026-12-14T16:32:05.7021821+01:00",
+    "finish": "2026-12-14T16:32:45.7309183+01:00",
+    "sha256": "d2ec43732f1a49f48776009adb63329c313a657d36ee3f61e5664b981900d229",
+    "outcomes": {
+      "Passed": 12
+    },
+    "failures": []
+  },
+  "supply-input/green/Postgres.trx": {
+    "start": "2026-12-14T16:26:06.6176344+01:00",
+    "finish": "2026-12-14T16:27:24.4668348+01:00",
+    "sha256": "e6eec0ece3a6870d1ed77d3d1f6fc7f35c4c0608f54e19b397f04d86d4b30406",
+    "outcomes": {
+      "Passed": 37
+    },
+    "failures": []
+  },
+  "supply-input/green/Redis.trx": {
+    "start": "2026-12-14T16:28:37.7710154+01:00",
+    "finish": "2026-12-14T16:29:23.5496310+01:00",
+    "sha256": "5397f24cd973153c551df45faa0323a5af1f50e7b53b3d1c2f45cff434871d69",
+    "outcomes": {
+      "Passed": 36
+    },
+    "failures": []
+  },
+  "supply-input/green/Sqlite.trx": {
+    "start": "2026-12-14T16:27:38.3039600+01:00",
+    "finish": "2026-12-14T16:28:18.6611961+01:00",
+    "sha256": "51fe7326178d43a2298f1e69072aac5912ec7a2203ffb7ba7d090d3e0136d08b",
+    "outcomes": {
+      "Passed": 37
+    },
+    "failures": []
+  },
+  "supply-input/green/core.trx": {
+    "start": "2026-12-14T16:25:09.0474919+01:00",
+    "finish": "2026-12-14T16:25:20.0128171+01:00",
+    "sha256": "e665f3a8d197a7736d4999be675badb22f9c9cb0315f99afe75c395b1a422579",
+    "outcomes": {
+      "Passed": 36
+    },
+    "failures": []
+  },
+  "purge-head/Postgres.trx": {
+    "start": "2026-12-14T16:32:35.2948408+01:00",
+    "finish": "2026-12-14T16:32:48.9035846+01:00",
+    "sha256": "c4326f597cbae5d8a62e525343cb11dc167f99f308b72d0e79b3549a9ce6055e",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "purge-head/Redis.trx": {
+    "start": "2026-12-14T16:33:04.3572993+01:00",
+    "finish": "2026-12-14T16:33:16.5394078+01:00",
+    "sha256": "fdbb9aac6f279d06c6005bb78a7708ff71cf6170fb2fc33465d3eea89288e690",
+    "outcomes": {
+      "Passed": 7
+    },
+    "failures": []
+  },
+  "purge-head/Sqlite.trx": {
+    "start": "2026-12-14T16:32:10.6298255+01:00",
+    "finish": "2026-12-14T16:32:18.9352000+01:00",
+    "sha256": "8e3868a41a398cfd5825080a14cdef8e01b3087b7953769a95379b4ee1a47897",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "full-base/attempt1/trx/core.trx": {
+    "start": "2026-12-14T14:24:49.7004793+01:00",
+    "finish": "2026-12-14T14:31:16.9578181+01:00",
+    "sha256": "8c205c1c92376cd905038a973a954c3714c06c17c1bacae08c3b04032dc6f6ae",
+    "outcomes": {
+      "Passed": 599
+    },
+    "failures": []
+  },
+  "full-base/attempt1/trx/sqlite.trx": {
+    "start": "2026-12-14T16:05:47.9698122+01:00",
+    "finish": "2026-12-14T16:15:52.7768043+01:00",
+    "sha256": "7342e412c48a038b0324e542f6f7c354792db00b1e6e5d97f9e6c0f44597f448",
+    "outcomes": {
+      "Passed": 250,
+      "NotExecuted": 1
+    },
+    "failures": []
+  },
+  "full-base/attempt1/trx/postgres.trx": {
+    "start": "2026-12-14T15:08:26.7119265+01:00",
+    "finish": "2026-12-14T16:05:46.0591754+01:00",
+    "sha256": "ece6d854245560d087e0e95f009c16ed65a144d5ff758f95cf1afd24846dba9c",
+    "outcomes": {
+      "Passed": 498,
+      "Failed": 8,
+      "NotExecuted": 2
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkerFaultTests.Unknown_reserve_begin_and_finish_exhaust_their_budgets_on_the_real_store",
+      "Runwick.Postgres.Tests.WorkflowAttributeFilterScaleTests.A_million_stored_runs_filter_by_one_and_two_attributes_within_the_budget_through_the_attribute_index",
+      "Runwick.Postgres.Tests.WorkflowLifecycleTests.An_all_group_records_partial_progress_across_a_restart_without_waking_and_resolves_once",
+      "Runwick.Postgres.Tests.WorkerFaultTests.Host_token_in_each_phase_bounds_shutdown_on_the_real_store(phase: \"before-stop\")",
+      "Runwick.Postgres.Tests.WorkerFaultTests.Finish_receipt_found_after_local_loss_and_after_receipt_expiry",
+      "Runwick.Postgres.Tests.WorkflowLifecycleTests.Cancellation_runs_the_checkpointed_cleanup_once_and_a_running_handler_is_cancelled_after_its_body_drains",
+      "Runwick.Postgres.Tests.WorkerTests.Host_killed_in_each_shutdown_phase_leaves_recoverable_leases",
+      "Runwick.Postgres.Tests.ReserveAndBeginTests.Each_job_gets_its_own_outcome_and_a_blocked_job_never_affects_the_others"
+    ]
   }
 }

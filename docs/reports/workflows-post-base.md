@@ -28,6 +28,22 @@ dotnet test "tests/Runwick.$store.Tests" -c Debug -m:2 --filter "$filter" --logg
 | SQLite | 10/11; isolated lost replies 5/5 | `wf.Finish` saw `Fired = 0`, expected 1. A reader can see the commit before the worker reaches the after-commit hook. The test now waits for the hook and still requires exactly one firing. |
 | Redis | 11/11 with AOF always | The first fixture used an incompatible server configuration. The corrected run includes layout 3 upgrade. |
 
+### Frozen Debug suite after host restart
+
+The recovered `750d38a1` run passed Core 599/599 and SQLite 250 with one
+gated skip. PostgreSQL had 498 passes, eight failures and two gated skips.
+The million-run WF44 fixture timed out during setup, before the management
+queries. The group-restart and cancellation/cleanup cases timed out.
+Five ordinary-job cases failed: Begin recovery invoked a body twice,
+shutdown took 6.7 s against 0.5 s, the late Finish receipt and killed-host
+checks timed out, and a batch expected to be blocked was applied. These
+are failures on the frozen tree; the cause is not established.
+
+The Redis fixture stopped during Core. The six projects using that fixture
+had connection failures and their first runs cannot establish conformance.
+The [selected TRX ledger](evidence/workflows-post-base/selected-runs.json)
+keeps the three independent projects under `full-base/attempt1/trx`.
+
 ## Findings and regression evidence (P1)
 
 Counts refer to separate runs, not a combined pass count. Each name below is a
@@ -124,6 +140,21 @@ step row. The second worker either resumed no earlier than due with the
 same key, or stopped at `workflow_replay_mismatch` without a second try
 after a quantity change. With the injected step cases, 4/4 per store passed.
 
+The isolated operator drill then exposed a supply-result defect: all four
+stores tried to reconstruct an inline step digest from the declared result
+type. A reusable step also binds its input. Core and SQLite reproduced the
+rejection of a valid integer; `a3fd3474` checks the recorded type and
+original failed-step digest under the write fence. Receipt replay still
+uses the caller's canonical JSON after the failed row is gone. Core passed
+36/36, PostgreSQL and SQLite 37/37 each, Redis 36/36, and the adapter
+selection 36/36. The strengthened case also rejects a different digest
+at the correct revision, accepts a corrected value and replays after
+completion without another step invocation. On `362bc85a` plus the fix
+and strengthened tests, locked restore and the full Debug build passed,
+as did eight provider cases including Redis lost replies, nine branch
+replays and nine repair replays. `99c6403b` requires both replays in CI:
+nine combined samples passed, and all 18 individual omissions failed.
+
 `5187f409` compared a mounted worker, a registered workerless dashboard
 and a host without the contract (WF14/17). All saw the same completed
 revision and charge without raw values. Only registered hosts advertised
@@ -162,11 +193,24 @@ alongside the detail hashes and purge marker. Independent fork pruning,
 expiry between pages, control refusal during purge and post-purge editing
 passed 4/4.
 
+`943a97b9` also checks the physical run head for leftover input, result,
+errors and compensation targets. The Redis check covers both the old inline
+result and the new length and result fields. PostgreSQL and SQLite passed
+4/4 each, Redis 7/7 including three interrupted expiry/purge cases.
+
 `c4b08fa1` held one step open while a sibling ran, parked, then replaced the
 worker with resource recording toggled. The two measured siblings each
 reported one overlapping attempt; a measured serial step reported zero.
 Unmeasured attempts had no readings. The management API preserved the
 earlier measurements across restart. Both directions passed on each store.
+
+`1552ae7d` attached a fresh listener only after the first worker stopped
+and a signal arrived offline. The observer saw one wake linked to the
+original caller trace, no baggage, one completion, no step or checkpoint
+spans and no repeated start or attempt counters. History contained both
+activations and one attempt. Including the adjacent success/backoff test,
+2/2 passed on each store. This replaces a worker host in process; the
+separate peer-kill cases cover process death.
 
 ### PostgreSQL snapshot and write fence
 
@@ -408,6 +452,17 @@ commands returned the original receipts with one history entry each.
 The CLI and dashboard agreed at 1/2 group members, the reusable ticket ran
 once and early wake replayed. All 346 network calls across 176 trace files
 were loopback with no DNS.
+
+The `repair` run on the older packages failed the same check on each
+store: after the interrupted retry/cancel file and both expected refusals,
+the valid integer was rejected too. The `supply` run packed `1a2a5207`
+with the supply fix and `7afc559d` fixture (hashes in the extended consumer
+ledger). All 34 checks passed per store. The replay flags progressed from
+`[true,false]` to `[true,true]`; stale revision and invalid JSON type left
+the current revision unchanged. Supplying 7 then resumed the release.
+The three receivers recorded local traces and metrics; all 478 network
+calls across 270 trace files stayed on loopback with no DNS. This feed
+predates the scoped-read and separate Redis result changes.
 
 ## CI and browser checks
 
@@ -898,6 +953,58 @@ canary to be marked expired with zero remaining detail records. These
 closed-loop checks do not qualify open-loop admission.
 The extended run snapshot `12e98b76` predates the comparison query,
 signal index and shared producer gate; it cannot qualify those changes.
+
+## Handoff gap coverage by provider
+
+This table tracks the specific missing checks in [B8 §8](workflows-base.md#8-conformance-verdicts-per-store-wf01wf44).
+**Base** means that handoff already reported a pass. **Added** means
+the missing scenario has development evidence here, often on separate
+commits. **Partial** means the listed evidence covers only part of the gap.
+None of these is a pass on a single release build.
+
+| Case | PostgreSQL | SQLite | Redis | Evidence or open clause |
+|---|---|---|---|---|
+| WF01 | Added | Added | Added | Unknown version and unsupported runtime input/signal, `02d970d3`, `d55dfe95` |
+| WF02 | Added | Added | Added | Saved routing, reversed keys and changed contract, `1f53d831` |
+| WF03 | Added | Added | Added | Retry after receipt cleanup, Redis rewind, `cd4a0537` |
+| WF04 | Added | Added | Added | Reusable step, delayed retry, changed input and supplied result, `e686aa4b`, `0a37c0f7`, `a3fd3474` |
+| WF05 | Base | Base | Base | Process kills, not power loss |
+| WF06 | Added | Added | Added | Capacity and message-ID reuse, `91f8631b` |
+| WF07 | Added | Added | Added | Four admission profiles and wake race, `cab29289`, `9c044c51` |
+| WF08 | Added | Added | Added | Pending retry, finish and manual resume races, `56cf2ff5`, `9c044c51` |
+| WF09 | Added | Added | Added | Cross-queue replies and child lifetime, `349b2c98`, `f0e6b447` |
+| WF10 | Added | Base | Added | Lost continuation reply and fresh client, `3472561f` |
+| WF11 | Partial | Partial | Partial | Lock order, client replacement and interrupted writes covered; no exhaustive command × fault matrix |
+| WF12 | Added | Added | Added | All misfire policies, materialization and manual trigger replay, `aa75d42a` |
+| WF13 | Added | Added | Added | Rerun and relay retry through expiry, `b2c58c68`, `3150768c`; physical detail counts |
+| WF14 | Partial | Partial | Partial | Unregistered host and scoped history reads, `5187f409`, `0fecf7d8`; timing equivalence unproven |
+| WF15 | Base | Base | Base | Command safety |
+| WF16 | Partial | Partial | Partial | Four surfaces at endpoint level; browser controls incomplete |
+| WF17 | Added | Added | Added | Workerless versus mounted, `5187f409` |
+| WF18 | Partial | Partial | Partial | Three-day rendering without tracing tested with synthetic elapsed time on SQLite browsers only |
+| WF19 | Added | Added | Added | Recording toggles, overlap and fresh listener, `c4b08fa1`, `1552ae7d`; earlier Redis timeout retained |
+| WF20 | Base | Base | Base | Telemetry safety |
+| WF21 | Added | Added | Added | Legacy rollback and enabled backup rehearsal, `9e32bae5` |
+| WF22 | **Fail** | **Fail** | **Fail** | B/C budgets and mixed admission failed; A controls inadequate |
+| WF23 | Base | Base | Base | Cold install; final candidate still needed |
+| WF24 | Base | Base | Base | Pump item replaces the 1 ms handover delay, `56cf2ff5`; submillisecond checks, `1a2a5207` |
+| WF25 | Added | Added | Added | Approval before wait, then peer death, `22a8f283` |
+| WF26 | Base | Base | Base | Wake recovery |
+| WF27 | Added | Added | Added | Trace-only change, `22a8f283` |
+| WF28 | Added | Added | Added | Correlated cut and endpoint rerun replay, `8988e5b4`, `79c875f9` |
+| WF29–30 | Base | Base | Base | Cancellation/refund and provider-specific transaction contracts |
+| WF31 | Added | Added | Added | Replayed/stale command repair counts, `2cd1266e` |
+| WF32–33 | Added | Added | Added | Branch replay, invalid input and correction on all endpoints, `381309b5`, `c2266546` |
+| WF34 | Added | Added | Added | Compensation replay and peer death before refund save, `6e5bdb52`, `c64301c8` |
+| WF35 | Added | Added | Added | Interrupted bulk, audit counts and duplicate targets, `850132aa`, `399b00e7` |
+| WF36 | Base | Base | Base | Any-group winner |
+| WF37 | Added | Added | Added | One duration per resolved group, `2cd1266e`; earlier Redis race failure retained |
+| WF38 | Added | Added | Added | Absolute sleep and group progress, `1a2a5207`, `198548fb` |
+| WF39–40 | Base | Base | Base | Comparison and critical-path fixtures |
+| WF41 | Added | Added | Added | Usage panel on/off, `9f51e68b`, `7f8689d1`; Chromium rendering on SQLite |
+| WF42 | Partial | Partial | Partial | Forced timeout and development OBS-11 measurements; reference lease margin and overhead open |
+| WF43 | Partial | Partial | Partial | See isolated package drill; full integrated drills outstanding |
+| WF44 | Partial | Base | Added | PostgreSQL setup timed out on reproduction; million-document Redis fixture, `3f93a5fe` |
 
 ## Remaining gates
 
