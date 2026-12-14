@@ -1,0 +1,142 @@
+{
+  "base": "c4b08fa1",
+  "dashboardPatchSha256": "a97bad02f1ab409562edddbc2008e94e52672601bcf2ab7ffdc35f4b5d47cfad",
+  "runs": {
+    "branches": {
+      "patchSha256": "78082247de5b898e83da124a957fbe3059d4e52a498c8ebcc5017d2fc0d5eb1c",
+      "stores": {
+        "postgres": {
+          "summarySha256": "a7ed2ffe159426a52a6c576181b01ad0803ebe4f0457108a7b3f2d672e2259bf",
+          "logSha256": "3594b23bb08d65ca3b156205b884e163fcc9557d180d344dacf1649c09fca376",
+          "passed": 31,
+          "failed": [
+            "CLI fork replays once, inherits the charge and requires fresh approval"
+          ],
+          "traceFiles": 34,
+          "inetCalls": 66,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 22,
+            "/v1/traces": 5
+          }
+        },
+        "sqlite": {
+          "summarySha256": "9808b2ee0e9c883b08d12e6861244c828f6c4097dc9594ab05276f57a1417eee",
+          "logSha256": "d3ed491352f9f15994214fd52b29d7afbd5d9366f69c45ede36a6f516bf47fc1",
+          "passed": 32,
+          "failed": [],
+          "traceFiles": 42,
+          "inetCalls": 90,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 39,
+            "/v1/traces": 10
+          }
+        },
+        "redis": {
+          "summarySha256": "73727c36f2fdc7405abf7e4cb610fa23d7b210fa8cad9ebf4a27d03a60862899",
+          "logSha256": "1c6a7a73ffbf754c2e23bdaf2dfa1411d001396e4c991243a5b68634bf4fd64e",
+          "passed": 32,
+          "failed": [],
+          "traceFiles": 40,
+          "inetCalls": 81,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 28,
+            "/v1/traces": 6
+          }
+        }
+      }
+    },
+    "groups": {
+      "patchSha256": "83f7668e0c6f71f4c491a2944fce4b396c5502aa070afc66b6d4409a3fcd8b53",
+      "stores": {
+        "postgres": {
+          "summarySha256": "66cf6f175d4fab86d981372223e8f0df51ce09f9e629e6f480c345addaf32b42",
+          "logSha256": "c02439ca053adb12794ced35a4701ff98d25b169c667de6aab3f83d65b3fce64",
+          "passed": 30,
+          "failed": [
+            "CLI fork replays once, inherits the charge and requires fresh approval"
+          ],
+          "traceFiles": 46,
+          "inetCalls": 85,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 26,
+            "/v1/traces": 7
+          }
+        },
+        "sqlite": {
+          "summarySha256": "7e910ef68b5481bf6b6cc11696b4c13f39fa465550c405c392ee3f6c417cb217",
+          "logSha256": "0cb59bcebefa5593b303f93118845bf447c6e26bbd51770714dcc0a07f228b4e",
+          "passed": 31,
+          "failed": [],
+          "traceFiles": 59,
+          "inetCalls": 105,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 36,
+            "/v1/traces": 11
+          }
+        },
+        "redis": {
+          "summarySha256": "a36485743bfdc55e40f0549979f259d5bb6d864c2e167ca75cabcf0213c99b76",
+          "logSha256": "470bc112e00296e442a16cb8b7807b5af27bfafc8964efcd49783ecda0b5c99a",
+          "passed": 31,
+          "failed": [],
+          "traceFiles": 53,
+          "inetCalls": 98,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 29,
+            "/v1/traces": 9
+          }
+        }
+      }
+    },
+    "serial": {
+      "patchSha256": "d02bee6c144a91b7f4748eec7d7a8603b9a5fc636ebd24887e60c3be14780340",
+      "stores": {
+        "postgres": {
+          "summarySha256": "4f8b47685d2e55710ee54969af9b33007aed33fff5dfd3c6f500d84485b92f69",
+          "logSha256": "f407a20d564d519da521d5667aea5c0fb06e5b25270b7982bca2666f0c969c04",
+          "passed": 31,
+          "failed": [],
+          "traceFiles": 58,
+          "inetCalls": 113,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 39,
+            "/v1/traces": 11
+          }
+        },
+        "sqlite": {
+          "summarySha256": "7de3d10fdc773454be76463cfeba3319d0680eb04e92993071ba9113ae9d7d9a",
+          "logSha256": "5ff14840177dddb5884b588bd8437de1f291151b281e21670d25fd273c678f0b",
+          "passed": 31,
+          "failed": [],
+          "traceFiles": 61,
+          "inetCalls": 121,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 45,
+            "/v1/traces": 16
+          }
+        },
+        "redis": {
+          "summarySha256": "e15abb882f3c492eccb6cc63c8462e20fc3a1a69354014da5b0c03d466590b0b",
+          "logSha256": "7931cef5f3ab8e60ff57aa0a6f2301abaafc60a2e2fc9506aae317627677c693",
+          "passed": 31,
+          "failed": [],
+          "traceFiles": 57,
+          "inetCalls": 112,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 37,
+            "/v1/traces": 11
+          }
+        }
+      }
+    }
+  }
+}

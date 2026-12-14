@@ -366,6 +366,21 @@ Across 59 trace files, none of 116 observed network calls targeted DNS
 or a non-loopback address. Full isolated operator drills and WF32–41
 coverage are still outstanding.
 
+The [extended consumer](evidence/workflows-post-base/wf43-operators.json)
+used packages built from `c4b08fa1` with the dashboard update in `dab20b35`.
+First, PostgreSQL rejected the fork twice across two runs, while SQLite and
+Redis passed. In the first PostgreSQL run shipment ordinal 2 finished 127 µs
+before ordinal 1. That makes a cut at ordinal 1 ambiguous under §13.5;
+the original CLI response only identified `workflow_fork_blocked`.
+`1e330926` keeps the parallel order and starts a separate one-line order
+for the fork. Reusing the package feed with fresh stores, all 31 checks
+passed per store (the two package-build checks were omitted). Fork inherited
+the charge, edit charged anew, and both required fresh approval. Repeated
+commands returned the original receipts with one history entry each.
+The CLI and dashboard agreed at 1/2 group members, the reusable ticket ran
+once and early wake replayed. All 346 network calls across 176 trace files
+were loopback with no DNS.
+
 ## CI and browser checks
 
 `4358685a` requires the expiry retry as well as the lost-acknowledgment
