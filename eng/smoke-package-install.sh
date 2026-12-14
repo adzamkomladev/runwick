@@ -117,16 +117,17 @@ cli() { # cli <user> <args...>: the single-file CLI as that user (Bearer token-f
     "${t[@]}" "$work/cli/Runwick.Cli" --agent --url "$api" "$@" | tee "$dir/$name"
 }
 cli_control() {
-  local action=$1 position revision generation command first replay
+  local action=$1 position revision generation command first replay user=admin
+  if [ "$action" = supply-result ]; then user=controller; fi
   shift
   local -a args
-  position=$(cli admin workflows get "$run") || return 1
+  position=$(cli "$user" workflows get "$run") || return 1
   revision=$(jq -er '.result.run.revision' <<<"$position") || return 1
   generation=$(jq -er '.result.run.generation' <<<"$position") || return 1
   command=$(cat /proc/sys/kernel/random/uuid) || return 1
   args=(workflows "$action" "$run" "$@" --expected-revision "$revision" --expected-generation "$generation" --command-id "$command" --reason "packed drill")
-  first=$(cli admin "${args[@]}") || return 1
-  replay=$(cli admin "${args[@]}") || return 1
+  first=$(cli "$user" "${args[@]}") || return 1
+  replay=$(cli "$user" "${args[@]}") || return 1
   jq -e --arg id "$command" --argjson replay "$replay" '
     .ok and .result.succeeded and .result.commandId == $id and .result.replayed == false
     and $replay.ok and $replay.result.replayed == true and ($replay.result == (.result + {replayed:true}))
@@ -193,7 +194,7 @@ wait_for_kind() {
 start_release() {
   local run
   run=$(cli admin workflows start consumer.release --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
-    <<< '{"until":"2099-01-01T00:00:00+02:00"}' | jq -er '.result.runId') || return 1
+    <<< '{"until":"2099-01-01T00:00:00+02:00","privateNote":"packed-note-71f4"}' | jq -er '.result.runId') || return 1
   wait_for_kind any >/dev/null || return 1
   cli admin workflows signal --run "$run" --event manual --message-id route --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
     <<< "$1" | jq -e '.ok and .result.disposition == "accepted"' >/dev/null || return 1
@@ -230,9 +231,29 @@ wait_for_state() {
 }
 refused_supply() {
   local reply
-  reply=$(cli admin workflows supply-result "$run" "$step" --value - --reason "packed drill" \
+  reply=$(cli controller workflows supply-result "$run" "$step" --value - --reason "packed drill" \
     --expected-revision "$1" --expected-generation 1 --command-id "$(cat /proc/sys/kernel/random/uuid)" <<<"$2") && return 1
   jq -e --arg code "$3" '.ok == false and .error.code == $code' <<<"$reply"
+}
+check_disclosure() {
+  local who status response="$work/reveal.json" url="$api/v1/workflows/$run"
+  cli reader workflows get "$run" | jq -e --arg run "$run" '.result.run | .runId == $run and .state == "needs_attention"' || return 1
+  status=$(inns curl -sS -H 'Authorization: Bearer token-for-elsewhere' -o "$response" -w '%{http_code}' "$url") || return 1
+  [ "$status" = 404 ] && ! grep -q 'packed-note-71f4' "$response" || return 1
+  for who in reader controller support; do
+    status=$(inns curl -sS -H "Authorization: Bearer token-for-$who" -H 'Content-Type: application/json' \
+      -d '{"target":"input","reason":"packed disclosure"}' -o "$response" -w '%{http_code}' "$url/payload:reveal") || return 1
+    if [ "$who" = support ]; then
+      [ "$status" = 200 ] && jq -e '.value.privateNote == "packed-note-71f4"' "$response" || return 1
+    else
+      [ "$status" = 403 ] && ! grep -q 'packed-note-71f4' "$response" || return 1
+    fi
+  done
+  rm -f "$response"
+  cli admin audit list --target-kind workflow --target-id "$run" | jq -e '
+    [.result.items[] | select(.operation == "RevealPayload") | [.actorSubject,.reason]] == [["support","packed disclosure"]]' || return 1
+  dash_json "/runwick/workflows/$run" '.props.run.run.state == "needs_attention" and (tostring | contains("packed-note-71f4") | not)' || return 1
+  ! grep -q 'packed-note-71f4' "$dir/host.txt" "$dir"/cli-*.json
 }
 cli_repair() {
   local run other revision other_revision step retry cancel batch first replay current
@@ -255,6 +276,7 @@ cli_repair() {
     and $replay.result == (.result | .items[].result.replayed = true)' <<<"$first" || return 1
   wait_for_state "$other" cancelled || return 1
   current=$(wait_for_state "$run" needs_attention "$revision") || return 1
+  check_disclosure || return 1
   refused_supply "$revision" 7 stale_revision && refused_supply "$current" '{}' workflow_result_type_mismatch || return 1
   [ "$(wait_for_state "$run" needs_attention)" = "$current" ] || return 1
   echo 7 >"$work/ticket.json"
@@ -269,6 +291,7 @@ run_completes() {
   done
   echo "last state: $s"; return 1
 }
+has_order_id() { [[ $run =~ ^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$ ]]; }
 cli_list() { cli admin workflows list | jq -e --arg r "$run" 'any(.result.items[]; .runId == $r)'; }
 cli_get() { cli admin workflows get "$run" | jq -e '.result.run.state == "completed" and .result.run.version == 1 and .result.attributes.tenant == "acme"'; }
 cli_stats() { cli admin workflows stats --name order.fulfil | jq -e '.ok and .result.total >= 1'; }
@@ -339,25 +362,37 @@ otlp_seen() { # the local receiver got OTLP trace and metric exports from the ho
   cat "$dir/otlp-counts.json" 2>/dev/null; return 1
 }
 egress_none() { # every inet address the host and the CLI connected or sent to: loopback only, and no DNS
-  python3 - "$dir"/strace-*.txt <<'PY'
-import ipaddress, re, sys
+  python3 - "$dir" <<'PY'
+import ipaddress, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+replies = set(root.glob("cli-*.json"))
+expected = {root / "strace-host.txt"} | {root / f"strace-{p.name}.txt" for p in replies}
+traces = set(root.glob("strace-*.txt"))
+if not replies or traces != expected:
+    sys.exit("missing CLI evidence or unmatched host/CLI traces")
 call = re.compile(r"\b(connect|sendto|sendmsg)\(")
 addr = re.compile(r'sa_family=AF_INET6?, sin6?_port=htons\((\d+)\).*?(?:inet_addr\("([^"]+)"\)|inet_pton\(AF_INET6, "([^"]+)")')
 total, bad = 0, []
-for name in sys.argv[1:]:
+for name in sorted(traces):
+    before = total
     for line in open(name):
         if not call.search(line):
             continue
-        for m in addr.finditer(line):
+        matches = list(addr.finditer(line))
+        if "sa_family=AF_INET" in line and not matches:
+            sys.exit(f"unparsed network address in {name}")
+        for m in matches:
             total += 1
             ip = ipaddress.ip_address(m.group(2) or m.group(3))
             ip = getattr(ip, "ipv4_mapped", None) or ip
             if not ip.is_loopback or int(m.group(1)) == 53:
                 bad.append(f"{name}: {line.strip()}")
-print(f"{len(sys.argv) - 1} trace files, {total} inet connect/send calls, {len(bad)} to a non-loopback address or DNS")
+    if total == before:
+        sys.exit(f"no network calls captured in {name}")
+print(f"{len(traces)} trace files, {total} inet connect/send calls, {len(bad)} to a non-loopback address or DNS")
 for b in bad[:50]:
     print("EGRESS", b)
-sys.exit(1 if bad or len(sys.argv) < 2 else 0)
+sys.exit(1 if bad else 0)
 PY
 }
 no_cloud() { # nothing asks for or mentions a Cloud setting, enrollment, entitlement or billing; the app has no settings file
@@ -416,14 +451,20 @@ run_store() {
   if [ "$mode" = wf43 ]; then
     envs+=(RW_OTLP=http://127.0.0.1:4318)
     tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg -o "$dir/strace-host.txt")
-    # shortcut: the receiver counts OTLP/HTTP requests per path and does not decode them; a collector would be needed to inspect spans.
-    inns python3 -c 'import http.server, json, sys
+    # Check the literal fixture marker in uncompressed OTLP bytes without retaining payloads or decoding spans.
+    inns python3 -c 'import http.server, json, os, sys
 counts = {}
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        payload = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if not payload or len(payload) != int(self.headers["Content-Length"]) or self.headers.get("Content-Encoding", "identity") != "identity":
+            counts["uninspected"] = counts.get("uninspected", 0) + 1
+        if b"packed-note-71f4" in payload:
+            counts["privateNote"] = counts.get("privateNote", 0) + 1
         counts[self.path] = counts.get(self.path, 0) + 1
-        open(sys.argv[1], "w").write(json.dumps(counts))
+        with open(sys.argv[1] + ".tmp", "w") as out:
+            json.dump(counts, out)
+        os.replace(sys.argv[1] + ".tmp", sys.argv[1])
         self.send_response(200); self.send_header("Content-Type", "application/x-protobuf"); self.send_header("Content-Length", "0"); self.end_headers()
     def log_message(self, *a): pass
 http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-counts.json" >>"$log" 2>&1 &
@@ -433,9 +474,11 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
   "${NS[@]}" env -i "${envs[@]}" "${tracer[@]}" dotnet "$work/consumer/out/Consumer.dll" >"$dir/host.txt" 2>&1 &
   hostpid=$!
   for _ in $(seq 240); do grep -q '^READY' "$dir/host.txt" && break; kill -0 "$hostpid" 2>/dev/null || break; sleep 1; done
-  check "the packed consumer starts: order parked for approval, 3 ordinary jobs handled beside it" grep -q '^READY' "$dir/host.txt"
   run=$(sed -n 's/^RUN //p' "$dir/host.txt")
-  if [ -n "$run" ]; then
+  check "the packed consumer starts: order parked for approval, 3 ordinary jobs handled beside it" \
+    grep -q '^READY' "$dir/host.txt"
+  check "one order ID is available for the operator checks" has_order_id
+  if has_order_id; then
     check "the application's webhook refuses a wrong secret (401)" hook_refused
     if [ "$mode" = wf43 ]; then
       check "CLI pause replays the receipt and leaves one history row" cli_control pause
@@ -465,7 +508,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "CLI fork replays once, inherits the charge and requires fresh approval" cli_branch fork
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
-      check "interrupted bulk retry/cancel replays in order; stale and mistyped supplies fail before typed recovery" cli_repair
+      check "interrupted bulk replays; only support can reveal; the scoped controller repairs a typed result" cli_repair
       check "two pinned versions align across CLI and dashboard; the path links to both measured rate attempts" compare_versions
       check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
     fi
@@ -473,6 +516,8 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
   stop_host
   [ -n "$otlppid" ] && { kill "$otlppid" 2>/dev/null; wait "$otlppid" 2>/dev/null; otlppid=""; }
   if [ "$mode" = wf43 ]; then
+    check "no private note in inspected OTLP bodies through shutdown" jq -e \
+      '(.uninspected // 0) == 0 and (.privateNote // 0) == 0 and .["/v1/traces"] > 0 and .["/v1/metrics"] > 0' "$dir/otlp-counts.json"
     check "no outbound attempt to a non-loopback address or DNS (strace of the host and every CLI run)" egress_none
     check "no Cloud setting, enrollment, entitlement or billing in the config, environment, output or logs" no_cloud
   else

@@ -1,7 +1,7 @@
 // Packed-consumer host for WF23 and WF43 (eng/smoke-package-install.sh wf23|wf43). Built from the local package feed only, with the
 // sample's OrderFulfilment.cs next to it. Env: RW_STORE (postgres|sqlite|redis), RW_CONN, RW_PORT (default 5800),
 // RW_OTLP (OTLP/HTTP base URL; unset = no OpenTelemetry at all), RW_HOOK_SECRET (default local-hook-secret), RW_PLAIN=1.
-// Full mode: dashboard at /runwick (cookie sign-in at /login/{admin|viewer}), management API at /api/runwick (Bearer token-for-{admin|viewer}),
+// Full mode: dashboard at /runwick (cookie sign-in at /login/{user}), management API at /api/runwick (Bearer token-for-{user}),
 // an application-owned webhook POST /hooks/approval that signals a run. It starts one order (attribute tenant=acme), waits until it
 // is parked for approval, runs 3 ordinary jobs, prints "RUN <id>" and "READY <url>", then serves until SIGTERM.
 // RW_PLAIN=1: production defaults with no exporters and no workflow registration: 5 ordinary jobs, prints "5 handled", exits.
@@ -87,11 +87,16 @@ if (otlp is not null)
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o => o.LoginPath = "/login")
     .AddScheme<AuthenticationSchemeOptions, BearerHandler>("Bearer", null);
+var queue = new HashSet<string>(StringComparer.Ordinal) { "default" };
 var grants = new Dictionary<string, IReadOnlyList<ManagementGrant>>(StringComparer.Ordinal)
 {
     ["admin"] = [.. ManagementRoles.Administrator, new(ManagementPermissions.JobsReadPayload), new(ManagementPermissions.JobsReadError),
         new(ManagementPermissions.AuditRead), .. ManagementPermissions.Workflows.Select(p => new ManagementGrant(p))],
     ["viewer"] = ManagementRoles.Viewer, // no workflow permission: workflow reads must be refused
+    ["reader"] = [new(ManagementPermissions.WorkflowsRead, queue)],
+    ["controller"] = [new(ManagementPermissions.WorkflowsRead, queue), new(ManagementPermissions.WorkflowsSupplyResult, queue)],
+    ["support"] = [new(ManagementPermissions.WorkflowsRead, queue), new(ManagementPermissions.WorkflowsReadPayload, queue)],
+    ["elsewhere"] = [new(ManagementPermissions.WorkflowsRead, new HashSet<string>(StringComparer.Ordinal) { "other" })],
 };
 // The CLI signs in with a bearer token, so the API is a machine-client group (no antiforgery, 16 §5, 19 §3): bearer only.
 // The dashboard takes the cookie scheme on its own mount; a cookie scheme on the API would make every POST need antiforgery.
@@ -146,6 +151,12 @@ var start = await workflows.StartAsync(order, new WorkflowStartOptions
 for (var i = 0; i < 600 && (await workflows.GetAsync(start.RunId))?.State != "waiting"; i++)
 {
     await Task.Delay(100);
+}
+
+if ((await workflows.GetAsync(start.RunId))?.State != "waiting")
+{
+    Console.WriteLine("order did not park for approval");
+    return 1;
 }
 
 if (!await RunPingsAsync(app.Services, 3))
@@ -226,7 +237,7 @@ public sealed class QuoteV2Handler : IWorkflowHandler<QuoteV2, int>
 
 // WF43 exercises the public reusable-step and group APIs from packages only.
 [WorkflowName("consumer.release")]
-public sealed record ReleaseRequest(DateTimeOffset Until) : IWorkflow<string>;
+public sealed record ReleaseRequest(DateTimeOffset Until, string? PrivateNote = null) : IWorkflow<string>;
 
 public sealed class CheckRelease : IWorkflowStep<int, int>
 {
