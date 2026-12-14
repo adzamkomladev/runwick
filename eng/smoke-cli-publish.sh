@@ -12,7 +12,8 @@ else
   out=$(mktemp -d)
   trap 'rm -rf "$out"' EXIT
 fi
-dotnet publish src/Runwick.Cli -c Release -r "$rid" -o "$out" --nologo -v quiet
+dotnet publish src/Runwick.Cli -c Release -r "$rid" -o "$out" --nologo -v quiet \
+  --artifacts-path "artifacts/cli-smoke/$rid" -p:RunwickCliSmoke=true
 bin="$out/Runwick.Cli"
 [[ $rid == win-* ]] && bin="$bin.exe"
 test "$(find "$out" -maxdepth 1 -name '*.dll' | wc -l)" -eq 0 || { echo "not single-file: dlls next to the binary"; exit 1; }

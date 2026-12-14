@@ -10,6 +10,9 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- A self-contained CLI smoke publish adds runtime packs to every referenced project.
+         Keep these per-project lock files beside its isolated intermediate outputs. -->
+    <NuGetLockFilePath Condition="'$(RunwickCliSmoke)' == 'true'">$(ArtifactsPath)/obj/$(MSBuildProjectName)/packages.lock.json</NuGetLockFilePath>
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <PackageId>$(MSBuildProjectName)</PackageId>
     <Version>0.3.0</Version>
