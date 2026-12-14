@@ -27,6 +27,10 @@ if [[ ${1:-} == wf23 || ${1:-} == wf43 ]]; then
 mode=$1
 source eng/evidence/wf43-settled.sh
 profile=${WF43_CUT:-checkpoint}
+exporter=${WF43_EXPORTER-local}
+usage=${WF43_USAGE-on}
+case "$usage" in on|off) ;; *) echo "unknown WF43_USAGE: $usage" >&2; exit 2 ;; esac
+case "$exporter" in local|off) ;; *) echo "unknown WF43_EXPORTER: $exporter" >&2; exit 2 ;; esac
 case "$profile" in checkpoint|before|nonidempotent) ;; *) echo "unknown WF43_CUT: $profile" >&2; exit 2 ;; esac
 stores=${2:?usage: eng/smoke-package-install.sh $1 <postgres|sqlite|redis|all> [evidence-dir]}
 [ "$stores" = all ] && stores="postgres sqlite redis"
@@ -409,12 +413,20 @@ compare_versions() {
     and .a.durationP95Ms == null and .b.durationP95Ms == null
     and [.steps[] | [.name,.change,.aRuns,.bRuns]] == [["legacy","removed",1,0],["quote","contract_changed",1,1],["rate","new",0,1]]'
   cli admin workflows compare --name consumer.quote --a-version 1 --b-version 2 | jq -e ".result | $figures" || return 1
-  dash_json '/runwick/workflows/compare?name=consumer.quote&aVersion=1&bVersion=2' ".props.comparison | $figures" || return 1
   step=$(cli admin workflows steps "$run" | jq -er '.result.items[] | select(.name == "rate" and .attempts == 2) | .stepId') || return 1
-  dash_json "/runwick/workflows/$run" ".props.analysis | .provisional == false and any(.criticalPath[]; .recordId == \"$step\")" \
-    WorkflowRun analysis || return 1
-  dash_json "/runwick/workflows/$run/steps/$step" '.props.step.attempts | length == 2 and .[0].outcome != "succeeded"
-    and .[1].outcome == "succeeded" and all(.[]; .usage.processCpuMicroseconds >= 0 and .usage.overlappingAttempts == 0)'
+  local identity dash_user resources='.usage == null'
+  if [ "$usage" = on ]; then
+    resources='(.usage.processCpuMicroseconds | type == "number" and . >= 0) and .usage.overlappingAttempts == 0'
+  fi
+  for identity in admin reader; do
+    dash_user=$identity
+    dash_login || return 1
+    dash_json '/runwick/workflows/compare?name=consumer.quote&aVersion=1&bVersion=2' ".props.comparison | $figures" || return 1
+    dash_json "/runwick/workflows/$run" ".props.analysis | .provisional == false and any(.criticalPath[]; .recordId == \"$step\")" \
+      WorkflowRun analysis || return 1
+    dash_json "/runwick/workflows/$run/steps/$step" ".props.step.attempts | length == 2 and .[0].outcome == \"retry\"
+      and .[1].outcome == \"succeeded\" and all(.[]; $resources)" || return 1
+  done
 }
 cli_attr() { # both raw replies go to the log first, so a refusal (ok:false) shows its error code
   local acme nobody
@@ -427,8 +439,9 @@ cli_attr() { # both raw replies go to the log first, so a refusal (ok:false) sho
 cli_analyze() { cli admin workflows analyze "$run" --baseline | jq -e '.ok and .result != null'; }
 cli_viewer() { local out rc=0; out=$(cli viewer workflows list) || rc=$?; echo "$out"; [ "$rc" = 5 ] && jq -e '.ok == false' <<<"$out"; }
 
-jar() { echo "$work/cookies-$store"; }
-dash_login() { inns curl -sS -o /dev/null -w '%{http_code}\n' -c "$(jar)" "$base/login/admin" | grep -qx 302; }
+dash_user=admin
+jar() { echo "$work/cookies-$store-$dash_user"; }
+dash_login() { inns curl -sS -o /dev/null -w '%{http_code}\n' -c "$(jar)" "$base/login/$dash_user" | grep -qx 302; }
 dash_html() { # the first visit: HTML with the page object; kept as page.html
   inns curl -sS -b "$(jar)" -c "$(jar)" -o "$dir/page.html" -w '%{http_code}\n' "$base/runwick/workflows" | grep -qx 200 \
     && grep -q '<script data-page="app" type="application/json">' "$dir/page.html"
@@ -486,6 +499,9 @@ dash_assets() { # every script and style the HTML names is served by the host an
   ! pgrep -l -x node -P "${parents:+$parents,}$hostpid"
 }
 
+exporter_off() {
+  [ -s "$dir/host-env.txt" ] && [ ! -e "$dir/otlp-counts.json" ] && ! grep -Eq '^(RW_OTLP|OTEL_.*)=' "$dir/host-env.txt"
+}
 otlp_seen() { # the local receiver got OTLP trace and metric exports from the host
   for _ in $(seq 40); do
     [ -s "$dir/otlp-counts.json" ] && jq -e '(.["/v1/traces"] // 0) > 0 and (.["/v1/metrics"] // 0) > 0' "$dir/otlp-counts.json" && return 0
@@ -494,9 +510,10 @@ otlp_seen() { # the local receiver got OTLP trace and metric exports from the ho
   cat "$dir/otlp-counts.json" 2>/dev/null; return 1
 }
 egress_none() { # every inet address the host and the CLI connected or sent to: loopback only, and no DNS
-  python3 - "$dir" <<'PY'
+  python3 - "$dir" "$exporter" "$store" <<'PY'
 import ipaddress, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
+offline = sys.argv[2] == "off"
 replies = set(root.glob("cli-*.json"))
 expected = {root / "strace-first-host.txt", root / "strace-host.txt"} | {root / f"strace-{p.name}.txt" for p in replies}
 traces = set(root.glob("strace-*.txt"))
@@ -508,10 +525,23 @@ total, bad = 0, []
 for name in sorted(traces):
     before = total
     bound = False
+    pending_binds = set()
     for line in open(name):
+        # strace -f interleaves threads. Only the matching thread's
+        # successful return completes a pending listener witness.
+        resumed = re.match(r"^\s*(\d+)\s+<\.\.\. bind resumed>(.*)", line)
+        if resumed:
+            tid, result = resumed.groups()
+            if tid in pending_binds and re.fullmatch(r"\s*\)\s*=\s*0\s*", result):
+                bound = True
+            pending_binds.discard(tid)
+            continue
         operation = call.search(line)
         if not operation:
             continue
+        thread = re.match(r"^\s*(\d+)\s+", line)
+        if thread:
+            pending_binds.discard(thread[1])
         matches = list(addr.finditer(line))
         if "sa_family=AF_INET" in line and not matches:
             sys.exit(f"unparsed network address in {name}")
@@ -522,16 +552,26 @@ for name in sorted(traces):
                 # The file-backed first peer can die without a single
                 # outbound call. Its HTTP listener is a positive trace
                 # witness, not an outbound connection.
-                if str(ip) == "127.0.0.1" and int(m.group(1)) == 5800 and re.search(r"=\s*0\s*$", line):
-                    bound = True
+                if str(ip) == "127.0.0.1" and int(m.group(1)) == 5800:
+                    if re.search(r"=\s*0\s*$", line):
+                        bound = True
+                    elif thread and line.rstrip().endswith("<unfinished ...>"):
+                        pending_binds.add(thread[1])
                 continue
             total += 1
-            if not ip.is_loopback or int(m.group(1)) == 53:
+            port = int(m.group(1))
+            if offline and port in (4317, 4318):
+                sys.exit(f"unexpected OTLP connection in {name}")
+            if not ip.is_loopback or port == 53:
                 bad.append(f"{name}: {line.strip()}")
     if name.name == "strace-first-host.txt":
         if not bound:
             sys.exit("missing first peer loopback listener bind")
         print(f"first peer bound 127.0.0.1:5800; {total - before} inet connect/send calls")
+    elif name.name == "strace-host.txt" and offline and sys.argv[3] == "sqlite":
+        if not bound:
+            sys.exit("missing replacement peer loopback listener bind")
+        print(f"replacement peer bound 127.0.0.1:5800; {total - before} inet connect/send calls")
     elif total == before:
         sys.exit(f"no network calls captured in {name}")
 print(f"{len(traces)} trace files, {total} inet connect/send calls, {len(bad)} to a non-loopback address or DNS")
@@ -641,11 +681,13 @@ run_store() {
     order=$(cat /proc/sys/kernel/random/uuid)
     ledger="$work/charges-$store"
     mkdir "$ledger" || return 1
-    envs+=(RW_ORDER_ID="$order" RW_LEDGER="$ledger" RW_PUBLICATION="$(realpath "$dir")/publication.keys")
+    envs+=(RW_ORDER_ID="$order" RW_LEDGER="$ledger" RW_PUBLICATION="$(realpath "$dir")/publication.keys" RW_USAGE="$usage")
     if [ "$profile" = nonidempotent ]; then envs+=(RW_IGNORE_KEY=1); fi
     tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg,bind)
     check "first one-slot peer deduplicates the start and dies at the charge cut ($profile)" cut_first_peer
     tracer+=(-o "$dir/strace-host.txt")
+  fi
+  if [ "$mode" = wf43 ] && [ "$exporter" = local ]; then
     envs+=(RW_OTLP=http://127.0.0.1:4318)
     # Check the literal fixture marker in uncompressed OTLP bytes without retaining payloads or decoding spans.
     inns python3 -c 'import http.server, json, os, sys
@@ -721,15 +763,21 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
       check "dashboard start and interrupted bulk replay; API and CLI find the failure; support reveals and controller repairs" cli_repair
-      check "two pinned versions align across CLI and dashboard; the path links to both measured rate attempts" compare_versions
-      check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
+      check "CLI and both dashboard readers agree on pinned versions, path and rate attempts (usage $usage)" compare_versions
+      if [ "$exporter" = local ]; then
+        check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
+      fi
     fi
   fi
   stop_host
   [ -n "$otlppid" ] && { kill "$otlppid" 2>/dev/null; wait "$otlppid" 2>/dev/null; otlppid=""; }
   if [ "$mode" = wf43 ]; then
-    check "no private note in inspected OTLP bodies through shutdown" jq -e \
-      '(.uninspected // 0) == 0 and (.privateNote // 0) == 0 and .["/v1/traces"] > 0 and .["/v1/metrics"] > 0' "$dir/otlp-counts.json"
+    if [ "$exporter" = local ]; then
+      check "no private note in inspected OTLP bodies through shutdown" jq -e \
+        '(.uninspected // 0) == 0 and (.privateNote // 0) == 0 and .["/v1/traces"] > 0 and .["/v1/metrics"] > 0' "$dir/otlp-counts.json"
+    else
+      check "no OTLP receiver or exporter configuration" exporter_off
+    fi
     check "no outbound attempt to a non-loopback address or DNS (strace of the host and every CLI run)" egress_none
     check "no Cloud setting, enrollment, entitlement or billing in the config, environment, output or logs" no_cloud
   else
@@ -752,12 +800,12 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       echo "Charge profile: $profile. Compare calls and effect files in charge-cut/ and charge-completed/ for the original order."
       echo "Egress capture: strace records both peers' binds and every connect, sendto and sendmsg of both peers and each CLI run. Any inet"
       echo "address that is not loopback, or any DNS port, counts as an attempt. With no route a connect fails before a packet exists,"
-      echo "so a packet capture would see nothing; the system call is the attempt. Telemetry goes to a local OTLP/HTTP receiver."
+      echo "so a packet capture would see nothing; the system call is the attempt. OTLP exporter: $exporter."
     fi
     echo
     printf -- '- %s\n' "${results[@]}"
     echo
-    echo "Files: log.txt (every check's output), host.txt (the consumer's console), host-env.txt (connection redacted), cli-*.json$([ "$mode" = wf43 ] && echo ", first-host.txt, strace-*.txt, otlp-counts.json")."
+    echo "Files: log.txt (every check's output), host.txt (the consumer's console), host-env.txt (connection redacted), cli-*.json$([ "$mode" = wf43 ] && echo ", first-host.txt, strace-*.txt$([ "$exporter" = local ] && echo ', otlp-counts.json')")."
   } >"$dir/summary.md"
   [ "$fails" = 0 ]
 }

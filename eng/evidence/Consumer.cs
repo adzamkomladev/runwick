@@ -86,7 +86,14 @@ builder.Services.AddRunwick(r =>
     r.AddHandler<SendReceipt, SendReceiptHandler>();
     r.AddJob<Ping>();
     r.AddHandler<Ping, PingHandler>();
-    r.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1)));
+    r.AddWorker(w =>
+    {
+        w.Pool("main", p => p.Queues("default").FixedConcurrency(1));
+        if (Environment.GetEnvironmentVariable("RW_USAGE") == "off")
+        {
+            w.Configure(o => o.RecordResourceUsage = false);
+        }
+    });
 });
 if (otlp is not null)
 {

@@ -694,6 +694,28 @@ zero DNS or external calls, 73 trace exports and 301 metric exports
 are recorded in the [WF43 ledger](evidence/workflows-post-base/wf43-operators.json).
 The dashboard asset was `app-DR7nGU6w.js`.
 
+The same 13 packages were copied and rechecked for three more profiles:
+
+| WF43 profile | PostgreSQL | SQLite | Redis | Charge calls / effects per store |
+|---|---:|---:|---:|---:|
+| Checkpoint, exporter and usage off | 42/42 | 42/42 | 42/42 | 1 / 1 |
+| Before save, key honored | 42/43 | 43/43 | 43/43 | 2 / 1 |
+| Before save, key ignored | 43/43 | 43/43 | 43/43 | 2 / 2 |
+
+All three profiles saved one charge. The order model and settlement
+counts matched. CLI and both dashboard readers agreed on the version
+changes. The `rate` attempts were `retry`, then `succeeded`, with
+measurements absent in the off profile. That profile had no receiver,
+exporter configuration or connections to ports 4317/4318.
+
+The original PostgreSQL before-save gate rejected a successful bind
+split across two strace lines (thread 1526016, lines 280 and 283).
+The parser now pairs a pending bind only with its own thread's successful
+return. Five invalid pairings were rejected and an interleaved valid
+one passed. Rechecking all nine unchanged captures counted 383, 785
+and 793 loopback calls respectively, with zero external or DNS attempts.
+The ledger retains the original failure and separate recheck hashes.
+
 ### Operator receipts after sender replacement
 
 On each store `Every_operator_control_whose_reply_was_lost` now

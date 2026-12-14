@@ -15,6 +15,8 @@
 #   dashboard start replay, interrupted bulk retry/cancel, stale controller tab, scoped disclosure, typed repair and version comparison.
 #   Reconcile the parked and completed job records, walk each original step link, and cancel a held publication during suffix rerun.
 #   A local OTLP/HTTP receiver counts trace and metric requests and checks the raw bodies for a private fixture marker.
+#   WF43_EXPORTER=off runs the same recovery and operator checks without a receiver or exporter. Both OTLP ports must stay unused.
+#   WF43_USAGE=off disables worker usage recording. Check both attempts as administrator and queue-scoped reader in either mode.
 # - Capture: strace (seccomp-bpf) records each peer's bind and every connect, sendto and sendmsg of both peers and the CLI.
 #   The first peer must bind its HTTP listener even on SQLite, where it may never connect out. Any non-loopback destination
 #   or DNS port fails the run. A route-less connect fails before any packet exists, so tcpdump or conntrack would see nothing; the
