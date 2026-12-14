@@ -36,8 +36,13 @@ jobs:
       fail-fast: false
       matrix:
         store: [Postgres, Sqlite, Redis]
+        # Additional majors are separate nightly jobs, not extra combinations
+        # for the SQLite and Redis destinations.
+        pg: [18]
+        include: ${{ fromJSON(github.event_name == 'schedule' && '[{"store":"Postgres","pg":16},{"store":"Postgres","pg":17}]' || '[]') }}
     env:
       RUNWICK_TEST_STORES: ${{ matrix.store }}
+      RUNWICK_TEST_PG_IMAGE: postgres:${{ matrix.pg }}
       RUNWICK_WF_SWEEP_SEEDS: ${{ github.event_name == 'schedule' && '100' || '3' }}
     steps:
       - uses: actions/checkout@v4
@@ -71,7 +76,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: workflows-${{ matrix.store }}
+          name: workflows-${{ matrix.store }}-pg${{ matrix.pg }}
           path: artifacts/workflows/
           if-no-files-found: error
   sqlite-win-x64:
