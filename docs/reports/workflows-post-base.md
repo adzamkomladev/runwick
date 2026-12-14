@@ -744,6 +744,24 @@ execution; that first barrier did not identify the wake span itself.
 The two profiles recorded 387 and 978 loopback calls respectively
 and no external or DNS calls.
 
+The [non-idempotent timer control](evidence/workflows-post-base/packed-timer.json)
+on the same 13 packages checked the stopped wake and signal spans
+against the order ID. PostgreSQL passed 45/45, including `stale` and
+`Duplicate`, two external charges with one key and one receipt.
+SQLite passed 23/45 and Redis 39/45. Both recorded only a duplicate
+signal that timed out waiting for the barrier. Their paused ready
+snapshots were updated 174 ms and 419.853 ms after the approval
+deadline respectively. Each completed with two steps and no receipt;
+Redis still had one pending message. A paused ready run with no open
+waits did not prove consumption. The drill now requires the stored
+message to point to the resolved approval wait before resume.
+
+The SQLite host later exited with an unhandled `ObjectDisposedException`
+in `SqRunner.ReadAsync`'s `sqlite3_interrupt` callback. This is separate
+from the missed barrier. The three capture sets recorded 276 loopback
+calls, no external or DNS calls. The retained-feed check now compares
+both asset types at the dashboard package's repository commit.
+
 ### Operator receipts after sender replacement
 
 On each store `Every_operator_control_whose_reply_was_lost` now

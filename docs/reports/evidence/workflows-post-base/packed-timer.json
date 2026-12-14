@@ -1,0 +1,146 @@
+{
+  "claim-control": {
+    "patchSha256": "5d9b10b48bc0807269685d95f8cf3bb6c89f1b413a610eb73e028d516f75ce96",
+    "stores": {
+      "postgres": {
+        "hashes": {
+          "summary.md": "addb0a0e97e895611836898e53f422313d677bcfa6a999b7688c872d34e8b37f",
+          "host.txt": "0597c857223a3c08dd7dbadf49ccbf1c2d5213c1317314d9e8af95f0e2c76530",
+          "log.txt": "e195f4234d1f7494f70a909a1fb5b3cc7b46af4d65e6a667a4af393ba807a57d",
+          "strace-first-host.txt": "7d41604ac7bc704fdcf4b719e67f758ccd4615365bbc1a683fdff7e150d0c3af",
+          "strace-host.txt": "d9af458093c4692f5627d4def147ae6a614e6ecaad88c53b0fb2ceb97df20933"
+        },
+        "passed": 45,
+        "failures": [],
+        "barrier": [
+          "runwick.workflow.signal: True {run} Duplicate",
+          "runwick.workflow.wake: True {run} stale"
+        ],
+        "charge": [
+          "charge nonidempotent cut: calls=1 distinctKeys=1 effects=1",
+          "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|1|2"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|1|5|1"
+          ]
+        },
+        "disposedInterrupt": false,
+        "traceFiles": 118,
+        "inetCalls": 131,
+        "externalOrDns": 0,
+        "completedSteps": 3,
+        "pausedReadyUpdated": "2026-12-14T17:56:59.433203+00:00",
+        "approvalDue": "2026-12-14T17:57:31.227+00:00"
+      },
+      "sqlite": {
+        "hashes": {
+          "summary.md": "153a1da534063cde99dc9deea1be7d9aff7bd3cb1e335672a89e966fa96d991e",
+          "host.txt": "0d8c39f1c3c107639586a30ac979ac70f39ce4c69e0b3bb1be391a1b27777b4b",
+          "log.txt": "8ce9b8cfd82d48eabac1ea0b14ca598d5da507463b7f5a17495526694f64c440",
+          "strace-first-host.txt": "0d71a5e4286c998305de2a62d6af6130cd06c69b0408f94133cfd10551d9ae2b",
+          "strace-host.txt": "a15f5fa6329c63a5c595ec7b93900e47fead945e3f8ec208c3d846db05840004"
+        },
+        "passed": 23,
+        "failures": [
+          "timer and signal met before dispatch",
+          "one-slot order finished with expected charge counts and sent the receipt once (nonidempotent)",
+          "receipt settled with no child link, eligible activation, lease or permit left",
+          "stored waits, consumed approval, attempts, dependencies and activations match the order model",
+          "CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none",
+          "CLI workflows analyze answers",
+          "a viewer without workflow grants is refused (exit 5)",
+          "dashboard: local cookie sign-in",
+          "dashboard: the workflows page HTML is served by the host",
+          "dashboard: scripts and styles are the package's prebuilt assets; no Node",
+          "dashboard: workflows list",
+          "dashboard: compare page",
+          "dashboard: run page",
+          "dashboard: run analysis (deferred prop)",
+          "dashboard list, run, history and all three step pages match the order model and CLI",
+          "CLI fork replays once, inherits the charge and requires fresh approval",
+          "CLI edit replays once, charges anew and ships only the replacement line",
+          "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation",
+          "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once",
+          "dashboard start and interrupted bulk replay; API and CLI find the failure; support reveals and controller repairs",
+          "CLI and both dashboard readers agree on pinned versions, path and rate attempts (usage off)",
+          "worker retention closes repaired input disclosure and preserves only the original reveal audit"
+        ],
+        "barrier": [
+          "runwick.workflow.signal: False {run} Duplicate"
+        ],
+        "charge": [
+          "charge nonidempotent cut: calls=1 distinctKeys=1 effects=1",
+          "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|1|2"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|0|3|1"
+          ]
+        },
+        "disposedInterrupt": true,
+        "traceFiles": 27,
+        "inetCalls": 25,
+        "externalOrDns": 0,
+        "completedSteps": 2,
+        "pausedReadyUpdated": "2026-12-14T18:03:27.443+00:00",
+        "approvalDue": "2026-12-14T18:03:27.269+00:00"
+      },
+      "redis": {
+        "hashes": {
+          "summary.md": "ee6ad42cca34290161e4a29a2a5c52ebe140ebaf2c96e02e0a2e1f2a803db117",
+          "host.txt": "40877ca4503ec42cbf7e313c3d1bf5b46a44dd1c074f04a7901c7cdeafa05ad7",
+          "log.txt": "06921def9332e94e96b5ed7121d28f4c16f41d1ca1f86fcdb2cbd52dabc6bb65",
+          "strace-first-host.txt": "edf968ebb90ff282b5527413a0f74d079dcb398c33b84f507c1a6479f0cd3e7b",
+          "strace-host.txt": "cde56d2d43c247c970b7428f182b61c5389a77ecb74d4b2dbe5c93802157f3b0"
+        },
+        "passed": 39,
+        "failures": [
+          "timer and signal met before dispatch",
+          "one-slot order finished with expected charge counts and sent the receipt once (nonidempotent)",
+          "receipt settled with no child link, eligible activation, lease or permit left",
+          "stored waits, consumed approval, attempts, dependencies and activations match the order model",
+          "dashboard list, run, history and all three step pages match the order model and CLI",
+          "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation"
+        ],
+        "barrier": [
+          "runwick.workflow.signal: False {run} Duplicate"
+        ],
+        "charge": [
+          "charge nonidempotent cut: calls=1 distinctKeys=1 effects=1",
+          "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|1|2"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|0|3|1"
+          ]
+        },
+        "disposedInterrupt": false,
+        "traceFiles": 106,
+        "inetCalls": 120,
+        "externalOrDns": 0,
+        "completedSteps": 2,
+        "pausedReadyUpdated": "2026-12-14T18:20:00.561853+00:00",
+        "approvalDue": "2026-12-14T18:20:00.142+00:00"
+      }
+    }
+  }
+}

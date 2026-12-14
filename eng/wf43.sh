@@ -17,6 +17,8 @@
 #   A local OTLP/HTTP receiver counts trace and metric requests and checks the raw bodies for a private fixture marker.
 #   WF43_EXPORTER=off runs the same recovery and operator checks without a receiver or exporter. Both OTLP ports must stay unused.
 #   WF43_USAGE=off disables worker usage recording. Check both attempts as administrator and queue-scoped reader in either mode.
+#   WF43_TIMER_RACE=on shortens the copied order's approval timeout to 45 seconds. The retry meets the old timer at a barrier
+#   while paused; the extra activation job must settle without invoking the handler or adding a workflow activation.
 # - Capture: strace (seccomp-bpf) records each peer's bind and every connect, sendto and sendmsg of both peers and the CLI.
 #   The first peer must bind its HTTP listener even on SQLite, where it may never connect out. Any non-loopback destination
 #   or DNS port fails the run. A route-less connect fails before any packet exists, so tcpdump or conntrack would see nothing; the

@@ -6,7 +6,9 @@ import sys
 import uuid
 
 
-store, holder, db, run = sys.argv[1:]
+store, holder, db, run, *options = sys.argv[1:]
+if options not in ([], ["--held"]):
+    sys.exit("expected optional --held")
 identity = uuid.UUID(run)
 
 
@@ -58,6 +60,17 @@ else:
 # Resolve physical record IDs to model labels without assuming sibling order.
 names = {sid: key or name for sid, name, key, _ in steps}
 names.update({wid: kind for wid, kind, *_ in waits})
+approval = "approve-" + run
+if options:
+    # A timeout can also leave the paused run ready with no open waits.
+    # Require the actual message-to-wait association before resuming.
+    expect("held steps", [name for _, name, _, _ in steps], ["charge"])
+    expect("held waits", [(kind, state, message) for _, kind, state, message, _ in waits],
+           [("event", "resolved", approval)])
+    expect("held approval", messages, [[approval, "approval", waits[0][0]]])
+    expect("held activations", [reason for _, reason, _ in activations], ["start"])
+    print("held approval consumed by the resolved event before resume")
+    sys.exit(0)
 expect("identities", sorted(names.values()), ["book", "charge", "event", "job", "pen", "sleep"])
 
 
@@ -72,7 +85,6 @@ model = {
     "attempts": sorted([names[sid], int(n), outcome] for sid, n, outcome in attempts),
     "activations": [[reason, names[wid] if wid else None] for _, reason, wid in sorted(activations, key=lambda a: int(a[0]))],
 }
-approval = "approve-" + run
 expect("order", model, {
     "steps": [["book", "ship", ["event"]], ["charge", "charge", []], ["pen", "ship", ["event"]]],
     "waits": [["event", "resolved", approval, ["charge"]], ["job", "resolved", "", ["sleep"]],

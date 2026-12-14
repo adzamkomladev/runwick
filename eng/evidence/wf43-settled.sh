@@ -62,12 +62,16 @@ order_settled() {
   # The ping handler increments its counter before its job settlement.
   # Initial activation, then approval, cool-off and receipt wakes. The
   # original approval timer and whole-run deadline remain scheduled.
-  local stage=$1 receipts=$2 row i activations=1
+  local stage=$1 receipts=$2 row i activations=1 future=2
   if [ "$stage" = completed ]; then activations=4; fi
+  if [ "$timer_race" = on ] && [ "$stage" != parked ]; then
+    activations=$((activations + 1))
+    future=1
+  fi
   for i in {1..40}; do
     row=$(order_snapshot) || return 1
     echo "$stage permits|leases|childLinks|active|pings|receipts|activations|future: $row"
-    if [ "$row" = "0|0|0|0|3|$receipts|$activations|2" ]; then
+    if [ "$row" = "0|0|0|0|3|$receipts|$activations|$future" ]; then
       return 0
     fi
     sleep 0.25

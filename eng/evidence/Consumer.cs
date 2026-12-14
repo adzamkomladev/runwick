@@ -26,6 +26,9 @@ var otlp = Environment.GetEnvironmentVariable("RW_OTLP");
 var ledger = Environment.GetEnvironmentVariable("RW_LEDGER");
 var cut = Environment.GetEnvironmentVariable("RW_CUT");
 var orderId = Environment.GetEnvironmentVariable("RW_ORDER_ID") is { } id ? Guid.Parse(id) : Guid.NewGuid();
+var raceTimer = Environment.GetEnvironmentVariable("RW_TIMER_RACE") == "1";
+var raceArmed = 0;
+using var race = new Barrier(2);
 using var startsRecorded = new ManualResetEventSlim();
 void KillFirstPeer()
 {
@@ -164,6 +167,11 @@ app.MapPost("/hooks/approval", async (HttpRequest request, IWorkflowClient clien
     var receipt = await client.SignalAsync(new WorkflowRunId(hook.RunId), "approval", new Approval(hook.Approved, hook.By), messageId: hook.MessageId);
     if (ledger is not null && request.Headers["X-Drop-Reply"] == "1" && receipt.Disposition == SignalDisposition.Accepted)
     {
+        if (raceTimer)
+        {
+            Volatile.Write(ref raceArmed, 1);
+        }
+
         Console.WriteLine($"Dropped accepted approval {hook.RunId:D}");
         request.HttpContext.Abort();
         return Results.Empty;
@@ -179,15 +187,32 @@ using var listener = new ActivityListener
 {
     ShouldListenTo = source => source.Name == "Runwick",
     Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+    ActivityStarted = activity =>
+    {
+        // After the dropped response the run is paused, the three pings
+        // have settled and only the old approval timer is due. Hold its
+        // wake span and the retry's signal span just before store entry.
+        if (Volatile.Read(ref raceArmed) == 1 && activity.OperationName is "runwick.workflow.wake" or "runwick.workflow.signal")
+        {
+            var met = race.SignalAndWait(TimeSpan.FromSeconds(90));
+            Volatile.Write(ref raceArmed, 0);
+            activity.SetCustomProperty("approval-race", met);
+        }
+    },
     ActivityStopped = activity =>
     {
-        if (activity.OperationName == "runwick.workflow.checkpoint")
+        if (activity.GetCustomProperty("approval-race") is bool met)
+        {
+            Console.WriteLine($"Approval race {activity.OperationName}: {met} {activity.GetTagItem("runwick.workflow.run_id")} {activity.GetTagItem("runwick.result")}");
+        }
+
+        if (cut == "checkpoint" && activity.OperationName == "runwick.workflow.checkpoint")
         {
             KillFirstPeer();
         }
     },
 };
-if (cut == "checkpoint")
+if (cut == "checkpoint" || raceTimer)
 {
     ActivitySource.AddActivityListener(listener);
 }

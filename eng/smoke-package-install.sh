@@ -29,6 +29,8 @@ source eng/evidence/wf43-settled.sh
 profile=${WF43_CUT:-checkpoint}
 exporter=${WF43_EXPORTER-local}
 usage=${WF43_USAGE-on}
+timer_race=${WF43_TIMER_RACE-off}
+case "$mode:$timer_race" in wf43:on|*:off) ;; *) echo "invalid timer race profile" >&2; exit 2 ;; esac
 case "$usage" in on|off) ;; *) echo "unknown WF43_USAGE: $usage" >&2; exit 2 ;; esac
 case "$exporter" in local|off) ;; *) echo "unknown WF43_EXPORTER: $exporter" >&2; exit 2 ;; esac
 case "$profile" in checkpoint|before|nonidempotent) ;; *) echo "unknown WF43_CUT: $profile" >&2; exit 2 ;; esac
@@ -224,7 +226,8 @@ Publication cleanup Cancelled
 EOF
 }
 cli_held() {
-  cli admin workflows get "$run" | jq -e '.ok and .result.run.paused and .result.run.state == "ready" and (.result.openWaits | length) == 0'
+  cli admin workflows get "$run" | jq -e '.ok and .result.run.paused and .result.run.state == "ready" and (.result.openWaits | length) == 0' || return 1
+  python3 eng/evidence/wf43-order.py "$store" "$holder" "$work/sqlite.db" "$run" --held
 }
 wait_for_kind() {
   local detail
@@ -385,7 +388,34 @@ cli_repair() {
   cli_control supply-result "$step" --value "@$work/ticket.json" && finish_release || return 1
   cli admin audit list --target-kind workflow --target-id "$run" | jq -e '
     [.result.items[] | select(.operation == "WorkflowRetryStep") | .actorSubject] == ["admin"]
-    and [.result.items[] | select(.operation == "WorkflowSupplyResult") | [.actorSubject,.reason]] == [["controller","packed drill"]]'
+    and [.result.items[] | select(.operation == "WorkflowSupplyResult") | [.actorSubject,.reason]] == [["controller","packed drill"]]' || return 1
+  repaired=$run
+}
+expired_disclosure() {
+  local run=$repaired who status response="$work/expired.json" expected
+  has_order_id || return 1
+  local url="$api/v1/workflows/$run"
+  dash_json "/runwick/workflows/$run" '.props.run.run.state == "completed" and (.props.steps.items | length > 0)' || return 1
+  python3 eng/evidence/wf43-age.py "$store" "$holder" "$work/sqlite.db" "$run" || return 1
+  # Let the installed worker perform its normal idle cleanup pass.
+  for _ in $(seq 100); do
+    inns curl -fsS -H 'Authorization: Bearer token-for-reader' "$url" -o "$response" || return 1
+    if jq -e '.run.detailExpired == true' "$response" >/dev/null; then break; fi
+    sleep 1
+  done
+  jq -e '.run.detailExpired == true and .run.state == "completed" and (tostring | contains("packed-note-71f4") | not)' "$response" || return 1
+  for who in reader controller support; do
+    expected=403
+    if [ "$who" = support ]; then expected=410; fi
+    status=$(inns curl -sS -H "Authorization: Bearer token-for-$who" -H 'Content-Type: application/json' \
+      -d '{"target":"input","reason":"after expiry"}' -o "$response" -w '%{http_code}' "$url/payload:reveal") || return 1
+    [ "$status" = "$expected" ] && ! grep -q 'packed-note-71f4' "$response" || return 1
+  done
+  dash_json "/runwick/workflows/$run" '.props.run.run.detailExpired == true
+    and all(.props.steps,.props.analysis,.props.history; .expired == true and (has("items") | not))
+    and (tostring | contains("packed-note-71f4") | not)' WorkflowRun run,steps,analysis,history || return 1
+  cli admin audit list --target-kind workflow --target-id "$run" | jq -e '
+    [.result.items[] | select(.operation == "RevealPayload") | [.actorSubject,.reason]] == [["support","packed disclosure"]]'
 }
 run_completes() {
   local s=""
@@ -486,13 +516,32 @@ order_pages() {
   done
 }
 dash_assets() { # every script and style the HTML names is served by the host and equals the prebuilt dist inside Runwick.Dashboard
-  local n=0 f parents
+  local js=0 css=0 f parents asset revision=""
+  if [ "${SKIP_PACK:-0}" = 1 ]; then
+    # A retained feed can predate the harness checkout. Compare against
+    # the exact source revision carried in the dashboard package.
+    revision=$(python3 - "$feed/Runwick.Dashboard.$version.nupkg" <<'PY'
+import sys, xml.etree.ElementTree as ET, zipfile
+with zipfile.ZipFile(sys.argv[1]) as package:
+    spec = ET.fromstring(package.read("Runwick.Dashboard.nuspec"))
+    print(spec.find("./{*}metadata/{*}repository").get("commit"))
+PY
+    ) || return 1
+    [[ $revision =~ ^[0-9a-f]{40}$ ]] || return 1
+    echo "dashboard package revision: $revision"
+  fi
   for f in $(grep -oE '/runwick/assets/[^"]+' "$dir/page.html" | sort -u); do
     inns curl -sS -f -b "$(jar)" -o "$work/asset" "$base$f" || return 1
-    cmp "$work/asset" "src/Runwick.Dashboard/dist/assets/${f##*/}" || return 1
-    echo "served from the package: $f ($(stat -c %s "$work/asset") bytes)"; n=$((n + 1))
+    asset="src/Runwick.Dashboard/dist/assets/${f##*/}"
+    if [ -n "$revision" ]; then
+      git show "$revision:$asset" >"$work/expected-asset" || return 1
+      asset="$work/expected-asset"
+    fi
+    cmp "$work/asset" "$asset" || return 1
+    case "$f" in *.js) js=1 ;; *.css) css=1 ;; esac
+    echo "served from the package: $f ($(stat -c %s "$work/asset") bytes)"
   done
-  [ "$n" -ge 2 ] || return 1
+  [ "$js" = 1 ] && [ "$css" = 1 ] || return 1
   # No Node: nothing JavaScript in the published app, and no node process under the host.
   find "$work/consumer/out" \( -name '*.js' -o -name '*.mjs' -o -name node_modules \) | grep . && return 1
   parents=$(pgrep -d, -P "$hostpid" || true)
@@ -641,6 +690,7 @@ completed_order() {
 }
 
 run_store() {
+  local repaired=""
   store=$1 dir="$evid/$1"
   if [ -e "$dir/charge-cut" ] || [ -e "$dir/charge-completed" ]; then
     echo "Use a fresh evidence directory for $store" >&2
@@ -685,6 +735,7 @@ run_store() {
     if [ "$profile" = nonidempotent ]; then envs+=(RW_IGNORE_KEY=1); fi
     tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg,bind)
     check "first one-slot peer deduplicates the start and dies at the charge cut ($profile)" cut_first_peer
+    if [ "$timer_race" = on ]; then envs+=(RW_TIMER_RACE=1); fi
     tracer+=(-o "$dir/strace-host.txt")
   fi
   if [ "$mode" = wf43 ] && [ "$exporter" = local ]; then
@@ -727,6 +778,12 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     fi
     if [ "$mode" = wf43 ]; then
       check "the webhook drops the accepted approval response and the immediate retry is Duplicate" lost_approval
+      if [ "$timer_race" = on ]; then
+        check "obsolete approval timer settled while paused with no extra wake" order_settled raced 0
+        check "timer and signal met before dispatch" diff -u \
+          <(grep '^Approval race ' "$dir/host.txt" | LC_ALL=C sort) \
+          <(printf '%s\n' "Approval race runwick.workflow.signal: True $run Duplicate" "Approval race runwick.workflow.wake: True $run stale")
+      fi
     else
       check "a signal delivered through the application's webhook is Accepted" hook_signal
     fi
@@ -764,6 +821,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
       check "dashboard start and interrupted bulk replay; API and CLI find the failure; support reveals and controller repairs" cli_repair
       check "CLI and both dashboard readers agree on pinned versions, path and rate attempts (usage $usage)" compare_versions
+      check "worker retention closes repaired input disclosure and preserves only the original reveal audit" expired_disclosure
       if [ "$exporter" = local ]; then
         check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
       fi
@@ -838,6 +896,12 @@ cat >"$work/consumer/Consumer.csproj" <<EOF
 EOF
 cp eng/evidence/Consumer.cs "$work/consumer/Program.cs"
 cp samples/Runwick.Samples.Workflows/OrderFulfilment.cs "$work/consumer/"
+if [ "$timer_race" = on ]; then
+  # Shorten just the approval timeout in the disposable consumer copy.
+  order_src="$work/consumer/OrderFulfilment.cs"
+  sed -i '/WaitForEventAsync<Approval>/s/TimeSpan.FromDays(1)/TimeSpan.FromSeconds(45)/' "$order_src"
+  grep -Fq 'WaitForEventAsync<Approval>("approval", timeout: TimeSpan.FromSeconds(45))' "$order_src"
+fi
 check "a clean consumer restores from the local feed and builds (PackageReference only, empty NuGet cache)" \
   env NUGET_PACKAGES="$work/nuget" dotnet publish "$work/consumer" -c Release -o "$work/consumer/out" --nologo -v quiet
 check "the single-file CLI publishes and passes its smoke (eng/smoke-cli-publish.sh)" bash eng/smoke-cli-publish.sh linux-x64 "$work/cli"
