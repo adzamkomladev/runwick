@@ -137,6 +137,35 @@ public abstract class WorkflowContractTestsBase
         Assert.Equal((1, 1, 0), (scripts.Count("invoke:p"), scripts.Count("v1:old"), scripts.Count("v2:old")));
     }
 
+    [WorkflowName("test.contract.payload")]
+    public sealed record PayloadWorkflow(object Value) : IWorkflow<string>;
+
+    internal sealed class PayloadHandler : IWorkflowHandler<PayloadWorkflow, string>
+    {
+        public async Task<string> RunAsync(PayloadWorkflow input, IWorkflowContext wf, CancellationToken cancellationToken) =>
+            $"{input.Value}:{(await wf.WaitForEventAsync<string>("answer")).Value}";
+    }
+
+    [Fact]
+    [Trait("Case", "WF01")]
+    public async Task Unsupported_json_values_do_not_reserve_a_business_id_or_message_id()
+    {
+        await using var f = await Start("wf_json");
+        await using var w = Host(f, new SuiteScripts(), more: r => r.AddWorkflow<PayloadWorkflow, PayloadHandler>());
+        var client = Client(w);
+        var options = new WorkflowStartOptions { BusinessId = "payload-1" };
+        // A runtime System.Type cannot be encoded by the workflow JSON profile.
+        await Assert.ThrowsAsync<NotSupportedException>(() => client.StartAsync(new PayloadWorkflow(typeof(string)), options));
+        Assert.Null(await Store(w).FindByBusinessIdAsync("test.contract.payload", "payload-1", CancellationToken.None));
+        var start = await client.StartAsync(new PayloadWorkflow("ok"), options);
+        Assert.True(start.Created);
+        await Assert.ThrowsAsync<NotSupportedException>(() => client.SignalAsync(start.RunId, "answer", typeof(string), "m1"));
+        Assert.Empty((await Read(w, start.RunId)).Inbox);
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(start.RunId, "answer", "yes", "m1")).Disposition);
+        await w.StartAsync();
+        Assert.Equal("ok:yes", (await Result(w, start.RunId)).Value);
+    }
+
     // ------------------------------------------------------------------ WF01 size and count limits
 
     [Fact]
