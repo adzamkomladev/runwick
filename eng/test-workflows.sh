@@ -15,7 +15,7 @@ for project in "$RUNWICK_TEST_STORES" Contract Outbox AspNetCore Cli Dashboard; 
     --filter 'FullyQualifiedName~Workflow' --results-directory "$out" \
     --logger "trx;LogFileName=$project.trx"
   # VSTest exits successfully when a filter matches no cases. Require a real
-  # pass in each assembly and the one-slot proof in the provider assembly.
+  # pass in each assembly and every admission and scheduling profile.
   python3 - "$trx" "$project" "$RUNWICK_TEST_STORES" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
@@ -25,8 +25,14 @@ results = ET.parse(path).findall(".//{*}UnitTestResult")
 passed = [r.attrib["testName"] for r in results if r.get("outcome") == "Passed"]
 if not passed:
     sys.exit(f"{store}/{project}: no workflow cases passed")
-if project == store and not any("First_proof_charge_survives_a_killed_worker" in name for name in passed):
-    sys.exit(f"{store}: missing first proof")
+if project == store:
+    for profile in ("default", "ahead", "buffered", "rated"):
+        if not any("First_proof_charge_survives_a_killed_worker" in name and f'profile: "{profile}"' in name for name in passed):
+            sys.exit(f"{store}: missing first proof ({profile})")
+if project == "Contract":
+    for policy in ("Skip", "RunOnce", "CatchUp"):
+        if not any("Workflow_starts_follow_misfire_policy" in name and f"kind: {store}, policy: {policy}" in name for name in passed):
+            sys.exit(f"{store}: missing workflow schedule policy {policy}")
 print(f"{store}/{project}: {len(passed)} passed of {len(results)} workflow cases")
 PY
 done
