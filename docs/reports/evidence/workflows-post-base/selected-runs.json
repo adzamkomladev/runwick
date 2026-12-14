@@ -4264,5 +4264,66 @@
       "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_repair_replays_and_audits_each_action_over_dashboard(kind: Redis)",
       "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_repair_replays_and_audits_each_action_over_dashboard(kind: Sqlite)"
     ]
+  },
+  "redis-moving-cell-worker/green/green.trx": {
+    "start": "2026-12-14T18:21:00.0207553+01:00",
+    "finish": "2026-12-14T18:24:06.1796537+01:00",
+    "sha256": "418be62af71e14bcefe325b65791e53c0d6ed92c6fe785d95b5b8a4a6adf5381",
+    "outcomes": {
+      "Passed": 40
+    },
+    "failures": []
+  },
+  "redis-moving-cell-worker/red/red.trx": {
+    "start": "2026-12-14T18:19:59.7871890+01:00",
+    "finish": "2026-12-14T18:20:21.6495178+01:00",
+    "sha256": "e7d63ce888ac72350df64b0361f611489af25567ad0213d2fc388092dbb6660e",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowIndexTests.A_name_filtered_run_does_not_disappear_when_it_changes_state_during_listing(betweenPages: True)",
+      "Runwick.Redis.Tests.RedisWorkflowIndexTests.A_name_filtered_run_does_not_disappear_when_it_changes_state_during_listing(betweenPages: False)"
+    ]
+  },
+  "redis-moving-cell-red/current/current.trx": {
+    "start": "2026-12-14T18:16:39.7251157+01:00",
+    "finish": "2026-12-14T18:16:48.1196982+01:00",
+    "sha256": "f86ca1b23baefd229e944d8155ad155a55be47b67d7dcb09de7bd19275c0cc44",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowIndexTests.A_name_filtered_run_does_not_disappear_when_it_enters_a_new_state_cell_during_listing"
+    ]
+  },
+  "redis-moving-cell-red/frozen/frozen.trx": {
+    "start": "2026-12-14T18:18:10.9336910+01:00",
+    "finish": "2026-12-14T18:18:18.8778110+01:00",
+    "sha256": "66fe467aad5180db083cf7972a382def46decb48f3c17e1fd2f3cc91bc5ad27a",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowIndexTests.A_name_filtered_run_does_not_disappear_when_it_enters_a_new_state_cell_during_listing"
+    ]
+  },
+  "redis-moving-cell-budget/Redis.trx": {
+    "start": "2026-12-14T18:21:33.5371963+01:00",
+    "finish": "2026-12-14T18:24:55.4921932+01:00",
+    "sha256": "800e4f49551a87e88f1bc2458db72ab8425ff58401e4678491335abd9fc9b436",
+    "outcomes": {
+      "Passed": 24
+    },
+    "failures": []
+  },
+  "redis-all-prefixes/redis.trx": {
+    "start": "2026-12-14T18:23:10.3718883+01:00",
+    "finish": "2026-12-14T18:24:42.0815060+01:00",
+    "sha256": "51c0a1c79cd11c40e7d7ea94b19656ea86f3fad88e691e7d9367614360a4c02f",
+    "outcomes": {
+      "Passed": 8
+    },
+    "failures": []
   }
 }

@@ -1429,6 +1429,73 @@ public sealed class RedisWorkflowIndexTests
 {
     static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Case", "WF14")]
+    public async Task A_name_filtered_run_does_not_disappear_when_it_changes_state_during_listing(bool betweenPages)
+    {
+        await using var f = await DriverFixture.StartAsync("wfmove_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["quick"] = (_, _, _) => Task.FromResult("done");
+        await using var reader = Host(f, scripts, "reader");
+        await using var worker = Host(f, scripts);
+        async Task Complete(WorkerHost host, WorkflowRunId run)
+        {
+            await host.StartAsync();
+            Assert.Equal("done", (await Client(host).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        }
+
+        if (betweenPages)
+        {
+            // Register the destination cell with one run before the listing.
+            await using var first = Host(f, scripts, "first");
+            await Complete(first, (await Client(reader).StartAsync(new SuiteWorkflow("quick"), ct: Ct)).RunId);
+        }
+
+        var id = (await Client(reader).StartAsync(new SuiteWorkflow("quick"), ct: Ct)).RunId;
+        var store = reader.Services.GetRequiredService<IWorkflowStore>();
+        if (betweenPages)
+        {
+            // The oldest ready run lies beyond a full 200-member index page.
+            for (var i = 0; i < 200; i++)
+            {
+                await Client(reader).StartAsync(new SuiteWorkflow("quick"), ct: Ct);
+            }
+        }
+
+        var client = reader.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var registry = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        client.Traced = (script, args, _) =>
+        {
+            if (script.Name == "wf_read" && (betweenPages
+                    ? args.Any(a => a.ToString().StartsWith("wf:ix:k:", StringComparison.Ordinal))
+                    : args.Contains((StackExchange.Redis.RedisValue)"wf:ix:cells")) && registry.TrySetResult())
+            {
+                release.Wait(Ct);
+            }
+        };
+        var filter = new WorkflowRunFilter(["default"], Name: "test.suite");
+        var listing = Task.Run(() => store.ListRunsAsync(filter, null, 250, Ct), Ct);
+        try
+        {
+            await registry.Task.WaitAsync(Long, Ct);
+            await Complete(worker, id);
+        }
+        finally
+        {
+            client.Traced = null;
+            release.Set();
+        }
+
+        var rows = await listing;
+        Assert.Single(rows, r => r.RunId == id.Value);
+        Assert.Equal(betweenPages ? 202 : 1, rows.Count);
+        Assert.Equal(rows.Count, rows.Select(r => r.RunId).Distinct().Count());
+        Assert.Empty(await store.ListRunsAsync(filter with { Queues = ["hidden"] }, null, 50, Ct));
+    }
+
     [Fact]
     [Trait("Case", "WF22")]
     public async Task The_first_operator_page_reads_once_and_keeps_descending_ID_order_across_a_split_tick()

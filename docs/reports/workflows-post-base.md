@@ -65,6 +65,28 @@ results selected by the filters. Shared-host load and the reported
 inotify limit change complicate interpretation. These retries do not
 supersede either whole-project result.
 
+### Redis list omission during state changes
+
+The empty list is reproducible on `750d38a1` and `20ebafaa` without
+load. The test stops the reader after Redis returns the state-cell
+registry. A second host finishes the only ready run. Its name and
+queue still match, but its new cell was missing from the reader's
+list. A second regression moves the oldest ready run past a full
+200-member page into an already visited cell. Both omitted the ID on
+the old reader. These are demonstrated failure mechanisms; the frozen
+whole-project runs did not trace the exact interleaving.
+
+Redis now checks the registry and reads all matching ranges in one
+script per page, retrying discovery if a matching cell appeared. The
+next page advances every range through the same complete prefix.
+The [worker-transition regressions](evidence/workflows-post-base/selected-runs.json)
+and adjacent index, resolution and management tests passed 40/40.
+An earlier cancellation-only fixture did not force the transition:
+cancellation of a ready run only latched the reason. With overlapping
+suffix reads also charged to the scan budget, the final index,
+query-budget, analysis and 32-start selection passed 24/24, including
+20,050 indexed runs. This does not imply a snapshot across pages.
+
 The WF44 PostgreSQL fixture expanded a volatile `jsonb_populate_record`
 call in the select list, evaluating it once per column. `e5e085aa` uses
 one lateral function scan per generated run and isolates the scale test
@@ -699,6 +721,14 @@ each passed both cases (`operator-rollback` TRX). Redis has separate
 write-prefix tests, not equivalent coverage of all ten controls.
 
 ### Redis signal publication across producer replacement
+
+The extended `redis-all-prefixes` selection now advances the injected
+write number until Redis explicitly reports publication, then loses
+the final connection reply separately. All eight fixtures passed:
+start 20, charge save 7, park 22, finish 21, pause 10, continuation 39,
+direct signal 23 and buffered signal 5. This covers 147 positive cuts
+and eight connection losses for these specific payloads and paths.
+Other control actions can have different write sequences.
 
 The [WF11 signal checks](evidence/workflows-post-base/selected-runs.json)
 interrupt both delivery to an open wait and early inbox delivery at

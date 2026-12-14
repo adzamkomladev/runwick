@@ -205,17 +205,6 @@ internal sealed partial class RedisWorkflowStore
         return (lo is null ? "-" : "[" + lo, f.From is { } from ? "(" + Inv(from.AddTicks(-1)) : "+");
     }
 
-    sealed class Source(string key, string lo)
-    {
-        public string Key { get; } = key;
-
-        public string Lo { get; set; } = lo;
-
-        public Queue<string> Buffer { get; } = new();
-
-        public bool Done { get; set; }
-    }
-
     /// <summary>
     /// The runs matching the filter, newest first, from the created-order indexes: one index, or a k-way merge of the matching cells,
     /// read in pages and filtered on the docs. Stops after <paramref name="limit"/> runs (and the rest of the last created tick, so
@@ -243,58 +232,72 @@ internal sealed partial class RedisWorkflowStore
         }
 
         var (lo, hi) = Window(f, after?.CreatedAt);
-        List<string> keys = NarrowsCells(f) ? [.. (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(f, c.Parts)).Select(c => IxCell(c.Cell))]
-            : [IxCreated];
-        var sources = keys.Select(k => new Source(k, lo)).ToList();
-        var pageSize = Math.Clamp(2_000 / Math.Max(1, sources.Count), 10, ScanPage); // many cells: smaller pages per cell
         var heads = new List<WorkflowRunHead>();
         var pending = new List<string>();
         var scanned = 0;
         string? boundary = null; // once the limit is reached, only members of the last created tick still count
         while (true)
         {
-            var refill = sources.Where(x => x.Buffer.Count == 0 && !x.Done).ToList();
-            foreach (var chunk in refill.Chunk(100))
+            // Read all matching cells at one revision and advance them through
+            // the same lexical interval. A run can move to a newly registered
+            // state between discovery and the read, or between two pages.
+            var size = ScanPage;
+            RedisResult[] pages;
+            if (NarrowsCells(f))
             {
-                var pages = await ReadAsync(wx, [.. chunk.Select(x => ("Y", x.Key, Lex(x.Lo, hi), pageSize.ToString(CultureInfo.InvariantCulture)))])
-                    .ConfigureAwait(false);
-                for (var i = 0; i < chunk.Length; i++)
+                (_, pages) = await ConsistentCellsAsync(wx, f, cells =>
                 {
-                    var members = (RedisResult[])pages[i]!;
-                    foreach (var m in members)
-                    {
-                        chunk[i].Buffer.Enqueue((string)m!);
-                    }
-
-                    chunk[i].Done = members.Length < pageSize;
-                    if (members.Length > 0)
-                    {
-                        chunk[i].Lo = "(" + (string)members[^1]!;
-                    }
-                }
+                    size = Math.Clamp(2_000 / Math.Max(1, cells.Count), 1, ScanPage);
+                    return cells.Select(c => ("Y", IxCell(c.Cell), Lex(lo, hi), size.ToString(CultureInfo.InvariantCulture)));
+                }).ConfigureAwait(false);
             }
-
-            var best = sources.Where(x => x.Buffer.Count > 0).MinBy(x => x.Buffer.Peek(), StringComparer.Ordinal);
-            if (best is null || (boundary is not null && !best.Buffer.Peek().StartsWith(boundary, StringComparison.Ordinal)))
+            else
             {
-                break;
+                pages = await ReadAsync(wx, [("Y", IxCreated, Lex(lo, hi), size.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false);
             }
 
-            var member = best.Buffer.Dequeue();
-            pending.Add(member);
-            if (++scanned > MaxScannedRuns)
+            var ranges = pages.Select(p => (RedisResult[])p!).ToArray();
+            // Charge even the overlapping suffixes. With many uneven cells
+            // the same members may otherwise be fetched on every refill.
+            scanned += ranges.Sum(p => p.Length);
+            if (scanned > MaxScannedRuns)
             {
                 throw new StoreNotAppliedException("statement_timeout");
             }
 
-            if (pending.Count >= Math.Clamp(2 * (limit - heads.Count), 10, ScanPage))
+            // Only the prefix through the earliest full page is complete.
+            // Never buffer its suffix across revisions: it may change cells.
+            var through = ranges.Where(p => p.Length == size).Select(p => (string)p[^1]!).Min(StringComparer.Ordinal);
+            foreach (var member in ranges.SelectMany(p => p).Select(m => (string)m!).Order(StringComparer.Ordinal))
             {
-                await Flush().ConfigureAwait(false);
-                if (heads.Count >= limit)
+                if (through is not null && string.CompareOrdinal(member, through) > 0)
                 {
-                    boundary = member[..19];
+                    break;
+                }
+
+                if (boundary is not null && !member.StartsWith(boundary, StringComparison.Ordinal))
+                {
+                    through = null;
+                    break;
+                }
+
+                pending.Add(member);
+                if (pending.Count >= Math.Clamp(2 * (limit - heads.Count), 10, ScanPage))
+                {
+                    await Flush().ConfigureAwait(false);
+                    if (heads.Count >= limit)
+                    {
+                        boundary = member[..19];
+                    }
                 }
             }
+
+            if (through is null)
+            {
+                break;
+            }
+
+            lo = "(" + through;
         }
 
         await Flush().ConfigureAwait(false);
@@ -428,7 +431,7 @@ internal sealed partial class RedisWorkflowStore
         }
 
         var (lo, hi) = Window(filter, null);
-        var (cells, a) = await ConsistentCountsAsync(wx, filter,
+        var (cells, a) = await ConsistentCellsAsync(wx, filter,
             cs => cs.SelectMany(c => new[] { ("N", IxCell(c.Cell), Lex(lo, hi), ""), ("W", IxCell(c.Cell), Lex(lo, hi), "1") })).ConfigureAwait(false);
         var counts = new List<WorkflowCountCell>();
         for (var i = 0; i < cells.Count; i++)
@@ -447,12 +450,12 @@ internal sealed partial class RedisWorkflowStore
     }
 
     /// <summary>
-    /// The cell registry and every matching cell's counts in one read script, so at one revision: a run moving between cells is
-    /// counted once. A cell registered since the cells were listed (a run moved into a new one) is added and the read repeated; a
+    /// The cell registry and every matching cell's counts or ranges in one read script, so at one revision: a run moving between cells is
+    /// seen once. A cell registered since the cells were listed (a run moved into a new one) is added and the read repeated; a
     /// registry that keeps growing answers <c>statement_timeout</c>, never a miscount (24 §17.2).
     /// </summary>
-    async Task<(List<(string Cell, (string Name, int Version, string Queue, string State, string? Code) Parts)> Cells, RedisResult[] Counts)>
-        ConsistentCountsAsync(Wx wx, WorkflowRunFilter filter,
+    async Task<(List<(string Cell, (string Name, int Version, string Queue, string State, string? Code) Parts)> Cells, RedisResult[] Results)>
+        ConsistentCellsAsync(Wx wx, WorkflowRunFilter filter,
             Func<List<(string Cell, (string Name, int Version, string Queue, string State, string? Code) Parts)>, IEnumerable<(string, string, string, string)>> commands)
     {
         var cells = (await CellsAsync(wx).ConfigureAwait(false)).Where(c => CellMatches(filter, c.Parts)).ToList();
@@ -500,7 +503,7 @@ internal sealed partial class RedisWorkflowStore
 
         var buckets = (int)Math.Ceiling((to - from + TimeSpan.FromTicks(1)) / bucket);
         // As CountRunsAsync: the registry and every count in one read, so at one revision.
-        var (cells, a) = await ConsistentCountsAsync(wx, filter, cs =>
+        var (cells, a) = await ConsistentCellsAsync(wx, filter, cs =>
         {
             if ((long)cs.Count * buckets > MaxScannedRuns)
             {
