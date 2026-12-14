@@ -49,6 +49,14 @@ All three workload processes were live at inspection. The requested
 launch settings only. Final ledger, cleanup and pruning results are
 still required.
 
+At 22:38 UTC, all three first-worker logs showed `ready`, `disconnected`,
+then `prefix 1000 spans 0`. Each replacement logged `ready`. This
+confirms progress through the offline signal and paused-state check in
+`WorkflowSoak.cs`, not an entire 900-second epoch. No epoch ledger or
+final result existed yet. The Release runner was still executing Redis;
+the `DEFERRED` marker at 20:28:44 UTC preceded the successful 20:40:34
+launch and is not the final run status.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
