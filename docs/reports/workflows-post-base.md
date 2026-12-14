@@ -7,7 +7,7 @@ every store. Both one-hour mixed rounds failed admission, and all three
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
-## Restart checkpoint
+## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
 [TRX files](evidence/workflows-post-base/selected-runs.json) before the
@@ -16,6 +16,17 @@ failed two: SQLite timed out reading the operator step ID, and the Redis
 timeout race dereferenced an absent deadline in `Seed.DueAsync`. The
 PostgreSQL project was interrupted. The separate `7990cf4b` Release
 matrix had built but had no completed project TRX at the restart.
+
+The resumed `6bd81702` run verified all 73 built DLLs and ran only
+the seven unfinished assemblies, without rebuilding. PostgreSQL passed
+203, SQLite 217 and Redis 230. Each skipped the million-run fixture.
+ASP.NET Core passed 72, CLI 39, Outbox 14 and Dashboard 81. Including
+the original Core and Contract files gives **1,015 passed, two failed,
+six skipped** across nine assemblies. The other three skips were
+the opt-in Contract telemetry overhead cases. All 22 selection checks
+from that snapshot passed; they did not require the failed race rows.
+The later gate below catches both omissions. These results belong to
+the older Debug snapshot, not the `7990cf4b` Release build.
 
 The timeout script has one timed `go` event followed by an untimed
 `finish` event. Reading the open wait after `go` resolved reproduced

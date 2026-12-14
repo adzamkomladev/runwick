@@ -5034,5 +5034,71 @@
       "Passed": 3
     },
     "failures": []
+  },
+  "workflow-matrix-6bd81702/resume1/trx/AspNetCore.trx": {
+    "start": "2026-12-14T22:53:02.9600964+01:00",
+    "finish": "2026-12-14T22:55:59.9863770+01:00",
+    "sha256": "aaa402a2c36c178219c2f70d9c00be847a2a6191966e21125d454155dff87b1b",
+    "outcomes": {
+      "Passed": 72
+    },
+    "failures": []
+  },
+  "workflow-matrix-6bd81702/resume1/trx/Cli.trx": {
+    "start": "2026-12-14T22:56:03.5433287+01:00",
+    "finish": "2026-12-14T22:57:24.3255834+01:00",
+    "sha256": "45434d33d467cb05479d138e46803de6341c1780343616ab7aaded7bf7f65014",
+    "outcomes": {
+      "Passed": 39
+    },
+    "failures": []
+  },
+  "workflow-matrix-6bd81702/resume1/trx/Dashboard.trx": {
+    "start": "2026-12-14T22:57:57.5393272+01:00",
+    "finish": "2026-12-14T23:01:42.3773617+01:00",
+    "sha256": "80822ba1e78d461f0f67a3d08e3f0aa64a9fbba04d14f0c3a01a963f61a3d99c",
+    "outcomes": {
+      "Passed": 81
+    },
+    "failures": []
+  },
+  "workflow-matrix-6bd81702/resume1/trx/Outbox.trx": {
+    "start": "2026-12-14T22:57:26.7929527+01:00",
+    "finish": "2026-12-14T22:57:54.8130703+01:00",
+    "sha256": "99746f54d8ed5c1e9392e8155f50a4518a330305992bb2f8bbe4a5e956ef2e1e",
+    "outcomes": {
+      "Passed": 14
+    },
+    "failures": []
+  },
+  "workflow-matrix-6bd81702/resume1/trx/Postgres.trx": {
+    "start": "2026-12-14T22:18:15.5360319+01:00",
+    "finish": "2026-12-14T22:32:12.7647916+01:00",
+    "sha256": "5fe9b27ccbb4585a58e248c51bceaa6f743c990e52b27be2412aa626d51959b6",
+    "outcomes": {
+      "Passed": 203,
+      "NotExecuted": 1
+    },
+    "failures": []
+  },
+  "workflow-matrix-6bd81702/resume1/trx/Redis.trx": {
+    "start": "2026-12-14T22:40:16.8177171+01:00",
+    "finish": "2026-12-14T22:52:56.9410618+01:00",
+    "sha256": "d525ca981c24e5186d0383da49abaf068357142d06d7c6be803623477203508c",
+    "outcomes": {
+      "Passed": 230,
+      "NotExecuted": 1
+    },
+    "failures": []
+  },
+  "workflow-matrix-6bd81702/resume1/trx/Sqlite.trx": {
+    "start": "2026-12-14T22:32:15.7381323+01:00",
+    "finish": "2026-12-14T22:40:13.6880032+01:00",
+    "sha256": "61da07dcb8ce895f580560d28f1e82f59edf8f609a234185dabae605e90e8b5c",
+    "outcomes": {
+      "Passed": 217,
+      "NotExecuted": 1
+    },
+    "failures": []
   }
 }
