@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
+using Runwick.Harness.Faults;
 using Runwick.Harness.Store;
 using Runwick.Management;
 using Runwick.Protocol;
@@ -512,6 +513,7 @@ public abstract class WorkflowControlTestsBase
 
     [Fact]
     [Trait("Case", "WF34")]
+    [Trait("Case", "WF11")]
     public async Task Compensation_runs_one_checkpointed_undo_per_registered_step_and_keeps_the_outcome()
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfcomp"), Kind);
@@ -542,10 +544,30 @@ public abstract class WorkflowControlTestsBase
         var (charge, ship) = (await StepId(f, run, "charge"), await StepId(f, run, "ship"));
 
         Refused(await Control(w).CompensateAsync(await Cmd(w, run), [ship]), StoreStatus.InvalidRequest, "workflow_compensation_unregistered");
-        Applied(await Control(w).CompensateAsync(await Cmd(w, run), [charge]), "compensation_requested");
+        var command = await Cmd(w, run);
+        await using (var sender = WorkerHost.Create(f.ClientConnectionString("sender"), f.Application, f.Faults, 1,
+            services: s => s.AddSingleton(scripts), configure: r => r.AddWorkflow<CtlWorkflow, CtlHandler>(), overrides: WorkflowStoreFaults.Install))
+        {
+            var target = FaultTarget.Op(WorkflowStoreFaults.Control);
+            var interrupted = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Throw(), target);
+            await Assert.ThrowsAnyAsync<Exception>(() => Control(sender).CompensateAsync(command, [charge]));
+            Assert.Equal(1, interrupted.Fired);
+            Assert.Equal(command.ExpectedRevision, (await Store(w).GetAsync(run.Value, CancellationToken.None))!.Revision);
+            var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, target);
+            await Assert.ThrowsAnyAsync<Exception>(() => Control(sender).CompensateAsync(command, [charge]));
+            Assert.Equal(1, lost.Fired);
+        }
+
         Assert.Equal("completed", (await Client(w).GetAsync(run))!.State); // the outcome stays visible while the undo runs
         await WorkerHost.WaitUntil(() => Text(f, "SELECT coalesce(compensation_state, '') FROM runwick.wf_runs WHERE run_id = @r", run)
             .GetAwaiter().GetResult() is ["completed"], Long, "compensation completed");
+
+        // A fresh caller after settlement must recover the accepted decision, even though a new request is now refused.
+        await using var replacement = Host(f, scripts, identity: "replacement");
+        var replay = await Control(replacement).CompensateAsync(command, [charge]);
+        Applied(replay, "compensation_requested");
+        Assert.True(replay.Replayed);
+        Assert.Equal(command.CommandId, Assert.Single((await Store(w).ReadRunAsync(run.Value, CancellationToken.None))!.History).CommandId);
 
         // The undo step is checkpointed: the fault after it replays it, so the refund ran once, under one stable key.
         Assert.Equal(1, scripts.Count("refund"));

@@ -3380,5 +3380,32 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "comp-restart/postgres.trx": {
+    "start": "2026-12-14T17:53:01.5873351+01:00",
+    "finish": "2026-12-14T17:53:19.3897827+01:00",
+    "sha256": "9760fe9b8a77ad81f0eb413185121a1425ad89ee6b3da35870f734e12f4651c0",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "comp-restart/redis.trx": {
+    "start": "2026-12-14T17:55:26.5429988+01:00",
+    "finish": "2026-12-14T17:55:42.8846976+01:00",
+    "sha256": "2c6e1a885a844b64037c0eb521675987291f22cc45bc72001bb275430d762f03",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "comp-restart/sqlite.trx": {
+    "start": "2026-12-14T17:54:16.6496402+01:00",
+    "finish": "2026-12-14T17:54:31.2262396+01:00",
+    "sha256": "c854c35994522f1ef68842780cb3d770c0adc36dd54c46b17b7972029a492ed6",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }
