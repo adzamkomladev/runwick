@@ -81,7 +81,7 @@ export const pollLabel = (seconds) => POLL_CHOICES.find(([s]) => s === seconds)?
  * `floor` is the page's shortest interval; the viewer's choice applies above it (Off stops polling).
  * Returns the interval in seconds, 0 when polling is off, or null when this page does not poll now.
  */
-export function usePoll(only, floor) {
+export function usePoll(only, floor, onPolling) {
   const { url } = usePage()
   const key = only.join(',')
   const skeleton = useSkeleton()
@@ -101,6 +101,7 @@ export function usePoll(only, floor) {
       if (inFlight || document.hidden) return
       if (acting > 0) return schedule()
       inFlight = true
+      onPolling?.(true)
       let ok = false
       pollReload({
         only: key.split(','),
@@ -110,6 +111,7 @@ export function usePoll(only, floor) {
         onNetworkError: () => false,
         onFinish: () => {
           inFlight = false
+          onPolling?.(false)
           delay = ok ? base : Math.min(delay * 2, MAX_BACKOFF)
           schedule()
         },
@@ -126,7 +128,7 @@ export function usePoll(only, floor) {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [url, key, seconds, active])
+  }, [url, key, seconds, active, onPolling])
   return polls ? seconds : null
 }
 

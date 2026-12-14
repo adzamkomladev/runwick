@@ -999,6 +999,20 @@ during a poll and suspending polling during page loads passed 21/21
 checks per run in SQLite Chromium, Firefox and WebKit and PostgreSQL
 and Redis Chromium. This first check covered the table only.
 
+The [expanded browser drill](evidence/workflows-post-base/browser-layout.json)
+held a poll over each Load more control. SQLite Chromium on `60b4e302`
+failed both disabled-button checks and the long-label bar collapsed at
+390 CSS pixels. An intermediate build still overflowed by 482 pixels
+because a timeline title could not wrap. Its Steps test also used the
+wrong accessible name. The corrected test checks both views and
+synthetic long labels at 390 and 640 pixels, including graph, bars,
+state text and keyboard-accessible table links.
+
+With `app-BKwml8KS.js` the two races and layout passed in SQLite Chromium
+and Firefox. Both full flows failed later, including a Chromium target
+crash. WebKit passed the Steps race but timed out opening Waterfall and
+never measured layout. No complete pass is inferred from those runs.
+
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
 locked restore and Debug solution build passed. The separate SQLite Chromium

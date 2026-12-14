@@ -1,0 +1,115 @@
+{
+  "original": {
+    "base": "60b4e302",
+    "flowSha256": "a4c7ac8f9f80c0d05572192e90f9a13c87f50a79412258a64830085ab9f5ac63",
+    "asset": "app-BArnTbQf.js",
+    "sqlite-chromium": {
+      "logSha256": "d0e0371b3e9eea1ef4941d028dcac746e4c008fcc43cdca3fd2631c098b3058d",
+      "passed": 20,
+      "failedChecks": [
+        10,
+        11,
+        12
+      ],
+      "steps": false,
+      "waterfall": false,
+      "longLabel": false
+    }
+  },
+  "intermediate": {
+    "base": "60b4e302",
+    "patchSha256": "2a483a09be6277310e24c8efa8944b9b0b819b0bfc623488eed1e5e17f7c05ca",
+    "asset": "app-BVqw9ceJ.js",
+    "stepsSelectorInvalid": true,
+    "diagnosticSha256": "a5523f0802f36804d65401ff3b2f12bbb34a0468c7b8bf2001fe8c343a8aac5f",
+    "sqlite-chromium": {
+      "logSha256": "31dcf7855fbeba7a0767e1f949defcb36a1bccec5d16a537f4ffab0b2e2cba60",
+      "passed": 21,
+      "failedChecks": [
+        10,
+        12
+      ],
+      "steps": false,
+      "waterfall": true,
+      "longLabel": false
+    },
+    "sqlite-firefox": {
+      "logSha256": "399cea98c7d2663a40ea0ce3932bb9dece56fe826be7b4986989032663755fac",
+      "passed": 21,
+      "failedChecks": [
+        10,
+        12
+      ],
+      "steps": false,
+      "waterfall": true,
+      "longLabel": false
+    },
+    "sqlite-webkit": {
+      "logSha256": "019bf9de9c475a0041775f57ad15dd62f9c6a273149653d066d5cfff82aa2372",
+      "passed": 21,
+      "failedChecks": [
+        10,
+        12
+      ],
+      "steps": false,
+      "waterfall": true,
+      "longLabel": false
+    }
+  },
+  "timeline": {
+    "base": "4893028e",
+    "patchSha256": "9bb0155673c5206c06169246b8c9ace7ef42b31a9a8aa1d241cbf36b951c4997",
+    "asset": "app-BKwml8KS.js",
+    "assetSha256": "40a60b108a728928ee580e54cfaa9abbf54e4a4db54d3ab81134fe7e8d513ed3",
+    "sqlite-chromium": {
+      "logSha256": "daf5e369629a5dafbf2997ff46320b4cd55a7dfb2588acedfafa9e1d8c2f3257",
+      "passed": 19,
+      "failedChecks": [
+        20,
+        21,
+        22,
+        23
+      ],
+      "steps": true,
+      "waterfall": true,
+      "longLabel": true
+    },
+    "sqlite-firefox": {
+      "logSha256": "efda2559721fa2f26d89664c1c3e877103c3f73f10cc8db358512d2e2636f6ef",
+      "passed": 17,
+      "failedChecks": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ],
+      "steps": true,
+      "waterfall": true,
+      "longLabel": true
+    },
+    "sqlite-webkit": {
+      "logSha256": "70505bb934680d12ec439e276de50fb2d83bf115b7662c6c94b0ae983577f427",
+      "passed": 10,
+      "failedChecks": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "steps": true,
+      "waterfall": false,
+      "longLabel": false
+    }
+  }
+}

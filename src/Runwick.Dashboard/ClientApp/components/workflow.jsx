@@ -308,17 +308,17 @@ function Row({ row, t0, span, depth = 0, selected, base, runId, open, onToggle }
   const pct = (t) => Math.min(100, Math.max(0, ((t - t0) / span) * 100))
   const label = <span className="min-w-0 truncate">{row.label}</span>
   const Name = row.step
-    ? <Link href={`${base}/workflows/${runId}/steps/${encodeURIComponent(row.step.stepId)}`} className="min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">{row.label}</Link>
+    ? <Link href={`${base}/workflows/${runId}/steps/${encodeURIComponent(row.step.stepId)}`} title={row.label} className="min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">{row.label}</Link>
     : label
   const on = selected && selected === row.id
   return (
-    <li data-testid="wf-row" data-state={row.state} className={cn('grid grid-cols-[minmax(7rem,16rem)_minmax(0,1fr)] items-center gap-3 rounded-md px-1 py-0.5', on && 'bg-accent ring-2 ring-primary')}>
-      <span className={cn('flex min-w-0 items-center gap-1.5 text-sm', depth > 0 && 'pl-4')}>
+    <li data-testid="wf-row" data-state={row.state} className={cn('grid grid-cols-[min(42%,16rem)_minmax(0,1fr)] items-center gap-3 rounded-md px-1 py-0.5', on && 'bg-accent ring-2 ring-primary')}>
+      <span className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm', depth > 0 && 'pl-4')}>
         {row.group ? <button type="button" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${row.label}`} onClick={onToggle} className="rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           {open ? <IconChevronDown className="size-4" /> : <IconChevronRight className="size-4" />}</button> : null}
         {Name}
         {row.group && <span className="text-xs text-muted-foreground">×{row.children.length}</span>}
-        <span className="sr-only">{row.state}</span>
+        <span className="text-xs text-muted-foreground">{row.state}</span>
       </span>
       <span className="relative h-6 rounded bg-muted/50" role="img" aria-label={`${row.label}: ${row.state}, ${duration(row.to - row.from)}`}>
         {row.segs.map((sg, i) => {
@@ -344,9 +344,9 @@ export function Waterfall({ run, steps, analysis, selected }) {
   const ticks = [0, 0.25, 0.5, 0.75, 1]
   return (
     <div className="grid grid-cols-1 gap-2" data-testid="waterfall">
-      <div className="grid grid-cols-[minmax(7rem,16rem)_minmax(0,1fr)] gap-3 text-xs text-muted-foreground" aria-hidden>
+      <div className="grid grid-cols-[min(42%,16rem)_minmax(0,1fr)] gap-3 px-1 text-xs text-muted-foreground" aria-hidden>
         <span />
-        <span className="flex justify-between tabular-nums">{ticks.map((t) => <span key={t}>+{duration(span * t)}</span>)}</span>
+        <span className="flex justify-between tabular-nums">{ticks.map((t) => <span className={t > 0 && t < 1 ? 'hidden lg:inline' : ''} key={t}>+{duration(span * t)}</span>)}</span>
       </div>
       <ol className="grid gap-0.5">
         {rows.map((row) => {
@@ -423,9 +423,9 @@ export function StepGraph({ run, steps, selected }) {
     <div data-testid="graph-node" data-after={n.after.map((d) => d.label).join(',')} className={cn('grid min-w-28 gap-1 rounded-lg border bg-card p-2 text-xs',
       n.children.some((c) => c.id === selected) && 'ring-2 ring-primary')}>
       {n.children.slice(0, 6).map((c) => <Link key={c.id} href={href(c)}
-        className="flex items-center justify-between gap-2 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"><span className="truncate">{c.label}</span><StateBadge state={c.state} /></Link>)}
+        className="flex min-w-0 items-center justify-between gap-2 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"><span className="wrap-anywhere">{c.label}</span><StateBadge state={c.state} /></Link>)}
       {n.children.length > 6 && <span className="text-muted-foreground">and {n.children.length - 6} more in parallel</span>}
-      {n.after.length > 0 && <span className="text-muted-foreground">after {n.after.map((d) => d.label).join(', ')}</span>}
+      {n.after.length > 0 && <span className="wrap-anywhere text-muted-foreground">after {n.after.map((d) => d.label).join(', ')}</span>}
     </div>
   )
   if (columns) {
@@ -433,8 +433,8 @@ export function StepGraph({ run, steps, selected }) {
     return (
       <ol data-testid="step-graph" data-recorded="true" aria-label="Steps by their recorded dependencies" className="flex flex-wrap items-start gap-2">
         {columns.map((col, i) => (
-          <li key={i} className="flex items-center gap-2">
-            <div className="grid gap-2">{col.map((n) => <Node key={n.id} n={n} />)}</div>
+          <li key={i} className="flex min-w-0 max-w-full items-center gap-2">
+            <div className="grid min-w-0 gap-2">{col.map((n) => <Node key={n.id} n={n} />)}</div>
             {i < columns.length - 1 && <IconArrowRight aria-hidden className="size-4 text-muted-foreground" />}
           </li>
         ))}

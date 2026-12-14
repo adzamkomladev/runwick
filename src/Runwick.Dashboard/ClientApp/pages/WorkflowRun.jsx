@@ -153,7 +153,10 @@ export default function WorkflowRun({ base, can, run, steps: pageSteps, analysis
   const analysis = expired ? { expired: true } : pageAnalysis
   const history = expired ? { expired: true } : pageHistory
   const more = useLoadMore(steps, r.generation)
-  const live = usePoll(['run', 'steps'], more.more ? 0 : 5)
+  // A poll resets the merged steps. Don't append a cursor page while
+  // that reset is in flight, or start a reset while waiting for the page.
+  const [polling, setPolling] = useState(false)
+  const live = usePoll(['run', 'steps'], more.more || more.loading ? 0 : 5, setPolling)
   const command = useCommand()
   const [dialog, setDialog] = useState(null)
   const canLoadInput = dialog?.action === 'edit-and-rerun' && !expired && can.wfRevealPayload
@@ -227,19 +230,19 @@ export default function WorkflowRun({ base, can, run, steps: pageSteps, analysis
               <TabsTrigger value="bottlenecks"><IconHourglass />Bottlenecks</TabsTrigger><TabsTrigger value="history"><IconUserBolt />History</TabsTrigger></TabsList>
             <TabsContent value="overview">
               {steps.expired ? <p className="p-6 text-sm text-muted-foreground">Steps are no longer kept for this run.</p> : <TableCard empty={items.length === 0 && (isClosed(r.state) ? 'No steps were recorded.' : 'No steps yet: they appear as the handler runs.')}
-                pager={steps.next && <div className="flex justify-center border-t pt-3"><Button variant="outline" size="sm" data-testid="load-more" onClick={more.load} disabled={more.loading}>
+                pager={steps.next && <div className="flex justify-center border-t pt-3"><Button variant="outline" size="sm" data-testid="load-more" onClick={more.load} disabled={more.loading || polling}>
                   {more.loading ? <IconLoader2 className="animate-spin" /> : <IconChevronDown />}Load more steps</Button></div>}>
                 {items.length > 0 && <StepTable run={run} steps={items} />}</TableCard>}
             </TabsContent>
             <TabsContent value="waterfall">
-              <Card><CardHeader><CardTitle className="text-base">Waterfall</CardTitle>
-                <CardAction><div className="flex gap-1" role="group" aria-label="View">{[['bars', IconTimeline, 'Bars'], ['graph', IconSitemap, 'Graph'], ['table', IconTable, 'Table']].map(([k, Icon, label]) => (
+              <Card><CardHeader className="flex flex-wrap justify-between"><CardTitle className="text-base">Waterfall</CardTitle>
+                <CardAction><div className="flex flex-wrap gap-1" role="group" aria-label="View">{[['bars', IconTimeline, 'Bars'], ['graph', IconSitemap, 'Graph'], ['table', IconTable, 'Table']].map(([k, Icon, label]) => (
                   <Button key={k} size="sm" variant={view === k ? 'secondary' : 'ghost'} aria-pressed={view === k} data-testid={`view-${k}`} onClick={() => setView(k)}><Icon />{label}</Button>))}</div></CardAction></CardHeader>
                 <CardContent className="grid grid-cols-1 gap-4">
                   {steps.expired ? <p className="text-sm text-muted-foreground">Steps are no longer kept for this run.</p>
                     : view === 'bars' ? <Waterfall run={run} steps={items} analysis={analysis?.delays ? analysis : null} selected={selected} />
                       : view === 'graph' ? <StepGraph run={run} steps={items} selected={selected} /> : <StepTable run={run} steps={items} />}
-                  {steps.next && <p className="text-xs text-muted-foreground">Showing the first {items.length} steps. <Button variant="link" className="h-auto p-0 text-xs" onClick={more.load}>Load more</Button></p>}
+                  {steps.next && <p className="text-xs text-muted-foreground">Showing the first {items.length} steps. <Button variant="link" className="h-auto p-0 text-xs" onClick={more.load} disabled={more.loading || polling}>Load more</Button></p>}
                   {view === 'graph' && <p className="text-xs text-muted-foreground">Each step sits one column after the latest step whose result the handler had when it called it (recorded, never guessed from timing); a dependency through a wait or child is followed to the steps before it. Keyed steps with the same dependencies ran as one fan-out and share a box. A run without recorded dependencies shows the order the handler reached its steps.</p>}
                 </CardContent></Card>
             </TabsContent>

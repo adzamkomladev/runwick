@@ -145,6 +145,74 @@ async page => {
     check(/^CPU .+ · alloc .+ · peak .+/.test(reading) && !/NaN|undefined/.test(reading), `process usage: ${reading}`)
     check((await page.locator('main').innerText()).includes('other work overlapping it counts too'), 'missing process-wide attribution')
   })
+  for (const view of ['Steps', 'Waterfall']) await step(`${view}: a first-page poll cannot reset a later page during Load more`, async () => {
+    const url = `${run}?limit=1`
+    await page.goto(url)
+    await page.getByRole('tab', { name: view, exact: true }).click()
+    const rows = view === 'Steps' ? page.getByTestId('step-row') : page.getByTestId('wf-row').getByRole('link')
+    await rows.first().waitFor()
+    let release
+    const blocked = new Promise(resolve => { release = resolve })
+    const isPoll = r => r.url() === url && r.headers()['x-inertia-partial-data']?.split(',').includes('steps')
+    const hold = async route => {
+      if (isPoll(route.request())) await blocked
+      await route.continue()
+    }
+    await page.route(url, hold)
+    try {
+      const poll = page.waitForRequest(isPoll, { timeout: 15_000 })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await poll
+      const button = page.getByRole('button', { name: view === 'Steps' ? 'Load more steps' : 'Load more', exact: true })
+      await button.and(page.locator(':disabled')).waitFor({ timeout: 5000 })
+      release()
+      await button.click()
+      await rows.nth(1).waitFor()
+      await button.click()
+      await rows.nth(2).waitFor({ timeout: 10_000 })
+      check(await rows.count() === 3, 'expected three merged steps after a concurrent poll')
+    } finally {
+      release()
+      await page.unrouteAll({ behavior: 'wait' })
+    }
+  })
+  await step('long step labels and text states at 390 and 640 CSS pixels (synthetic label)', async () => {
+    const size = page.viewportSize()
+    const label = 'charge-' + 'reference'.repeat(12)
+    const rename = async route => {
+      if (!route.request().headers()['x-inertia']) return route.continue()
+      const response = await route.fetch()
+      const data = await response.json()
+      for (const s of data.props.steps?.items ?? []) if (s.name === 'charge') s.name = label
+      await route.fulfill({ response, json: data })
+    }
+    await page.goto(`${base}/ops/runwick/workflows`)
+    await page.route(run, rename)
+    try {
+      await page.getByTestId('workflow-link').first().press('Enter')
+      await page.waitForURL(run)
+      await page.getByRole('tab', { name: 'Waterfall' }).click()
+      for (const width of [390, 640]) {
+        await page.setViewportSize({ width, height: 800 })
+        for (const view of ['bars', 'graph', 'table']) {
+          await page.getByTestId(`view-${view}`).click()
+          const row = page.getByTestId({ bars: 'wf-row', graph: 'graph-node', table: 'step-row' }[view]).filter({ hasText: label }).first()
+          const link = row.getByRole('link', { name: new RegExp(`^${label}`) })
+          await link.waitFor({ timeout: 5000 })
+          check((await row.textContent()).includes('succeeded'), `${width} ${view}: state missing`)
+          if (view === 'bars') {
+            const bar = row.getByRole('img', { name: new RegExp(`^${label}: succeeded, `) })
+            check((await bar.boundingBox())?.width > 48, `${width}: bar collapsed`)
+          }
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+          check(overflow <= 1, `${width} ${view}: ${overflow}px page overflow`)
+        }
+      }
+    } finally {
+      await page.unroute(run, rename)
+      await page.setViewportSize(size ?? { width: 1280, height: 800 })
+    }
+  })
   await step('list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row', async () => {
     await page.goto(`${base}/ops/runwick/workflows`)
     await page.getByTestId('lookup-business').fill('e2e-order-1')

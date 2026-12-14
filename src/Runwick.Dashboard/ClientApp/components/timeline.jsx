@@ -99,7 +99,7 @@ export function Timeline({ steps }) {
             </span>
             <div className="grid min-w-0 gap-1 pt-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="text-sm font-medium">{s.title}</span>
+                <span className="text-sm font-medium wrap-anywhere">{s.title}</span>
                 {s.live && <StatusBadge state={s.state} />}
                 {spent > 0 && <span className="rounded bg-muted px-1.5 py-0.5 text-[0.7rem] text-muted-foreground tabular-nums" title="Time since the previous step">+{duration(spent)}</span>}
               </div>
