@@ -725,6 +725,13 @@ passed 135/135 without skips. The locked restore, Debug analyzer build
 and all three provider-specific TRX checks passed. This covers the
 `5055fb82` run-page expiry change, including the packaged client assets.
 
+The [combined flows](evidence/workflows-post-base/operator-recovery.json)
+at `5c0312b8` passed 34 Chromium checks per store (workflows then the
+operator drill with usage off). The additional bfcache note on each
+store is excluded. Firefox and WebKit passed the 16 workflow checks on
+PostgreSQL and Redis. The first launch exceeded the local socket-path
+limit before any browser ran; the working launch used shorter paths.
+
 The SQLite rerun regression returned a 303 to `/steps/{stepId}` even
 though the command had just removed that step. `2bc534ed` redirects to
 the run, which remains readable while the worker recreates the step.
@@ -849,6 +856,14 @@ restart delay. An explicit provider refusal counts toward offered demand;
 an offer skipped at the harness concurrency cap does not. Quick and full
 G fixtures accepted reconciled refusals and rejected skips, invalid rates,
 counts and timings. These are harness checks, not recovery measurements.
+
+`26bbde78` checks the underlying safety counts even when the pass flag
+is true. The checker rejected 52 mutations, including missing counts,
+booleans in place of zeros, failed runs, and unmatched completions.
+It accepted archived B–F samples including ordinary-job controls and
+rejected an older G result that had no persisted step sample. A two-run
+SQLite E canary with `--safety-sample 0` exited 3; the default sampled
+both and exited 0. The Release analyzer build passed.
 
 `8885bdb8` gives each wrapper invocation a private PostgreSQL or Redis
 container on a dynamic loopback port by default. With a stub workload, real

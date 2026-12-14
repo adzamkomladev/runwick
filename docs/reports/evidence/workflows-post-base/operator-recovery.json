@@ -301,5 +301,45 @@
         ]
       ]
     }
+  },
+  "combinedFlows": {
+    "commit": "5c0312b8",
+    "logs": {
+      "chromium-postgres": {
+        "sha256": "ffca4de6426b36918a70183759dc91e19673328e6e95783ace46c148cf2aac83",
+        "passed": 34,
+        "notes": 1
+      },
+      "chromium-sqlite": {
+        "sha256": "ffca4de6426b36918a70183759dc91e19673328e6e95783ace46c148cf2aac83",
+        "passed": 34,
+        "notes": 1
+      },
+      "chromium-redis": {
+        "sha256": "ffca4de6426b36918a70183759dc91e19673328e6e95783ace46c148cf2aac83",
+        "passed": 34,
+        "notes": 1
+      },
+      "firefox-postgres": {
+        "sha256": "bc108932efc85fa78ac4dd4dcf7488210b2c8eae397f339c61e42db623aaad9e",
+        "passed": 16,
+        "notes": 0
+      },
+      "firefox-redis": {
+        "sha256": "bc108932efc85fa78ac4dd4dcf7488210b2c8eae397f339c61e42db623aaad9e",
+        "passed": 16,
+        "notes": 0
+      },
+      "webkit-postgres": {
+        "sha256": "921dca5c24446933ee15681fb6386bebcf7c7df200e64b314b0dd2bb498e6773",
+        "passed": 16,
+        "notes": 0
+      },
+      "webkit-redis": {
+        "sha256": "921dca5c24446933ee15681fb6386bebcf7c7df200e64b314b0dd2bb498e6773",
+        "passed": 16,
+        "notes": 0
+      }
+    }
   }
 }
