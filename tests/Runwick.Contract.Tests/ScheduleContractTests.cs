@@ -4,6 +4,7 @@ using Runwick.Dispatching;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Faults;
 using Runwick.Harness.Store;
+using Runwick.Harness.Workflows;
 using Runwick.Protocol;
 using Runwick.Redis.Store;
 using Runwick.ReferenceModel;
@@ -96,9 +97,11 @@ public sealed class ScheduleContractTests
         return ScheduleCompiler.Compile(declaration, c.Services.GetRequiredService<DispatchPreparer>(), TzdbArtifact.Pinned);
     }
 
-    static async Task<StoreReply<ScheduleRegistration>> RegisterAsync(TestClient c, string key, Action<ScheduleDeclaration>? configure = null)
+    static Task<StoreReply<ScheduleRegistration>> RegisterAsync(TestClient c, string key, Action<ScheduleDeclaration>? configure = null)
+        => RegisterDefinitionAsync(c, key, Definition(c, key, configure));
+
+    static async Task<StoreReply<ScheduleRegistration>> RegisterDefinitionAsync(TestClient c, string key, ScheduleDefinitionRecord definition)
     {
-        var definition = Definition(c, key, configure);
         var cutoff = await Store(c).StoreNowAsync(Ct);
         var first = definition.Kind == ScheduleOperations.OneTime
             ? definition.DueAt
@@ -654,6 +657,52 @@ public sealed class ScheduleContractTests
     public static TheoryData<StoreKind, MisfirePolicy> Misfires =>
         [.. CoreContractTests.Kinds.SelectMany(k => new[] { MisfirePolicy.Skip, MisfirePolicy.RunOnce, MisfirePolicy.CatchUp }
             .Select(p => ((StoreKind)k.Data, p)))];
+
+    [Theory]
+    [MemberData(nameof(Misfires))]
+    [Trait("Case", "WF12")]
+    public async Task Workflow_starts_follow_misfire_policy_and_manual_trigger_identity(StoreKind kind, MisfirePolicy policy)
+    {
+        var (f, c) = await OpenAsync(kind, "wfschedule");
+        await using var _ = f;
+        var scripts = new SuiteScripts();
+        scripts.Scripts["quick"] = (input, _, _) => Task.FromResult("q" + input.N);
+        await using var w = WorkflowSuite.Host(f, scripts);
+        // Drive materialization explicitly: no scheduler can add a minute while the worker drains.
+        var declaration = new ScheduleDeclaration("starts", WorkflowStartIntent.For(new SuiteWorkflow("quick", 5)))
+        {
+            Cron = "* * * * *", Misfire = policy, Grace = TimeSpan.Zero,
+        };
+        var definition = ScheduleCompiler.Compile(declaration, w.Services.GetRequiredService<DispatchPreparer>(), TzdbArtifact.Pinned);
+        Assert.Equal(StoreStatus.Applied, (await RegisterDefinitionAsync(c, "starts", definition)).Status);
+        await RewindAsync(f, "starts", 4);
+        var (snapshot, cutoff, plan) = await PlanAsync(c, "starts");
+        var command = c.Command(plan!);
+        var sent = await Store(c).MaterializeOccurrencesAsync(command, Ct);
+        Assert.Equal(StoreStatus.Applied, sent.Status);
+        Assert.True((await Store(c).MaterializeOccurrencesAsync(command, Ct)).Replayed);
+        var expected = sent.Value!.Occurrences.Where(o => o.JobId.HasValue).Select(o => o.JobId!.Value.ToString("D")).ToList();
+        Assert.Equal(policy switch { MisfirePolicy.Skip => 0, MisfirePolicy.RunOnce => 1, _ => MissedMinutes(snapshot, cutoff) }, expected.Count);
+
+        var trigger = Guid.CreateVersion7();
+        async Task<Guid> TriggerAsync()
+        {
+            var request = new TriggerScheduleRequest("starts", 1, trigger, Guid.CreateVersion7(), Actor);
+            var reply = await Store(c).TriggerScheduleAsync(c.Command(request), Ct);
+            return Assert.Single(reply.Value!.Occurrences).JobId!.Value;
+        }
+
+        var manual = await TriggerAsync();
+        Assert.Equal(manual, await TriggerAsync());
+        expected.Add(manual.ToString("D"));
+        Assert.Equal(expected.Count, await Jobs(f));
+        await w.StartAsync();
+        await WorkerHost.WaitUntil(() => WorkflowSql.CountAsync(f,
+            "SELECT count(*) FROM runwick.wf_runs WHERE state = 'completed'").GetAwaiter().GetResult() == expected.Count,
+            TimeSpan.FromSeconds(60), "one completed run per scheduled or manual job");
+        Assert.Equal(expected.Order(StringComparer.Ordinal), await WorkflowSql.TextAsync(f,
+            "SELECT business_id FROM runwick.wf_runs ORDER BY business_id"));
+    }
 
     [Theory]
     [MemberData(nameof(Misfires))]
