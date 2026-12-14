@@ -224,6 +224,41 @@ public abstract class WorkflowResolutionTestsBase
 
     [Fact]
     [Trait("Case", "WF06")]
+    [Trait("Case", "WF37")]
+    public async Task Zero_timeouts_replay_a_partial_group_without_consuming_the_next_stream_message()
+    {
+        await using var f = await Start("wfr_zero");
+        var scripts = new SuiteScripts();
+        var entries = 0;
+        scripts.Scripts["poll"] = async (_, wf, _) =>
+        {
+            Interlocked.Increment(ref entries);
+            var group = await wf.WaitForAllAsync("both", [Paid, Declined], TimeSpan.Zero);
+            var empty = await wf.ReadEventAsync<string>("declined", TimeSpan.Zero);
+            var next = await wf.ReadEventAsync<string>("declined");
+            return $"{group.TimedOut}:{group.Value!.Get<string>("paid")}:{empty.TimedOut}:{next.Value}";
+        };
+        await using var w = Host(f, scripts);
+        var client = Client(w);
+        var run = (await client.StartAsync(new SuiteWorkflow("poll"), ct: Ct)).RunId;
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "paid", "early", "first", ct: Ct)).Disposition);
+        await w.StartAsync();
+        await WaitFor(w, run, r => r.Head.State == "waiting" && r.Waits.Any(x => x.Kind == "read" && x.State == "open" && x.DueAt is null),
+            "unbounded stream read after zero timeouts");
+        var parked = await Read(w, run);
+        Assert.Equal(1, Volatile.Read(ref entries));
+        Assert.Equal("timed_out", Assert.Single(parked.Waits, x => x.Kind == "all").State);
+        Assert.Single(parked.Waits, x => x.Kind == "read" && x.State == "timed_out");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "declined", "late", "second", ct: Ct)).Disposition);
+        Assert.Equal("True:early:True:late", (await Result(w, run)).Value);
+        Assert.Equal(2, Volatile.Read(ref entries));
+        var done = await Read(w, run);
+        Assert.Equal(2, done.Inbox.Count);
+        Assert.All(done.Inbox, message => Assert.NotNull(message.ConsumedByWait));
+    }
+
+    [Fact]
+    [Trait("Case", "WF06")]
     [Trait("Case", "WF36")]
     public async Task A_message_at_or_after_the_cutoff_never_resolves_the_wait_and_one_before_it_resolves_it_once()
     {

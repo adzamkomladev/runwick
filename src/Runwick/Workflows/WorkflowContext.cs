@@ -1257,6 +1257,18 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     static long Ticks(TimeSpan? value) => value?.Ticks ?? -1;
 
+    DateTimeOffset? EventCutoff(WaitRecord? saved, TimeSpan? timeout)
+    {
+        if (saved is not null || timeout is null)
+        {
+            return saved?.DueAt;
+        }
+
+        // A zero timeout inspects this snapshot immediately. Rounding up
+        // would both admit messages at equality and park an empty read.
+        return timeout.Value == TimeSpan.Zero ? Now : WorkflowValues.CeilMs(Now + timeout.Value);
+    }
+
     /// <summary>
     /// A saved wait whose declared intent changed (payload types, requested timeout or duration, child input or target) is a replay
     /// mismatch (24 §2.4, WF27): the run stops before the changed wait can reuse the old outcome. Waits saved without a digest pass.
@@ -1297,7 +1309,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             id = WorkflowValues.Id(K(kind), eventName, correlationId, Next(kind, eventName, correlationId));
             Visit(id);
             _waits.TryGetValue(id, out existing);
-            due = existing is not null ? existing.DueAt : timeout is { } t ? WorkflowValues.CeilMs(Now + t) : null;
+            due = EventCutoff(existing, timeout);
             message = existing is { State: "resolved" } ? null : existing is null or { State: "open" } ? NextMessage(eventName, correlationId, due) : null;
             if (existing is not { State: "resolved" } && message is not null)
             {
@@ -1465,7 +1477,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 return true;
             }
 
-            var due = group is not null ? group.DueAt : timeout is { } t ? WorkflowValues.CeilMs(Now + t) : null;
+            var due = EventCutoff(group, timeout);
             var records = new WaitRecord[ids.Length];
             var payloads = new byte[]?[ids.Length];
             lock (_lock)
@@ -1543,7 +1555,10 @@ internal sealed class WorkflowContext : IWorkflowContext
             return;
         }
 
-        var due = existing?.DueAt ?? WorkflowValues.CeilMs(until());
+        // Compare a new request at clock precision. Rounding first can turn a
+        // past instant (or a zero delay) into a future timer. A persisted wait
+        // already has its durable, millisecond-rounded deadline.
+        var due = existing?.DueAt ?? until();
         if (due <= Now)
         {
             if (existing is null)
@@ -1556,7 +1571,10 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
         else
         {
-            Suspend(existing ?? new WaitRecord(id, "sleep", null, due, "open", null) { DependsOn = observed, Digest = digest, ReplayScope = ReplayScope });
+            Suspend(existing ?? new WaitRecord(id, "sleep", null, WorkflowValues.CeilMs(due), "open", null)
+            {
+                DependsOn = observed, Digest = digest, ReplayScope = ReplayScope,
+            });
         }
 
         await Never<bool>().ConfigureAwait(false);

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Runwick.Registration;
 using Runwick.Workflows;
 
@@ -179,6 +180,58 @@ public sealed class WorkflowSuspensionTests
         });
         Assert.Equal(InvocationKind.Park, parked.Kind);
         Assert.Equal(7, Assert.IsType<MutableJob>(Assert.Single(parked.Waits).Child).Values[0]);
+    }
+
+    [Fact]
+    [Trait("Case", "WF38")]
+    public async Task Only_future_sleeps_round_up_to_the_next_store_millisecond()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddTicks(5000);
+        var context = new WorkflowContext(Snapshot(), new MemoryStore(), Guid.NewGuid(), new FakeTimeProvider(now), CancellationToken.None);
+        var reachedFuture = false;
+        var result = await context.RunAsync(async (wf, _) =>
+        {
+            await wf.SleepUntilAsync("past", now.AddTicks(-1));
+            await wf.SleepUntilAsync("now", now);
+            await wf.SleepAsync("zero", TimeSpan.Zero);
+            reachedFuture = true;
+            await wf.SleepUntilAsync("future", now.AddTicks(1));
+            return "done";
+        });
+
+        Assert.True(reachedFuture);
+        Assert.Equal(InvocationKind.Park, result.Kind);
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddMilliseconds(1), Assert.Single(result.Waits).DueAt);
+    }
+
+    [Fact]
+    [Trait("Case", "WF06")]
+    public async Task Zero_timeouts_consume_only_earlier_messages_without_parking_between_store_milliseconds()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddTicks(5000);
+        var run = Snapshot(inbox: [
+            new(1, "stream", "first", Json("eligible"), null, AcceptedAt: now.AddTicks(-1)),
+            new(2, "stream", "second", Json("equal"), null, AcceptedAt: now),
+            new(3, "left", "third", Json("partial"), null, AcceptedAt: now.AddTicks(-1)),
+            new(4, "right", "fourth", Json("late"), null, AcceptedAt: now),
+        ]);
+        var store = new MemoryStore();
+        var context = new WorkflowContext(run, store, Guid.NewGuid(), new FakeTimeProvider(now), CancellationToken.None);
+        var result = await context.RunAsync(async (wf, _) =>
+        {
+            Assert.Equal("eligible", (await wf.ReadEventAsync<string>("stream", TimeSpan.Zero)).Value);
+            Assert.True((await wf.ReadEventAsync<string>("stream", TimeSpan.Zero)).TimedOut);
+            Assert.Equal("equal", (await wf.ReadEventAsync<string>("stream")).Value);
+            Assert.True((await wf.WaitForEventAsync<string>("empty", TimeSpan.Zero)).TimedOut);
+            Assert.True((await wf.WaitForAnyAsync("either", [EventSpec.For<string>("missing")], TimeSpan.Zero)).TimedOut);
+            var all = await wf.WaitForAllAsync("both", [EventSpec.For<string>("left"), EventSpec.For<string>("right")], TimeSpan.Zero);
+            Assert.True(all.TimedOut);
+            Assert.Equal("partial", Assert.Single(all.Value!.Matches).Get<string>());
+            return "done";
+        });
+
+        Assert.Equal(InvocationKind.Completed, result.Kind);
+        Assert.Equal(4, store.Resolved.Count(row => row.Wait.State == "timed_out"));
     }
 
     [Fact]

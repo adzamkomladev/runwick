@@ -218,6 +218,8 @@ An **address** is an event name plus an optional correlation ID. `SignalAsync(ru
 
 ### 7.2 Waits
 
+A zero timeout checks the current inbox without parking. Only messages accepted strictly before the cutoff qualify, including for a partial all-group. Negative event timeouts are invalid. An absolute sleep already due or a zero delay completes in the current invocation; only a future sleep is rounded up to a whole millisecond for storage.
+
 - `WaitForEventAsync<T>(eventName, timeout, correlationId)` is a one-shot wait. Its ID carries the correlation ID.
 - `ReadEventAsync<T>(eventName, timeout)` reads the next message of a stream (FIFO, kind `read`). The cursor is the consumption link on each inbox row (`consumed_by_wait`): a read takes the oldest unconsumed message of the stream. A timed-out read consumes nothing, so a later message satisfies the next read.
 - `WaitForAnyAsync(name, members, timeout)` and `WaitForAllAsync(name, members, timeout)` register one durable **group**: a group row (kind `any` or `all`) plus one `member` row per address, written together. 1 to 16 members, no address twice; an invalid group throws at the call, before any write. Members of any group match in acceptance order. An any-group resolves on its first member and retires the others. An all-group records each match without waking the run and resolves when no member is open. A timeout closes the group as `timed_out`, retires its open members and returns `TimedOut` (an all-group also returns the members matched so far). On replay the saved member set must equal the code's member set, otherwise the run parks in `needs_attention` with `workflow_replay_mismatch`.
