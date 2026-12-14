@@ -108,6 +108,7 @@ for browser in "${browsers[@]}"; do
     stop_host
     RUNWICK_DASH_WORKFLOWS=1 start_host
     run "$browser" workflows.js
+    if [ "${RUNWICK_DASH_SCALE:-0}" = 1 ]; then run "$browser" scale.js; fi
     stop_host
     start_host
   fi

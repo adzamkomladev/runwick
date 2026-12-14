@@ -264,6 +264,10 @@ const BAR = {
 }
 const barOf = (state) => BAR[state] ?? 'bg-midnight-violet-400'
 
+// Occurrences count calls per key. Distinct siblings can all be occurrence
+// zero; identify them by the position shown on the step page instead.
+const stepLabel = s => s.keyed ? `${s.name} #${s.ordinal}` : s.name
+
 /** Steps and their delays as rows: keyed fan-out grouped by name, waits hollow, back-off between attempts. */
 export function buildRows(run, steps, analysis) {
   const t0 = Date.parse(run.run.createdAt)
@@ -277,7 +281,7 @@ export function buildRows(run, steps, analysis) {
   const rows = []
   const groups = new Map()
   for (const s of steps) {
-    const row = { id: s.stepId, label: s.name, step: s, segs: segs(s), state: s.state, from: Math.min(...segs(s).map((x) => x.from)), to: Math.max(...segs(s).map((x) => x.to)) }
+    const row = { id: s.stepId, label: stepLabel(s), step: s, segs: segs(s), state: s.state, from: Math.min(...segs(s).map((x) => x.from)), to: Math.max(...segs(s).map((x) => x.to)) }
     if (s.keyed) {
       const g = groups.get(s.name) ?? (groups.set(s.name, { id: `group:${s.name}`, label: s.name, group: true, children: [], state: 'succeeded' }), rows.push(groups.get(s.name)), groups.get(s.name))
       g.children.push(row)
@@ -367,15 +371,15 @@ export function StepTable({ run, steps }) {
       <TableBody>{steps.map((s) => (
         <TableRow key={s.stepId} data-testid="step-row">
           <TableCell className="text-muted-foreground tabular-nums">{s.ordinal}</TableCell>
-          <TableCell className="max-w-72 truncate font-medium"><Link href={`${base}/workflows/${run.run.runId}/steps/${encodeURIComponent(s.stepId)}`} className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">{s.name}</Link>
-            {s.keyed && <span className="ml-1.5 text-xs text-muted-foreground">keyed #{s.occurrence}</span>}</TableCell>
+          <TableCell className="max-w-72 truncate font-medium"><Link href={`${base}/workflows/${run.run.runId}/steps/${encodeURIComponent(s.stepId)}`} className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">{stepLabel(s)}</Link>
+            {s.keyed && <span className="ml-1.5 text-xs text-muted-foreground">keyed</span>}</TableCell>
           <TableCell className="text-muted-foreground">{s.kind}</TableCell>
           <TableCell><StateBadge state={s.state} />{s.errorCode && <code className="ml-1.5 text-xs">{s.errorCode}</code>}{s.inherited && <span className="ml-1.5 text-xs text-muted-foreground">inherited</span>}</TableCell>
           <TableCell className="text-right tabular-nums">{s.attempts}</TableCell>
           <TableCell className="whitespace-nowrap text-muted-foreground">{time(s.createdAt)}</TableCell>
           <TableCell className="tabular-nums">{duration(Date.parse(s.completedAt) - Date.parse(s.createdAt))}</TableCell>
           <TableCell className="tabular-nums">{s.generation}</TableCell>
-          <TableCell><Button asChild size="icon-sm" variant="ghost"><Link href={`${base}/workflows/${run.run.runId}/steps/${encodeURIComponent(s.stepId)}`} aria-label={`Open step ${s.name}`}><IconArrowRight /></Link></Button></TableCell>
+          <TableCell><Button asChild size="icon-sm" variant="ghost"><Link href={`${base}/workflows/${run.run.runId}/steps/${encodeURIComponent(s.stepId)}`} aria-label={`Open step ${stepLabel(s)}`}><IconArrowRight /></Link></Button></TableCell>
         </TableRow>
       ))}</TableBody>
     </Table>
@@ -394,7 +398,7 @@ export function buildGraph(steps) {
     const deps = [...(s.dependsOn ?? [])].sort()
     const id = s.keyed ? `group:${s.name}|${deps.join(',')}` : s.stepId
     const node = nodes.get(id) ?? (nodes.set(id, { id, label: s.name, group: s.keyed, children: [], deps: new Set(), level: -1 }), nodes.get(id))
-    node.children.push({ id: s.stepId, label: s.keyed ? `${s.name} #${s.occurrence}` : s.name, state: s.state, step: s })
+    node.children.push({ id: s.stepId, label: stepLabel(s), state: s.state, step: s })
     deps.forEach((d) => node.deps.add(d))
     nodeOf.set(s.stepId, node)
   }
