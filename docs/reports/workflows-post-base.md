@@ -601,6 +601,19 @@ on the same 13 packages. All three stores passed 38/38 checks with two
 same-key calls, **two external effects**, and one saved charge. The
 309 traces contained 631 loopback calls and no DNS.
 
+The `settled` checkpoint run used those same packages and passed 40/40
+checks per store. Direct store snapshots agreed across providers:
+
+| Phase | Permits | Leases | Child links | Eligible or active jobs | Pings done | Receipts done | Activations done | Future timers |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Parked | 0 | 0 | 0 | 0 | 3 | 0 | 1 | 2 |
+| Completed | 0 | 0 | 0 | 0 | 3 | 1 | 4 | 2 |
+
+The approval timeout and whole-run deadline were scheduled in the
+future. The two snapshots establish quiescence at those points, not
+permit acquisition during the body. The 304 traces recorded 623 loopback
+calls without DNS. Each charge ledger contained one call and one effect.
+
 A [publication-only drill](evidence/workflows-post-base/operator-recovery.json)
 on those packages passed on all stores. The preview kept `prepare` and
 invalidated `publish` and `notify`. Generation 2 used a different key,
@@ -917,6 +930,19 @@ include process-wide work during the measured phase; peak RSS is cumulative.
 Width 101 was rejected for 100 checkpoints. A synthetic ledger verified
 round pairing and rejection of missing phase evidence, negative numbers
 and booleans. A separate mixed C smoke finished 32/32 after the pump change.
+
+### E: archived attempts with a fixed active prefix
+
+`111bf361` reruns only the tenth step while parked, then verifies each
+superseded generation and the single current attempt before restarting.
+Both arms hold ten active checkpoints. The [functional cases](evidence/workflows-post-base/e-archive.json)
+ran two workflows per arm on each provider. One versus ten archived
+attempts yielded 26 versus 44 distinct bodies, including two resume
+markers per run. All six arms had three cold and four warm history reads
+per run with no repeated effect. The ordinary SQLite control passed and
+an incompatible keyed profile was rejected. Twenty synthetic summary
+cases checked the eight-arm plan and paired cold and warm ratios. The
+10% p99 target still requires measured pairs.
 
 ### Redis E: server work versus replay reads
 

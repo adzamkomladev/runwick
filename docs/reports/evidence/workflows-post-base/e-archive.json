@@ -1,0 +1,276 @@
+{
+  "commit": "111bf361",
+  "kind": "functional",
+  "arms": [
+    {
+      "store": "postgres",
+      "runs": 2,
+      "checkpoints": 10,
+      "archivedTailsPerRun": 1,
+      "distinctBodies": 26,
+      "seeded": true,
+      "parkedBeforeWarm": true,
+      "safety": {
+        "settleSeconds": 0.4,
+        "runStates": {
+          "completed": 2
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 2,
+        "observedCompleted": 2,
+        "storeCompleted": 2,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 2,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true
+      },
+      "sha256": "9367cca6b346bea9916bd6575d9e61ef2e702f0ab81d5bfb7332a9330261c866",
+      "cold": {
+        "historyReadsPerRun": 3,
+        "historyBytesPerRun": 2413,
+        "resumes": 2
+      },
+      "warm": {
+        "historyReadsPerRun": 4,
+        "historyBytesPerRun": 2417,
+        "resumes": 2
+      }
+    },
+    {
+      "store": "postgres",
+      "runs": 2,
+      "checkpoints": 10,
+      "archivedTailsPerRun": 10,
+      "distinctBodies": 44,
+      "seeded": true,
+      "parkedBeforeWarm": true,
+      "safety": {
+        "settleSeconds": 0.2,
+        "runStates": {
+          "completed": 2
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 2,
+        "observedCompleted": 2,
+        "storeCompleted": 2,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 2,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true
+      },
+      "sha256": "6ddd736ce7af35d600de3bcba7fe77d79e4d8a4e94446aa0b66f0d9418e9b69a",
+      "cold": {
+        "historyReadsPerRun": 3,
+        "historyBytesPerRun": 2413,
+        "resumes": 2
+      },
+      "warm": {
+        "historyReadsPerRun": 4,
+        "historyBytesPerRun": 2417,
+        "resumes": 2
+      }
+    },
+    {
+      "store": "redis",
+      "runs": 2,
+      "checkpoints": 10,
+      "archivedTailsPerRun": 1,
+      "distinctBodies": 26,
+      "seeded": true,
+      "parkedBeforeWarm": true,
+      "safety": {
+        "settleSeconds": 0.4,
+        "runStates": {
+          "completed": 2
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 2,
+        "observedCompleted": 2,
+        "storeCompleted": 2,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 2,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true
+      },
+      "sha256": "0961a872dad7407bdf704157d945d2b6535a175b8c1a255f3cff8fa155b28f35",
+      "cold": {
+        "historyReadsPerRun": 3,
+        "historyBytesPerRun": 2413,
+        "resumes": 2
+      },
+      "warm": {
+        "historyReadsPerRun": 4,
+        "historyBytesPerRun": 2417,
+        "resumes": 2
+      }
+    },
+    {
+      "store": "redis",
+      "runs": 2,
+      "checkpoints": 10,
+      "archivedTailsPerRun": 10,
+      "distinctBodies": 44,
+      "seeded": true,
+      "parkedBeforeWarm": true,
+      "safety": {
+        "settleSeconds": 0.3,
+        "runStates": {
+          "completed": 2
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 2,
+        "observedCompleted": 2,
+        "storeCompleted": 2,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 2,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true
+      },
+      "sha256": "8ace1de8eca742870a31efb7a416d9ff64072e9bb87730931034fe2177c2d415",
+      "cold": {
+        "historyReadsPerRun": 3,
+        "historyBytesPerRun": 2413,
+        "resumes": 2
+      },
+      "warm": {
+        "historyReadsPerRun": 4,
+        "historyBytesPerRun": 2417,
+        "resumes": 2
+      }
+    },
+    {
+      "store": "sqlite",
+      "runs": 2,
+      "checkpoints": 10,
+      "archivedTailsPerRun": 1,
+      "distinctBodies": 26,
+      "seeded": true,
+      "parkedBeforeWarm": true,
+      "safety": {
+        "settleSeconds": 0.1,
+        "runStates": {
+          "completed": 2
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 2,
+        "observedCompleted": 2,
+        "storeCompleted": 2,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 2,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true
+      },
+      "sha256": "54634dd33f6ba32d21aa27eec6189c0b552198f2d0a37ce6bb410096fd6b6383",
+      "cold": {
+        "historyReadsPerRun": 3,
+        "historyBytesPerRun": 2413,
+        "resumes": 2
+      },
+      "warm": {
+        "historyReadsPerRun": 4,
+        "historyBytesPerRun": 2417,
+        "resumes": 2
+      }
+    },
+    {
+      "store": "sqlite",
+      "runs": 2,
+      "checkpoints": 10,
+      "archivedTailsPerRun": 10,
+      "distinctBodies": 44,
+      "seeded": true,
+      "parkedBeforeWarm": true,
+      "safety": {
+        "settleSeconds": 0.1,
+        "runStates": {
+          "completed": 2
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 2,
+        "observedCompleted": 2,
+        "storeCompleted": 2,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 2,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true
+      },
+      "sha256": "1542a32e9080be071de1b2a1edc9ac86cab2c69f3dd96d4d3665ff29e7ee4c22",
+      "cold": {
+        "historyReadsPerRun": 3,
+        "historyBytesPerRun": 2413,
+        "resumes": 2
+      },
+      "warm": {
+        "historyReadsPerRun": 4,
+        "historyBytesPerRun": 2417,
+        "resumes": 2
+      }
+    }
+  ]
+}
