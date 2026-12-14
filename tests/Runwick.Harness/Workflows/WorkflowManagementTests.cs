@@ -1010,7 +1010,28 @@ public abstract class WorkflowManagementTestsBase
         var d = await session.GetWorkflowAsync(Admin, run, Ct);
         Assert.True(d.Run.DetailExpired);
         Assert.DoesNotContain(d.AllowedActions, a => a is "rerun" or "fork" or "compensate");
-        Assert.Contains("detail_expired", (await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("rerun", run, left[^1]), Ct)).Blockers);
+        async Task ExpiredPreviews()
+        {
+            foreach (var action in new[] { "rerun", "fork" })
+            {
+                var preview = await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest(action, run, left[^1]), Ct);
+                Assert.Equal(["detail_expired"], preview.Blockers);
+                var cut = Assert.IsType<WorkflowRerunPreview>(preview.Cut);
+                Assert.Empty(cut.Inherited);
+                Assert.Empty(cut.Invalidated);
+                Assert.Empty(cut.FreshInput);
+                Assert.Empty(cut.ImpactedChildren);
+            }
+
+            var undo = await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("compensate", run), Ct);
+            Assert.Equal(["detail_expired"], undo.Blockers);
+            Assert.Empty(undo.Compensation!);
+            var detail = await session.GetWorkflowAsync(Admin, run, Ct);
+            Assert.Equal((0, 0, 0d), (detail.Steps, detail.FailedSteps, detail.ActiveMs));
+            Assert.Empty(detail.OpenWaits);
+        }
+
+        await ExpiredPreviews();
         await Assert.ThrowsAsync<ManagementDetailExpiredException>(() =>
             session.ControlWorkflowAsync(Admin, run, "rerun", Command(d, "again") with { Acknowledge = true, StepId = left[^1] }, Ct));
         await Assert.ThrowsAsync<ManagementDetailExpiredException>(() =>
@@ -1027,10 +1048,43 @@ public abstract class WorkflowManagementTestsBase
         }
 
         Assert.Equal(0, await RecordsLeftAsync(f, run));
+        await ExpiredPreviews();
         var head = (await session.GetWorkflowAsync(Admin, run, Ct)).Run;
         Assert.Equal(("completed", 1), (head.State, head.Generation));
         Assert.Equal(attributes.OrderBy(a => a.Key), (await store.ReadRunAsync(run, Ct))!.Attributes.OrderBy(a => a.Key)); // kept (24 §17.6)
         await FoundByEachAttribute();
+    }
+
+    [Fact]
+    [Trait("Case", "WF28")]
+    public async Task Edit_after_purge_keeps_the_receipt_and_audit_without_recreating_inaccessible_history()
+    {
+        await using var f = await Start("wfmgmt_expedit");
+        var scripts = new CtlScripts();
+        scripts.Scripts["done"] = (_, _, _) => Task.FromResult("ok");
+        await using var w = CtlHost(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var run = (await Client(w).StartAsync(new CtlWorkflow("done"))).RunId.Value;
+        await WaitState(w, run, "completed");
+        await AgeRunsAsync(f, [run], TimeSpan.FromDays(30));
+        var retention = (IRetentionStore)w.Services.GetRequiredService<IRunwickStore>();
+        var limits = new CleanupLimits(100, 1024 * 1024, TimeSpan.FromSeconds(10));
+        for (var i = 0; i < 10 && !(await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).PassComplete; i++)
+        {
+        }
+
+        var expired = await session.GetWorkflowAsync(Admin, run, Ct);
+        Assert.True(expired.Run.DetailExpired);
+        Assert.Equal(0, await RecordsLeftAsync(f, run));
+        var command = Command(expired) with { Acknowledge = true, Input = JsonNode.Parse("""{"script":"done"}""") };
+        var edit = await session.ControlWorkflowAsync(Admin, run, "edit-and-rerun", command, Ct);
+        Assert.True(edit.Succeeded);
+        await WaitState(w, edit.NewRunId!.Value, "completed");
+        Assert.Equal(edit.NewRunId, (await session.ControlWorkflowAsync(Admin, run, "edit-and-rerun", command, Ct)).NewRunId);
+        var audit = Assert.Single((await session.ListAuditAsync(Admin, new AuditQuery("workflow", run.ToString("D")), Ct)).Items);
+        Assert.Equal(edit.NewRunId.Value.ToString("D"), (string?)audit.Details["newRunId"]);
+        Assert.Equal(0, await RecordsLeftAsync(f, run));
     }
 
     /// <summary>A run's detail records still stored, and 1 while it is still marked for purge; physical, so a record no read reaches counts.</summary>

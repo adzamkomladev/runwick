@@ -175,7 +175,15 @@ internal sealed partial class ManagementSession
             throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
         }
 
-        return detail && run.Head.DetailExpiredAt is not null ? throw new ManagementDetailExpiredException(runId, workflow: true) : run;
+        if (run.Head.DetailExpiredAt is null)
+        {
+            return run;
+        }
+
+        // A purge spans batches. Counts and durations must not reveal which
+        // records happened to survive the last batch.
+        return detail ? throw new ManagementDetailExpiredException(runId, workflow: true)
+            : run with { Steps = [], Attempts = [], Waits = [], Superseded = [] };
     }
 
     // ------------------------------------------------------------------ reads
@@ -764,7 +772,13 @@ internal sealed partial class ManagementSession
 
             case "compensate":
             {
-                var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+                var run = await RunAsync(caller, runId, detail: false, cancellationToken).ConfigureAwait(false);
+                head = run.Head;
+                if (head.DetailExpiredAt is not null)
+                {
+                    return new WorkflowPreview(request.Action, runId, head.Revision, head.Generation, head.State, ["detail_expired"], null, [], null, now);
+                }
+
                 var undoable = Registered.Find(head.Name, head.Version)?.Undoable ?? [];
                 // The store's target rules (24 §13.6): a succeeded or pending (its effect may have happened) registered step of this run,
                 // not one a fork inherited (the source's effect) and not one already undone in this generation (an undo marker names

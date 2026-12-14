@@ -339,13 +339,18 @@ internal sealed partial class PgWorkflowStore
             UPDATE runwick.wf_runs SET revision = revision + 1, updated_at = now() WHERE run_id = @run RETURNING revision, generation, state
             """, r => (Revision: r.GetInt64(0), Generation: r.GetInt32(1), State: r.GetString(2)), ct, ("run", id)).ConfigureAwait(false)).Single();
         details["effect"] = effect;
-        await Exec(conn, t, """
-            INSERT INTO runwick.wf_history (run_id, command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision,
-                resulting_revision, generation, details, occurred_at)
-            VALUES (@run, @command, @operation, @subject, @display::text, @scheme, @reason::text, @expected, @resulting, @generation, @details::jsonb, now())
-            """, ct, ("run", id), ("command", c.CommandId), ("operation", a.Kind), ("subject", c.Actor.Subject), ("display", c.Actor.Display),
-            ("scheme", c.Actor.Scheme), ("reason", c.Actor.Reason), ("expected", c.ExpectedRevision), ("resulting", after.Revision),
-            ("generation", after.Generation), ("details", details.ToJsonString())).ConfigureAwait(false);
+        // Edit with replacement input remains available after expiry. Only
+        // the audit and receipt survive on the source (24 §17.6).
+        if (!run.DetailExpired)
+        {
+            await Exec(conn, t, """
+                INSERT INTO runwick.wf_history (run_id, command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision,
+                    resulting_revision, generation, details, occurred_at)
+                VALUES (@run, @command, @operation, @subject, @display::text, @scheme, @reason::text, @expected, @resulting, @generation, @details::jsonb, now())
+                """, ct, ("run", id), ("command", c.CommandId), ("operation", a.Kind), ("subject", c.Actor.Subject), ("display", c.Actor.Display),
+                ("scheme", c.Actor.Scheme), ("reason", c.Actor.Reason), ("expected", c.ExpectedRevision), ("resulting", after.Revision),
+                ("generation", after.Generation), ("details", details.ToJsonString())).ConfigureAwait(false);
+        }
 
         // The management audit row of the command (24 §17.3), in the same transaction: a replay writes neither again.
         await Exec(conn, t, """
@@ -403,11 +408,6 @@ internal sealed partial class PgWorkflowStore
             r => (Id: r.GetString(0), Kind: r.GetString(1), Event: Text(r, 2), State: r.GetString(3), Child: r.IsDBNull(4) ? (Guid?)null : r.GetGuid(4),
                 Created: r.GetFieldValue<DateTimeOffset>(5)), ct, ("run", runId)).ConfigureAwait(false);
         var blockers = new List<string>();
-        if (run.DetailExpired)
-        {
-            blockers.Add("detail_expired");
-        }
-
         if (rerun)
         {
             if (run.State is "ready" or "running")
@@ -469,12 +469,17 @@ internal sealed partial class PgWorkflowStore
             blockers);
     }
 
-    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct) => InTransaction<RerunPreview?>(async (conn, tx) =>
+    public Task<RerunPreview?> PreviewRerunAsync(Guid runId, string stepId, bool fork, CancellationToken ct) => Budgeted<RerunPreview?>(async (conn, tx) =>
     {
         if ((await Rows(conn, tx, $"SELECT {RunRefColumns} FROM runwick.wf_runs WHERE run_id = @run AND application = @app", ReadRef, ct,
             ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault() is not { } run)
         {
             return null;
+        }
+
+        if (run.DetailExpired)
+        {
+            return new RerunPreview(runId, run.Revision, run.Generation, stepId, [], [], [], [], ["detail_expired"]);
         }
 
         var plan = await Plan(conn, tx, runId, run, stepId, rerun: !fork, ct).ConfigureAwait(false);

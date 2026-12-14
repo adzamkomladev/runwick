@@ -337,13 +337,17 @@ internal sealed partial class SqliteWorkflowStore
             UPDATE runwick_wf_runs SET revision = revision + 1, updated_at = @now WHERE run_id = @run RETURNING revision, generation, state
             """).P("run", id).P("now", tx.Now), r => (Revision: r.GetInt64(0), Generation: r.GetInt32(1), State: r.GetString(2)), mutation: true);
         details["effect"] = effect;
-        tx.Exec(Q(tx, """
-            INSERT INTO runwick_wf_history (run_id, command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision,
-                resulting_revision, generation, details, occurred_at)
-            VALUES (@run, @command, @operation, @subject, @display, @scheme, @reason, @expected, @resulting, @generation, @details, @now)
-            """).P("run", id).P("command", c.CommandId).P("operation", a.Kind).P("subject", c.Actor.Subject).P("display", c.Actor.Display)
-            .P("scheme", c.Actor.Scheme).P("reason", c.Actor.Reason).P("expected", c.ExpectedRevision).P("resulting", after.Revision)
-            .P("generation", after.Generation).P("details", details).P("now", tx.Now));
+        // Never recreate history on an expired edit source (24 §17.6).
+        if (!run.DetailExpired)
+        {
+            tx.Exec(Q(tx, """
+                INSERT INTO runwick_wf_history (run_id, command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision,
+                    resulting_revision, generation, details, occurred_at)
+                VALUES (@run, @command, @operation, @subject, @display, @scheme, @reason, @expected, @resulting, @generation, @details, @now)
+                """).P("run", id).P("command", c.CommandId).P("operation", a.Kind).P("subject", c.Actor.Subject).P("display", c.Actor.Display)
+                .P("scheme", c.Actor.Scheme).P("reason", c.Actor.Reason).P("expected", c.ExpectedRevision).P("resulting", after.Revision)
+                .P("generation", after.Generation).P("details", details).P("now", tx.Now));
+        }
 
         // The management audit row of the command (24 §17.3), in the same transaction: a replay writes neither again.
         tx.Exec(Q(tx, """
@@ -392,11 +396,6 @@ internal sealed partial class SqliteWorkflowStore
         var waits = tx.Query(Q(tx, "SELECT wait_id, kind, event_name, state, child_id, created_at FROM runwick_wf_waits WHERE run_id = @run").P("run", runId),
             r => (Id: r.GetString(0), Kind: r.GetString(1), Event: r.StrN(2), State: r.GetString(3), Child: r.UuidN(4), Created: r.Time(5)));
         var blockers = new List<string>();
-        if (run.DetailExpired)
-        {
-            blockers.Add("detail_expired");
-        }
-
         if (rerun)
         {
             if (run.State is "ready" or "running")
@@ -461,6 +460,11 @@ internal sealed partial class SqliteWorkflowStore
         if (Lock(tx, runId) is not { } run)
         {
             return null;
+        }
+
+        if (run.DetailExpired)
+        {
+            return new RerunPreview(runId, run.Revision, run.Generation, stepId, [], [], [], [], ["detail_expired"]);
         }
 
         var plan = Plan(tx, runId, run, stepId, rerun: !fork);

@@ -369,12 +369,16 @@ internal sealed partial class RedisWorkflowStore
         d.UpdatedAt = wx.Now;
         Touch(run);
         details["effect"] = effect;
-        wx.HSet(Sub(id, 'h'), c.CommandId.ToString("N"), RedisStore.Json(new JsonObject
+        // Never recreate history on an expired edit source (24 §17.6).
+        if (d.DetailExpiredAt is null)
         {
-            ["operation"] = a.Kind, ["actorSubject"] = c.Actor.Subject, ["actorDisplay"] = c.Actor.Display, ["actorScheme"] = c.Actor.Scheme,
-            ["reason"] = c.Actor.Reason, ["expectedRevision"] = c.ExpectedRevision, ["resultingRevision"] = d.Revision, ["generation"] = d.Generation,
-            ["details"] = details, ["occurredAt"] = wx.Now.ToString("O", CultureInfo.InvariantCulture),
-        }));
+            wx.HSet(Sub(id, 'h'), c.CommandId.ToString("N"), RedisStore.Json(new JsonObject
+            {
+                ["operation"] = a.Kind, ["actorSubject"] = c.Actor.Subject, ["actorDisplay"] = c.Actor.Display, ["actorScheme"] = c.Actor.Scheme,
+                ["reason"] = c.Actor.Reason, ["expectedRevision"] = c.ExpectedRevision, ["resultingRevision"] = d.Revision, ["generation"] = d.Generation,
+                ["details"] = details, ["occurredAt"] = wx.Now.ToString("O", CultureInfo.InvariantCulture),
+            }));
+        }
 
         // The management audit row of the command (24 §17.3), in the same commit: a replay writes neither again.
         wx.Audit(a.Kind, new JsonObject
@@ -418,11 +422,6 @@ internal sealed partial class RedisWorkflowStore
 
         var waits = run.Waits.Values.OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).ToList();
         var blockers = new List<string>();
-        if (d.DetailExpiredAt is not null)
-        {
-            blockers.Add("detail_expired");
-        }
-
         if (rerun)
         {
             if (d.State is "ready" or "running")
@@ -487,6 +486,11 @@ internal sealed partial class RedisWorkflowStore
         if (await ReadRunAsync(wx, runId, Parts.Steps | Parts.Waits).ConfigureAwait(false) is not { } run || run.Doc.Application != App)
         {
             return null;
+        }
+
+        if (run.Doc.DetailExpiredAt is not null)
+        {
+            return new RerunPreview(runId, run.Doc.Revision, run.Doc.Generation, stepId, [], [], [], [], ["detail_expired"]);
         }
 
         var plan = Plan(run, stepId, rerun: !fork);
