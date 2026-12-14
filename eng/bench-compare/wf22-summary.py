@@ -64,6 +64,28 @@ def value(j, path, label):
     return v if type(v) in (int, float) and math.isfinite(v) else None
 
 
+def valid_recovery(j):
+    accepted = value(j, "reconcile.accepted", "")
+    killed = value(j, "killedAtS", "")
+    restarted = value(j, "restartedAtS", "")
+    if (j.get("drained") is not True or not accepted or accepted < 1
+            or killed is None or restarted is None or not 0 <= killed <= restarted
+            or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics)
+            or any(value(j, key, "") != accepted for key in
+                   ("reconcile.completed", "safety.storeCompleted", "safety.observedCompleted"))
+            or any(value(j, key, "") != 0 for key in ("reconcile.unknown", "reconcile.remaining",
+                   "safety.survivorReexecutions", "safety.sampledRunsShort"))
+            or not 0 < (value(j, "safety.sampledRuns", "") or 0) <= accepted
+            or value(j, "safety.survivorReports", "") != 2):
+        return False
+    for worker in ("worker-2", "worker-3"):
+        prefix = "survivorBodies." + worker + "."
+        count = value(j, prefix + "bodies", "")
+        if count is None or count < 0 or value(j, prefix + "reexecuted", "") != 0:
+            return False
+    return True
+
+
 def valid_operators(r, j):
     steps = {"viewers-s1": 1, "viewers-s3": 3}.get(r["test"])
     if (not steps or j.get("versions") != 2 or value(j, "steps", "") != steps
@@ -103,8 +125,7 @@ for r in runs:
     j = json.load(open(path)) if os.path.exists(path) else {}
     # A runs the ordinary-job harness (including the released binary), which
     # has no workflow safety object. Missing results are never a passing run.
-    recovery_missing = meta["scenario"] == "g" and any(
-        (v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:2])
+    recovery_missing = meta["scenario"] == "g" and not valid_recovery(j)
     replay_missing = meta["scenario"] == "e" and (
         j.get("seeded") is not True or j.get("parkedBeforeWarm") is not True
         or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:4] + metrics[8:]))

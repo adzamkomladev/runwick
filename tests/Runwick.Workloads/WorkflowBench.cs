@@ -1000,6 +1000,15 @@ internal static class WorkflowBench
         var recoverS = a.Double("recover-s", 120);
         var killAt = a.Double("kill-at-s", recoverS / 4);
         var slots = a.Int("slots", 16);
+        var steps = a.Int("steps", 1);
+        var restart = a.Double("restart-after-s", 5);
+        if (!(rate > 0 && overload > 1 && overloadS > 0 && recoverS > 0 && killAt >= 0 && killAt < recoverS && restart >= 0)
+            || !double.IsFinite(rate * overload * overloadS + rate * recoverS + restart) || rate * overload * overloadS < 1
+            || rate * recoverS < 1 || steps <= 0 || slots <= 0 || a.Int("safety-sample", 20) <= 0 || a.Int("max-inflight", 2000) <= 0)
+        {
+            throw new ArgumentException("G requires two nonempty phases, a kill during recovery, positive capacity and a saved-step sample.");
+        }
+
         await using var setup = await SetupAsync(a, store, probe, withWorker: false).ConfigureAwait(false);
         var sp = setup.Provider;
         var dir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(a.OptStr("out") ?? Path.GetTempFileName())!, "g-children-" + Guid.NewGuid().ToString("N")[..8])).FullName;
@@ -1011,12 +1020,12 @@ internal static class WorkflowBench
         ChildProcess Spawn(string name)
         {
             var c = ChildProcess.Start(name, Path.Combine(dir, name + ".log"), ChildArgs());
-            c.WaitFor("ready", TimeSpan.FromSeconds(120));
             lock (children)
             {
                 children.Add(c);
             }
 
+            c.WaitFor("ready", TimeSpan.FromSeconds(120));
             return c;
         }
 
@@ -1073,6 +1082,11 @@ internal static class WorkflowBench
             var killTask = Task.Run(async () =>
             {
                 await Task.Delay(TimeSpan.FromSeconds(overloadS + killAt)).ConfigureAwait(false);
+                if (victim.HasExited)
+                {
+                    throw new InvalidOperationException("The selected worker exited before the scheduled kill.");
+                }
+
                 result["killedAtS"] = Math.Round(Ms(Stopwatch.GetTimestamp() - t0) / 1000, 1);
                 lock (children)
                 {
@@ -1080,13 +1094,12 @@ internal static class WorkflowBench
                 }
 
                 await victim.DisposeAsync().ConfigureAwait(false); // SIGKILL, no graceful stop
-                await Task.Delay(TimeSpan.FromSeconds(a.Double("restart-after-s", 5))).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(restart)).ConfigureAwait(false);
                 Spawn("worker-3");
                 result["restartedAtS"] = Math.Round(Ms(Stopwatch.GetTimestamp() - t0) / 1000, 1);
             });
-            await OfferAsync(offers, [(rate * overload, overloadS), (rate, recoverS)],
-                async i => (await client.StartAsync(Input(a, i)).ConfigureAwait(false)).RunId.Value, a.Int("max-inflight", 2000), t0).ConfigureAwait(false);
-            await killTask.ConfigureAwait(false);
+            await Task.WhenAll(killTask, OfferAsync(offers, [(rate * overload, overloadS), (rate, recoverS)],
+                async i => (await client.StartAsync(Input(a, i)).ConfigureAwait(false)).RunId.Value, a.Int("max-inflight", 2000), t0)).ConfigureAwait(false);
 
             // Drain: until every accepted run is terminal (store stats), then reconcile each by identity.
             var drainStart = Stopwatch.StartNew();
@@ -1135,23 +1148,46 @@ internal static class WorkflowBench
             result["recoveryAfterOverloadS"] = RecoverySeconds(samples, overloadS, 2.0 * slots);
             result["recoveryAfterKillS"] = result["killedAtS"] is JsonValue k ? RecoverySeconds(samples, k.GetValue<double>(), 2.0 * slots) : null;
             result["oldestReadyAgeMaxS"] = samples.Select(s => Num(s as JsonObject, "oldestReadyAgeS")).DefaultIfEmpty(0).Max();
-            result["safety"] = await SafetyAsync(sp, probe, 0, 0, a, lost: offers.Accepted.Count - (long)Num(rec, "completed")).ConfigureAwait(false);
+            // Only child processes execute bodies. Sample persisted steps by
+            // reconciled ID, not the producer's empty worker-hook dictionary.
+            var safety = await SafetyAsync(sp, probe, completedAt.Count, steps, a, lost: accepted.Length - completedAt.Count,
+                reconciled: completedAt.Keys).ConfigureAwait(false);
+            result["safety"] = safety;
+            result["drained"] = open == 0;
+            result["steps"] = steps;
             // Surviving workers report step bodies run more than once (expected only for activations the killed worker held).
             var reexecuted = new JsonObject();
-            foreach (var c in children.Where(c => !c.HasExited).ToList())
+            foreach (var c in children)
             {
-                await c.StopAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+                if (c.HasExited || await c.StopAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false) != 0)
+                {
+                    continue;
+                }
+
                 try
                 {
-                    reexecuted[c.Name] = c.WaitFor("bodies ", TimeSpan.FromSeconds(5));
+                    var fields = c.WaitFor("bodies ", TimeSpan.FromSeconds(5)).Split(' ');
+                    if (fields is ["bodies", var total, "reexecuted", var repeats])
+                    {
+                        reexecuted[c.Name] = new JsonObject
+                        {
+                            ["bodies"] = int.Parse(total, CultureInfo.InvariantCulture),
+                            ["reexecuted"] = int.Parse(repeats, CultureInfo.InvariantCulture),
+                        };
+                    }
                 }
                 catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
                 {
-                    reexecuted[c.Name] = "no report";
+                    reexecuted[c.Name] = null;
                 }
             }
 
             result["survivorBodies"] = reexecuted;
+            var reports = reexecuted.Select(kv => kv.Value).OfType<JsonObject>().ToList();
+            safety["survivorReports"] = reports.Count;
+            safety["survivorReexecutions"] = reports.Sum(r => r["reexecuted"]!.GetValue<int>());
+            safety["pass"] = safety["pass"]!.GetValue<bool>() && reports.Count == 2 && Num(safety, "survivorReexecutions") == 0
+                && accepted.Length > 0 && Num(safety, "storeCompleted") == accepted.Length && offers.Unknown.IsEmpty;
 
             return open == 0 && result["recoveryAfterOverloadS"] is not null && result["recoveryAfterKillS"] is not null ? 0 : 1;
         }
@@ -1207,7 +1243,8 @@ internal static class WorkflowBench
     /// completed, plus a sample of completed runs whose saved steps are fewer than expected) and double resolutions (a step body run
     /// twice, or a run completed twice, with no crash in the run). <paramref name="lost"/> adds accepted runs that never completed (G).
     /// </summary>
-    static async Task<JsonObject> SafetyAsync(IServiceProvider sp, WfProbe probe, long expectCompleted, int expectSteps, Args a, long lost = 0)
+    static async Task<JsonObject> SafetyAsync(IServiceProvider sp, WfProbe probe, long expectCompleted, int expectSteps, Args a, long lost = 0,
+        ICollection<Guid>? reconciled = null)
     {
         var session = sp.GetRequiredService<IManagementSession>();
         var settle = Stopwatch.StartNew();
@@ -1219,7 +1256,7 @@ internal static class WorkflowBench
         {
             // Keys is a snapshot. Only compare completions already observed before the store
             // read, even when workers keep draining through the job read and step sampling.
-            observed = probe.CompletedAt.Keys;
+            observed = reconciled ?? probe.CompletedAt.Keys;
             var stats = await BenchMode.RetryBudgetAsync(() => session.GetWorkflowStatsAsync(Reader, new WorkflowStatsQuery())).ConfigureAwait(false);
             runStates = stats.Cells.GroupBy(c => c.State).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal);
             var jobs = await BenchMode.RetryBudgetAsync(() => session.GetJobStatsAsync(Reader,
