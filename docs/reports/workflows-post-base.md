@@ -1340,6 +1340,16 @@ closed-loop checks do not qualify open-loop admission.
 The extended run snapshot `12e98b76` predates the comparison query,
 signal index and shared producer gate; it cannot qualify those changes.
 
+`11de5b45` reconciles the final JSON against every independently appended
+epoch, including unique canaries, increasing timestamps, exact body,
+checkpoint, intervention and signal counts, and cleanup frequency.
+The [quick ledgers](evidence/workflows-post-base/soak-ledger.json)
+passed with two epochs each: 38 PostgreSQL, 41 SQLite and 43 Redis
+pairs. The initial checker accepted malformed resource, timestamp and
+counter fields. After correction a synthetic full-duration ledger
+passed and 53 mutations were rejected. These checks do not establish
+24-hour retention behavior.
+
 ## Handoff gap coverage by provider
 
 This table tracks the specific missing checks in [B8 §8](workflows-base.md#8-conformance-verdicts-per-store-wf01wf44).

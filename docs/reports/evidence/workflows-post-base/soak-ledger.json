@@ -1,0 +1,199 @@
+{
+  "validator": "11de5b45",
+  "profile": "quick",
+  "stores": {
+    "postgres": {
+      "requestedSeconds": 60,
+      "elapsedSeconds": 60.6625922,
+      "completedPairs": 38,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 40,
+        "liveActivations": 0
+      },
+      "epochs": [
+        {
+          "epoch": 1,
+          "startedUtc": "2026-12-14T17:00:26.9889561+00:00",
+          "canary": "01a2757f-a429-7149-9d77-e8a7a1f85c96",
+          "prefixBodies": 12,
+          "disconnectedCheckpointSpans": 0,
+          "staleRefused": true,
+          "attempts": 15,
+          "pairs": 20,
+          "workerRssMiB": 115,
+          "cleanupRows": 0,
+          "cleanupBatches": 2,
+          "replayedPrefixBodies": 0,
+          "checkpointSpans": 41,
+          "ordinaryBodies": 20,
+          "workflowBodies": 40,
+          "reexecuted": 0,
+          "elapsedSeconds": 30.1872844
+        },
+        {
+          "epoch": 2,
+          "startedUtc": "2026-12-14T17:00:57.1792668+00:00",
+          "canary": "01a27580-1788-71be-a12d-ea08aec9964d",
+          "prefixBodies": 12,
+          "disconnectedCheckpointSpans": 0,
+          "staleRefused": true,
+          "attempts": 15,
+          "pairs": 18,
+          "workerRssMiB": 115.9,
+          "cleanupRows": 0,
+          "cleanupBatches": 1,
+          "replayedPrefixBodies": 0,
+          "checkpointSpans": 37,
+          "ordinaryBodies": 18,
+          "workflowBodies": 36,
+          "reexecuted": 0,
+          "elapsedSeconds": 60.4402581
+        }
+      ],
+      "counters": {
+        "interventions:applied": 4,
+        "interventions:refused": 2,
+        "signals:accepted": 2,
+        "signals:duplicate": 2,
+        "spans:runwick.management.command": 1,
+        "spans:runwick.workflow.signal": 4,
+        "spans:runwick.workflow.start": 40,
+        "spans:send": 38,
+        "spans:stage load": 42,
+        "started": 40
+      },
+      "resultSha256": "134609297c64a21dce5fb794f337e25d1cc798da0737af630acc6d38e1284721",
+      "ledgerSha256": "261cdd3fe9094fdff08795191fa42cb12d115bb77adcaf454c326dbd1e34758c"
+    },
+    "sqlite": {
+      "requestedSeconds": 60,
+      "elapsedSeconds": 60.8850699,
+      "completedPairs": 41,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 43,
+        "liveActivations": 0
+      },
+      "epochs": [
+        {
+          "epoch": 1,
+          "startedUtc": "2026-12-14T16:56:19.3291468+00:00",
+          "canary": "01a2757b-da0d-7722-8351-337d9aa3b513",
+          "prefixBodies": 12,
+          "disconnectedCheckpointSpans": 0,
+          "staleRefused": true,
+          "attempts": 15,
+          "pairs": 21,
+          "workerRssMiB": 106.8,
+          "cleanupRows": 0,
+          "cleanupBatches": 2,
+          "replayedPrefixBodies": 0,
+          "checkpointSpans": 43,
+          "ordinaryBodies": 21,
+          "workflowBodies": 42,
+          "reexecuted": 0,
+          "elapsedSeconds": 30.1929837
+        },
+        {
+          "epoch": 2,
+          "startedUtc": "2026-12-14T16:56:49.5286242+00:00",
+          "canary": "01a2757c-5420-7b15-b2ed-62a7790e33dd",
+          "prefixBodies": 12,
+          "disconnectedCheckpointSpans": 0,
+          "staleRefused": true,
+          "attempts": 15,
+          "pairs": 20,
+          "workerRssMiB": 107.2,
+          "cleanupRows": 0,
+          "cleanupBatches": 2,
+          "replayedPrefixBodies": 0,
+          "checkpointSpans": 41,
+          "ordinaryBodies": 20,
+          "workflowBodies": 40,
+          "reexecuted": 0,
+          "elapsedSeconds": 60.6883553
+        }
+      ],
+      "counters": {
+        "interventions:applied": 4,
+        "interventions:refused": 2,
+        "signals:accepted": 2,
+        "signals:duplicate": 2,
+        "spans:runwick.management.command": 1,
+        "spans:runwick.workflow.signal": 4,
+        "spans:runwick.workflow.start": 43,
+        "spans:send": 41,
+        "spans:stage load": 45,
+        "started": 43
+      },
+      "resultSha256": "4561634928512603c6958e6be60c0fdf86a90bc3c8ee03d029f39a6c4309cc42",
+      "ledgerSha256": "e925e8a5dc180799f8a51773bf9d8a93471818c08f972057f99227afbe893bed"
+    },
+    "redis": {
+      "requestedSeconds": 60,
+      "elapsedSeconds": 60.8190618,
+      "completedPairs": 43,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 45,
+        "liveActivations": 0
+      },
+      "epochs": [
+        {
+          "epoch": 1,
+          "startedUtc": "2026-12-14T17:00:24.1850019+00:00",
+          "canary": "01a2757f-95d7-7435-9af7-9b620599cf8f",
+          "prefixBodies": 12,
+          "disconnectedCheckpointSpans": 0,
+          "staleRefused": true,
+          "attempts": 15,
+          "pairs": 21,
+          "workerRssMiB": 111.4,
+          "cleanupRows": 0,
+          "cleanupBatches": 2,
+          "replayedPrefixBodies": 0,
+          "checkpointSpans": 43,
+          "ordinaryBodies": 21,
+          "workflowBodies": 42,
+          "reexecuted": 0,
+          "elapsedSeconds": 30.3916995
+        },
+        {
+          "epoch": 2,
+          "startedUtc": "2026-12-14T17:00:54.5776916+00:00",
+          "canary": "01a27580-0be6-7833-81f4-36a34c7932e5",
+          "prefixBodies": 12,
+          "disconnectedCheckpointSpans": 0,
+          "staleRefused": true,
+          "attempts": 15,
+          "pairs": 22,
+          "workerRssMiB": 113.4,
+          "cleanupRows": 0,
+          "cleanupBatches": 2,
+          "replayedPrefixBodies": 0,
+          "checkpointSpans": 45,
+          "ordinaryBodies": 22,
+          "workflowBodies": 44,
+          "reexecuted": 0,
+          "elapsedSeconds": 60.5855543
+        }
+      ],
+      "counters": {
+        "interventions:applied": 4,
+        "interventions:refused": 2,
+        "signals:accepted": 2,
+        "signals:duplicate": 2,
+        "spans:runwick.management.command": 1,
+        "spans:runwick.workflow.signal": 4,
+        "spans:runwick.workflow.start": 45,
+        "spans:send": 43,
+        "started": 45
+      },
+      "resultSha256": "57e208277d964ce695e44e4e738768d8bb389d57ad87f1a14055c927eebf638c",
+      "ledgerSha256": "c48351ac05e6ef43503b46437dd7ad62dac4a13a10b533e880144ea5724b0602"
+    }
+  },
+  "validationSha256": "0e6b4212b8446c52ff9bc8ba8b46317b622df1311f624a546e393880c3bb25b3",
+  "negativeCases": 53
+}
