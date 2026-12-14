@@ -24,7 +24,20 @@ var conn = Environment.GetEnvironmentVariable("RW_CONN") ?? throw new InvalidOpe
 var port = Environment.GetEnvironmentVariable("RW_PORT") ?? "5800";
 var otlp = Environment.GetEnvironmentVariable("RW_OTLP");
 var ledger = Environment.GetEnvironmentVariable("RW_LEDGER");
-var cut = Environment.GetEnvironmentVariable("RW_CUT") == "checkpoint";
+var cut = Environment.GetEnvironmentVariable("RW_CUT");
+var orderId = Environment.GetEnvironmentVariable("RW_ORDER_ID") is { } id ? Guid.Parse(id) : Guid.NewGuid();
+using var startsRecorded = new ManualResetEventSlim();
+void KillFirstPeer()
+{
+    if (!startsRecorded.Wait(TimeSpan.FromSeconds(60)))
+    {
+        throw new TimeoutException("Both start receipts were not observed.");
+    }
+
+    Console.WriteLine($"CUT charge {cut}");
+    Console.Out.Flush();
+    Process.GetCurrentProcess().Kill();
+}
 var hookSecret = Environment.GetEnvironmentVariable("RW_HOOK_SECRET") ?? "local-hook-secret";
 await (store switch
 {
@@ -57,8 +70,9 @@ if (Environment.GetEnvironmentVariable("RW_PLAIN") == "1")
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
-builder.Services.AddSingleton<IPayments>(ledger is null ? new FakePayments() : new RecordedPayments(ledger));
-builder.Services.AddSingleton<IWarehouse, FakeWarehouse>();
+builder.Services.AddSingleton<IPayments>(ledger is null ? new FakePayments() : new RecordedPayments(ledger,
+    Environment.GetEnvironmentVariable("RW_IGNORE_KEY") == "1", cut == "before" ? KillFirstPeer : null));
+builder.Services.AddSingleton<IWarehouse>(ledger is null ? new FakeWarehouse() : new RetryingWarehouse(orderId));
 builder.Services.AddScoped<CheckRelease>();
 builder.Services.AddRunwick(r =>
 {
@@ -140,35 +154,38 @@ app.MapPost("/hooks/approval", async (HttpRequest request, IWorkflowClient clien
     }
 
     var receipt = await client.SignalAsync(new WorkflowRunId(hook.RunId), "approval", new Approval(hook.Approved, hook.By), messageId: hook.MessageId);
+    if (ledger is not null && request.Headers["X-Drop-Reply"] == "1" && receipt.Disposition == SignalDisposition.Accepted)
+    {
+        Console.WriteLine($"Dropped accepted approval {hook.RunId:D}");
+        request.HttpContext.Abort();
+        return Results.Empty;
+    }
+
     return Results.Ok(new { disposition = receipt.Disposition.ToString() });
 });
 
 // The first peer runs no other workflow. Hold the very first checkpoint's
 // synchronous stop callback until both start receipts are available, then
 // die before the handler receives the result or can publish its wait.
-using var startsRecorded = new ManualResetEventSlim();
 using var listener = new ActivityListener
 {
     ShouldListenTo = source => source.Name == "Runwick",
     Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
     ActivityStopped = activity =>
     {
-        if (activity.OperationName == "runwick.workflow.checkpoint" && startsRecorded.Wait(TimeSpan.FromSeconds(60)))
+        if (activity.OperationName == "runwick.workflow.checkpoint")
         {
-            Console.WriteLine("CUT charge checkpoint");
-            Console.Out.Flush();
-            Process.GetCurrentProcess().Kill();
+            KillFirstPeer();
         }
     },
 };
-if (cut)
+if (cut == "checkpoint")
 {
     ActivitySource.AddActivityListener(listener);
 }
 
 await app.StartAsync();
 var workflows = app.Services.GetRequiredService<IWorkflowClient>();
-var orderId = Environment.GetEnvironmentVariable("RW_ORDER_ID") is { } id ? Guid.Parse(id) : Guid.NewGuid();
 var order = new FulfilOrder(orderId, 42.50m, [new("book", 1), new("pen", 3)], CoolOff: TimeSpan.FromSeconds(1));
 var options = new WorkflowStartOptions
 {
@@ -179,7 +196,7 @@ var start = await workflows.StartAsync(order, options);
 if (ledger is not null)
 {
     var duplicate = await workflows.StartAsync(order, options);
-    if (start.Created != cut || duplicate.Created || duplicate.RunId != start.RunId)
+    if (start.Created != (cut is not null) || duplicate.Created || duplicate.RunId != start.RunId)
     {
         throw new InvalidOperationException("The business binding did not survive a repeated start.");
     }
@@ -245,21 +262,59 @@ public sealed class PingHandler : IJobHandler<Ping>
 
 public sealed record ApprovalHook(Guid RunId, bool Approved, string By, string MessageId);
 
+// On the original order, keep the book call in flight through the pen retry.
+// The independent single-line branch and edit orders have no such rendezvous.
+public sealed class RetryingWarehouse(Guid original) : IWarehouse
+{
+    readonly FakeWarehouse _warehouse = new();
+    readonly TaskCompletionSource _book = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly TaskCompletionSource _retried = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    string? _penKey;
+
+    public async Task<string> ShipAsync(Guid orderId, OrderLine line, string idempotencyKey, CancellationToken ct)
+    {
+        if (orderId == original && line.Sku == "book")
+        {
+            _book.TrySetResult();
+            await _retried.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        }
+        else if (orderId == original && line.Sku == "pen")
+        {
+            await _book.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            if (_penKey is null)
+            {
+                _penKey = idempotencyKey;
+                throw new InvalidOperationException("Temporary warehouse failure.");
+            }
+
+            if (_penKey != idempotencyKey)
+            {
+                throw new InvalidOperationException("Shipment key changed during retry.");
+            }
+
+            _retried.TrySetResult();
+        }
+
+        return await _warehouse.ShipAsync(orderId, line, idempotencyKey, ct);
+    }
+}
+
 // Two sequential processes share the fake provider. A call is always logged;
-// only the first call for a key creates an effect.
-public sealed class RecordedPayments(string directory) : IPayments
+// the non-idempotent control deliberately creates an effect for every call.
+public sealed class RecordedPayments(string directory, bool ignoreKey, Action? afterEffect) : IPayments
 {
     public Task<string> ChargeAsync(Guid orderId, decimal amount, string idempotencyKey, CancellationToken ct)
     {
         var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(idempotencyKey)));
         File.AppendAllText(Path.Combine(directory, "calls"), $"{orderId:D} {digest}\n");
-        var effect = Path.Combine(directory, digest);
+        var effect = Path.Combine(directory, ignoreKey ? Guid.NewGuid().ToString("N") : digest);
         if (!File.Exists(effect))
         {
             File.WriteAllText(effect, orderId.ToString("D"));
         }
 
-        return Task.FromResult("ch_" + digest);
+        afterEffect?.Invoke();
+        return Task.FromResult("ch_" + Path.GetFileName(effect));
     }
 
     public Task RefundAsync(string chargeId, string idempotencyKey, CancellationToken ct) => Task.CompletedTask;

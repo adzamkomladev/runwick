@@ -25,6 +25,8 @@ if [[ ${1:-} == wf23 || ${1:-} == wf43 ]]; then
 # Writes <evidence-dir>/<store>/log.txt and summary.md (and setup-log.txt). Exit code 0 only if every check passed. ~3-6 min to
 # pack, then ~2-4 min per store.
 mode=$1
+profile=${WF43_CUT:-checkpoint}
+case "$profile" in checkpoint|before|nonidempotent) ;; *) echo "unknown WF43_CUT: $profile" >&2; exit 2 ;; esac
 stores=${2:?usage: eng/smoke-package-install.sh $1 <postgres|sqlite|redis|all> [evidence-dir]}
 [ "$stores" = all ] && stores="postgres sqlite redis"
 evid=${3:-docs/reports/evidence/$mode}
@@ -98,12 +100,19 @@ no_route() { # no default route, and a connection to a public address fails
 }
 
 hook() { # $1: the secret. POSTs the approval to the application's own webhook; prints the body and the status code
-  inns curl -sS -X POST "$base/hooks/approval" -H "X-Hook-Secret: $1" -H 'Content-Type: application/json' \
+  inns curl -sS -X POST "$base/hooks/approval" -H "X-Hook-Secret: $1" -H "X-Drop-Reply: ${2:-0}" -H 'Content-Type: application/json' \
     -d "{\"runId\":\"$run\",\"approved\":true,\"by\":\"alice\",\"messageId\":\"approve-$run\"}" -w '\n%{http_code}\n'
 }
 hook_refused() { hook wrong-secret | tail -1 | grep -qx 401; }
 hook_signal() { local out; out=$(hook local-hook-secret); echo "$out"; [ "$(tail -1 <<<"$out")" = 200 ] && grep -q '"disposition":"Accepted"' <<<"$out"; }
 hook_duplicate() { local out; out=$(hook local-hook-secret); echo "$out"; [ "$(tail -1 <<<"$out")" = 200 ] && grep -q '"disposition":"Duplicate"' <<<"$out"; }
+lost_approval() {
+  local rc=0
+  hook local-hook-secret 1 || rc=$?
+  # curl: empty response or connection reset. An unrelated connection
+  # failure cannot prove a lost acknowledgment.
+  [[ $rc = 52 || $rc = 56 ]] && grep -Fxq "Dropped accepted approval $run" "$dir/host.txt" && hook_duplicate
+}
 
 cli() { # cli <user> <args...>: the single-file CLI as that user (Bearer token-for-<user>); the agent envelope on stdout, kept as cli-*.json
   local user=$1; shift
@@ -416,28 +425,38 @@ stop_host() { # SIGTERM to the dotnet process (under strace it is strace's child
   hostpid=""
 }
 
-charge_once() {
-  local digest
-  [ "$(wc -l <"$ledger/calls")" = 1 ] || return 1
-  digest=$(awk -v id="$order" '$1 == id {print $2}' "$ledger/calls") || return 1
-  [[ $digest =~ ^[0-9a-f]{64}$ ]] && [ "$(cat "$ledger/$digest")" = "$order" ] && [ "$(find "$ledger" -type f | wc -l)" = 2 ]
+charge_counts() {
+  local calls=1 effects=1 digest file
+  if [ "$1" = resumed ] && [ "$profile" != checkpoint ]; then calls=2; fi
+  if [ "$profile" = nonidempotent ]; then effects=$calls; fi
+  [ "$(wc -l <"$ledger/calls")" = "$calls" ] || return 1
+  [ "$(sort -u "$ledger/calls" | wc -l)" = 1 ] || return 1
+  digest=$(awk -v id="$order" 'NR == 1 && $1 == id {print $2}' "$ledger/calls") || return 1
+  [[ $digest =~ ^[0-9a-f]{64}$ ]] || return 1
+  [ "$profile" = nonidempotent ] || [ -f "$ledger/$digest" ] || return 1
+  [ "$(find "$ledger" -type f ! -name calls | wc -l)" = "$effects" ] || return 1
+  for file in "$ledger"/*; do
+    [ "$file" = "$ledger/calls" ] || [ "$(cat "$file")" = "$order" ] || return 1
+  done
+  echo "charge $profile $1: calls=$calls distinctKeys=1 effects=$effects"
 }
 cut_first_peer() {
-  local rc=0
+  local rc=0 cut=checkpoint
+  if [ "$profile" != checkpoint ]; then cut=before; fi
   # strace follows the consumer through the checkpoint kill. Append the
   # replacement peer's calls to the same trace so both are inspected.
-  timeout -k 10 150 "${NS[@]}" env -i "${envs[@]}" RW_CUT=checkpoint "${tracer[@]}" \
+  timeout -k 10 150 "${NS[@]}" env -i "${envs[@]}" RW_CUT="$cut" "${tracer[@]}" \
     dotnet "$work/consumer/out/Consumer.dll" >"$dir/first-host.txt" 2>&1 || rc=$?
-  [ "$rc" = 137 ] && grep -qx 'CUT charge checkpoint' "$dir/first-host.txt" && charge_once
+  [ "$rc" = 137 ] && grep -qx "CUT charge $cut" "$dir/first-host.txt" && charge_counts cut
 }
 recovered_charge() {
-  grep -qx "BOUND $run" "$dir/first-host.txt" && grep -qx "BOUND $run" "$dir/host.txt" && charge_once || return 1
+  grep -qx "BOUND $run" "$dir/first-host.txt" && grep -qx "BOUND $run" "$dir/host.txt" && charge_counts resumed || return 1
   cli admin workflows steps "$run" | jq -e '[.result.items[] | select(.name == "charge") | [.state,.attempts]] == [["succeeded",1]]'
 }
 completed_order() {
-  charge_once && [ "$(grep -Fc "Receipt sent for order $order." "$dir/host.txt")" = 1 ] || return 1
+  charge_counts resumed && [ "$(grep -Fc "Receipt sent for order $order." "$dir/host.txt")" = 1 ] || return 1
   cli admin workflows steps "$run" | jq -e '
-    [.result.items[] | select(.name == "ship") | [.keyed,.state,.attempts]] == [[true,"succeeded",1],[true,"succeeded",1]]'
+    ([.result.items[] | select(.name == "ship") | [.keyed,.state,.attempts]] | sort) == [[true,"succeeded",1],[true,"succeeded",2]]'
 }
 
 run_store() {
@@ -478,8 +497,9 @@ run_store() {
     ledger="$work/charges-$store"
     mkdir "$ledger" || return 1
     envs+=(RW_ORDER_ID="$order" RW_LEDGER="$ledger")
+    if [ "$profile" = nonidempotent ]; then envs+=(RW_IGNORE_KEY=1); fi
     tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg -o "$dir/strace-host.txt")
-    check "first one-slot peer deduplicates the start and dies at the charge checkpoint" cut_first_peer
+    check "first one-slot peer deduplicates the start and dies at the charge cut ($profile)" cut_first_peer
     tracer+=(-A)
     envs+=(RW_OTLP=http://127.0.0.1:4318)
     # Check the literal fixture marker in uncompressed OTLP bytes without retaining payloads or decoding spans.
@@ -512,17 +532,21 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
   if has_order_id; then
     check "the application's webhook refuses a wrong secret (401)" hook_refused
     if [ "$mode" = wf43 ]; then
-      check "replacement peer resumes the same order with one invocation, effect and saved charge" recovered_charge
+      check "replacement resumes the same order with expected calls and effects but one saved charge ($profile)" recovered_charge
       check "CLI pause replays the receipt and leaves one history row" cli_control pause
     fi
-    check "a signal delivered through the application's webhook is Accepted" hook_signal
+    if [ "$mode" = wf43 ]; then
+      check "the webhook drops the accepted approval response and the immediate retry is Duplicate" lost_approval
+    else
+      check "a signal delivered through the application's webhook is Accepted" hook_signal
+    fi
     if [ "$mode" = wf43 ]; then
       check "the paused order consumed the approval but has not resumed" cli_held
       check "CLI resume replays the receipt and leaves one history row" cli_control resume
     fi
     check "the run completes after the signal (CLI workflows get)" run_completes
     if [ "$mode" = wf43 ]; then
-      check "one-slot order finished without repeating the charge and sent the receipt once" completed_order
+      check "one-slot order finished with expected charge counts and sent the receipt once ($profile)" completed_order
     fi
     check "the webhook retry after completion is Duplicate" hook_duplicate
     check "CLI workflows list shows the run" cli_list

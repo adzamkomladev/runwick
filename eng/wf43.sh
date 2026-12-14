@@ -7,7 +7,9 @@
 # - Isolation: each host runs in the network namespace of a `--network none` container that holds the store (busybox for SQLite),
 #   entered with nsenter. Only loopback exists; the store is at 127.0.0.1 inside it. Every process gets `env -i` with PATH and HOME
 #   only, plus the store, port and OTLP settings, so no Cloud credential can be inherited.
-# - Inside: kill a one-slot peer at the charge checkpoint, recover the same order with one recorded external charge, deliver a
+# - WF43_CUT=checkpoint (default): kill after saving the charge. Use before to kill after the effect but before saving it,
+#   or nonidempotent for the same cut with a fake that ignores the key. Use fresh evidence directories for each profile.
+# - Inside: kill a one-slot peer, recover the same order, compare charge invocations and effects, deliver a
 #   signal through the application's own webhook, then check the dashboard's workflows, compare and run pages and the run analysis,
 #   CLI list, stats, compare, analyze, attribute filter, replayed pause/resume, fork and edit with fresh approval, group progress,
 #   bulk retry/cancel, scoped disclosure and typed repair, and a two-version comparison through measured attempts.
