@@ -9,6 +9,7 @@ using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Harness.Workflows;
 using Runwick.Management;
+using Runwick.Protocol;
 using Runwick.Workflows;
 using static Runwick.Dashboard.Tests.Support;
 
@@ -92,6 +93,70 @@ public sealed class WorkflowDashboardCoverageTests
 
     static void Fail(SuiteScripts scripts) =>
         scripts.Scripts["fail"] = async (_, wf, _) => "x" + await wf.StepAsync<int>("quote", () => throw new InvalidOperationException("pricing down"));
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF14")]
+    [Trait("Case", "WF17")]
+    public async Task Expiry_closes_disclosure_on_an_open_dashboard_and_preserves_the_original_audit(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("dwf_expiry"), kind);
+        await using var h = await DashHost.StartAsync(f, workflows: true);
+        const string marker = "private-result-5739";
+        h.Scripts.Scripts["private"] = (_, wf, _) => wf.StepAsync("issue", () => Task.FromResult(marker));
+        var queues = new HashSet<string>(StringComparer.Ordinal) { "default" };
+        var read = new ManagementGrant(ManagementPermissions.WorkflowsRead, queues);
+        h.Grants["reader"] = [read];
+        h.Grants["controller"] = [read, new(ManagementPermissions.WorkflowsCancel, queues)];
+        h.Grants["support"] = [read, new(ManagementPermissions.WorkflowsReadPayload, queues)];
+        await using var w = WorkflowSuite.Host(f, h.Scripts);
+        await w.StartAsync();
+        var run = (await WorkflowSuite.Client(w).StartAsync(new SuiteWorkflow("private"), new WorkflowStartOptions { BusinessId = "issue" }, Ct)).RunId.Value;
+        await WaitState(h, run, "completed");
+        var url = $"/runwick/workflows/{run}";
+        var reader = await SignInAsync(h, "reader");
+        var controller = await SignInAsync(h, "controller");
+        var support = await SignInAsync(h, "support");
+        var tabs = new[] { reader, controller, support };
+        Task<HttpResponseMessage> Reveal(Browser tab) => PlainAsync(tab, $"{url}/payload:reveal", new { target = "result", reason = "verify issue" });
+        foreach (var tab in tabs)
+        {
+            var (response, html, page) = await tab.LoadAsync(url);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.DoesNotContain(marker, html);
+            Assert.Single(Items(page.Props(), "steps"));
+            var reveal = await Reveal(tab);
+            if (tab == support)
+            {
+                Assert.Equal(marker, (await Browser.JsonAsync(reveal)).GetProperty("value").GetString());
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, reveal.StatusCode);
+            }
+        }
+
+        Assert.Equal(1, await Audits(f, "RevealPayload", run));
+        await WorkflowSuite.AgeRunsAsync(f, [run], TimeSpan.FromDays(30));
+        var retention = (IRetentionStore)w.Services.GetRequiredService<IRunwickStore>();
+        await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, new CleanupLimits(100, 1 << 20, TimeSpan.FromSeconds(10)), Ct);
+        foreach (var tab in tabs)
+        {
+            var reveal = await Reveal(tab);
+            Assert.Equal(tab == support ? HttpStatusCode.Gone : HttpStatusCode.Forbidden, reveal.StatusCode);
+            Assert.DoesNotContain(marker, await reveal.Content.ReadAsStringAsync(Ct));
+            var props = (await tab.VisitJsonAsync(url, Partial("WorkflowRun", "run,steps,analysis,history"))).Props();
+            Assert.True(props.GetProperty("run").GetProperty("run").GetProperty("detailExpired").GetBoolean());
+            Assert.DoesNotContain(marker, props.GetRawText());
+            foreach (var part in new[] { "steps", "analysis", "history" })
+            {
+                Assert.True(props.GetProperty(part).GetProperty("expired").GetBoolean());
+                Assert.False(props.GetProperty(part).TryGetProperty("items", out _));
+            }
+        }
+
+        Assert.Equal(1, await Audits(f, "RevealPayload", run));
+    }
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]

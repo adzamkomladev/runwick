@@ -3314,5 +3314,14 @@
       "Passed": 11
     },
     "failures": []
+  },
+  "dashboard-expired/dashboard-expired.trx": {
+    "start": "2026-12-14T17:31:26.8375498+01:00",
+    "finish": "2026-12-14T17:31:42.5440503+01:00",
+    "sha256": "d38ee6524957a45a5d27fb05e5adc16444ed59c92603039a56cde91ad7301c05",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
   }
 }
