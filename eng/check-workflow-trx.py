@@ -25,6 +25,15 @@ if project == store:
             if not any(case in name for name in passed):
                 sys.exit(f"{store}: missing {case}")
         if store == "Redis":
+            for transition in ("Start", "SaveStep", "Park", "Finish", "Control"):
+                if not any("Each_workflow_transition_interrupted_after_each_write" in name
+                           and f'transition: "wf.{transition}"' in name for name in passed):
+                    sys.exit(f"Redis: missing interrupted transition ({transition})")
+            if not any("Interrupted_continuation_moves_the_binding_and_unconsumed_message_once" in name for name in passed):
+                sys.exit("Redis: missing interrupted continuation")
+            for between in ("True", "False"):
+                if not any("A_name_filtered_run_does_not_disappear" in name and f"betweenPages: {between}" in name for name in passed):
+                    sys.exit(f"Redis: missing state-cell move (betweenPages: {between})")
             for early in ("True", "False"):
                 if not any("Interrupted_signal_recovers_the_original_value" in name and f"early: {early}" in name for name in passed):
                     sys.exit(f"Redis: missing interrupted signal (early: {early})")

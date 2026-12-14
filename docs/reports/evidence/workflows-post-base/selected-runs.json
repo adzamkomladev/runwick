@@ -4325,5 +4325,14 @@
       "Passed": 8
     },
     "failures": []
+  },
+  "redis-gate/actual.trx": {
+    "start": "2026-12-14T18:44:17.3698324+01:00",
+    "finish": "2026-12-14T18:45:59.5110178+01:00",
+    "sha256": "e48a748a2e401c6b426623882f2ad60ee9fab2c386b9e454e2e22e8c678257c6",
+    "outcomes": {
+      "Passed": 16
+    },
+    "failures": []
   }
 }

@@ -752,6 +752,12 @@ direct signal 23 and buffered signal 5. This covers 147 positive cuts
 and eight connection losses for these specific payloads and paths.
 Other control actions can have different write sequences.
 
+The Redis CI gate now requires the five transition rows, continuation
+and both moving-cell cases alongside the two signal paths, admission
+profiles and control proofs. The [16 required cases](evidence/workflows-post-base/selected-runs.json)
+passed together on `60b4e302`. The checker accepted the real TRX
+and rejected each of 16 copies with one required result removed.
+
 The [WF11 signal checks](evidence/workflows-post-base/selected-runs.json)
 interrupt both delivery to an open wait and early inbox delivery at
 writes 1–5, then separately lose the final connection reply. Each
