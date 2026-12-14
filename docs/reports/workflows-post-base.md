@@ -53,6 +53,15 @@ SHA-256 manifest. The ten-minute result wait and one-second metadata
 budget were unchanged. This separate `sqlite-limit-7990cf4b` TRX
 does not replace the matrix failure or establish its cause.
 
+A separate Debug fixture on `7990cf4b` expanded one real successful
+step and attempt to 10,000 of each, retaining usage JSON. All 12
+`ReadRunMetadataAsync` calls returned both counts under the original
+one-second budget. Six baseline calls took 178–312 ms. A fixture-only
+index on `(run_id, started_at, step_id, attempt)` removed the temporary
+sort for attempts; six calls then took 182–401 ms. Both phases used
+`runwick_wf_steps_page`. These sequential synthetic reads did not
+reproduce the Release timeout or establish a benefit from the index.
+
 The candidate soak acquired the benchmark lock at 22:29:35 UTC.
 All three prebuilds exited zero and the drivers launched at 22:31:59 UTC
 on 14 December. The frozen wrapper, jq checker, `WorkflowSoak.cs`
@@ -89,6 +98,12 @@ The second epoch added 877 PostgreSQL, 889 SQLite and 884 Redis pairs.
 Both rows per store passed the frozen epoch checks. The replacement
 logs matched the second rows, with zero reexecutions. At 30 minutes
 the three stores had completed 5,298 pairs with zero cleanup skips.
+
+At 45 minutes the three valid epochs per store totaled 7,917 pairs:
+2,617 PostgreSQL, 2,658 SQLite and 2,642 Redis. Epoch three recorded
+`control_wait` pressure stops on SQLite (1,151 ms) and Redis (1,132 ms).
+The replacement logs still matched the ledger counts, with zero
+reexecutions and no prefix replay. No cleanup skips were recorded.
 
 ## Workflow-only Debug matrix and restart checkpoint
 
