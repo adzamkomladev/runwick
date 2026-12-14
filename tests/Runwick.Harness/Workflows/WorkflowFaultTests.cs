@@ -322,6 +322,71 @@ public abstract class WorkflowFaultTestsBase
                 .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(5),
             overrides: WorkflowStoreFaults.Install);
 
+    [Fact]
+    [Trait("Case", "WF26")]
+    [Trait("Case", "DRILL-1")]
+    public async Task A_lost_approval_reply_retried_beside_the_due_timer_releases_one_wake()
+    {
+        await using var f = await Start("wf_ack_timer");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["approve"] = async (_, wf, _) =>
+        {
+            var answer = await wf.WaitForEventAsync<string>("approval", TimeSpan.FromSeconds(15));
+            return await wf.StepAsync("ship", () =>
+            {
+                scripts.Hit("ship");
+                return Task.FromResult(answer.Value ?? "timed out");
+            });
+        };
+        await using var w = Host(f, scripts);
+        await using var sender = Host(f, scripts, "sender");
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("approve"), ct: Ct)).RunId;
+        await WaitState(w, run, "waiting");
+        Assert.Equal(StoreStatus.Applied, (await Control(w).PauseAsync(await Cmd(w, run), Ct)).Status);
+        // While paused, only the pre-existing timer can reach Claim. Hold
+        // both calls just before store entry, not at an estimated wall time.
+        var timer = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Barrier, FaultTarget.Op(WorkflowStoreFaults.Claim));
+        try
+        {
+            var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Op(WorkflowStoreFaults.Signal));
+            await Assert.ThrowsAnyAsync<Exception>(() => Client(sender).SignalAsync(run, "approval", "yes", "same", ct: Ct));
+            Assert.Equal(1, lost.Fired);
+            var held = await Read(w, run);
+            Assert.True(held.Head.Paused);
+            Assert.Equal("ready", held.Head.State);
+            Assert.Equal("resolved", Assert.Single(held.Waits).State);
+            await timer.Barrier.WaitReachedAsync(Long);
+            var resend = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Barrier, FaultTarget.Op(WorkflowStoreFaults.Signal));
+            var retry = Client(sender).SignalAsync(run, "approval", "no", "same", ct: Ct);
+            try
+            {
+                await resend.Barrier.WaitReachedAsync(Long);
+            }
+            finally
+            {
+                timer.Barrier.Release();
+                resend.Barrier.Release();
+            }
+
+            Assert.Equal(SignalDisposition.Duplicate, (await retry).Disposition);
+        }
+        finally
+        {
+            timer.Barrier.Release();
+        }
+
+        await WorkerHost.WaitUntil(() => Activations(w, run).GetAwaiter().GetResult().Count(j => j.Job.State == "succeeded") == 2,
+            Long, "initial activation and obsolete approval timer settled");
+        Assert.Equal(1, scripts.Count("invoke:approve"));
+        Assert.Equal(StoreStatus.Applied, (await Control(w).ResumeAsync(await Cmd(w, run), Ct)).Status);
+        Assert.Equal("yes", (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        var done = await Read(w, run);
+        Assert.Equal(Assert.Single(done.Waits).WaitId, Assert.Single(done.Inbox).ConsumedByWait);
+        Assert.Equal((2, 1, 2), (scripts.Count("invoke:approve"), scripts.Count("ship"), done.Activations.Count));
+        Assert.Equal(3, (await Activations(w, run)).Count);
+    }
+
     public static TheoryData<string> Transitions =>
         [WorkflowStoreFaults.Start, WorkflowStoreFaults.SaveStep, WorkflowStoreFaults.Park, WorkflowStoreFaults.Finish, WorkflowStoreFaults.Signal];
 

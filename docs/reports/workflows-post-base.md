@@ -683,6 +683,15 @@ paths it received `Duplicate`; the original value reached the handler
 and one matching inbox row named the consuming wait. The application
 step ran once per case.
 
+The separate `ack-timer` proof on all three providers dropped an
+approval reply while the workflow was paused. It released the due
+timer claim and a changed-value retry together at store entry. The
+retry returned `Duplicate`; the obsolete timer settled without
+re-entering the handler. Resume delivered the original value and
+produced one shipment, two workflow activations in total and one
+consumed message. All three [cases](evidence/workflows-post-base/selected-runs.json)
+passed. This test uses the harness, not the packed installation.
+
 The initial early-delivery test expected a partial publication at write
 5. That is the **last** write on that path: the Lua script reports
 `INJECTED reply lost after write 5` instead. The corrected test requires

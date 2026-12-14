@@ -3425,5 +3425,32 @@
       "Passed": 2
     },
     "failures": []
+  },
+  "ack-timer/postgres.trx": {
+    "start": "2026-12-14T18:04:26.6525281+01:00",
+    "finish": "2026-12-14T18:04:50.8668467+01:00",
+    "sha256": "30f5853dd5ad4b6de17e341a30018ee6ab5343be76d7628e7e25819aed011cd3",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "ack-timer/redis.trx": {
+    "start": "2026-12-14T18:05:58.5598810+01:00",
+    "finish": "2026-12-14T18:06:21.5514596+01:00",
+    "sha256": "857f5f4a44a51eab1f001ad59eef59a4a0611a92886dbc07b09722ab0a3b5e32",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "ack-timer/sqlite.trx": {
+    "start": "2026-12-14T18:05:13.8634105+01:00",
+    "finish": "2026-12-14T18:05:36.7799375+01:00",
+    "sha256": "d3c46b0281cb19430e9f78088c00144bd6fef3dc77f80c3ddb15c0569652e88e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }
