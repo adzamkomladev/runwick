@@ -1071,6 +1071,38 @@ public sealed class RedisWorkflowTests
 
     [Fact]
     [Trait("Case", "WF22")]
+    public async Task Checkpoint_signal_and_status_reads_leave_the_workflow_input_on_the_server()
+    {
+        await using var f = await Start("wf_input");
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never", Note: new string('p', 32 * 1024)))).RunId.Value;
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        var (job, attempt) = (taken.Handle.JobId, taken.Handle.AttemptId);
+        var original = (await store.ClaimAsync(run, 1, null, job, attempt, (_, _) => true, Ct))!;
+        Assert.True(original.Input.Length >= 32 * 1024);
+        var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var headSizes = new List<int>();
+        client.Traced = (script, args, reply) =>
+        {
+            if (script.Name == "wf_read" && args.Contains((StackExchange.Redis.RedisValue)$"wf:{run:N}"))
+            {
+                var head = (StackExchange.Redis.RedisResult[])reply[3]!;
+                headSizes.Add(head.Sum(v => ((byte[]?)v)?.Length ?? 0));
+            }
+        };
+        await store.SaveStepAsync(run, attempt, "one", null, [new StepAttempt(1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "failed", "transient")],
+            new Dictionary<string, string>(), Ct);
+        Assert.Equal(SignalDisposition.Accepted, await store.SignalAsync(run, "go", null, "one", "1"u8.ToArray(), Ct));
+        Assert.Equal("running", (await store.GetAsync(run, Ct))!.State);
+        client.Traced = null;
+        Assert.Equal(3, headSizes.Count);
+        Assert.All(headSizes, size => Assert.InRange(size, 1, 4096));
+        Assert.Equal(original.Input, (await store.ClaimAsync(run, 1, null, job, attempt, (_, _) => true, Ct))!.Input);
+    }
+
+    [Fact]
+    [Trait("Case", "WF22")]
     public async Task Reclaim_recovers_attempt_maxima_without_reading_attempt_documents()
     {
         await using var f = await Start("wf_maxima");

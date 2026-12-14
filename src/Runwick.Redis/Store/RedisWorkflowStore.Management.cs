@@ -791,7 +791,7 @@ internal sealed partial class RedisWorkflowStore
                     var (left, first) = (budget.Bytes, budget.First);
                     var size = await Do("WorkflowExpireDetail", async t =>
                     {
-                        if (await ReadRunAsync(t, id, Parts.None).ConfigureAwait(false) is not { } run || !Eligible(run.Doc))
+                        if (await ReadRunAsync(t, id, Parts.Input).ConfigureAwait(false) is not { } run || !Eligible(run.Doc))
                         {
                             return 0L;
                         }

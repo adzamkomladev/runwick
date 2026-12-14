@@ -91,7 +91,7 @@ internal sealed partial class RedisWorkflowStore
             WorkflowAction.Cancel or WorkflowAction.Wake => Parts.Waits,
             WorkflowAction.RetryStep or WorkflowAction.SupplyResult or WorkflowAction.Compensate => Parts.Steps | Parts.Superseded,
             WorkflowAction.Rerun => Parts.Steps | Parts.Superseded | Parts.Waits | Parts.Results | Parts.Consumed,
-            WorkflowAction.Fork => Parts.Steps | Parts.Waits | Parts.Results | Parts.Attrs,
+            WorkflowAction.Fork => Parts.Steps | Parts.Waits | Parts.Results | Parts.Attrs | Parts.Input,
             WorkflowAction.EditAndRerun => Parts.Attrs,
             _ => Parts.None,
         };

@@ -61,8 +61,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     /// <c>c</c>: consumed messages and the message-ID index under <c>m:</c>) grow with the run's history and are read only where needed.
     /// </summary>
     [Flags]
-    internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, Meta = 63, Results = 64, Consumed = 128,
-        PendingCount = 256, MessageIds = 512 }
+    internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, Results = 64, Consumed = 128,
+        PendingCount = 256, MessageIds = 512, Input = 1024, Meta = Steps | Attempts | Waits | Inbox | Attrs | Superseded | Input }
 
     /// <summary>What one transition read and will write. Writes to a run's keys mark the run, whose <c>cas</c> then moves by one.</summary>
     internal sealed class Wx(CancellationToken ct)
@@ -382,7 +382,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             return known;
         }
 
-        var commands = new List<(string, string, string, string)> { ("H", RunKey(id), "", "") };
+        // Checkpoints and signals need the ownership and CAS fields, not another
+        // copy of the input. Claims, forks and expiry explicitly request it.
+        var commands = new List<(string, string, string, string)> { (parts.HasFlag(Parts.Input) ? "H" : "B", RunKey(id), "", "") };
         var order = new List<char>();
         foreach (var (flag, part) in new[]
         {
@@ -423,7 +425,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         }
 
         var run = new WfRun(id, Dec<WfRunDoc>(doc), long.Parse((string)head["cas"]!, CultureInfo.InvariantCulture),
-            head.TryGetValue("input", out var input) ? (byte[])input! : [], head.TryGetValue("owner", out var owner) ? (string?)owner : null);
+            head.TryGetValue("input", out var input) ? (byte[])input! : null, head.TryGetValue("owner", out var owner) ? (string?)owner : null);
         if (parts.HasFlag(Parts.MessageIds))
         {
             foreach (var field in (RedisResult[])a[order.Count + 1 + fields.Length]!)
@@ -1623,7 +1625,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 // ------------------------------------------------------------------ stored records (JSON values of the layout-4 hashes, 22 §3.1)
 
 /// <summary>A run as one transition sees it: the <c>doc</c> field of <c>wf:&lt;run&gt;</c> and the parts it read.</summary>
-internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[] input, string? owner)
+internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[]? input, string? owner)
 {
     public long PendingCount { get; set; }
 
@@ -1633,7 +1635,7 @@ internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[] input, strin
 
     public long Cas { get; } = cas;
 
-    public byte[] Input { get; } = input;
+    public byte[] Input => input ?? throw new InvalidOperationException("The workflow input was not loaded.");
 
     /// <summary>The stored owner field (the fence the commit script checks).</summary>
     public string? Owner { get; } = owner;
