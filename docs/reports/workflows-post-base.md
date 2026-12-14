@@ -762,6 +762,13 @@ from the missed barrier. The three capture sets recorded 276 loopback
 calls, no external or DNS calls. The retained-feed check now compares
 both asset types at the dashboard package's repository commit.
 
+The matching idempotent `claim-race` profile on the older packages
+passed 45/45 each on PostgreSQL and Redis. Two same-key charge calls
+produced one effect, the stopped spans recorded `Duplicate` and `stale`
+for the same order, and the final model matched. SQLite passed only
+11/45: its replacement host also crashed in `sqlite3_interrupt`, this
+time before the approval race. All 423 captured calls were loopback.
+
 The SQLite reader now disposes a deadline registration before ending
 the snapshot or returning the handle. Unlike stopping a `Timer`, this
 also waits for an interrupt already running. The [SQLite selection](evidence/workflows-post-base/selected-runs.json)
@@ -787,6 +794,15 @@ cases and six CLI comparisons. The other twelve comparisons failed in
 the test helper because HTTP and dashboard tests disable reflection
 serialization. These [original results](evidence/workflows-post-base/selected-runs.json)
 do not establish a transport discrepancy.
+
+`compare-population-scale` passed 6/6 on each store. A short page
+now supplies its own counts and completed-run IDs. Identical sides
+reuse the observation. The concurrent start produced two ready runs
+and 100% coverage; neither waiting nor failed filters aligned any
+steps. With one old completion behind 1,000 newer ready runs, the
+duration sample had zero completions but still aligned the older
+run's two steps. Full pages use an independent count and can reject
+incompatible denominators; this is not a cross-query snapshot.
 
 ### Operator receipts after sender replacement
 

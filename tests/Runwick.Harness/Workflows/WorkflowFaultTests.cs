@@ -323,6 +323,34 @@ public abstract class WorkflowFaultTestsBase
             overrides: WorkflowStoreFaults.Install);
 
     [Fact]
+    [Trait("Case", "WF42")]
+    public async Task Starting_a_run_before_the_comparison_sample_cannot_raise_coverage_above_one()
+    {
+        await using var f = await Start("wfcompare");
+        await using var w = Host(f, new SuiteScripts());
+        // A producer-only host keeps both starts ready while the reader
+        // crosses the boundary between the old count and its duration sample.
+        await Client(w).StartAsync(new SuiteWorkflow("one"), ct: Ct);
+        var side = new WorkflowCompareSide(Version: 1);
+        var gate = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Barrier, FaultTarget.Op("wf.ListRuns"));
+        var comparison = Session(w).CompareWorkflowsAsync(Admin, new WorkflowCompareQuery("test.suite", side, side), Ct);
+        try
+        {
+            await gate.Barrier.WaitReachedAsync(Long);
+            await Client(w).StartAsync(new SuiteWorkflow("two"), ct: Ct);
+        }
+        finally
+        {
+            gate.Barrier.Release();
+        }
+
+        var result = await comparison;
+        Assert.Equal(1d, result.A.Coverage);
+        Assert.Equal((2L, 2, 2L), (result.A.Runs, result.A.Sampled, result.A.States["ready"]));
+        Assert.Equal(["a_insufficient_samples", "b_insufficient_samples"], result.Notes!);
+    }
+
+    [Fact]
     [Trait("Case", "WF26")]
     [Trait("Case", "DRILL-1")]
     public async Task A_lost_approval_reply_retried_beside_the_due_timer_releases_one_wake()

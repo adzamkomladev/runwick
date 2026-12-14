@@ -4571,5 +4571,32 @@
       "Passed": 3
     },
     "failures": []
+  },
+  "compare-population-scale/Postgres.trx": {
+    "start": "2026-12-14T19:48:28.7138617+01:00",
+    "finish": "2026-12-14T19:49:26.2562316+01:00",
+    "sha256": "bbd81d872a752f3302f187c8642fcd5cb859a4cd19bf7b946a6d92ddf34e42b8",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "compare-population-scale/Redis.trx": {
+    "start": "2026-12-14T19:51:37.4043552+01:00",
+    "finish": "2026-12-14T19:52:13.7181838+01:00",
+    "sha256": "26b7f02998d3f54941a5c3be781ab492e43371fc36f4ea4ff0f47ee69e9803bc",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "compare-population-scale/Sqlite.trx": {
+    "start": "2026-12-14T19:50:14.5814933+01:00",
+    "finish": "2026-12-14T19:50:58.7800006+01:00",
+    "sha256": "b41da6d6bff858b6890c1e577b67f7ebaf391913d1434f57cc3fd02d63dedd73",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
   }
 }

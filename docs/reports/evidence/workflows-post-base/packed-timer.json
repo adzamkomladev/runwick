@@ -142,5 +142,150 @@
         "approvalDue": "2026-12-14T18:20:00.142+00:00"
       }
     }
+  },
+  "claim-race": {
+    "patchSha256": "94cf5a67fcb9e05777eb41cd1ea1505fa1a6d8dae8fe23941687e0790915a50f",
+    "stores": {
+      "postgres": {
+        "hashes": {
+          "summary.md": "fdf908554435bd41cfc57080b5097018cca25c0b9d34b9cc4869a3b10415f6ce",
+          "host.txt": "c0f738ccf5892a5cfffdeb1a20585f2912de4872e1a6ecd2259f64d80daed6ce",
+          "log.txt": "5cf06a27784eedbd463bda59f9d393a8cdd05d5a755baeeead77cb16b6802d4b",
+          "strace-first-host.txt": "3c15ba74d2eed72493f15ad371e96c6c5ef17dce34208f2adc1c19b9cd81d817",
+          "strace-host.txt": "40d76731cdb5ef6d046c7267993283d8c04805848df45fedacf27038d6839f5a"
+        },
+        "passed": 45,
+        "failures": [],
+        "barrier": [
+          "runwick.workflow.signal: True {run} Duplicate",
+          "runwick.workflow.wake: True {run} stale"
+        ],
+        "charge": [
+          "charge before cut: calls=1 distinctKeys=1 effects=1",
+          "charge before resumed: calls=2 distinctKeys=1 effects=1"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|1|2"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|1|5|1"
+          ]
+        },
+        "disposedInterrupt": false,
+        "traceFiles": 118,
+        "inetCalls": 183,
+        "externalOrDns": 0,
+        "completedSteps": 3,
+        "pausedReadyUpdated": "2026-12-14T18:03:50.62367+00:00",
+        "approvalDue": "2026-12-14T18:04:09.59+00:00"
+      },
+      "sqlite": {
+        "hashes": {
+          "summary.md": "0852cc2ef0c5626d673bac4e5a82da54761646a79cce6163f05cbc7713af0789",
+          "host.txt": "664fe3cff5f0060bd504d4d05a1cb71c004548ef02fed4058848c08da2c042ea",
+          "log.txt": "06d45a481333382e6d63208959ea697567bf52942bc387eb3f7e732593dbabec",
+          "strace-first-host.txt": "472431c2055b1d85e8524808ab44f59afecd831b56d8ca50d5158785031a8952",
+          "strace-host.txt": "376beb5c6557244c2db105f0825d7adaafb7570fb36ac38c97490b5b1f130f86"
+        },
+        "passed": 11,
+        "failures": [
+          "replacement resumes the same order with expected calls and effects but one saved charge (before)",
+          "parked order released ownership and all three ordinary jobs settled",
+          "CLI pause replays the receipt and leaves one history row",
+          "the webhook drops the accepted approval response and the immediate retry is Duplicate",
+          "timer and signal met before dispatch",
+          "the paused order consumed the approval but has not resumed",
+          "CLI resume replays the receipt and leaves one history row",
+          "the run completes after the signal (CLI workflows get)",
+          "one-slot order finished with expected charge counts and sent the receipt once (before)",
+          "receipt settled with no child link, eligible activation, lease or permit left",
+          "stored waits, consumed approval, attempts, dependencies and activations match the order model",
+          "the webhook retry after completion is Duplicate",
+          "CLI workflows list shows the run",
+          "CLI workflows get: completed, version 1, attribute tenant=acme",
+          "CLI workflows stats counts it",
+          "CLI workflows compare answers",
+          "CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none",
+          "CLI workflows analyze answers",
+          "a viewer without workflow grants is refused (exit 5)",
+          "dashboard: local cookie sign-in",
+          "dashboard: the workflows page HTML is served by the host",
+          "dashboard: scripts and styles are the package's prebuilt assets; no Node",
+          "dashboard: workflows list",
+          "dashboard: compare page",
+          "dashboard: run page",
+          "dashboard: run analysis (deferred prop)",
+          "dashboard list, run, history and all three step pages match the order model and CLI",
+          "CLI fork replays once, inherits the charge and requires fresh approval",
+          "CLI edit replays once, charges anew and ships only the replacement line",
+          "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation",
+          "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once",
+          "dashboard start and interrupted bulk replay; API and CLI find the failure; support reveals and controller repairs",
+          "CLI and both dashboard readers agree on pinned versions, path and rate attempts (usage off)",
+          "worker retention closes repaired input disclosure and preserves only the original reveal audit"
+        ],
+        "barrier": [],
+        "charge": [
+          "charge before cut: calls=1 distinctKeys=1 effects=1",
+          "charge before resumed: calls=2 distinctKeys=1 effects=1"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|0|2|1"
+          ]
+        },
+        "disposedInterrupt": true,
+        "traceFiles": 110,
+        "inetCalls": 108,
+        "externalOrDns": 0
+      },
+      "redis": {
+        "hashes": {
+          "summary.md": "bf61a64cd5a54d324387889a32d4e02cfae019bae8779b897f3e92e9f5a54d85",
+          "host.txt": "c0862407ef25f1d384be82efb6c7b6099108fa831ae4de84b157a0dd97167565",
+          "log.txt": "5635af968b1aa52f77c681bac58e20136603aea6f8d9fa4e9dd86a8cd9feaca7",
+          "strace-first-host.txt": "e22f2f86d935bc1b0c8aa5ee9fa44207129365ad37996803b906a2260175a36d",
+          "strace-host.txt": "6430a993e9f12022530f2e86e87591eb205f2259d54800168c68282a4d6815da"
+        },
+        "passed": 45,
+        "failures": [],
+        "barrier": [
+          "runwick.workflow.signal: True {run} Duplicate",
+          "runwick.workflow.wake: True {run} stale"
+        ],
+        "charge": [
+          "charge before cut: calls=1 distinctKeys=1 effects=1",
+          "charge before resumed: calls=2 distinctKeys=1 effects=1"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|1|2"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|1|5|1"
+          ]
+        },
+        "disposedInterrupt": false,
+        "traceFiles": 118,
+        "inetCalls": 132,
+        "externalOrDns": 0,
+        "completedSteps": 3,
+        "pausedReadyUpdated": "2026-12-14T18:49:25.629092+00:00",
+        "approvalDue": "2026-12-14T18:49:55.705+00:00"
+      }
+    }
   }
 }

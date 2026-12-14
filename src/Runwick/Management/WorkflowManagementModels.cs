@@ -48,7 +48,7 @@ public sealed record WorkflowCompareQuery(string Name, WorkflowCompareSide A, Wo
     IReadOnlyDictionary<string, string>? Attributes = null);
 
 /// <summary>
-/// One side's figures: <see cref="Runs"/> is the denominator (indexed count), <see cref="Sampled"/> the newest runs read for
+/// One side's figures: <see cref="Runs"/> is the matching population, <see cref="Sampled"/> the newest runs read for
 /// durations (<see cref="Coverage"/> = sampled / runs); durations are completed runs' created-to-finished times, nearest-rank
 /// percentiles over the raw sample (never an average of percentiles), withheld (null) below <see cref="Durations"/> = 5.
 /// <see cref="Live"/> runs are not finished and count in no duration (24 §19.6).

@@ -300,8 +300,9 @@ internal sealed partial class ManagementSession
 
         var queues = Require(caller, P.WorkflowsRead);
         await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
-        var a = await FiguresAsync(queues, query, query.A, cancellationToken).ConfigureAwait(false);
-        var b = await FiguresAsync(queues, query, query.B, cancellationToken).ConfigureAwait(false);
+        var left = await FiguresAsync(queues, query, query.A, cancellationToken).ConfigureAwait(false);
+        var right = query.A == query.B ? left : await FiguresAsync(queues, query, query.B, cancellationToken).ConfigureAwait(false);
+        var (a, b) = (left.Figures, right.Figures);
         var notes = new List<string>();
         if (a.DurationP50Ms is null)
         {
@@ -319,8 +320,8 @@ internal sealed partial class ManagementSession
         }
 
         static double? Percent(double? from, double? to) => from is { } f && to is { } t && f > 0 ? (t - f) / f * 100 : null;
-        var steps = Align(await StepSampleAsync(queues, query, query.A, cancellationToken).ConfigureAwait(false),
-            await StepSampleAsync(queues, query, query.B, cancellationToken).ConfigureAwait(false));
+        var first = await StepSampleAsync(left.Ids, cancellationToken).ConfigureAwait(false);
+        var steps = Align(first, query.A == query.B ? first : await StepSampleAsync(right.Ids, cancellationToken).ConfigureAwait(false));
         return new WorkflowComparison(query.Name, a, b, b.CompletionRate - a.CompletionRate, b.DurationP50Ms - a.DurationP50Ms,
             b.DurationP95Ms - a.DurationP95Ms, time.GetUtcNow(), Percent(a.DurationP50Ms, b.DurationP50Ms), Percent(a.DurationP95Ms, b.DurationP95Ms), notes,
             steps);
@@ -330,13 +331,8 @@ internal sealed partial class ManagementSession
     public const int MaxAlignRuns = 20;
 
     /// <summary>The steps of the side's newest completed runs that still keep their detail, at most <see cref="MaxAlignRuns"/>.</summary>
-    async Task<IReadOnlyList<WorkflowAlignmentSample>> StepSampleAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side,
-        CancellationToken ct)
+    async Task<IReadOnlyList<WorkflowAlignmentSample>> StepSampleAsync(Guid[] ids, CancellationToken ct)
     {
-        var heads = await Read(() => Wf.ListRunsAsync(Filter(queues, q.Queue, q.Name, side.Version, "completed", from: side.From, to: side.To,
-            attributes: q.Attributes), null,
-            MaxAlignRuns, ct), ct).ConfigureAwait(false);
-        var ids = heads.Where(h => h.DetailExpiredAt is null).Select(h => h.RunId).ToArray();
         if (ids.Length > 0 && Wf is IWorkflowAlignmentStore batch)
         {
             return await HistoryRead(async () => (IReadOnlyList<WorkflowAlignmentSample>?)await batch.ReadAlignmentAsync(ids, ct).ConfigureAwait(false),
@@ -347,7 +343,7 @@ internal sealed partial class ManagementSession
         foreach (var id in ids)
         {
             if (await HistoryRead(() => Wf.ReadRunAsync(id, WorkflowProjection.Comparison, ct), WorkflowTelemetry.Bytes, ct).ConfigureAwait(false)
-                is { Head.DetailExpiredAt: null } run)
+                is { Head: { State: "completed", DetailExpiredAt: null } } run)
             {
                 samples.AddRange(WorkflowAlignmentSample.From(run));
             }
@@ -382,23 +378,44 @@ internal sealed partial class ManagementSession
         ];
     }
 
-    async Task<WorkflowCompareFigures> FiguresAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side, CancellationToken ct)
+    async Task<(WorkflowCompareFigures Figures, Guid[] Ids)> FiguresAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side,
+        CancellationToken ct)
     {
         var filter = Filter(queues, q.Queue, q.Name, side.Version, q.State, from: side.From, to: side.To, attributes: q.Attributes);
-        var cells = await Read(() => Wf.CountRunsAsync(filter, ct), ct).ConfigureAwait(false);
-        // shortcut: durations come from the newest 1,000 runs per side (Coverage says how many of all); a full scan waits for a duration column.
         var sample = await Read(() => Wf.ListRunsAsync(filter, null, MaxCompareSample, ct), ct).ConfigureAwait(false);
+        // A short page is the entire side. Counting it separately can mix
+        // different populations and even report coverage greater than 100%.
+        IReadOnlyList<WorkflowCountCell> cells = sample.Count < MaxCompareSample
+            ? [.. sample.GroupBy(h => (h.Name, h.Version, h.Queue, h.State, h.ErrorCode))
+                .Select(g => new WorkflowCountCell(g.Key.Name, g.Key.Version, g.Key.Queue, g.Key.State, g.Key.ErrorCode, g.Count(), g.Min(h => h.CreatedAt)))]
+            : await Read(() => Wf.CountRunsAsync(filter, ct), ct).ConfigureAwait(false);
         var runs = cells.Sum(c => c.Runs);
+        var completed = cells.Where(c => c.State == "completed").Sum(c => c.Runs);
+        var heads = sample.Where(h => h.State == "completed").Take(MaxAlignRuns).ToArray();
+        if (runs > sample.Count && heads.Length < Math.Min(completed, MaxAlignRuns))
+        {
+            // Older completed runs can fall outside the newest 1,000.
+            heads = [.. await Read(() => Wf.ListRunsAsync(filter with { State = "completed" }, null, MaxAlignRuns, ct), ct).ConfigureAwait(false)];
+        }
+
         var finished = cells.Where(c => ClosedStates.Contains(c.State) && c.State != "continued").Sum(c => c.Runs);
         var durations = sample.Where(r => r is { State: "completed", CompletedAt: not null })
             .Select(r => (r.CompletedAt!.Value - r.CreatedAt).TotalMilliseconds).Order().ToArray();
-        return new WorkflowCompareFigures(runs, sample.Count, runs == 0 ? 0 : (double)sample.Count / runs,
+        // A full page still needs an independent indexed count. Refuse an
+        // incompatible read rather than publishing impossible denominators.
+        if (sample.Count > runs || durations.Length > completed || heads.Length > completed)
+        {
+            throw new ManagementUnavailableException("busy", "The comparison population changed during the read. Retry the comparison.");
+        }
+
+        var figures = new WorkflowCompareFigures(runs, sample.Count, runs == 0 ? 0 : (double)sample.Count / runs,
             cells.GroupBy(c => c.State).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal),
             cells.Where(c => c.ErrorCode is not null).GroupBy(c => c.ErrorCode!).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal),
-            finished == 0 ? null : (double)cells.Where(c => c.State == "completed").Sum(c => c.Runs) / finished,
+            finished == 0 ? null : (double)completed / finished,
             WorkflowAnalyzer.Percentile(durations, 0.5), WorkflowAnalyzer.Percentile(durations, 0.95),
             new WorkflowListQuery(q.Queue, q.Name, side.Version, q.State, From: side.From, To: side.To, Attributes: filter.Attributes),
             cells.Where(c => !ClosedStates.Contains(c.State)).Sum(c => c.Runs), durations.Length);
+        return (figures, heads.Where(h => h.DetailExpiredAt is null).Select(h => h.RunId).ToArray());
     }
 
     public async Task<WorkflowDetail> GetWorkflowAsync(ManagementCaller caller, Guid runId, CancellationToken cancellationToken = default)
