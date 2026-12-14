@@ -16,7 +16,8 @@ internal sealed class PostgresJobCompletion(IServiceProvider scope, PgStore stor
             throw new JobCompletionException(RunwickErrorCodes.NoActiveAttempt, "Transactional completion is available only inside a job attempt.");
         }
 
-        if (!IsOpen(transaction))
+        var caller = AttachedConnection(transaction);
+        if (caller is null)
         {
             throw new TransactionValidationException(RunwickErrorCodes.TransactionInvalid, "The transaction is completed or has no connection.");
         }
@@ -42,7 +43,10 @@ internal sealed class PostgresJobCompletion(IServiceProvider scope, PgStore stor
         switch (reply.Status)
         {
             case StoreStatus.Applied:
-                engine.RecordStagedCompletion(entry, command, () => IsOpen(transaction));
+                // Npgsql can reuse the transaction object when the connector is
+                // rented again. A different caller's transaction must not suppress
+                // the worker's receipt lookup for this committed finish.
+                engine.RecordStagedCompletion(entry, command, () => ReferenceEquals(AttachedConnection(transaction), caller));
                 return new StagedCompletion(new JobId(entry.Lease.JobId), new AttemptId(entry.AttemptId), command.CommandId);
             case StoreStatus.StaleLease or StoreStatus.InvalidState or StoreStatus.NotFound:
                 engine.AbandonStagedCompletion(entry, ownershipLost: true);
@@ -55,15 +59,15 @@ internal sealed class PostgresJobCompletion(IServiceProvider scope, PgStore stor
         }
     }
 
-    static bool IsOpen(NpgsqlTransaction transaction)
+    static NpgsqlConnection? AttachedConnection(NpgsqlTransaction transaction)
     {
         try
         {
-            return transaction.Connection is not null;
+            return transaction.Connection;
         }
         catch (InvalidOperationException)
         {
-            return false; // Npgsql throws for a completed transaction.
+            return null; // Npgsql throws for a completed transaction.
         }
     }
 }

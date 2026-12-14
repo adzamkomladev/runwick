@@ -91,6 +91,48 @@ public sealed class TransactionalCompletionTests
     }
 
     [Fact]
+    [Trait("Category", "Contract")]
+    [Trait("Case", "TXC-02")]
+    public async Task Reusing_the_pooled_connector_before_handler_return_cannot_hide_a_committed_finish()
+    {
+        var (f, w) = await StartAsync("txcreuse");
+        await using (f)
+        await using (w)
+        {
+            var cs = new NpgsqlConnectionStringBuilder(f.ClientConnectionString("recycle")) { Pooling = true, MaxPoolSize = 1 };
+            await using var pool = NpgsqlDataSource.Create(cs.ConnectionString);
+            await using var next = pool.CreateConnection();
+            var reused = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            w.Script.On("pay", async (_, ctx, ct) =>
+            {
+                NpgsqlTransaction staged;
+                await using (var conn = await pool.OpenConnectionAsync(ct))
+                {
+                    await using var tx = await conn.BeginTransactionAsync(ct);
+                    await CreditAsync(conn, tx, ctx, "credit");
+                    await Completion(ctx).CompleteInTransactionAsync(tx, ct);
+                    staged = tx;
+                    await tx.CommitAsync(ct);
+                }
+
+                // Leave an unrelated transaction open on the same physical connector
+                // until the worker has classified the first transaction's outcome.
+                await next.OpenAsync(ct);
+                var other = await next.BeginTransactionAsync(ct);
+                reused.SetResult(ReferenceEquals(staged, other));
+            });
+
+            var job = (await w.DispatchAsync("pay")).JobId.Value;
+            Assert.True(await reused.Task.WaitAsync(Long, TestContext.Current.CancellationToken));
+            await WorkerHost.WaitUntil(() => w.EventCount("retired") == 1, Long, "settlement classified");
+            Assert.Equal(1, w.EventCount("completionCommitted"));
+            Assert.Equal(0, Interlocked.Read(ref w.Engine.FinishesSent));
+            Assert.Equal("succeeded", await State(f, job));
+            Assert.Equal(1, await Ledger(f, job));
+        }
+    }
+
+    [Fact]
     [Trait("Category", "Fault")]
     [Trait("Item", "SP-011")]
     [Trait("Case", "TXC-01")]
