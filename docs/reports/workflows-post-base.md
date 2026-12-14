@@ -963,6 +963,11 @@ profiles and control proofs. The [16 required cases](evidence/workflows-post-bas
 passed together on `60b4e302`. The checker accepted the real TRX
 and rejected each of 16 copies with one required result removed.
 
+The expanded checker requires the nine additional operator rows.
+An offline composite of 393 distinct passing results from multiple
+builds passed the gate; removing any one new action failed with the
+expected action name. This verifies selection, not a 393-test run.
+
 The [WF11 signal checks](evidence/workflows-post-base/selected-runs.json)
 interrupt both delivery to an open wait and early inbox delivery at
 writes 1–5, then separately lose the final connection reply. Each

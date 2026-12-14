@@ -37,6 +37,11 @@ if project == store:
                     sys.exit(f"Redis: missing interrupted transition ({transition})")
             if not any("Interrupted_continuation_moves_the_binding_and_unconsumed_message_once" in name for name in passed):
                 sys.exit("Redis: missing interrupted continuation")
+            for action in ("Fork", "EditAndRerun", "Resume", "Cancel", "Wake", "RetryStep", "SupplyResult", "Rerun", "Compensate"):
+                case = ("Interrupted_branch_publishes_one_binding" if action in ("Fork", "EditAndRerun")
+                        else "Interrupted_control_replays_one_decision")
+                if not any(case in name and f'action: "Workflow{action}"' in name for name in passed):
+                    sys.exit(f"Redis: missing interrupted operator action ({action})")
             for between in ("True", "False"):
                 if not any("A_name_filtered_run_does_not_disappear" in name and f"betweenPages: {between}" in name for name in passed):
                     sys.exit(f"Redis: missing state-cell move (betweenPages: {between})")
