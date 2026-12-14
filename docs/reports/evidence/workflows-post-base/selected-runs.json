@@ -4415,5 +4415,161 @@
       "Passed": 3
     },
     "failures": []
+  },
+  "compare-state-red/Postgres.trx": {
+    "start": "2026-12-14T19:26:08.7853525+01:00",
+    "finish": "2026-12-14T19:26:50.0468226+01:00",
+    "sha256": "ef05c50b087de89d7be1412997299f9300ae892632e97629823b64b914f35bdd",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowAnalysisTests.Comparison_aligns_only_steps_of_runs_matching_the_state_filter"
+    ]
+  },
+  "compare-state-red/Redis.trx": {
+    "start": "2026-12-14T19:42:38.8332214+01:00",
+    "finish": "2026-12-14T19:43:19.2301180+01:00",
+    "sha256": "aba0228af915a40a8c72da8e1d231ff66dcb33b13ccde2cecb7d75f52fc88702",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Comparison_aligns_only_steps_of_runs_matching_the_state_filter"
+    ]
+  },
+  "compare-state-red/Sqlite.trx": {
+    "start": "2026-12-14T19:34:25.7680867+01:00",
+    "finish": "2026-12-14T19:39:39.1178302+01:00",
+    "sha256": "c1789ee06c9684c605012fafd8cd2ede8943d9da631c352212e67ac742e2cb48",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Comparison_aligns_only_steps_of_runs_matching_the_state_filter"
+    ]
+  },
+  "compare-coverage-red/Postgres.trx": {
+    "start": "2026-12-14T19:39:41.1159898+01:00",
+    "finish": "2026-12-14T19:41:21.0803229+01:00",
+    "sha256": "c4c67597498ed5545fa94de3249ccf60a0590d918faf8209072181be53adfcd3",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowFaultTests.Starting_a_run_before_the_comparison_sample_cannot_raise_coverage_above_one"
+    ]
+  },
+  "compare-coverage-red/Redis.trx": {
+    "start": "2026-12-14T19:44:38.6524893+01:00",
+    "finish": "2026-12-14T19:45:01.4754557+01:00",
+    "sha256": "7f0656dc3d164a3af9cf3bcdbfa0203d16c9d78c57d69b4ad44e6b20331327a9",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowCrashTests.Starting_a_run_before_the_comparison_sample_cannot_raise_coverage_above_one"
+    ]
+  },
+  "compare-coverage-red/Sqlite.trx": {
+    "start": "2026-12-14T19:42:41.0587828+01:00",
+    "finish": "2026-12-14T19:43:16.2681916+01:00",
+    "sha256": "12d7483fb353c890e9ff60896c423c1f9d3d588ed8bc3e66022b30078d02ef5b",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.Starting_a_run_before_the_comparison_sample_cannot_raise_coverage_above_one"
+    ]
+  },
+  "compare-red-isolated/Sqlite-state.trx": {
+    "start": "2026-12-14T19:45:28.7399214+01:00",
+    "finish": "2026-12-14T19:45:51.7222513+01:00",
+    "sha256": "f5027812ca43e6567ce8111382149c32f225d595d1be303f4db4df7721628b0a",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Comparison_aligns_only_steps_of_runs_matching_the_state_filter"
+    ]
+  },
+  "version-parity/trx/Postgres.trx": {
+    "start": "2026-12-14T19:35:17.5673328+01:00",
+    "finish": "2026-12-14T19:41:09.4596373+01:00",
+    "sha256": "14e40d874f41e41d647bd0c5ab68e2cf3b6dc3bcd6cf436b049f3fe99635b39a",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "version-parity/trx/Redis.trx": {
+    "start": "2026-12-14T19:44:44.6471538+01:00",
+    "finish": "2026-12-14T19:45:13.7758813+01:00",
+    "sha256": "9d3f0667d8672802cf61bf1b9ae46eb97ead6bd9b7c28ad69664edee1b26ac67",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "version-parity/trx/Sqlite.trx": {
+    "start": "2026-12-14T19:42:42.6522881+01:00",
+    "finish": "2026-12-14T19:43:17.9988824+01:00",
+    "sha256": "3faa93a4822bf330b292caef1fd05edcb1056af8b798f15a3a47a692b2c626d3",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "linked-parity/AspNetCore.trx": {
+    "start": "2026-12-14T19:26:29.2012529+01:00",
+    "finish": "2026-12-14T19:35:12.4007681+01:00",
+    "sha256": "236c128e2d036d48e0016f3bf0b69352b52126de053b1f14d24f3938ded1f06d",
+    "outcomes": {
+      "Passed": 3,
+      "Failed": 6
+    },
+    "failures": [
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_period_comparison_over_http(kind: Sqlite)",
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_version_comparison_over_http(kind: Redis)",
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_period_comparison_over_http(kind: Redis)",
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_version_comparison_over_http(kind: Sqlite)",
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_version_comparison_over_http(kind: Postgres)",
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_period_comparison_over_http(kind: Postgres)"
+    ]
+  },
+  "linked-parity/Cli.trx": {
+    "start": "2026-12-14T19:41:55.8276975+01:00",
+    "finish": "2026-12-14T19:44:16.4844274+01:00",
+    "sha256": "0e1f5f944992502049966530b0d23918d622b724cfff315073009eb5e49e3fdc",
+    "outcomes": {
+      "Passed": 9
+    },
+    "failures": []
+  },
+  "linked-parity/Dashboard.trx": {
+    "start": "2026-12-14T19:45:25.4712197+01:00",
+    "finish": "2026-12-14T19:46:39.4540650+01:00",
+    "sha256": "9049678c2949a9d616bfe42b7f28e9e753b2237e1109f74aede5bdfdf52cb891",
+    "outcomes": {
+      "Failed": 6,
+      "Passed": 3
+    },
+    "failures": [
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_version_comparison_over_dashboard(kind: Sqlite)",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_version_comparison_over_dashboard(kind: Redis)",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_period_comparison_over_dashboard(kind: Redis)",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_period_comparison_over_dashboard(kind: Sqlite)",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_version_comparison_over_dashboard(kind: Postgres)",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_period_comparison_over_dashboard(kind: Postgres)"
+    ]
+  },
+  "sqlite-deadline/sqlite.trx": {
+    "start": "2026-12-14T19:49:29.6466719+01:00",
+    "finish": "2026-12-14T19:50:13.4869982+01:00",
+    "sha256": "22e5a7510b72e910c35278ee0415f41c910e7c818511e0423c5ab6064418aa63",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
   }
 }

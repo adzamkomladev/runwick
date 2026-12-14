@@ -762,6 +762,32 @@ from the missed barrier. The three capture sets recorded 276 loopback
 calls, no external or DNS calls. The retained-feed check now compares
 both asset types at the dashboard package's repository commit.
 
+The SQLite reader now disposes a deadline registration before ending
+the snapshot or returning the handle. Unlike stopping a `Timer`, this
+also waits for an interrupt already running. The [SQLite selection](evidence/workflows-post-base/selected-runs.json)
+passed 3/3: firing an old deadline inside the next statement did not
+abort it, the active deadline interrupted with code 9, and failed reads
+left no armed callback after close. The forced workflow timeout and
+long WAL readers with concurrent renewals also passed. This selection
+does not repeat the packed host failure under the original load.
+
+### Comparison regressions and transport setup
+
+The `compare-coverage-red` barrier inserted a second ready run between
+the count and the duration sample. All three stores reported coverage
+2 instead of 1. `compare-state-red` returned `charge` and `legacy` from
+a completed run for a waiting-only comparison on PostgreSQL and Redis.
+SQLite first exceeded the query budget during setup; its unchanged
+binary reproduced the alignment failure in `compare-red-isolated`.
+
+The first adapter builds omitted the shared comparison source and
+failed with CS0103. The provider version cases passed once per store.
+After linking the source, `linked-parity` passed all nine start/group
+cases and six CLI comparisons. The other twelve comparisons failed in
+the test helper because HTTP and dashboard tests disable reflection
+serialization. These [original results](evidence/workflows-post-base/selected-runs.json)
+do not establish a transport discrepancy.
+
 ### Operator receipts after sender replacement
 
 On each store `Every_operator_control_whose_reply_was_lost` now

@@ -460,6 +460,39 @@ public sealed class SqliteStoreTests
         }
     }
 
+    [Fact]
+    [Trait("Case", "SQL-05")]
+    public void Read_deadlines_interrupt_only_the_snapshot_that_registered_them()
+    {
+        using var conn = new SqliteConnection("Data Source=:memory:;Pooling=False");
+        conn.Open();
+        using var old = new CancellationTokenSource();
+        using var current = new CancellationTokenSource();
+        using var failed = new CancellationTokenSource();
+        using var closed = new CancellationTokenSource();
+        const string query = "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<100) SELECT sum(tick(i)) FROM n";
+        Assert.Equal("1", SqRunner.ReadSnapshot(conn, c => Scalar(c, "SELECT 1"), old.Token));
+        // Fire the previous deadline from inside sqlite3_step on the same
+        // connection. An interrupt that escaped the old read would abort it.
+        conn.CreateFunction("tick", (int i) => { old.Cancel(); return i; });
+        Assert.Equal("5050", SqRunner.ReadSnapshot(conn, c => Scalar(c, query), current.Token));
+        conn.CreateFunction("tick", (int i) => { current.Cancel(); return i; });
+        var error = Assert.Throws<SqliteException>(() => SqRunner.ReadSnapshot(conn, c => Scalar(c, query), current.Token));
+        Assert.Equal(9, error.SqliteErrorCode);
+        Assert.False(SqExecutor.InTransaction(conn));
+
+        // BEGIN failure must neither commit the outer transaction nor
+        // leave its interrupt armed when the reader thread drops the handle.
+        SqFile.ExecCached(conn, "BEGIN");
+        Assert.Throws<SqliteException>(() => SqRunner.ReadSnapshot(conn, _ => 0, failed.Token));
+        Assert.True(SqExecutor.InTransaction(conn));
+        SqFile.ExecCached(conn, "ROLLBACK");
+        Assert.Throws<InvalidOperationException>(() => SqRunner.ReadSnapshot<int>(conn, _ => throw new InvalidOperationException(), closed.Token));
+        conn.Close();
+        failed.Cancel();
+        closed.Cancel();
+    }
+
     // ------------------------------------------------------------------ SQL-02 another writer holds the lock
 
     [Fact]

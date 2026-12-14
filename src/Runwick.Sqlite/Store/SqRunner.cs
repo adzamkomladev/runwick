@@ -92,20 +92,8 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
         {
             return await executor.ReadAsync(conn =>
             {
-                using var timer = new Timer(_ => SQLitePCL.raw.sqlite3_interrupt(conn.Handle), null, budget, Timeout.InfiniteTimeSpan);
-                SqFile.ExecCached(conn, "BEGIN");
-                try
-                {
-                    return read(conn);
-                }
-                finally
-                {
-                    timer.Change(Timeout.Infinite, Timeout.Infinite);
-                    if (SqExecutor.InTransaction(conn))
-                    {
-                        SqFile.ExecCached(conn, "COMMIT");
-                    }
-                }
+                using var deadline = new CancellationTokenSource(budget);
+                return ReadSnapshot(conn, read, deadline.Token);
             }, ct).ConfigureAwait(false);
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 9)
@@ -123,6 +111,28 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
     }
 
     public Task<T> ReadAsync<T>(Func<SqliteConnection, T> read, CancellationToken ct) => ReadAsync(read, DefaultBudget, ct);
+
+    internal static T ReadSnapshot<T>(SqliteConnection conn, Func<SqliteConnection, T> read, CancellationToken deadline)
+    {
+        // Stopping a Timer leaves queued callbacks runnable. Unregister and
+        // join any active interrupt before COMMIT, reuse or disposal, even
+        // when BEGIN itself fails. The timer never owns the SQLite handle.
+        var began = false;
+        try
+        {
+            using var interrupt = deadline.UnsafeRegister(static c => SQLitePCL.raw.sqlite3_interrupt(((SqliteConnection)c!).Handle), conn);
+            SqFile.ExecCached(conn, "BEGIN");
+            began = true;
+            return read(conn);
+        }
+        finally
+        {
+            if (began && SqExecutor.InTransaction(conn))
+            {
+                SqFile.ExecCached(conn, "COMMIT");
+            }
+        }
+    }
 
     // ------------------------------------------------------------------ retry and slot
 

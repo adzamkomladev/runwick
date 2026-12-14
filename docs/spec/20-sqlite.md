@@ -212,6 +212,8 @@ A call cancelled while queued is removed from the queue: not applied. Once on th
 
 Management reads keep their 1 s budget (16 §2) and the other reads their operation budget. A timer calls `sqlite3_interrupt` on the reader connection's handle (`SqliteConnection.Handle`, SQLitePCLRaw) when the budget ends [choice: Microsoft.Data.Sqlite has no statement timeout]. The read then fails with `SQLITE_INTERRUPT` (§4.3) and the reader's snapshot is released, so long reads cannot hold back checkpoints.
 
+Each interrupt belongs to one read. Before ending the snapshot, reusing the connection or closing it after an error, the reader unregisters the interrupt and waits for any running callback to finish. Disabling a timer alone does not cancel a queued callback.
+
 ## 6. Describe and the store gate
 
 `runwick_store_metadata` has the PostgreSQL columns (store ID, schema revision, epoch, migration mode, manifest, manifest version, digest, revision) plus `driver TEXT NOT NULL CHECK (driver = 'sqlite')`. `Describe/1` returns them with the application gate as 03 §3.1 and adds to the store descriptor: `sqlite_version`, `sqlite_source_id`, `journal_mode`, `synchronous`, `topology` (`local` | `unverified`, §2.3). The binary's readable and writable SQLite schema revisions are `[1]`; the manifest is §9.3. A PostgreSQL-only binary path never meets this file: the driver key in the descriptor selects the revision set.
