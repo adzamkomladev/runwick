@@ -1827,5 +1827,32 @@
       "Runwick.Postgres.Tests.WorkflowTests.A_saved_route_survives_source_changes_and_reversed_keyed_replay(count: 1)",
       "Runwick.Postgres.Tests.WorkflowTests.A_saved_route_survives_source_changes_and_reversed_keyed_replay(count: 18)"
     ]
+  },
+  "continue/postgres.trx": {
+    "start": "2026-12-14T14:30:04.3661533+01:00",
+    "finish": "2026-12-14T14:30:16.3944093+01:00",
+    "sha256": "45f5713d54313c83a5bdf364276845737145b3cc89f3d4963be81d2135745e0b",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "continue/redis.trx": {
+    "start": "2026-12-14T14:31:09.0789763+01:00",
+    "finish": "2026-12-14T14:31:17.1339101+01:00",
+    "sha256": "0077fdae271019fca79aea53b9a8e073d6b39d4dc4b038f334c6fcaa5a7aca2f",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "continue/sqlite.trx": {
+    "start": "2026-12-14T14:30:33.3474265+01:00",
+    "finish": "2026-12-14T14:30:38.9932730+01:00",
+    "sha256": "cc6dc2b92f34b5f1a2977550f277a8dc500f9538d3c39f177dfa9a310c984730",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }
