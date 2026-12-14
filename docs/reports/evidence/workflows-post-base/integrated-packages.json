@@ -54,5 +54,57 @@
       "summarySha256": "8f1c36e56fcb9df42496b724afa8c1399f145101bf663b450f3b1414bebfafae",
       "logSha256": "ee6ee28f59610e86b8c83495e5a2f6ba390b1c7127ea8e85089908a092993975"
     }
+  },
+  "wf23": {
+    "feed": "new",
+    "matchesBeforeAndAfter": true,
+    "stores": {
+      "postgres": {
+        "passed": 26,
+        "failed": 0,
+        "summarySha256": "107a2a7482cf6658aad976198cc8759a5a7adc4ad5ab55e0fb97021edd8ec6b7",
+        "logSha256": "8fcfe052dc76c2f1e2057dbdcdd208e07e2e3103204785c8dfe569b8044aedf5"
+      },
+      "redis": {
+        "passed": 26,
+        "failed": 0,
+        "summarySha256": "fd5aa319ecfc05ed20f1f4b8783a0e43b19208933cc72145f4df39ffaf5abfb3",
+        "logSha256": "e7c310867dc0bb85f72aaebca3f4790e82bc3aaa644a0ec95fcbf3ec344fa2d7"
+      },
+      "sqlite": {
+        "passed": 26,
+        "failed": 0,
+        "summarySha256": "7d2c5ddd65e757facdc48562f403c8b166c2292cef5d76fd085ff9ffc8cd51a2",
+        "logSha256": "4cc033d50c907923f05664ec9c3ede5a0bd256643a42a4acc180d6f66ce30422"
+      }
+    },
+    "checks": [
+      "a clean consumer restores from the local feed and builds (PackageReference only, empty NuGet cache)",
+      "the single-file CLI publishes and passes its smoke (eng/smoke-cli-publish.sh)",
+      "the packaged Grafana dashboard and Prometheus alerts ship in Runwick.OpenTelemetry, equal to ops/",
+      "the workflow sample runs unchanged from the packages, as its README says (SQLite)",
+      "the host's network namespace has only loopback: no route, a public address is unreachable",
+      "the packed consumer starts: order parked for approval, 3 ordinary jobs handled beside it",
+      "one order ID is available for the operator checks",
+      "the application's webhook refuses a wrong secret (401)",
+      "a signal delivered through the application's webhook is Accepted",
+      "the run completes after the signal (CLI workflows get)",
+      "the webhook retry after completion is Duplicate",
+      "CLI workflows list shows the run",
+      "CLI workflows get: completed, version 1, attribute tenant=acme",
+      "CLI workflows stats counts it",
+      "CLI workflows compare answers",
+      "CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none",
+      "CLI workflows analyze answers",
+      "a viewer without workflow grants is refused (exit 5)",
+      "dashboard: local cookie sign-in",
+      "dashboard: the workflows page HTML is served by the host",
+      "dashboard: scripts and styles are the package's prebuilt assets; no Node",
+      "dashboard: workflows list",
+      "dashboard: compare page",
+      "dashboard: run page",
+      "dashboard: run analysis (deferred prop)",
+      "production defaults: no exporters, no workflow registration, ordinary jobs run"
+    ]
   }
 }

@@ -3245,5 +3245,32 @@
       "Passed": 15
     },
     "failures": []
+  },
+  "sqlite-claim/WorkflowLifecycleTests.trx": {
+    "start": "2026-12-14T17:00:33.6101064+01:00",
+    "finish": "2026-12-14T17:01:21.3530690+01:00",
+    "sha256": "cc131df1d71a5667fe7781f4a3b506f71fc71a99c7ccea6fe36872fb6fcd5112",
+    "outcomes": {
+      "Passed": 13
+    },
+    "failures": []
+  },
+  "sqlite-claim/WorkflowTelemetryTests.trx": {
+    "start": "2026-12-14T17:01:36.2198690+01:00",
+    "finish": "2026-12-14T17:01:53.7661180+01:00",
+    "sha256": "a2162b2438766ad1fc03da70a1a665ee188dd61e8a6f9733f0e4ae8ed7492a5f",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "sqlite-claim/SqliteWorkflowTests-remaining.trx": {
+    "start": "2026-12-14T17:02:05.4979262+01:00",
+    "finish": "2026-12-14T17:08:18.6101614+01:00",
+    "sha256": "d0f2e468a028772c26af499a1568ec46a4f292c0994cdb8b8d1dcb96d3d7e58f",
+    "outcomes": {
+      "Passed": 161
+    },
+    "failures": []
   }
 }

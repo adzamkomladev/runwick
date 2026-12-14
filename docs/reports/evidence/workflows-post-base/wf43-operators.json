@@ -549,6 +549,65 @@
           ]
         }
       }
+    },
+    "stale-tab": {
+      "base": "3c805468",
+      "patchSha256": "b5d2c9518e22b65550b797825f4b556bef84af8f25bb1b6f5a0b2667d41ccf4d",
+      "packages": {
+        "Runwick.0.3.0.nupkg": "7909163ec790159c88205a76284fe6a9ba70fb5bba23f51a0d0cc1e068b0b490",
+        "Runwick.AspNetCore.0.3.0.nupkg": "f7129ee132daf0dcd6c056a58177dae3acb48a9f8439f30a26cf842f5c7e2065",
+        "Runwick.Cli.0.3.0.nupkg": "04cd7e3ccab06de7004d48ceb67b1fa4b6c3c5ca1342601dff0fc56d3bbe1530",
+        "Runwick.Contracts.0.3.0.nupkg": "12682a000c46805eac23ddf673c35dea1c52fd6d49efa1ef59709e66d53cc1b6",
+        "Runwick.Dashboard.0.3.0.nupkg": "5d6d35778197a75c7a217fe8fd9d1ec84126aa24676df64221f2680031cfbc0f",
+        "Runwick.OpenTelemetry.0.3.0.nupkg": "4bb32e0c5cc6d22e83ce760dad07785e49106549eefca4b9a225e640a9db82ae",
+        "Runwick.Outbox.0.3.0.nupkg": "dfa8b88c38a0afc6337a2fa4d7043837bb98a6aa3b9662477b522e579dab8243",
+        "Runwick.Outbox.Postgres.0.3.0.nupkg": "8223402515d1bd2d76853138b0f3ab2d8cc366fc02b726defb8560a56787fc41",
+        "Runwick.Outbox.Sqlite.0.3.0.nupkg": "09410328bdbe276c3012b4c8d88d77632773401b74d06dc541cafb773e77e0a9",
+        "Runwick.Postgres.0.3.0.nupkg": "35cff8ccc93a7bce8279d5de854c0bbb3e2746992a202eb005488ec7196afb5c",
+        "Runwick.Redis.0.3.0.nupkg": "b99c08efa6632b263182e84f13a56db41905e9e7f2f1223d32f589a807592b47",
+        "Runwick.Sqlite.0.3.0.nupkg": "c8ffe4290f828ac2fd9705eb5e44a5bb33131cc0bd085ad3cad5d84e10ef545f",
+        "Runwick.Testing.0.3.0.nupkg": "015b4ce3ca7c3eec49792d92cd4ba7ad9b41a1f7118ee19e5d22b957bc01f245"
+      },
+      "packageSource": "wf43-supply",
+      "stores": {
+        "sqlite": {
+          "summarySha256": "a28137a33fc54d7c7af0db48c9a522a3668e6f1b2c89659f0eef29540af5b146",
+          "logSha256": "b6e4158db0872205389f404361a31467061d2e035b3494240db2373929ecedff",
+          "passed": 37,
+          "failed": [
+            "no outbound attempt to a non-loopback address or DNS (strace of the host and every CLI run)"
+          ],
+          "traceFiles": 105,
+          "inetCalls": null,
+          "externalOrDns": null,
+          "otlp": {
+            "/v1/metrics": 105,
+            "/v1/traces": 27
+          },
+          "cut": [
+            "before"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge nonidempotent cut: calls=1 distinctKeys=1 effects=1",
+            "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2",
+            "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "6f8dd376b3d8794b810c5bf488fb349c93b42c99a14716494b7cee3f37f8de25"
+          },
+          "charge-completed": {
+            "calls": 2,
+            "distinctKeys": 1,
+            "effects": 2,
+            "callsSha256": "2edeb662bffc77c2ead4687f043769b3f5c4261a4bf697b2c6ee62c6ea20997a"
+          }
+        }
+      }
     }
   }
 }

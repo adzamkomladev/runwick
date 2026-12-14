@@ -449,11 +449,27 @@ workflow sample passed. The Linux single-file publish left six portable
 lock files modified in the detached checkout, adding runtime-specific
 entries and the CLI's ILLink dependency.
 
+`8bdbf609` isolates the CLI smoke publish's intermediate outputs and
+per-project lock files by runtime. On Linux x64 the Release build and
+single-file smoke passed. All 13 portable lock files and six portable
+assets files retained their original hashes. A subsequent locked restore
+with `CI=true` passed.
+
 `c02c4b2e` also plants a pending dispatch, payload and policy snapshot in a
 revision-4 SQLite fixture and executes the job once after migration. Both
 audit-sequence variants passed. The fixture copies unchanged job tables
 from a current producer; the package rehearsal exercises the actual legacy
 producer.
+
+### WF23 cold installation
+
+The [same 13 packages](evidence/workflows-post-base/integrated-packages.json)
+from the `3c805468` upgrade rehearsal matched by hash before and after the
+fresh-store installation. All three stores passed 26/26 checks, including
+four shared setup checks. The clean consumer restored into an empty cache,
+then ran with only loopback available. The webhook, CLI, dashboard,
+packaged assets and jobs-only defaults passed. The unmodified packaged
+sample ran on SQLite. This feed predates the SQLite claim change.
 
 ### WF43 isolated package drill
 
@@ -543,6 +559,15 @@ an external service charged only once. The webhook aborted the accepted
 approval response; the immediate retry returned `Duplicate`. One shipment
 remained in flight until the other's second try, and the receipt ran once.
 All 729 observed network calls were loopback with no DNS.
+
+The `stale-tab` SQLite run passed 37/38 checks. The dashboard returned
+the same run on both start requests. After the bulk retry the controller's
+older step page reported `stale_revision`. The API and CLI agreed on the
+failure, and audit showed one admin retry and one controller supply.
+Egress verification **failed**: the separate first-peer trace contained
+only SIGKILL records. With a file-backed store and no exporter on that
+peer, no outgoing call was required. The ledger leaves network totals
+unknown for this attempt.
 
 ## CI and browser checks
 
@@ -949,7 +974,9 @@ schema showed primary-key searches for both the run and job. Group and
 resolution tests passed 15/15 each. The new case rejects the wrong
 sequence and attempt, reports the original eligibility time, then refuses
 a retake after lease expiry without advancing the revision. The first
-lifecycle runner was terminated by a 120 s process timeout. This change
+lifecycle runner was terminated by a 120 s process timeout. The rerun
+passed 13/13, telemetry 6/6 and the remaining non-million-scale selection
+161/161, for 210 distinct passing test IDs across the five TRX files. This change
 postdates the `3c805468` integrated snapshot and has no paired result yet.
 
 ### SQLite D: parked-run statistics
@@ -1107,7 +1134,7 @@ None of these is a pass on a single release build.
 | WF20 | Base | Base | Base | Telemetry safety |
 | WF21 | Added | Added | Added | Legacy rollback and enabled backup rehearsal, `9e32bae5` |
 | WF22 | **Fail** | **Fail** | **Fail** | B/C budgets and mixed admission failed; A controls inadequate |
-| WF23 | Base | Base | Base | Cold install; final candidate still needed |
+| WF23 | Added | Added | Added | Cold install on the WF21 feed, 26 checks each at `3c805468`; final candidate still needed |
 | WF24 | Base | Base | Base | Pump item replaces the 1 ms handover delay, `56cf2ff5`; submillisecond checks, `1a2a5207` |
 | WF25 | Added | Added | Added | Approval before wait, then peer death, `22a8f283` |
 | WF26 | Base | Base | Base | Wake recovery |
