@@ -1158,6 +1158,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
         }
 
+        if ((run.State != "waiting" || wait.Id is null) && tx.Count(Q(tx, """
+            SELECT count(*) FROM runwick_wf_inbox WHERE run_id = @run AND consumed_by_wait IS NULL
+            """).P("run", runId)) >= WorkflowValues.MaxPendingSignals)
+        {
+            return SignalDisposition.InboxFull;
+        }
+
         var seq = tx.Count(Q(tx, "SELECT coalesce(max(seq), 0) + 1 FROM runwick_wf_inbox WHERE run_id = @run").P("run", runId));
         tx.Exec(Q(tx, """
             INSERT INTO runwick_wf_inbox (run_id, seq, message_id, event_name, correlation_id, payload, accepted_at)

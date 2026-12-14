@@ -156,7 +156,7 @@ Durations are seconds (`s`); histograms use the bucket set named in the last col
 | `runwick.workflow.duration` | Histogram s | `runwick.workflow.name`, `runwick.outcome` | Created → terminal, store times | long |
 | `runwick.workflow.wait.duration` | Histogram s | `runwick.workflow.wait_kind` (single/fifo/any/all/sleep/retry/child), `runwick.result` (resolved/timed_out) | Wait created → resolved, recorded once by the claim that consumed it | long |
 | `runwick.workflow.wake.delay` | Histogram s | `runwick.reason` (start/wake/timer) | Activation eligible → claimed, both store times | long |
-| `runwick.workflow.signals` | Counter `{decision}` | `runwick.result` (accepted/duplicate/run_closed/retired/not_found/rejected/other) | Signal decisions | — |
+| `runwick.workflow.signals` | Counter `{decision}` | `runwick.result` (accepted/duplicate/run_closed/retired/inbox_full/not_found/rejected/other) | Signal decisions | — |
 | `runwick.workflow.interventions` | Counter `{decision}` | `runwick.management.operation`, `runwick.result` (applied/replayed/refused) | Operator commands (24 §13) | — |
 | `runwick.workflow.settlement` | Counter `{decision}` | `runwick.settlement.result` (confirmed/lost/unresolved) | Activation commit results | — |
 | `runwick.workflow.recovery.decisions` | Counter `{decision}` | `runwick.reason`, `runwick.result` | Recovery and stale-activation decisions | — |

@@ -139,12 +139,12 @@ Send the event from anywhere that can reach the same store, for example an HTTP 
 ```csharp
 // The message ID makes a resend harmless: the same ID answers Duplicate and stores nothing a second time.
 var receipt = await client.SignalAsync(run, "approval", new Approval(true, approver), messageId: requestId);
-return receipt.Disposition;   // Accepted, Duplicate, RunClosed (the run already ended) or Retired (nothing is waiting any more)
+return receipt.Disposition;   // Accepted, Duplicate, RunClosed, Retired or InboxFull
 ```
 
 The message ID is required. It is how a second send of the same message becomes harmless. Runwick does not decide who may send an event. Your application does, before it calls `SignalAsync`.
 
-A message that arrives before the run reaches the wait is kept and answers it later. A message and a time-out that meet at the same instant resolve in favour of the time-out.
+A run can buffer 256 messages that arrive before their waits. `InboxFull` means Runwick stored nothing. Keep the message and retry with the same ID after the run consumes a buffered message. A signal that immediately answers an open wait can still get through. A message and a time-out that meet at the same instant resolve in favour of the time-out.
 
 ### Sleep
 

@@ -172,6 +172,54 @@ public abstract class WorkflowResolutionTestsBase
         Assert.Equal(1, await Runs(w, "c-a") + await Runs(w, "c-b"));
     }
 
+    [Fact]
+    [Trait("Case", "WF06")]
+    public async Task The_last_inbox_slot_is_atomic_and_a_full_buffer_cannot_block_a_direct_wake()
+    {
+        await using var f = await Start("wfr_full");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["buffer"] = async (_, wf, _) =>
+        {
+            await wf.WaitForEventAsync<string>("go");
+            var oldest = await wf.ReadEventAsync<string>("pending");
+            await wf.WaitForEventAsync<string>("finish");
+            return oldest.Value!;
+        };
+        await using var w = Host(f, scripts);
+        await using var other = Host(f, scripts, "sender");
+        var client = Client(w);
+        var run = (await client.StartAsync(new SuiteWorkflow("buffer"), ct: Ct)).RunId;
+        for (var i = 0; i < 255; i++)
+        {
+            Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "pending", "v" + i, "m" + i, ct: Ct)).Disposition);
+        }
+
+        var raced = await Task.WhenAll(client.SignalAsync(run, "pending", "last", "a", ct: Ct),
+            Client(other).SignalAsync(run, "pending", "last", "b", ct: Ct));
+        var accepted = Assert.Single(raced, r => r.Disposition == SignalDisposition.Accepted);
+        var refused = Assert.Single(raced, r => r.Disposition == SignalDisposition.InboxFull);
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(run, "pending", "last", accepted.MessageId, ct: Ct)).Disposition);
+        var request = new WorkflowSignalRequest("pending", refused.MessageId, JsonValue.Create("last"));
+        Assert.Equal("inbox_full", (await Session(w).SignalWorkflowAsync(Admin, run.Value, request, Ct)).Disposition);
+        async Task<(int Total, int Consumed)> Counts()
+        {
+            var inbox = (await Read(w, run)).Inbox;
+            return (inbox.Count, inbox.Count(m => m.ConsumedByWait is not null));
+        }
+
+        Assert.Equal((256, 0), await Counts());
+
+        await w.StartAsync();
+        await WaitState(w, run, "waiting");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "go", "go", "go", ct: Ct)).Disposition);
+        await WaitFor(w, run, r => r.Head.State == "waiting" && r.Waits.Any(x => x.EventName == "finish" && x.State == "open"), "second wait");
+        Assert.Equal("accepted", (await Session(w).SignalWorkflowAsync(Admin, run.Value, request, Ct)).Disposition);
+        Assert.Equal((258, 2), await Counts());
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "finish", "ok", "finish", ct: Ct)).Disposition);
+        Assert.Equal("v0", (await Result(w, run)).Value);
+        Assert.Equal((259, 3), await Counts());
+    }
+
     // ------------------------------------------------------------------ WF06, WF36: the cutoff
 
     [Fact]

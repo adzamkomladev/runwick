@@ -154,7 +154,7 @@ public sealed class Signalling(IWorkflowClient client)
         #region Signal
         // The message ID makes a resend harmless: the same ID answers Duplicate and stores nothing a second time.
         var receipt = await client.SignalAsync(run, "approval", new Approval(true, approver), messageId: requestId);
-        return receipt.Disposition;   // Accepted, Duplicate, RunClosed (the run already ended) or Retired (nothing is waiting any more)
+        return receipt.Disposition;   // Accepted, Duplicate, RunClosed, Retired or InboxFull
         #endregion
     }
 

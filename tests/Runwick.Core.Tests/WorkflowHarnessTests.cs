@@ -161,6 +161,35 @@ public sealed class WorkflowHarnessTests
         return new WorkflowCommand(id ?? Guid.CreateVersion7(), run.Value, row.Revision, new ControlActor("ops@example.test", "Operator", "test", "test reason"));
     }
 
+    [Fact]
+    [Trait("Case", "WF06")]
+    public async Task A_full_inbox_still_resolves_a_wait_and_releases_capacity_after_consumption()
+    {
+        await using var f = Start();
+        f.Scripts.Scripts["buffer"] = async (_, wf, _) =>
+        {
+            await wf.WaitForEventAsync<string>("go");
+            var first = await wf.ReadEventAsync<int>("tick");
+            await wf.WaitForEventAsync<string>("finish");
+            return "tick:" + first.Value;
+        };
+        var run = (await f.H.StartAsync(new SuiteWorkflow("buffer"))).RunId;
+        await f.H.WaitUntilWaitingAsync(run, "go");
+        for (var i = 0; i < 256; i++)
+        {
+            Assert.Equal(SignalDisposition.Accepted, (await f.Client.SignalAsync(run, "tick", i, "id-" + i)).Disposition);
+        }
+
+        Assert.Equal(SignalDisposition.InboxFull, (await f.Client.SignalAsync(run, "tick", 256, "retry")).Disposition);
+        Assert.Equal(SignalDisposition.Duplicate, (await f.Client.SignalAsync(run, "tick", 0, "id-0")).Disposition);
+        await f.H.SendEventAsync(run, "go", "", "go");
+        await f.H.WaitUntilWaitingAsync(run, "finish");
+        Assert.Equal(SignalDisposition.Accepted, (await f.Client.SignalAsync(run, "tick", 256, "retry")).Disposition);
+        await f.H.SendEventAsync(run, "finish", "", "finish");
+        Assert.Equal("tick:0", await Result(f, run));
+        Assert.Equal(256, (await Read(f, run)).Inbox.Count(m => m.ConsumedByWait is null));
+    }
+
     // ------------------------------------------------------------------ the helper's API
 
     [Fact]

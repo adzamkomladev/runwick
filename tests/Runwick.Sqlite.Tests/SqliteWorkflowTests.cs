@@ -526,6 +526,41 @@ public sealed class SqliteWorkflowTransactionTests
     }
 
     [Fact]
+    [Trait("Case", "WF06")]
+    public async Task Inbox_capacity_and_message_replay_use_their_own_indexes_after_ten_thousand_consumptions()
+    {
+        await using var f = await Start("sqwfinbox");
+        using var conn = Business(f);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            WITH RECURSIVE messages(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM messages WHERE n < 10256)
+            INSERT INTO runwick_wf_inbox(run_id, seq, message_id, event_name, payload, accepted_at, consumed_by_wait)
+            SELECT zeroblob(16), n, 'm'||n, 'reply', zeroblob(128), n, CASE WHEN n <= 10000 THEN 'w'||n END FROM messages;
+            ANALYZE runwick_wf_inbox;
+            """;
+        cmd.ExecuteNonQuery();
+        void Check(string sql, string index, int rows)
+        {
+            cmd.CommandText = "EXPLAIN QUERY PLAN " + sql;
+            using (var plan = cmd.ExecuteReader())
+            {
+                Assert.True(plan.Read());
+                Assert.Contains(index, plan.GetString(3), StringComparison.Ordinal);
+            }
+
+            cmd.CommandText = sql;
+            Assert.Equal((long)rows, cmd.ExecuteScalar());
+        }
+
+        Check("SELECT count(*) FROM runwick_wf_inbox WHERE run_id = zeroblob(16) AND consumed_by_wait IS NULL",
+            "runwick_wf_inbox_pending", 256);
+        Check("""
+            SELECT count(payload) FROM runwick_wf_inbox WHERE run_id = zeroblob(16)
+              AND consumed_by_wait IN ('w1','w5000','w10000') AND payload IS NOT NULL
+            """, "runwick_wf_inbox_consumed", 3);
+    }
+
+    [Fact]
     [Trait("Case", "PLAN-04")]
     public async Task Steps_and_history_pages_read_their_rows_in_index_order_without_a_sort()
     {

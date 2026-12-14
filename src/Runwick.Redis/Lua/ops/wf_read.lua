@@ -1,6 +1,7 @@
 -- WorkflowRead (24 §15, 22 §4.6) on the read path, no receipt. ARGS: 1 n, then n commands of 4 values (kind, key, a, b), keys
 -- under the application's prefix and only wf:* or job:*:
 --   H key       → HGETALL key
+--   D key       → HLEN key (pending signal count without payloads)
 --   G key field → HGET key field (nil when absent)
 --   L key from limit → the members after from (exclusive, '' = first) of a lexical sorted set, ascending, at most limit
 --   R key prefix limit → the members starting with prefix, descending, at most limit
@@ -28,6 +29,8 @@ while i <= n do
   local k = P .. key
   if kind == 'H' then
     out[#out + 1] = redis.call('HGETALL', k)
+  elseif kind == 'D' then
+    out[#out + 1] = redis.call('HLEN', k)
   elseif kind == 'G' then
     -- Replay requests up to 16 adjacent fields of the result hash. Keep the
     -- ownership check and all values in this script, preserving nil positions.

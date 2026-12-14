@@ -234,6 +234,7 @@ CREATE INDEX wf_runs_deadline_ix ON runwick.wf_runs (application, deadline_at) W
 CREATE INDEX wf_runs_business_ix ON runwick.wf_runs (application, name, business_id);
 -- Replay reads a consumed message by the wait that consumed it (24 §2.2): one index probe per wait, never a scan of the run's inbox.
 CREATE INDEX wf_inbox_consumed_ix ON runwick.wf_inbox (run_id, consumed_by_wait) WHERE consumed_by_wait IS NOT NULL;
+CREATE INDEX wf_inbox_pending_ix ON runwick.wf_inbox (run_id, seq) WHERE consumed_by_wait IS NULL;
 
 -- Management pages (24 §17.2, PLAN-04): a run's steps and operator history in page order, so a page reads its rows from the index.
 CREATE INDEX wf_steps_page_ix ON runwick.wf_steps (run_id, ordinal, step_id);

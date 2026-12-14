@@ -61,7 +61,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     /// <c>c</c>: consumed messages and the message-ID index under <c>m:</c>) grow with the run's history and are read only where needed.
     /// </summary>
     [Flags]
-    internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, Meta = 63, Results = 64, Consumed = 128, All = 255 }
+    internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, Meta = 63, Results = 64, Consumed = 128,
+        All = 255, PendingCount = 256 }
 
     /// <summary>What one transition read and will write. Writes to a run's keys mark the run, whose <c>cas</c> then moves by one.</summary>
     internal sealed class Wx(CancellationToken ct)
@@ -401,6 +402,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             commands.Add(("G", key, field, ""));
         }
 
+        if (parts.HasFlag(Parts.PendingCount))
+        {
+            commands.Add(("D", Sub(id, 'i'), "", ""));
+        }
+
         var a = await ReadAsync(wx, commands).ConfigureAwait(false);
         var head = Hash(a[0]);
         if (!head.TryGetValue("doc", out var doc))
@@ -412,6 +418,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         var run = new WfRun(id, Dec<WfRunDoc>(doc), long.Parse((string)head["cas"]!, CultureInfo.InvariantCulture),
             head.TryGetValue("input", out var input) ? (byte[])input! : [], head.TryGetValue("owner", out var owner) ? (string?)owner : null);
         run.Indexed = IndexMembers(id, run.Doc);
+        if (parts.HasFlag(Parts.PendingCount))
+        {
+            run.PendingCount = (long)a[^1];
+        }
+
         for (var i = 0; i < order.Count; i++)
         {
             var map = Hash(a[i + 1]);
@@ -1227,7 +1238,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         Do<SignalDisposition?>("WorkflowSignal", async wx =>
     {
         // The inbox is not read (it holds every payload the run ever accepted): the duplicate check is one keyed field (24 §9).
-        if (await ReadRunAsync(wx, runId, Parts.Waits, (Sub(runId, 'c'), "m:" + messageId)).ConfigureAwait(false) is not { } run)
+        if (await ReadRunAsync(wx, runId, Parts.Waits | Parts.PendingCount, (Sub(runId, 'c'), "m:" + messageId)).ConfigureAwait(false) is not { } run)
         {
             return null;
         }
@@ -1273,6 +1284,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         if (accepts is not null && wait?.EventType is { } type && !accepts(type))
         {
             throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
+        }
+
+        if ((run.Doc.State != "waiting" || wait is null) && run.PendingCount >= WorkflowValues.MaxPendingSignals)
+        {
+            return SignalDisposition.InboxFull;
         }
 
         var seq = run.Doc.InboxSeq + 1;
@@ -1587,6 +1603,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 /// <summary>A run as one transition sees it: the <c>doc</c> field of <c>wf:&lt;run&gt;</c> and the parts it read.</summary>
 internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[] input, string? owner)
 {
+    public long PendingCount { get; set; }
+
     public Guid Id { get; } = id;
 
     public WfRunDoc Doc { get; } = doc;

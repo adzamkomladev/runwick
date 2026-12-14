@@ -225,6 +225,9 @@ public enum SignalDisposition
 
     /// <summary>The address belonged to a closed group member or correlated wait; the message was not stored.</summary>
     Retired,
+
+    /// <summary>All 256 buffer slots are occupied. Nothing was stored; retry the same message ID after consumption.</summary>
+    InboxFull,
 }
 
 public sealed record SignalReceipt(WorkflowRunId RunId, string MessageId, SignalDisposition Disposition);

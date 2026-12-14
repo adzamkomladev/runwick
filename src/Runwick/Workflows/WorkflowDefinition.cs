@@ -250,6 +250,8 @@ internal static class WorkflowValues
     public const int MaxInputBytes = 256 * 1024;
     public const int MaxResultBytes = 256 * 1024;
     public const int MaxSignalBytes = 64 * 1024;
+
+    public const int MaxPendingSignals = 256;
     public const int MaxStepsPerRun = 10_000;
     public const int MaxParallelBodies = 32;
     public const int MaxAttributes = 16;

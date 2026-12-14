@@ -717,6 +717,11 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
             }
 
+            if ((run.State != "waiting" || wait is null) && run.Inbox.Count(m => m.ConsumedByWait is null) >= WorkflowValues.MaxPendingSignals)
+            {
+                return Task.FromResult<SignalDisposition?>(SignalDisposition.InboxFull);
+            }
+
             var seq = run.Inbox.Count == 0 ? 1 : run.Inbox.Max(m => m.Seq) + 1;
             run.Inbox.Add(new InboxMessage(seq, eventName, messageId, payload, null, correlationId, now));
             if (run.State != "waiting" || wait is null)

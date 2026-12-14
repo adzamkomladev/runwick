@@ -513,6 +513,13 @@ public sealed class WfModelRun
             return "Retired";
         }
 
+        // Only a delivery resolved in this transition bypasses the pending buffer.
+        var i = Waits.FindIndex(w => Address(w) && w.State == "open" && !DuePassed.Contains(w.Label));
+        if ((State != "waiting" || i < 0) && Inbox.Count(m => !m.Consumed) >= 256)
+        {
+            return "InboxFull";
+        }
+
         var message = new Message(messageId, eventName, false);
         Inbox.Add(message);
         if (State != "waiting")
@@ -521,7 +528,6 @@ public sealed class WfModelRun
         }
 
         // The oldest open wait for the address that is not yet due (at equality the timeout wins, 24 §2.2).
-        var i = Waits.FindIndex(w => Address(w) && w.State == "open" && !DuePassed.Contains(w.Label));
         if (i < 0)
         {
             return "Accepted";

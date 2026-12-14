@@ -979,11 +979,12 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         }
 
         // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
-        var (open, retired) = (await Rows(conn, tx, """
-            SELECT coalesce(bool_or(state = 'open'), false), coalesce(bool_or(state <> 'open' AND (kind = 'member' OR correlation_id IS NOT NULL)), false)
+        var (open, retired, pending) = (await Rows(conn, tx, """
+            SELECT coalesce(bool_or(state = 'open'), false), coalesce(bool_or(state <> 'open' AND (kind = 'member' OR correlation_id IS NOT NULL)), false),
+                   (SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @run AND consumed_by_wait IS NULL)
             FROM runwick.wf_waits
             WHERE run_id = @run AND kind IN ('event', 'read', 'member') AND event_name = @event AND correlation_id IS NOT DISTINCT FROM @correlation::text
-            """, r => (r.GetBoolean(0), r.GetBoolean(1)), ct, ("run", runId), ("event", eventName), ("correlation", correlationId)).ConfigureAwait(false)).Single();
+            """, r => (r.GetBoolean(0), r.GetBoolean(1), r.GetInt64(2)), ct, ("run", runId), ("event", eventName), ("correlation", correlationId)).ConfigureAwait(false)).Single();
         if (retired && !open)
         {
             return SignalDisposition.Retired;
@@ -1000,6 +1001,11 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         if (accepts is not null && wait.Type is { } type && !accepts(type))
         {
             throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
+        }
+
+        if ((run.State != "waiting" || wait.Id is null) && pending >= WorkflowValues.MaxPendingSignals)
+        {
+            return SignalDisposition.InboxFull;
         }
 
         var seq = (await Rows(conn, tx, """

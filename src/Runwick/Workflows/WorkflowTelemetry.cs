@@ -123,6 +123,7 @@ internal static class WorkflowTelemetry
         SignalDisposition.Duplicate => "duplicate",
         SignalDisposition.RunClosed => "run_closed",
         SignalDisposition.Retired => "retired",
+        SignalDisposition.InboxFull => "inbox_full",
         _ => "other",
     });
 

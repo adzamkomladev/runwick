@@ -1042,6 +1042,7 @@ internal sealed partial class ManagementSession
                 SignalDisposition.Accepted => "accepted",
                 SignalDisposition.Duplicate => "duplicate",
                 SignalDisposition.RunClosed => "run_closed",
+                SignalDisposition.InboxFull => "inbox_full",
                 _ => "retired",
             })
             : throw new ManagementNotFoundException(RunwickErrorCodes.WorkflowNotFound, "Not found.");
