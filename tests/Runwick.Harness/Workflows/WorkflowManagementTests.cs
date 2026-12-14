@@ -1231,6 +1231,11 @@ public abstract class WorkflowManagementTestsBase
                 n += await db.HashLengthAsync(RedisServer.Key(f.Application, "wf:" + run.ToString("N") + ":" + part));
             }
 
+            foreach (var index in new[] { "s:ix", "h:ix", "w:signal" })
+            {
+                n += await db.SortedSetLengthAsync(RedisServer.Key(f.Application, $"wf:{run:N}:{index}"));
+            }
+
             return n + (await db.SortedSetRankAsync(RedisServer.Key(f.Application, "wf:ix:purge"), run.ToString("N")) is null ? 0 : 1);
         }
 
