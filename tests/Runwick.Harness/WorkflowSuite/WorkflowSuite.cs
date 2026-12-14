@@ -49,8 +49,8 @@ internal static class WorkflowSuite
     public static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
 
     public static WorkerHost Host(DriverFixture f, SuiteScripts scripts, string identity = "worker", int concurrency = 1, int maxExecutions = 3,
-        Action<RunwickBuilder>? more = null, Action<IServiceCollection>? services = null) =>
-        WorkerHost.Create(f.ClientConnectionString(identity), f.Application, f.Faults, concurrency,
+        Action<RunwickBuilder>? more = null, Action<IServiceCollection>? services = null, Action<WorkerOptions>? options = null) =>
+        WorkerHost.Create(f.ClientConnectionString(identity), f.Application, f.Faults, concurrency, options: options,
             services: s =>
             {
                 s.AddSingleton(scripts);

@@ -700,10 +700,14 @@ public sealed class WorkflowDashboardCoverageTests
         Assert.Equal(Enumerable.Range(2, Reruns), history.Select(i => i.GetProperty("generation").GetInt32()).Order());
     }
 
+    public static TheoryData<StoreKind, bool> UsageProfiles =>
+        [.. StoreKinds.Selected.SelectMany(kind => new[] { (kind, false), (kind, true) })];
+
     [Theory]
-    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [MemberData(nameof(UsageProfiles))]
     [Trait("Case", "WF41")]
-    public async Task From_the_version_comparison_to_the_slow_run_its_highlighted_path_and_its_failed_attempts_with_full_and_restricted_grants(StoreKind kind)
+    public async Task From_the_version_comparison_to_the_slow_run_its_highlighted_path_and_its_failed_attempts_with_full_and_restricted_grants(
+        StoreKind kind, bool recordUsage)
     {
         await using var f = await DriverFixture.StartAsync(Ns("dwf41"), kind);
         await using var h = await DashHost.StartAsync(f, workflows: true);
@@ -719,7 +723,7 @@ public sealed class WorkflowDashboardCoverageTests
             });
             return "ok";
         };
-        await using var w = WorkflowSuite.Host(f, h.Scripts, maxExecutions: 1);
+        await using var w = WorkflowSuite.Host(f, h.Scripts, maxExecutions: 1, options: o => o.RecordResourceUsage = recordUsage);
         await w.StartAsync();
         var client = WorkflowSuite.Client(w);
 
@@ -781,11 +785,27 @@ public sealed class WorkflowDashboardCoverageTests
             // The failed attempt: the flaky step shows two tries, the first not successful, on its own page.
             var flaky = steps.Single(s => s.GetProperty("name").GetString() == "flaky");
             Assert.Equal(2, flaky.GetProperty("attempts").GetInt32());
-            var attempts = (await browser.VisitJsonAsync($"{runUrl}/steps/{Uri.EscapeDataString(flaky.GetProperty("stepId").GetString()!)}")).Props()
-                .GetProperty("step").GetProperty("attempts").EnumerateArray().Select(t => t.GetProperty("outcome").GetString()).ToList();
+            var stepId = flaky.GetProperty("stepId").GetString()!;
+            var attempts = (await browser.VisitJsonAsync($"{runUrl}/steps/{Uri.EscapeDataString(stepId)}")).Props()
+                .GetProperty("step").GetProperty("attempts").EnumerateArray().ToList();
             Assert.Equal(2, attempts.Count);
-            Assert.NotEqual("succeeded", attempts[0]);
-            Assert.Equal("succeeded", attempts[1]);
+            Assert.NotEqual("succeeded", attempts[0].GetProperty("outcome").GetString());
+            Assert.Equal("succeeded", attempts[1].GetProperty("outcome").GetString());
+            var stored = await Session(h).GetWorkflowStepAsync(Admin, slow, stepId, Ct);
+            for (var i = 0; i < attempts.Count; i++)
+            {
+                var usage = stored.Attempts[i].Usage;
+                Assert.Equal(recordUsage, usage is not null);
+                var present = attempts[i].TryGetProperty("usage", out var panel) && panel.ValueKind != JsonValueKind.Null;
+                Assert.Equal(recordUsage, present);
+                if (usage is not null)
+                {
+                    Assert.Equal(usage.ProcessCpuMicroseconds, panel.GetProperty("processCpuMicroseconds").GetInt64());
+                    Assert.Equal(usage.ProcessAllocatedBytes, panel.GetProperty("processAllocatedBytes").GetInt64());
+                    Assert.Equal(usage.WorkingSetPeakBytes, panel.GetProperty("workingSetPeakBytes").GetInt64());
+                    Assert.Equal(usage.OverlappingAttempts, panel.GetProperty("overlappingAttempts").GetInt32());
+                }
+            }
         }
     }
 }
