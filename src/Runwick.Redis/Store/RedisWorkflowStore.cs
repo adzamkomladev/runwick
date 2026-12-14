@@ -392,7 +392,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         {
             if (parts.HasFlag(flag))
             {
-                commands.Add(("H", Sub(id, part), "", ""));
+                // Claims need only the attempt number encoded in each field,
+                // not the attempt's timing, error and resource usage document.
+                commands.Add((part == 't' ? "K" : "H", Sub(id, part), "", ""));
                 order.Add(part);
             }
         }
@@ -442,6 +444,20 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         for (var i = 0; i < order.Count; i++)
         {
+            if (order[i] == 't')
+            {
+                foreach (var field in (RedisResult[])a[i + 1]!)
+                {
+                    var key = (string)field!;
+                    var bar = key.LastIndexOf('|');
+                    var step = key[..bar];
+                    var n = int.Parse(key.AsSpan(bar + 1), CultureInfo.InvariantCulture);
+                    run.AttemptMax[step] = Math.Max(run.AttemptMax.GetValueOrDefault(step), n);
+                }
+
+                continue;
+            }
+
             var map = Hash(a[i + 1]);
             switch (order[i])
             {
@@ -449,16 +465,6 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                     foreach (var (k, v) in map)
                     {
                         run.Steps[k] = Dec<WfStep>(v);
-                    }
-
-                    break;
-                case 't':
-                    foreach (var k in map.Keys)
-                    {
-                        var bar = k.LastIndexOf('|');
-                        var step = k[..bar];
-                        var n = int.Parse(k[(bar + 1)..], CultureInfo.InvariantCulture);
-                        run.AttemptMax[step] = Math.Max(run.AttemptMax.GetValueOrDefault(step), n);
                     }
 
                     break;

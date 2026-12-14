@@ -968,6 +968,49 @@ public sealed class RedisWorkflowTests
 
     [Fact]
     [Trait("Case", "WF22")]
+    public async Task Reclaim_recovers_attempt_maxima_without_reading_attempt_documents()
+    {
+        await using var f = await Start("wf_maxima");
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        var (job, attempt) = (taken.Handle.JobId, taken.Handle.AttemptId);
+        Assert.NotNull(await store.ClaimAsync(run, 1, null, job, attempt, (_, _) => true, Ct));
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (id, count) in new[] { ("one|two", 12), ("one", 3) })
+        {
+            await store.SaveStepAsync(run, attempt, id, null,
+                [.. Enumerable.Range(1, count).Select(i => new StepAttempt(i, now, now, "failed", "transient"))],
+                new Dictionary<string, string>(), Ct);
+        }
+
+        var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var reads = new List<string>();
+        client.Traced = (script, args, _) =>
+        {
+            if (script.Name == "wf_read")
+            {
+                for (var i = 1; i < args.Length; i++)
+                {
+                    if ((string?)args[i] == $"wf:{run:N}:t")
+                    {
+                        reads.Add((string)args[i - 1]!);
+                    }
+                }
+            }
+        };
+        var snapshot = await store.ClaimAsync(run, 1, null, job, attempt, (_, _) => true, Ct);
+        client.Traced = null;
+        Assert.NotNull(snapshot);
+        Assert.Equal(12, snapshot.AttemptCounts["one|two"]);
+        Assert.Equal(3, snapshot.AttemptCounts["one"]);
+        Assert.Equal(["K"], reads);
+        Assert.Equal(15, (await store.ReadRunAsync(run, Ct))!.Attempts.Count);
+    }
+
+    [Fact]
+    [Trait("Case", "WF22")]
     public async Task Batched_replay_keeps_missing_fields_in_position_and_checks_ownership()
     {
         await using var f = await Start("wf_sparse");
