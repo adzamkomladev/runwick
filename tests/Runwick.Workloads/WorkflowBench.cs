@@ -287,11 +287,12 @@ internal sealed class WfProbe : IDisposable
 /// then they park again and resume in the same host (warm).</item>
 /// <item><c>--scenario g --rate r [--overload 1.5] [--overload-s 60] [--recover-s 120] [--kill-at-s 30]</c>: two worker child
 /// processes; offers at 150% then 100% of r; one worker is killed (SIGKILL) and replaced; drain and reconcile.</item>
-/// <item><c>--scenario worker</c>: a worker child for g (<c>--store-reuse</c>).</item>
+/// <item><c>--scenario soak --out FILE</c>: mixed P2 durability exercise with restarts, stale controls, listener outages and cleanup.</item>
+/// <item><c>--scenario worker</c>: a worker child for g or soak (<c>--store-reuse</c>).</item>
 /// </list>
 /// Every run ends with the safety checks (<see cref="SafetyAsync"/>). Writes one JSON object to <c>--out</c>.
 /// </summary>
-internal static class WorkflowBench
+internal static partial class WorkflowBench
 {
     public static void Register(RunwickBuilder r) =>
         r.AddWorkflow<WfBenchRun, WfBenchHandler>().ConfigureJob<WorkflowActivation>().ToQueue(LoadRegistration.Queue);
@@ -322,6 +323,7 @@ internal static class WorkflowBench
                 "d" => await ParkedAsync(a, store, probe, result).ConfigureAwait(false),
                 "e" => await ResumeAsync(a, store, probe, result).ConfigureAwait(false),
                 "g" => await OverloadAsync(a, store, probe, result).ConfigureAwait(false),
+                "soak" => await SoakAsync(a, store, probe, result).ConfigureAwait(false),
                 "worker" => await WorkerChildAsync(a, store, probe).ConfigureAwait(false),
                 _ => 2,
             };
@@ -374,6 +376,11 @@ internal static class WorkflowBench
             configure: r =>
             {
                 Register(r);
+                if (a.OptStr("scenario") == "soak" || a.Has("soak-worker"))
+                {
+                    r.AddWorkflow<SoakCanary, SoakCanaryHandler>();
+                }
+
                 if (a.OptStr("scenario") == "f")
                 {
                     r.AddWorkflow<ViewerRun, ViewerHandler>();
@@ -1046,9 +1053,25 @@ internal static class WorkflowBench
         Console.WriteLine("ready");
         while (await Console.In.ReadLineAsync().ConfigureAwait(false) is { } line && line != "stop")
         {
+            if (line == "disconnect" && a.Has("soak-worker"))
+            {
+                probe.Dispose();
+                Console.WriteLine("disconnected");
+            }
+            else if (line == "prefix" && a.Has("soak-worker"))
+            {
+                Console.WriteLine($"prefix {probe.Counts.Counter("canaryParts")} spans {probe.Counts.Counter("spans:" + WorkflowTelemetry.CheckpointSpan)}");
+            }
         }
 
         await StopAsync(hosted).ConfigureAwait(false);
+        if (a.Has("soak-worker"))
+        {
+            Console.WriteLine($"canaryParts {probe.Counts.Counter("canaryParts")}");
+            Console.WriteLine($"checkpoints {probe.Counts.Counter("spans:" + WorkflowTelemetry.CheckpointSpan)}");
+            Console.WriteLine($"ordinary {LoadHandler.Returned}");
+        }
+
         Console.WriteLine($"bodies {probe.Bodies.Count} reexecuted {probe.Bodies.Count(kv => kv.Value > 1)}");
         return 0;
     }
