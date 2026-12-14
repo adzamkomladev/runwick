@@ -125,6 +125,23 @@ def valid_steady(r, j):
                                      ("acceptedWorkflowIdsMissing", "unexpectedOrRepeatedWorkflowIds"))))
 
 
+def valid_parked(r, j):
+    small, large, due, early = (200, 2000, 20, 5) if meta["quick"] else (1000, 100000, 100, 20)
+    parked = value(j, "parked", "")
+    if (r["test"] != "parked" or parked not in (small, large) or r["arm"] != f"p{parked}"
+            or r["baseline"] != f"p{small}" or j.get("scenario") != "d" or j.get("store") != meta["store"]
+            or value(j, "slots", "") != meta["slots"] or value(j, "exitCode", "") != 0
+            or any(j.get(key) is not True for key in ("seeded", "sleepsParkedBeforeDue", "woke"))
+            or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics)):
+        return False
+    expected = {"due": due, "earlySignals": early, "seedParked": parked,
+                "wakeToReadyMs.count": due, "dueToResumeMs.count": due, "signalToResumeMs.count": early,
+                "safety.runStates.waiting": parked - early, "safety.runStates.completed": due + early,
+                "safety.observedCompleted": due + early, "safety.storeCompleted": due + early,
+                "safety.expectedCompleted": due + early}
+    return all(value(j, key, "") == count for key, count in expected.items())
+
+
 def valid_recovery(j):
     accepted = value(j, "reconcile.accepted", "")
     killed = value(j, "killedAtS", "")
@@ -191,8 +208,7 @@ for r in runs:
         j.get("seeded") is not True or j.get("parkedBeforeWarm") is not True
         or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:4] + metrics[8:]))
     steady_missing = meta["scenario"] == "c" and not valid_steady(r, j)
-    setup_missing = meta["scenario"] == "d" and any(
-        j.get(key) is not True for key in ("seeded", "sleepsParkedBeforeDue", "woke"))
+    setup_missing = meta["scenario"] == "d" and not valid_parked(r, j)
     if (r["rc"] != 0 or not j or recovery_missing or replay_missing or steady_missing or setup_missing
             or (meta["scenario"] == "f" and not valid_operators(r, j))
             or (meta["scenario"] != "a" and get(j, "safety.pass") is not True)):
