@@ -1,0 +1,16 @@
+StackExchange.Redis.RedisTimeoutException: Timeout awaiting response (outbound=0KiB, inbound=0KiB, 5997ms elapsed, timeout is 5000ms), command=FLUSHALL, next: FLUSHALL, inst: 0, qu: 0, qs: 0, aw: False, bw: Inactive, rs: ReadAsync, ws: Idle, in: 0, in-pipe: 0, last-in: 367, cur-in: 367, sync-ops: 0, async-ops: 1, serverEndpoint: 127.0.0.1:56395, conn-sec: 6.13, aoc: 1, mc: 1/1/0, clientName: vmi3696848(SE.Redis-v3.4.20.43550), IOCP: (Busy=0,Free=1000,Min=1,Max=1000), WORKER: (Busy=1,Free=32766,Min=8,Max=32767), POOL: (Threads=5,QueuedItems=0,CompletedItems=22,Timers=1), v: 3.4.20.43550 (see https://seredis.dev/Timeouts for some common client-side issues that can cause timeouts)
+   at Runwick.Workloads.Stage2Mode.BuildAsync(Args a, String store, Action`1 worker, Int32 slots, Boolean withWorker, Metrics timing, Action`1 services, Action`1 configure) in /root/work/Spindle/tests/Runwick.Workloads/Stage2Mode.cs:line 106
+   at Runwick.Workloads.WorkflowBench.ParkedAsync(Args a, String store, WfProbe probe, JsonObject result) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 710
+   at Runwick.Workloads.WorkflowBench.RunAsync(Args a) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 284
+{
+  "system": "runwick",
+  "scenario": "d",
+  "arm": "wf",
+  "store": "redis",
+  "slots": 16,
+  "startedUtc": "2026-12-14T02:18:54.5744296\u002B00:00",
+  "args": "--scenario d --slots 16 --due 100 --lead-s 30 --early-signals 20 --parked 100000 --redis 127.0.0.1:56395 --store redis --db wf22_d_p100000 --out docs/reports/evidence/wf22/redis-d/r2-parked-p100000.json",
+  "error": "StackExchange.Redis.RedisTimeoutException: Timeout awaiting response (outbound=0KiB, inbound=0KiB, 5997ms elapsed, timeout is 5000ms), command=FLUSHALL, next: FLUSHALL, inst: 0, qu: 0, qs: 0, aw: False, bw: Inactive, rs: ReadAsync, ws: Idle, in: 0, in-pipe: 0, last-in: 367, cur-in: 367, sync-ops: 0, async-ops: 1, serverEndpoint: 127.0.0.1:56395, conn-sec: 6.13, aoc: 1, mc: 1/1/0, clientName: vmi3696848(SE.Redis-v3.4.20.43550), IOCP: (Busy=0,Free=1000,Min=1,Max=1000), WORKER: (Busy=1,Free=32766,Min=8,Max=32767), POOL: (Threads=5,QueuedItems=0,CompletedItems=22,Timers=1), v: 3.4.20.43550 (see https://seredis.dev/Timeouts for some common client-side issues that can cause timeouts)\n   at Runwick.Workloads.Stage2Mode.BuildAsync(Args a, String store, Action\u00601 worker, Int32 slots, Boolean withWorker, Metrics timing, Action\u00601 services, Action\u00601 configure) in /root/work/Spindle/tests/Runwick.Workloads/Stage2Mode.cs:line 106\n   at Runwick.Workloads.WorkflowBench.ParkedAsync(Args a, String store, WfProbe probe, JsonObject result) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 710\n   at Runwick.Workloads.WorkflowBench.RunAsync(Args a) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 284",
+  "counters": {},
+  "exitCode": 1
+}

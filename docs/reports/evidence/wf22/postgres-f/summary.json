@@ -1,0 +1,123 @@
+{
+ "meta": {
+  "store": "postgres",
+  "scenario": "f",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-13T21:10:48Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "viewers": {
+   "alone": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     5.92,
+     5.14,
+     5.12
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 28,
+      "values": [
+       28,
+       29.6,
+       27.4
+      ]
+     },
+     "list p95 ms": {
+      "median": null,
+      "values": []
+     },
+     "list p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "detail p95 ms": {
+      "median": null,
+      "values": []
+     },
+     "detail p99 ms": {
+      "median": null,
+      "values": []
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "viewers": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     5.04,
+     3.63,
+     4.38
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 27,
+      "values": [
+       27,
+       26.7,
+       27.3
+      ]
+     },
+     "list p95 ms": {
+      "median": 320.901,
+      "values": [
+       320.901,
+       333.99,
+       318.435
+      ]
+     },
+     "list p99 ms": {
+      "median": 620.568,
+      "values": [
+       540.486,
+       683.58,
+       620.568
+      ]
+     },
+     "detail p95 ms": {
+      "median": 304.069,
+      "values": [
+       301.127,
+       324.336,
+       304.069
+      ]
+     },
+     "detail p99 ms": {
+      "median": 526.483,
+      "values": [
+       469.257,
+       601.075,
+       526.483
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 0.9642857142857143,
+     "min": 0.902027027027027,
+     "max": 0.9963503649635037,
+     "pairs": 3
+    }
+   }
+  }
+ }
+}

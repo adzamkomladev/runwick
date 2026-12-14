@@ -1,0 +1,110 @@
+{
+  "system": "runwick",
+  "store": "postgres",
+  "mode": "steady",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "window": {
+    "startUtc": "2026-12-13T14:59:53.338Z",
+    "endUtc": "2026-12-13T15:00:53.365Z"
+  },
+  "clocks": {
+    "offerWindowSeconds": 60.01,
+    "completedDuringOffers": 11888,
+    "secondsToClearAfterOffers": 0.03
+  },
+  "storeViewers": 0,
+  "storeWarmupSeconds": 0,
+  "storeSnapshotPolls": 0,
+  "storeSnapshotPollsWithDiagnostics": 0,
+  "offeredPerSec": 200,
+  "offered": 12001,
+  "seconds": 60,
+  "inserted": 11897,
+  "dispatchCalls": 8,
+  "failedDispatch": 104,
+  "failedDispatchByCode": {
+    "local_capacity_exceeded": 104
+  },
+  "repliesDropped": 0,
+  "resendSameJob": 0,
+  "resendOtherJob": 0,
+  "resendDisposition": {},
+  "completed": 11897,
+  "completedByEndOfOffers": 11888,
+  "completionsPerSec": 198.2,
+  "delayMs": 0,
+  "enqueueLatencyMs": {
+    "p50": 10.67,
+    "p95": 233.01,
+    "p99": 521.34
+  },
+  "latencyMs": {
+    "p50": 154.47,
+    "p95": 5942.37,
+    "p99": 6120.56,
+    "max": 6227.97
+  },
+  "latencySamples": 11897,
+  "maxBacklog": 0,
+  "finishReplayed": 0,
+  "batchClaims": 3304,
+  "reservesSent": 3333,
+  "claimsInFlightHighWater": 0,
+  "invocations": 11897,
+  "finishesSent": 11897,
+  "finishManyCalls": 1233,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 159256576,
+  "gc": {
+    "pauseTotalMs": 698.8,
+    "pauseTimePercentage": 1.13,
+    "gen0": 83,
+    "gen1": 46,
+    "gen2": 3,
+    "allocatedMB": 967.6,
+    "serverGC": true
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "postgres",
+    "mode": "steady",
+    "payloadBytes": 1024,
+    "callers": 8,
+    "workerSlots": 16,
+    "producerSlots": 8,
+    "bulkChunk": 100,
+    "pgGroup": true,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": true,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 0,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 11897,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 0,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}

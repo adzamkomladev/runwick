@@ -1,0 +1,6 @@
+  ready
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: command_expired.
+  bodies 7385 reexecuted 0

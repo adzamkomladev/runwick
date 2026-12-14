@@ -1,0 +1,28 @@
+15:06:52 postgres b r1-drain-job (load 4.15)
+15:07:30 postgres b r1-drain-wf1 (load 3.93)
+15:19:54 postgres b r1-drain-wf10 (load 5.62)
+15:23:15 postgres b r1-drain-wf100 (load 5.17)
+15:25:35 postgres b r2-drain-wf1 (load 4.75)
+15:38:44 postgres b r2-drain-wf10 (load 4.83)
+15:42:30 postgres b r2-drain-wf100 (load 4.05)
+15:44:36 postgres b r2-drain-job (load 5.18)
+15:45:15 postgres b r3-drain-wf10 (load 4.80)
+15:48:21 postgres b r3-drain-wf100 (load 3.67)
+15:50:57 postgres b r3-drain-job (load 4.20)
+15:51:35 postgres b r3-drain-wf1 (load 3.88)
+# WF22 B on postgres (screen)
+
+Commit 63a98ca783, host vmi3696848 (8 cores), SDK 10.0.403, 3 rounds, started 2026-12-13T15:06:52Z.
+
+## drain (baseline job)
+
+| arm | runs | ok | safety | load1 | completions/s | committed steps/s | checkpoint p99 ms | PG tx/step | Redis cmds/step | checkpoints/step | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| job | 3 | 3 | 3/3 | 4.20 | 610.7 | 0 | — | 0.178 | — | — | baseline |
+| wf1 | 3 | 3 | 3/3 | 3.93 | 31.9 | 31.9 | 328.084 | 5.109 | — | 1 | 0.055 (0.041..0.056, n=3) |
+| wf10 | 3 | 3 | 3/3 | 4.83 | 11.5 | 114.9 | 253.534 | 1.464 | — | 1 | 0.188 (0.171..0.188, n=3) |
+| wf100 | 3 | 3 | 3/3 | 4.05 | 1.5 | 147.5 | 290.285 | 1.153 | — | 1 | 0.242 (0.204..0.284, n=3) |
+
+Safety: a run passes when, after settling, no run is ready or running, no activation job is eligible and unfinished, every run seen complete is completed in the store (and a sample has all its steps), and no step body or completion happened twice.
+
+evidence: docs/reports/evidence/wf22/postgres-b

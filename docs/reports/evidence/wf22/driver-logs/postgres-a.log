@@ -1,0 +1,58 @@
+14:49:35 postgres a r1-drain-s16-control (load 3.66)
+14:50:15 postgres a r1-drain-s16-unreg (load 3.97)
+14:50:49 postgres a r1-drain-s16-idle (load 3.58)
+14:51:23 postgres a r1-drain-s64-control (load 3.80)
+14:51:39 postgres a r1-drain-s64-unreg (load 4.31)
+14:51:56 postgres a r1-drain-s64-idle (load 3.79)
+14:52:16 postgres a r1-steady-r200-control (load 4.39)
+14:53:18 postgres a r1-steady-r200-unreg (load 4.56)
+14:54:21 postgres a r1-steady-r200-idle (load 4.85)
+14:55:24 postgres a r2-drain-s16-unreg (load 5.79)
+14:55:55 postgres a r2-drain-s16-idle (load 4.54)
+14:56:27 postgres a r2-drain-s16-control (load 5.56)
+14:56:57 postgres a r2-drain-s64-unreg (load 5.19)
+14:57:15 postgres a r2-drain-s64-idle (load 5.00)
+14:57:31 postgres a r2-drain-s64-control (load 4.48)
+14:57:46 postgres a r2-steady-r200-unreg (load 4.01)
+14:58:49 postgres a r2-steady-r200-idle (load 3.68)
+14:59:51 postgres a r2-steady-r200-control (load 4.00)
+15:00:53 postgres a r3-drain-s16-idle (load 5.82)
+15:01:31 postgres a r3-drain-s16-control (load 4.47)
+15:02:07 postgres a r3-drain-s16-unreg (load 4.61)
+15:02:40 postgres a r3-drain-s64-idle (load 4.33)
+15:02:58 postgres a r3-drain-s64-control (load 4.25)
+15:03:19 postgres a r3-drain-s64-unreg (load 3.80)
+15:03:38 postgres a r3-steady-r200-idle (load 4.20)
+15:04:41 postgres a r3-steady-r200-control (load 5.30)
+15:05:43 postgres a r3-steady-r200-unreg (load 5.36)
+# WF22 A on postgres (screen)
+
+Commit 63a98ca783, host vmi3696848 (8 cores), SDK 10.0.403, 3 rounds, started 2026-12-13T14:49:35Z.
+
+## drain-s16 (baseline control)
+
+| arm | runs | ok | safety | load1 | completions/s | latency p99 ms | failed dispatch | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|
+| control | 3 | 3 | 3/3 | 4.47 | 630.8 | — | 0 | baseline |
+| unreg | 3 | 3 | 3/3 | 4.61 | 691.8 | — | 0 | 1.097 (0.977..1.260, n=3) |
+| idle | 3 | 3 | 3/3 | 4.54 | 652.7 | — | 0 | 0.930 (0.923..1.190, n=3) |
+
+## drain-s64 (baseline control)
+
+| arm | runs | ok | safety | load1 | completions/s | latency p99 ms | failed dispatch | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|
+| control | 3 | 3 | 3/3 | 4.25 | 1660.7 | — | 0 | baseline |
+| unreg | 3 | 3 | 3/3 | 4.31 | 1458.1 | — | 0 | 0.890 (0.878..0.984, n=3) |
+| idle | 3 | 3 | 3/3 | 4.33 | 1449 | — | 0 | 0.978 (0.829..1.073, n=3) |
+
+## steady-r200 (baseline control)
+
+| arm | runs | ok | safety | load1 | completions/s | latency p99 ms | failed dispatch | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|
+| control | 3 | 3 | 3/3 | 4.39 | 199.3 | 834.86 | 34 | baseline |
+| unreg | 3 | 3 | 3/3 | 4.56 | 199.9 | 369.87 | 0 | 1.003 (0.999..1.009, n=3) |
+| idle | 3 | 3 | 3/3 | 4.20 | 199.9 | 325.97 | 0 | 1.003 (0.999..1.009, n=3) |
+
+Safety: a run passes when, after settling, no run is ready or running, no activation job is eligible and unfinished, every run seen complete is completed in the store (and a sample has all its steps), and no step body or completion happened twice.
+
+evidence: docs/reports/evidence/wf22/postgres-a

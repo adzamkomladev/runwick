@@ -1,0 +1,162 @@
+warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1633 ms).
+{
+  "system": "runwick",
+  "scenario": "d",
+  "arm": "wf",
+  "store": "postgres",
+  "slots": 16,
+  "startedUtc": "2026-12-13T19:39:13.9968320\u002B00:00",
+  "args": "--scenario d --slots 16 --due 100 --lead-s 30 --early-signals 20 --parked 100000 --conn Host=127.0.0.1;Port=56496;Username=postgres;Password=***;Database=postgres;Timeout=30;Command Timeout=300 --store postgres --db wf22_d_p100000 --out docs/reports/evidence/wf22/postgres-d/r3-parked-p100000.json",
+  "seedSeconds": 3943.02,
+  "seeded": false,
+  "parked": 100000,
+  "due": 100,
+  "earlySignals": 20,
+  "sleepsParkedBeforeDue": false,
+  "woke": false,
+  "wakeToReadyMs": null,
+  "dueToResumeMs": {
+    "count": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "mean": 0
+  },
+  "signalToResumeMs": {
+    "count": 0,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0,
+    "max": 0,
+    "mean": 0
+  },
+  "latencies": {
+    "due:activationMs": {
+      "count": 4406,
+      "p50": 181.257,
+      "p95": 367.002,
+      "p99": 535.187,
+      "max": 1691.757,
+      "mean": 205.94
+    },
+    "due:claimMs": {
+      "count": 4405,
+      "p50": 162.623,
+      "p95": 338.726,
+      "p99": 496.183,
+      "max": 1691.586,
+      "mean": 186.038
+    },
+    "due:history.read.duration:activation,ok": {
+      "count": 4405,
+      "p50": 162.699,
+      "p95": 338.741,
+      "p99": 496.199,
+      "max": 1691.599,
+      "mean": 186.062
+    },
+    "due:history.read.size:activation,ok": {
+      "count": 4405,
+      "p50": 1095,
+      "p95": 1095,
+      "p99": 1095,
+      "max": 1095,
+      "mean": 1095
+    },
+    "due:wake.delay:start": {
+      "count": 4405,
+      "p50": 2743558.262,
+      "p95": 2777306.027,
+      "p99": 2782666.062,
+      "max": 2784048.943,
+      "mean": 2740909.33
+    },
+    "seed:activationMs": {
+      "count": 60051,
+      "p50": 201.764,
+      "p95": 764.335,
+      "p99": 1140.504,
+      "max": 4824.244,
+      "mean": 301.888
+    },
+    "seed:claimMs": {
+      "count": 60056,
+      "p50": 182.271,
+      "p95": 740.899,
+      "p99": 1103.231,
+      "max": 4898.324,
+      "mean": 281.734
+    },
+    "seed:history.read.duration:activation,ok": {
+      "count": 60056,
+      "p50": 182.295,
+      "p95": 740.912,
+      "p99": 1103.243,
+      "max": 4898.342,
+      "mean": 281.761
+    },
+    "seed:history.read.size:activation,ok": {
+      "count": 60056,
+      "p50": 1095,
+      "p95": 1095,
+      "p99": 1095,
+      "max": 1095,
+      "mean": 1094.815
+    },
+    "seed:wake.delay:start": {
+      "count": 60056,
+      "p50": 2029470.253,
+      "p95": 2652494.954,
+      "p99": 2695531.486,
+      "max": 2702604.253,
+      "mean": 1902813.833
+    }
+  },
+  "safety": {
+    "settleSeconds": 31.7,
+    "runStates": {
+      "ready": 34266,
+      "running": 5,
+      "waiting": 65829
+    },
+    "activationJobsLive": {
+      "pending": 37599,
+      "scheduled": 62504,
+      "reserved": 0,
+      "running": 9
+    },
+    "expectedCompleted": 120,
+    "observedCompleted": 0,
+    "storeCompleted": 0,
+    "stuckEligibleRuns": 34271,
+    "orphanActivations": 37608,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 0,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": false
+  },
+  "counters": {
+    "parked:single": 65893,
+    "resumed:start": 65893,
+    "settlement:confirmed": 65893,
+    "signals:accepted": 20,
+    "spans:process": 65893,
+    "spans:runwick.attempt.cleanup": 65893,
+    "spans:runwick.begin": 65893,
+    "spans:runwick.execute": 65893,
+    "spans:runwick.retention.batch": 4212,
+    "spans:runwick.workflow.activation": 65893,
+    "spans:runwick.workflow.signal": 20,
+    "spans:runwick.workflow.start": 100100,
+    "spans:runwick.workflow.wake": 65893,
+    "spans:settle load": 36,
+    "spans:stage load": 166005,
+    "started": 100100
+  },
+  "exitCode": 1
+}

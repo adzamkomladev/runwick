@@ -1,0 +1,155 @@
+{
+ "meta": {
+  "store": "sqlite",
+  "scenario": "d",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-13T12:42:51Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "parked": {
+   "p1000": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     2.68,
+     1.85,
+     2.13
+    ],
+    "metrics": {
+     "wake->ready p99 ms": {
+      "median": 677,
+      "values": [
+       712,
+       677,
+       506
+      ]
+     },
+     "wake->ready p50": {
+      "median": 340,
+      "values": [
+       396,
+       340,
+       250
+      ]
+     },
+     "wake->ready p95": {
+      "median": 609,
+      "values": [
+       645,
+       609,
+       433
+      ]
+     },
+     "due->resume p99": {
+      "median": 682.302,
+      "values": [
+       717.019,
+       682.302,
+       511.077
+      ]
+     },
+     "signal->resume p99": {
+      "median": 1680.816,
+      "values": [
+       1513.328,
+       1741.645,
+       1680.816
+      ]
+     },
+     "seed s": {
+      "median": 12.99,
+      "values": [
+       16.01,
+       12.99,
+       12.66
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "wakeToReadyMs.p99",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "p100000": {
+    "runs": 3,
+    "ok": 0,
+    "safetyPass": 3,
+    "load1": [
+     2.81,
+     1.39,
+     1.4
+    ],
+    "metrics": {
+     "wake->ready p99 ms": {
+      "median": 657,
+      "values": [
+       590,
+       958,
+       657
+      ]
+     },
+     "wake->ready p50": {
+      "median": 321,
+      "values": [
+       263,
+       465,
+       321
+      ]
+     },
+     "wake->ready p95": {
+      "median": 573,
+      "values": [
+       497,
+       852,
+       573
+      ]
+     },
+     "due->resume p99": {
+      "median": 664.591,
+      "values": [
+       594.25,
+       973.242,
+       664.591
+      ]
+     },
+     "signal->resume p99": {
+      "median": 1667.935,
+      "values": [
+       1667.935,
+       1464.426,
+       1670.023
+      ]
+     },
+     "seed s": {
+      "median": 1521.89,
+      "values": [
+       1521.89,
+       1571.92,
+       1283.22
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "wakeToReadyMs.p99",
+     "median": 1.2984189723320159,
+     "min": 0.8286516853932584,
+     "max": 1.41506646971935,
+     "pairs": 3
+    }
+   }
+  }
+ }
+}

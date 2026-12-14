@@ -1,0 +1,9 @@
+  ready
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+  warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: command_expired.
+  warn: Runwick.Worker.WorkerEngine[1501] Retention batch for dispatch_keys failed: command_expired.
+  warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: command_expired.
+  bodies 15016 reexecuted 0

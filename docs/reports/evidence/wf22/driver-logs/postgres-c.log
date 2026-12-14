@@ -1,0 +1,39 @@
+16:07:26 postgres c r1-steady-r200-body0-job (load 4.99)
+16:12:28 postgres c r1-steady-r200-body0-wf (load 4.85)
+  r1-steady-r200-body0-wf exit 1
+16:20:24 postgres c r1-steady-r200-body10-job (load 6.05)
+16:25:27 postgres c r1-steady-r200-body10-wf (load 5.44)
+  r1-steady-r200-body10-wf exit 1
+16:33:22 postgres c r2-steady-r200-body0-wf (load 4.82)
+  r2-steady-r200-body0-wf exit 1
+16:41:17 postgres c r2-steady-r200-body0-job (load 5.05)
+16:46:19 postgres c r2-steady-r200-body10-wf (load 4.32)
+  r2-steady-r200-body10-wf exit 1
+16:54:12 postgres c r2-steady-r200-body10-job (load 4.42)
+16:59:15 postgres c r3-steady-r200-body0-job (load 5.12)
+17:04:18 postgres c r3-steady-r200-body0-wf (load 3.88)
+  r3-steady-r200-body0-wf exit 1
+17:12:13 postgres c r3-steady-r200-body10-job (load 5.01)
+17:17:16 postgres c r3-steady-r200-body10-wf (load 8.30)
+  r3-steady-r200-body10-wf exit 1
+# WF22 C on postgres (screen)
+
+Commit 63a98ca783, host vmi3696848 (8 cores), SDK 10.0.403, 3 rounds, started 2026-12-13T16:07:26Z.
+
+## steady-r200-body0 (baseline job)
+
+| arm | runs | ok | safety | load1 | completions/s | offer->done p50 | offer->done p95 | offer->done p99 | refused | unknown | done in window % | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| job | 3 | 3 | 3/3 | 5.05 | 199.3 | 50.5 | 207.194 | 498.462 | 199 | 0 | 99.796 | baseline |
+| wf | 3 | 0 | 0/3 | 4.82 | 0.2 | 0 | 0 | 0 | 0 | 0 | 0 | 0.001 (0.001..0.002, n=3) |
+
+## steady-r200-body10 (baseline job)
+
+| arm | runs | ok | safety | load1 | completions/s | offer->done p50 | offer->done p95 | offer->done p99 | refused | unknown | done in window % | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| job | 3 | 3 | 3/3 | 5.01 | 199.7 | 60.527 | 171.255 | 585.539 | 78 | 0 | 99.958 | baseline |
+| wf | 3 | 0 | 0/3 | 5.44 | 0.2 | 0 | 0 | 0 | 0 | 0 | 0 | 0.001 (0.001..0.002, n=3) |
+
+Safety: a run passes when, after settling, no run is ready or running, no activation job is eligible and unfinished, every run seen complete is completed in the store (and a sample has all its steps), and no step body or completion happened twice.
+
+evidence: docs/reports/evidence/wf22/postgres-c

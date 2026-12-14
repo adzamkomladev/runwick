@@ -1,0 +1,149 @@
+{
+  "system": "runwick",
+  "scenario": "b",
+  "arm": "wf",
+  "store": "postgres",
+  "slots": 16,
+  "startedUtc": "2026-12-13T15:07:30.7813687\u002B00:00",
+  "args": "--scenario b --slots 16 --result-bytes 128 --arm wf --steps 1 --n 20000 --conn Host=127.0.0.1;Port=56496;Username=postgres;Password=***;Database=postgres;Timeout=30;Command Timeout=300 --store postgres --db wf22_b_wf1 --out docs/reports/evidence/wf22/postgres-b/r1-drain-wf1.json",
+  "seedSeconds": 159.21,
+  "n": 20000,
+  "steps": 1,
+  "drained": true,
+  "completed": 20000,
+  "seconds": 582.616,
+  "completionsPerSec": 34.3,
+  "committedSteps": 20000,
+  "committedStepsPerSec": 34.3,
+  "storeCalls": {
+    "transactions": 102027,
+    "transactionsPerStep": 5.101,
+    "transactionsPerRun": 5.101,
+    "walBytes": 515018520,
+    "walBytesPerStep": 25750.926,
+    "walBytesPerRun": 25750.926,
+    "rowsWritten": 422506,
+    "rowsWrittenPerStep": 21.125,
+    "rowsWrittenPerRun": 21.125
+  },
+  "latencies": {
+    "activationMs": {
+      "count": 20000,
+      "p50": 210.172,
+      "p95": 381.169,
+      "p99": 567.411,
+      "max": 1968.58,
+      "mean": 229.615
+    },
+    "checkpointMs": {
+      "count": 20000,
+      "p50": 100.797,
+      "p95": 195.659,
+      "p99": 304.981,
+      "max": 1387.367,
+      "mean": 112.269
+    },
+    "claimMs": {
+      "count": 20000,
+      "p50": 105.646,
+      "p95": 205.467,
+      "p99": 315.208,
+      "max": 1310.977,
+      "mean": 117.621
+    },
+    "duration:completed": {
+      "count": 20000,
+      "p50": 350164.2,
+      "p95": 567415.573,
+      "p99": 578851.668,
+      "max": 582676.348,
+      "mean": 367932.554
+    },
+    "history.read.duration:activation,ok": {
+      "count": 20000,
+      "p50": 105.673,
+      "p95": 205.483,
+      "p99": 315.223,
+      "max": 1310.993,
+      "mean": 117.641
+    },
+    "history.read.size:activation,ok": {
+      "count": 20000,
+      "p50": 1093,
+      "p95": 1094,
+      "p99": 1094,
+      "max": 1094,
+      "mean": 1093.444
+    },
+    "step.duration:succeeded": {
+      "count": 20000,
+      "p50": 0.036,
+      "p95": 0.089,
+      "p99": 0.554,
+      "max": 22.907,
+      "mean": 0.065
+    },
+    "step.result.size": {
+      "count": 20000,
+      "p50": 130,
+      "p95": 130,
+      "p99": 130,
+      "max": 130,
+      "mean": 130
+    },
+    "wake.delay:start": {
+      "count": 20000,
+      "p50": 349986.654,
+      "p95": 567192.41,
+      "p99": 578625.028,
+      "max": 582498.002,
+      "mean": 367682.11
+    }
+  },
+  "safety": {
+    "settleSeconds": 0.7,
+    "runStates": {
+      "completed": 20000
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 20000,
+    "observedCompleted": 20000,
+    "storeCompleted": 20000,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 20,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true
+  },
+  "counters": {
+    "ended:completed": 20000,
+    "resumed:start": 20000,
+    "settlement:confirmed": 20000,
+    "spans:process": 20000,
+    "spans:runwick.attempt.cleanup": 20000,
+    "spans:runwick.begin": 20000,
+    "spans:runwick.execute": 20000,
+    "spans:runwick.retention.batch": 140,
+    "spans:runwick.workflow.activation": 20000,
+    "spans:runwick.workflow.checkpoint": 20000,
+    "spans:runwick.workflow.start": 20000,
+    "spans:runwick.workflow.step": 20000,
+    "spans:runwick.workflow.wake": 20000,
+    "spans:settle load": 57,
+    "spans:stage load": 20000,
+    "started": 20000,
+    "step.attempts:succeeded": 20000,
+    "step.resolutions:succeeded": 20000
+  },
+  "exitCode": 0
+}

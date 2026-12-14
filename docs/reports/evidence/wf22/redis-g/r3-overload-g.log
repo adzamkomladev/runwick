@@ -1,0 +1,1440 @@
+{
+  "system": "runwick",
+  "scenario": "g",
+  "arm": "wf",
+  "store": "redis",
+  "slots": 16,
+  "startedUtc": "2026-12-14T04:06:23.7485751\u002B00:00",
+  "args": "--scenario g --slots 16 --rate 200 --overload 1.5 --overload-s 120 --recover-s 240 --kill-at-s 60 --restart-after-s 5 --drain-s 600 --redis 127.0.0.1:56395 --store redis --db wf22_g_g --out docs/reports/evidence/wf22/redis-g/r3-overload-g.json",
+  "killedAtS": 180,
+  "restartedAtS": 186.2,
+  "drainSeconds": 106.1,
+  "rate": 200,
+  "overloadRate": 300,
+  "reconcile": {
+    "offered": 84000,
+    "accepted": 32018,
+    "refused": 0,
+    "refusedByCode": {},
+    "unknown": 0,
+    "unknownByType": {},
+    "skippedInFlightCap": 51982,
+    "completed": 32018,
+    "completedInWindow": 22774,
+    "remaining": 0,
+    "measuredOffers": 84000,
+    "measuredCompletedInWindowPct": 27.112,
+    "offerToCompletionMs": {
+      "count": 32018,
+      "p50": 73958.646,
+      "p95": 142110.299,
+      "p99": 145728.307,
+      "max": 240744.601,
+      "mean": 82793.348
+    },
+    "offerToAcceptMs": {
+      "count": 32018,
+      "p50": 20626.648,
+      "p95": 34194.776,
+      "p99": 35439.811,
+      "max": 36420.707,
+      "mean": 22832.03
+    },
+    "finalStates": {
+      "completed": 32018
+    }
+  },
+  "samples": [
+    {
+      "t": 1,
+      "accepted": 22,
+      "completed": 291,
+      "ready": 12,
+      "running": 14,
+      "oldestReadyAgeS": 4.2993316,
+      "childRssMb": [
+        127.1,
+        127.4
+      ]
+    },
+    {
+      "t": 47.8,
+      "accepted": 4258,
+      "completed": 4811,
+      "ready": 1433,
+      "running": 13,
+      "oldestReadyAgeS": 23.9851203,
+      "childRssMb": [
+        128.6,
+        128.9
+      ]
+    },
+    {
+      "t": 107.9,
+      "accepted": 10259,
+      "completed": 9429,
+      "ready": 2815,
+      "running": 15,
+      "oldestReadyAgeS": 37.6559203,
+      "childRssMb": [
+        130.1,
+        131.1
+      ]
+    },
+    {
+      "t": 168.3,
+      "accepted": 16255,
+      "completed": 13767,
+      "ready": 4474,
+      "running": 12,
+      "oldestReadyAgeS": 54.2962116,
+      "childRssMb": [
+        133.8,
+        124.8
+      ]
+    },
+    {
+      "t": 236.9,
+      "accepted": 22250,
+      "completed": 18311,
+      "ready": 5917,
+      "running": 21,
+      "oldestReadyAgeS": 135.1826603,
+      "childRssMb": [
+        147.6,
+        127.9
+      ]
+    },
+    {
+      "t": 333.5,
+      "accepted": 28248,
+      "completed": 22898,
+      "ready": 7337,
+      "running": 12,
+      "oldestReadyAgeS": 230.2872778,
+      "childRssMb": [
+        149.6,
+        129.4
+      ]
+    },
+    {
+      "t": 376.2,
+      "accepted": 32018,
+      "completed": 23987,
+      "ready": 8021,
+      "running": 10,
+      "oldestReadyAgeS": 128.5057421,
+      "childRssMb": [
+        149.6,
+        129.4
+      ]
+    },
+    {
+      "t": 377,
+      "accepted": 32018,
+      "completed": 24058,
+      "ready": 7945,
+      "running": 15,
+      "oldestReadyAgeS": 128.4858667,
+      "childRssMb": [
+        149.7,
+        129.4
+      ]
+    },
+    {
+      "t": 378,
+      "accepted": 32018,
+      "completed": 24154,
+      "ready": 7848,
+      "running": 16,
+      "oldestReadyAgeS": 129.032126,
+      "childRssMb": [
+        149.8,
+        129.5
+      ]
+    },
+    {
+      "t": 379,
+      "accepted": 32018,
+      "completed": 24194,
+      "ready": 7808,
+      "running": 16,
+      "oldestReadyAgeS": 129.390066,
+      "childRssMb": [
+        149.8,
+        129.5
+      ]
+    },
+    {
+      "t": 380,
+      "accepted": 32018,
+      "completed": 24279,
+      "ready": 7729,
+      "running": 10,
+      "oldestReadyAgeS": 129.7890554,
+      "childRssMb": [
+        149.8,
+        129.8
+      ]
+    },
+    {
+      "t": 381,
+      "accepted": 32018,
+      "completed": 24370,
+      "ready": 7634,
+      "running": 14,
+      "oldestReadyAgeS": 129.611672,
+      "childRssMb": [
+        149.8,
+        129.9
+      ]
+    },
+    {
+      "t": 382,
+      "accepted": 32018,
+      "completed": 24446,
+      "ready": 7561,
+      "running": 11,
+      "oldestReadyAgeS": 128.4189081,
+      "childRssMb": [
+        149.8,
+        130
+      ]
+    },
+    {
+      "t": 383,
+      "accepted": 32018,
+      "completed": 24531,
+      "ready": 7474,
+      "running": 13,
+      "oldestReadyAgeS": 127.054686,
+      "childRssMb": [
+        149.8,
+        130.1
+      ]
+    },
+    {
+      "t": 384,
+      "accepted": 32018,
+      "completed": 24634,
+      "ready": 7372,
+      "running": 12,
+      "oldestReadyAgeS": 125.8657907,
+      "childRssMb": [
+        149.9,
+        130.2
+      ]
+    },
+    {
+      "t": 385,
+      "accepted": 32018,
+      "completed": 24721,
+      "ready": 7283,
+      "running": 14,
+      "oldestReadyAgeS": 125.3025401,
+      "childRssMb": [
+        149.9,
+        130.2
+      ]
+    },
+    {
+      "t": 386,
+      "accepted": 32018,
+      "completed": 24813,
+      "ready": 7190,
+      "running": 15,
+      "oldestReadyAgeS": 124.5781494,
+      "childRssMb": [
+        149.9,
+        130.2
+      ]
+    },
+    {
+      "t": 387,
+      "accepted": 32018,
+      "completed": 24901,
+      "ready": 7101,
+      "running": 16,
+      "oldestReadyAgeS": 122.7734045,
+      "childRssMb": [
+        155.5,
+        130.2
+      ]
+    },
+    {
+      "t": 388,
+      "accepted": 32018,
+      "completed": 25003,
+      "ready": 7000,
+      "running": 15,
+      "oldestReadyAgeS": 120.3114563,
+      "childRssMb": [
+        155.5,
+        130.2
+      ]
+    },
+    {
+      "t": 389,
+      "accepted": 32018,
+      "completed": 25091,
+      "ready": 6916,
+      "running": 11,
+      "oldestReadyAgeS": 120.1833706,
+      "childRssMb": [
+        157.5,
+        130.2
+      ]
+    },
+    {
+      "t": 390,
+      "accepted": 32018,
+      "completed": 25170,
+      "ready": 6833,
+      "running": 15,
+      "oldestReadyAgeS": 120.6196011,
+      "childRssMb": [
+        157.5,
+        130.3
+      ]
+    },
+    {
+      "t": 391,
+      "accepted": 32018,
+      "completed": 25248,
+      "ready": 6760,
+      "running": 10,
+      "oldestReadyAgeS": 121.1040956,
+      "childRssMb": [
+        153.1,
+        130.3
+      ]
+    },
+    {
+      "t": 392,
+      "accepted": 32018,
+      "completed": 25335,
+      "ready": 6670,
+      "running": 13,
+      "oldestReadyAgeS": 121.3936375,
+      "childRssMb": [
+        153.1,
+        130.3
+      ]
+    },
+    {
+      "t": 393,
+      "accepted": 32018,
+      "completed": 25375,
+      "ready": 6631,
+      "running": 12,
+      "oldestReadyAgeS": 122.0671737,
+      "childRssMb": [
+        153.1,
+        130.3
+      ]
+    },
+    {
+      "t": 394.3,
+      "accepted": 32018,
+      "completed": 25400,
+      "ready": 6604,
+      "running": 14,
+      "oldestReadyAgeS": 123.1123793,
+      "childRssMb": [
+        153.1,
+        130.3
+      ]
+    },
+    {
+      "t": 395,
+      "accepted": 32018,
+      "completed": 25430,
+      "ready": 6576,
+      "running": 12,
+      "oldestReadyAgeS": 123.3459632,
+      "childRssMb": [
+        149.6,
+        130.3
+      ]
+    },
+    {
+      "t": 396,
+      "accepted": 32018,
+      "completed": 25487,
+      "ready": 6517,
+      "running": 14,
+      "oldestReadyAgeS": 123.4071439,
+      "childRssMb": [
+        149.6,
+        130.3
+      ]
+    },
+    {
+      "t": 397,
+      "accepted": 32018,
+      "completed": 25552,
+      "ready": 6451,
+      "running": 15,
+      "oldestReadyAgeS": 122.7806599,
+      "childRssMb": [
+        149.6,
+        130.3
+      ]
+    },
+    {
+      "t": 398,
+      "accepted": 32018,
+      "completed": 25633,
+      "ready": 6373,
+      "running": 12,
+      "oldestReadyAgeS": 122.0478465,
+      "childRssMb": [
+        149.6,
+        130.4
+      ]
+    },
+    {
+      "t": 399,
+      "accepted": 32018,
+      "completed": 25717,
+      "ready": 6289,
+      "running": 12,
+      "oldestReadyAgeS": 120.8534652,
+      "childRssMb": [
+        149.6,
+        130.5
+      ]
+    },
+    {
+      "t": 400,
+      "accepted": 32018,
+      "completed": 25793,
+      "ready": 6211,
+      "running": 14,
+      "oldestReadyAgeS": 120.0742408,
+      "childRssMb": [
+        149.6,
+        130.6
+      ]
+    },
+    {
+      "t": 401,
+      "accepted": 32018,
+      "completed": 25858,
+      "ready": 6148,
+      "running": 12,
+      "oldestReadyAgeS": 120.4945936,
+      "childRssMb": [
+        149.6,
+        130.7
+      ]
+    },
+    {
+      "t": 402,
+      "accepted": 32018,
+      "completed": 25940,
+      "ready": 6065,
+      "running": 13,
+      "oldestReadyAgeS": 120.5399807,
+      "childRssMb": [
+        149.7,
+        130.8
+      ]
+    },
+    {
+      "t": 403,
+      "accepted": 32018,
+      "completed": 26004,
+      "ready": 6001,
+      "running": 13,
+      "oldestReadyAgeS": 121.0209459,
+      "childRssMb": [
+        149.7,
+        130.8
+      ]
+    },
+    {
+      "t": 404,
+      "accepted": 32018,
+      "completed": 26073,
+      "ready": 5932,
+      "running": 13,
+      "oldestReadyAgeS": 121.2618399,
+      "childRssMb": [
+        149.8,
+        130.8
+      ]
+    },
+    {
+      "t": 405,
+      "accepted": 32018,
+      "completed": 26138,
+      "ready": 5868,
+      "running": 12,
+      "oldestReadyAgeS": 121.6996946,
+      "childRssMb": [
+        149.8,
+        130.9
+      ]
+    },
+    {
+      "t": 406,
+      "accepted": 32018,
+      "completed": 26211,
+      "ready": 5793,
+      "running": 14,
+      "oldestReadyAgeS": 121.6948446,
+      "childRssMb": [
+        150,
+        130.9
+      ]
+    },
+    {
+      "t": 407,
+      "accepted": 32018,
+      "completed": 26307,
+      "ready": 5695,
+      "running": 16,
+      "oldestReadyAgeS": 121.2120043,
+      "childRssMb": [
+        151.4,
+        130.9
+      ]
+    },
+    {
+      "t": 408,
+      "accepted": 32018,
+      "completed": 26364,
+      "ready": 5643,
+      "running": 11,
+      "oldestReadyAgeS": 121.243856,
+      "childRssMb": [
+        152.2,
+        131
+      ]
+    },
+    {
+      "t": 409,
+      "accepted": 32018,
+      "completed": 26431,
+      "ready": 5575,
+      "running": 12,
+      "oldestReadyAgeS": 120.5522199,
+      "childRssMb": [
+        152.2,
+        131
+      ]
+    },
+    {
+      "t": 410,
+      "accepted": 32018,
+      "completed": 26516,
+      "ready": 5486,
+      "running": 16,
+      "oldestReadyAgeS": 119.325194,
+      "childRssMb": [
+        152.2,
+        131.1
+      ]
+    },
+    {
+      "t": 411,
+      "accepted": 32018,
+      "completed": 26577,
+      "ready": 5427,
+      "running": 14,
+      "oldestReadyAgeS": 119.3693366,
+      "childRssMb": [
+        152.2,
+        132.5
+      ]
+    },
+    {
+      "t": 412,
+      "accepted": 32018,
+      "completed": 26665,
+      "ready": 5341,
+      "running": 12,
+      "oldestReadyAgeS": 118.5329412,
+      "childRssMb": [
+        152.2,
+        133.1
+      ]
+    },
+    {
+      "t": 413,
+      "accepted": 32018,
+      "completed": 26761,
+      "ready": 5248,
+      "running": 9,
+      "oldestReadyAgeS": 118.4188137,
+      "childRssMb": [
+        152.2,
+        132.3
+      ]
+    },
+    {
+      "t": 414,
+      "accepted": 32018,
+      "completed": 26844,
+      "ready": 5157,
+      "running": 17,
+      "oldestReadyAgeS": 115.9480576,
+      "childRssMb": [
+        152.4,
+        132.4
+      ]
+    },
+    {
+      "t": 415,
+      "accepted": 32018,
+      "completed": 26925,
+      "ready": 5083,
+      "running": 10,
+      "oldestReadyAgeS": 115.208872,
+      "childRssMb": [
+        152.4,
+        132.4
+      ]
+    },
+    {
+      "t": 416,
+      "accepted": 32018,
+      "completed": 26999,
+      "ready": 5003,
+      "running": 16,
+      "oldestReadyAgeS": 113.057095,
+      "childRssMb": [
+        152.5,
+        134.4
+      ]
+    },
+    {
+      "t": 417,
+      "accepted": 32018,
+      "completed": 27064,
+      "ready": 4940,
+      "running": 14,
+      "oldestReadyAgeS": 113.0911584,
+      "childRssMb": [
+        152.6,
+        134.4
+      ]
+    },
+    {
+      "t": 418,
+      "accepted": 32018,
+      "completed": 27143,
+      "ready": 4861,
+      "running": 14,
+      "oldestReadyAgeS": 112.802719,
+      "childRssMb": [
+        152.6,
+        134.4
+      ]
+    },
+    {
+      "t": 419,
+      "accepted": 32018,
+      "completed": 27221,
+      "ready": 4783,
+      "running": 14,
+      "oldestReadyAgeS": 113.1745283,
+      "childRssMb": [
+        152.7,
+        134.3
+      ]
+    },
+    {
+      "t": 420,
+      "accepted": 32018,
+      "completed": 27277,
+      "ready": 4730,
+      "running": 11,
+      "oldestReadyAgeS": 113.8700618,
+      "childRssMb": [
+        152.7,
+        134.3
+      ]
+    },
+    {
+      "t": 421,
+      "accepted": 32018,
+      "completed": 27323,
+      "ready": 4682,
+      "running": 13,
+      "oldestReadyAgeS": 114.3344172,
+      "childRssMb": [
+        152.7,
+        134.3
+      ]
+    },
+    {
+      "t": 422,
+      "accepted": 32018,
+      "completed": 27395,
+      "ready": 4610,
+      "running": 13,
+      "oldestReadyAgeS": 114.4667267,
+      "childRssMb": [
+        152.7,
+        134.4
+      ]
+    },
+    {
+      "t": 423,
+      "accepted": 32018,
+      "completed": 27457,
+      "ready": 4547,
+      "running": 14,
+      "oldestReadyAgeS": 114.6457038,
+      "childRssMb": [
+        152.7,
+        134.4
+      ]
+    },
+    {
+      "t": 424,
+      "accepted": 32018,
+      "completed": 27533,
+      "ready": 4472,
+      "running": 13,
+      "oldestReadyAgeS": 115.0450269,
+      "childRssMb": [
+        152.7,
+        134.4
+      ]
+    },
+    {
+      "t": 425,
+      "accepted": 32018,
+      "completed": 27614,
+      "ready": 4391,
+      "running": 13,
+      "oldestReadyAgeS": 115.3067802,
+      "childRssMb": [
+        152.7,
+        134.4
+      ]
+    },
+    {
+      "t": 426,
+      "accepted": 32018,
+      "completed": 27708,
+      "ready": 4298,
+      "running": 12,
+      "oldestReadyAgeS": 114.8739184,
+      "childRssMb": [
+        152.7,
+        134.4
+      ]
+    },
+    {
+      "t": 427,
+      "accepted": 32018,
+      "completed": 27787,
+      "ready": 4217,
+      "running": 14,
+      "oldestReadyAgeS": 113.8608199,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 428,
+      "accepted": 32018,
+      "completed": 27853,
+      "ready": 4150,
+      "running": 15,
+      "oldestReadyAgeS": 114.1135289,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 429,
+      "accepted": 32018,
+      "completed": 27911,
+      "ready": 4096,
+      "running": 11,
+      "oldestReadyAgeS": 114.6329781,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 430,
+      "accepted": 32018,
+      "completed": 27973,
+      "ready": 4032,
+      "running": 13,
+      "oldestReadyAgeS": 115.0896061,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 431,
+      "accepted": 32018,
+      "completed": 28049,
+      "ready": 3953,
+      "running": 16,
+      "oldestReadyAgeS": 115.1540616,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 432,
+      "accepted": 32018,
+      "completed": 28121,
+      "ready": 3881,
+      "running": 16,
+      "oldestReadyAgeS": 115.5368297,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 433,
+      "accepted": 32018,
+      "completed": 28209,
+      "ready": 3797,
+      "running": 12,
+      "oldestReadyAgeS": 115.7582858,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 434,
+      "accepted": 32018,
+      "completed": 28301,
+      "ready": 3706,
+      "running": 11,
+      "oldestReadyAgeS": 115.6746625,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 435,
+      "accepted": 32018,
+      "completed": 28375,
+      "ready": 3628,
+      "running": 15,
+      "oldestReadyAgeS": 114.9219992,
+      "childRssMb": [
+        152.8,
+        134.5
+      ]
+    },
+    {
+      "t": 436,
+      "accepted": 32018,
+      "completed": 28468,
+      "ready": 3538,
+      "running": 12,
+      "oldestReadyAgeS": 113.5203835,
+      "childRssMb": [
+        152.9,
+        134.5
+      ]
+    },
+    {
+      "t": 437,
+      "accepted": 32018,
+      "completed": 28563,
+      "ready": 3445,
+      "running": 10,
+      "oldestReadyAgeS": 113.0754069,
+      "childRssMb": [
+        153.1,
+        134.5
+      ]
+    },
+    {
+      "t": 438,
+      "accepted": 32018,
+      "completed": 28649,
+      "ready": 3354,
+      "running": 15,
+      "oldestReadyAgeS": 111.7087907,
+      "childRssMb": [
+        153.1,
+        134.5
+      ]
+    },
+    {
+      "t": 439,
+      "accepted": 32018,
+      "completed": 28733,
+      "ready": 3272,
+      "running": 13,
+      "oldestReadyAgeS": 111.8297272,
+      "childRssMb": [
+        153.3,
+        134.5
+      ]
+    },
+    {
+      "t": 440,
+      "accepted": 32018,
+      "completed": 28821,
+      "ready": 3186,
+      "running": 11,
+      "oldestReadyAgeS": 111.2795949,
+      "childRssMb": [
+        153.4,
+        134.8
+      ]
+    },
+    {
+      "t": 441,
+      "accepted": 32018,
+      "completed": 28896,
+      "ready": 3110,
+      "running": 12,
+      "oldestReadyAgeS": 110.2056598,
+      "childRssMb": [
+        153.4,
+        134.8
+      ]
+    },
+    {
+      "t": 442,
+      "accepted": 32018,
+      "completed": 28982,
+      "ready": 3023,
+      "running": 13,
+      "oldestReadyAgeS": 107.8791297,
+      "childRssMb": [
+        153.4,
+        134.8
+      ]
+    },
+    {
+      "t": 443,
+      "accepted": 32018,
+      "completed": 29065,
+      "ready": 2942,
+      "running": 11,
+      "oldestReadyAgeS": 107.1614892,
+      "childRssMb": [
+        153.4,
+        134.8
+      ]
+    },
+    {
+      "t": 444,
+      "accepted": 32018,
+      "completed": 29162,
+      "ready": 2845,
+      "running": 11,
+      "oldestReadyAgeS": 106.4639772,
+      "childRssMb": [
+        153.5,
+        134.8
+      ]
+    },
+    {
+      "t": 445,
+      "accepted": 32018,
+      "completed": 29238,
+      "ready": 2764,
+      "running": 16,
+      "oldestReadyAgeS": 106.4059511,
+      "childRssMb": [
+        153.5,
+        134.8
+      ]
+    },
+    {
+      "t": 446,
+      "accepted": 32018,
+      "completed": 29314,
+      "ready": 2691,
+      "running": 13,
+      "oldestReadyAgeS": 106.8483195,
+      "childRssMb": [
+        153.5,
+        134.8
+      ]
+    },
+    {
+      "t": 447,
+      "accepted": 32018,
+      "completed": 29395,
+      "ready": 2609,
+      "running": 14,
+      "oldestReadyAgeS": 106.8925068,
+      "childRssMb": [
+        153.6,
+        134.8
+      ]
+    },
+    {
+      "t": 448,
+      "accepted": 32018,
+      "completed": 29489,
+      "ready": 2516,
+      "running": 13,
+      "oldestReadyAgeS": 106.7760195,
+      "childRssMb": [
+        153.6,
+        134.8
+      ]
+    },
+    {
+      "t": 449,
+      "accepted": 32018,
+      "completed": 29590,
+      "ready": 2418,
+      "running": 10,
+      "oldestReadyAgeS": 106.7888197,
+      "childRssMb": [
+        153.6,
+        135.2
+      ]
+    },
+    {
+      "t": 450,
+      "accepted": 32018,
+      "completed": 29677,
+      "ready": 2328,
+      "running": 13,
+      "oldestReadyAgeS": 106.7643013,
+      "childRssMb": [
+        154.2,
+        135.3
+      ]
+    },
+    {
+      "t": 451,
+      "accepted": 32018,
+      "completed": 29774,
+      "ready": 2229,
+      "running": 15,
+      "oldestReadyAgeS": 106.5670101,
+      "childRssMb": [
+        154.2,
+        135.3
+      ]
+    },
+    {
+      "t": 452,
+      "accepted": 32018,
+      "completed": 29862,
+      "ready": 2142,
+      "running": 14,
+      "oldestReadyAgeS": 106.8002535,
+      "childRssMb": [
+        154.2,
+        135.3
+      ]
+    },
+    {
+      "t": 453,
+      "accepted": 32018,
+      "completed": 29925,
+      "ready": 2076,
+      "running": 17,
+      "oldestReadyAgeS": 107.1273235,
+      "childRssMb": [
+        154.2,
+        135.3
+      ]
+    },
+    {
+      "t": 454,
+      "accepted": 32018,
+      "completed": 29977,
+      "ready": 2029,
+      "running": 12,
+      "oldestReadyAgeS": 107.6832117,
+      "childRssMb": [
+        154.2,
+        135.3
+      ]
+    },
+    {
+      "t": 455,
+      "accepted": 32018,
+      "completed": 30045,
+      "ready": 1961,
+      "running": 12,
+      "oldestReadyAgeS": 108.1908446,
+      "childRssMb": [
+        154.3,
+        135.3
+      ]
+    },
+    {
+      "t": 456,
+      "accepted": 32018,
+      "completed": 30108,
+      "ready": 1898,
+      "running": 12,
+      "oldestReadyAgeS": 108.6696226,
+      "childRssMb": [
+        154.3,
+        137
+      ]
+    },
+    {
+      "t": 457,
+      "accepted": 32018,
+      "completed": 30180,
+      "ready": 1822,
+      "running": 16,
+      "oldestReadyAgeS": 109.2807007,
+      "childRssMb": [
+        154.5,
+        137.4
+      ]
+    },
+    {
+      "t": 458,
+      "accepted": 32018,
+      "completed": 30257,
+      "ready": 1745,
+      "running": 16,
+      "oldestReadyAgeS": 109.5799134,
+      "childRssMb": [
+        154.6,
+        135.3
+      ]
+    },
+    {
+      "t": 459,
+      "accepted": 32018,
+      "completed": 30325,
+      "ready": 1680,
+      "running": 13,
+      "oldestReadyAgeS": 110.1020553,
+      "childRssMb": [
+        154.6,
+        135.4
+      ]
+    },
+    {
+      "t": 460,
+      "accepted": 32018,
+      "completed": 30400,
+      "ready": 1606,
+      "running": 12,
+      "oldestReadyAgeS": 109.4940025,
+      "childRssMb": [
+        154.7,
+        135.4
+      ]
+    },
+    {
+      "t": 461,
+      "accepted": 32018,
+      "completed": 30463,
+      "ready": 1544,
+      "running": 11,
+      "oldestReadyAgeS": 108.8982512,
+      "childRssMb": [
+        154.7,
+        135.4
+      ]
+    },
+    {
+      "t": 462,
+      "accepted": 32018,
+      "completed": 30532,
+      "ready": 1472,
+      "running": 14,
+      "oldestReadyAgeS": 108.2969969,
+      "childRssMb": [
+        154.7,
+        135.4
+      ]
+    },
+    {
+      "t": 463,
+      "accepted": 32018,
+      "completed": 30590,
+      "ready": 1416,
+      "running": 12,
+      "oldestReadyAgeS": 108.5108332,
+      "childRssMb": [
+        154.7,
+        135.4
+      ]
+    },
+    {
+      "t": 464,
+      "accepted": 32018,
+      "completed": 30673,
+      "ready": 1331,
+      "running": 14,
+      "oldestReadyAgeS": 107.6979985,
+      "childRssMb": [
+        154.8,
+        135.4
+      ]
+    },
+    {
+      "t": 465,
+      "accepted": 32018,
+      "completed": 30748,
+      "ready": 1256,
+      "running": 14,
+      "oldestReadyAgeS": 107.9320796,
+      "childRssMb": [
+        154.8,
+        135.4
+      ]
+    },
+    {
+      "t": 466,
+      "accepted": 32018,
+      "completed": 30825,
+      "ready": 1181,
+      "running": 12,
+      "oldestReadyAgeS": 107.334722,
+      "childRssMb": [
+        154.8,
+        135.4
+      ]
+    },
+    {
+      "t": 467,
+      "accepted": 32018,
+      "completed": 30890,
+      "ready": 1117,
+      "running": 11,
+      "oldestReadyAgeS": 106.8703127,
+      "childRssMb": [
+        154.8,
+        135.4
+      ]
+    },
+    {
+      "t": 468,
+      "accepted": 32018,
+      "completed": 30966,
+      "ready": 1039,
+      "running": 13,
+      "oldestReadyAgeS": 106.1365248,
+      "childRssMb": [
+        154.9,
+        135.4
+      ]
+    },
+    {
+      "t": 469,
+      "accepted": 32018,
+      "completed": 31040,
+      "ready": 963,
+      "running": 15,
+      "oldestReadyAgeS": 105.9538369,
+      "childRssMb": [
+        154.9,
+        135.4
+      ]
+    },
+    {
+      "t": 470,
+      "accepted": 32018,
+      "completed": 31128,
+      "ready": 877,
+      "running": 13,
+      "oldestReadyAgeS": 106.4008713,
+      "childRssMb": [
+        155,
+        135.4
+      ]
+    },
+    {
+      "t": 471,
+      "accepted": 32018,
+      "completed": 31204,
+      "ready": 801,
+      "running": 13,
+      "oldestReadyAgeS": 106.8277975,
+      "childRssMb": [
+        155.1,
+        135.4
+      ]
+    },
+    {
+      "t": 472,
+      "accepted": 32018,
+      "completed": 31299,
+      "ready": 708,
+      "running": 11,
+      "oldestReadyAgeS": 107.3337755,
+      "childRssMb": [
+        155.1,
+        135.4
+      ]
+    },
+    {
+      "t": 473,
+      "accepted": 32018,
+      "completed": 31373,
+      "ready": 631,
+      "running": 14,
+      "oldestReadyAgeS": 107.7867071,
+      "childRssMb": [
+        155.1,
+        135.4
+      ]
+    },
+    {
+      "t": 474,
+      "accepted": 32018,
+      "completed": 31450,
+      "ready": 553,
+      "running": 15,
+      "oldestReadyAgeS": 108.0313263,
+      "childRssMb": [
+        155.1,
+        135.4
+      ]
+    },
+    {
+      "t": 475,
+      "accepted": 32018,
+      "completed": 31536,
+      "ready": 468,
+      "running": 14,
+      "oldestReadyAgeS": 108.4140089,
+      "childRssMb": [
+        155.1,
+        135.4
+      ]
+    },
+    {
+      "t": 476,
+      "accepted": 32018,
+      "completed": 31614,
+      "ready": 392,
+      "running": 12,
+      "oldestReadyAgeS": 108.8422132,
+      "childRssMb": [
+        155.1,
+        135.4
+      ]
+    },
+    {
+      "t": 477,
+      "accepted": 32018,
+      "completed": 31674,
+      "ready": 332,
+      "running": 12,
+      "oldestReadyAgeS": 109.337528,
+      "childRssMb": [
+        155.1,
+        135.4
+      ]
+    },
+    {
+      "t": 478,
+      "accepted": 32018,
+      "completed": 31747,
+      "ready": 258,
+      "running": 13,
+      "oldestReadyAgeS": 109.3048328,
+      "childRssMb": [
+        155.1,
+        135.4
+      ]
+    },
+    {
+      "t": 479,
+      "accepted": 32018,
+      "completed": 31835,
+      "ready": 168,
+      "running": 15,
+      "oldestReadyAgeS": 109.6498152,
+      "childRssMb": [
+        155.3,
+        135.4
+      ]
+    },
+    {
+      "t": 480,
+      "accepted": 32018,
+      "completed": 31915,
+      "ready": 90,
+      "running": 13,
+      "oldestReadyAgeS": 110.2791396,
+      "childRssMb": [
+        155.4,
+        135.4
+      ]
+    },
+    {
+      "t": 481,
+      "accepted": 32018,
+      "completed": 31978,
+      "ready": 29,
+      "running": 11,
+      "oldestReadyAgeS": 110.874491,
+      "childRssMb": [
+        155.4,
+        135.4
+      ]
+    },
+    {
+      "t": 482,
+      "accepted": 32018,
+      "completed": 32018,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        155.4,
+        135.4
+      ]
+    }
+  ],
+  "recoveryAfterOverloadS": null,
+  "recoveryAfterKillS": null,
+  "oldestReadyAgeMaxS": 230.2872778,
+  "safety": {
+    "settleSeconds": 2.2,
+    "runStates": {
+      "completed": 32018
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 0,
+    "observedCompleted": 0,
+    "storeCompleted": 32018,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 0,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true
+  },
+  "survivorBodies": {
+    "worker-2": "bodies 16146 reexecuted 0",
+    "worker-3": "bodies 9098 reexecuted 0"
+  },
+  "counters": {
+    "spans:runwick.workflow.start": 32018,
+    "started": 32018
+  },
+  "exitCode": 0
+}

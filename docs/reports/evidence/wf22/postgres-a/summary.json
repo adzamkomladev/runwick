@@ -1,0 +1,388 @@
+{
+ "meta": {
+  "store": "postgres",
+  "scenario": "a",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "/root/.cache/runwick-wf22/control-v0.3.0/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-13T14:49:35Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "drain-s16": {
+   "control": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.66,
+     5.56,
+     4.47
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 630.8,
+      "values": [
+       548.4,
+       761.2,
+       630.8
+      ]
+     },
+     "latency p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "failed dispatch": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "unreg": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.97,
+     5.79,
+     4.61
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 691.8,
+      "values": [
+       691.2,
+       743.4,
+       691.8
+      ]
+     },
+     "latency p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "failed dispatch": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 1.096702599873177,
+     "min": 0.9766158696794534,
+     "max": 1.2603938730853392,
+     "pairs": 3
+    }
+   },
+   "idle": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.58,
+     4.54,
+     5.82
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 652.7,
+      "values": [
+       652.7,
+       702.7,
+       586.4
+      ]
+     },
+     "latency p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "failed dispatch": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 0.9296131896005073,
+     "min": 0.9231476615869679,
+     "max": 1.190189642596645,
+     "pairs": 3
+    }
+   }
+  },
+  "drain-s64": {
+   "control": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.8,
+     4.48,
+     4.25
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 1660.7,
+      "values": [
+       1660.7,
+       1728.4,
+       1350.7
+      ]
+     },
+     "latency p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "failed dispatch": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "unreg": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.31,
+     5.19,
+     3.8
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 1458.1,
+      "values": [
+       1458.1,
+       1538.8,
+       1329.1
+      ]
+     },
+     "latency p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "failed dispatch": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 0.8903031705623697,
+     "min": 0.8780032516408742,
+     "max": 0.9840082919967423,
+     "pairs": 3
+    }
+   },
+   "idle": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.79,
+     5.0,
+     4.33
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 1449,
+      "values": [
+       1376.7,
+       1691,
+       1449
+      ]
+     },
+     "latency p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "failed dispatch": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 0.9783614903957417,
+     "min": 0.8289877762389354,
+     "max": 1.072777078551862,
+     "pairs": 3
+    }
+   }
+  },
+  "steady-r200": {
+   "control": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.39,
+     4.0,
+     5.3
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 199.3,
+      "values": [
+       199.9,
+       198.2,
+       199.3
+      ]
+     },
+     "latency p99 ms": {
+      "median": 834.86,
+      "values": [
+       164.25,
+       6120.56,
+       834.86
+      ]
+     },
+     "failed dispatch": {
+      "median": 34,
+      "values": [
+       0,
+       104,
+       34
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "unreg": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.56,
+     4.01,
+     5.36
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 199.9,
+      "values": [
+       199.8,
+       199.9,
+       199.9
+      ]
+     },
+     "latency p99 ms": {
+      "median": 369.87,
+      "values": [
+       296.39,
+       369.87,
+       382.58
+      ]
+     },
+     "failed dispatch": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 1.0030105368790767,
+     "min": 0.9994997498749375,
+     "max": 1.008577194752775,
+     "pairs": 3
+    }
+   },
+   "idle": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.85,
+     3.68,
+     4.2
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 199.9,
+      "values": [
+       199.8,
+       199.9,
+       199.9
+      ]
+     },
+     "latency p99 ms": {
+      "median": 325.97,
+      "values": [
+       716.67,
+       186.72,
+       325.97
+      ]
+     },
+     "failed dispatch": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 1.0030105368790767,
+     "min": 0.9994997498749375,
+     "max": 1.008577194752775,
+     "pairs": 3
+    }
+   }
+  }
+ }
+}

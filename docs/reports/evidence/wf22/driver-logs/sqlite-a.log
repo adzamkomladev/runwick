@@ -1,0 +1,58 @@
+11:03:34 sqlite a r1-drain-s16-control (load 0.59)
+11:04:07 sqlite a r1-drain-s16-unreg (load 1.96)
+11:04:35 sqlite a r1-drain-s16-idle (load 2.61)
+11:05:06 sqlite a r1-drain-s64-control (load 2.81)
+11:05:31 sqlite a r1-drain-s64-unreg (load 4.05)
+11:05:53 sqlite a r1-drain-s64-idle (load 3.24)
+11:06:22 sqlite a r1-steady-r200-control (load 3.48)
+11:07:24 sqlite a r1-steady-r200-unreg (load 3.99)
+11:08:25 sqlite a r1-steady-r200-idle (load 3.10)
+11:09:26 sqlite a r2-drain-s16-unreg (load 3.53)
+11:09:59 sqlite a r2-drain-s16-idle (load 3.35)
+11:10:35 sqlite a r2-drain-s16-control (load 3.69)
+11:11:09 sqlite a r2-drain-s64-unreg (load 3.07)
+11:11:33 sqlite a r2-drain-s64-idle (load 2.74)
+11:11:52 sqlite a r2-drain-s64-control (load 2.66)
+11:12:13 sqlite a r2-steady-r200-unreg (load 2.46)
+11:13:14 sqlite a r2-steady-r200-idle (load 3.12)
+11:14:15 sqlite a r2-steady-r200-control (load 3.02)
+11:15:16 sqlite a r3-drain-s16-idle (load 3.52)
+11:15:51 sqlite a r3-drain-s16-control (load 3.42)
+11:16:20 sqlite a r3-drain-s16-unreg (load 2.84)
+11:16:49 sqlite a r3-drain-s64-idle (load 2.44)
+11:17:19 sqlite a r3-drain-s64-control (load 3.43)
+11:17:43 sqlite a r3-drain-s64-unreg (load 2.97)
+11:18:10 sqlite a r3-steady-r200-idle (load 3.37)
+11:19:11 sqlite a r3-steady-r200-control (load 3.43)
+11:20:12 sqlite a r3-steady-r200-unreg (load 4.57)
+# WF22 A on sqlite (screen)
+
+Commit 262fe2f81e, host vmi3696848 (8 cores), SDK 10.0.403, 3 rounds, started 2026-12-13T11:03:34Z.
+
+## drain-s16 (baseline control)
+
+| arm | runs | ok | safety | load1 | completions/s | latency p99 ms | failed dispatch | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|
+| control | 3 | 3 | 3/3 | 3.42 | 760.7 | — | 0 | baseline |
+| unreg | 3 | 3 | 3/3 | 2.84 | 865.9 | — | 0 | 1.043 (0.972..1.262, n=3) |
+| idle | 3 | 3 | 3/3 | 3.35 | 737.4 | — | 0 | 1.002 (0.808..1.037, n=3) |
+
+## drain-s64 (baseline control)
+
+| arm | runs | ok | safety | load1 | completions/s | latency p99 ms | failed dispatch | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|
+| control | 3 | 3 | 3/3 | 2.81 | 1242.3 | — | 0 | baseline |
+| unreg | 3 | 3 | 3/3 | 3.07 | 1179.4 | — | 0 | 0.874 (0.791..1.144, n=3) |
+| idle | 3 | 3 | 3/3 | 2.74 | 862.8 | — | 0 | 0.782 (0.673..1.136, n=3) |
+
+## steady-r200 (baseline control)
+
+| arm | runs | ok | safety | load1 | completions/s | latency p99 ms | failed dispatch | paired ratio (median, spread) |
+|---|---|---|---|---|---|---|---|---|
+| control | 3 | 3 | 3/3 | 3.43 | 198.1 | 609.07 | 104 | baseline |
+| unreg | 3 | 3 | 3/3 | 3.99 | 199.8 | 274.21 | 0 | 1.008 (1.001..1.021, n=3) |
+| idle | 3 | 3 | 3/3 | 3.12 | 199.6 | 349.99 | 0 | 1.008 (1.000..1.019, n=3) |
+
+Safety: a run passes when, after settling, no run is ready or running, no activation job is eligible and unfinished, every run seen complete is completed in the store (and a sample has all its steps), and no step body or completion happened twice.
+
+evidence: docs/reports/evidence/wf22/sqlite-a

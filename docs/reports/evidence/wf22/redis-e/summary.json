@@ -1,0 +1,305 @@
+{
+ "meta": {
+  "store": "redis",
+  "scenario": "e",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-14T02:56:44Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "resume": {
+   "k1": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     2.98,
+     3.41,
+     4.43
+    ],
+    "metrics": {
+     "cold resume p99 ms": {
+      "median": 2810.843,
+      "values": [
+       2392.713,
+       4405.837,
+       2810.843
+      ]
+     },
+     "cold p50": {
+      "median": 1947.47,
+      "values": [
+       1766.325,
+       2127.56,
+       1947.47
+      ]
+     },
+     "warm resume p99 ms": {
+      "median": 3819.851,
+      "values": [
+       2741.51,
+       5469.296,
+       3819.851
+      ]
+     },
+     "warm p50": {
+      "median": 2497.133,
+      "values": [
+       2057.823,
+       4514.831,
+       2497.133
+      ]
+     },
+     "bytes decoded p99": {
+      "median": 1092,
+      "values": [
+       1092,
+       1092,
+       1092
+      ]
+     },
+     "PG tx/resume": {
+      "median": null,
+      "values": []
+     },
+     "Redis cmds/resume": {
+      "median": 165.8,
+      "values": [
+       165.35,
+       167.045,
+       165.8
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "cold.signalToResumeMs.p99",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "k10": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.29,
+     3.48,
+     4.27
+    ],
+    "metrics": {
+     "cold resume p99 ms": {
+      "median": 2708.093,
+      "values": [
+       2708.093,
+       2616.572,
+       2777.041
+      ]
+     },
+     "cold p50": {
+      "median": 2001.876,
+      "values": [
+       2001.876,
+       1801.886,
+       2077.074
+      ]
+     },
+     "warm resume p99 ms": {
+      "median": 2831.375,
+      "values": [
+       2831.375,
+       2636.429,
+       3572.258
+      ]
+     },
+     "warm p50": {
+      "median": 2057.402,
+      "values": [
+       2057.402,
+       1903.742,
+       2397.054
+      ]
+     },
+     "bytes decoded p99": {
+      "median": 1300,
+      "values": [
+       1300,
+       1300,
+       1300
+      ]
+     },
+     "PG tx/resume": {
+      "median": null,
+      "values": []
+     },
+     "Redis cmds/resume": {
+      "median": 174.6,
+      "values": [
+       175.41,
+       174.37,
+       174.6
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "cold.signalToResumeMs.p99",
+     "median": 0.987974426177485,
+     "min": 0.5938876086428072,
+     "max": 1.131808537003811,
+     "pairs": 3
+    }
+   },
+   "k100": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.84,
+     3.5,
+     3.52
+    ],
+    "metrics": {
+     "cold resume p99 ms": {
+      "median": 2031.99,
+      "values": [
+       2031.99,
+       1958.128,
+       2710.337
+      ]
+     },
+     "cold p50": {
+      "median": 1519.341,
+      "values": [
+       1519.341,
+       1459.204,
+       2041.894
+      ]
+     },
+     "warm resume p99 ms": {
+      "median": 2367.816,
+      "values": [
+       2036.247,
+       2367.816,
+       2776.678
+      ]
+     },
+     "warm p50": {
+      "median": 1712.725,
+      "values": [
+       1541.505,
+       1712.725,
+       1928.697
+      ]
+     },
+     "bytes decoded p99": {
+      "median": 2080,
+      "values": [
+       2080,
+       2080,
+       2080
+      ]
+     },
+     "PG tx/resume": {
+      "median": null,
+      "values": []
+     },
+     "Redis cmds/resume": {
+      "median": 300.9,
+      "values": [
+       300.9,
+       299.78,
+       301.88
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "cold.signalToResumeMs.p99",
+     "median": 0.849241008010572,
+     "min": 0.4444395015067511,
+     "max": 0.9642434671733712,
+     "pairs": 3
+    }
+   },
+   "k1000": {
+    "runs": 3,
+    "ok": 0,
+    "safetyPass": 0,
+    "load1": [
+     3.39,
+     3.93,
+     4.05
+    ],
+    "metrics": {
+     "cold resume p99 ms": {
+      "median": 2651.352,
+      "values": [
+       1617.552,
+       2651.352,
+       2812.989
+      ]
+     },
+     "cold p50": {
+      "median": 2012.924,
+      "values": [
+       1305.224,
+       2012.924,
+       2296.74
+      ]
+     },
+     "warm resume p99 ms": {
+      "median": 2251.107,
+      "values": [
+       1922.607,
+       3088.033,
+       2251.107
+      ]
+     },
+     "warm p50": {
+      "median": 1688.982,
+      "values": [
+       1236.198,
+       2523.341,
+       1688.982
+      ]
+     },
+     "bytes decoded p99": {
+      "median": 2080,
+      "values": [
+       2080,
+       2080,
+       2080
+      ]
+     },
+     "PG tx/resume": {
+      "median": null,
+      "values": []
+     },
+     "Redis cmds/resume": {
+      "median": 1545.2,
+      "values": [
+       1538.1,
+       1549,
+       1545.2
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "cold.signalToResumeMs.p99",
+     "median": 0.6760326039938763,
+     "min": 0.6017816818915451,
+     "max": 1.000763472026008,
+     "pairs": 3
+    }
+   }
+  }
+ }
+}

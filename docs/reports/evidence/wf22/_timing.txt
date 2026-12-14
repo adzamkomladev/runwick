@@ -1,0 +1,43 @@
+=== START sqlite a pairs=3 2026-12-13T11:03:34Z load 0.59 1.71 2.12
+=== END sqlite a rc=0 secs=1060 2026-12-13T11:21:14Z load 2.99 3.21 2.90
+=== START sqlite b pairs=3 2026-12-13T11:21:14Z load 2.99 3.21 2.90
+=== END sqlite b rc=0 secs=1090 2026-12-13T11:39:24Z load 6.33 5.21 4.05
+=== START sqlite c pairs=3 2026-12-13T11:39:24Z load 6.33 5.21 4.05
+=== END sqlite c rc=0 secs=3806 2026-12-13T12:42:50Z load 2.68 2.99 3.33
+=== START sqlite d pairs=3 2026-12-13T12:42:50Z load 2.68 2.99 3.33
+=== END sqlite d rc=1 secs=4752 2026-12-13T14:02:02Z load 1.43 2.31 2.52
+=== START sqlite e pairs=3 2026-12-13T14:02:02Z load 1.43 2.31 2.52
+=== END sqlite e rc=1 secs=209 2026-12-13T14:05:31Z load 4.12 3.10 2.78
+=== START sqlite f pairs=3 2026-12-13T14:05:31Z load 4.12 3.10 2.78
+=== END sqlite f rc=0 secs=1445 2026-12-13T14:29:36Z load 3.39 2.91 2.76
+=== START sqlite g pairs=3 2026-12-13T14:29:36Z load 3.39 2.91 2.76
+=== END sqlite g rc=0 secs=1194 2026-12-13T14:49:30Z load 3.98 4.07 3.68
+=== START postgres a pairs=3 2026-12-13T14:49:30Z load 3.98 4.07 3.68
+=== END postgres a rc=0 secs=1037 2026-12-13T15:06:47Z load 4.51 4.77 4.37
+=== START postgres b pairs=3 2026-12-13T15:06:47Z load 4.51 4.77 4.37
+=== END postgres b rc=0 secs=3634 2026-12-13T16:07:21Z load 5.34 4.87 4.59
+=== START postgres c pairs=3 2026-12-13T16:07:21Z load 5.34 4.87 4.59
+=== END postgres c rc=1 secs=4671 2026-12-13T17:25:12Z load 5.54 5.27 5.10
+=== START postgres d pairs=3 2026-12-13T17:25:12Z load 5.54 5.27 5.10
+=== END postgres d rc=1 secs=12237 2026-12-13T20:49:09Z load 6.91 5.52 5.49
+=== START postgres e pairs=3 2026-12-13T20:49:09Z load 6.91 5.52 5.49
+=== END postgres e rc=1 secs=1293 2026-12-13T21:10:42Z load 6.35 5.13 5.01
+=== START postgres f pairs=3 2026-12-13T21:10:42Z load 6.35 5.13 5.01
+=== END postgres f rc=0 secs=5468 2026-12-13T22:41:50Z load 4.75 4.88 4.95
+=== START postgres g pairs=3 2026-12-13T22:41:50Z load 4.75 4.88 4.95
+=== END postgres g rc=0 secs=2517 2026-12-13T23:23:47Z load 5.38 8.25 9.14
+=== START redis a pairs=3 2026-12-13T23:23:47Z load 5.38 8.25 9.14
+=== END redis a rc=0 secs=1128 2026-12-13T23:42:35Z load 4.20 4.68 5.85
+=== START redis b pairs=3 2026-12-13T23:42:35Z load 4.20 4.68 5.85
+=== END redis b rc=0 secs=2263 2026-12-14T00:20:18Z load 3.41 3.93 4.30
+=== START redis c pairs=3 2026-12-14T00:20:18Z load 3.41 3.93 4.30
+=== END redis c rc=1 secs=4619 2026-12-14T01:37:17Z load 5.43 5.67 5.05
+=== START redis d pairs=3 2026-12-14T01:37:17Z load 5.43 5.67 5.05
+=== END redis d rc=1 secs=4765 2026-12-14T02:56:42Z load 2.80 3.28 3.68
+=== START redis e pairs=3 2026-12-14T02:56:42Z load 2.80 3.28 3.68
+=== END redis e rc=1 secs=499 2026-12-14T03:05:01Z load 3.93 3.83 3.78
+=== START redis f pairs=3 2026-12-14T03:05:01Z load 3.93 3.83 3.78
+=== END redis f rc=0 secs=2629 2026-12-14T03:48:50Z load 4.46 3.93 3.74
+=== START redis g pairs=3 2026-12-14T03:48:50Z load 4.46 3.93 3.74
+=== END redis g rc=0 secs=1581 2026-12-14T04:15:11Z load 4.59 4.78 4.70
+TOTAL secs=61897

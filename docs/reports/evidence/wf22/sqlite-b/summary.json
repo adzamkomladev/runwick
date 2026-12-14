@@ -1,0 +1,249 @@
+{
+ "meta": {
+  "store": "sqlite",
+  "scenario": "b",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-13T11:21:14Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "drain": {
+   "job": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     2.99,
+     5.22,
+     6.55
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 697.5,
+      "values": [
+       794.9,
+       646.6,
+       697.5
+      ]
+     },
+     "committed steps/s": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "checkpoint p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "PG tx/step": {
+      "median": null,
+      "values": []
+     },
+     "Redis cmds/step": {
+      "median": null,
+      "values": []
+     },
+     "checkpoints/step": {
+      "median": null,
+      "values": []
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "wf1": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.34,
+     2.37,
+     6.48
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 136.1,
+      "values": [
+       148.8,
+       132,
+       136.1
+      ]
+     },
+     "committed steps/s": {
+      "median": 136.1,
+      "values": [
+       148.8,
+       132,
+       136.1
+      ]
+     },
+     "checkpoint p99 ms": {
+      "median": 62.312,
+      "values": [
+       50.793,
+       89.688,
+       62.312
+      ]
+     },
+     "PG tx/step": {
+      "median": null,
+      "values": []
+     },
+     "Redis cmds/step": {
+      "median": null,
+      "values": []
+     },
+     "checkpoints/step": {
+      "median": 1.0,
+      "values": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "committedStepsPerSec",
+     "median": 0.19512544802867382,
+     "min": 0.18719335765505096,
+     "max": 0.20414475719146302,
+     "pairs": 3
+    }
+   },
+   "wf10": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.43,
+     2.73,
+     5.7
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 57,
+      "values": [
+       65.9,
+       49.1,
+       57
+      ]
+     },
+     "committed steps/s": {
+      "median": 569.7,
+      "values": [
+       658.6,
+       490.9,
+       569.7
+      ]
+     },
+     "checkpoint p99 ms": {
+      "median": 54.211,
+      "values": [
+       34.157,
+       80.307,
+       54.211
+      ]
+     },
+     "PG tx/step": {
+      "median": null,
+      "values": []
+     },
+     "Redis cmds/step": {
+      "median": null,
+      "values": []
+     },
+     "checkpoints/step": {
+      "median": 1.0,
+      "values": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "committedStepsPerSec",
+     "median": 0.8167741935483872,
+     "min": 0.7592019795855243,
+     "max": 0.8285318908038748,
+     "pairs": 3
+    }
+   },
+   "wf100": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     2.82,
+     4.49,
+     6.11
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 9.6,
+      "values": [
+       9.6,
+       8.1,
+       9.6
+      ]
+     },
+     "committed steps/s": {
+      "median": 955,
+      "values": [
+       964.2,
+       807.3,
+       955
+      ]
+     },
+     "checkpoint p99 ms": {
+      "median": 35.045,
+      "values": [
+       34.271,
+       53.82,
+       35.045
+      ]
+     },
+     "PG tx/step": {
+      "median": null,
+      "values": []
+     },
+     "Redis cmds/step": {
+      "median": null,
+      "values": []
+     },
+     "checkpoints/step": {
+      "median": 1.0,
+      "values": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "committedStepsPerSec",
+     "median": 1.2485307763686977,
+     "min": 1.2129827651276892,
+     "max": 1.3691756272401434,
+     "pairs": 3
+    }
+   }
+  }
+ }
+}

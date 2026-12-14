@@ -1,0 +1,4 @@
+  ready
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  bodies 13914 reexecuted 0

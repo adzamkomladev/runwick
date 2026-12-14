@@ -1,0 +1,243 @@
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "drain",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "insertSeconds": 2.949,
+  "insertCalls": 8,
+  "readyBeforeStart": {
+    "pending": 20000,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 20000,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  },
+  "progress": [
+    [
+      1,
+      437
+    ],
+    [
+      2,
+      1040
+    ],
+    [
+      3,
+      1612
+    ],
+    [
+      4,
+      2165
+    ],
+    [
+      5,
+      2792
+    ],
+    [
+      6,
+      3336
+    ],
+    [
+      7,
+      3766
+    ],
+    [
+      8,
+      4078
+    ],
+    [
+      9,
+      4486
+    ],
+    [
+      10,
+      4833
+    ],
+    [
+      11,
+      5230
+    ],
+    [
+      12,
+      5727
+    ],
+    [
+      13,
+      6458
+    ],
+    [
+      14,
+      7115
+    ],
+    [
+      15,
+      7637
+    ],
+    [
+      16,
+      8159
+    ],
+    [
+      17,
+      8834
+    ],
+    [
+      18,
+      9480
+    ],
+    [
+      19,
+      10018
+    ],
+    [
+      20,
+      10708
+    ],
+    [
+      21,
+      11356
+    ],
+    [
+      22,
+      12026
+    ],
+    [
+      23,
+      12630
+    ],
+    [
+      24,
+      13284
+    ],
+    [
+      25,
+      13884
+    ],
+    [
+      26,
+      14558
+    ],
+    [
+      27,
+      15208
+    ],
+    [
+      28,
+      15820
+    ],
+    [
+      29,
+      16357
+    ],
+    [
+      30,
+      16892
+    ],
+    [
+      31,
+      17512
+    ],
+    [
+      32,
+      18108
+    ],
+    [
+      33,
+      18617
+    ],
+    [
+      34,
+      19157
+    ],
+    [
+      35,
+      19698
+    ]
+  ],
+  "clocks": {
+    "workerStartSeconds": 35.461,
+    "firstClaimSeconds": 35.463,
+    "firstClaimJobsPerSec": 564,
+    "workerStartJobsPerSec": 564
+  },
+  "jobs": 20000,
+  "accepted": 20000,
+  "failedDispatch": 0,
+  "finished": 20000,
+  "drained": true,
+  "drainWriteCommits": null,
+  "startToFirstClaimMs": 73.6,
+  "drainSeconds": 35.463,
+  "completionsPerSec": 564,
+  "window": {
+    "startUtc": "2026-12-13T23:23:54.344Z",
+    "endUtc": "2026-12-13T23:24:29.807Z"
+  },
+  "finishReplayed": 0,
+  "batchClaims": 2950,
+  "reservesSent": 2951,
+  "claimsInFlightHighWater": 0,
+  "invocations": 20000,
+  "finishesSent": 20000,
+  "finishManyCalls": 2273,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 188182528,
+  "gc": {
+    "pauseTotalMs": 371.3,
+    "pauseTimePercentage": 0.93,
+    "gen0": 87,
+    "gen1": 39,
+    "gen2": 7,
+    "allocatedMB": 1076.7,
+    "serverGC": true
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "redis",
+    "mode": "drain",
+    "payloadBytes": 1024,
+    "callers": 8,
+    "workerSlots": 16,
+    "producerSlots": 8,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": true,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 0,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 20000,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 0,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}

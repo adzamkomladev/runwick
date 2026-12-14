@@ -1,0 +1,323 @@
+{
+ "meta": {
+  "store": "sqlite",
+  "scenario": "c",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-13T11:39:24Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "steady-r200-body0": {
+   "job": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     6.33,
+     4.59,
+     2.16
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 188,
+      "values": [
+       187,
+       188,
+       188.2
+      ]
+     },
+     "offer->done p50": {
+      "median": 127.539,
+      "values": [
+       104.788,
+       134.334,
+       127.539
+      ]
+     },
+     "offer->done p95": {
+      "median": 488.409,
+      "values": [
+       431.047,
+       488.409,
+       494.025
+      ]
+     },
+     "offer->done p99": {
+      "median": 758.92,
+      "values": [
+       628.21,
+       775.485,
+       758.92
+      ]
+     },
+     "refused": {
+      "median": 3541,
+      "values": [
+       3907,
+       3541,
+       3515
+      ]
+     },
+     "unknown": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "done in window %": {
+      "median": 94.367,
+      "values": [
+       97.162,
+       93.967,
+       94.367
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "wf": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.95,
+     4.95,
+     4.48
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 80.7,
+      "values": [
+       86.2,
+       60.5,
+       80.7
+      ]
+     },
+     "offer->done p50": {
+      "median": 28112.142,
+      "values": [
+       25288.116,
+       33572.867,
+       28112.142
+      ]
+     },
+     "offer->done p95": {
+      "median": 37569.451,
+      "values": [
+       29930.492,
+       40251.569,
+       37569.451
+      ]
+     },
+     "offer->done p99": {
+      "median": 41327.946,
+      "values": [
+       30980.902,
+       45395.746,
+       41327.946
+      ]
+     },
+     "refused": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "unknown": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "done in window %": {
+      "median": 35.19,
+      "values": [
+       39.681,
+       27.119,
+       35.19
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 0.42879914984059514,
+     "min": 0.32180851063829785,
+     "max": 0.4609625668449198,
+     "pairs": 3
+    }
+   }
+  },
+  "steady-r200-body10": {
+   "job": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.23,
+     3.64,
+     3.83
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 189.1,
+      "values": [
+       190.9,
+       164.6,
+       189.1
+      ]
+     },
+     "offer->done p50": {
+      "median": 136.191,
+      "values": [
+       115.401,
+       296.328,
+       136.191
+      ]
+     },
+     "offer->done p95": {
+      "median": 529.81,
+      "values": [
+       413.662,
+       653.407,
+       529.81
+      ]
+     },
+     "offer->done p99": {
+      "median": 768.913,
+      "values": [
+       655.908,
+       1364.271,
+       768.913
+      ]
+     },
+     "refused": {
+      "median": 3251,
+      "values": [
+       2711,
+       10587,
+       3251
+      ]
+     },
+     "unknown": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "done in window %": {
+      "median": 94.308,
+      "values": [
+       97.129,
+       86.629,
+       94.308
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "wf": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.33,
+     4.98,
+     2.73
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 78.3,
+      "values": [
+       88,
+       76.6,
+       78.3
+      ]
+     },
+     "offer->done p50": {
+      "median": 28254.989,
+      "values": [
+       25468.654,
+       28254.989,
+       28348.739
+      ]
+     },
+     "offer->done p95": {
+      "median": 38339.716,
+      "values": [
+       38339.716,
+       42245.54,
+       33696.791
+      ]
+     },
+     "offer->done p99": {
+      "median": 47225.229,
+      "values": [
+       52522.779,
+       47225.229,
+       35471.52
+      ]
+     },
+     "refused": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "unknown": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "done in window %": {
+      "median": 34.798,
+      "values": [
+       41.129,
+       33.704,
+       34.798
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 0.4609743321110529,
+     "min": 0.4140666314119513,
+     "max": 0.46537059538274606,
+     "pairs": 3
+    }
+   }
+  }
+ }
+}

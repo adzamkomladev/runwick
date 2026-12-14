@@ -1,10 +1,10 @@
 # Runwick Workflows: base handoff report (B8)
 
-13 December 2026 · First full draft · Branch `workflows/b0`
+13 December 2026 · Handoff version, 14 December · Branch `workflows/b0`
 
 This report hands the integrated Workflows base (milestones B0–B8 and D0) to the independent reviewer, GPT Sol 6.2, for P0. It follows the "Base handoff" section of the [delivery plan](../plans/durable-workflows-plan.md#base-handoff) and the [test and qualification plan](../plans/durable-workflows-test-plan.md).
 
-WF21, WF23 and WF43 ran on the final code on 13 December. The WF22 benchmarks are running; their section has the structure, the budgets and the commands, and `<!-- RESULTS PENDING -->` where the numbers go.
+WF21, WF23 and WF43 ran on the final code on 13 December and pass. WF22 ran on every store from 13 December 11:03 to 14 December 04:15 UTC and **fails its performance budgets on all three stores**; see [section 12](#12-wf22-performance). This version is handed off with the gaps listed in [section 18](#18-known-gaps-and-residual-risks), on the owner's decision.
 
 ## Contents
 
@@ -32,12 +32,12 @@ WF21, WF23 and WF43 ran on the final code on 13 December. The WF22 benchmarks ar
 
 ## 1. Summary
 
-- **Code under review:** `fa6c1df7` on `workflows/b0` (local branch, not pushed). It is the merge of the last SQLite and attribute-order fix (`fa65c7bf`) into the B8 coverage work. The base commit for the plan's "freeze" is the commit that adds this report and the pending evidence. It is not fixed yet.
+- **Code under review:** `fa6c1df7` on `workflows/b0` (local branch, not pushed). It is the merge of the last SQLite and attribute-order fix (`fa65c7bf`) into the B8 coverage work. The frozen base commit is the one that adds this report version and the WF22 evidence; its hash is given in the commit message and in the handoff note, since a commit cannot name itself.
 - **All three stores run the same shared test bodies.** Fourteen shared test bases in `tests/Runwick.Harness/Workflows` run on PostgreSQL and Redis; thirteen run on SQLite (the query-budget base has no SQLite class). The HTTP, CLI and dashboard workflow tests run on all three stores through `StoreKinds.All`. The browser flows ran on all three stores.
 - **Latest whole-project results.** On `a3eae039` (the code just before the final SQLite-only fix): 2,219 passed, 9 failed, 6 skipped. All 9 failures passed 3 of 3 when run alone; 8 are known load or environment issues and 1 was the SQLite group-commit count, fixed afterwards. On the final code, SQLite passed whole-project runs three times (250 passed, 1 skipped by design). See [section 7](#7-test-runs-and-artifacts).
-- **Per-store verdicts.** 10 of the 40 test-based cases pass on all three stores. A further 3 store verdicts pass (WF10 on SQLite, WF44 on PostgreSQL and SQLite). The rest are **partial**: their tests pass, but at least one clause the test plan names has no test I could find. 4 cases (WF21, WF22, WF23, WF43) are **pending** evidence runs. No case has a failing test. See [section 8](#8-conformance-verdicts-per-store-wf01wf44).
+- **Per-store verdicts.** 10 of the 40 test-based cases pass on all three stores. A further 3 store verdicts pass (WF10 on SQLite, WF44 on PostgreSQL and SQLite). The rest are **partial**: their tests pass, but at least one clause the test plan names has no test I could find. WF21 and WF23 pass on every store; WF43 is partial. **WF22 fails** its budgets on every store (no failing test; the failures are performance budgets, plus one open completion-count defect).  See [section 8](#8-conformance-verdicts-per-store-wf01wf44).
 - **Review gate.** GPT 6.3 Astra (high) reviewed the base in six rounds and said yes to P0–P3 at round 6. The later SQLite group-commit and attribute-order fix went through seven more Astra rounds; round 7 passed. See [section 17](#17-review-gate-history-astra).
-- **Plan checklist status.** Not every box in the "Base handoff" checklist can be ticked yet. The open items are the four evidence runs, the one-hour mixed run per store, the gaps in [section 18](#18-known-gaps-and-residual-risks) and the CI extension.
+- **Plan checklist status.** Not every box in the "Base handoff" checklist is ticked. Handed off with these open: WF22 budget failures and the open completion-count defect in C, the one-hour mixed run per store (not run), the gaps in [section 18](#18-known-gaps-and-residual-risks) and the CI extension.
 
 ## 2. What is handed over
 
@@ -199,7 +199,7 @@ Each test carries a `[Trait("Case", "WFnn")]` with the plan's numbering, so `--f
 - **pass**: every observation the test plan requires for the case has a test that runs on that store and passed in the latest run of it.
 - **partial**: the case's tests pass on that store, but at least one clause named in the test plan has no test that I could find. The gap is named.
 - **flaky**: the case's tests passed, but one failed under load in a whole-project run and passed 3 of 3 alone. The plan does not accept a flaky pass.
-- **pending**: an evidence case whose run is still going.
+- **pending**: an evidence case not yet run (none remain).
 
 "No test found" means I searched the tests by case trait, test name and keyword and found nothing. It does not prove a gap. The reviewer should treat each such line as a question. I built the table by reading test code and run logs only; I ran nothing.
 
@@ -230,7 +230,7 @@ The starting point was the clause matrix written at `d5c00c91` (`$WF/matrix-out.
 | WF19 telemetry | partial | partial | partial / flaky | `WorkflowTelemetrySafetyTests.Success_backoff_replay_child_work_and_cancellation_emit_the_frozen_names_…`, `A_commit_whose_reply_is_lost_is_counted_once_or_not_at_all_…`, `A_throwing_or_blocking_listener_…`; `WorkflowTelemetryTests.A_run_emits_bounded_metrics_linked_spans_and_stored_timings`; `Core.Tests/WorkflowTelemetrySafetyTests.The_sdk_exports_the_workflow_instruments_and_spans_…_logs_stay_free_of_payloads` | No test found for resource recording off, process-overlap labels or a restart capture. Redis: `Success_backoff_…` timed out once under load in R10 and passed alone |
 | WF20 telemetry safety | **pass** | **pass** | **pass** | `WorkflowTelemetrySafetyTests.A_secret_in_every_business_input_reaches_no_metric_span_log_or_default_read`, `A_store_sample_that_never_returns_…`; `WorkflowSecretApiTests`, `CliWorkflowSecretTests`; `WorkflowPageTests.Pages_carry_exact_props_and_no_business_value_reaches_html_or_props`; core million measurements, two collectors, stale gauges, stalled sample; `WorkflowAlertFixtureTests` (each alert quiet, fires, clears) | — |
 | WF21 upgrade rehearsal | **pass** | **pass** | **pass** | `eng/rehearse-wf21.sh`; see section 11 | – |
-| WF22 benchmarks | pending | pending | pending | `eng/bench-compare/wf22.sh`; see section 12 | Screens queued after the evidence runs |
+| WF22 benchmarks | **fail** | **fail** | **fail** | `docs/reports/evidence/wf22/<store>-<scenario>/`; see section 12 | A passes; B and C miss their budgets on every store; D fails on PostgreSQL; E fails on Redis; F p95 fails on PostgreSQL; open completion-count defect in C on PostgreSQL and Redis |
 | WF23 clean install | **pass** | **pass** | **pass** | `eng/smoke-package-install.sh wf23`; see section 13 | – |
 | WF24 suspension semantics | **pass** | **pass** | **pass** | core `WorkflowSuspensionTests` (about 50 cases) and `WorkflowHarnessTests.Suspension_cases_…`; `WorkflowTests.Suspension_cases_on_the_real_store_…` (all stores) | Engine-level. Astra notes the handover barrier test still relies on `Task.Delay(1)` (section 17) |
 | WF25 FIFO and one-shot approvals | partial | partial | partial | `WorkflowResolutionTests.A_timed_out_read_consumes_nothing_and_after_a_restart_a_null_message_and_a_data_message_are_read_in_order`, `An_old_approval_bound_to_an_expired_wait_…`; `WorkflowSafetyTests.A_message_consumed_before_continue_as_new_…`; `WorkflowLifecycleTests.Fifo_reads_…` | No test found that delivers an approval between address reservation and the wait, then crashes and resumes |
@@ -246,11 +246,11 @@ The starting point was the clause matrix written at `d5c00c91` (`$WF/matrix-out.
 | WF35 bulk | partial | partial | partial | `WorkflowResolutionTests.A_bulk_applies_to_its_listed_runs_only_while_the_live_filter_changes_…`; `WorkflowControlTests.Bulk_applies_each_item_with_its_own_receipt_…`; `WorkflowPageTests.Bulk_preview_keeps_the_dashboard_cap_…` | Bulk is not driven through HTTP and CLI; one audit per applied item is not asserted on its own |
 | WF36 any group | **pass** | **pass** | **pass** | `WorkflowResolutionTests.Members_of_an_any_group_racing_each_other_give_one_winner_and_its_lost_reply_and_a_restart_change_nothing`, `A_message_at_or_after_the_cutoff_…`, `An_old_approval_…_retired_loser_…`; `WorkflowLifecycleTests.An_any_group_…`; sweep `An_any_or_all_group_racing_its_members_and_its_park` | — |
 | WF37 all group | partial | partial | partial / flaky | `WorkflowResolutionTests.An_all_group_paused_with_partial_progress_…_races_expiry`; `WorkflowLifecycleTests.An_all_group_records_partial_progress_across_a_restart_…`; `WorkflowContractTests.A_group_takes_one_to_its_member_limit_…`; sweep | No test found for "one duration observation per resolved group". Redis: the expiry race failed once under load in R11 and passed 3/3 alone |
-| WF38 sleeps, signals, management | partial | partial | partial | `WorkflowApiSafetyTests.A_management_signal_the_wait_does_not_allow_is_refused_…`; `WorkflowManagementTests` signal tests; `WorkflowManagementTests.Dashboard_reads_carry_…group_counts…` | No test found for absolute instants (`SleepUntilAsync` appears only in the benchmark), past deadlines, or group progress through CLI and HTTP. The webhook signal is checked only by the WF23/WF43 consumer (pending) |
+| WF38 sleeps, signals, management | partial | partial | partial | `WorkflowApiSafetyTests.A_management_signal_the_wait_does_not_allow_is_refused_…`; `WorkflowManagementTests` signal tests; `WorkflowManagementTests.Dashboard_reads_carry_…group_counts…` | No test found for absolute instants (`SleepUntilAsync` appears only in the benchmark), past deadlines, or group progress through CLI and HTTP. The webhook signal is checked only by the WF23/WF43 consumer (both pass) |
 | WF39 comparison | **pass** | **pass** | **pass** | `WorkflowAnalysisTests.Two_periods_match_a_hand_calculated_comparison_…`, `Two_versions_show_added_removed_and_changed_steps_…`; `Core.Tests/WorkflowAnalysisFixtures.cs` (inherited step, retries, five-sample medians) | — |
 | WF40 critical path | **pass** | **pass** | **pass** | `Core.Tests/WorkflowAnalysisFixtures.cs`: the literal 2 s / 8 s / 1 s case with the 6 s queue, a 60 s planned sleep, a grandchild's delay; core analyzer tie and missing-edge tests; store edges via `A_fan_out_and_join_records_its_dependency_edges_…` | Analysis is provider-independent; recorded once |
 | WF41 dashboard analysis flow | partial | partial | partial | `WorkflowDashboardCoverageTests.From_the_version_comparison_to_the_slow_run_its_highlighted_path_and_its_failed_attempts_with_full_and_restricted_grants`; browser drill keyboard and filters | No test found with usage recording off, or one that checks the resources panel |
-| WF42 analysis under load | partial | partial | partial | `WorkflowAnalysisTests.Analysis_taken_while_the_run_and_others_are_written_…`, `A_fan_out_beyond_the_child_limit_…`, `Replays_and_resends_emit_nothing_twice_…`; `A_forced_query_timeout_is_refused_as_a_whole_…` (PG and Redis) | The lease-margin and WF22 overhead clauses wait for WF22. SQLite has no forced-query-timeout test (no query-budget class) |
+| WF42 analysis under load | partial | partial | partial | `WorkflowAnalysisTests.Analysis_taken_while_the_run_and_others_are_written_…`, `A_fan_out_beyond_the_child_limit_…`, `Replays_and_resends_emit_nothing_twice_…`; `A_forced_query_timeout_is_refused_as_a_whole_…` (PG and Redis) | The lease-margin and WF22 overhead clauses were not measured: WF22 ran without the OBS-11 lease-margin check. SQLite has no forced-query-timeout test (no query-budget class) |
 | WF43 no Cloud, no egress | partial | partial | partial | `eng/wf43.sh`; see section 14 | Every check passed on every store, with no non-loopback call. Partial because the drills and WF32–41 were not run inside the isolated install |
 | WF44 run attributes | **pass** | **pass** | partial | `WorkflowControlTests.Attributes_are_set_at_start_and_in_the_handler_…`, `An_attribute_set_back_to_its_stored_value_…`, `A_checkpoint_after_a_reload_…`; `WorkflowStoreDataTests.An_older_attribute_snapshot_saved_last_never_replaces_a_newer_one`; `WorkflowAnalysisTests.Attribute_lookup_by_one_and_two_attributes_…_follows_a_continuation`; `WorkflowManagementTests.List_stats_and_compare_filter_by_one_and_two_attributes_…`; HTTP, CLI and dashboard filter tests (all stores); `WorkflowContractTests.Attributes_fit_at_their_…_limits_…`; secret scan; `WorkflowAttributeFilterScaleTests` (PG, a million runs, passed in 7 min 33 s) and `SqliteWorkflowAttributeFilterScaleTests` (passed in 2 min 42 s) | Redis: the million-run test exists only as the gated `Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget` (`RUNWICK_WF_MILLION=1`) and has not run |
 
@@ -261,8 +261,8 @@ The starting point was the clause matrix written at `d5c00c91` (`$WF/matrix-out.
 | pass | 13 | 14 | 12 |
 | partial | 30 | 29 | 29 |
 | partial and flaky | 0 | 0 | 2 (WF19, WF37) |
-| pending | 1 (WF22) | 1 (WF22) | 1 (WF22) |
-| fail | 0 | 0 | 0 |
+| pending | 0 | 0 | 0 |
+| fail | 1 (WF22) | 1 (WF22) | 1 (WF22) |
 
 The plan requires three passing verdicts per case before handoff. This base does not meet that bar yet. Most open clauses are single variants (a race partner, a surface, a fault point) in cases whose main observations are tested on every store.
 
@@ -275,7 +275,7 @@ The plan requires three passing verdicts per case before handoff. This base does
 
 ## 10. The eleven observability features
 
-The plan asks for all eleven features working from Runwick's own store with exporters and collectors disabled, then an independent check of OpenTelemetry export. All store tests run without exporters. The explicit "no exporter" run is part of WF23 (pending).
+The plan asks for all eleven features working from Runwick's own store with exporters and collectors disabled, then an independent check of OpenTelemetry export. All store tests run without exporters. The explicit "no exporter" run is part of WF23 (passed on every store, section 13).
 
 | Feature | Evidence (tests run on all three stores unless marked) |
 |---|---|
@@ -286,7 +286,7 @@ The plan asks for all eleven features working from Runwick's own store with expo
 | Execution versus waiting time | `Core.Tests/WorkflowAnalysisFixtures.cs` (planned sleep is waiting time, late wake is a delay, 6 s queue named) |
 | Retry and failure analysis | `WorkflowAnalysisFixtures.Alignment_marks_changed_removed_and_new_steps_and_sums_retries_…`; WF41 dashboard test (failed attempts) |
 | Child job and workflow visualization | WF41 dashboard test (highlighted path through children, restricted grants); `WorkflowAnalysisFixtures.A_grandchilds_queue_delay_…`; core analyzer hidden-child test |
-| OpenTelemetry | `Core.Tests/WorkflowTelemetrySafetyTests.The_sdk_exports_the_workflow_instruments_and_spans_…` (in-memory exporter); independent export to a local OTLP receiver is part of WF43 (pending) |
+| OpenTelemetry | `Core.Tests/WorkflowTelemetrySafetyTests.The_sdk_exports_the_workflow_instruments_and_spans_…` (in-memory exporter); independent export to a local OTLP receiver is part of WF43 (passed on every store, section 14) |
 | Historical performance comparison | `WorkflowAnalysisTests.Two_periods_match_a_hand_calculated_comparison_…`; HTTP, CLI and dashboard compare with attribute filters |
 | Automatic bottleneck identification | `WorkflowAnalysisFixtures.Two_overlapping_children_then_one_second_of_work_is_nine_seconds_with_the_six_second_queue_named`; WF41 highlighted path |
 | Workflow version comparison | `WorkflowAnalysisTests.Two_versions_show_added_removed_and_changed_steps_…`; WF41 starts from the version comparison |
@@ -337,17 +337,77 @@ An earlier run on pre-fix code failed many checks. The script was fixed afterwar
 
 **Method for this base.** Three pairs per screen (the plan asks five for a screen), on the shared host, so every result is diagnostic and marked busy-host where the host was loaded. The reference-host comparison and the seven-pair confirmation belong to P2–P3.
 
+Run: `fa6c1df7` code (the harness reports the commit it ran from, `63a98ca7`, which adds only evidence and this report), 13 December 11:03 UTC to 14 December 04:15 UTC, 17 h 12 min, three pairs per screen, one screen at a time, Release build. Host: 8 cores, shared. Every screen's `summary.md` and raw per-run JSON are in `docs/reports/evidence/wf22/<store>-<scenario>/`; the driver's timing and load log is `wf22/_timing.txt`. **Busy host:** another project's benchmarks and test runs ran on the same machine from 19:09 to about 19:50 UTC (load up to 30 on 8 cores, `wf22/_external-load.txt`). That overlaps only PostgreSQL D rounds 2 and 3; those numbers are marked busy-host and do not count against the budget.
+
+**Result: WF22 fails its budgets on all three stores.** Ordinary jobs are unaffected (A passes). Workflow throughput (B), sustained load (C) and, on PostgreSQL, 100,000 parked runs (D) miss their budgets by a wide margin. No run on any store re-executed a step body, resolved a step twice or saw a completion twice.
+
 | Store | A | B | C | D | E | F | G |
 |---|---|---|---|---|---|---|---|
-| PostgreSQL | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> |
-| SQLite | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> |
-| Redis | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> | <!-- RESULTS PENDING --> |
+| PostgreSQL | pass | **fail** | **fail**, safety check failed | **fail** (busy host in part) | pass, with a harness false alarm | pass on throughput, **fail** list p95 | completed, recovery not reported |
+| SQLite | pass | **fail** (1 and 10 steps) | **fail** | wake-up pass; **fail** stats query budget | pass, with a harness false alarm | pass | completed, recovery not reported |
+| Redis | pass | **fail** | **fail**, safety check failed | pass; 1 of 3 big runs timed out | **fail** (store calls grow per checkpoint), plus the harness false alarm | pass on throughput, list p95 near budget | completed, recovery not reported |
 
-<!-- RESULTS PENDING: per-screen median of paired ratios and spread, p50/p95/p99, safety-check outcomes, host load per run, links to docs/reports/evidence/wf22/<store>-<scenario>/summary.md -->
+Ratios below are the median of three paired ratios, with the spread in brackets. Times are milliseconds unless marked.
 
-**One-hour mixed run per store** (plan, "Nightly and B8"): not started. <!-- RESULTS PENDING -->
+**A · ordinary jobs (budget ≥0.95 of v0.3.0).**
 
-**Why the earlier numbers are not used.** The screens in `docs/reports/evidence/wf22/` were taken on `e1ce8cfc`, before the SQLite group commit and the attribute-order change. Scenario B on SQLite found that every workflow arm was capped at about 160 commits/s; that finding led to the group-commit fix (spec 24 Changes, 2026-12-13). Those numbers describe old code and are left out on purpose.
+| Store | 16 slots, unregistered / idle | 64 slots, unregistered / idle | Live 200/s, unregistered / idle |
+|---|---|---|---|
+| PostgreSQL | 1.097 (0.977..1.260) / 0.930 (0.923..1.190) | 0.890 (0.878..0.984) / 0.978 (0.829..1.073) | 1.003 / 1.003, p99 370 / 326 vs control 835 |
+| SQLite | 1.043 (0.972..1.262) / 1.002 (0.808..1.037) | 0.874 (0.791..1.144) / 0.782 (0.673..1.136) | 1.008 / 1.008, p99 274 / 350 vs control 609 |
+| Redis | 0.981 (0.929..1.124) / 1.018 (0.920..1.097) | 1.177 (1.150..1.190) / 1.208 (1.204..1.228) | 1.004 / 0.977, p99 359 / 951 vs control 461 |
+
+Every spread crosses 0.95 or sits above it except the 64-slot drains on SQLite and PostgreSQL unregistered, whose medians are 0.87–0.89 with spreads reaching 0.98–1.14. Three pairs cannot separate that from noise on this host. Verdict: pass, with the 64-slot drains to confirm at seven pairs. Redis idle at 200/s had 404 failed dispatches against 37 for the control and a higher p99; recheck.
+
+**B · workflow throughput (one step ≥0.75 of jobs; 10 and 100 steps: steps/s ≥ jobs/s).**
+
+| Store | jobs/s | 1 step | 10 steps (steps/s ratio) | 100 steps (steps/s ratio) | checkpoint p99 |
+|---|---|---|---|---|---|
+| PostgreSQL | 610.7 | 31.9/s, **0.055** (0.041..0.056) | 114.9 steps/s, **0.188** | 147.5 steps/s, **0.242** | 253–328 |
+| SQLite | 697.5 | 136.1/s, **0.195** (0.187..0.204) | 569.7 steps/s, **0.817** | 955 steps/s, 1.249 (pass) | 35–62 |
+| Redis | 580.7 | 52.8/s, **0.091** (0.084..0.104) | 194.8 steps/s, **0.349** | 248.1 steps/s, **0.479** | 203–243 |
+
+PostgreSQL uses 5.1 transactions per one-step workflow against 0.18 per job; Redis uses 113 commands per one-step workflow against 13.7 per job. That per-workflow store cost is the main cause. SQLite improved after the group commit (one step was 0.079 and ten steps about 0.3 on `e1ce8cfc`) but still misses two of three budgets.
+
+**C · sustained load at 200 offers/s (one step ≥0.75 of jobs, ≥99% done in window).**
+
+| Store | jobs/s, done in window | workflows/s, done in window | ratio | safety |
+|---|---|---|---|---|
+| PostgreSQL | 199.3–199.7, 99.8–99.96% | 0.2, 0% | **0.001** | **0 of 6 runs pass** |
+| SQLite | 188–189, 94.3% | 78–81, 35% (p50 28 s) | **0.43–0.46** | 6 of 6 pass |
+| Redis | 181–183, 90–91% | 0.5–0.8, 0% | **0.003–0.004** | **0 of 6 runs pass** |
+
+On PostgreSQL and Redis the workflow arm falls behind at once: accepting a start takes 17 s at the median, about 4,000–9,000 runs complete in the whole run, and 26,000–47,000 runs are still ready with an activation job pending when the safety check runs. These count as "stuck eligible runs" in the harness because the queue never drained; they are backlog, not lost runs.
+
+**Open defect, must be investigated before P0 closes.** In every PostgreSQL and Redis C run, the worker process saw more runs complete than the store holds as completed: 88–102 more on PostgreSQL and 117–132 more on Redis, reported as 12–23 and 59–70 "lost committed effects". It may be a timing gap in the harness (a completion seen before the store's commit while the store is overloaded and the check settles for only 30 s) or a real lost completion. I could not tell from the evidence. Evidence: `wf22/postgres-c/r*-wf.json` and `wf22/redis-c/r*-wf.json`, field `safety`.
+
+**D · 100 due among 1,000 vs 100,000 parked (≤20% increase in wake-to-ready p99).**
+
+| Store | 1,000 parked: wake p99 | 100,000 parked: wake p99 | seed time for 100,000 | result |
+|---|---|---|---|---|
+| PostgreSQL | 6,803 (busy host, load 16.7) | no result: 0 of 3 runs finished | 65 min per run | **fail** |
+| SQLite | 677 | 657; paired ratio 1.298 (0.829..1.415) | 25 min | wake-up p99 did not rise; **every run then failed** its safety query |
+| Redis | 2,724 | 1,936; paired ratio 0.738 (0.510..0.967, 2 runs) | 37 min | pass; 1 run of 3 ended in a `RedisTimeoutException` |
+
+PostgreSQL with 100,000 parked runs: 29,000–51,000 runs became ready and stayed queued, and only 0–3 of the 120 tracked runs completed before the check. Nothing was lost or run twice. The D paired-ratio column comes from the harness and its spread is wide; the verdicts use the p99 medians. SQLite: the end-of-run workflow statistics query exceeds its management budget at 100,000 runs (`ManagementQueryBudgetException`), so the run is marked failed even though wake-up was measured. The unloaded budget (wake p99 ≤ two poll intervals + one store-call budget) is not met on any store here: p99 is 0.7 s on SQLite, 2.7 s on Redis and, busy host aside, several seconds on PostgreSQL.
+
+**E · resume after 1, 10, 100, 1,000 checkpoints.** Resume time does not grow with history: the paired ratios against one checkpoint are 0.42–1.22 on every store, with wide spreads. PostgreSQL uses 9.2 transactions per resume at 1 and 10 checkpoints, 15.9 at 100 and 68.6 at 1,000; Redis 166, 175, 301 and 1,545 commands. On Redis that is about 1.4 extra commands per extra checkpoint, which looks like a per-checkpoint round trip on resume; the budget forbids it, so Redis E is a fail. On PostgreSQL it is about one extra transaction per 17 checkpoints: not per checkpoint, but it grows and should be explained. SQLite has no store-call counter. Every 1,000-checkpoint run is marked "lost committed effects: 20" on all stores. **That is a harness false alarm:** the safety check lists each run's steps with `limit: 1000` and expects 1,000 back, but the management API caps a page at 200 (`ManagementSession.MaxPageSize`). The store holds all 20 runs completed with every step succeeded. Fix the harness to page through.
+
+**F · 20 viewers polling every 5 s (≥0.90 of throughput; list and detail p95 ≤250, p99 ≤1,000).**
+
+| Store | ratio | list p95 / p99 | detail p95 / p99 |
+|---|---|---|---|
+| PostgreSQL | 0.964 (0.902..0.996) | **321** / 621 | **304** / 526 |
+| SQLite | 1.085 (0.825..1.114) | 7.9 / 16.4 | 2.1 / 5.2 |
+| Redis | 0.889 (0.882..1.012) | 219 / 414 | 105 / 179 |
+
+PostgreSQL misses the p95 budget. Redis is just under the throughput budget at the median.
+
+**G · overload to 150%, back to 100%, one worker killed.** Every accepted run completed on every store (29,325 SQLite, 31,754 PostgreSQL, 32,540 Redis), with no refusals and the safety check passing 3 of 3. Offer-to-done p99 was 42 s on SQLite, 144 s on Redis and 394 s on PostgreSQL; the oldest ready run reached 12 s, 178 s and 413 s. The harness did not record recovery times (the columns are empty), so the recovery clause is not measured.
+
+**Not measured.** The one-hour mixed run per store was not started. Telemetry-on versus off and the minimum lease margin (OBS-11) belong to the reference host and were not run. Seven-pair confirmation and the reference host belong to P2–P3.
+
+**Earlier numbers.** Screens taken on `e1ce8cfc`, before the SQLite group commit, were replaced by this run and are not used.
 
 ## 13. WF23: cold package install
 
@@ -398,7 +458,7 @@ These come from test runs, not from benchmarks. They are diagnostic: the host wa
 | Redis lists, counts and samples past 20,000 runs | exact | `RedisWorkflowTests.Lists_counts_and_samples_stay_exact_past_twenty_thousand_runs` |
 | Registered but unused workflows | add no store calls to ordinary jobs (repair passes bounded at ≤1.2 per second + 2) | `WorkflowTelemetryTests.Registered_but_unused_workflows_add_no_store_calls_to_ordinary_jobs` |
 
-The WF22 numbers belong in [section 12](#12-wf22-performance) once the screens finish.
+Section 12 has the WF22 results.
 
 ## 16. Exclusions, with reasons
 
@@ -434,8 +494,8 @@ Astra's round 6 items that are still open are listed in section 18.
 
 ### Gaps in the evidence
 
-1. **WF21, WF22, WF23, WF43 are pending.** The base cannot be frozen until they are recorded here.
-2. **The one-hour mixed run per store** (plan, "Nightly and B8") has not started.
+1. **WF22 fails its budgets on every store** (section 12). Top items for P0: the per-workflow store cost behind B and C (PostgreSQL 5.1 transactions per one-step workflow, Redis 113 commands); the completion-count gap in PostgreSQL and Redis C (88–132 runs seen complete by the worker but not completed in the store, harness timing or real loss, not determined); PostgreSQL with 100,000 parked runs not draining; Redis resume commands growing per checkpoint; the SQLite workflow statistics query exceeding its budget at 100,000 runs; PostgreSQL F list and detail p95 above 250 ms. Harness fixes owed: page through step lists past 200 in the safety check (E false alarm), and record recovery times in G.
+2. **The one-hour mixed run per store** (plan, "Nightly and B8") was not run. Nor was the WF44 million-run test on Redis, OBS-11 (telemetry on versus off, lease margin), or seven-pair confirmation of WF22.
 3. **No full run of every project on the final code.** AspNetCore, Cli, Outbox and Dashboard last ran on `3a923494`; browsers on `17a90c6c`. Run every project and the browsers once more on the base commit.
 4. **Conformance is partial on most cases.** Section 8 names the missing clauses. The largest groups:
    - operator controls other than pause, resume and cancel are not driven through HTTP, CLI and the dashboard with audit and replay (WF16, WF28, WF32–35);
@@ -474,7 +534,7 @@ From `astra/r6-engine.md` (engine) and `astra/r5-stores.md` (stores). I did not 
 | Medium | Crash recovery across parallel branches can add incidental dependency edges | `WorkflowContext.cs:184–200` | test reordered recovery |
 | Medium | Wide fan-out rescans growing collections | `WorkflowContext.cs:194–199,211–237,634–638,830–837` | measure CPU and memory at the 32-body limit (WF22 E) |
 | High | Redis activation, management and purge reads with large histories and superseded results are not bounded or measured | `astra/r3-redis.md:141–163` | measure in WF22 E and the soak |
-| High | Released-binary upgrade, incompatible readers, backup and restore | `astra/r3-mgmt.md:209–223` | WF21 (pending) |
+| High | Released-binary upgrade, incompatible readers, backup and restore | `astra/r3-mgmt.md:209–223` | WF21 passed on every store (section 11); backup and restore and incompatible readers are not covered |
 | Medium | Redis interruption coverage misses continuation, settlement and purge publication | `RedisWorkflowTests.cs` | extend `RedisWorkflowFaultTests` transitions |
 | Medium | Redis timer cutoff per wait and bounded repairs per run; child-link `HSCAN` recovery has no ordered bound | `RedisWorkflowStore.cs:1482–1508`, `1383–1386` | ordered sweep with a fixed bound |
 | Medium | Redis expiry counts of earlier days can land in one daily summary | `src/Runwick.Redis/Lua/ops/cleanup.lua:249–266` | group by encoded UTC day (a test, `A_workflow_expiry_left_over_midnight_counts_in_the_summary_of_its_own_day`, covers the midnight case) |
@@ -483,14 +543,14 @@ From `astra/r6-engine.md` (engine) and `astra/r5-stores.md` (stores). I did not 
 | Medium | Expired previews and counts; inaccessible history recreated after purge | `astra/r3-sql.md:141–164,229–247` | stabilise and test |
 | Medium | SQLite consumed-message lookup scaling; repeated dependency reads | `astra/r3-sql.md:165–212` | measure |
 | Medium | Invalid dashboard cursor recovery; management history-read measurements | `astra/r3-mgmt.md:145–170` | fix and test |
-| Medium | SQLite upgrade test lacks a real pending job | `SqliteWorkflowTests.cs` upgrade test | seed a pending job (WF21 covers this end to end, pending) |
+| Medium | SQLite upgrade test lacks a real pending job | `SqliteWorkflowTests.cs` upgrade test | seed a pending job (WF21 covered this end to end and passed) |
 | Low | Type-mismatch rejections are not counted in signal telemetry | `ManagementSession.Workflows.cs:982–988` | count them |
 | Low | Duplicated wait-eligibility and SQLite ownership predicates | `astra/r4-stores.md`, finding 3 | consolidate |
 | Low | Spec 24 overstates when the caller attaches to a delivery | `docs/spec/24-workflows.md` §2 | reword |
 
 ### Other residual risks
 
-- **SQLite group commit is new** (13 December). It changes how every SQLite settlement write commits. Seven review rounds and green runs back it, but it has not yet been measured (WF22 B and C on SQLite are pending) or soaked.
+- **SQLite group commit is new** (13 December). It changes how every SQLite settlement write commits. Seven review rounds and green runs back it, WF22 measured it (SQLite B one step 0.079 → 0.195, ten steps about 0.3 → 0.817; C 0.43–0.46), but it has not been soaked.
 - **Attribute order on PostgreSQL and Redis** changed on 13 December (`ea69260b`). It passed R11 on both stores but has had no soak.
 - **Timing results come from a shared, loaded host.** No result in this report qualifies performance.
 

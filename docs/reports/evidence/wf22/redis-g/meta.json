@@ -1,0 +1,3 @@
+{"store": "redis", "scenario": "g", "pairs": 3, "quick": 0, "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+ "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll", "controlDll": "", "host": "vmi3696848", "cores": 8, "sdk": "10.0.403",
+ "startedUtc": "2026-12-14T03:48:51Z", "rate": 200, "slots": 16}

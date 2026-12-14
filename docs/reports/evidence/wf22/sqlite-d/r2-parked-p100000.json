@@ -1,0 +1,205 @@
+{
+  "system": "runwick",
+  "scenario": "d",
+  "arm": "wf",
+  "store": "sqlite",
+  "slots": 16,
+  "startedUtc": "2026-12-13T13:10:20.2707162\u002B00:00",
+  "args": "--scenario d --slots 16 --due 100 --lead-s 30 --early-signals 20 --parked 100000 --sqlite-dir /tmp --store sqlite --db wf22_d_p100000 --out docs/reports/evidence/wf22/sqlite-d/r2-parked-p100000.json",
+  "seedSeconds": 1571.92,
+  "seeded": true,
+  "parked": 100000,
+  "due": 100,
+  "earlySignals": 20,
+  "sleepsParkedBeforeDue": true,
+  "woke": true,
+  "wakeToReadyMs": {
+    "count": 100,
+    "p50": 465,
+    "p95": 852,
+    "p99": 958,
+    "max": 959,
+    "mean": 461.78
+  },
+  "dueToResumeMs": {
+    "count": 100,
+    "p50": 488.109,
+    "p95": 856.893,
+    "p99": 973.242,
+    "max": 973.247,
+    "mean": 473.721
+  },
+  "signalToResumeMs": {
+    "count": 20,
+    "p50": 364.494,
+    "p95": 1441.36,
+    "p99": 1464.426,
+    "max": 1464.426,
+    "mean": 515.6
+  },
+  "latencies": {
+    "due:activationMs": {
+      "count": 220,
+      "p50": 53.605,
+      "p95": 98.666,
+      "p99": 99.171,
+      "max": 107.091,
+      "mean": 56.485
+    },
+    "due:checkpointMs": {
+      "count": 120,
+      "p50": 20.583,
+      "p95": 65.866,
+      "p99": 65.977,
+      "max": 69.691,
+      "mean": 25.443
+    },
+    "due:claimMs": {
+      "count": 220,
+      "p50": 20.966,
+      "p95": 29.745,
+      "p99": 56.821,
+      "max": 71.464,
+      "mean": 20.899
+    },
+    "due:duration:completed": {
+      "count": 120,
+      "p50": 30206.588,
+      "p95": 935665.556,
+      "p99": 1290874.642,
+      "max": 1539706.778,
+      "mean": 143010.155
+    },
+    "due:history.read.duration:activation,ok": {
+      "count": 240,
+      "p50": 19.166,
+      "p95": 29.744,
+      "p99": 56.845,
+      "max": 71.48,
+      "mean": 19.328
+    },
+    "due:history.read.size:activation,ok": {
+      "count": 240,
+      "p50": 1124,
+      "p95": 1124,
+      "p99": 1124,
+      "max": 1124,
+      "mean": 1028.162
+    },
+    "due:step.duration:succeeded": {
+      "count": 120,
+      "p50": 0.039,
+      "p95": 1.816,
+      "p99": 10.317,
+      "max": 11.389,
+      "mean": 0.458
+    },
+    "due:step.result.size": {
+      "count": 120,
+      "p50": 1,
+      "p95": 1,
+      "p99": 1,
+      "max": 1,
+      "mean": 1
+    },
+    "due:wait.duration:resolved": {
+      "count": 120,
+      "p50": 29453,
+      "p95": 929174,
+      "p99": 1288145,
+      "max": 1534172,
+      "mean": 141727.442
+    },
+    "due:wake.delay:start": {
+      "count": 100,
+      "p50": 631,
+      "p95": 697,
+      "p99": 713,
+      "max": 715,
+      "mean": 629.02
+    },
+    "due:wake.delay:timer": {
+      "count": 100,
+      "p50": 465,
+      "p95": 852,
+      "p99": 958,
+      "max": 959,
+      "mean": 461.78
+    },
+    "due:wake.delay:wake": {
+      "count": 20,
+      "p50": 288,
+      "p95": 1434,
+      "p99": 1457,
+      "max": 1457,
+      "mean": 451.05
+    },
+    "seed:activationMs": {
+      "count": 100000,
+      "p50": 54.008,
+      "p95": 109.269,
+      "p99": 200.998,
+      "max": 1145.928,
+      "mean": 58.193
+    },
+    "seed:claimMs": {
+      "count": 100000,
+      "p50": 21.558,
+      "p95": 65.13,
+      "p99": 124.662,
+      "max": 1145.342,
+      "mean": 28.416
+    },
+    "seed:history.read.duration:activation,ok": {
+      "count": 100000,
+      "p50": 21.568,
+      "p95": 65.18,
+      "p99": 124.67,
+      "max": 1145.35,
+      "mean": 28.436
+    },
+    "seed:history.read.size:activation,ok": {
+      "count": 100000,
+      "p50": 1095,
+      "p95": 1095,
+      "p99": 1095,
+      "max": 1095,
+      "mean": 1094.889
+    },
+    "seed:wake.delay:start": {
+      "count": 100000,
+      "p50": 4258,
+      "p95": 7483,
+      "p99": 11577,
+      "max": 14257,
+      "mean": 3845.09
+    }
+  },
+  "error": "Runwick.Management.ManagementQueryBudgetException: The query did not finish within its budget.\n   at Runwick.Management.ManagementSession.Read[T](Func\u00601 read, CancellationToken ct) in /root/work/Spindle/src/Runwick/Management/ManagementSession.cs:line 260\n   at Runwick.Management.ManagementSession.GetWorkflowStatsAsync(ManagementCaller caller, WorkflowStatsQuery query, CancellationToken cancellationToken) in /root/work/Spindle/src/Runwick/Management/ManagementSession.Workflows.cs:line 237\n   at Runwick.Management.MeteredManagementSession.Measure[TResult](String operation, Boolean mutation, Func\u00601 call, Func\u00602 describe) in /root/work/Spindle/src/Runwick/Management/MeteredManagementSession.cs:line 21\n   at Runwick.Workloads.BenchMode.RetryBudgetAsync[T](Func\u00601 call) in /root/work/Spindle/tests/Runwick.Workloads/BenchMode.cs:line 2319\n   at Runwick.Workloads.WorkflowBench.SafetyAsync(IServiceProvider sp, WfProbe probe, Int64 expectCompleted, Int32 expectSteps, Args a, Int64 lost) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 1072\n   at Runwick.Workloads.WorkflowBench.ParkedAsync(Args a, String store, WfProbe probe, JsonObject result) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 776\n   at Runwick.Workloads.WorkflowBench.ParkedAsync(Args a, String store, WfProbe probe, JsonObject result) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 778\n   at Runwick.Workloads.WorkflowBench.RunAsync(Args a) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 284",
+  "counters": {
+    "ended:completed": 120,
+    "parked:single": 100000,
+    "parked:sleep": 100,
+    "resumed:start": 100100,
+    "resumed:timer": 100,
+    "resumed:wake": 20,
+    "settlement:confirmed": 100220,
+    "signals:accepted": 20,
+    "spans:process": 100220,
+    "spans:runwick.attempt.cleanup": 100220,
+    "spans:runwick.begin": 100220,
+    "spans:runwick.execute": 100220,
+    "spans:runwick.retention.batch": 317,
+    "spans:runwick.workflow.activation": 100220,
+    "spans:runwick.workflow.checkpoint": 120,
+    "spans:runwick.workflow.signal": 20,
+    "spans:runwick.workflow.start": 100100,
+    "spans:runwick.workflow.step": 120,
+    "spans:runwick.workflow.wake": 100220,
+    "spans:stage load": 200220,
+    "started": 100100,
+    "step.attempts:succeeded": 120,
+    "step.resolutions:succeeded": 120
+  },
+  "exitCode": 1
+}

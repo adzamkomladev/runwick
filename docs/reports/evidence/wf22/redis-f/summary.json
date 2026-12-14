@@ -1,0 +1,123 @@
+{
+ "meta": {
+  "store": "redis",
+  "scenario": "f",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-14T03:05:03Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "viewers": {
+   "alone": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.26,
+     2.91,
+     4.1
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 62.1,
+      "values": [
+       62.1,
+       60.8,
+       64.6
+      ]
+     },
+     "list p95 ms": {
+      "median": null,
+      "values": []
+     },
+     "list p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "detail p95 ms": {
+      "median": null,
+      "values": []
+     },
+     "detail p99 ms": {
+      "median": null,
+      "values": []
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "viewers": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     3.36,
+     3.67,
+     2.71
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 57,
+      "values": [
+       55.2,
+       61.5,
+       57
+      ]
+     },
+     "list p95 ms": {
+      "median": 219.225,
+      "values": [
+       326.286,
+       199.854,
+       219.225
+      ]
+     },
+     "list p99 ms": {
+      "median": 414.426,
+      "values": [
+       587.876,
+       406.875,
+       414.426
+      ]
+     },
+     "detail p95 ms": {
+      "median": 104.535,
+      "values": [
+       154.878,
+       92.827,
+       104.535
+      ]
+     },
+     "detail p99 ms": {
+      "median": 179.426,
+      "values": [
+       273.231,
+       167.294,
+       179.426
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 0.888888888888889,
+     "min": 0.8823529411764707,
+     "max": 1.011513157894737,
+     "pairs": 3
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,231 @@
+{
+  "system": "runwick",
+  "scenario": "d",
+  "arm": "wf",
+  "store": "postgres",
+  "slots": 16,
+  "startedUtc": "2026-12-13T19:35:09.4481202\u002B00:00",
+  "args": "--scenario d --slots 16 --due 100 --lead-s 30 --early-signals 20 --parked 1000 --conn Host=127.0.0.1;Port=56496;Username=postgres;Password=***;Database=postgres;Timeout=30;Command Timeout=300 --store postgres --db wf22_d_p1000 --out docs/reports/evidence/wf22/postgres-d/r2-parked-p1000.json",
+  "seedSeconds": 79.33,
+  "seeded": true,
+  "parked": 1000,
+  "due": 100,
+  "earlySignals": 20,
+  "sleepsParkedBeforeDue": true,
+  "woke": true,
+  "wakeToReadyMs": {
+    "count": 100,
+    "p50": 3529.242,
+    "p95": 6653.78,
+    "p99": 6802.821,
+    "max": 6937.593,
+    "mean": 3393.355
+  },
+  "dueToResumeMs": {
+    "count": 100,
+    "p50": 3551.298,
+    "p95": 6692.384,
+    "p99": 6895.379,
+    "max": 6964.739,
+    "mean": 3450.156
+  },
+  "signalToResumeMs": {
+    "count": 20,
+    "p50": 171.851,
+    "p95": 6168.473,
+    "p99": 6546.242,
+    "max": 6546.242,
+    "mean": 1359.832
+  },
+  "latencies": {
+    "due:activationMs": {
+      "count": 215,
+      "p50": 355.312,
+      "p95": 891.458,
+      "p99": 954.371,
+      "max": 1001.201,
+      "mean": 409.05
+    },
+    "due:checkpointMs": {
+      "count": 117,
+      "p50": 217.085,
+      "p95": 587.595,
+      "p99": 689.43,
+      "max": 709.791,
+      "mean": 247.469
+    },
+    "due:claimMs": {
+      "count": 220,
+      "p50": 214.152,
+      "p95": 587.206,
+      "p99": 669.274,
+      "max": 710.721,
+      "mean": 252.619
+    },
+    "due:duration:completed": {
+      "count": 115,
+      "p50": 33050.66,
+      "p95": 88910.535,
+      "p99": 99890.79,
+      "max": 100060.526,
+      "mean": 39317.401
+    },
+    "due:history.read.duration:activation,ok": {
+      "count": 240,
+      "p50": 204.979,
+      "p95": 582.426,
+      "p99": 669.291,
+      "max": 710.756,
+      "mean": 234.838
+    },
+    "due:history.read.size:activation,ok": {
+      "count": 240,
+      "p50": 1122,
+      "p95": 1122,
+      "p99": 1122,
+      "max": 1122,
+      "mean": 1026.329
+    },
+    "due:step.duration:succeeded": {
+      "count": 117,
+      "p50": 0.047,
+      "p95": 0.393,
+      "p99": 2.6,
+      "max": 5.404,
+      "mean": 0.163
+    },
+    "due:step.result.size": {
+      "count": 117,
+      "p50": 1,
+      "p95": 1,
+      "p99": 1,
+      "max": 1,
+      "mean": 1
+    },
+    "due:wait.duration:resolved": {
+      "count": 120,
+      "p50": 29707.078,
+      "p95": 62209.793,
+      "p99": 72649.886,
+      "max": 82702.346,
+      "mean": 32992.678
+    },
+    "due:wake.delay:start": {
+      "count": 100,
+      "p50": 2443.118,
+      "p95": 3637.733,
+      "p99": 3684.473,
+      "max": 3702.623,
+      "mean": 2360.716
+    },
+    "due:wake.delay:timer": {
+      "count": 100,
+      "p50": 3529.242,
+      "p95": 6653.78,
+      "p99": 6802.821,
+      "max": 6937.593,
+      "mean": 3393.355
+    },
+    "due:wake.delay:wake": {
+      "count": 20,
+      "p50": 117.068,
+      "p95": 5902.545,
+      "p99": 6134.859,
+      "max": 6134.859,
+      "mean": 1193.57
+    },
+    "seed:activationMs": {
+      "count": 1000,
+      "p50": 260.632,
+      "p95": 1056.206,
+      "p99": 1393.113,
+      "max": 1635.563,
+      "mean": 362.275
+    },
+    "seed:claimMs": {
+      "count": 1000,
+      "p50": 252.812,
+      "p95": 1007.502,
+      "p99": 1437.768,
+      "max": 1664.923,
+      "mean": 349.721
+    },
+    "seed:history.read.duration:activation,ok": {
+      "count": 1000,
+      "p50": 252.829,
+      "p95": 1007.555,
+      "p99": 1437.795,
+      "max": 1664.98,
+      "mean": 349.75
+    },
+    "seed:history.read.size:activation,ok": {
+      "count": 1000,
+      "p50": 1093,
+      "p95": 1093,
+      "p99": 1093,
+      "max": 1093,
+      "mean": 1092.89
+    },
+    "seed:wake.delay:start": {
+      "count": 1000,
+      "p50": 34953.237,
+      "p95": 49062.539,
+      "p99": 50163.325,
+      "max": 50399.157,
+      "mean": 34028.484
+    }
+  },
+  "safety": {
+    "settleSeconds": 0.3,
+    "runStates": {
+      "completed": 120,
+      "waiting": 980
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 1000,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 120,
+    "observedCompleted": 120,
+    "storeCompleted": 120,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 0,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true
+  },
+  "counters": {
+    "ended:completed": 120,
+    "parked:single": 1000,
+    "parked:sleep": 100,
+    "resumed:start": 1100,
+    "resumed:timer": 100,
+    "resumed:wake": 20,
+    "settlement:confirmed": 1220,
+    "signals:accepted": 20,
+    "spans:process": 1220,
+    "spans:runwick.attempt.cleanup": 1220,
+    "spans:runwick.begin": 1220,
+    "spans:runwick.execute": 1220,
+    "spans:runwick.retention.batch": 28,
+    "spans:runwick.workflow.activation": 1220,
+    "spans:runwick.workflow.checkpoint": 120,
+    "spans:runwick.workflow.signal": 20,
+    "spans:runwick.workflow.start": 1100,
+    "spans:runwick.workflow.step": 120,
+    "spans:runwick.workflow.wake": 1220,
+    "spans:settle load": 8,
+    "spans:stage load": 2220,
+    "started": 1100,
+    "step.attempts:succeeded": 120,
+    "step.resolutions:succeeded": 120
+  },
+  "exitCode": 0
+}

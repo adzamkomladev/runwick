@@ -1,0 +1,112 @@
+@@PHASE timed-start 1797205294035
+@@PHASE timed-end 1797205354102
+{
+  "system": "runwick-redis",
+  "store": "redis",
+  "mode": "steady",
+  "workers": 16,
+  "payloadBytes": 1024,
+  "bulkChunk": 100,
+  "window": {
+    "startUtc": "2026-12-13T23:41:34.032Z",
+    "endUtc": "2026-12-13T23:42:34.098Z"
+  },
+  "clocks": {
+    "offerWindowSeconds": 60.05,
+    "completedDuringOffers": 11974,
+    "secondsToClearAfterOffers": 0.02
+  },
+  "storeViewers": 0,
+  "storeWarmupSeconds": 0,
+  "storeSnapshotPolls": 0,
+  "storeSnapshotPollsWithDiagnostics": 0,
+  "offeredPerSec": 200,
+  "offered": 11999,
+  "seconds": 60,
+  "inserted": 11986,
+  "dispatchCalls": 8,
+  "failedDispatch": 13,
+  "failedDispatchByCode": {
+    "local_capacity_exceeded": 13
+  },
+  "repliesDropped": 0,
+  "resendSameJob": 0,
+  "resendOtherJob": 0,
+  "resendDisposition": {},
+  "completed": 11986,
+  "completedByEndOfOffers": 11974,
+  "completionsPerSec": 199.5,
+  "delayMs": 0,
+  "enqueueLatencyMs": {
+    "p50": 11.93,
+    "p95": 101.15,
+    "p99": 222.25
+  },
+  "latencyMs": {
+    "p50": 34.23,
+    "p95": 181.67,
+    "p99": 358.95,
+    "max": 516.43
+  },
+  "latencySamples": 11986,
+  "maxBacklog": 0,
+  "finishReplayed": 0,
+  "batchClaims": 4422,
+  "reservesSent": 4467,
+  "claimsInFlightHighWater": 0,
+  "invocations": 11986,
+  "finishesSent": 11986,
+  "finishManyCalls": 1630,
+  "combinedCalls": 0,
+  "combinedClaimed": 0,
+  "combinedFallbacks": 0,
+  "inlineDeclined": {
+    "busy": 0,
+    "closed": 0,
+    "staleHint": 0,
+    "laneShape": 0
+  },
+  "peakWorkingSetBytes": 150151168,
+  "gc": {
+    "pauseTotalMs": 424.5,
+    "pauseTimePercentage": 0.68,
+    "gen0": 108,
+    "gen1": 18,
+    "gen2": 6,
+    "allocatedMB": 1031.3,
+    "serverGC": true
+  },
+  "diagnostics": [],
+  "settings": {
+    "store": "redis",
+    "mode": "steady",
+    "payloadBytes": 1024,
+    "callers": 8,
+    "workerSlots": 16,
+    "producerSlots": 8,
+    "bulkChunk": 100,
+    "pgGroup": false,
+    "bufferedFinish": false,
+    "claimAhead": null,
+    "claimsInFlight": null,
+    "usage": true,
+    "jobMs": 0,
+    "slowEvery": 0,
+    "slowMs": 0,
+    "serverGC": true,
+    "cores": 8
+  },
+  "outcome": {
+    "pending": 0,
+    "reserved": 0,
+    "running": 0,
+    "retrying": 0,
+    "succeeded": 11986,
+    "failed": 0,
+    "cancelled": 0,
+    "now:pending": 0,
+    "now:scheduled": 0,
+    "now:reserved": 0,
+    "now:running": 0
+  }
+}

@@ -1,0 +1,404 @@
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (4 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for worker_presence failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (5 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (6 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_durable failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for outbox_deliveries failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_history failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for outbox_deliveries failed: TaskCanceledException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_history failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for dispatch_keys failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (4 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_history failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_durable failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (4 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (5 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for outbox_deliveries failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for dispatch_keys failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for scaling_events failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for scaling_events failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for outbox_deliveries failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for dispatch_keys failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for worker_presence failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_history failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for outbox_deliveries failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for scaling_events failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for dispatch_keys failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_history failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (4 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for dispatch_keys failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_durable failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (4 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (5 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for worker_presence failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (4 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (5 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_durable failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for rate_grants failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for scaling_events failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_history failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for scaling_events failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for outbox_deliveries failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for worker_presence failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_durable failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_audit failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for dispatch_keys failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for outbox_deliveries failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for worker_presence failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (4 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_durable failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (5 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for rate_grants failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for worker_presence failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_failed failed: command_expired.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for management_audit failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for schedule_occurrences failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for receipts_ownership failed: StoreNotAppliedException.
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (3 in a row).
+warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_events failed: command_expired.
+Runwick.Management.ManagementQueryBudgetException: The query did not finish within its budget.
+   at Runwick.Management.ManagementSession.Read[T](Func`1 read, CancellationToken ct) in /root/work/Spindle/src/Runwick/Management/ManagementSession.cs:line 260
+   at Runwick.Management.ManagementSession.GetWorkflowStatsAsync(ManagementCaller caller, WorkflowStatsQuery query, CancellationToken cancellationToken) in /root/work/Spindle/src/Runwick/Management/ManagementSession.Workflows.cs:line 237
+   at Runwick.Management.MeteredManagementSession.Measure[TResult](String operation, Boolean mutation, Func`1 call, Func`2 describe) in /root/work/Spindle/src/Runwick/Management/MeteredManagementSession.cs:line 21
+   at Runwick.Workloads.BenchMode.RetryBudgetAsync[T](Func`1 call) in /root/work/Spindle/tests/Runwick.Workloads/BenchMode.cs:line 2319
+   at Runwick.Workloads.WorkflowBench.SafetyAsync(IServiceProvider sp, WfProbe probe, Int64 expectCompleted, Int32 expectSteps, Args a, Int64 lost) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 1072
+   at Runwick.Workloads.WorkflowBench.ParkedAsync(Args a, String store, WfProbe probe, JsonObject result) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 776
+   at Runwick.Workloads.WorkflowBench.ParkedAsync(Args a, String store, WfProbe probe, JsonObject result) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 778
+   at Runwick.Workloads.WorkflowBench.RunAsync(Args a) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 284
+{
+  "system": "runwick",
+  "scenario": "d",
+  "arm": "wf",
+  "store": "sqlite",
+  "slots": 16,
+  "startedUtc": "2026-12-13T12:43:43.8671288\u002B00:00",
+  "args": "--scenario d --slots 16 --due 100 --lead-s 30 --early-signals 20 --parked 100000 --sqlite-dir /tmp --store sqlite --db wf22_d_p100000 --out docs/reports/evidence/wf22/sqlite-d/r1-parked-p100000.json",
+  "seedSeconds": 1521.89,
+  "seeded": true,
+  "parked": 100000,
+  "due": 100,
+  "earlySignals": 20,
+  "sleepsParkedBeforeDue": true,
+  "woke": true,
+  "wakeToReadyMs": {
+    "count": 100,
+    "p50": 263,
+    "p95": 497,
+    "p99": 590,
+    "max": 591,
+    "mean": 260.52
+  },
+  "dueToResumeMs": {
+    "count": 100,
+    "p50": 288.55,
+    "p95": 502.405,
+    "p99": 594.25,
+    "max": 594.315,
+    "mean": 272.108
+  },
+  "signalToResumeMs": {
+    "count": 20,
+    "p50": 381.554,
+    "p95": 1534.785,
+    "p99": 1667.935,
+    "max": 1667.935,
+    "mean": 599.875
+  },
+  "latencies": {
+    "due:activationMs": {
+      "count": 219,
+      "p50": 51.873,
+      "p95": 93.067,
+      "p99": 101.805,
+      "max": 158.872,
+      "mean": 52.884
+    },
+    "due:checkpointMs": {
+      "count": 120,
+      "p50": 10.689,
+      "p95": 26.386,
+      "p99": 26.53,
+      "max": 28.453,
+      "mean": 12.463
+    },
+    "due:claimMs": {
+      "count": 220,
+      "p50": 19.368,
+      "p95": 43.075,
+      "p99": 129.647,
+      "max": 171.849,
+      "mean": 23.537
+    },
+    "due:duration:completed": {
+      "count": 119,
+      "p50": 28996.947,
+      "p95": 1088559.211,
+      "p99": 1335667.05,
+      "max": 1509136.635,
+      "mean": 147223.662
+    },
+    "due:history.read.duration:activation,ok": {
+      "count": 240,
+      "p50": 18.549,
+      "p95": 43.072,
+      "p99": 129.692,
+      "max": 171.87,
+      "mean": 21.78
+    },
+    "due:history.read.size:activation,ok": {
+      "count": 240,
+      "p50": 1124,
+      "p95": 1124,
+      "p99": 1124,
+      "max": 1124,
+      "mean": 1028.162
+    },
+    "due:step.duration:succeeded": {
+      "count": 120,
+      "p50": 0.054,
+      "p95": 1.378,
+      "p99": 8.131,
+      "max": 8.333,
+      "mean": 0.339
+    },
+    "due:step.result.size": {
+      "count": 120,
+      "p50": 1,
+      "p95": 1,
+      "p99": 1,
+      "max": 1,
+      "mean": 1
+    },
+    "due:wait.duration:resolved": {
+      "count": 120,
+      "p50": 28841,
+      "p95": 992077,
+      "p99": 1329946,
+      "max": 1503473,
+      "mean": 146680.875
+    },
+    "due:wake.delay:start": {
+      "count": 100,
+      "p50": 116,
+      "p95": 390,
+      "p99": 394,
+      "max": 402,
+      "mean": 165.92
+    },
+    "due:wake.delay:timer": {
+      "count": 100,
+      "p50": 263,
+      "p95": 497,
+      "p99": 590,
+      "max": 591,
+      "mean": 260.52
+    },
+    "due:wake.delay:wake": {
+      "count": 20,
+      "p50": 312,
+      "p95": 1526,
+      "p99": 1661,
+      "max": 1661,
+      "mean": 552.35
+    },
+    "seed:activationMs": {
+      "count": 100000,
+      "p50": 51.851,
+      "p95": 97.413,
+      "p99": 177.392,
+      "max": 2581.516,
+      "mean": 54.72
+    },
+    "seed:claimMs": {
+      "count": 100000,
+      "p50": 21.079,
+      "p95": 61.803,
+      "p99": 113.19,
+      "max": 3013.04,
+      "mean": 28.016
+    },
+    "seed:history.read.duration:activation,ok": {
+      "count": 100000,
+      "p50": 21.089,
+      "p95": 61.816,
+      "p99": 113.19,
+      "max": 3013.042,
+      "mean": 28.029
+    },
+    "seed:history.read.size:activation,ok": {
+      "count": 100000,
+      "p50": 1095,
+      "p95": 1095,
+      "p99": 1095,
+      "max": 1095,
+      "mean": 1094.889
+    },
+    "seed:wake.delay:start": {
+      "count": 100000,
+      "p50": 4288,
+      "p95": 7190,
+      "p99": 11132,
+      "max": 13544,
+      "mean": 3726.019
+    }
+  },
+  "error": "Runwick.Management.ManagementQueryBudgetException: The query did not finish within its budget.\n   at Runwick.Management.ManagementSession.Read[T](Func\u00601 read, CancellationToken ct) in /root/work/Spindle/src/Runwick/Management/ManagementSession.cs:line 260\n   at Runwick.Management.ManagementSession.GetWorkflowStatsAsync(ManagementCaller caller, WorkflowStatsQuery query, CancellationToken cancellationToken) in /root/work/Spindle/src/Runwick/Management/ManagementSession.Workflows.cs:line 237\n   at Runwick.Management.MeteredManagementSession.Measure[TResult](String operation, Boolean mutation, Func\u00601 call, Func\u00602 describe) in /root/work/Spindle/src/Runwick/Management/MeteredManagementSession.cs:line 21\n   at Runwick.Workloads.BenchMode.RetryBudgetAsync[T](Func\u00601 call) in /root/work/Spindle/tests/Runwick.Workloads/BenchMode.cs:line 2319\n   at Runwick.Workloads.WorkflowBench.SafetyAsync(IServiceProvider sp, WfProbe probe, Int64 expectCompleted, Int32 expectSteps, Args a, Int64 lost) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 1072\n   at Runwick.Workloads.WorkflowBench.ParkedAsync(Args a, String store, WfProbe probe, JsonObject result) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 776\n   at Runwick.Workloads.WorkflowBench.ParkedAsync(Args a, String store, WfProbe probe, JsonObject result) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 778\n   at Runwick.Workloads.WorkflowBench.RunAsync(Args a) in /root/work/Spindle/tests/Runwick.Workloads/WorkflowBench.cs:line 284",
+  "counters": {
+    "ended:completed": 120,
+    "parked:single": 100000,
+    "parked:sleep": 100,
+    "resumed:start": 100100,
+    "resumed:timer": 100,
+    "resumed:wake": 20,
+    "settlement:confirmed": 100220,
+    "signals:accepted": 20,
+    "spans:process": 100220,
+    "spans:runwick.attempt.cleanup": 100220,
+    "spans:runwick.begin": 100220,
+    "spans:runwick.execute": 100220,
+    "spans:runwick.retention.batch": 302,
+    "spans:runwick.workflow.activation": 100220,
+    "spans:runwick.workflow.checkpoint": 120,
+    "spans:runwick.workflow.signal": 20,
+    "spans:runwick.workflow.start": 100100,
+    "spans:runwick.workflow.step": 120,
+    "spans:runwick.workflow.wake": 100220,
+    "spans:stage load": 200220,
+    "started": 100100,
+    "step.attempts:succeeded": 120,
+    "step.resolutions:succeeded": 120
+  },
+  "exitCode": 1
+}

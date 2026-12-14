@@ -1,0 +1,88 @@
+{
+ "meta": {
+  "store": "redis",
+  "scenario": "g",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-14T03:48:51Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "overload": {
+   "g": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.46,
+     3.87,
+     3.03
+    ],
+    "metrics": {
+     "recovery after overload s": {
+      "median": null,
+      "values": []
+     },
+     "recovery after kill s": {
+      "median": null,
+      "values": []
+     },
+     "accepted": {
+      "median": 32540,
+      "values": [
+       32965,
+       32540,
+       32018
+      ]
+     },
+     "completed": {
+      "median": 32540,
+      "values": [
+       32965,
+       32540,
+       32018
+      ]
+     },
+     "refused": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "offer->done p99": {
+      "median": 143482.362,
+      "values": [
+       143482.362,
+       119848.84,
+       145728.307
+      ]
+     },
+     "oldest ready age max s": {
+      "median": 178.1993014,
+      "values": [
+       143.4867489,
+       178.1993014,
+       230.2872778
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "recoveryAfterOverloadS",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   }
+  }
+ }
+}

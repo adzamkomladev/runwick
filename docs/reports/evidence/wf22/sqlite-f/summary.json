@@ -1,0 +1,123 @@
+{
+ "meta": {
+  "store": "sqlite",
+  "scenario": "f",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-13T14:05:31Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "viewers": {
+   "alone": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.12,
+     2.27,
+     2.39
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 155.1,
+      "values": [
+       150.4,
+       155.1,
+       158.2
+      ]
+     },
+     "list p95 ms": {
+      "median": null,
+      "values": []
+     },
+     "list p99 ms": {
+      "median": null,
+      "values": []
+     },
+     "detail p95 ms": {
+      "median": null,
+      "values": []
+     },
+     "detail p99 ms": {
+      "median": null,
+      "values": []
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   },
+   "viewers": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     2.57,
+     2.68,
+     2.04
+    ],
+    "metrics": {
+     "completions/s": {
+      "median": 167.5,
+      "values": [
+       167.5,
+       128,
+       171.7
+      ]
+     },
+     "list p95 ms": {
+      "median": 7.854,
+      "values": [
+       7.595,
+       12.164,
+       7.854
+      ]
+     },
+     "list p99 ms": {
+      "median": 16.383,
+      "values": [
+       16.024,
+       58.307,
+       16.383
+      ]
+     },
+     "detail p95 ms": {
+      "median": 2.113,
+      "values": [
+       2.113,
+       23.241,
+       2.092
+      ]
+     },
+     "detail p99 ms": {
+      "median": 5.246,
+      "values": [
+       5.246,
+       83.928,
+       4.567
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "completionsPerSec",
+     "median": 1.0853350189633375,
+     "min": 0.8252740167633785,
+     "max": 1.1136968085106382,
+     "pairs": 3
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,5 @@
+  ready
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  warn: Runwick.Worker.WorkerEngine[1501] Retention batch for rate_grants failed: command_expired.
+  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+  bodies 7622 reexecuted 0

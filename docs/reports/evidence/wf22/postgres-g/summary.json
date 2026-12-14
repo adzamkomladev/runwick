@@ -1,0 +1,88 @@
+{
+ "meta": {
+  "store": "postgres",
+  "scenario": "g",
+  "pairs": 3,
+  "quick": 0,
+  "commit": "63a98ca7835fdcccf152f0a5eb209d3ee4fd60db",
+  "candidateDll": "/root/work/Spindle/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll",
+  "controlDll": "",
+  "host": "vmi3696848",
+  "cores": 8,
+  "sdk": "10.0.403",
+  "startedUtc": "2026-12-13T22:41:55Z",
+  "rate": 200,
+  "slots": 16
+ },
+ "tests": {
+  "overload": {
+   "g": {
+    "runs": 3,
+    "ok": 3,
+    "safetyPass": 3,
+    "load1": [
+     4.77,
+     5.58,
+     5.18
+    ],
+    "metrics": {
+     "recovery after overload s": {
+      "median": null,
+      "values": []
+     },
+     "recovery after kill s": {
+      "median": null,
+      "values": []
+     },
+     "accepted": {
+      "median": 31754,
+      "values": [
+       33478,
+       26830,
+       31754
+      ]
+     },
+     "completed": {
+      "median": 31754,
+      "values": [
+       33478,
+       26830,
+       31754
+      ]
+     },
+     "refused": {
+      "median": 0,
+      "values": [
+       0,
+       0,
+       0
+      ]
+     },
+     "offer->done p99": {
+      "median": 393568.255,
+      "values": [
+       393568.255,
+       326815.568,
+       406409.092
+      ]
+     },
+     "oldest ready age max s": {
+      "median": 413.3977731,
+      "values": [
+       384.8420968,
+       416.6753243,
+       413.3977731
+      ]
+     }
+    },
+    "pairedRatio": {
+     "metric": "recoveryAfterOverloadS",
+     "median": null,
+     "min": null,
+     "max": null,
+     "pairs": 0
+    }
+   }
+  }
+ }
+}

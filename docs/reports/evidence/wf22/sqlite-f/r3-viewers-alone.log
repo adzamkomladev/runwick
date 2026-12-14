@@ -1,0 +1,140 @@
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).
+{
+  "system": "runwick",
+  "scenario": "f",
+  "arm": "wf",
+  "store": "sqlite",
+  "slots": 16,
+  "startedUtc": "2026-12-13T14:21:47.0006808\u002B00:00",
+  "args": "--scenario f --arm wf --steps 1 --slots 16 --n 20000 --result-bytes 128 --sqlite-dir /tmp --store sqlite --db wf22_f_alone --out docs/reports/evidence/wf22/sqlite-f/r3-viewers-alone.json",
+  "seedSeconds": 110.13,
+  "n": 20000,
+  "steps": 1,
+  "drained": true,
+  "completed": 20000,
+  "seconds": 126.401,
+  "completionsPerSec": 158.2,
+  "committedSteps": 20000,
+  "committedStepsPerSec": 158.2,
+  "storeCalls": {},
+  "latencies": {
+    "activationMs": {
+      "count": 20000,
+      "p50": 42.81,
+      "p95": 72.122,
+      "p99": 113.271,
+      "max": 739.045,
+      "mean": 45.39
+    },
+    "checkpointMs": {
+      "count": 20000,
+      "p50": 13.006,
+      "p95": 30.75,
+      "p99": 52.569,
+      "max": 536.379,
+      "mean": 15.742
+    },
+    "claimMs": {
+      "count": 20000,
+      "p50": 14.721,
+      "p95": 30.594,
+      "p99": 50.688,
+      "max": 326.255,
+      "mean": 16.678
+    },
+    "duration:completed": {
+      "count": 20000,
+      "p50": 118057.802,
+      "p95": 125401.376,
+      "p99": 126264.942,
+      "max": 126492.185,
+      "mean": 117013.335
+    },
+    "history.read.duration:activation,ok": {
+      "count": 20000,
+      "p50": 14.732,
+      "p95": 30.605,
+      "p99": 50.719,
+      "max": 326.274,
+      "mean": 16.691
+    },
+    "history.read.size:activation,ok": {
+      "count": 20000,
+      "p50": 1093,
+      "p95": 1094,
+      "p99": 1094,
+      "max": 1094,
+      "mean": 1093.444
+    },
+    "step.duration:succeeded": {
+      "count": 20000,
+      "p50": 0.018,
+      "p95": 0.148,
+      "p99": 0.599,
+      "max": 15.218,
+      "mean": 0.058
+    },
+    "step.result.size": {
+      "count": 20000,
+      "p50": 130,
+      "p95": 130,
+      "p99": 130,
+      "max": 130,
+      "mean": 130
+    },
+    "wake.delay:start": {
+      "count": 20000,
+      "p50": 117998,
+      "p95": 125357,
+      "p99": 126220,
+      "max": 126443,
+      "mean": 116960.625
+    }
+  },
+  "safety": {
+    "settleSeconds": 1,
+    "runStates": {
+      "completed": 20000
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 20000,
+    "observedCompleted": 20000,
+    "storeCompleted": 20000,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 20,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true
+  },
+  "counters": {
+    "ended:completed": 20000,
+    "resumed:start": 20000,
+    "settlement:confirmed": 20000,
+    "spans:process": 20000,
+    "spans:runwick.attempt.cleanup": 20000,
+    "spans:runwick.begin": 20000,
+    "spans:runwick.execute": 20000,
+    "spans:runwick.retention.batch": 32,
+    "spans:runwick.workflow.activation": 20000,
+    "spans:runwick.workflow.checkpoint": 20000,
+    "spans:runwick.workflow.start": 20000,
+    "spans:runwick.workflow.step": 20000,
+    "spans:runwick.workflow.wake": 20000,
+    "spans:stage load": 20000,
+    "started": 20000,
+    "step.attempts:succeeded": 20000,
+    "step.resolutions:succeeded": 20000
+  },
+  "exitCode": 0
+}

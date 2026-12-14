@@ -1,0 +1,176 @@
+{
+  "system": "runwick",
+  "scenario": "f",
+  "arm": "wf",
+  "store": "sqlite",
+  "slots": 16,
+  "startedUtc": "2026-12-13T14:13:10.1349058\u002B00:00",
+  "args": "--scenario f --arm wf --steps 1 --slots 16 --n 20000 --result-bytes 128 --viewers 20 --poll-s 5 --sqlite-dir /tmp --store sqlite --db wf22_f_viewers --out docs/reports/evidence/wf22/sqlite-f/r2-viewers-viewers.json",
+  "seedSeconds": 96.71,
+  "n": 20000,
+  "steps": 1,
+  "drained": true,
+  "completed": 20000,
+  "seconds": 156.268,
+  "completionsPerSec": 128,
+  "committedSteps": 20000,
+  "committedStepsPerSec": 128,
+  "storeCalls": {},
+  "latencies": {
+    "activationMs": {
+      "count": 20000,
+      "p50": 51.484,
+      "p95": 98.285,
+      "p99": 202.314,
+      "max": 1360.864,
+      "mean": 57.508
+    },
+    "checkpointMs": {
+      "count": 20000,
+      "p50": 14.424,
+      "p95": 38.936,
+      "p99": 76.57,
+      "max": 612.716,
+      "mean": 18.97
+    },
+    "claimMs": {
+      "count": 20000,
+      "p50": 15.778,
+      "p95": 41.665,
+      "p99": 73.61,
+      "max": 512.27,
+      "mean": 19.498
+    },
+    "duration:completed": {
+      "count": 20000,
+      "p50": 125116.213,
+      "p95": 154923.621,
+      "p99": 156221.491,
+      "max": 156453.702,
+      "mean": 124672.579
+    },
+    "history.read.duration:activation,ok": {
+      "count": 20000,
+      "p50": 15.788,
+      "p95": 41.672,
+      "p99": 73.633,
+      "max": 512.278,
+      "mean": 19.512
+    },
+    "history.read.duration:management,ok": {
+      "count": 625,
+      "p50": 0.713,
+      "p95": 23.159,
+      "p99": 83.74,
+      "max": 196.829,
+      "mean": 4.744
+    },
+    "history.read.size:activation,ok": {
+      "count": 20000,
+      "p50": 1093,
+      "p95": 1094,
+      "p99": 1094,
+      "max": 1094,
+      "mean": 1093.444
+    },
+    "history.read.size:management,ok": {
+      "count": 625,
+      "p50": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0,
+      "mean": 0
+    },
+    "step.duration:succeeded": {
+      "count": 20000,
+      "p50": 0.016,
+      "p95": 0.158,
+      "p99": 0.864,
+      "max": 34.496,
+      "mean": 0.071
+    },
+    "step.result.size": {
+      "count": 20000,
+      "p50": 130,
+      "p95": 130,
+      "p99": 130,
+      "max": 130,
+      "mean": 130
+    },
+    "wake.delay:start": {
+      "count": 20000,
+      "p50": 124680,
+      "p95": 154873,
+      "p99": 156157,
+      "max": 156393,
+      "mean": 124606.471
+    }
+  },
+  "viewers": {
+    "viewers": 20,
+    "calls": {
+      "detail": {
+        "count": 625,
+        "p50": 0.793,
+        "p95": 23.241,
+        "p99": 83.928,
+        "max": 196.907,
+        "mean": 4.891
+      },
+      "list": {
+        "count": 625,
+        "p50": 4.079,
+        "p95": 12.164,
+        "p99": 58.307,
+        "max": 235.59,
+        "mean": 6.246
+      }
+    },
+    "errors": {}
+  },
+  "safety": {
+    "settleSeconds": 22,
+    "runStates": {
+      "completed": 20000
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 20000,
+    "observedCompleted": 20000,
+    "storeCompleted": 20000,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 20,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true
+  },
+  "counters": {
+    "ended:completed": 20000,
+    "resumed:start": 20000,
+    "settlement:confirmed": 20000,
+    "spans:process": 20000,
+    "spans:runwick.attempt.cleanup": 20000,
+    "spans:runwick.begin": 20000,
+    "spans:runwick.execute": 20000,
+    "spans:runwick.retention.batch": 42,
+    "spans:runwick.workflow.activation": 20000,
+    "spans:runwick.workflow.checkpoint": 20000,
+    "spans:runwick.workflow.start": 20000,
+    "spans:runwick.workflow.step": 20000,
+    "spans:runwick.workflow.wake": 20000,
+    "spans:stage load": 20000,
+    "started": 20000,
+    "step.attempts:succeeded": 20000,
+    "step.resolutions:succeeded": 20000
+  },
+  "exitCode": 0
+}
