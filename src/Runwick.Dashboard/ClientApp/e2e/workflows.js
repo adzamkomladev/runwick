@@ -240,6 +240,41 @@ async page => {
       await page.unroute(run, expire)
     }
   })
+  for (const action of ['fork', 'edit-and-rerun']) {
+    await step(`${action}: verify the new input and follow the source link back to generation 2`, async () => {
+      await page.goto(run)
+      await state('cancelled')
+      const fork = action === 'fork'
+      if (fork) await page.getByTestId('step-row').getByRole('link', { name: 'charge', exact: true }).click()
+      await page.getByTestId(`action-${action}`).click()
+      const dialog = page.getByTestId(`dialog-${action}`)
+      await dialog.getByTestId('preview').getByText(fork ? /^Run again \(1\)$/ : /replacement input below/).waitFor()
+      if (!fork) {
+        check(await dialog.getByTestId('json').inputValue() === '', 'source input loaded without a reveal')
+        await dialog.getByTestId('json').fill('{"orderId":"replacement-only","amount":7}')
+      }
+      await dialog.getByTestId('business-id').fill(`e2e-${action}`)
+      check(await dialog.getByTestId('submit').isDisabled(), 'missing acknowledgment gate')
+      await dialog.getByTestId('acknowledge').click()
+      await dialog.getByTestId('submit').click()
+      await page.waitForURL(url => url.href !== run && /\/workflows\/[0-9a-f-]{36}$/.test(url.pathname))
+      await state('waiting')
+      check(await text('generation') === '1' && /approval/.test(await text('next')), 'missing independent approval')
+      check(!(await page.content()).includes('replacement-only'), 'input in run page')
+      await page.getByTestId('reveal-input').click()
+      await page.getByTestId('reveal-reason').fill('check branch input')
+      await page.getByTestId('reveal-go').click()
+      await page.getByTestId('revealed').waitFor()
+      check((await text('revealed')).includes(fork ? 'o-1' : 'replacement-only'), 'wrong branch input')
+      await page.keyboard.press('Escape')
+      const lineage = page.getByTestId('lineage')
+      check((await lineage.innerText()).includes(fork ? 'Source (fork)' : 'Source (edit)'), 'source kind')
+      await lineage.getByRole('link', { name: 'open' }).click()
+      await page.waitForURL(run)
+      await state('cancelled')
+      check(await text('generation') === '2', 'source generation changed')
+    })
+  }
   await step('definitions and compare pages load with the sample worker listed', async () => {
     await page.getByTestId('nav-workflowDefinitions').click()
     await page.getByTestId('definition-row').first().waitFor()

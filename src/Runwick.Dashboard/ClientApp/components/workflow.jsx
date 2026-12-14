@@ -174,7 +174,7 @@ export function ActionDialog({ action, run, step, waitId: clicked, command, onCl
                 ))}</ol>
                 {(data.compensation ?? []).length === 0 && <p className="text-sm text-muted-foreground">Nothing to undo.</p>}
                 {targets.length > 100 && <p className="text-sm text-destructive">Choose at most 100 at a time.</p>}</div>}
-              {!data.cut && !cfg.compensate && blockers.length === 0 && <p className="text-sm text-muted-foreground">The run starts from its recorded input; no earlier result is reused.</p>}
+              {action === 'edit-and-rerun' && blockers.length === 0 && <p className="text-sm text-muted-foreground">The new run uses the replacement input below. No earlier result is reused.</p>}
             </>}
           </section>}
           {cfg.warn && <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 p-2 text-sm"><IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
