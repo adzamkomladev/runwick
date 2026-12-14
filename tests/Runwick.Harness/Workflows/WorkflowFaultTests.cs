@@ -258,6 +258,63 @@ public abstract class WorkflowFaultTestsBase
     public static TheoryData<string> Transitions =>
         [WorkflowStoreFaults.Start, WorkflowStoreFaults.SaveStep, WorkflowStoreFaults.Park, WorkflowStoreFaults.Finish, WorkflowStoreFaults.Signal];
 
+    [Fact]
+    [Trait("Case", "WF10")]
+    [Trait("Case", "WF11")]
+    public async Task A_lost_continuation_reply_leaves_one_successor_and_one_delivery_after_client_restart()
+    {
+        await using var f = await Start("wf_contlost");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["first"] = async (_, wf, _) =>
+        {
+            await wf.ContinueAsNewAsync(new SuiteWorkflow("next"));
+            return "unreachable";
+        };
+        scripts.Scripts["next"] = async (_, wf, _) =>
+        {
+            var item = await wf.ReadEventAsync<string>("item");
+            var saved = await wf.StepAsync("process", () =>
+            {
+                scripts.Hit("process");
+                return Task.FromResult(item.Value!);
+            });
+            return saved + ":" + (await wf.WaitForEventAsync<string>("end")).Value;
+        };
+        WorkflowRunId first, next;
+        await using (var original = Host(f, scripts))
+        {
+            var client = Client(original);
+            first = (await client.StartAsync(new SuiteWorkflow("first"), new WorkflowStartOptions { BusinessId = "chain" }, Ct)).RunId;
+            Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(first, "item", "a", "m1", ct: Ct)).Disposition);
+            var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Op(WorkflowStoreFaults.Continue));
+            await original.StartAsync();
+            await WorkerHost.WaitUntil(() => lost.Fired > 0, Long, "lost continuation reply");
+            Assert.Equal(1, lost.Fired);
+            var head = (await Read(original, first)).Head;
+            Assert.Equal("continued", head.State);
+            next = new WorkflowRunId(head.SuccessorRunId!.Value);
+            await WaitState(original, next, "waiting");
+            await original.StopAsync();
+        }
+
+        await using var replacement = Host(f, scripts, "replacement");
+        Assert.Equal(next.Value, await Store(replacement).FindByBusinessIdAsync("test.suite", "chain", Ct));
+        foreach (var address in new[] { first, next })
+        {
+            Assert.Equal(SignalDisposition.Duplicate, (await Client(replacement).SignalAsync(address, "item", "b", "m1", ct: Ct)).Disposition);
+        }
+        Assert.Equal(SignalDisposition.Accepted, (await Client(replacement).SignalAsync(next, "end", "done", "m2", ct: Ct)).Disposition);
+        await replacement.StartAsync();
+        Assert.Equal("a:done", (await Client(replacement).WaitForResultAsync<string>(first, Ct).WaitAsync(Long, Ct)).Value);
+        var tail = await Read(replacement, next);
+        Assert.Equal(first.Value, tail.Head.PredecessorRunId);
+        Assert.Null(tail.Head.SuccessorRunId);
+        Assert.Equal(2, (await Session(replacement).ListWorkflowsAsync(Admin, new WorkflowListQuery(), Ct)).Items.Count);
+        Assert.Equal(["m1", "m2"], tail.Inbox.OrderBy(m => m.Seq).Select(m => m.MessageId));
+        Assert.All(tail.Inbox, m => Assert.NotNull(m.ConsumedByWait));
+        Assert.Equal(1, scripts.Count("process"));
+    }
+
     [Theory]
     [InlineData(WorkflowStoreFaults.Park)]
     [InlineData(WorkflowStoreFaults.Finish)]
