@@ -8,7 +8,7 @@ namespace Runwick.Postgres.Store;
 /// Management reads of workflow runs (24 §17): one read transaction each, under the management statement budget (1 s, 16 §2),
 /// never a lock. Repeatable read, so a run's head and its pages come from one snapshot (a rerun between them is not mixed in). A timeout is <c>statement_timeout</c>, which the session reports as <c>query_budget_exceeded</c>.
 /// </summary>
-internal sealed partial class PgWorkflowStore
+internal sealed partial class PgWorkflowStore : IWorkflowAlignmentStore
 {
     const string HeadColumns = """
         run_id, name, version, queue, business_id, coalesce(prior_state, state), revision, generation, paused_at IS NOT NULL, error_code,
@@ -137,6 +137,20 @@ internal sealed partial class PgWorkflowStore
             FROM runwick.wf_runs AS r WHERE {where} GROUP BY 1, 2
             """, r => (r.GetInt32(0), r.GetString(1), r.GetInt64(2)), ct, [.. p, ("step", (long)bucket.TotalMilliseconds)]).ConfigureAwait(false), ct);
     }
+
+    // The session has already selected at most 20 queue-visible IDs. Recheck
+    // completion and expiry in this snapshot: retention or a rerun may have won.
+    public Task<IReadOnlyList<WorkflowAlignmentSample>> ReadAlignmentAsync(Guid[] runIds, CancellationToken ct) =>
+        Budgeted<IReadOnlyList<WorkflowAlignmentSample>>(async (conn, tx) => await Rows(conn, tx, """
+            SELECT s.run_id, s.kind, s.name, s.result_type,
+                   coalesce(sum(greatest(0, extract(epoch FROM a.ended_at - a.started_at) * 1000)), 0)::float8
+            FROM runwick.wf_runs r JOIN runwick.wf_steps s ON s.run_id = r.run_id
+            LEFT JOIN runwick.wf_step_attempts a ON a.run_id = s.run_id AND a.step_id = s.step_id
+            WHERE r.application = @app AND r.run_id = ANY(@ids) AND r.detail_expired_at IS NULL
+              AND coalesce(r.prior_state, r.state) = 'completed'
+            GROUP BY s.run_id, s.kind, s.name, s.result_type
+            """, r => new WorkflowAlignmentSample(r.GetGuid(0), r.GetString(1), r.GetString(2), Text(r, 3), r.GetDouble(4)),
+            ct, ("app", App), ("ids", runIds)).ConfigureAwait(false), ct);
 
     public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Full, ct);
 

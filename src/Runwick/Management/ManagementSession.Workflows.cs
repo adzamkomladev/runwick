@@ -311,38 +311,44 @@ internal sealed partial class ManagementSession
     public const int MaxAlignRuns = 20;
 
     /// <summary>The steps of the side's newest completed runs that still keep their detail, at most <see cref="MaxAlignRuns"/>.</summary>
-    async Task<List<WorkflowRunRead>> StepSampleAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side,
+    async Task<IReadOnlyList<WorkflowAlignmentSample>> StepSampleAsync(IReadOnlyList<string>? queues, WorkflowCompareQuery q, WorkflowCompareSide side,
         CancellationToken ct)
     {
         var heads = await Read(() => Wf.ListRunsAsync(Filter(queues, q.Queue, q.Name, side.Version, "completed", from: side.From, to: side.To,
             attributes: q.Attributes), null,
             MaxAlignRuns, ct), ct).ConfigureAwait(false);
-        var runs = new List<WorkflowRunRead>();
-        foreach (var h in heads.Where(h => h.DetailExpiredAt is null))
+        var ids = heads.Where(h => h.DetailExpiredAt is null).Select(h => h.RunId).ToArray();
+        if (ids.Length > 0 && Wf is IWorkflowAlignmentStore batch)
         {
-            if (await HistoryRead(() => Wf.ReadRunAsync(h.RunId, WorkflowProjection.Comparison, ct), WorkflowTelemetry.Bytes, ct).ConfigureAwait(false)
+            return await HistoryRead(async () => (IReadOnlyList<WorkflowAlignmentSample>?)await batch.ReadAlignmentAsync(ids, ct).ConfigureAwait(false),
+                _ => 0, ct).ConfigureAwait(false) ?? [];
+        }
+
+        var samples = new List<WorkflowAlignmentSample>();
+        foreach (var id in ids)
+        {
+            if (await HistoryRead(() => Wf.ReadRunAsync(id, WorkflowProjection.Comparison, ct), WorkflowTelemetry.Bytes, ct).ConfigureAwait(false)
                 is { Head.DetailExpiredAt: null } run)
             {
-                runs.Add(run);
+                samples.AddRange(WorkflowAlignmentSample.From(run));
             }
         }
 
-        return runs;
+        return samples;
     }
 
     /// <summary>
     /// Aligns steps by stable logical path, kind and name (a keyed step's key is business data: its occurrences are grouped, never
     /// shown): how many sampled runs have it, the median of each run's summed try time in it, and whether it is new, removed or changed contract.
     /// </summary>
-    internal static IReadOnlyList<WorkflowStepAlignment> Align(List<WorkflowRunRead> a, List<WorkflowRunRead> b)
+    internal static IReadOnlyList<WorkflowStepAlignment> Align(IEnumerable<WorkflowAlignmentSample> a, IEnumerable<WorkflowAlignmentSample> b)
     {
-        static double Tries(WorkflowRunRead run, WorkflowStepRow step) =>
-            run.Attempts.Where(t => t.StepId == step.StepId).Sum(t => Math.Max(0, (t.EndedAt - t.StartedAt).TotalMilliseconds));
-        static Dictionary<(string Kind, string Name), (int Runs, double[] Ms, HashSet<string> Types)> Side(List<WorkflowRunRead> runs) =>
-            runs.SelectMany(run => run.Steps.GroupBy(s => (s.Kind, s.Name)).Select(g => (g.Key, Ms: g.Sum(s => Tries(run, s)),
-                    Types: g.Select(s => s.ResultType).OfType<string>())))
-                .GroupBy(x => x.Key)
-                .ToDictionary(g => g.Key, g => (g.Count(), g.Select(x => x.Ms).Order().ToArray(), g.SelectMany(x => x.Types).ToHashSet(StringComparer.Ordinal)));
+        static Dictionary<(string Kind, string Name), (int Runs, double[] Ms, HashSet<string> Types)> Side(IEnumerable<WorkflowAlignmentSample> samples) =>
+            samples.GroupBy(s => (s.Kind, s.Name)).ToDictionary(g => g.Key, g =>
+            {
+                var totals = g.GroupBy(s => s.RunId).Select(run => run.Sum(s => s.AttemptMs)).Order().ToArray();
+                return (totals.Length, totals, g.Select(s => s.ResultType).OfType<string>().ToHashSet(StringComparer.Ordinal));
+            });
         var (sa, sb) = (Side(a), Side(b));
         return
         [

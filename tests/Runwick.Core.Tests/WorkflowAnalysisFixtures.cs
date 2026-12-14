@@ -170,7 +170,7 @@ public sealed class WorkflowAnalysisFixtures
         var a = Enumerable.Range(1, 5).Select(i => Sample(true, i * 100)).ToList();
         var b = Enumerable.Range(1, 5).Select(i => Sample(false, i * 10)).ToList();
 
-        var rows = ManagementSession.Align(a, b).ToDictionary(r => r.Name);
+        var rows = ManagementSession.Align(a.SelectMany(WorkflowAlignmentSample.From), b.SelectMany(WorkflowAlignmentSample.From)).ToDictionary(r => r.Name);
 
         Assert.Equal(["charge", "legacy", "notify"], rows.Keys.Order(StringComparer.Ordinal));
         static (string, int, int, double?, double?) Row(WorkflowStepAlignment r) => (r.Change, r.ARuns, r.BRuns, r.AP50Ms, r.BP50Ms);
@@ -179,7 +179,7 @@ public sealed class WorkflowAnalysisFixtures
         Assert.Equal(("new", 0, 5, (double?)null, (double?)200), Row(rows["notify"]));
 
         // Four runs a side: no median is offered for any step.
-        var sparse = ManagementSession.Align([.. a.Take(4)], [.. b.Take(4)]);
+        var sparse = ManagementSession.Align(a.Take(4).SelectMany(WorkflowAlignmentSample.From), b.Take(4).SelectMany(WorkflowAlignmentSample.From));
         Assert.All(sparse, r => Assert.True(r.AP50Ms is null && r.BP50Ms is null, r.Name));
     }
 }

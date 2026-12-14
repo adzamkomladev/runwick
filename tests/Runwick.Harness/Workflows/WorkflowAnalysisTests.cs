@@ -37,6 +37,20 @@ internal sealed class AnalysisHandler : IWorkflowHandler<AnalysisV1, string>, IW
             return (await wf.WaitForEventAsync<string>("go")).Value!;
         }
 
+        if (input.Script == "keyed")
+        {
+            foreach (var key in new[] { "east", "west" })
+            {
+                await wf.StepAsync("charge", async attempt =>
+                {
+                    await Task.Delay(10, cancellationToken);
+                    return attempt.Attempt == 1 ? throw new InvalidOperationException("retry") : "c";
+                }, key: key);
+            }
+
+            return "ok";
+        }
+
         await wf.StepAsync("charge", () => Task.FromResult("c"));
         await wf.StepAsync("legacy", () => Task.FromResult("l"));
         return "ok";
@@ -378,6 +392,32 @@ public abstract class WorkflowAnalysisTestsBase
         var left = after.Steps!.ToDictionary(s => s.Name);
         Assert.Equal(["charge", "notify"], left.Keys.Order(StringComparer.Ordinal)); // "legacy" can no longer be read from anywhere
         Assert.All(left.Values, s => Assert.Equal((0, 5), (s.ARuns, s.BRuns)));
+    }
+
+    [Fact]
+    [Trait("Case", "WF39")]
+    public async Task Compare_counts_each_run_once_and_sums_attempts_across_repeated_keys()
+    {
+        await using var f = await Start("wfan_keys");
+        await using var w = AnalysisHost(f, new SuiteScripts());
+        await w.StartAsync();
+        var totals = new List<double>();
+        for (var i = 0; i < 5; i++)
+        {
+            var run = (await Client(w).StartAsync(new AnalysisV1("keyed"), ct: Ct)).RunId.Value;
+            await WaitState(w, run, "completed");
+            var saved = (await Store(w).ReadRunAsync(run, Ct))!;
+            Assert.Equal(2, saved.Steps.Count);
+            Assert.Equal(4, saved.Attempts.Count);
+            totals.Add(saved.Attempts.Sum(a => Math.Max(0, (a.EndedAt - a.StartedAt).TotalMilliseconds)));
+        }
+
+        var side = new WorkflowCompareSide(Version: 1);
+        var comparison = await Session(w).CompareWorkflowsAsync(Admin, new WorkflowCompareQuery("test.analysis", side, side), Ct);
+        var step = Assert.Single(comparison.Steps!);
+        Assert.Equal(("charge", 5, 5), (step.Name, step.ARuns, step.BRuns));
+        Assert.Equal(totals.Order().ElementAt(2), step.AP50Ms!.Value, 3);
+        Assert.Equal(step.AP50Ms, step.BP50Ms);
     }
 
     // ------------------------------------------------------------------ WF42

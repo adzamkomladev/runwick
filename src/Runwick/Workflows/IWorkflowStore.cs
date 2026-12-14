@@ -252,6 +252,26 @@ internal sealed record RerunPreview(Guid RunId, long Revision, int Generation, s
     public IReadOnlyList<string> ChildJobs { get; init; } = [];
 }
 
+/// <summary>One current step's contribution to comparison. Never includes keys, results, errors or usage records.</summary>
+internal sealed record WorkflowAlignmentSample(Guid RunId, string Kind, string Name, string? ResultType, double AttemptMs)
+{
+    public static IEnumerable<WorkflowAlignmentSample> From(WorkflowRunRead run)
+    {
+        var times = run.Attempts.ToLookup(a => a.StepId, StringComparer.Ordinal);
+        foreach (var step in run.Steps)
+        {
+            yield return new WorkflowAlignmentSample(run.Head.RunId, step.Kind, step.Name, step.ResultType,
+                times[step.StepId].Sum(a => Math.Max(0, (a.EndedAt - a.StartedAt).TotalMilliseconds)));
+        }
+    }
+}
+
+/// <summary>Stores that can project one bounded side of Compare in a single snapshot (24 §18.4).</summary>
+internal interface IWorkflowAlignmentStore
+{
+    Task<IReadOnlyList<WorkflowAlignmentSample>> ReadAlignmentAsync(Guid[] runIds, CancellationToken ct);
+}
+
 /// <summary>
 /// Store side of workflows (24 §2.2, §2.3). Every write after the claim is fenced on <c>owner_attempt</c> and throws
 /// <see cref="WorkflowException"/> <c>workflow_ownership_lost</c> when another attempt owns the run. Park and finish
