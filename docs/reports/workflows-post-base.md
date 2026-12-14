@@ -407,6 +407,33 @@ offering. A separate injected check classified `store_unavailable` as a
 refusal and `StoreOutcomeUnknownException` as unknown, alongside one real
 local capacity refusal; it exited 3. No timing inference uses that check.
 
+On both hour snapshots, workflow starts went directly to the store while
+ordinary jobs took local producer admission first. This explains why
+workflow starts could not report the same local gate refusal, not why
+ordinary producers stalled. With the only slot occupied and no waiters
+allowed, the old SQLite client started a workflow instead of refusing it.
+`c48a7693` shares the gate for client mutations and management writes.
+The regression checks refusals, unchanged revision and successful reuse
+of the same IDs after release. Core harness passed 32/32; management
+passed PostgreSQL 19/19, SQLite 19/19 and Redis 18/18. Neither historical
+hour measures this admission policy.
+
+`22055e5b` separates the schedule-window rate from end-to-end throughput,
+which includes drain and outstanding submissions. Historical C rates above
+use the old definition. The summary now excludes arms with refusals,
+unknowns, skipped offers, inconsistent counts or rates, or fewer than 99%
+of measured offers completed by the cutoff. The cutoff check uses exact
+counts, not the rounded percentage. A passing safety check alone does not
+make a saturation sample eligible for a ratio.
+
+`WF22_RATE=<target> bash eng/bench-compare/wf22.sh <store> c 3 --sustained`
+runs three independent windows per arm with five minutes of warm-up and
+15 minutes of measurement each. [Synthetic ledger checks and a SQLite
+functional run](evidence/workflows-post-base/c-windows.json) exercised
+the gates: 8/8 completed, including 6/6 post-warm-up offers. The longer
+profile was checked with synthetic data only. Queue growth, the matched
+sustainable-rate ratio and reference-host confirmation remain open.
+
 ### SQLite E: keyed fan-out
 
 `9919ba66` keeps handler continuations on the workflow pump. Two runs per
@@ -613,6 +640,8 @@ as expected before the one-hour retention horizon. Only a full 24-hour
 run can pass the extended profile, which requires the first completed
 canary to be marked expired with zero remaining detail records. These
 closed-loop checks do not qualify open-loop admission.
+The extended run snapshot `12e98b76` predates the comparison query,
+signal index and shared producer gate; it cannot qualify those changes.
 
 ## Remaining gates
 

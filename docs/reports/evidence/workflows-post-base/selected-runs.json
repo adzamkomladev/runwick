@@ -1721,5 +1721,52 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "admit/core-green.trx": {
+    "start": "2026-12-14T14:22:47.2238672+01:00",
+    "finish": "2026-12-14T14:23:02.9821577+01:00",
+    "sha256": "fc31f3e1c2995c551a542235831fa48bb7f97434d4cf5bee61e2c21c09ae869f",
+    "outcomes": {
+      "Passed": 32
+    },
+    "failures": []
+  },
+  "admit/redis-green.trx": {
+    "start": "2026-12-14T14:26:47.4663641+01:00",
+    "finish": "2026-12-14T14:27:16.0603516+01:00",
+    "sha256": "2162eb3f524ed38fdad1ca711afe929cd4ab7c1d1931b55a42d6b81c435d1dd5",
+    "outcomes": {
+      "Passed": 18
+    },
+    "failures": []
+  },
+  "admit/sqlite-green.trx": {
+    "start": "2026-12-14T14:24:01.3230180+01:00",
+    "finish": "2026-12-14T14:24:48.5634546+01:00",
+    "sha256": "235af7f1a29921a5561a0285bd364ed2d2913a6c4b22b8b8297829b8d1c155ce",
+    "outcomes": {
+      "Passed": 19
+    },
+    "failures": []
+  },
+  "admit/sqlite-red.trx": {
+    "start": "2026-12-14T14:21:32.2480921+01:00",
+    "finish": "2026-12-14T14:21:37.0322723+01:00",
+    "sha256": "84b179efe605e7658b6edfca645421bc235baced0df7209fc8b2b9753d515092",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowManagementTests.Workflow_mutations_share_producer_admission_and_refusal_leaves_no_effect"
+    ]
+  },
+  "admit/postgres-green.trx": {
+    "start": "2026-12-14T14:25:31.6634196+01:00",
+    "finish": "2026-12-14T14:26:29.0423487+01:00",
+    "sha256": "4dbfe6a6b73907a28284cf5dc8ad038d955005cfed791c64895cfa762399217d",
+    "outcomes": {
+      "Passed": 19
+    },
+    "failures": []
   }
 }
