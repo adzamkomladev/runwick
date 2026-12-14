@@ -79,6 +79,34 @@ def sustained_backlog(j):
     return [statistics.median(series[i:i + 300]) for i in (300, 600, 900)]
 
 
+def valid_drain(r, j):
+    steps = {"job": 0, "wf1": 1, "wf10": 10, "wf100": 100}.get(r["arm"])
+    if steps is None or r["test"] != "drain" or r["baseline"] != "job":
+        return False
+    n = (300 if meta["quick"] else 20000) // max(1, steps)
+    if (j.get("store") != meta["store"] or j.get("scenario") != "b" or j.get("drained") is not True
+            or j.get("arm") != ("wf" if steps else "job") or value(j, "slots", "") != meta["slots"]
+            or value(j, "exitCode", "") != 0 or value(j, "safety.authorityLost", "") != 0
+            or value(j, "n", "") != n or value(j, "completed", "") != n or value(j, "steps", "") != steps
+            or value(j, "committedSteps", "") != n * steps or (value(j, "seconds", "") or 0) <= 0):
+        return False
+    # The workload rounds elapsed seconds to milliseconds and rates to tenths.
+    for key, count in (("completionsPerSec", n), ("committedStepsPerSec", n * steps)):
+        rate = value(j, key, "")
+        if (rate is None or rate < 0 or (count == 0 and rate != 0)
+                or abs(rate * j["seconds"] - count) > 0.05 * j["seconds"] + 0.0005 * rate + 0.000025):
+            return False
+    if not steps:
+        return (get(j, "safety.seededJobIdsMatched") is True
+                and all(value(j, "safety." + key, "") == n for key in ("ordinaryJobsFinished", "ordinaryBodiesReturned")))
+    p99 = value(j, "latencies.checkpointMs.p99", "")
+    return (get(j, "safety.seededWorkflowIdsMatched") is True
+            and all(value(j, "safety." + key, "") == n for key in ("observedCompleted", "storeCompleted"))
+            and 0 < (value(j, "safety.sampledRuns", "") or 0) <= n
+            and value(j, "latencies.checkpointMs.count", "") == n * steps
+            and p99 is not None and p99 >= 0)
+
+
 def valid_steady(r, j):
     # Saturation samples can be safe after drain without meeting the sustained
     # target. Keep their evidence but never use them in paired rate ratios.
@@ -194,6 +222,8 @@ plan_path = os.path.join(d, "plan.json")
 if not os.path.exists(plan_path):
     sys.exit("missing WF22 plan.json; use the matching harness revision for historical evidence")
 plan = json.load(open(plan_path))
+if meta["scenario"] == "b" and plan != {"drain": ["job", "wf1", "wf10", "wf100"]}:
+    sys.exit("incomplete WF22 B drain plan")
 if not plan or any(not arms or len(set(arms)) != len(arms) for arms in plan.values()):
     sys.exit("empty or duplicated WF22 plan")
 expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for arm in arms
@@ -213,6 +243,7 @@ for r in runs:
     steady_missing = meta["scenario"] == "c" and not valid_steady(r, j)
     setup_missing = meta["scenario"] == "d" and not valid_parked(r, j)
     if (r["rc"] != 0 or not j or recovery_missing or replay_missing or steady_missing or setup_missing
+            or (meta["scenario"] == "b" and not valid_drain(r, j))
             or (meta["scenario"] == "f" and not valid_operators(r, j))
             or (meta["scenario"] != "a" and get(j, "safety.pass") is not True)):
         bad.append(r)

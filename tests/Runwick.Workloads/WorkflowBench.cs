@@ -146,8 +146,6 @@ internal sealed class WfProbe : IDisposable
 
     public long Completed => Interlocked.Read(ref _completed);
 
-    public long LastCompletionTicks { get; private set; }
-
     public void Body(Guid run, string step) => Bodies.AddOrUpdate((run, step), 1, (_, n) => n + 1);
 
     public void Observe(string name, double value) => Latencies.GetOrAdd(name, _ => new LatencyReservoir()).Add(value);
@@ -169,7 +167,6 @@ internal sealed class WfProbe : IDisposable
             Counts.Count("jobsFinished");
             if (entry.Reserved.Contract.Name != WorkflowActivation.Name)
             {
-                LastCompletionTicks = Stopwatch.GetTimestamp();
                 Interlocked.Increment(ref _completed);
             }
         }
@@ -195,7 +192,6 @@ internal sealed class WfProbe : IDisposable
                 {
                     if (CompletedAt.TryAdd(run, Stopwatch.GetTimestamp()))
                     {
-                        LastCompletionTicks = Stopwatch.GetTimestamp();
                         Interlocked.Increment(ref _completed);
                     }
                     else
@@ -492,8 +488,22 @@ internal static partial class WorkflowBench
         if (arm == "job")
         {
             var dispatcher = sp.GetRequiredService<IJobDispatcher>();
-            await ParallelAsync((n + 99) / 100, 4, async c => await dispatcher.DispatchManyAsync(
-                [.. Enumerable.Range(c * 100, Math.Min(100, n - c * 100)).Select(i => new BatchDispatchItem(LoadJob.Create(i, payload)))]).ConfigureAwait(false)).ConfigureAwait(false);
+            await ParallelAsync((n + 99) / 100, 4, async c =>
+            {
+                var start = c * 100;
+                var count = Math.Min(100, n - start);
+                var batch = await dispatcher.DispatchManyAsync(
+                    [.. Enumerable.Range(start, count).Select(i => new BatchDispatchItem(LoadJob.Create(i, payload)))]).ConfigureAwait(false);
+                if (batch.Items.Count != count || batch.Items.Any(item => item.Receipt is null))
+                {
+                    throw new InvalidOperationException("Incomplete ordinary-job seed.");
+                }
+
+                for (var i = 0; i < count; i++)
+                {
+                    runs[start + i] = batch.Items[i].Receipt!.JobId.Value;
+                }
+            }).ConfigureAwait(false);
         }
         else
         {
@@ -516,7 +526,9 @@ internal static partial class WorkflowBench
         await StartAsync(hosted).ConfigureAwait(false);
         var viewerTasks = load?.StartAsync(stopViewers.Token, viewerDeadline.Token) ?? Task.CompletedTask;
         var done = await WaitUntilAsync(() => probe.Completed >= n, TimeSpan.FromSeconds(a.Double("timeout-s", Math.Max(120, n * steps / 20.0)))).ConfigureAwait(false);
-        var t1 = done ? probe.LastCompletionTicks : Stopwatch.GetTimestamp();
+        // Concurrent hooks can publish their timestamps out of order.
+        var finishes = arm == "job" ? probe.JobFinishedAt : probe.CompletedAt;
+        var t1 = done ? finishes.Values.Max() : Stopwatch.GetTimestamp();
         // Stop scheduling polls at drain, but let in-flight reads report their
         // latency and outcome. Cancelling them here hides slow and failed calls.
         viewerDeadline.CancelAfter(TimeSpan.FromSeconds(60));
@@ -544,13 +556,27 @@ internal static partial class WorkflowBench
         var safety = await SafetyAsync(sp, probe, arm == "job" ? 0 : n, arm == "job" ? 0 : steps, a).ConfigureAwait(false);
         result["safety"] = safety;
         await StopAsync(hosted).ConfigureAwait(false);
-        if (operators)
+        var losses = probe.Counts.Counter("authorityLost");
+        safety["authorityLost"] = losses;
+        safety["renewed"] = probe.Counts.Counter("renewed");
+        var observed = finishes.Keys.ToHashSet();
+        var matched = observed.Count == n && observed.SetEquals(runs);
+        var accounted = done && probe.Completed == n && losses == 0 && matched;
+        if (arm == "job")
         {
-            var losses = probe.Counts.Counter("authorityLost");
-            safety["authorityLost"] = losses;
-            safety["renewed"] = probe.Counts.Counter("renewed");
-            safety["pass"] = safety["pass"]!.GetValue<bool>() && losses == 0 && committed == (long)n * steps;
+            safety["ordinaryBodiesReturned"] = LoadHandler.Returned;
+            safety["ordinaryJobsFinished"] = probe.JobFinishedAt.Count;
+            safety["seededJobIdsMatched"] = matched;
+            accounted &= LoadHandler.Returned == n && committed == 0;
         }
+        else
+        {
+            safety["seededWorkflowIdsMatched"] = matched;
+            accounted &= Num(safety, "storeCompleted") == n && Num(safety, "sampledRuns") > 0
+                && committed == (long)n * steps;
+        }
+
+        safety["pass"] = safety["pass"]!.GetValue<bool>() && accounted;
 
         return done && load is not { Complete: false } ? 0 : 1;
     }
