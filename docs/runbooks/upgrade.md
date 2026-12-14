@@ -80,6 +80,12 @@ Only after **every** scheduler host runs the new release, edit the schedule defi
 
 ## From v0.3.0 to v0.4.0 (workflows)
 
+**Development builds:** the unreleased revisions 34 (PostgreSQL), 5 (SQLite)
+and 4 (Redis) changed during testing without another revision bump. A matching
+number on an earlier development store does not guarantee compatible indexes
+or records. For a fresh rehearsal, use a new store or restore the original
+v0.3.0 backup into a separate instance. Rebuild any test templates as well.
+
 In place on all three stores: PostgreSQL revision 33 to 34, SQLite revision 4 to 5, Redis layout 3 to 4. The migration adds the workflow tables (or keys) and does not rewrite any job, receipt or event. Use steps 1 to 6 as written: back up, drain, wait, stop every old process, `migrate` with the v0.4.0 CLI, reopen, start workers then producers. On Redis the migrator reports the phase `layout-4` and answers `intent_pending` while an application has an unfinished write; wait and run it again. Switch workflows on afterwards, one queue at a time (see the docs page "Upgrading to workflows"). To go back, restore the pre-migration backup with the v0.3.0 CLI and binaries; no v0.3.0 binary can run on the new revision.
 
 ## PostgreSQL from v0.2.0 to v0.3.0

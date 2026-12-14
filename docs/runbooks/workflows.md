@@ -13,6 +13,7 @@ Thresholds are starting points. Tune them to your workload.
 Check the result code before retrying. These cases need different responses:
 
 - `local_capacity_exceeded` means the producer did not submit the command.
+  Management writes report `busy` when they cannot get a local slot.
   Starts, signals and cancellation share local slots with ordinary dispatch.
   Reduce concurrent submissions and check store call times before increasing
   `MaxConcurrentCalls`. Retry with backoff and the same business or message ID.
