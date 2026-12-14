@@ -1,0 +1,42 @@
+{
+  "commit": "3c805468c6f05d9491123c053757dd8b0ae34ccc",
+  "cli": "0.1.22",
+  "stores": {
+    "postgres": {
+      "sha256": "8ed5d9d6cdf38cf20088d2de04978ff450824752719506ea5c32fff072b5a93a",
+      "passed": {
+        "chromium": 65,
+        "firefox": 14,
+        "webkit": 14
+      },
+      "notes": [
+        "pass  chromium: drill: note: the back navigation reloaded the page (no bfcache entry)"
+      ],
+      "failed": 0
+    },
+    "sqlite": {
+      "sha256": "8ed5d9d6cdf38cf20088d2de04978ff450824752719506ea5c32fff072b5a93a",
+      "passed": {
+        "chromium": 65,
+        "firefox": 14,
+        "webkit": 14
+      },
+      "notes": [
+        "pass  chromium: drill: note: the back navigation reloaded the page (no bfcache entry)"
+      ],
+      "failed": 0
+    },
+    "redis": {
+      "sha256": "8ed5d9d6cdf38cf20088d2de04978ff450824752719506ea5c32fff072b5a93a",
+      "passed": {
+        "chromium": 65,
+        "firefox": 14,
+        "webkit": 14
+      },
+      "notes": [
+        "pass  chromium: drill: note: the back navigation reloaded the page (no bfcache entry)"
+      ],
+      "failed": 0
+    }
+  }
+}

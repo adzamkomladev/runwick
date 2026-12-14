@@ -699,6 +699,135 @@
           ]
         }
       }
+    },
+    "ledger": {
+      "base": "3c805468",
+      "patchSha256": "ccca80b94375e7217111f00745c0552fd5649a79c8a5d5208d77ed56eb69b7d8",
+      "packages": {
+        "Runwick.0.3.0.nupkg": "cb1116473cfe45b5d07b92ce8b413bd7a9954b38a46edbc47f353c0a29df012d",
+        "Runwick.AspNetCore.0.3.0.nupkg": "5ec682fcb50aa3fc51eed3979d12bfb7081e8d14149e0f80d8f64ff3259f2e29",
+        "Runwick.Cli.0.3.0.nupkg": "3a6188abf81aaccde2f9d073aecb638ee03d182139957eecda47a1a2cd000df2",
+        "Runwick.Contracts.0.3.0.nupkg": "2647cdec361318ef3fe05d7c7af11a6daf1977a15f165594103227415b7db4ad",
+        "Runwick.Dashboard.0.3.0.nupkg": "7c839211e4ac9f54a98b73fe1bca02fd4e2adb6b1ef2f82954ce72ce3d78af81",
+        "Runwick.OpenTelemetry.0.3.0.nupkg": "2bebaa42055dc9f280f3e70231430605c34305f1dea59fc12b1530b3c25bc575",
+        "Runwick.Outbox.0.3.0.nupkg": "da2b14abcb2a4483b0f6a833612d77d1f26502f48d963e61d8983533c6e9da36",
+        "Runwick.Outbox.Postgres.0.3.0.nupkg": "11871f36f1633630912a6ae5c094c9eb1b6b50fd04822695e5ee0c405ece96b6",
+        "Runwick.Outbox.Sqlite.0.3.0.nupkg": "7f6aaa386c507b2def479add11cc976e82cc7d9a55e531cc06de3a06abfa6213",
+        "Runwick.Postgres.0.3.0.nupkg": "5879f5f86d66edccf456b352fe80b3c59abcb1b1f94a9967a866123e645d4c39",
+        "Runwick.Redis.0.3.0.nupkg": "874ab094dd3713ea43ce7f3851c001a960dad52b454292b6e7532620fd0e145e",
+        "Runwick.Sqlite.0.3.0.nupkg": "e4d5d7743ab825b4c84baa85cc56a120b3cfaa1402bbe0e67b363523a94b0926",
+        "Runwick.Testing.0.3.0.nupkg": "39c917086d9e570c7b74c5e573f80c60f66a5f29bcb941861df682e4ed0b79f3"
+      },
+      "packageSource": "wf21-3c805468",
+      "stores": {
+        "postgres": {
+          "summarySha256": "c909c027e89c3174f9666c294ae83cbf51253b4efbbbb5f7c1c500db3e03ccfb",
+          "logSha256": "38a888a2774cdb0c297482904f349ece446a1137f506271a17b1730574ff3a11",
+          "passed": 38,
+          "failed": [],
+          "traceFiles": 98,
+          "inetCalls": 222,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 93,
+            "/v1/traces": 22
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "6adb4f52f4178c611a38a30a532a1cd797fefacd0cf6459fcb4e9b855e25feb8"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "6adb4f52f4178c611a38a30a532a1cd797fefacd0cf6459fcb4e9b855e25feb8"
+          }
+        },
+        "sqlite": {
+          "summarySha256": "05ae406b361e2613be4a05c2187de9c6a3cf3ca5cb88d71e419fb75d534fca7e",
+          "logSha256": "ede24426bccf6fb519da09575c67cce8e0d846c325acdf0bf1dfd1eb270257ae",
+          "passed": 37,
+          "failed": [
+            "no outbound attempt to a non-loopback address or DNS (strace of the host and every CLI run)"
+          ],
+          "traceFiles": 101,
+          "inetCalls": null,
+          "externalOrDns": null,
+          "otlp": {
+            "/v1/metrics": 95,
+            "/v1/traces": 26
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "1e0b30a44aed365986211304192415dde55565fd4ef27c1279209addf91a64b0"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "1e0b30a44aed365986211304192415dde55565fd4ef27c1279209addf91a64b0"
+          }
+        },
+        "redis": {
+          "summarySha256": "a3cea1a4e4639a4bbb7167cae3a0021238d1cdcb5ed5812ce1420e6502ed24f7",
+          "logSha256": "8b8946a980571dbec57aabf84cd45603e1671d94f259b7f3bf94b209ad001986",
+          "passed": 38,
+          "failed": [],
+          "traceFiles": 98,
+          "inetCalls": 239,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 105,
+            "/v1/traces": 22
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "de258d8fa6b32b450e22db5deae6758c99a3eedc8005a032d7b42ba9425fa47e"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "de258d8fa6b32b450e22db5deae6758c99a3eedc8005a032d7b42ba9425fa47e"
+          }
+        }
+      }
     }
   }
 }

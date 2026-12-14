@@ -576,6 +576,14 @@ only SIGKILL records. With a file-backed store and no exporter on that
 peer, no outgoing call was required. The ledger leaves network totals
 unknown for this attempt.
 
+The `ledger` checkpoint drill on the unchanged `3c805468` WF21/WF23
+feed passed 38/38 on PostgreSQL and Redis and 37/38 on SQLite. SQLite
+failed the same first-peer trace requirement. All three kept snapshots
+of one charge call and one effect at the cut and at completion. The
+approval reply was dropped, its retry deduplicated and both shipments
+depended on the saved charge. The network requirement remains part of
+the verdict even when all recovery checks pass.
+
 ## CI and browser checks
 
 `4358685a` requires the expiry retry as well as the lost-acknowledgment
@@ -599,6 +607,13 @@ check only, the browser advanced the observation timestamp in the read
 response and blocked external requests. This is rendering evidence, not
 three days of timer operation. The build and permissions suite passed
 8/11 initially (three Redis connection failures), then 11/11 on retry.
+
+The [integrated browser matrix](evidence/workflows-post-base/integrated-browsers.json)
+at `3c805468` passed 279 checks without retries using Playwright CLI
+0.1.22. Each store passed 65 Chromium, 14 Firefox and 14 WebKit checks,
+including the synthetic three-day duration and stale cursor on each
+engine. Three informational notes are excluded: Chromium reloaded on
+back navigation rather than using a bfcache entry on each store.
 
 The SQLite rerun regression returned a 303 to `/steps/{stepId}` even
 though the command had just removed that step. `2bc534ed` redirects to
@@ -1143,7 +1158,7 @@ None of these is a pass on a single release build.
 | WF15 | Base | Base | Base | Command safety |
 | WF16 | Partial | Partial | Partial | Four surfaces at endpoint level; browser controls incomplete |
 | WF17 | Added | Added | Added | Workerless versus mounted, `5187f409` |
-| WF18 | Partial | Partial | Partial | Three-day rendering without tracing tested with synthetic elapsed time on SQLite browsers only |
+| WF18 | Partial | Partial | Partial | Synthetic three-day rendering and cursor recovery on all nine store/browser pairs; full rendering limits outstanding |
 | WF19 | Added | Added | Added | Recording toggles, overlap and fresh listener, `c4b08fa1`, `1552ae7d`; earlier Redis timeout retained |
 | WF20 | Base | Base | Base | Telemetry safety |
 | WF21 | Added | Added | Added | Legacy rollback and enabled backup rehearsal, `9e32bae5` |
@@ -1163,7 +1178,7 @@ None of these is a pass on a single release build.
 | WF37 | Added | Added | Added | One duration per resolved group, `2cd1266e`; earlier Redis race failure retained |
 | WF38 | Added | Added | Added | Absolute sleep and group progress, `1a2a5207`, `198548fb` |
 | WF39–40 | Base | Base | Base | Comparison and critical-path fixtures |
-| WF41 | Added | Added | Added | Usage panel on/off, `9f51e68b`, `7f8689d1`; Chromium rendering on SQLite |
+| WF41 | Added | Added | Added | Usage panel on/off, `9f51e68b`, `7f8689d1`; Chromium rendering on all stores at `3c805468` |
 | WF42 | Partial | Partial | Partial | Forced timeout and development OBS-11 measurements; reference lease margin and overhead open |
 | WF43 | Partial | Partial | Partial | See isolated package drill; full integrated drills outstanding |
 | WF44 | Added | Base | Added | PostgreSQL fixture passed after setup timeout, `e5e085aa`; million-document Redis fixture, `3f93a5fe` |
