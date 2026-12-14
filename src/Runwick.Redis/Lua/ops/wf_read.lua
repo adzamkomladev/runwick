@@ -5,6 +5,7 @@
 --   M key       → management head; suppress subsequent record hashes except attributes if expired
 --   D key       → HLEN key (pending signal count without payloads)
 --   K key       → HKEYS key (continuation deduplication without consumed payloads)
+--   V key address → open waits plus at most one closed witness for this retired address
 --   G key field → HGET key field (nil when absent)
 --   J key after limit → ordered history field/value pairs after the exclusive cursor
 --   T key after limit → ordered step documents, dependent step IDs and intervening wait documents
@@ -65,6 +66,18 @@ while i <= n do
       for j = 1, #fields do out[#out + 1] = values[j] end
       i = last
     end
+  elseif kind == 'V' then
+    local ix, waits = k .. ':signal', {}
+    local function add(id)
+      waits[#waits + 1] = id
+      waits[#waits + 1] = redis.call('HGET', k, id)
+    end
+    for _, field in ipairs(redis.call('ZRANGE', ix, '[o', '[o\255', 'BYLEX')) do
+      add(string.sub(field, 2))
+    end
+    local retired = redis.call('ZRANGE', ix, '[r' .. a, '[r' .. a .. '\255', 'BYLEX', 'LIMIT', 0, 1)
+    if retired[1] then add(string.sub(retired[1], #a + 2)) end
+    out[#out + 1] = waits
   elseif kind == 'T' then
     local limit = tonumber(c)
     if not limit or limit < 1 or limit > 201 then return { 'NONE', 'invalid_request' } end

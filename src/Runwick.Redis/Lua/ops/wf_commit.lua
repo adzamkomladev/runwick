@@ -102,6 +102,28 @@ function M.decide()
     if k == 'wf:kids' then
       if op == 'H' then U.zadd('wf:kids:ix', 0, x[3])
       elseif op == 'HD' then U.zrem('wf:kids:ix', x[3]) end
+    elseif #k == 37 and string.sub(k, -2) == ':w' and (op == 'H' or op == 'HD') then
+      -- Keep all open waits (including group heads and timers), but only
+      -- index closed waits that can retire a signal address. Include the
+      -- wait ID so deleting one generation does not remove another witness.
+      local function member(raw)
+        if not raw then return nil end
+        local w = cjson.decode(raw)
+        if w.State == 'open' then return 'o' .. x[3] end
+        local corr = U.nn(w.CorrelationId)
+        if w.Kind == 'member' or (corr and (w.Kind == 'event' or w.Kind == 'read')) then
+          local name = U.nn(w.EventName)
+          if not name then return nil end
+          local value = corr and '1' .. corr or '0'
+          return 'r' .. #name .. ':' .. name .. #value .. ':' .. value .. x[3]
+        end
+      end
+      local prior = member(U.hget(k, x[3]))
+      local nextMember = member(op == 'H' and x[4])
+      if prior ~= nextMember then
+        if prior then U.zrem(k .. ':signal', prior) end
+        if nextMember then U.zadd(k .. ':signal', 0, nextMember) end
+      end
     elseif #k == 37 and string.sub(k, -2) == ':s' and (op == 'H' or op == 'HD') then
       -- Current steps only. Remove the old ordinal on replacement, retirement,
       -- supersession and bounded purge, in the same recoverable write set.

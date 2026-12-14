@@ -856,7 +856,7 @@ public sealed class RedisWorkflowTests
         scripts.Scripts["purge"] = async (_, wf, _) =>
         {
             wf.SetAttribute("tenant", "kept");
-            await wf.WaitForEventAsync<string>("go");
+            await wf.WaitForEventAsync<string>("go", correlationId: "purge-me");
             return await wf.StepAsync("load", () => Task.FromResult("saved"));
         };
         await using var w = Host(f, scripts);
@@ -870,9 +870,12 @@ public sealed class RedisWorkflowTests
         var paused = await control.PauseAsync(pause, Ct);
         Assert.Equal(StoreStatus.Applied, paused.Status);
         Assert.Equal(StoreStatus.Applied, (await control.ResumeAsync(pause with { CommandId = Guid.CreateVersion7(), ExpectedRevision = paused.Value!.Revision }, Ct)).Status);
-        await Client(w).SignalAsync(run, "go", "ok", "go-1", ct: Ct);
+        await Client(w).SignalAsync(run, "go", "ok", "go-1", correlationId: "purge-me", ct: Ct);
         Assert.Equal("saved", (await Result(w, run)).Value);
         await w.StopAsync();
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var key = "wf:" + run.Value.ToString("N");
+        Assert.Equal(1L, await db.SortedSetLengthAsync(RedisServer.Key(f.Application, key + ":w:signal")));
         await AgeAsync(f, [run.Value], TimeSpan.FromDays(30));
 
         await using var cleaner = Host(f, scripts, "cleaner");
@@ -899,8 +902,6 @@ public sealed class RedisWorkflowTests
             Assert.Equal(("done", expected), (batch.Status, batch.Rows));
         }
 
-        var db = (await RedisServer.AdminAsync()).GetDatabase();
-        var key = "wf:" + run.Value.ToString("N");
         var doc = JsonNode.Parse((string)(await db.HashGetAsync(RedisServer.Key(f.Application, key), "doc"))!)!;
         Assert.NotNull(doc["DetailExpiredAt"]);
         Assert.Null(doc["Result"]);
@@ -1067,6 +1068,32 @@ public sealed class RedisWorkflowTests
         var refused = await Assert.ThrowsAsync<StoreIncompatibleException>(() => client.StartAsync(input, options, Ct));
         Assert.Contains("history_discontinuity", refused.Message, StringComparison.Ordinal);
         Assert.Equal((1, 1), await Probe(f).CountsAsync());
+    }
+
+    [Fact]
+    [Trait("Case", "WF06")]
+    public async Task Signals_read_open_waits_and_one_retirement_witness_not_closed_history()
+    {
+        await using var f = await Start("wf_address");
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        var attempt = taken.Handle.AttemptId;
+        Assert.NotNull(await store.ClaimAsync(run, 1, null, taken.Handle.JobId, attempt, (_, _) => true, Ct));
+        const string name = "év:|", correlation = "δ:|";
+        await store.ResolveWaitAsync(run, attempt, [.. Enumerable.Range(0, 100).Select(i =>
+            new WaitRecord($"old:{i}", "event", name, null, "resolved", null, correlation))], Ct);
+        var commands = await RedisWorkflowIndexTests.MonitorAsync(async () =>
+        {
+            Assert.Equal(SignalDisposition.Retired, await store.SignalAsync(run, name, correlation, "id", "1"u8.ToArray(), Ct));
+            Assert.Equal(SignalDisposition.Accepted, await store.SignalAsync(run, name, correlation + "x", "id", "1"u8.ToArray(), Ct));
+            Assert.Equal(SignalDisposition.Duplicate, await store.SignalAsync(run, name, correlation, "id", "1"u8.ToArray(), Ct));
+        });
+        var reads = commands.Where(c => c.Contains(" lua]", StringComparison.Ordinal)
+            && c.Contains($"wf:{run:N}:w\"", StringComparison.Ordinal)).ToArray();
+        Assert.DoesNotContain(reads, c => c.Contains("\"HGETALL\"", StringComparison.OrdinalIgnoreCase));
+        Assert.InRange(reads.Count(c => c.Contains("\"HGET\"", StringComparison.OrdinalIgnoreCase)), 1, 2);
     }
 
     [Fact]

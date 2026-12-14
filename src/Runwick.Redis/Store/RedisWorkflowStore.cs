@@ -375,7 +375,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     /// Reads a run (and the parts asked for) once per transition and guards its <c>cas</c>: a commit after any other change to the run
     /// is refused. <paramref name="fields"/> are extra single fields of the run's own keys, returned in <see cref="WfRun.Fields"/>.
     /// </summary>
-    async Task<WfRun?> ReadRunAsync(Wx wx, Guid id, Parts parts, params (string Key, string Field)[] fields)
+    Task<WfRun?> ReadRunAsync(Wx wx, Guid id, Parts parts, params (string Key, string Field)[] fields) =>
+        ReadPartsAsync(wx, id, parts, null, fields);
+
+    async Task<WfRun?> ReadPartsAsync(Wx wx, Guid id, Parts parts, string? signalAddress, (string Key, string Field)[] fields)
     {
         if (wx.Runs.TryGetValue(id, out var known))
         {
@@ -396,7 +399,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             {
                 // Claims need only the attempt number encoded in each field,
                 // not the attempt's timing, error and resource usage document.
-                commands.Add((part == 't' ? "K" : "H", Sub(id, part), "", ""));
+                commands.Add(part == 'w' && signalAddress is not null
+                    ? ("V", Sub(id, part), signalAddress, "")
+                    : (part == 't' ? "K" : "H", Sub(id, part), "", ""));
                 order.Add(part);
             }
         }
@@ -1258,8 +1263,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         string? waitId = null, long? expectedRevision = null, Func<string, bool>? accepts = null) =>
         Do<SignalDisposition?>("WorkflowSignal", async wx =>
     {
-        // The inbox is not read (it holds every payload the run ever accepted): the duplicate check is one keyed field (24 §9).
-        if (await ReadRunAsync(wx, runId, Parts.Waits | Parts.PendingCount, (Sub(runId, 'c'), "m:" + messageId)).ConfigureAwait(false) is not { } run)
+        // All open waits are needed to resolve groups and remove timer indexes.
+        // One closed witness suffices for retirement. Distinguish null from empty.
+        var prefix = AttrPrefix(eventName, correlationId is null ? "0" : "1" + correlationId);
+        if (await ReadPartsAsync(wx, runId, Parts.Waits | Parts.PendingCount, prefix, [(Sub(runId, 'c'), "m:" + messageId)])
+            .ConfigureAwait(false) is not { } run)
         {
             return null;
         }
