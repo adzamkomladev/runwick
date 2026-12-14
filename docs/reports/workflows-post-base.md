@@ -511,6 +511,20 @@ or repeated IDs failed. Synthetic trace and metric exports passed; an
 empty, encoded or marker-containing body failed the new receiver check.
 That check searches raw uncompressed bytes, not decoded telemetry fields.
 
+The `restart` run packed `c0e6507b` with the consumer changes through
+`eaffd266`. An initial runner timeout interrupted the rehearsal. The
+completed run passed 40/40 checks on each store, including four shared
+setup checks. The first one-slot process started the same business order
+twice and killed itself in the synchronous checkpoint stop callback,
+after the charge was saved but before the handler could publish the wait.
+The replacement saw the same run ID, reached approval and handled three
+ordinary jobs. The external fixture saw one charge call and one effect;
+the CLI showed one saved charge. Both shipments succeeded on their first
+try, the receipt ran once, and the post-completion signal was a duplicate.
+The 297 traces recorded 715 loopback calls and no DNS. This version
+appended both peers' calls to one host trace per store. The local receiver
+counted 73 trace and 319 metric requests without the private marker.
+
 ## CI and browser checks
 
 `4358685a` requires the expiry retry as well as the lost-acknowledgment
