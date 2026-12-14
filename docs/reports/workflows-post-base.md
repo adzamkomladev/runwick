@@ -781,6 +781,14 @@ new value, each through a separate audited reveal. Both started at
 generation 1 and linked back to the cancelled generation 2 source.
 All three providers passed the 18-check workflow flow.
 
+`b1631a4b` adds an undo handler to the sample order. In the
+[20-check Chromium flow](evidence/workflows-post-base/operator-recovery.json)
+on every store, the operator previewed and cancelled both new runs
+together. Each showed one cancellation. The source compensation dialog
+disabled submission with no target selected. Selecting the charge
+produced one successful refund and one compensation decision while
+the order remained cancelled.
+
 `RUNWICK_DASH_SCALE=1` enables the [Chromium scale flow](evidence/workflows-post-base/operator-recovery.json)
 in `f0412359`. On each provider the parked run showed no future steps.
 The first 100 keyed siblings collapsed into one graph node and expanded
@@ -1375,7 +1383,7 @@ None of these is a pass on a single release build.
 | WF13 | Added | Added | Added | Rerun and relay retry through expiry, `b2c58c68`, `3150768c`; physical detail counts |
 | WF14 | Partial | Partial | Partial | Unregistered host and scoped history reads, `5187f409`, `0fecf7d8`; timing equivalence unproven |
 | WF15 | Base | Base | Base | Command safety |
-| WF16 | Partial | Partial | Partial | Four surfaces at endpoint level; browser controls incomplete |
+| WF16 | Partial | Partial | Partial | Four surfaces, browser branches, two-run cancellation and compensation, `81ae1f03`, `b1631a4b`; full normalized audit comparison outstanding |
 | WF17 | Added | Added | Added | Workerless versus mounted, `5187f409` |
 | WF18 | Partial | Partial | Partial | Three-day rendering and cursor recovery on all nine pairs; 1,000 steps and 100 keyed siblings in Chromium, `f0412359` |
 | WF19 | Added | Added | Added | Recording toggles, overlap and fresh listener, `c4b08fa1`, `1552ae7d`; earlier Redis timeout retained |

@@ -341,5 +341,23 @@
         "notes": 0
       }
     }
+  },
+  "bulkCompensation": {
+    "commit": "b1631a4b",
+    "browser": "chromium",
+    "stores": {
+      "postgres": {
+        "sha256": "633a2db195432f5b23b34e3e0f933bf4688a37f7e44253a66d5f731281aca26f",
+        "passed": 20
+      },
+      "sqlite": {
+        "sha256": "633a2db195432f5b23b34e3e0f933bf4688a37f7e44253a66d5f731281aca26f",
+        "passed": 20
+      },
+      "redis": {
+        "sha256": "633a2db195432f5b23b34e3e0f933bf4688a37f7e44253a66d5f731281aca26f",
+        "passed": 20
+      }
+    }
   }
 }
