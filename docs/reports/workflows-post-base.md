@@ -637,6 +637,16 @@ records the 13 packages, 361 traces, 770 loopback calls and zero DNS
 or external calls. The local collector received 75 trace and 313 metric
 exports. This feed used `app-0DkEzKCv.js`, before the editor change.
 
+The `model` before-save drill on the retained `bind` feed passed 43/43
+per store. `eng/evidence/wf43-order.py` reads the isolated store after
+settlement. The [normalized observations](evidence/workflows-post-base/operator-recovery.json)
+agreed on all three providers: one consumed approval, two keyed shipments
+depending on it, one exception then a successful retry for `pen`, a
+sleep depending on both shipments and a receipt depending on the sleep.
+The four activations were start, wake, sleep timer and wake. Two charge
+calls used one key and produced one effect. The 360 traces recorded 775
+loopback calls, no external calls and no DNS.
+
 ### Operator receipts after sender replacement
 
 On each store `Every_operator_control_whose_reply_was_lost` now
@@ -757,6 +767,12 @@ unavailable, including a reveal still in flight. All three SQLite
 engines passed 16/16 with the editor populated before the expiry poll
 and empty afterwards. The [browser ledger](evidence/workflows-post-base/operator-recovery.json)
 keeps the initial failure and the three corrected runs.
+
+`81ae1f03` corrected the edit preview to describe replacement input.
+Chromium verified a fork kept the original input and an edit used the
+new value, each through a separate audited reveal. Both started at
+generation 1 and linked back to the cancelled generation 2 source.
+All three providers passed the 18-check workflow flow.
 
 `RUNWICK_DASH_SCALE=1` enables the [Chromium scale flow](evidence/workflows-post-base/operator-recovery.json)
 in `f0412359`. On each provider the parked run showed no future steps.

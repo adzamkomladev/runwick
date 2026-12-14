@@ -171,5 +171,135 @@
         "failed": 2
       }
     }
+  },
+  "branchLineage": {
+    "commit": "81ae1f03",
+    "asset": "app-DR7nGU6w.js",
+    "browser": "chromium",
+    "stores": {
+      "postgres": {
+        "sha256": "357a130dc9fe3b4dcdf62a84eb5cd1488fbce6b89cf78b9f3878eae18584b864",
+        "passed": 18
+      },
+      "sqlite": {
+        "sha256": "357a130dc9fe3b4dcdf62a84eb5cd1488fbce6b89cf78b9f3878eae18584b864",
+        "passed": 18
+      },
+      "redis": {
+        "sha256": "357a130dc9fe3b4dcdf62a84eb5cd1488fbce6b89cf78b9f3878eae18584b864",
+        "passed": 18
+      }
+    }
+  },
+  "orderModel": {
+    "profile": "model",
+    "stores": {
+      "postgres": {
+        "matched": true
+      },
+      "sqlite": {
+        "matched": true
+      },
+      "redis": {
+        "matched": true
+      }
+    },
+    "observed": {
+      "steps": [
+        [
+          "book",
+          "ship",
+          [
+            "event"
+          ]
+        ],
+        [
+          "charge",
+          "charge",
+          []
+        ],
+        [
+          "pen",
+          "ship",
+          [
+            "event"
+          ]
+        ]
+      ],
+      "waits": [
+        [
+          "event",
+          "resolved",
+          "approve-{run}",
+          [
+            "charge"
+          ]
+        ],
+        [
+          "job",
+          "resolved",
+          "",
+          [
+            "sleep"
+          ]
+        ],
+        [
+          "sleep",
+          "resolved",
+          "",
+          [
+            "book",
+            "pen"
+          ]
+        ]
+      ],
+      "messages": [
+        [
+          "approve-{run}",
+          "approval",
+          "event"
+        ]
+      ],
+      "attempts": [
+        [
+          "book",
+          1,
+          "succeeded"
+        ],
+        [
+          "charge",
+          1,
+          "succeeded"
+        ],
+        [
+          "pen",
+          1,
+          "exception"
+        ],
+        [
+          "pen",
+          2,
+          "succeeded"
+        ]
+      ],
+      "activations": [
+        [
+          "start",
+          null
+        ],
+        [
+          "wake",
+          null
+        ],
+        [
+          "timer",
+          "sleep"
+        ],
+        [
+          "wake",
+          null
+        ]
+      ]
+    }
   }
 }
