@@ -330,6 +330,46 @@ public abstract class WorkflowTelemetrySafetyTestsBase
         return new WorkflowControlRequest(Guid.CreateVersion7(), d.Run.Revision, d.Run.Generation, reason);
     }
 
+    [Fact]
+    [Trait("Case", "WF37")]
+    public async Task An_all_group_records_one_duration_after_partial_delivery_restart_and_a_later_replay()
+    {
+        await using var f = await Start("wftelgroup");
+        var scripts = new TelScripts();
+        scripts.Scripts["group"] = async (wf, _) =>
+        {
+            var group = await wf.WaitForAllAsync("release", [EventSpec.For<string>("left"), EventSpec.For<string>("right")]);
+            var end = await wf.WaitForEventAsync<string>("end");
+            return group.Value!.Get<string>("left") + group.Value.Get<string>("right") + end.Value;
+        };
+        using var capture = new Capture();
+        Guid run;
+        await using (var first = Make(f, scripts, new Rig(), collect: false))
+        {
+            await first.StartAsync();
+            run = await StartRun(first, "group");
+            await WaitState(first, run, "waiting");
+            var client = Client(first);
+            var id = new WorkflowRunId(run);
+            Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(id, "right", "b", "m2", ct: Ct)).Disposition);
+            Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(id, "right", "x", "m2", ct: Ct)).Disposition);
+            await first.StopAsync();
+        }
+
+        Assert.DoesNotContain(capture.Points, p => p.Name == "runwick.workflow.wait.duration");
+        await using var next = Make(f, scripts, new Rig(), collect: false);
+        var resumed = Client(next);
+        var runId = new WorkflowRunId(run);
+        await resumed.SignalAsync(runId, "left", "a", "m1", ct: Ct);
+        await next.StartAsync();
+        await WaitState(next, run, "waiting");
+        await resumed.SignalAsync(runId, "end", "c", "m3", ct: Ct);
+        Assert.Equal("abc", (await resumed.WaitForResultAsync<string>(runId, Ct).WaitAsync(Long, Ct)).Value);
+        var durations = capture.Points.Where(p => p.Name == "runwick.workflow.wait.duration").ToArray();
+        Assert.Equal(["all", "single"], durations.Select(p => p.Tags["runwick.workflow.wait_kind"]));
+        Assert.All(durations, p => Assert.Equal("resolved", p.Tags["runwick.result"]));
+    }
+
     static void Standard(TelScripts scripts)
     {
         scripts.Scripts["ok"] = async (wf, _) =>
@@ -550,6 +590,42 @@ public abstract class WorkflowTelemetrySafetyTestsBase
         WorkflowTelemetry.StartSpan, WorkflowTelemetry.WakeSpan, WorkflowTelemetry.ActivationSpan, WorkflowTelemetry.StepSpan,
         WorkflowTelemetry.CheckpointSpan, WorkflowTelemetry.SignalSpan,
     ];
+
+    [Fact]
+    [Trait("Case", "WF31")]
+    public async Task Replayed_and_stale_reruns_record_decisions_without_counting_another_repair()
+    {
+        await using var f = await Start("wftelrepair");
+        var scripts = new TelScripts();
+        scripts.Scripts["publish"] = (wf, _) => wf.StepAsync("publish", () =>
+            Task.FromResult($"published-{scripts.Hit("publish")}"));
+        using var capture = new Capture();
+        await using var w = Make(f, scripts, new Rig(), collect: false);
+        await w.StartAsync();
+        var run = await StartRun(w, "publish");
+        await WaitState(w, run, "completed");
+        var session = Session(w);
+        var step = Assert.Single((await session.ListWorkflowStepsAsync(Admin, run, cancellationToken: Ct)).Items);
+        var command = (await Command(w, run, "publish again")) with { StepId = step.StepId, Acknowledge = true };
+        Task<WorkflowCommandResult> Submit(WorkflowControlRequest request) =>
+            session.ControlWorkflowAsync(Admin, run, "rerun", request, Ct);
+        Assert.True((await Submit(command)).Succeeded);
+        await WaitState(w, run, "completed");
+        Assert.True((await Submit(command)).Replayed);
+        var stale = await Submit(command with { CommandId = Guid.CreateVersion7() });
+        Assert.False(stale.Succeeded);
+        Assert.Equal("stale_generation", stale.Code);
+        Assert.Equal(2, scripts.Count("publish"));
+        Assert.Single((await session.ListWorkflowHistoryAsync(Admin, run, cancellationToken: Ct)).Items);
+        foreach (var decision in new[] { "applied", "replayed", "refused" })
+        {
+            Assert.Equal(1, capture.Sum("runwick.workflow.interventions",
+                ("runwick.management.operation", "WorkflowRerun"), ("runwick.result", decision)));
+        }
+
+        Assert.Equal(1, capture.Sum("runwick.workflow.started", ("runwick.workflow.name", Name), ("runwick.workflow.start_kind", "rerun")));
+        Assert.Equal(0, capture.Sum("runwick.workflow.recovery.decisions", ("runwick.reason", "repair"), ("runwick.result", "applied")));
+    }
 
     [Fact]
     [Trait("Case", "WF19")]
