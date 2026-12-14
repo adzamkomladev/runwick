@@ -225,8 +225,11 @@ public sealed class CliWorkflowTests
                     "--expected-generation", cmd.ExpectedGeneration!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     "--command-id", cmd.CommandId.ToString(), "--business-id", cmd.BusinessId!, "--reason", cmd.Reason!, "--confirm"],
                     stdin: cmd.Input?.ToJsonString() ?? "");
-                Ok(response);
-                return Guid.Parse(response.Result!["newRunId"]!.GetValue<string>());
+                if (response.Exit != 0)
+                {
+                    return (null, response.Code);
+                }
+                return (Guid.Parse(response.Result!["newRunId"]!.GetValue<string>()), null);
             });
     }
 

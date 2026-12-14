@@ -240,7 +240,7 @@ internal static class WorkflowBranchScenario
     }
 
     public static async Task CheckAsync(DriverFixture f, IManagementSession session, ManagementCaller caller, string workflow,
-        string original, string replacement, Func<Guid, string, WorkflowControlRequest, Task<Guid>> send)
+        string original, string replacement, Func<Guid, string, WorkflowControlRequest, Task<(Guid? Created, string? Code)>> send)
     {
         var ct = TestContext.Current.CancellationToken;
         Task<WorkflowDetail> Read(Guid id) => session.GetWorkflowAsync(caller, id, ct);
@@ -264,30 +264,52 @@ internal static class WorkflowBranchScenario
             {
                 var action = edit ? "edit-and-rerun" : "fork";
                 var operation = edit ? "WorkflowEditAndRerun" : "WorkflowFork";
-                var before = (await Read(source)).Run;
+                var detail = await Read(source);
+                var before = detail.Run;
                 var request = new WorkflowControlRequest(Guid.CreateVersion7(), before.Revision, before.Generation, "branch drill")
                 {
                     StepId = edit ? null : step.StepId, Acknowledge = true, BusinessId = Guid.NewGuid().ToString("N"),
                     Input = edit ? JsonNode.Parse(replacement) : null,
                 };
-                async Task<Guid> Submit(bool replay)
+                async Task<(Guid? Created, string? Code)> Submit(WorkflowControlRequest command, bool replay = false)
                 {
                     if (transport)
                     {
-                        return await send(source, action, request);
+                        return await send(source, action, command);
                     }
 
-                    var result = await session.ControlWorkflowAsync(caller, source, action, request, ct);
-                    Assert.True(result.Succeeded, result.Code);
-                    Assert.Equal(replay, result.Replayed);
-                    return result.NewRunId!.Value;
+                    try
+                    {
+                        var result = await session.ControlWorkflowAsync(caller, source, action, command, ct);
+                        Assert.Equal(replay, result.Replayed);
+                        Assert.Equal(result.Succeeded, result.NewRunId.HasValue);
+                        return (result.NewRunId, result.Code);
+                    }
+                    catch (ManagementValidationException ex)
+                    {
+                        return (null, ex.Code);
+                    }
                 }
 
-                var created = await Submit(false);
+                if (edit)
+                {
+                    var invalid = await Submit(request with { Input = JsonNode.Parse("""["invalid-order"]""") });
+                    Assert.Null(invalid.Created);
+                    Assert.Equal("invalid_input", invalid.Code);
+                    var conflict = await Submit(request with { CommandId = Guid.CreateVersion7(), BusinessId = detail.BusinessId });
+                    Assert.Null(conflict.Created);
+                    Assert.Equal(RunwickErrorCodes.WorkflowStartConflict, conflict.Code);
+                    Assert.Equal(before.Revision, (await Read(source)).Run.Revision);
+                    Assert.Equal(copies.Count, (await session.ListWorkflowHistoryAsync(caller, source, cancellationToken: ct)).Items.Count);
+                }
+
+                var accepted = await Submit(request);
+                Assert.Null(accepted.Code);
+                var created = accepted.Created!.Value;
                 Assert.NotEqual(source, created);
                 Assert.True(copies.Add(created));
                 await Waiting(created);
-                Assert.Equal(created, await Submit(true));
+                Assert.Equal(accepted, await Submit(request, replay: true));
                 var branch = await Read(created);
                 Assert.Equal(request.BusinessId, branch.BusinessId);
                 Assert.Equal(source, branch.Lineage.SourceRunId);

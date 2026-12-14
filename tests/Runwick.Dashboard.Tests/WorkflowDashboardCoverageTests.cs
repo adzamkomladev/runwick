@@ -193,8 +193,13 @@ public sealed class WorkflowDashboardCoverageTests
                 {
                     cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Reason, cmd.BusinessId, cmd.Input, cmd.Acknowledge,
                 }, cmd.CommandId);
-                Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
-                return Guid.Parse(response.Headers.Location!.OriginalString.Split('/')[^1]);
+                if (response.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    Assert.Contains("invalid_input", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+                    return (null, "invalid_input");
+                }
+                var answer = await Answer(response);
+                return answer.Ok ? (Guid.Parse(response.Headers.Location!.OriginalString.Split('/')[^1]), null) : (null, answer.Code);
             });
     }
 

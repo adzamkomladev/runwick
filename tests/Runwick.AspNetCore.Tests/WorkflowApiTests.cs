@@ -202,8 +202,12 @@ public sealed class WorkflowApiTests
                 {
                     cmd.CommandId, cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Reason, cmd.BusinessId, cmd.Input, cmd.Acknowledge,
                 });
+                if (response.Status is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+                {
+                    return (null, response.Body!["code"]!.GetValue<string>());
+                }
                 Assert.True(response.Status is HttpStatusCode.OK or HttpStatusCode.Accepted, response.Body?.ToString());
-                return Guid.Parse(response.Body!["newRunId"]!.GetValue<string>());
+                return (Guid.Parse(response.Body!["newRunId"]!.GetValue<string>()), null);
             });
     }
 
