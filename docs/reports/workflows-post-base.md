@@ -99,6 +99,28 @@ original 600 s setup timeout and 1 s management budget. The original
 failure occurred in the setup loop; the TRX doesn't identify which
 statement timed out. This is a functional result, not a paired timing.
 
+### Integrated Debug snapshot `3c805468`
+
+The [nine original TRX files](evidence/workflows-post-base/selected-runs.json)
+contain **2,765 passed, nine failed and 11 skipped**. Core passed 615,
+Contract 567, HTTP 83, CLI 51, Dashboard 132, Outbox 93, SQLite 298,
+PostgreSQL 549 and Redis 377. Passing the required workflow selection
+checks does not clear unrelated failures in the same assemblies.
+Skips were three OBS-11 arms, three million-run tests, two Outbox
+timings, one work-pool stress test and two Docker-only tests.
+
+PostgreSQL failed six: three restart tests needed a harness-managed
+container rather than the supplied server; renewal pressure recorded
+`pressureStop:controlWait`; and the two process-usage rows counted
+four extra attempts each. Redis failed three: a `SCAN` connection
+timeout in the forced-budget case, an `EVALSHA` timeout with unknown
+commit outcome in the 20,050-run case, and the script-ordering check.
+The cleanup script sorted numeric UTC days without an explicit
+comparator. With explicit numeric conversion and comparison the
+ordering check and the 1-, 3- and 16-day cases passed 4/4. The
+original finding was a script policy violation, not evidence that
+numeric days had been sorted as locale-dependent strings.
+
 ## Findings and regression evidence (P1)
 
 Counts refer to separate runs, not a combined pass count. Each name below is a
@@ -836,6 +858,11 @@ attempt intervals. The baseline excluded the target, a waiting peer and
 another version. Four completed peers withheld the median; adding the
 fifth gave 3,000 ms for durations of one through five seconds.
 
+The additional `fork-compare` cases passed 9/9. Five real forks
+per case inherited `charge` and ran only `legacy`. Each side counted
+five charges; the source median matched the middle stored attempt
+time, and the fork median was zero on every surface.
+
 ### Critical paths across child snapshots
 
 The [fixed-history tests](evidence/workflows-post-base/selected-runs.json)
@@ -1172,6 +1199,14 @@ disabled showed an em dash on failed attempts. SQLite Chromium produced
 65 pass lines, including one back-navigation note, and no failures.
 
 ## WF22 measurement integrity
+
+The Redis claim trace on `237f1f88` showed two `wf_read` calls even
+for an obsolete attempt. Reading job state, attempt and lease alongside
+the run reduced this to one script call for stale, fresh and retaken
+claims. Replacing the attempt after the read still prevented publication;
+the fresh claim and retake together recorded one activation. The
+[Redis selection](evidence/workflows-post-base/selected-runs.json)
+passed 28/28. This measures read calls, not elapsed throughput.
 
 `a19a1c83` checks each A–G plan against the wrapper, including the
 baseline and arms, before comparing it with the ledger. Synthetic quick,

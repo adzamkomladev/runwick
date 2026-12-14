@@ -53,7 +53,18 @@ internal sealed class AnalysisHandler : IWorkflowHandler<AnalysisV1, string>, IW
             return "ok";
         }
 
-        await wf.StepAsync("charge", () => Task.FromResult("c"));
+        if (input.Script == "branch")
+        {
+            await wf.StepAsync("charge", async () =>
+            {
+                await Task.Delay(20, cancellationToken);
+                return "c";
+            });
+        }
+        else
+        {
+            await wf.StepAsync("charge", () => Task.FromResult("c"));
+        }
         await wf.StepAsync("legacy", () => Task.FromResult("l"));
         return "ok";
     }
@@ -370,6 +381,43 @@ public abstract partial class WorkflowAnalysisTestsBase
         Assert.Equal((0L, 0L), (hidden.A.Runs, hidden.B.Runs));
         Assert.Empty(hidden.Steps!);
         Assert.Empty((await session.ListWorkflowsAsync(Scoped("elsewhere", "other-queue"), new WorkflowListQuery(Name: "test.analysis"), Ct)).Items);
+
+        // A fork at legacy retains charge, but the source owns its entire cost.
+        // Use five distinct sources so both medians must be published.
+        var sources = day0.AddDays(17);
+        var forks = sources.AddDays(1);
+        var charges = new List<double>();
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        for (var i = 0; i < 5; i++)
+        {
+            var source = await Begin("source-" + i, "branch");
+            await WaitState(w, source, "completed");
+            var saved = (await store.ReadRunAsync(source, Ct))!;
+            var charge = Assert.Single(saved.Steps, s => s.Name == "charge");
+            var attempt = Assert.Single(saved.Attempts, a => a.StepId == charge.StepId);
+            charges.Add((attempt.EndedAt - attempt.StartedAt).TotalMilliseconds);
+            var request = new WorkflowControlRequest(Guid.CreateVersion7(), saved.Head.Revision, saved.Head.Generation, "compare fork")
+            {
+                StepId = Assert.Single(saved.Steps, s => s.Name == "legacy").StepId,
+                Acknowledge = true,
+                BusinessId = "fork-" + i,
+            };
+            var result = await session.ControlWorkflowAsync(Admin, source, "fork", request, Ct);
+            Assert.True(result.Succeeded, result.Code);
+            var fork = result.NewRunId!.Value;
+            await WaitState(w, fork, "completed");
+            var branch = (await store.ReadRunAsync(fork, Ct))!;
+            Assert.NotNull(Assert.Single(branch.Steps, s => s.Name == "charge").InheritedFrom);
+            Assert.Equal(Assert.Single(branch.Steps, s => s.Name == "legacy").StepId, Assert.Single(branch.Attempts).StepId);
+            await AnalysisPlant.SetTimesAsync(f, source, sources.AddHours(i + 1), sources.AddHours(i + 1).AddSeconds(2));
+            await AnalysisPlant.SetTimesAsync(f, fork, forks.AddHours(i + 1), forks.AddHours(i + 1).AddSeconds(1));
+        }
+
+        var inherited = Assert.Single((await Compare(Day(sources), Day(forks))).Steps!, s => s.Name == "charge");
+        Assert.Equal(("same", 5, 5), (inherited.Change, inherited.ARuns, inherited.BRuns));
+        Assert.True(charges.Min() > 0);
+        Assert.Equal(charges.Order().ElementAt(2), inherited.AP50Ms!.Value, 6);
+        Assert.Equal(0d, inherited.BP50Ms);
     }
 
     internal static async Task CheckVersionsAsync(DriverFixture f, Func<Task<JsonNode>>? read = null)

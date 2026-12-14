@@ -1170,6 +1170,48 @@ public sealed class RedisWorkflowTests
 
     [Fact]
     [Trait("Case", "WF22")]
+    public async Task Claim_reads_the_activation_lease_and_run_in_one_script_and_rechecks_ownership_at_commit()
+    {
+        await using var f = await Start("wf_claim_read");
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        var (job, attempt) = (taken.Handle.JobId, taken.Handle.AttemptId);
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var key = RedisServer.Key(f.Application, $"job:{job:N}");
+        var next = Guid.NewGuid();
+        Assert.Null(await store.ClaimAsync(run, 1, null, job, attempt, (_, _) =>
+        {
+            // Replace the owner after the claim read but before its commit.
+            db.HashSet(key, "attempt", next.ToString("N"));
+            return true;
+        }, Ct));
+        Assert.Equal("ready", (await store.GetAsync(run, Ct))!.State);
+        Assert.Empty((await store.ReadRunAsync(run, Ct))!.Activations);
+        var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var reads = 0;
+        client.Traced = (script, _, _) =>
+        {
+            if (script.Name == "wf_read")
+            {
+                reads++;
+            }
+        };
+        Assert.Null(await store.ClaimAsync(run, 1, null, job, attempt, (_, _) => true, Ct));
+        Assert.Equal(1, reads);
+        reads = 0;
+        Assert.NotNull(await store.ClaimAsync(run, 1, null, job, next, (_, _) => true, Ct));
+        Assert.Equal(1, reads);
+        reads = 0;
+        Assert.NotNull(await store.ClaimAsync(run, 1, null, job, next, (_, _) => true, Ct));
+        client.Traced = null;
+        Assert.Equal(1, reads);
+        Assert.Single((await store.ReadRunAsync(run, Ct))!.Activations);
+    }
+
+    [Fact]
+    [Trait("Case", "WF22")]
     public async Task Reclaim_recovers_attempt_maxima_without_reading_attempt_documents()
     {
         await using var f = await Start("wf_maxima");

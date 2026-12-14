@@ -4686,5 +4686,160 @@
       "Runwick.Core.Tests.WorkflowAnalyzerTests.A_child_snapshot_outside_the_blocked_interval_cannot_extend_the_parent_path(created: 8000, completed: 9000)",
       "Runwick.Core.Tests.WorkflowAnalyzerTests.A_child_snapshot_outside_the_blocked_interval_cannot_extend_the_parent_path(created: -3000, completed: -1000)"
     ]
+  },
+  "integrated-3c805468/evidence/trx/AspNetCore.trx": {
+    "start": "2026-12-14T19:58:32.9248858+01:00",
+    "finish": "2026-12-14T20:02:22.1301138+01:00",
+    "sha256": "e8a55c5062a23d48ac551af4ad71895c6d1143df99ec3d9b526e6b1825be9ae4",
+    "outcomes": {
+      "Passed": 83
+    },
+    "failures": []
+  },
+  "integrated-3c805468/evidence/trx/Cli.trx": {
+    "start": "2026-12-14T20:02:25.3645973+01:00",
+    "finish": "2026-12-14T20:03:50.5639920+01:00",
+    "sha256": "deb4c9fdabcc88a6ddb7e6bdba3248af1e68a681c07275f4f341e8c3722adb46",
+    "outcomes": {
+      "Passed": 51
+    },
+    "failures": []
+  },
+  "integrated-3c805468/evidence/trx/Contract.trx": {
+    "start": "2026-12-14T17:04:38.6750465+01:00",
+    "finish": "2026-12-14T17:58:17.2961760+01:00",
+    "sha256": "0c7f4202f9437d89f25fd10232599dea5e825682ebba1d6280dff178c49113a7",
+    "outcomes": {
+      "Passed": 567,
+      "NotExecuted": 3
+    },
+    "failures": []
+  },
+  "integrated-3c805468/evidence/trx/Core.trx": {
+    "start": "2026-12-14T16:57:35.7948205+01:00",
+    "finish": "2026-12-14T17:04:35.2852475+01:00",
+    "sha256": "7e7f4fe09c99f587f675a3aa7bb2b1b0362d7011638dccc681a18f71c47cd988",
+    "outcomes": {
+      "Passed": 615
+    },
+    "failures": []
+  },
+  "integrated-3c805468/evidence/trx/Dashboard.trx": {
+    "start": "2026-12-14T20:07:46.1423793+01:00",
+    "finish": "2026-12-14T20:11:27.1550667+01:00",
+    "sha256": "a5410e30353beb3300695ca1dc6403c26c264181dd0a60af45f34ce1a79b8cc6",
+    "outcomes": {
+      "Passed": 132
+    },
+    "failures": []
+  },
+  "integrated-3c805468/evidence/trx/Outbox.trx": {
+    "start": "2026-12-14T20:03:53.8805256+01:00",
+    "finish": "2026-12-14T20:07:44.2945732+01:00",
+    "sha256": "5c95fc10edcbe369c2bb3c360bcdcdc05a58249b621907ac83d7ff36a2363ba3",
+    "outcomes": {
+      "Passed": 93,
+      "NotExecuted": 2
+    },
+    "failures": []
+  },
+  "integrated-3c805468/evidence/trx/Postgres.trx": {
+    "start": "2026-12-14T17:58:20.1002533+01:00",
+    "finish": "2026-12-14T18:34:42.3208851+01:00",
+    "sha256": "4acf78f81e26e394209ba3f20efc4b0790deaf71f31229bf53353d12c6038db8",
+    "outcomes": {
+      "Passed": 549,
+      "Failed": 6,
+      "NotExecuted": 4
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.ScalerOutageTests.A_store_outage_freezes_automatic_targets_with_pending_finishes",
+      "Runwick.Postgres.Tests.CapacityOutageTests.Outage_under_load_keeps_every_queue_within_its_bound",
+      "Runwick.Postgres.Tests.WorkflowTelemetrySafetyTests.Parallel_tries_keep_their_process_overlap_across_a_restart_with_recording_toggled(record: False)",
+      "Runwick.Postgres.Tests.StoreOutageTests.Store_outage_after_handler_success_resolves_every_finish_without_replay",
+      "Runwick.Postgres.Tests.WorkflowTelemetrySafetyTests.Parallel_tries_keep_their_process_overlap_across_a_restart_with_recording_toggled(record: True)",
+      "Runwick.Postgres.Tests.CapacityFaultTests.Renewal_waves_and_concurrent_finishes_stay_in_their_lanes_and_gate_admission"
+    ]
+  },
+  "integrated-3c805468/evidence/trx/Redis.trx": {
+    "start": "2026-12-14T18:48:00.8049160+01:00",
+    "finish": "2026-12-14T19:58:27.4243906+01:00",
+    "sha256": "6e997190cfca74a94fc2f922fe5370b7d916f8cfd89de3bd9b0f6b089879a22a",
+    "outcomes": {
+      "Passed": 377,
+      "NotExecuted": 1,
+      "Failed": 3
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowQueryBudgetTests.A_forced_query_timeout_is_refused_as_a_whole_and_the_same_read_answers_in_full_after",
+      "Runwick.Redis.Tests.RedisClockEncodingTests.No_script_orders_text_with_the_Lua_less_than_operator_which_follows_the_server_locale",
+      "Runwick.Redis.Tests.RedisWorkflowIndexTests.Lists_counts_and_samples_stay_exact_past_twenty_thousand_runs"
+    ]
+  },
+  "integrated-3c805468/evidence/trx/Sqlite.trx": {
+    "start": "2026-12-14T18:34:45.0703775+01:00",
+    "finish": "2026-12-14T18:47:57.7038753+01:00",
+    "sha256": "0594ce097baa0df2d3071f50a2ad0966eaa36999b32d6364c435ed874dfb8093",
+    "outcomes": {
+      "Passed": 298,
+      "NotExecuted": 1
+    },
+    "failures": []
+  },
+  "redis-claim-red/redis-claim.trx": {
+    "start": "2026-12-14T20:13:22.1099914+01:00",
+    "finish": "2026-12-14T20:13:28.5747939+01:00",
+    "sha256": "21eb72ab568f262451ddfef4cd2ed910b9487113a17a0a354034d18137c2af0e",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Claim_reads_the_activation_lease_and_run_in_one_script_and_rechecks_ownership_at_commit"
+    ]
+  },
+  "fork-compare/AspNetCore.trx": {
+    "start": "2026-12-14T20:12:04.3409375+01:00",
+    "finish": "2026-12-14T20:12:41.5484200+01:00",
+    "sha256": "19052c5a459a654b84fdf70db3b5c9e494f873a4e5cce9e71d81551efbc7ba5a",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "fork-compare/Cli.trx": {
+    "start": "2026-12-14T20:13:00.5279409+01:00",
+    "finish": "2026-12-14T20:13:35.0266061+01:00",
+    "sha256": "4ac9117134bab2d7b3dc7c3ddfac4469c3e7da68401b9dd39ddb71c153e6c186",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "fork-compare/Dashboard.trx": {
+    "start": "2026-12-14T20:13:47.3352744+01:00",
+    "finish": "2026-12-14T20:14:15.2216390+01:00",
+    "sha256": "b644b9389888f4732a4b124a3b16a6145eee6fc292a61fe2668bf056b8d5f586",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "redis-day-sort/Redis.trx": {
+    "start": "2026-12-14T20:14:25.2133818+01:00",
+    "finish": "2026-12-14T20:14:31.3184165+01:00",
+    "sha256": "385481c351dd7b5ff4daece1cad0824082896c28b8c7266752136e6f9f4c38ef",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "redis-claim-green/redis-claim.trx": {
+    "start": "2026-12-14T20:14:42.6835839+01:00",
+    "finish": "2026-12-14T20:15:59.1743205+01:00",
+    "sha256": "aca398ad8e72ddd317c645439c4aa58b6bbde14b62f8a62173489f24d1cb42f0",
+    "outcomes": {
+      "Passed": 28
+    },
+    "failures": []
   }
 }

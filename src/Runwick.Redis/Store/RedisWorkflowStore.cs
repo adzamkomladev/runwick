@@ -775,7 +775,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     Task<RunSnapshot?> Claim(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
         Func<string, int, bool> supported, CancellationToken ct) => Do<RunSnapshot?>("WorkflowClaim", async wx =>
     {
-        var run = await ReadRunAsync(wx, runId, Parts.Meta).ConfigureAwait(false);
+        // Read the job in the same script as the run and its decision clock.
+        // The commit still checks @live against the then-current lease.
+        var jobKey = "job:" + Hex(jobId);
+        var run = await ReadRunAsync(wx, runId, Parts.Meta, (jobKey, "state"), (jobKey, "attempt"), (jobKey, "lease")).ConfigureAwait(false);
         if (run is null || run.Doc.Seq != activationSeq)
         {
             return null;
@@ -790,14 +793,14 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         // Only the job's current, leased attempt claims: an attempt that stalled past its lease never takes the run back (24 §2.3).
         // Decided on the job's fields and checked again by the commit (the @live guard).
-        var job = await JobFieldsAsync(wx, [(jobId, "state"), (jobId, "attempt"), (jobId, "lease")]).ConfigureAwait(false);
-        if (job[0] != "running" || job[1] != Hex(attemptId) || !long.TryParse(job[2], CultureInfo.InvariantCulture, out var lease)
+        if (run.Fields[jobKey + "\nstate"] != "running" || run.Fields[jobKey + "\nattempt"] != Hex(attemptId)
+            || !long.TryParse((string?)run.Fields[jobKey + "\nlease"], CultureInfo.InvariantCulture, out var lease)
             || lease <= wx.Now.ToUnixTimeMilliseconds())
         {
             return null;
         }
 
-        wx.Guard("job:" + Hex(jobId), "@live", Hex(attemptId));
+        wx.Guard(jobKey, "@live", Hex(attemptId));
 
         var eligible = d.UpdatedAt; // a wake's store time; a timer's due time below (24 §19.4)
         if (!retake && waitId is not null)

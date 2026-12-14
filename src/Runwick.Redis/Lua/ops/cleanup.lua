@@ -269,7 +269,7 @@ function M.decide()
   for day in pairs(closed) do
     if day ~= p.day then days[#days + 1] = day end
   end
-  table.sort(days)
+  table.sort(days, function(a, b) return tonumber(a) < tonumber(b) end)
   if p.day and p.day < td then table.insert(days, 1, p.day) end
   local dayLimit = 14
   for i = 1, math.min(#days, dayLimit) do
