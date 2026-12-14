@@ -131,6 +131,24 @@ typed starts and edits. The unregistered POST returned
 `workflow_not_registered`; replay on either registered host returned the
 same run. Including the adjacent start test, 6/6 passed across the stores.
 
+`0fecf7d8` checks queue visibility before loading detail, step detail,
+steps, history or analysis. SQLite initially recorded management history
+reads for requests that ended in 404. Hidden and missing IDs now stop at
+the filtered head lookup for scoped readers. A visible control still
+records a successful history read. SQLite and PostgreSQL passed 26/26
+each. Redis passed 24/25 before isolating the process-wide listener from
+concurrent management tests, then 25/25. The isolated check also passed
+on both SQL stores. This checks work performed, not constant response time.
+
+`1a2a5207` reproduced a past sleep parking and a zero-timeout stream
+read consuming a message at equality with the clock fixed halfway through
+a millisecond. Immediate requests now check the unrounded instant. Future
+sleeps still round up for storage. Sleep checks passed Core 97/97 and
+2/2 on each store. With the event fix included, suspension tests passed
+62/62 and resolution tests passed 15/15 per store. The partial all-group
+and empty read timed out in the first invocation. A later message resumed
+the next stream read once, with the original partial match preserved.
+
 `b2c58c68` ran prune-first, rerun-first and concurrent WF13 cases on each
 store (9/9). Expiry won with no steps remaining or the next generation
 kept the charge and ran only the shipment again. `3150768c` withheld
@@ -246,6 +264,16 @@ passed 18/18 each. SQLite 3.45.1 `EXPLAIN QUERY PLAN` on 1,000 steps and
 final joins. Redis still reads step and wait hashes for a step page.
 
 ### Redis recovery and retention
+
+`362bc85a` separates a run's final result from the Redis JSON header.
+A 96 KiB string produced a 131,518-byte metadata header before the fix.
+The same check now requires at most 4,096 bytes, verifies full result
+and client reads, then removes the field and verifies a read fails.
+Claims, forks and expiry request the input without the result. Rerun and
+expiry remove the result in the same commit as the header update.
+The Redis selection passed 74/74 including all three interrupted purge
+transitions. Older inline results remain readable, so the bound is for
+newly written results.
 
 `625c7c65` waits for the armed call and checks Redis's injected error at
 each write prefix, or the simulated connection loss after publication.

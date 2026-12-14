@@ -2570,5 +2570,187 @@
       "Passed": 2
     },
     "failures": []
+  },
+  "sleep-precision/red/core.trx": {
+    "start": "2026-12-14T16:12:10.1415036+01:00",
+    "finish": "2026-12-14T16:12:16.0662387+01:00",
+    "sha256": "2639af5cfd655ea9876752dd8cefaf1de35dcb512828f9b19fcec3cf911cf1cb",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Core.Tests.WorkflowSuspensionTests.Only_future_sleeps_round_up_to_the_next_store_millisecond"
+    ]
+  },
+  "sleep-precision/green/Core.trx": {
+    "start": "2026-12-14T16:12:52.5035345+01:00",
+    "finish": "2026-12-14T16:13:18.8843247+01:00",
+    "sha256": "ab16c663cc61af7451ab4c21d0dc676925b568acee720e657dab56508ff0428c",
+    "outcomes": {
+      "Passed": 97
+    },
+    "failures": []
+  },
+  "sleep-precision/green/Postgres.trx": {
+    "start": "2026-12-14T16:13:37.5601875+01:00",
+    "finish": "2026-12-14T16:14:00.9668632+01:00",
+    "sha256": "1bc3b4b4c303e2f6d05e4183a67acaea68261652cfd36c834715cb89b4b46b27",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "sleep-precision/green/Redis.trx": {
+    "start": "2026-12-14T16:14:53.7507476+01:00",
+    "finish": "2026-12-14T16:15:15.4602195+01:00",
+    "sha256": "e065a63a922e53c3c9a5478c063b215ae3e04a1819a47d3cb8060c54475988d8",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "sleep-precision/green/Sqlite.trx": {
+    "start": "2026-12-14T16:14:20.2784733+01:00",
+    "finish": "2026-12-14T16:14:39.1283222+01:00",
+    "sha256": "083cf2d4c82c45cfdb40b7cce415cde86b15756c069ddf24074b4f6b54794ddb",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "event-precision/red/red.trx": {
+    "start": "2026-12-14T16:13:15.7656272+01:00",
+    "finish": "2026-12-14T16:13:21.5927570+01:00",
+    "sha256": "6e5d57910c30745b75a6e37d7b95b07a77b7b78e2561aa6f0e3c975bb607d72e",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Core.Tests.WorkflowSuspensionTests.Zero_timeouts_consume_only_earlier_messages_without_parking_between_store_milliseconds"
+    ]
+  },
+  "event-precision/green/Postgres.trx": {
+    "start": "2026-12-14T16:15:16.6463607+01:00",
+    "finish": "2026-12-14T16:17:07.3908129+01:00",
+    "sha256": "4b1c76804b48289ebe4d2f4074a3c4c1202f9d36497f560936cdbbecd86ad7d4",
+    "outcomes": {
+      "Passed": 15
+    },
+    "failures": []
+  },
+  "event-precision/green/Redis.trx": {
+    "start": "2026-12-14T16:19:23.5549620+01:00",
+    "finish": "2026-12-14T16:20:49.2646078+01:00",
+    "sha256": "9ba2504b27c689d65cbf7866d929f5400223c688b183846334a15ab7baa5515d",
+    "outcomes": {
+      "Passed": 15
+    },
+    "failures": []
+  },
+  "event-precision/green/Sqlite.trx": {
+    "start": "2026-12-14T16:17:39.1950068+01:00",
+    "finish": "2026-12-14T16:19:03.0867540+01:00",
+    "sha256": "070add416a874fae16fe77fc04386f6362e3f2eb9b0d512804b6a9df74f44aaa",
+    "outcomes": {
+      "Passed": 15
+    },
+    "failures": []
+  },
+  "event-precision/green/core.trx": {
+    "start": "2026-12-14T16:14:11.3806892+01:00",
+    "finish": "2026-12-14T16:14:35.2353413+01:00",
+    "sha256": "605368159853b2e25ccff77525ab186952db52b49cc94e2ddbf3c51e147cf488",
+    "outcomes": {
+      "Passed": 62
+    },
+    "failures": []
+  },
+  "result-precision/red/redis.trx": {
+    "start": "2026-12-14T16:18:45.6533572+01:00",
+    "finish": "2026-12-14T16:18:54.0132897+01:00",
+    "sha256": "8dd6e478954efce3b7ec1040af5596159b911fba6ee66e50c8a989bd9b8113b0",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Completed_run_metadata_omits_result_bytes_but_full_reads_and_the_client_keep_them"
+    ]
+  },
+  "result-precision/green/redis.trx": {
+    "start": "2026-12-14T16:19:38.1427592+01:00",
+    "finish": "2026-12-14T16:21:41.7119986+01:00",
+    "sha256": "4c28e711e68b0869304090f21a2e9bb1f14b9c0c9f89a386f4d318859d99dfe7",
+    "outcomes": {
+      "Passed": 74
+    },
+    "failures": []
+  },
+  "scope-history/red/red.trx": {
+    "start": "2026-12-14T16:15:47.7124277+01:00",
+    "finish": "2026-12-14T16:15:54.6501310+01:00",
+    "sha256": "e243cf1514877c6b69e3ed0874bc642dfd1a46c1ab2e08c47cc1751deb435010",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowTelemetryTests.Hidden_and_missing_runs_stop_before_loading_any_history_for_a_queue_scoped_reader"
+    ]
+  },
+  "scope-history/green/Postgres.trx": {
+    "start": "2026-12-14T16:17:56.4181580+01:00",
+    "finish": "2026-12-14T16:19:09.5582684+01:00",
+    "sha256": "28b7f09e9da56daef5263bfd4e04113c6ab1e9405f7ef825b3ac0cf8940e74e6",
+    "outcomes": {
+      "Passed": 26
+    },
+    "failures": []
+  },
+  "scope-history/green/Redis.trx": {
+    "start": "2026-12-14T16:19:37.4393281+01:00",
+    "finish": "2026-12-14T16:20:28.7426556+01:00",
+    "sha256": "955718f19729bbb4965b42edecc3b9bcf52b506f7a7a184fef1333ee123077a9",
+    "outcomes": {
+      "Passed": 24,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTelemetryTests.Hidden_and_missing_runs_stop_before_loading_any_history_for_a_queue_scoped_reader"
+    ]
+  },
+  "scope-history/green/Sqlite.trx": {
+    "start": "2026-12-14T16:16:34.7272275+01:00",
+    "finish": "2026-12-14T16:17:29.5854540+01:00",
+    "sha256": "9cf4a199a282afcfea400a2e4ab91b00cee35ff6e54e59ad385563bca9d9f8fb",
+    "outcomes": {
+      "Passed": 26
+    },
+    "failures": []
+  },
+  "scope-history/isolated/Postgres.trx": {
+    "start": "2026-12-14T16:23:16.3806240+01:00",
+    "finish": "2026-12-14T16:23:26.1034249+01:00",
+    "sha256": "68ce04e9b2873cf0eeeea49e88e31fcbeb63e1ff86d3561df1051c8cb456c0f3",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "scope-history/isolated/Redis.trx": {
+    "start": "2026-12-14T16:22:15.3474558+01:00",
+    "finish": "2026-12-14T16:22:50.5100479+01:00",
+    "sha256": "95cc21e8cf2ae0c9924b3867dece24bd1f10c46fac9b3e488f06c5f6c90d7e1a",
+    "outcomes": {
+      "Passed": 25
+    },
+    "failures": []
+  },
+  "scope-history/isolated/Sqlite.trx": {
+    "start": "2026-12-14T16:23:38.5408362+01:00",
+    "finish": "2026-12-14T16:23:44.7464736+01:00",
+    "sha256": "33bce31440365a5cca8ca8ddddb8c52540d6c582917f74cfb17601ba011d4444",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }
