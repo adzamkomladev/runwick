@@ -4987,5 +4987,25 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "sweep-deadline/red/red.trx": {
+    "start": "2026-12-14T21:29:41.3950838+01:00",
+    "finish": "2026-12-14T21:29:59.3591619+01:00",
+    "sha256": "7199a4eb64546e554151d29614222ac4938d8363776a7efd029959c12fbad3b4",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Contract.Tests.WorkflowRaceSweepContractTests.A_signal_racing_a_timeout(kind: Redis)"
+    ]
+  },
+  "sweep-deadline/green/green.trx": {
+    "start": "2026-12-14T21:37:27.7177657+01:00",
+    "finish": "2026-12-14T21:38:53.2653283+01:00",
+    "sha256": "7848b44ec7286a2aee27a888e19f20a414f7b133958c4dc284da85b4ec3e0815",
+    "outcomes": {
+      "Passed": 9
+    },
+    "failures": []
   }
 }

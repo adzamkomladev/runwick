@@ -17,6 +17,16 @@ timeout race dereferenced an absent deadline in `Seed.DueAsync`. The
 PostgreSQL project was interrupted. The separate `7990cf4b` Release
 matrix had built but had no completed project TRX at the restart.
 
+The timeout script has one timed `go` event followed by an untimed
+`finish` event. Reading the open wait after `go` resolved reproduced
+`Nullable object must have a value` on Redis seed 1. `Seed.DueAsync`
+now selects the timed record, even after resolution. The timeout and
+pause sweeps recheck that deadline after the transition. The Debug
+solution build had zero warnings or errors; both sweeps and the
+two-operator race passed 9/9 across the three stores with three seeds
+each (`sweep-deadline` TRX). This does not explain the earlier SQLite
+read timeout or replace the 100-seed sweep.
+
 The Contract gate now requires all seven race scenarios for the
 selected store. Offline, the `3c805468` Contract TRX passed all three
 store gates. Each of 21 single-row omissions failed only the affected

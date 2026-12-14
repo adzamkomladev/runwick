@@ -280,7 +280,9 @@ public sealed class WorkflowRaceSweepContractTests
         public async Task<DateTimeOffset> DueAsync(string kind)
         {
             var read = (await Store.ReadRunAsync(RunId.Value, CancellationToken.None))!;
-            return read.Waits.Single(x => x.Kind == kind && x.State == "open").DueAt!.Value;
+            // The timer can win between the settled snapshot and this read.
+            // Each script has one timed wait; the next open event is untimed.
+            return read.Waits.Single(x => x.Kind == kind && x.DueAt.HasValue).DueAt!.Value;
         }
 
         public static int Until(DateTimeOffset at, int jitter) => Math.Max(0, (int)(at - DateTimeOffset.UtcNow).TotalMilliseconds + jitter);
@@ -429,6 +431,7 @@ public sealed class WorkflowRaceSweepContractTests
             await s.StepAsync("start", s.StartRun("timeout"));
             var due = await s.DueAsync("event");
             await s.StepAsync("signal racing the timer", s.Signal("go", "m1", Seed.Until(due, s.Rng.Next(-300, 301))), s.Clock("event:go#1", due));
+            Assert.Equal(due, await s.DueAsync("event")); // only "finish" is now open
             if (s.Rng.Next(3) == 0)
             {
                 await s.StepAsync("resend", s.Signal("go", "m1"));
@@ -520,6 +523,7 @@ public sealed class WorkflowRaceSweepContractTests
             }
 
             await s.StepAsync("resume", s.Ctl("Resume", "resume"));
+            Assert.Equal(due, await s.DueAsync("sleep"));
             await s.StepAsync("finish", s.Signal("finish", "f1"));
         });
 
