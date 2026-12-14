@@ -71,7 +71,7 @@ const Preview = ({ items, title, tone }) => items?.length > 0 && (
  * API needs one, an acknowledgment for the actions that can repeat effects, one submit. The same command ID is sent again only for
  * the same body (an unknown outcome); a rejected submit reloads the preview at the run's new revision and asks again.
  */
-export function ActionDialog({ action, run, step, waitId: clicked, command, onClose }) {
+export function ActionDialog({ action, run, step, waitId: clicked, command, onClose, canLoadInput = false }) {
   const { base } = usePage().props
   const cfg = ACTIONS[action]
   const head = run.run
@@ -191,7 +191,7 @@ export function ActionDialog({ action, run, step, waitId: clicked, command, onCl
           </>}
           {cfg.json && <div className="grid gap-1.5">
             <div className="flex items-center justify-between gap-2"><Label htmlFor="wf-json">{cfg.json === 'input' ? 'New input (JSON)' : cfg.json === 'value' ? 'Result (JSON)' : 'Payload (JSON, empty for null)'}</Label>
-              {cfg.json === 'input' && head.detailExpired !== true && <Button type="button" size="sm" variant="ghost" data-testid="load-input" onClick={loadInput}><IconEye />Load current input (audited)</Button>}</div>
+              {canLoadInput && <Button type="button" size="sm" variant="ghost" data-testid="load-input" onClick={loadInput}><IconEye />Load current input (audited)</Button>}</div>
             <Textarea id="wf-json" data-testid="json" rows={6} spellCheck={false} autoComplete="off" className="font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)}
               aria-invalid={(text.trim() !== '' || cfg.json !== 'payload') && parsed && !parsed.ok ? true : undefined} />
             {parsed && !parsed.ok && (text.trim() !== '' || cfg.json !== 'payload') && <p className="text-xs text-destructive">Not valid JSON: {parsed.error}</p>}

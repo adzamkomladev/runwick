@@ -156,6 +156,7 @@ export default function WorkflowRun({ base, can, run, steps: pageSteps, analysis
   const live = usePoll(['run', 'steps'], more.more ? 0 : 5)
   const command = useCommand()
   const [dialog, setDialog] = useState(null)
+  const canLoadInput = dialog?.action === 'edit-and-rerun' && !expired && can.wfRevealPayload
   const [tab, setTab] = useState('overview')
   const [view, setView] = useState('bars')
   const [selected, setSelected] = useState(null)
@@ -267,7 +268,9 @@ export default function WorkflowRun({ base, can, run, steps: pageSteps, analysis
               {(audit.items ?? []).length === 0 && <li className="text-sm text-muted-foreground">No audit rows for this run.</li>}</ol></CardContent>}</Card>}
         </div>
       </div>
-      {dialog?.action && <ActionDialog action={dialog.action} run={run} waitId={dialog.waitId} command={command} onClose={() => setDialog(null)} />}
+      {/* Discard the editor and any pending reveal when the source input becomes unavailable. */}
+      {dialog?.action && <ActionDialog key={canLoadInput} canLoadInput={canLoadInput}
+        action={dialog.action} run={run} waitId={dialog.waitId} command={command} onClose={() => setDialog(null)} />}
       {!expired && dialog?.reveal && <RevealDialog reveal={dialog.reveal} run={run} onClose={() => setDialog(null)} />}
     </Layout>
   )

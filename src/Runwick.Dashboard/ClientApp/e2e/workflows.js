@@ -197,6 +197,10 @@ async page => {
   await step('retention clears loaded history and timings and ends deferred loading (synthetic expiry)', async () => {
     await page.getByRole('tab', { name: 'Bottlenecks' }).click()
     await page.getByTestId('bottlenecks').waitFor()
+    await page.getByTestId('action-edit-and-rerun').click()
+    const editor = page.getByTestId('dialog-edit-and-rerun')
+    await editor.getByTestId('load-input').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="json"]')?.value.includes('o-1'))
     const expire = async route => {
       if (!route.request().headers()['x-inertia']) return route.continue()
       const response = await route.fetch()
@@ -219,6 +223,11 @@ async page => {
           await page.getByTestId('workflow-link').first().click()
         }
         await page.getByTestId('detail-expired').waitFor({ timeout: 30_000 })
+        if (visit === 'poll') {
+          check(await editor.getByTestId('json').inputValue() === '', 'expired input retained in replacement editor')
+          check(await editor.getByTestId('load-input').count() === 0, 'expired input can be reloaded')
+          await page.keyboard.press('Escape')
+        }
         await page.getByRole('tab', { name: 'Bottlenecks' }).click()
         check(await page.getByTestId('analysis-expired').count() === 1, `${visit}: expired analysis still loaded or loading`)
         await page.getByRole('tab', { name: 'History' }).click()
