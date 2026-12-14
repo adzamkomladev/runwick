@@ -584,6 +584,18 @@ approval reply was dropped, its retry deduplicated and both shipments
 depended on the saved charge. The network requirement remains part of
 the verdict even when all recovery checks pass.
 
+`cfef729a` requires the first peer's successful loopback HTTP bind on
+port 5800. The replacement and every CLI invocation still need outbound
+observations. Twelve gate checks included rejection of the killed-only
+trace, a failed bind, a wrong address, DNS and missing evidence. With
+fresh packages from `8bdbf609`, `bind` passed 40/40 per store at the
+before-save cut. First peers made 4 PostgreSQL, 0 SQLite and 8 Redis
+outbound calls. Across all 301 traces, all 697 calls were loopback and
+none used DNS. Each replacement reused the original binding and key,
+with two payment calls and one effect. The dashboard start replayed its
+redirect; the stale controller tab lost to bulk retry, and the API and
+CLI identified the same failure.
+
 ## CI and browser checks
 
 `4358685a` requires the expiry retry as well as the lost-acknowledgment
@@ -621,6 +633,20 @@ the run, which remains readable while the worker recreates the step.
 The four-rerun and stale-tab cases passed on PostgreSQL and SQLite.
 Redis initially refused the fixture's `aof-load-truncated=yes`; after
 correcting the profile, the full selection passed 6/6.
+
+The browser drill in `c582ac65` passed 15/15 checks on SQLite Chromium,
+Firefox and WebKit and PostgreSQL and Redis Chromium. The rerun preview
+warned about repeated effects, required acknowledgment and returned to
+one new charge and a fresh approval. The previous attempt stayed in the
+archive. Cancellation and rerun appeared once each in history.
+
+SQLite Chromium reproduced a missing signal button for a parked
+`ReadEventAsync` wait. With `53291b77`, the bound recipient signal and
+manual void recovery passed on Chromium on all three providers. A
+non-null result was refused; explicit JSON `null` completed the run with
+one supply audit. The first PostgreSQL fixture lacked its database and
+was recreated before running the browser. Build and permission tests
+passed 11/11.
 
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;

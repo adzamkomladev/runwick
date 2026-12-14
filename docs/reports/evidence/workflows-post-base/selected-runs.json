@@ -3305,5 +3305,14 @@
       "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.An_expired_session_and_a_stale_tab_change_nothing_and_a_retry_wins_over_a_supply_sent_from_an_older_tab(kind: Redis)",
       "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Many_generations_show_one_generation_per_list_and_a_step_page_keeps_the_older_ones_apart(kind: Redis)"
     ]
+  },
+  "read-stream-green/logs/test-results/build-and-permission.trx": {
+    "start": "2026-12-14T17:24:26.3170148+01:00",
+    "finish": "2026-12-14T17:24:52.5342331+01:00",
+    "sha256": "1886536e03d84c5c54855736b4eff5f6b58fc2b4a6400c8ab868eea6efe0dfd2",
+    "outcomes": {
+      "Passed": 11
+    },
+    "failures": []
   }
 }
