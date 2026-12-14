@@ -159,49 +159,74 @@ internal sealed partial class PgWorkflowStore
             return null;
         }
 
-        var p = ("run", (object?)runId);
-        var attributes = analysis ? [] : (await Rows(conn, tx, "SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run", r => (r.GetString(0), r.GetString(1)), ct, p)
-            .ConfigureAwait(false)).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
-        var steps = await Rows(conn, tx, $"""
+        // Once the application-scoped head is known, all requested record
+        // sets are independent. Send them together on the same snapshot.
+        var queries = new List<string>();
+        var readers = new List<Action<NpgsqlDataReader>>();
+        List<T> Collect<T>(string sql, Func<NpgsqlDataReader, T> map)
+        {
+            var rows = new List<T>();
+            queries.Add(sql);
+            readers.Add(r => rows.Add(map(r)));
+            return rows;
+        }
+
+        var attributes = analysis ? [] : Collect("SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run", r => (r.GetString(0), r.GetString(1)));
+        var steps = Collect($"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
                    result_type, depends_on, inherited_from, result IS NOT NULL
             FROM runwick.wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
             """, r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), r.GetString(6),
             r.IsDBNull(7) ? null : (byte[])r[7], Text(r, 8), Text(r, 9), r.GetInt32(10), r.GetInt32(11), r.GetFieldValue<DateTimeOffset>(12),
             r.GetFieldValue<DateTimeOffset>(13), Text(r, 14))
-            { DependsOn = WorkflowValues.SplitDepends(Text(r, 15)), InheritedFrom = Id(r, 16), HasResult = r.GetBoolean(17) }, ct, p).ConfigureAwait(false);
-        var attempts = await Rows(conn, tx, """
+            { DependsOn = WorkflowValues.SplitDepends(Text(r, 15)), InheritedFrom = Id(r, 16), HasResult = r.GetBoolean(17) });
+        var attempts = Collect("""
             SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick.wf_step_attempts WHERE run_id = @run
             ORDER BY started_at, step_id, attempt
             """, r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.GetFieldValue<DateTimeOffset>(2), r.GetFieldValue<DateTimeOffset>(3), r.GetString(4),
-            Text(r, 5), Worker.ResourceUsageJson.Read(Text(r, 6))), ct, p).ConfigureAwait(false);
-        var activations = !values && projection != WorkflowProjection.CriticalPath ? [] : await Rows(conn, tx, """
+            Text(r, 5), Worker.ResourceUsageJson.Read(Text(r, 6))));
+        var activations = !values && projection != WorkflowProjection.CriticalPath ? [] : Collect("""
             SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick.wf_activations WHERE run_id = @run ORDER BY seq
-            """, r => new WorkflowActivationRow(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4)),
-            ct, p).ConfigureAwait(false);
-        var waits = projection == WorkflowProjection.Comparison ? [] : await Rows(conn, tx, $"""
+            """, r => new WorkflowActivationRow(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4)));
+        var waits = projection == WorkflowProjection.Comparison ? [] : Collect($"""
             SELECT wait_id, kind, event_name, due_at, state, child_id, {waitResult}, error_code, error_message, created_at, resolved_at, group_id, event_type,
                    depends_on, correlation_id
             FROM runwick.wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
             """, r => new WorkflowWaitRow(r.GetString(0), r.GetString(1), Text(r, 2), Time(r, 3), r.GetString(4), Id(r, 5), r.IsDBNull(6) ? null : (byte[])r[6],
             Text(r, 7), Text(r, 8), r.GetFieldValue<DateTimeOffset>(9), Time(r, 10), Text(r, 11))
-            { EventType = Text(r, 12), DependsOn = WorkflowValues.SplitDepends(Text(r, 13)), CorrelationId = Text(r, 14) }, ct, p).ConfigureAwait(false);
-        var inbox = !values ? [] : await Rows(conn, tx, """
+            { EventType = Text(r, 12), DependsOn = WorkflowValues.SplitDepends(Text(r, 13)), CorrelationId = Text(r, 14) });
+        var inbox = !values ? [] : Collect("""
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
-            """, r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.GetFieldValue<DateTimeOffset>(4), Text(r, 5)), ct, p)
-            .ConfigureAwait(false);
-        var superseded = analysis ? [] : await Rows(conn, tx, """
+            """, r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.GetFieldValue<DateTimeOffset>(4), Text(r, 5)));
+        var superseded = analysis ? [] : Collect("""
             SELECT command_id, record_kind, record_id, generation, data->>'name', data->>'state', (data->>'attempts')::integer, superseded_at
             FROM runwick.wf_superseded WHERE run_id = @run ORDER BY superseded_at, record_kind, record_id
             """, r => new WorkflowSupersededRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), Text(r, 4), Text(r, 5),
-            r.IsDBNull(6) ? null : r.GetInt32(6), r.GetFieldValue<DateTimeOffset>(7)), ct, p).ConfigureAwait(false);
-        var history = !values ? [] : await Rows(conn, tx, """
+            r.IsDBNull(6) ? null : r.GetInt32(6), r.GetFieldValue<DateTimeOffset>(7)));
+        var history = !values ? [] : Collect("""
             SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details::text,
                    occurred_at
             FROM runwick.wf_history WHERE run_id = @run ORDER BY resulting_revision, command_id
             """, r => new WorkflowHistoryRow(r.GetGuid(0), r.GetString(1), r.GetString(2), Text(r, 3), r.GetString(4), Text(r, 5), r.GetInt64(6), r.GetInt64(7),
-            r.GetInt32(8), r.GetString(9), r.GetFieldValue<DateTimeOffset>(10)), ct, p).ConfigureAwait(false);
-        return new WorkflowRunRead(head.Head, head.Input, head.Result, head.Error, head.Cleanup, head.Compensation, attributes, steps, attempts, waits, inbox,
+            r.GetInt32(8), r.GetString(9), r.GetFieldValue<DateTimeOffset>(10)));
+        using var cmd = Cmd(conn, tx, string.Join(";\n", queries), ("run", runId));
+        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using var lifetime = reader.ConfigureAwait(false);
+        for (var i = 0; i < readers.Count; i++)
+        {
+            if (i > 0 && !await reader.NextResultAsync(ct).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException("Incomplete workflow management snapshot.");
+            }
+
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                readers[i](reader);
+            }
+        }
+
+        return new WorkflowRunRead(head.Head, head.Input, head.Result, head.Error, head.Cleanup, head.Compensation,
+            attributes.ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal), steps, attempts, waits, inbox,
             superseded, history, head.Now) { Activations = activations };
     }, ct);
 
