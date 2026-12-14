@@ -1059,6 +1059,86 @@ public abstract class WorkflowAnalysisTestsBase
         Assert.Contains((await session.ListWorkflowHistoryAsync(Admin, open, cancellationToken: Ct)).Items, h => h.Operation.Contains("ause", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("prune-first")]
+    [InlineData("rerun-first")]
+    [InlineData("race")]
+    [Trait("Case", "WF13")]
+    public async Task A_rerun_racing_pruning_either_keeps_the_prefix_or_refuses_the_expired_generation(string order)
+    {
+        await using var f = await Start("wfan_cut");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["cut"] = async (_, wf, _) =>
+        {
+            var charge = await wf.StepAsync("charge", () => Task.FromResult(scripts.Hit("charge")));
+            var ship = await wf.StepAsync("ship", () => Task.FromResult(scripts.Hit("ship")));
+            return $"{charge}:{ship}";
+        };
+        Guid run;
+        await using (var seed = Host(f, scripts))
+        {
+            await seed.StartAsync();
+            run = await Run(seed, "cut", "cut-1");
+            await WaitState(seed, run, "completed");
+        }
+
+        // No background cleanup and no consumer of generation two until the race is decided.
+        await using var cleaner = Host(f, scripts, "cleaner");
+        await using var writer = Host(f, scripts, "operator");
+        var session = Session(writer);
+        var before = await session.GetWorkflowAsync(Admin, run, Ct);
+        var ship = (await session.ListWorkflowStepsAsync(Admin, run, cancellationToken: Ct)).Items.Single(s => s.Name == "ship");
+        var request = Command(before) with { Reason = "repeat shipment", StepId = ship.StepId, Acknowledge = true };
+        await WorkflowManagementTestsBase.AgeRunsAsync(f, [run], TimeSpan.FromDays(30));
+
+        async Task<bool> Rerun()
+        {
+            try
+            {
+                var result = await session.ControlWorkflowAsync(Admin, run, "rerun", request, Ct);
+                Assert.True(result.Succeeded, result.Code);
+                return true;
+            }
+            catch (ManagementDetailExpiredException)
+            {
+                return false;
+            }
+        }
+
+        if (order == "prune-first")
+        {
+            await ExpireAsync(cleaner, f);
+        }
+
+        var rerun = Rerun();
+        if (order == "rerun-first")
+        {
+            Assert.True(await rerun);
+        }
+
+        await Task.WhenAll(rerun, ExpireAsync(cleaner, f));
+        var applied = await rerun;
+        var after = await session.GetWorkflowAsync(Admin, run, Ct);
+        Assert.Equal(!applied, after.Run.DetailExpired);
+        Assert.Equal(applied ? 2 : 1, after.Run.Generation);
+        Assert.Equal((1, 1), (scripts.Count("charge"), scripts.Count("ship")));
+        if (!applied)
+        {
+            Assert.Equal("completed", after.Run.State);
+            Assert.False(await Rerun());
+            Assert.Empty((await Store(writer).ReadRunAsync(run, Ct))!.Steps);
+            return;
+        }
+
+        Assert.NotEqual("prune-first", order);
+        Assert.True((await session.ControlWorkflowAsync(Admin, run, "rerun", request, Ct)).Replayed);
+        Assert.Equal("charge", Assert.Single((await session.ListWorkflowStepsAsync(Admin, run, cancellationToken: Ct)).Items).Name);
+        await writer.StartAsync();
+        var outcome = await Client(writer).WaitForResultAsync<string>(new WorkflowRunId(run), Ct).WaitAsync(Long, Ct);
+        Assert.Equal("1:2", outcome.Value);
+        Assert.Equal((1, 2), (scripts.Count("charge"), scripts.Count("ship")));
+    }
+
     /// <summary>
     /// WF13: a reveal racing the retention batches that expire the run. Whenever the reveal answers, it shows the exact stored value
     /// ("ok") or says the detail has expired (410); never anything else, and every value shown has its audit row. After the pass the answer is
