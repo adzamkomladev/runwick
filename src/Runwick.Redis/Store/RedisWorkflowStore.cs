@@ -373,10 +373,15 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     /// <summary>
     /// Reads a run (and the parts asked for) once per transition and guards its <c>cas</c>: a commit after any other change to the run
-    /// is refused. <paramref name="fields"/> are extra single fields of the run's own keys, returned in <see cref="WfRun.Fields"/>.
+    /// is refused. <paramref name="fields"/> are extra single fields read in the same script, returned in <see cref="WfRun.Fields"/>.
     /// </summary>
     Task<WfRun?> ReadRunAsync(Wx wx, Guid id, Parts parts, params (string Key, string Field)[] fields) =>
         ReadPartsAsync(wx, id, parts, null, fields);
+
+    // Transitions that only close open waits need all of them for timer
+    // reindexing, but no retirement witness or other closed history.
+    Task<WfRun?> ReadOpenAsync(Wx wx, Guid id, Parts parts = Parts.None) =>
+        ReadPartsAsync(wx, id, parts | Parts.Waits, string.Empty, []);
 
     async Task<WfRun?> ReadPartsAsync(Wx wx, Guid id, Parts parts, string? signalAddress, (string Key, string Field)[] fields)
     {
@@ -985,8 +990,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
         IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) => Do("WorkflowSaveStep", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, retry is null ? Parts.Attrs : Parts.Attrs | Parts.Waits, (Sub(runId, 's'), stepId))
-            .ConfigureAwait(false), runId, attemptId);
+        // A retry only needs to know whether its own wait already exists.
+        // A resolved or retired retry must not be reopened on resubmission.
+        var saved = (Sub(runId, 's'), stepId);
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs,
+            retry is null ? [saved] : [saved, (Sub(runId, 'w'), retry.WaitId)]).ConfigureAwait(false), runId, attemptId);
         var had = run.Fields[Sub(runId, 's') + "\n" + stepId];
         if (step is not null && (had.IsNull || Dec<WfStep>(had).State == "pending")) // a pending effect is replaced by its final save (24 §2.5)
         {
@@ -998,7 +1006,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             wx.HSet(Sub(runId, 't'), stepId + "|" + a.Attempt.ToString(CultureInfo.InvariantCulture), Enc(a)); // immutable rows: rewriting one is harmless
         }
 
-        if (retry is not null && !run.Waits.ContainsKey(retry.WaitId))
+        if (retry is not null && run.Fields[Sub(runId, 'w') + "\n" + retry.WaitId].IsNull)
         {
             var wait = WfWait.From(retry, wx.Now);
             PutWait(wx, run, WorkflowContext.RetireHandlerRetry(retry, run.Doc.AbandonReason)
@@ -1157,7 +1165,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     /// <summary>Answers a parent's child wait and wakes the parent when it is parked (24 §9).</summary>
     async Task AnswerParentAsync(Wx wx, Guid parentRun, string waitId, byte[]? result, string? code, string? message)
     {
-        if (await ReadRunAsync(wx, parentRun, Parts.Waits).ConfigureAwait(false) is not { } parent)
+        if (await ReadOpenAsync(wx, parentRun).ConfigureAwait(false) is not { } parent)
         {
             return;
         }
@@ -1184,7 +1192,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct,
         string? cleanupState = null, string? cleanupError = null) => Do("WorkflowFinish", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
+        var run = Fence(wx, await ReadOpenAsync(wx, runId, Parts.Attrs).ConfigureAwait(false), runId, attemptId);
         if (LatchIfDue(wx, run))
         {
             return false; // a due deadline wins over a result that arrives after it (24 §8)
@@ -1219,7 +1227,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => Do("WorkflowContinue", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Inbox | Parts.MessageIds | Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
+        var run = Fence(wx, await ReadOpenAsync(wx, runId, Parts.Inbox | Parts.MessageIds | Parts.Attrs).ConfigureAwait(false), runId, attemptId);
         var d = run.Doc;
         if (d.AbandonReason is not null || LatchIfDue(wx, run))
         {
@@ -1360,7 +1368,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     public Task<bool?> AbandonAsync(Guid runId, string reason, bool whenDue, CancellationToken ct) => Do<bool?>("WorkflowAbandon", async wx =>
     {
-        if (await ReadRunAsync(wx, runId, Parts.Waits).ConfigureAwait(false) is not { } run)
+        if (await ReadOpenAsync(wx, runId).ConfigureAwait(false) is not { } run)
         {
             return null;
         }
@@ -1430,7 +1438,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         return await Do("WorkflowAbandonReason", async wx =>
         {
-            if (await ReadRunAsync(wx, runId, Parts.Waits).ConfigureAwait(false) is not { Doc.State: "running" } run)
+            if (await ReadOpenAsync(wx, runId).ConfigureAwait(false) is not { Doc.State: "running" } run)
             {
                 return null;
             }
@@ -1549,7 +1557,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             repaired += await Do("WorkflowRepair", async wx =>
             {
                 // A compensation of a finished run is active work (24 §13.6): only a genuinely terminal run is past repair.
-                if (await ReadRunAsync(wx, id, Parts.Waits).ConfigureAwait(false) is not { } run || Terminal(run.Doc.State))
+                if (await ReadOpenAsync(wx, id).ConfigureAwait(false) is not { } run || Terminal(run.Doc.State))
                 {
                     return 0;
                 }

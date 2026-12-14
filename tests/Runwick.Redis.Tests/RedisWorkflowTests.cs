@@ -1099,6 +1099,38 @@ public sealed class RedisWorkflowTests
 
     [Fact]
     [Trait("Case", "WF22")]
+    public async Task Cancellation_reads_only_the_open_retry_and_preserves_closed_wait_history()
+    {
+        await using var f = await Start("wf_open_only");
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        var attempt = taken.Handle.AttemptId;
+        Assert.NotNull(await store.ClaimAsync(run, 1, null, taken.Handle.JobId, attempt, (_, _) => true, Ct));
+        await store.ResolveWaitAsync(run, attempt, [.. Enumerable.Range(0, 100).Select(i =>
+            new WaitRecord($"old:{i}", "event", "approval", null, "resolved", null, "corr"))], Ct);
+        var retry = new WaitRecord("retry", "retry", null, DateTimeOffset.UtcNow.AddMinutes(1), "open", null);
+        var commands = await RedisWorkflowIndexTests.MonitorAsync(async () =>
+        {
+            await store.SaveStepAsync(run, attempt, "one", null, [], new Dictionary<string, string>(), Ct, retry);
+            Assert.True(await store.AbandonAsync(run, "cancelled", false, Ct));
+            await store.SaveStepAsync(run, attempt, "one", null, [], new Dictionary<string, string>(), Ct, retry with { DueAt = retry.DueAt!.Value.AddHours(1) });
+        });
+        var reads = commands.Where(c => c.Contains(" lua]", StringComparison.Ordinal)
+            && c.Contains($"wf:{run:N}:w\"", StringComparison.Ordinal)).ToArray();
+        Assert.DoesNotContain(reads, c => c.Contains("\"HGETALL\"", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(reads, c => c.Contains("\"HGET\"", StringComparison.OrdinalIgnoreCase) && c.Contains("\"retry\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(reads, c => c.Contains("\"old:", StringComparison.Ordinal));
+        var waits = (await store.ReadRunAsync(run, Ct))!.Waits;
+        Assert.Equal(100, waits.Count(x => x.State == "resolved"));
+        var retired = Assert.Single(waits, x => x.WaitId == "retry");
+        Assert.Equal("retired", retired.State);
+        Assert.Equal(retry.DueAt, retired.DueAt);
+    }
+
+    [Fact]
+    [Trait("Case", "WF22")]
     public async Task Completed_run_metadata_omits_result_bytes_but_full_reads_and_the_client_keep_them()
     {
         await using var f = await Start("wf_result");

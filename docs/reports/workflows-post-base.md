@@ -136,6 +136,16 @@ process usage meter. Releasing those handlers **after** the shutdown
 and lease-recovery assertions and joining their runners passed 6/6
 in the same order. No overlap allowance was added to the tests.
 
+For a complete PostgreSQL assembly run with Docker available, let
+the harness own the server from the outset. The external-server
+loop in B8 §19 cannot exercise restart and clock cases together:
+
+```sh
+env -u RUNWICK_TEST_PG -u RUNWICK_TEST_STORES RUNWICK_TEST_PG_IMAGE=postgres:18 \
+  dotnet test tests/Runwick.Postgres.Tests --no-build -c Debug \
+  --logger 'trx;LogFileName=Postgres.trx' --results-directory "$evidence/trx"
+```
+
 ## Findings and regression evidence (P1)
 
 Counts refer to separate runs, not a combined pass count. Each name below is a
@@ -1222,6 +1232,14 @@ claims. Replacing the attempt after the read still prevented publication;
 the fresh claim and retake together recorded one activation. The
 [Redis selection](evidence/workflows-post-base/selected-runs.json)
 passed 28/28. This measures read calls, not elapsed throughput.
+
+On `86d997ae` cancellation read the full Redis wait hash with
+`HGETALL` for one open retry among 100 closed events. Cancellation,
+finish, continuation, child delivery and repair now read the open
+wait index; retry saves check their own wait ID. The expanded trace
+found no closed-event reads, all 100 resolutions survived, and
+resubmitting the retired retry with a different deadline preserved
+the original deadline. The Redis selection passed 75/75.
 
 `a19a1c83` checks each A–G plan against the wrapper, including the
 baseline and arms, before comparing it with the ledger. Synthetic quick,

@@ -4910,5 +4910,14 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "redis-open-retry/redis-open-retry.trx": {
+    "start": "2026-12-14T20:20:43.2961717+01:00",
+    "finish": "2026-12-14T20:24:56.1903725+01:00",
+    "sha256": "7985862fa0f59866485ffe18c2e8c02da1c462de76aff71cdb819a5a5f59635e",
+    "outcomes": {
+      "Passed": 75
+    },
+    "failures": []
   }
 }
