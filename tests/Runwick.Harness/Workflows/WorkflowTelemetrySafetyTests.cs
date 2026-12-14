@@ -442,6 +442,52 @@ public abstract class WorkflowTelemetrySafetyTestsBase
         Assert.All(durations, p => Assert.Equal("resolved", p.Tags["runwick.result"]));
     }
 
+    [Fact]
+    [Trait("Case", "WF19")]
+    public async Task A_fresh_listener_after_restart_links_the_wake_without_reemitting_the_saved_attempt()
+    {
+        await using var f = await Start("wftelrestart");
+        var scripts = new TelScripts();
+        Standard(scripts);
+        Guid run;
+        ActivityTraceId trace;
+        await using (var first = Make(f, scripts, new Rig(), collect: false))
+        {
+            await first.StartAsync();
+            using (var caller = new Activity("order").SetIdFormat(ActivityIdFormat.W3C).AddBaggage("tenant", "private").Start())
+            {
+                trace = caller.TraceId;
+                run = await StartRun(first, "ok");
+            }
+            await WaitState(first, run, "waiting");
+            await first.StopAsync();
+        }
+
+        await using var next = Make(f, scripts, new Rig(), collect: false);
+        var id = new WorkflowRunId(run);
+        Assert.Equal(SignalDisposition.Accepted, (await Client(next).SignalAsync(id, "go", "yes", "m1", ct: Ct)).Disposition);
+        // The observer missed the entire first activation and the offline signal.
+        using var capture = new Capture();
+        await next.StartAsync();
+        Assert.Equal("paid:yes", (await Client(next).WaitForResultAsync<string>(id, Ct).WaitAsync(Long, Ct)).Value);
+        var saved = (await next.Services.GetRequiredService<IWorkflowStore>().ReadRunAsync(run, Ct))!;
+        await next.StopAsync();
+        Assert.Equal(["start", "wake"], saved.Activations.Select(a => a.Reason));
+        Assert.Single(saved.Attempts);
+        Assert.Equal(1, scripts.Count("pay"));
+        Assert.Equal(0, capture.Sum("runwick.workflow.started"));
+        Assert.Equal(0, capture.Sum("runwick.workflow.step.attempts"));
+        Assert.Equal(1, capture.Sum("runwick.workflow.resumed", ("runwick.reason", "wake")));
+        Assert.Equal(1, capture.Sum("runwick.workflow.ended", ("runwick.outcome", "completed")));
+        Assert.Equal(0, capture.WorkflowSpansOpen);
+        Assert.DoesNotContain(capture.Spans, s => s.OperationName is WorkflowTelemetry.StepSpan or WorkflowTelemetry.CheckpointSpan);
+        var wake = Assert.Single(capture.Spans, s => s.OperationName == WorkflowTelemetry.ActivationSpan);
+        Assert.Equal(run.ToString("D"), wake.GetTagItem("runwick.workflow.run_id"));
+        Assert.Empty(wake.Baggage);
+        Assert.NotEqual(trace, wake.TraceId);
+        Assert.Contains(wake.Links, link => link.Context.TraceId == trace);
+    }
+
     static void Standard(TelScripts scripts)
     {
         scripts.Scripts["ok"] = async (wf, _) =>
