@@ -3407,5 +3407,23 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "operator-rollback/Postgres.trx": {
+    "start": "2026-12-14T17:58:14.1612971+01:00",
+    "finish": "2026-12-14T17:58:31.2856429+01:00",
+    "sha256": "fa353f5cfbeed2ed56300586044fae20b36cd55ea75a97cfab370b85ac3a90c5",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "operator-rollback/Sqlite.trx": {
+    "start": "2026-12-14T17:58:48.1724502+01:00",
+    "finish": "2026-12-14T17:59:01.0357797+01:00",
+    "sha256": "d35d1a75c9b2e6da68ab52c71880e2509d62dcae38be2a6000540b1c2747eeae",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
   }
 }

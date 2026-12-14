@@ -553,6 +553,11 @@ public abstract class WorkflowControlTestsBase
             await Assert.ThrowsAnyAsync<Exception>(() => Control(sender).CompensateAsync(command, [charge]));
             Assert.Equal(1, interrupted.Fired);
             Assert.Equal(command.ExpectedRevision, (await Store(w).GetAsync(run.Value, CancellationToken.None))!.Revision);
+            if (Kind != StoreKind.Redis)
+            {
+                await WorkflowFaultTestsBase.RollbackControlAsync(f, command, () => Control(sender).CompensateAsync(command, [charge]));
+            }
+
             var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, target);
             await Assert.ThrowsAnyAsync<Exception>(() => Control(sender).CompensateAsync(command, [charge]));
             Assert.Equal(1, lost.Fired);

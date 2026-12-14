@@ -649,6 +649,20 @@ and in-place rerun each left one command row. The three
 passed. The pre-dispatch interruption does not exercise a rollback
 inside a database transaction.
 
+`5c2b66a0` added the tenth control, compensation. A fresh caller recovered
+the original receipt after the refund and undo marker were saved. All
+three provider cases passed. The first SQLite invocation ended at the
+runner's 120-second limit before returning a result.
+
+The subsequent SQL-only variant installed an `AFTER INSERT` trigger
+on workflow audit rows in each private database. All ten controls
+reached that injected exception, after the effect and history writes.
+Each rollback left the original revision and zero history, audit and
+receipt rows for that command. Removing the trigger allowed the same
+command to commit, lose its reply and replay. PostgreSQL 18 and SQLite
+each passed both cases (`operator-rollback` TRX). Redis has separate
+write-prefix tests, not equivalent coverage of all ten controls.
+
 ### Redis signal publication across producer replacement
 
 The [WF11 signal checks](evidence/workflows-post-base/selected-runs.json)
@@ -1315,7 +1329,7 @@ None of these is a pass on a single release build.
 | WF08 | Added | Added | Added | Pending retry, finish and manual resume races, `56cf2ff5`, `9c044c51` |
 | WF09 | Added | Added | Added | Cross-queue replies and child lifetime, `349b2c98`, `f0e6b447` |
 | WF10 | Added | Base | Added | Lost continuation reply and fresh client, `3472561f` |
-| WF11 | Partial | Partial | Partial | Lock order, client replacement and interrupted writes covered; no exhaustive command × fault matrix |
+| WF11 | Partial | Partial | Partial | Ten controls with pre-dispatch failure and lost replies, SQL audit-trigger rollback, Redis signal cuts; not all transitions × faults |
 | WF12 | Added | Added | Added | All misfire policies, materialization and manual trigger replay, `aa75d42a` |
 | WF13 | Added | Added | Added | Rerun and relay retry through expiry, `b2c58c68`, `3150768c`; physical detail counts |
 | WF14 | Partial | Partial | Partial | Unregistered host and scoped history reads, `5187f409`, `0fecf7d8`; timing equivalence unproven |

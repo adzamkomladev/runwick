@@ -502,9 +502,42 @@ public abstract class WorkflowFaultTestsBase
         Assert.All(activations, j => Assert.Equal("succeeded", j.Job.State));
     }
 
+    // Both SQL providers append the audit after the effect and history. Fail
+    // there, inside the writer transaction. The database is private to this test.
+    internal static async Task RollbackControlAsync(DriverFixture f, WorkflowCommand command, Func<Task> send)
+    {
+        var pg = f.Kind == StoreKind.Postgres;
+        await WorkflowSql.TextAsync(f, pg ? """
+            CREATE FUNCTION runwick.abort_control() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'injected workflow audit failure'; END $$;
+            CREATE TRIGGER abort_control AFTER INSERT ON runwick.management_audit
+            FOR EACH ROW WHEN (NEW.target_kind = 'workflow') EXECUTE FUNCTION runwick.abort_control()
+            """ : """
+            CREATE TRIGGER abort_control AFTER INSERT ON runwick_management_audit
+            WHEN NEW.target_kind = 'workflow' BEGIN SELECT RAISE(ABORT, 'injected workflow audit failure'); END
+            """);
+        try
+        {
+            var failure = await Assert.ThrowsAnyAsync<Exception>(send);
+            Assert.Contains("injected workflow audit failure", failure.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await WorkflowSql.TextAsync(f, pg
+                ? "DROP TRIGGER abort_control ON runwick.management_audit; DROP FUNCTION runwick.abort_control()"
+                : "DROP TRIGGER abort_control");
+        }
+
+        Assert.Equal(command.ExpectedRevision, await WorkflowSql.CountAsync(f, "SELECT revision FROM runwick.wf_runs WHERE run_id = @id", ("id", command.RunId)));
+        foreach (var table in new[] { "wf_history", "management_audit", "storage_commands" })
+        {
+            Assert.Equal(0L, await WorkflowSql.CountAsync(f, $"SELECT count(*) FROM runwick.{table} WHERE command_id = @id", ("id", command.CommandId)));
+        }
+    }
+
     /// <summary>
-    /// WF11: interrupt before entering the store, then lose the committed answer. Replay from a new service provider with
-    /// the original ID and revision. The first interruption tests pre-dispatch failure, not rollback inside a transaction.
+    /// WF11: interrupt before entering the store, roll back the SQL write, then lose the committed answer. Replay from a new
+    /// service provider with the original ID and revision. Redis write-prefix interruptions have a separate fixture.
     /// </summary>
     [Fact]
     [Trait("Case", "WF11")]
@@ -543,6 +576,11 @@ public abstract class WorkflowFaultTestsBase
                 var unchanged = (await Store(w).ReadRunAsync(cmd.RunId, Ct))!;
                 Assert.Equal(cmd.ExpectedRevision, unchanged.Head.Revision);
                 Assert.DoesNotContain(unchanged.History, h => h.CommandId == cmd.CommandId);
+
+                if (Kind != StoreKind.Redis)
+                {
+                    await RollbackControlAsync(f, cmd, () => send(control, cmd));
+                }
 
                 var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, target);
                 await Assert.ThrowsAnyAsync<Exception>(() => send(control, cmd));
