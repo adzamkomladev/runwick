@@ -550,6 +550,14 @@ authority losses. List/detail p95 was 788/815 ms on PostgreSQL and
 percentiles are maxima. Host load averages of 58–71 rule out attributing
 the differences to a particular change.
 
+`8e86477b` replaces up to 20 sequential PostgreSQL history reads per
+Compare side with one grouped query per nonempty side. It rechecks expiry
+and completion and sums attempt durations across keys without returning
+the keys. The five-run fixture compared the median with persisted timings
+for two keys and four attempts per run. Core passed 5/5, PostgreSQL 17/17,
+SQLite and Redis 2/2 each. These tests establish correctness, not a new
+latency measurement.
+
 `b126249e` added Redis current-step and history indexes. On the prior
 product, two traces found full-hash reads and a dependency assertion saw
 unrelated IDs. The updated matrix passed 83/83 including interrupted
@@ -562,6 +570,8 @@ The new reads each fit 4 KiB and reclaim returned the original input.
 The wider selection passed 46/48; two synthetic midnight cases saw
 duplicate summary dates. `48a2e111` registers the application without a
 background cleaner during backdating. All three day counts then passed.
+The combined input, pagination, undo and control checks passed 4/4 on
+the clean `12e98b76` snapshot.
 
 ### G: overload and recovery
 
