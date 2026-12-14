@@ -2103,5 +2103,107 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "refund-kill/postgres.trx": {
+    "start": "2026-12-14T14:47:19.3173340+01:00",
+    "finish": "2026-12-14T14:49:51.3688233+01:00",
+    "sha256": "e3a65084d4850b6d5cbc8d0d7cf2be616ba32b8c589e09eee45857c37808ddda",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "refund-kill/redis.trx": {
+    "start": "2026-12-14T14:55:49.5881547+01:00",
+    "finish": "2026-12-14T15:00:46.2180451+01:00",
+    "sha256": "0423e0a645b98e1f39ccc2f8899bf5296f1578d3ee59694b0e31921ce174a525",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowCrashTests.Recovery_drill_at_one_slot_with_two_peers_survives_a_kill_and_a_lost_approval_acknowledgment",
+      "Runwick.Redis.Tests.RedisWorkflowCrashTests.A_kill_after_external_refund_before_its_checkpoint_retries_with_the_same_undo_key"
+    ]
+  },
+  "refund-kill/sqlite.trx": {
+    "start": "2026-12-14T14:51:15.7254838+01:00",
+    "finish": "2026-12-14T14:53:13.4007284+01:00",
+    "sha256": "396e6de268987a8b5a60b51200f4fa96ff8c770fd6ee7e34cd60aaeef3b97378",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "usage-panel/usage-panel.trx": {
+    "start": "2026-12-14T15:01:05.3948211+01:00",
+    "finish": "2026-12-14T15:02:25.2627387+01:00",
+    "sha256": "ce515591e50b0dfe29d67965051e1ded16b076031dcc1a975c4d80c38a1ae811",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "repair-count/Postgres.trx": {
+    "start": "2026-12-14T14:51:16.2894542+01:00",
+    "finish": "2026-12-14T14:52:19.9736234+01:00",
+    "sha256": "7ef31d191f3b734c50ea0b9fd556c16d1a9633b84c3ea0fda97829f1b0c14f5e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "repair-count/Redis.trx": {
+    "start": "2026-12-14T14:53:55.0829782+01:00",
+    "finish": "2026-12-14T14:55:03.0982098+01:00",
+    "sha256": "4deedc4febf42891b1f1414d3ed681c2eb93b390f6c5af78bcd47eee552beaef",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "repair-count/Sqlite.trx": {
+    "start": "2026-12-14T14:48:38.7625660+01:00",
+    "finish": "2026-12-14T14:49:19.3135286+01:00",
+    "sha256": "0047d0efcf7e7d74943c36860184f290c5e586acc700d2a07d61b10e9ba519e8",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "group-count/Postgres.trx": {
+    "start": "2026-12-14T15:02:09.2281484+01:00",
+    "finish": "2026-12-14T15:02:26.7884036+01:00",
+    "sha256": "f47935f42e24f50d9a7b634b54be430ee1cfdf50d76a06d3966f84253780ffc1",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "group-count/Redis.trx": {
+    "start": "2026-12-14T15:02:49.9022475+01:00",
+    "finish": "2026-12-14T15:02:58.4156463+01:00",
+    "sha256": "2df124b63e2c02a2d2d9c8258a416602bbb72d3ea9633d92e327159f9f987935",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "group-count/Sqlite.trx": {
+    "start": "2026-12-14T15:01:26.8643730+01:00",
+    "finish": "2026-12-14T15:01:38.4514192+01:00",
+    "sha256": "1cdbbcfcaf7486548876c7b126caee2c5cdaf634fe8c83df53b0586ad2be8498",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "refund-kill/retry/redis-retry.trx": {
+    "start": "2026-12-14T15:01:49.1535882+01:00",
+    "finish": "2026-12-14T15:02:50.5977816+01:00",
+    "sha256": "e69a5ad3529dc8884e683434ab703cb33fa381c0daaf28cf46fdb663a59568f0",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
   }
 }
