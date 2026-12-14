@@ -79,9 +79,13 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
         return done && lose() ? throw new StoreOutcomeUnknownException("reply_lost", Guid.Empty, operation) : done;
     }
 
+    /// <summary>Supply a store-level wait set while retaining the worker's real lease and settlement scope.</summary>
+    public Func<IReadOnlyList<WaitRecord>, IReadOnlyList<WaitRecord>>? ParkWaits { get; init; }
+
     public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
         IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) =>
-        C(Lost(inner.ParkAsync(runId, attemptId, waits, attributes, attemptScope, ct, cleanup), "park", () => Interlocked.Decrement(ref LoseParkReplies) >= 0));
+        C(Lost(inner.ParkAsync(runId, attemptId, ParkWaits?.Invoke(waits) ?? waits, attributes, attemptScope, ct, cleanup), "park",
+            () => Interlocked.Decrement(ref LoseParkReplies) >= 0));
 
     public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
         IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct, string? cleanupState = null,

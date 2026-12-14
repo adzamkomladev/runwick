@@ -266,11 +266,22 @@ internal static class RedisWorkflowRows
                 throw new NotSupportedException("Redis workflow update not supported: " + sql);
         }
 
+        static string T19(DateTimeOffset t) => t.UtcTicks.ToString("D19", CultureInfo.InvariantCulture);
         foreach (var group in waits.GroupBy(w => w.Run))
         {
             var runKey = prefix + "wf:" + group.Key;
             foreach (var (_, field, wait) in group)
             {
+                if ((string?)wait["State"] == "open" && (string?)wait["Kind"] != "member")
+                {
+                    var suffix = "|" + group.Key + "|" + field;
+                    var original = DateTimeOffset.Parse((string)wait["DueAt"]!, CultureInfo.InvariantCulture);
+                    if (await db.SortedSetRemoveAsync(prefix + "wf:ix:timers", T19(original) + suffix).ConfigureAwait(false))
+                    {
+                        await db.SortedSetAddAsync(prefix + "wf:ix:timers", T19(to) + suffix, 0).ConfigureAwait(false);
+                    }
+                }
+
                 wait["DueAt"] = to;
                 await db.HashSetAsync(runKey + ":w", field, wait.ToJsonString()).ConfigureAwait(false);
             }
@@ -281,7 +292,6 @@ internal static class RedisWorkflowRows
                 var queue = (string)doc["Queue"]!;
                 doc["NextDueAt"] = to;
                 await db.HashSetAsync(runKey, "doc", doc.ToJsonString()).ConfigureAwait(false);
-                static string T19(DateTimeOffset t) => t.UtcTicks.ToString("D19", CultureInfo.InvariantCulture);
                 await db.SortedSetRemoveAsync(prefix + "wf:ix:due", T19(DateTimeOffset.Parse((string)old!, CultureInfo.InvariantCulture)) + "|" + queue + "|" + group.Key)
                     .ConfigureAwait(false);
                 await db.SortedSetAddAsync(prefix + "wf:ix:due", T19(to) + "|" + queue + "|" + group.Key, 0).ConfigureAwait(false);

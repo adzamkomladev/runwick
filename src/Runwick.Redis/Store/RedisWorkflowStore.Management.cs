@@ -30,7 +30,9 @@ internal sealed partial class RedisWorkflowStore
     //   wf:ix:done                    finished runs whose detail is kept: completed ticks | run (retention)
     //   wf:ix:since:<queue>:<state>   ready and needs-attention runs: updated ticks | run (the oldest-age gauge)
     //   wf:ix:due                     waiting runs: earliest open due ticks | queue | run (the overdue gauge)
+    //   wf:ix:timers                  individual timers of waiting runs: due ticks | run | wait (recovery)
 
+    const string IxTimers = "wf:ix:timers";
     const string IxCreated = "wf:ix:c", IxCells = "wf:ix:cells", IxActive = "wf:ix:act", IxDeadline = "wf:ix:dl", IxDone = "wf:ix:done", IxDue = "wf:ix:due";
 
     static string IxCell(string cell) => "wf:ix:k:" + cell;
@@ -72,9 +74,10 @@ internal sealed partial class RedisWorkflowStore
     }
 
     /// <summary>Every index member a run with this doc belongs to, as (key, member): a cell key may hold any character of an error code.</summary>
-    static HashSet<(string Key, string Member)> IndexMembers(Guid id, WfRunDoc d)
+    static HashSet<(string Key, string Member)> IndexMembers(WfRun run)
     {
-        var hex = Hex(id);
+        var d = run.Doc;
+        var hex = Hex(run.Id);
         var created = Inv(d.CreatedAt) + "|" + hex;
         var cell = Cell(d);
         var set = new HashSet<(string, string)> { (IxCreated, created), (IxCell(cell), created), (IxCells, cell) };
@@ -101,6 +104,15 @@ internal sealed partial class RedisWorkflowStore
         if (d.State == "waiting" && d.NextDueAt is { } due)
         {
             set.Add((IxDue, T19(due) + "|" + d.Queue + "|" + hex));
+            // Changes into and out of waiting load the wait set. Header-only
+            // changes (e.g. pause) leave these members alone on both sides.
+            foreach (var wait in run.Waits.Values)
+            {
+                if (wait is { State: "open", Kind: not "member", DueAt: { } at })
+                {
+                    set.Add((IxTimers, T19(at) + "|" + hex + "|" + wait.WaitId));
+                }
+            }
         }
 
         return set;
@@ -117,7 +129,7 @@ internal sealed partial class RedisWorkflowStore
             run.Doc.NextDueAt = null;
         }
 
-        var now = IndexMembers(run.Id, run.Doc);
+        var now = IndexMembers(run);
         foreach (var (key, member) in run.Indexed.Where(m => !now.Contains(m) && m.Key != IxCells))
         {
             wx.ZRem(key, member);

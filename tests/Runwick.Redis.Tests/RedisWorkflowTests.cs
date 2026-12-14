@@ -471,6 +471,69 @@ public sealed class RedisWorkflowTests
 
     [Fact]
     [Trait("Case", "WF-RECOVERY-TIMER")]
+    public async Task Recovery_pages_equal_due_waits_within_one_run_and_advances_past_healthy_timers()
+    {
+        await using var f = await Start("wf_tiedwaits");
+        var scripts = new SuiteScripts();
+        var due = DateTimeOffset.UtcNow.AddHours(1);
+        scripts.Scripts["three"] = async (_, wf, _) =>
+        {
+            await wf.SleepUntilAsync("a", due);
+            return "awake";
+        };
+        WorkflowRunId run;
+        // The handler suspends at its first sleep. Exercise the store's
+        // multi-wait park directly, with three distinct real timer jobs.
+        await using (var worker = WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 1,
+            services: s => s.AddSingleton(scripts), configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>(),
+            overrides: s =>
+            {
+                var inner = s.Last(d => d.ServiceType == typeof(IWorkflowStore));
+                s.Add(ServiceDescriptor.Singleton<IWorkflowStore>(sp => new CountingStore(
+                    inner.ImplementationFactory is { } make ? (IWorkflowStore)make(sp) : (IWorkflowStore)inner.ImplementationInstance!, new())
+                {
+                    ParkWaits = waits => [waits.Single(), waits[0] with { WaitId = "b" }, waits[0] with { WaitId = "c" }],
+                }));
+            }))
+        {
+            await worker.StartAsync();
+            run = (await Client(worker).StartAsync(new SuiteWorkflow("three"))).RunId;
+            await WaitRunState(Probe(f), run, "waiting");
+        }
+
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var waits = RedisServer.Key(f.Application, $"wf:{run.Value:N}:w");
+        var index = RedisServer.Key(f.Application, "wf:ix:timers");
+        async Task<string[]> Timers() => [.. (await db.HashGetAllAsync(waits)).OrderBy(e => (string)e.Name!, StringComparer.Ordinal)
+            .Select(e => (string)JsonNode.Parse((string)e.Value!)!["TimerJob"]!)];
+        var original = await Timers();
+        Assert.Equal(3, original.Length);
+        await LoseJobAsync(f, original[1]);
+        await LoseJobAsync(f, original[2]);
+        await RedisWorkflowRows.UpdateDueAsync(f.Application, "UPDATE runwick.wf_waits SET due_at = @due WHERE due_at IS NOT NULL",
+            [("due", DateTimeOffset.UtcNow.AddMinutes(-1))]);
+
+        await using var scanner = Host(f, scripts, "scanner");
+        var store = scanner.Services.GetRequiredService<IWorkflowStore>();
+        Assert.Equal(0, await store.RepairAsync(1, Ct)); // only the healthy timer fits
+        Assert.Equal(original, await Timers());
+        Assert.Equal(1, await store.RepairAsync(1, Ct));
+        var second = await Timers();
+        Assert.NotEqual(original[1], second[1]);
+        Assert.Equal(original[2], second[2]);
+        Assert.Equal(1, await store.RepairAsync(1, Ct));
+        Assert.NotEqual(original[2], (await Timers())[2]);
+        Assert.Equal(3L, await db.SortedSetLengthAsync(index));
+
+        var row = (await store.GetAsync(run.Value, Ct))!;
+        var control = scanner.Services.GetRequiredService<IWorkflowControl>();
+        var cancel = await control.CancelAsync(new WorkflowCommand(Guid.CreateVersion7(), run.Value, row.Revision, Operator, row.Generation));
+        Assert.Equal(StoreStatus.Applied, cancel.Status);
+        Assert.Equal(0L, await db.SortedSetLengthAsync(index));
+    }
+
+    [Fact]
+    [Trait("Case", "WF-RECOVERY-TIMER")]
     public async Task Recovery_wraps_back_to_an_earlier_lost_timer_while_later_timers_keep_falling_due()
     {
         await using var f = await Start("wf_recwrap");

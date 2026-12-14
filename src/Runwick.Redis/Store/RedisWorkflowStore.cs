@@ -424,7 +424,6 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         var run = new WfRun(id, Dec<WfRunDoc>(doc), long.Parse((string)head["cas"]!, CultureInfo.InvariantCulture),
             head.TryGetValue("input", out var input) ? (byte[])input! : [], head.TryGetValue("owner", out var owner) ? (string?)owner : null);
-        run.Indexed = IndexMembers(id, run.Doc);
         if (parts.HasFlag(Parts.MessageIds))
         {
             foreach (var field in (RedisResult[])a[order.Count + 1 + fields.Length]!)
@@ -525,6 +524,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             run.Fields[fields[i].Key + "\n" + fields[i].Field] = (RedisValue)a[order.Count + 1 + i];
         }
 
+        run.Indexed = IndexMembers(run);
         wx.Runs[id] = run;
         wx.Guard(RunKey(id), "cas", run.Cas.ToString(CultureInfo.InvariantCulture));
         return run;
@@ -1562,39 +1562,43 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             }, ct, lane: RxLane.Background).ConfigureAwait(false);
         }
 
-        // Lost timers (24 §11): a waiting run past its earliest due time (the overdue index, one page from a cursor) whose open, due
-        // wait has no live timer job gets a new timer activation.
+        // The overdue gauge has a single entry per run. Recovery instead
+        // pages by wait so a fan-out cannot exhaust the page in one commit.
         if (_timers == "-")
         {
             _timersEnd = "(" + T19(probe.Now.AddTicks(1));
         }
 
-        var parked = (RedisResult[])(await ReadAsync(probe, [("Y", IxDue, Lex(_timers, _timersEnd), page.ToString(CultureInfo.InvariantCulture))])
+        var parked = (RedisResult[])(await ReadAsync(probe, [("Y", IxTimers, Lex(_timers, _timersEnd), page.ToString(CultureInfo.InvariantCulture))])
             .ConfigureAwait(false))[0]!;
         _timers = parked.Length == page ? "(" + (string)parked[^1]! : "-";
         foreach (var member in parked.Select(m => (string)m!))
         {
-            var id = Guid.ParseExact(member[^32..], "N");
+            var id = Guid.ParseExact(member.AsSpan(20, 32), "N");
+            var waitId = member[53..];
+            var key = Sub(id, 'w');
             repaired += await Do("WorkflowRepair", async wx =>
             {
-                if (await ReadRunAsync(wx, id, Parts.Waits).ConfigureAwait(false) is not { Doc.State: "waiting" } run)
+                if (await ReadRunAsync(wx, id, Parts.None, (key, waitId)).ConfigureAwait(false) is not { Doc.State: "waiting" } run
+                    || run.Fields[key + "\n" + waitId] is not { IsNull: false } field
+                    || Dec<WfWait>(field) is not { State: "open", Kind: not "member" } wait || wait.DueAt != FromT19(member))
                 {
                     return 0;
                 }
 
-                var lost = run.Waits.Values.Where(w => w.State == "open" && w.Kind != "member" && w.DueAt <= wx.Now).ToList();
-                var timers = await JobFieldsAsync(wx, [.. lost.Select(w => (w.TimerJob ?? Guid.Empty, "state"))]).ConfigureAwait(false);
-                var restaged = 0;
-                for (var i = 0; i < lost.Count; i++)
+                if (wait.TimerJob is { } timer)
                 {
-                    if (Finished(timers[i]))
+                    var fields = await JobFieldsAsync(wx, [(timer, "state"), (timer, "rev")]).ConfigureAwait(false);
+                    if (!Finished(fields[0]))
                     {
-                        PutWait(wx, run, lost[i] with { TimerJob = StageActivation(wx, id, run.Doc.Seq, run.Doc, lost[i].WaitId, lost[i].DueAt) });
-                        restaged++;
+                        return 0;
                     }
+
+                    wx.Guard("job:" + Hex(timer), "rev", fields[1] ?? "");
                 }
 
-                return restaged;
+                PutWait(wx, run, wait with { TimerJob = StageActivation(wx, id, run.Doc.Seq, run.Doc, waitId, wait.DueAt) });
+                return 1;
             }, ct, lane: RxLane.Background).ConfigureAwait(false);
         }
 
