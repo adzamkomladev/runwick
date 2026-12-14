@@ -17,6 +17,16 @@ timeout race dereferenced an absent deadline in `Seed.DueAsync`. The
 PostgreSQL project was interrupted. The separate `7990cf4b` Release
 matrix had built but had no completed project TRX at the restart.
 
+The Contract gate now requires all seven race scenarios for the
+selected store. Offline, the `3c805468` Contract TRX passed all three
+store gates. Each of 21 single-row omissions failed only the affected
+store. The `6bd81702` result passed for PostgreSQL and failed for
+SQLite and Redis on their respective missing passes. A stubbed runner
+confirmed that the CI wrapper rejects single-seed overrides and counts
+of zero, one or nonnumeric text before launching tests. Three, 100
+and the default 100 reached the runner. Use `dotnet test` directly
+for single-seed diagnosis.
+
 The [post-soak comparisons](evidence/workflows-post-base/restart-screen.json)
 finished before the restart. All 24 raw JSON hashes match the execution
 ledger. All 12 SQLite B runs stored 250 completions each and all 12

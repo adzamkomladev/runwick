@@ -49,6 +49,12 @@ if project == store:
                 if not any("Interrupted_signal_recovers_the_original_value" in name and f"early: {early}" in name for name in passed):
                     sys.exit(f"Redis: missing interrupted signal (early: {early})")
 if project == "Contract":
+    for race in ("A_signal_racing_a_park", "A_signal_racing_a_timeout",
+                 "An_any_or_all_group_racing_its_members_and_its_park", "A_cancel_racing_a_step_save",
+                 "A_pause_racing_a_timer", "Two_operators_on_one_revision", "A_start_command_replay"):
+        expected = f"WorkflowRaceSweepContractTests.{race}(kind: {store})"
+        if not any(name.endswith(expected) for name in passed):
+            sys.exit(f"{store}: missing workflow race {race}")
     for policy in ("Skip", "RunOnce", "CatchUp"):
         if not any("Workflow_starts_follow_misfire_policy" in name and f"kind: {store}, policy: {policy}" in name for name in passed):
             sys.exit(f"{store}: missing workflow schedule policy {policy}")

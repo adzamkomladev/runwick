@@ -6,6 +6,11 @@ case ${RUNWICK_TEST_STORES:-} in
   Postgres|Sqlite|Redis) ;;
   *) echo 'Set RUNWICK_TEST_STORES to one of Postgres, Sqlite, Redis' >&2; exit 2 ;;
 esac
+# A single-seed reproduction or an empty sweep cannot qualify a store lane.
+if [[ -n ${RUNWICK_WF_SWEEP_SEED:-} || ! ${RUNWICK_WF_SWEEP_SEEDS:-100} =~ ^(3|100)$ ]]; then
+  echo 'Workflow CI requires 3 or 100 race seeds and no single-seed override.' >&2
+  exit 2
+fi
 out=$PWD/artifacts/workflows
 mkdir -p "$out"
 for project in "$RUNWICK_TEST_STORES" Contract Outbox AspNetCore Cli Dashboard; do
