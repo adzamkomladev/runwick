@@ -1,0 +1,410 @@
+{
+  "base": "e06910ee",
+  "patchSha256": "56bfca361dea9fa24d08746d3ac26bfd27a0af75de158a636bd6029edcc2c187",
+  "redisOffTimeout": {
+    "limitSeconds": 180,
+    "exitCode": 124,
+    "resultPresent": false,
+    "logSha256": "32fec51b2d811f4d60e969424fe7eb45bc7d18eefdaccfe81303dc2ca6b2be63"
+  },
+  "samples": [
+    {
+      "store": "postgres",
+      "listeners": true,
+      "startedUtc": "2026-12-14T19:35:41.9702278+00:00",
+      "settledActivations": 60,
+      "committedSteps": 180,
+      "safety": {
+        "settleSeconds": 1,
+        "runStates": {
+          "completed": 60
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 60,
+        "observedCompleted": 60,
+        "storeCompleted": 60,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "viewers": {
+        "active": 20,
+        "pollSeconds": 0.5,
+        "calls": {
+          "list": 665,
+          "detail": 665,
+          "timeline": 259,
+          "nextPage": 518,
+          "compare": 27,
+          "stats": 52
+        },
+        "errors": {},
+        "readErrors": 0
+      },
+      "sha256": "831764a93f06c0259e46a6718081c21cb5b359ff7767176e4d6384848bb6ac60"
+    },
+    {
+      "store": "postgres",
+      "listeners": false,
+      "startedUtc": "2026-12-14T19:37:25.3768106+00:00",
+      "settledActivations": 60,
+      "committedSteps": 180,
+      "safety": {
+        "settleSeconds": 0.9,
+        "runStates": {
+          "completed": 60
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 60,
+        "observedCompleted": 60,
+        "storeCompleted": 60,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "viewers": {
+        "active": 20,
+        "pollSeconds": 0.5,
+        "calls": {
+          "list": 697,
+          "detail": 697,
+          "timeline": 255,
+          "nextPage": 510,
+          "compare": 28,
+          "stats": 53
+        },
+        "errors": {},
+        "readErrors": null
+      },
+      "sha256": "68b058f33fb5a6a6737848fd40d47cb40b89b825bba4faef0b900f44ff0763ad"
+    },
+    {
+      "store": "redis",
+      "listeners": true,
+      "startedUtc": "2026-12-14T19:40:22.5708925+00:00",
+      "settledActivations": 60,
+      "committedSteps": 180,
+      "safety": {
+        "settleSeconds": 6.3,
+        "runStates": {
+          "completed": 60
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 60,
+        "observedCompleted": 60,
+        "storeCompleted": 60,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "viewers": {
+        "active": 20,
+        "pollSeconds": 0.5,
+        "calls": {
+          "list": 772,
+          "detail": 772,
+          "timeline": 321,
+          "nextPage": 642,
+          "compare": 7,
+          "stats": 23
+        },
+        "errors": {},
+        "readErrors": 0
+      },
+      "sha256": "256889d2f7639c74d60030ed46ec4bac9dd456a8ca05142641f0b76c40f6132d"
+    },
+    {
+      "store": "redis",
+      "listeners": false,
+      "startedUtc": "2026-12-14T19:57:07.9962205+00:00",
+      "settledActivations": 60,
+      "committedSteps": 180,
+      "safety": {
+        "settleSeconds": 0.3,
+        "runStates": {
+          "completed": 60
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 60,
+        "observedCompleted": 60,
+        "storeCompleted": 60,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "viewers": {
+        "active": 20,
+        "pollSeconds": 0.5,
+        "calls": {
+          "list": 366,
+          "detail": 366,
+          "timeline": 138,
+          "nextPage": 276,
+          "compare": 8,
+          "stats": 18
+        },
+        "errors": {},
+        "readErrors": null
+      },
+      "sha256": "280a381e31f334c12254b4f3f260470449bf4d6b0012783318df2c0d67ff0999"
+    },
+    {
+      "store": "sqlite",
+      "listeners": true,
+      "startedUtc": "2026-12-14T19:57:55.5452661+00:00",
+      "settledActivations": 120,
+      "committedSteps": 360,
+      "safety": {
+        "settleSeconds": 0.2,
+        "runStates": {
+          "completed": 120
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 120,
+        "observedCompleted": 120,
+        "storeCompleted": 120,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "sha256": "afd7dfc5223ae68090596e7554b46a66c790b28c6f66818da24edff03984d23f"
+    },
+    {
+      "store": "sqlite",
+      "listeners": true,
+      "startedUtc": "2026-12-14T19:58:06.6041785+00:00",
+      "settledActivations": 120,
+      "committedSteps": 360,
+      "safety": {
+        "settleSeconds": 0.1,
+        "runStates": {
+          "completed": 120
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 120,
+        "observedCompleted": 120,
+        "storeCompleted": 120,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "viewers": {
+        "active": 20,
+        "pollSeconds": 0.1,
+        "calls": {
+          "list": 1470,
+          "detail": 1470,
+          "timeline": 707,
+          "nextPage": 1414,
+          "compare": 58,
+          "stats": 75
+        },
+        "errors": {},
+        "readErrors": 0
+      },
+      "sha256": "ffc7d0d372b40c3012b5b0e2647e2dcc3859a98ba119b69d12461bc41748d776"
+    },
+    {
+      "store": "sqlite",
+      "listeners": false,
+      "startedUtc": "2026-12-14T19:58:17.3577864+00:00",
+      "settledActivations": 120,
+      "committedSteps": 360,
+      "safety": {
+        "settleSeconds": 0.1,
+        "runStates": {
+          "completed": 120
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 120,
+        "observedCompleted": 120,
+        "storeCompleted": 120,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "sha256": "cd19518308289dcef2757fdfc5de05b7c3320dad32fb8b6aeeb72234e9989a9e"
+    },
+    {
+      "store": "sqlite",
+      "listeners": false,
+      "startedUtc": "2026-12-14T19:58:23.9500379+00:00",
+      "settledActivations": 120,
+      "committedSteps": 360,
+      "safety": {
+        "settleSeconds": 0.1,
+        "runStates": {
+          "completed": 120
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 120,
+        "observedCompleted": 120,
+        "storeCompleted": 120,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "viewers": {
+        "active": 20,
+        "pollSeconds": 0.1,
+        "calls": {
+          "list": 1284,
+          "detail": 1284,
+          "timeline": 590,
+          "nextPage": 1180,
+          "compare": 55,
+          "stats": 65
+        },
+        "errors": {},
+        "readErrors": null
+      },
+      "sha256": "1a3ee12f6386b9db9ec1beb8f350d4c504100883175570d5f55504e8e14dda10"
+    }
+  ],
+  "initialSqlite": {
+    "disabled-alone": {
+      "sha256": "2c3ee9ca5942b61fb25b65ba0fb715b096785415fab9181810c368e2c09bc562",
+      "exitCode": 1,
+      "settledActivations": 0,
+      "storeCompleted": 120
+    },
+    "disabled-viewers": {
+      "sha256": "60057eb5f9ea0df1ac959cc1ecad5489014cb320caff9d214ecdafe9239d98cb",
+      "exitCode": 1,
+      "settledActivations": 0,
+      "storeCompleted": 120
+    },
+    "enabled-alone": {
+      "sha256": "62614aaceb3f1d33906e4e93676668ad6f6ac92c473144b485b27cf3d664409d",
+      "exitCode": 1,
+      "settledActivations": 0,
+      "storeCompleted": 120
+    },
+    "enabled-viewers": {
+      "sha256": "af7621fdec6690904b9e96bd3cdfbb5f632ea24819c36731f493be3d4b5d5ab9",
+      "exitCode": 1,
+      "settledActivations": 0,
+      "storeCompleted": 120
+    }
+  }
+}

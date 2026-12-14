@@ -34,7 +34,7 @@ internal sealed class WorkflowViewerLoad(IManagementSession session, int viewers
     {
         ["viewers"] = viewers,
         ["active"] = _active,
-        ["readErrors"] = ReadErrors,
+        ["readErrors"] = probe.Listening ? ReadErrors : null,
         ["complete"] = Complete,
         ["calls"] = new JsonObject([.. _calls.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)WfProbe.Summary(kv.Value)))]),
         ["errors"] = new JsonObject([.. _errors.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),

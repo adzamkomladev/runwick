@@ -109,12 +109,19 @@ internal sealed class WfBenchHandler(WfProbe probe) : IWorkflowHandler<WfBenchRu
 /// </summary>
 internal sealed class WfProbe : IDisposable
 {
-    readonly ActivityListener _spans;
-    readonly MeterListener _meters;
+    readonly ActivityListener? _spans;
+    readonly MeterListener? _meters;
+    readonly bool _useSettlement;
     long _completed;
 
-    public WfProbe()
+    public WfProbe(bool useSettlement, bool listen)
     {
+        _useSettlement = useSettlement;
+        if (!listen)
+        {
+            return;
+        }
+
         _spans = new ActivityListener
         {
             ShouldListenTo = s => s.Name == RunwickTelemetryName,
@@ -139,6 +146,8 @@ internal sealed class WfProbe : IDisposable
     }
 
     const string RunwickTelemetryName = "Runwick";
+
+    public bool Listening => _meters is not null;
 
     /// <summary>Prefix for latency reservoirs, so a scenario can split phases (cold/warm, seed/due).</summary>
     public string Phase { get; set; } = "";
@@ -176,15 +185,49 @@ internal sealed class WfProbe : IDisposable
             Counts.Count("renewed");
         }
 
-        if (name is "finished" or "finishReplayed" && entry is not null && JobFinishedAt.TryAdd(entry.Reserved.Position.JobId, Stopwatch.GetTimestamp()))
+        if ((name is "finished" or "finishReplayed" || (_useSettlement && name == "completionCommitted")) && entry is not null)
         {
+            var at = Stopwatch.GetTimestamp();
+            if (!JobFinishedAt.TryAdd(entry.Reserved.Position.JobId, at))
+            {
+                if (_useSettlement)
+                {
+                    Counts.Count("completionSeenTwice");
+                }
+
+                return;
+            }
+
             Counts.Count("jobsFinished");
             if (entry.Reserved.Contract.Name != WorkflowActivation.Name)
             {
                 Interlocked.Increment(ref _completed);
             }
+            else if (_useSettlement)
+            {
+                // F has one activation per run. Use the same confirmed job
+                // settlement clock with and without telemetry listeners.
+                using var payload = System.Text.Json.JsonDocument.Parse(entry.Reserved.PayloadUtf8);
+                var run = payload.RootElement.GetProperty("runId").GetGuid();
+                if (Returned.ContainsKey(run))
+                {
+                    Complete(run, at);
+                }
+            }
         }
     };
+
+    void Complete(Guid run, long at)
+    {
+        if (CompletedAt.TryAdd(run, at))
+        {
+            Interlocked.Increment(ref _completed);
+        }
+        else
+        {
+            Counts.Count("completionSeenTwice");
+        }
+    }
 
     void Stopped(Activity span)
     {
@@ -201,17 +244,10 @@ internal sealed class WfProbe : IDisposable
                 break;
             case WorkflowTelemetry.ActivationSpan:
                 Observe(Phase + "activationMs", ms);
-                if (span.Status != ActivityStatusCode.Error && span.GetTagItem("runwick.workflow.run_id") is string id && Guid.TryParse(id, out var run)
+                if (!_useSettlement && span.Status != ActivityStatusCode.Error && span.GetTagItem("runwick.workflow.run_id") is string id && Guid.TryParse(id, out var run)
                     && Returned.ContainsKey(run))
                 {
-                    if (CompletedAt.TryAdd(run, Stopwatch.GetTimestamp()))
-                    {
-                        Interlocked.Increment(ref _completed);
-                    }
-                    else
-                    {
-                        Counts.Count("completionSeenTwice");
-                    }
+                    Complete(run, Stopwatch.GetTimestamp());
                 }
 
                 break;
@@ -277,8 +313,8 @@ internal sealed class WfProbe : IDisposable
 
     public void Dispose()
     {
-        _spans.Dispose();
-        _meters.Dispose();
+        _spans?.Dispose();
+        _meters?.Dispose();
     }
 }
 
@@ -322,10 +358,15 @@ internal static partial class WorkflowBench
             ["slots"] = a.Int("slots", 16), ["startedUtc"] = DateTimeOffset.UtcNow.ToString("O"),
             ["args"] = string.Join(' ', a.Raw.Select((arg, i) => i > 0 && a.Raw[i - 1] is "--conn" or "--redis" ? "<redacted>" : arg)),
         };
-        using var probe = new WfProbe();
+        using var probe = new WfProbe(scenario == "f", !a.Has("listeners-off"));
         int code;
         try
         {
+            if (!probe.Listening && scenario != "f")
+            {
+                throw new ArgumentException("--listeners-off requires scenario F.");
+            }
+
             code = scenario switch
             {
                 "b" or "f" => await DrainAsync(a, store, probe, result).ConfigureAwait(false),
@@ -561,7 +602,10 @@ internal static partial class WorkflowBench
         await viewerTasks.ConfigureAwait(false);
         var after = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
         var seconds = Ms(t1 - t0) / 1000;
-        var committed = probe.Counts.Counter("step.attempts:succeeded");
+        // F's handler returns only after every step checkpoint. Reconcile
+        // distinct bodies against returned and settled runs below.
+        var committed = operators ? probe.Bodies.LongCount(b => probe.CompletedAt.ContainsKey(b.Key.Run))
+            : probe.Counts.Counter("step.attempts:succeeded");
         result["n"] = n;
         result["steps"] = arm == "job" ? 0 : steps;
         result["drained"] = done;
@@ -574,6 +618,9 @@ internal static partial class WorkflowBench
         result["latencies"] = probe.LatenciesJson();
         if (operators)
         {
+            result["listeners"] = probe.Listening;
+            result["pollSeconds"] = interval.TotalSeconds;
+            result["settledActivations"] = probe.JobFinishedAt.Count;
             result["versions"] = 2;
             result["viewers"] = load?.Json();
         }
@@ -587,6 +634,14 @@ internal static partial class WorkflowBench
         var observed = finishes.Keys.ToHashSet();
         var matched = observed.Count == n && observed.SetEquals(runs);
         var accounted = done && probe.Completed == n && losses == 0 && matched;
+        if (operators)
+        {
+            accounted &= probe.JobFinishedAt.Count == n && probe.Returned.Count == n
+                && probe.Bodies.Count == committed && probe.Bodies.Keys.GroupBy(b => b.Run).All(g => g.Count() == steps)
+                && (!probe.Listening || (probe.Counts.Counter("step.attempts:succeeded") == committed
+                    && probe.Counts.Counter("spans:" + WorkflowTelemetry.CheckpointSpan) == committed));
+        }
+
         if (arm == "job")
         {
             safety["ordinaryBodiesReturned"] = LoadHandler.Returned;

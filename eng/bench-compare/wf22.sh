@@ -19,6 +19,8 @@
 # --sustained: C only, at least three fresh-store windows per arm, each with a 5 min warm-up and 15 min measurement.
 # WF22_PRODUCER_CALLS: C only. Sustained uses the public producer default (8);
 # short screens retain the historical workload setting (2). Keep tuned runs separate.
+# WF22_EXTRA=--listeners-off: F only. Repeat separately with the default listeners.
+# Both profiles use worker settlement events for timing; only the default records spans and meters.
 # --quick: smoke sizes (seconds, not a screen). Each invocation owns a private PostgreSQL 18 or Redis 8.2 AOF-always
 # container unless WF22_PG or WF22_REDIS points to a dedicated benchmark server. SQLite uses a fresh file per run
 # under WF22_SQLITE_DIR (default $TMPDIR).
@@ -45,6 +47,11 @@ if ((sustained)) && [[ $scenario != c || $quick != 0 || $pairs -lt 3 ]]; then
   exit 2
 fi
 read -ra extra <<< "${WF22_EXTRA:-}"
+listeners=1
+if [[ " ${extra[*]} " == *" --listeners-off "* ]]; then
+  [[ $scenario == f ]] || { echo "--listeners-off requires scenario F" >&2; exit 2; }
+  listeners=0
+fi
 traced=0
 if [[ " ${extra[*]} " == *" --trace "* ]]; then traced=1; fi
 if [[ $scenario == a && ( " ${extra[*]} " == *" --wf-registered "* || " ${extra[*]} " == *" --producer-calls "* ) ]]; then
@@ -201,7 +208,7 @@ PY
 cat > "$evidence/meta.json" <<EOF
 {"store": "$store", "scenario": "$scenario", "pairs": $pairs, "quick": $quick, "commit": "$(git -C "$root" rev-parse HEAD)",
  "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",
- "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained, "producerCalls": $producer_calls, "traced": $traced}
+ "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained, "producerCalls": $producer_calls, "traced": $traced, "listeners": $listeners}
 EOF
 exec 9>/tmp/runwick-bench.lock || exit 2
 failed=0

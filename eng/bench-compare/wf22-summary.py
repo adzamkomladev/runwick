@@ -156,11 +156,12 @@ def valid_finishes(j, n, steps):
         return (get(j, "safety.seededJobIdsMatched") is True
                 and all(value(j, "safety." + key, "") == n for key in ("ordinaryJobsFinished", "ordinaryBodiesReturned")))
     p99 = value(j, "latencies.checkpointMs.p99", "")
+    off = meta["scenario"] == "f" and meta["listeners"] == 0
     return (get(j, "safety.seededWorkflowIdsMatched") is True
             and all(value(j, "safety." + key, "") == n for key in ("observedCompleted", "storeCompleted"))
             and 0 < (value(j, "safety.sampledRuns", "") or 0) <= n
-            and value(j, "latencies.checkpointMs.count", "") == n * steps
-            and p99 is not None and p99 >= 0)
+            and (j.get("latencies") == {} if off else
+                 value(j, "latencies.checkpointMs.count", "") == n * steps and p99 is not None and p99 >= 0))
 
 
 def valid_steady(r, j):
@@ -319,17 +320,28 @@ def valid_operators(r, j):
     steps = {"viewers-s1": 1, "viewers-s3": 3}.get(r["test"])
     if not steps or j.get("versions") != 2 or not valid_finishes(j, (1000 if meta["quick"] else 20000) // steps, steps):
         return False
+    listening = bool(meta["listeners"])
+    counters = j.get("counters")
+    if (j.get("listeners") is not listening or not isinstance(counters, dict)
+            or value(j, "settledActivations", "") != j["n"] or counters.get("jobsFinished") != j["n"]):
+        return False
+    for key in ("spans:runwick.workflow.checkpoint", "step.attempts:succeeded"):
+        if (listening and counters.get(key) != j["committedSteps"]) or (not listening and key in counters):
+            return False
     if r["arm"] == "alone":
         return j.get("viewers") is None
     if (r["arm"] != "viewers" or get(j, "viewers.complete") is not True or get(j, "viewers.errors") != {}
-            or get(j, "viewers.active") != 20 or get(j, "viewers.viewers") != 20 or value(j, "viewers.readErrors", "") != 0):
+            or get(j, "viewers.active") != 20 or get(j, "viewers.viewers") != 20
+            or value(j, "pollSeconds", "") != (1 if meta["quick"] else 5)
+            or (value(j, "viewers.readErrors", "") != 0 if listening else j["viewers"].get("readErrors", -1) is not None)):
         return False
     for name in ["list", "detail", "timeline", "compare", "stats"] + (["nextPage"] if steps > 1 else []):
         prefix = "viewers.calls." + name + "."
         count = value(j, prefix + "count", "")
         if count is None or count < (20 if name in ("list", "detail") else 1):
             return False
-        if any((v := value(j, prefix + p, "")) is None or v < 0 for p in ("p95", "p99")):
+        p95, p99 = (value(j, prefix + p, "") for p in ("p95", "p99"))
+        if p95 is None or p99 is None or not 0 <= p95 <= p99:
             return False
     return True
 
@@ -378,6 +390,8 @@ plans = {
 }
 if meta["scenario"] == "a" and (type(meta.get("traced")) is not int or meta["traced"] not in (0, 1)):
     sys.exit("missing or invalid WF22 A trace profile")
+if meta["scenario"] == "f" and (type(meta.get("listeners")) is not int or meta["listeners"] not in (0, 1)):
+    sys.exit("missing or invalid WF22 F listener profile")
 if plan != plans[meta["scenario"]]:
     sys.exit(f"incomplete or mismatched WF22 {meta['scenario'].upper()} plan")
 expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for arm in arms
@@ -431,6 +445,8 @@ md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({profile})", "",
       f"Commit {meta['commit'][:10]}, host {meta['host']} ({meta['cores']} cores), SDK {meta['sdk']}, {meta['pairs']} rounds, started {meta['startedUtc']}.", ""]
 if meta["scenario"] == "a":
     md += ["Stage tracing enabled (pickup measured)." if meta["traced"] else "Stage tracing disabled (pickup not measured).", ""]
+if meta["scenario"] == "f":
+    md += ["Workflow listeners enabled." if meta["listeners"] else "Workflow listeners disabled (no span or meter samples).", ""]
 if meta["scenario"] == "c":
     calls = meta.get("producerCalls")
     md += [f"Producer concurrency: {calls} ({'public default' if calls == 8 else 'non-default'}).", ""]

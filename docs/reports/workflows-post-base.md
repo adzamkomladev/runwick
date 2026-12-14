@@ -1705,6 +1705,33 @@ established by this burst.
 
 ### F: viewer load and telemetry
 
+Run F once with the default workflow listeners and once with
+`WF22_EXTRA=--listeners-off` in separate evidence directories. Both
+profiles time confirmed worker settlements, including transactional
+completions. Each run has one activation and must return after all
+its distinct step bodies checkpoint. The listener-on profile also
+requires matching successful-step and checkpoint-span counts.
+Listener-off reports `readErrors: null` because it has no history
+meter; viewer exceptions and incomplete pages still fail that arm.
+Do not pair older activation-span timings with these measurements.
+
+The [functional probes](evidence/workflows-post-base/f-settlement.json)
+on PostgreSQL and Redis used 60 three-step runs, four slots, 10 ms
+bodies and 20 viewers polling every 500 ms. PostgreSQL completed both
+profiles and Redis completed listener-on. Redis listener-off timed
+out after 180 seconds without a result; the log included a 2,199 ms
+worker lag stop and producer cancellations. An unchanged-binary
+retry on a fresh instance completed within the same cap. Each
+completed probe confirmed all 60 settlements and 180 steps. No
+throughput or latency verdict follows from those short probes.
+
+The initial SQLite settlement observer missed `completionCommitted`
+and reported zero settlements against 120 stored completions in each
+of four probes. Including this worker event passed all four: listeners
+on/off, each alone and with 20 viewers. Each confirmed 120 settlements
+and 360 steps. Both synthetic quick ledgers passed and 14 mutations
+failed, including inverted percentiles and a mismatched listener profile.
+
 `9a582def` exercises two versions, staggered viewers, timeline pages,
 comparisons and statistics. The initial end-of-drain cancellation coincided
 with 12 PostgreSQL and four Redis management history read errors, despite
