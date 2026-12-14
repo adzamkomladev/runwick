@@ -1,6 +1,7 @@
 -- WorkflowRead (24 §15, 22 §4.6) on the read path, no receipt. ARGS: 1 n, then n commands of 4 values (kind, key, a, b), keys
 -- under the application's prefix and only wf:* or job:*:
 --   H key       → HGETALL key
+--   M key       → management head; suppress subsequent record hashes except attributes if expired
 --   D key       → HLEN key (pending signal count without payloads)
 --   K key       → HKEYS key (continuation deduplication without consumed payloads)
 --   G key field → HGET key field (nil when absent)
@@ -23,14 +24,21 @@ if g then return g end
 if m.admission == 'maintenance' then return { 'NONE', 'application_maintenance' } end -- as mread: maintenance refuses workflow reads too
 local out = { 'OK', t0[1] .. string.format('%06d', tonumber(t0[2])), m.rev or '0' }
 local n = tonumber(ARGS(1))
+local expired
 local i = 1
 while i <= n do
   local b = 2 + 4 * (i - 1)
   local kind, key, a, c = ARGS(b), ARGS(b + 1), ARGS(b + 2), ARGS(b + 3)
   if string.sub(key, 1, 3) ~= 'wf:' and string.sub(key, 1, 4) ~= 'job:' then return { 'NONE', 'invalid_key' } end
   local k = P .. key
-  if kind == 'H' then
-    out[#out + 1] = redis.call('HGETALL', k)
+  if kind == 'M' then
+    local doc = redis.call('HGET', k, 'doc')
+    -- Null properties are omitted. Only decode a possible expiry marker;
+    -- user strings containing the property name do not count.
+    expired = not doc or (string.find(doc, '"DetailExpiredAt"', 1, true) and U.nn(cjson.decode(doc).DetailExpiredAt))
+    out[#out + 1] = doc
+  elseif kind == 'H' then
+    out[#out + 1] = expired and string.sub(k, -2) ~= ':a' and {} or redis.call('HGETALL', k)
   elseif kind == 'D' then
     out[#out + 1] = redis.call('HLEN', k)
   elseif kind == 'K' then

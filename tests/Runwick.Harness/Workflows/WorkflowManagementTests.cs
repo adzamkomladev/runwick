@@ -1027,6 +1027,22 @@ public abstract class WorkflowManagementTestsBase
         Assert.False((await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).PassComplete);
         var left = (await store.ReadRunAsync(run, Ct))!.Steps.Where(s => s.Kind == "step").Select(s => s.StepId).ToList();
         Assert.NotEmpty(left);
+        // Full store reads above can inspect purge progress. Management
+        // projections should not transfer any of that shrinking history.
+        foreach (var projection in new[] { WorkflowProjection.Metadata, WorkflowProjection.StepDetail, WorkflowProjection.Comparison, WorkflowProjection.CriticalPath })
+        {
+            var projected = (await store.ReadRunAsync(run, projection, Ct))!;
+            Assert.NotNull(projected.Head.DetailExpiredAt);
+            Assert.Empty(projected.Steps);
+            Assert.Empty(projected.Attempts);
+            Assert.Empty(projected.Activations);
+            if (projection == WorkflowProjection.Metadata)
+            {
+                Assert.Equal("acme", projected.Attributes["tenant"]);
+            }
+        }
+
+        Assert.Empty((await store.ReadStepsAsync(run, null, 10, Ct))!.Steps);
 
         // Nothing may act on what is being deleted: the store refuses rerun, fork and compensation of the marked run at the revision the
         // operator saw before it expired, the preview says so and the detail offers none of them (24 §17.6).

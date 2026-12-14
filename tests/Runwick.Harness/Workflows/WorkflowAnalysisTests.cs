@@ -1006,36 +1006,37 @@ public abstract class WorkflowAnalysisTestsBase
         await WaitState(w, run, "completed");
         await WorkflowManagementTestsBase.AgeRunsAsync(f, [run], TimeSpan.FromDays(30));
 
-        int shown = 0, expired = 0;
-        var stop = false;
-        var reveals = Task.Run(async () =>
+        var request = new WorkflowRevealRequest("result", Reason: "race");
+        var before = await session.RevealWorkflowAsync(Admin, run, false, request, Ct);
+        Assert.Equal("ok", before.Value!.GetValue<string>());
+        var shown = 1;
+        // A reveal can start before expiry and finish after the last batch.
+        // Keep reading until this same reader sees the transition.
+        async Task RevealUntilExpired()
         {
-            while (!Volatile.Read(ref stop))
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            timeout.CancelAfter(Long);
+            while (true)
             {
                 try
                 {
-                    var r = await session.RevealWorkflowAsync(Admin, run, false, new WorkflowRevealRequest("result", Reason: "race"), Ct);
+                    var r = await session.RevealWorkflowAsync(Admin, run, false, request, timeout.Token);
                     Assert.Equal("ok", r.Value!.GetValue<string>());
-                    Interlocked.Increment(ref shown);
+                    shown++;
                 }
                 catch (ManagementDetailExpiredException)
                 {
-                    Interlocked.Increment(ref expired);
+                    return;
                 }
 
-                await Task.Delay(5, Ct);
+                await Task.Delay(5, timeout.Token);
             }
-        }, Ct);
-        await Task.Delay(50, Ct);
-        await ExpireAsync(w, f, new CleanupLimits(10, 100 * 1024, TimeSpan.FromSeconds(10)));
-        await Task.Delay(100, Ct);
-        Volatile.Write(ref stop, true);
-        await reveals;
+        }
 
-        Assert.True(Volatile.Read(ref expired) >= 1, "no reveal saw the expiry");
+        await Task.WhenAll(RevealUntilExpired(), ExpireAsync(w, f, new CleanupLimits(10, 100 * 1024, TimeSpan.FromSeconds(10))));
         await Assert.ThrowsAsync<ManagementDetailExpiredException>(() => session.RevealWorkflowAsync(Admin, run, false, new WorkflowRevealRequest("result", Reason: "after"), Ct));
         var audited = (await session.GetAuditStatsAsync(Admin, cancellationToken: Ct)).Operations.Where(o => o.Operation == "RevealPayload").Sum(o => o.Count);
-        Assert.True(audited >= Volatile.Read(ref shown), $"{shown} values shown but {audited} audit rows");
+        Assert.True(audited >= shown, $"{shown} values shown but {audited} audit rows");
     }
 
     // ------------------------------------------------------------------ WF31

@@ -159,6 +159,14 @@ internal sealed partial class PgWorkflowStore
             return null;
         }
 
+        if (!values && head.Head.DetailExpiredAt is not null)
+        {
+            var kept = analysis ? [] : await Rows(conn, tx, "SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run",
+                r => (r.GetString(0), r.GetString(1)), ct, ("run", runId)).ConfigureAwait(false);
+            return new WorkflowRunRead(head.Head, [], null, null, null, null,
+                kept.ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal), [], [], [], [], [], [], head.Now);
+        }
+
         // Once the application-scoped head is known, all requested record
         // sets are independent. Send them together on the same snapshot.
         var queries = new List<string>();
@@ -245,6 +253,11 @@ internal sealed partial class PgWorkflowStore
                 return null;
             }
 
+            if (head.Head.DetailExpiredAt is not null)
+            {
+                return new WorkflowStepPage(head.Head, [], [], new Dictionary<string, IReadOnlyList<string>?>(), head.Now);
+            }
+
             var p = ("run", (object?)runId);
             var steps = await Rows(conn, tx, $"""
                 SELECT step_id, ordinal, kind, name, key, occurrence, state, result IS NOT NULL, error_code, error_message, attempts, generation, created_at,
@@ -284,6 +297,11 @@ internal sealed partial class PgWorkflowStore
             if (await PageHeadAsync(conn, tx, runId, ct).ConfigureAwait(false) is not { } head)
             {
                 return null;
+            }
+
+            if (head.Head.DetailExpiredAt is not null)
+            {
+                return new WorkflowHistoryPage(head.Head, [], head.Now);
             }
 
             var history = await Rows(conn, tx, $"""

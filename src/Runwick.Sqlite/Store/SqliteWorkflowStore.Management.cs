@@ -117,6 +117,11 @@ internal sealed partial class SqliteWorkflowStore
             return null;
         }
 
+        if (head.DetailExpiredAt is not null)
+        {
+            return new WorkflowStepPage(head, [], [], new Dictionary<string, IReadOnlyList<string>?>(), tx.Now);
+        }
+
         var steps = tx.Query(Q(tx, $"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, result IS NOT NULL, error_code, error_message, attempts, generation, created_at,
                    completed_at, result_type, depends_on, inherited_from
@@ -158,6 +163,11 @@ internal sealed partial class SqliteWorkflowStore
             return null;
         }
 
+        if (head.DetailExpiredAt is not null)
+        {
+            return new WorkflowHistoryPage(head, [], tx.Now);
+        }
+
         var history = tx.Query(Q(tx, $"""
             SELECT command_id, operation, actor_subject, actor_display, actor_scheme, reason, expected_revision, resulting_revision, generation, details,
                    occurred_at
@@ -192,6 +202,11 @@ internal sealed partial class SqliteWorkflowStore
 
         var attributes = analysis ? [] : tx.Query(Q(tx, "SELECT name, value FROM runwick_wf_attributes WHERE run_id = @run").P("run", runId), r => (r.GetString(0), r.GetString(1)))
             .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+        if (!values && head.Head.DetailExpiredAt is not null)
+        {
+            return new WorkflowRunRead(head.Head, [], null, null, null, null, attributes, [], [], [], [], [], [], tx.Now);
+        }
+
         var steps = tx.Query(Q(tx, $"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
                    result_type, depends_on, inherited_from, result IS NOT NULL

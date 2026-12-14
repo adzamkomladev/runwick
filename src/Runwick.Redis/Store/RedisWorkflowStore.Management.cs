@@ -577,7 +577,7 @@ internal sealed partial class RedisWorkflowStore
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        var a = await ReadAsync(wx, [("G", RunKey(runId), "doc", ""), .. parts.Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
+        var a = await ReadAsync(wx, [("M", RunKey(runId), "", ""), .. parts.Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
         return a[0].IsNull || Dec<WfRunDoc>((RedisValue)a[0]) is not { } d || d.Application != App ? null : (wx, HeadOf(runId, d), a[1..]);
     }
 
@@ -643,7 +643,7 @@ internal sealed partial class RedisWorkflowStore
             WorkflowProjection.StepDetail => "stwax",
             _ => "stwiaxhvrc",
         };
-        var a = await ReadAsync(wx, [values ? ("H", RunKey(runId), "", "") : ("G", RunKey(runId), "doc", ""),
+        var a = await ReadAsync(wx, [values ? ("H", RunKey(runId), "", "") : ("M", RunKey(runId), "", ""),
             .. hashes.Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
         var head = values ? Hash(a[0]) : a[0].IsNull ? [] : new Dictionary<string, RedisValue>(StringComparer.Ordinal) { ["doc"] = (RedisValue)a[0] };
         if (!head.TryGetValue("doc", out var docValue) || Dec<WfRunDoc>(docValue) is not { } d || d.Application != App)
