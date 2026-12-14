@@ -258,6 +258,31 @@ def valid_recovery(j):
     return True
 
 
+def valid_safety(j):
+    # Do not let a stale pass flag mask a partial or contradictory ledger.
+    s = j.get("safety")
+    if not isinstance(s, dict) or s.get("pass") is not True:
+        return False
+    expected = s.get("expectedCompleted")
+    sampled = s.get("sampledRuns")
+    if (type(expected) is not int or expected < 0 or type(sampled) is not int
+            or not 0 <= sampled <= expected or (expected and meta["scenario"] != "d" and not sampled)):
+        return False
+    states = s.get("runStates")
+    jobs = s.get("activationJobsLive")
+    if not isinstance(states, dict) or not isinstance(jobs, dict):
+        return False
+    return (all(type(s.get(k)) is int and s[k] == expected for k in ("observedCompleted", "storeCompleted"))
+            and all(type(s.get(k)) is int and s[k] == 0 for k in (
+                "stuckEligibleRuns", "orphanActivations", "lostCommittedEffects", "sampledRunsShort",
+                "acceptedNeverCompleted", "doubleResolutions", "stepBodiesReexecuted", "completionSeenTwice"))
+            and all(type(n) is int and n >= 0 for n in states.values())
+            and states.get("completed", 0) == expected
+            and all(n == 0 or k == "completed" or (k == "waiting" and meta["scenario"] == "d")
+                    for k, n in states.items())
+            and all(type(jobs.get(k)) is int and jobs[k] == 0 for k in ("pending", "reserved", "running")))
+
+
 def valid_replay(r, j):
     keyed = r["test"] == "keyed"
     archive = r["test"] == "archive"
@@ -359,7 +384,7 @@ for r in runs:
             or (meta["scenario"] == "a" and not valid_ordinary(r, j))
             or (meta["scenario"] == "b" and not valid_drain(r, j))
             or (meta["scenario"] == "f" and not valid_operators(r, j))
-            or (meta["scenario"] != "a" and (get(j, "safety.pass") is not True or j.get("scenario") != meta["scenario"]
+            or (meta["scenario"] != "a" and (not valid_safety(j) or j.get("scenario") != meta["scenario"]
                 or j.get("store") != meta["store"] or value(j, "slots", "") != meta["slots"] or value(j, "exitCode", "") != 0))):
         bad.append(r)
     rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))
@@ -389,7 +414,7 @@ for test, arms in rows.items():
     for arm, items in arms.items():
         valid = [(r, j) for r, j in items if r not in bad]
         a = t[arm] = {"runs": len(items), "ok": len(valid),
-                      "safetyPass": sum(1 for _, j in items if get(j, "safety.pass") is True),
+                      "safetyPass": sum(1 for _, j in items if valid_safety(j)),
                       "load1": [float(r["before"]["loadavg"].split()[0]) for r, _ in items], "metrics": {}}
         cells = []
         for label, path, _ in metrics:

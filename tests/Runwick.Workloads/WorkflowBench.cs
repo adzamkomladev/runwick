@@ -1557,7 +1557,8 @@ internal static partial class WorkflowBench
             ["lostCommittedEffects"] = lostEffects, ["sampledRuns"] = sampled, ["sampledRunsShort"] = shortRuns, ["acceptedNeverCompleted"] = lost,
             ["doubleResolutions"] = reexecuted + completedTwice, ["stepBodiesReexecuted"] = reexecuted, ["completionSeenTwice"] = completedTwice,
             ["pass"] = stuck == 0 && orphans == 0 && lostEffects == 0 && reexecuted + completedTwice == 0
-                && observed.Count >= expectCompleted,
+                && observed.Count == expectCompleted && storeCompleted == expectCompleted
+                && (expectSteps == 0 || expectCompleted == 0 || sampled > 0),
         };
     }
 }
