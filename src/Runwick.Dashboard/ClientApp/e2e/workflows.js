@@ -49,6 +49,43 @@ async page => {
     check(await page.getByTestId('step-row').count() >= 1, 'step rows')
     await page.getByRole('tab', { name: 'Bottlenecks' }).click()
     await page.getByTestId('bottlenecks').waitFor()
+    // Analysis deliberately excludes intended waits from its ranked delays.
+    await page.getByRole('tab', { name: 'Waterfall' }).click()
+    await page.getByTestId('view-bars').click()
+    await page.getByTestId('waterfall').waitFor()
+    const approval = page.getByRole('img', { name: /^wait: approval: waiting, / })
+    check(await approval.count() === 1, 'open approval missing or duplicated after analysis')
+  })
+  await step('a three-day approval has a duration label without a trace backend (synthetic elapsed time)', async () => {
+    await page.getByTestId('nav-workflows').click()
+    await page.getByTestId('workflow-link').first().waitFor()
+    const synthetic = async (route) => {
+      const request = route.request()
+      if (new URL(request.url()).origin !== base) return route.abort()
+      if (request.url() !== run || !request.headers()['x-inertia']) return route.continue()
+      const response = await route.fetch()
+      const data = await response.json()
+      const detail = data.props.run
+      if (detail) {
+        const age = 3 * 86400_000
+        detail.observedAt = new Date(Date.parse(detail.observedAt) + age).toISOString()
+        detail.elapsedMs += age
+      }
+      await route.fulfill({ response, json: data })
+    }
+    await page.route('**/*', synthetic)
+    try {
+      await page.getByTestId('workflow-link').first().click()
+      await page.waitForURL(run)
+      await page.getByRole('tab', { name: 'Bottlenecks' }).click()
+      await page.getByTestId('bottlenecks').waitFor()
+      await page.getByRole('tab', { name: 'Waterfall' }).click()
+      await page.getByTestId('waterfall').waitFor()
+      check(await page.getByRole('img', { name: 'wait: approval: waiting, 3 d', exact: true }).count() === 1, 'missing three-day wait label')
+    } finally {
+      await page.unroute('**/*', synthetic)
+      await page.goto(run)
+    }
   })
   await step('reveal the input: a reason is required, the value shows only in the dialog and is gone after it closes', async () => {
     await page.getByTestId('reveal-input').click()
@@ -80,6 +117,9 @@ async page => {
     await page.getByTestId('submit').click()
     await state('completed')
     await page.getByRole('tab', { name: 'Waterfall' }).click()
+    await page.getByTestId('view-bars').click()
+    await page.getByTestId('waterfall').waitFor()
+    check(await page.getByRole('img', { name: /^wait: approval: waiting, / }).count() === 0, 'completed approval still waiting')
     await page.getByTestId('view-graph').click()
     // The two parcels ran as one fan-out after the charge (the approval wait between them is followed through to it).
     await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="graph-node"]')]

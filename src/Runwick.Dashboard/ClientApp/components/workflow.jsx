@@ -290,9 +290,12 @@ export function buildRows(run, steps, analysis) {
     g.to = Math.max(...g.children.map((c) => c.to))
     g.segs = [{ kind: 'step', from: g.from, to: g.to }]
   }
-  const waits = delays.filter((d) => d.kind.startsWith('wait:')).map((d) => ({ id: d.recordId, label: `wait: ${d.label}`, wait: true, kind: d.kind.slice(5), state: 'waiting', from: Date.parse(d.from), to: Date.parse(d.to), segs: [{ kind: 'wait', from: Date.parse(d.from), to: Date.parse(d.to) }] }))
-  const open = analysis ? [] : run.openWaits.map((w) => ({ id: w.waitId, label: `wait: ${w.eventName ?? w.kind}`, wait: true, kind: w.kind, state: 'waiting', from: Date.parse(w.createdAt), to: end, segs: [{ kind: 'wait', from: Date.parse(w.createdAt), to: end }] }))
-  rows.push(...waits, ...open)
+  // Ranked delays exclude intended waits. Only the polled run tells us which waits are still open.
+  for (const w of run.openWaits) {
+    const from = Date.parse(w.createdAt)
+    rows.push({ id: w.waitId, label: `wait: ${w.eventName ?? w.kind}`, wait: true, kind: w.kind, state: 'waiting',
+      from, to: end, segs: [{ kind: 'wait', from, to: end }] })
+  }
   rows.sort((a, b) => a.from - b.from)
   return { rows, t0, span: Math.max(end - t0, 1) }
 }
