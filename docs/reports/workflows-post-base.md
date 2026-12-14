@@ -1667,6 +1667,18 @@ counter fields. After correction a synthetic full-duration ledger
 passed and 53 mutations were rejected. These checks do not establish
 24-hour retention behavior.
 
+The [cleanup contention probe](evidence/workflows-post-base/soak-lock.json)
+distinguishes a zero-row `skipped_locked` from a failed batch. It
+allows five retries of a locked skip, never counts it as progress,
+and preserves pending pair IDs and partial counters on failure.
+Two quick epochs each completed 32 PostgreSQL, 30 SQLite and 35 Redis
+pairs, with zero live activations. All 15 malformed ledgers were
+rejected even when both copies were changed together. The first
+lock injection missed worker readiness. With the PostgreSQL progress
+row actually locked, the sixth skip failed the run after 16 pairs
+and left the row unchanged. This demonstrates a possible source of
+the old generic error, not what happened in the original run.
+
 ## Handoff gap coverage by provider
 
 This table tracks the specific missing checks in [B8 §8](workflows-base.md#8-conformance-verdicts-per-store-wf01wf44).

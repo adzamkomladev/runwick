@@ -110,13 +110,33 @@ internal static partial class WorkflowBench
             var ct = timeout.Token;
             var cleanupRows = 0L;
             var batches = 0;
+            var skipped = 0;
+            row["cleanupSkippedLocked"] = 0;
             async Task CleanupAsync()
             {
-                var batch = await retention.RunCleanupBatchAsync("bench", RecordClasses.JobDetailCompleted,
-                    new CleanupLimits(100, 1024 * 1024, TimeSpan.FromSeconds(10)), ct).ConfigureAwait(false);
-                Require(batch.Status == "done", "bounded cleanup");
-                cleanupRows += batch.Rows;
-                batches++;
+                // The worker is also sweeping this class. A locked skip is
+                // not a completed batch and never satisfies the ledger.
+                for (var attempt = 0; ; attempt++)
+                {
+                    var batch = await retention.RunCleanupBatchAsync("bench", RecordClasses.JobDetailCompleted,
+                        new CleanupLimits(100, 1024 * 1024, TimeSpan.FromSeconds(10)), ct).ConfigureAwait(false);
+                    if (batch.Status == "done")
+                    {
+                        cleanupRows += batch.Rows;
+                        row["cleanupRows"] = cleanupRows;
+                        row["cleanupBatches"] = ++batches;
+                        return;
+                    }
+
+                    if (batch.Status == "skipped_locked")
+                    {
+                        row["cleanupSkippedLocked"] = ++skipped;
+                    }
+
+                    Require(batch is { Status: "skipped_locked", Rows: 0, ErrorCode: null } && attempt < 5,
+                        $"bounded cleanup: {batch.Status} ({batch.ErrorCode ?? "no code"}), attempt {attempt + 1}");
+                    await Task.Delay(TimeSpan.FromMilliseconds(100 << attempt), ct).ConfigureAwait(false);
+                }
             }
 
             WorkflowRunId canary;
@@ -175,7 +195,9 @@ internal static partial class WorkflowBench
             do
             {
                 var job = await jobs.DispatchAsync(LoadJob.Create(++sequence, 1024), cancellationToken: ct).ConfigureAwait(false);
+                row["pendingJob"] = job.JobId.Value;
                 var run = await client.StartAsync(Input(a, sequence, 2), ct: ct).ConfigureAwait(false);
+                row["pendingWorkflow"] = run.RunId.Value;
                 var completed = await client.WaitForResultAsync<int>(run.RunId, ct).ConfigureAwait(false);
                 Require(completed.Status == WorkflowOutcomeStatus.Completed && completed.Value == 2, "mixed workflow");
                 while (true)
@@ -190,7 +212,9 @@ internal static partial class WorkflowBench
                     await Task.Delay(100, ct).ConfigureAwait(false);
                 }
 
-                pairs++;
+                row.Remove("pendingJob");
+                row.Remove("pendingWorkflow");
+                row["pairs"] = ++pairs;
                 if (pairs % 20 == 0)
                 {
                     await CleanupAsync().ConfigureAwait(false);
@@ -204,11 +228,8 @@ internal static partial class WorkflowBench
                 }
             }
             while (elapsed.Elapsed < target);
-            row["pairs"] = pairs;
             row["workerRssMiB"] = RssMb(replacement.Id);
             await CleanupAsync().ConfigureAwait(false);
-            row["cleanupRows"] = cleanupRows;
-            row["cleanupBatches"] = batches;
             Require(await replacement.StopAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false) == 0, "replacement shutdown");
             Require(replacement.WaitFor("canaryParts ", TimeSpan.FromSeconds(5)) == "canaryParts 0", "committed prefix executed again");
             row["replayedPrefixBodies"] = 0;

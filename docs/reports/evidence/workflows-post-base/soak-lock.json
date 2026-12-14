@@ -1,0 +1,76 @@
+{
+  "base": "5acaa161",
+  "patchSha256": "7327e501a5fe3419c85b9a4ac91d0c53e5ecec99d20a164e3784ad178b54caad",
+  "quick": {
+    "postgres": {
+      "resultSha256": "b4b67984c1e3e38f167535946e0f252a5e166e7a3671fd9c99f19326610ef309",
+      "ledgerSha256": "84f8d3f503a6f907e34d48c8c2ad72e8ee465d5b61c833f82faa30eaf6f729fc",
+      "completedPairs": 32,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 34,
+        "liveActivations": 0
+      },
+      "completedBatches": [
+        1,
+        1
+      ],
+      "skippedLocked": [
+        0,
+        0
+      ]
+    },
+    "sqlite": {
+      "resultSha256": "1c973dfa1e5844a5c690e40d5265a404b108c1b31df89a65f8591ab791731991",
+      "ledgerSha256": "320a698a324072f7c23e70c5188464f7b6c6771338a85db4d6198debfa908f77",
+      "completedPairs": 30,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 32,
+        "liveActivations": 0
+      },
+      "completedBatches": [
+        1,
+        1
+      ],
+      "skippedLocked": [
+        0,
+        0
+      ]
+    },
+    "redis": {
+      "resultSha256": "68cc012f89b42363ad1918234ce806ae8c12325207a69a9c2d133895cb9c53b4",
+      "ledgerSha256": "e563537667b98de4478277de8a489d2f0dc9557ea1dcb915e2367eb208e47efd",
+      "completedPairs": 35,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 37,
+        "liveActivations": 0
+      },
+      "completedBatches": [
+        1,
+        2
+      ],
+      "skippedLocked": [
+        0,
+        0
+      ]
+    }
+  },
+  "mutationLogSha256": "01975d5c3fc88fc8c391e4f23bbbe2e223bb556fd6ff2ca9dc539e53c6d0ae05",
+  "firstInjection": {
+    "resultSha256": "dc76ab686173277770493fdb201e460433b9766d0f4b93e1f3b63f38f2bf0753",
+    "lockAcquired": false
+  },
+  "forcedLock": {
+    "resultSha256": "2b127d26f2bbb95f53951ce4bf4870d3635015465db4afd73aa470eb7a901698",
+    "progressBeforeAndAfterSha256": "356f9ca63676f0079bc8671013bc5edeee936f06005e7e87db2e7d169351895c",
+    "error": "System.InvalidOperationException: Workflow soak failed: bounded cleanup: skipped_locked (no code), attempt 6",
+    "exitCode": 1,
+    "completedPairs": 16,
+    "skippedLocked": 6,
+    "safety": {
+      "pass": false
+    }
+  }
+}

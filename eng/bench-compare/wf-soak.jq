@@ -19,6 +19,9 @@ and all(range($n); . as $i | $ledger[$i] |
   and .prefixBodies == $k and .disconnectedCheckpointSpans == 0 and .replayedPrefixBodies == 0
   and (.pairs | count) and .ordinaryBodies == .pairs and .workflowBodies == 2 * .pairs and .reexecuted == 0
   and (.workerRssMiB | positive) and (.cleanupRows == 0 or (.cleanupRows | count))
+  and (has("pendingJob") or has("pendingWorkflow") | not)
+  and (.cleanupSkippedLocked == 0 or (.cleanupSkippedLocked | count))
+  and .cleanupSkippedLocked <= 5 * .cleanupBatches
   and .cleanupBatches == ((.pairs / 20 | floor) + 1) and .checkpointSpans == .workflowBodies + 1)
 and .completedPairs == ([$ledger[].pairs] | add)
 and .safety.storeCompleted == .completedPairs + $n and .counters.started == .safety.storeCompleted
