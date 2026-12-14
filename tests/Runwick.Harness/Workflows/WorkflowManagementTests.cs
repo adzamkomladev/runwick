@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Dispatching;
 using Runwick.Harness.Engine;
@@ -1241,54 +1240,7 @@ public abstract class WorkflowManagementTestsBase
         return long.Parse((await WorkflowSql.TextAsync(f, sql, ("r", run)))[0], System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Moves runs' creation and finish times into the past, as a store would see them after that long.</summary>
-    internal static async Task AgeRunsAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by)
-    {
-        switch (f.Kind)
-        {
-            case StoreKind.Redis:
-                var db = (await RedisServer.AdminAsync()).GetDatabase();
-                foreach (var run in runs)
-                {
-                    var key = RedisServer.Key(f.Application, "wf:" + run.ToString("N"));
-                    var doc = JsonNode.Parse((string)(await db.HashGetAsync(key, "doc"))!)!.AsObject();
-                    foreach (var field in new[] { "CreatedAt", "CompletedAt" })
-                    {
-                        if (doc[field] is { } v && v.GetValueKind() == System.Text.Json.JsonValueKind.String)
-                        {
-                            doc[field] = DateTimeOffset.Parse(v.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture).Subtract(by);
-                        }
-                    }
-
-                    await db.HashSetAsync(key, "doc", doc.ToJsonString());
-
-                    // The retention index (24 §19.7) holds the completion time too: move the run's member with it.
-                    var done = RedisServer.Key(f.Application, "wf:ix:done");
-                    foreach (var member in (await db.SortedSetRangeByValueAsync(done)).Where(m => ((string)m!).EndsWith("|" + run.ToString("N"), StringComparison.Ordinal)))
-                    {
-                        var ticks = long.Parse(((string)member!)[..19], System.Globalization.CultureInfo.InvariantCulture) - by.Ticks;
-                        await db.SortedSetRemoveAsync(done, member);
-                        await db.SortedSetAddAsync(done, ticks.ToString("D19", System.Globalization.CultureInfo.InvariantCulture) + "|" + run.ToString("N"), 0);
-                    }
-                }
-
-                break;
-            case StoreKind.Sqlite:
-                using (var conn = new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False"))
-                {
-                    conn.Open();
-                    using var cmd = conn.CreateCommand();
-                    cmd.CommandText = "UPDATE runwick_wf_runs SET created_at = created_at - @by, completed_at = completed_at - @by";
-                    cmd.Parameters.AddWithValue("@by", (long)by.TotalMilliseconds);
-                    cmd.ExecuteNonQuery();
-                }
-
-                break;
-            default:
-                await f.ExecAsync("UPDATE runwick.wf_runs SET created_at = created_at - @by, completed_at = completed_at - @by", ("by", by));
-                break;
-        }
-    }
+    internal static Task AgeRunsAsync(DriverFixture f, IReadOnlyList<Guid> runs, TimeSpan by) => WorkflowSuite.AgeRunsAsync(f, runs, by);
 
     [Fact]
     [Trait("Case", "WF44")]

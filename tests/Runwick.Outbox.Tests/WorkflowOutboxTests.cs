@@ -60,13 +60,20 @@ public sealed class WorkflowOutboxTests
     {
         int _calls;
 
-        public int Losses { get; set; }
+        public volatile int Losses;
+
+        public TaskCompletionSource<Guid> Applied { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public int Calls => Volatile.Read(ref _calls);
 
         public async Task<StoreReply<OutboxDelivery>> ReceiveOutboxAsync(StoreCommand<ReceiveOutboxRequest> command, CancellationToken ct)
         {
             var reply = await inner.ReceiveOutboxAsync(command, ct);
+            if (reply.Value is { } delivery)
+            {
+                Applied.TrySetResult(delivery.JobId);
+            }
+
             if (Interlocked.Increment(ref _calls) <= Losses)
             {
                 throw new StoreOutcomeUnknownException("commit_outcome_unknown", command.CommandId, OutboxOperations.ReceiveOutbox, new IOException("Injected loss of the delivery reply."));
@@ -77,6 +84,59 @@ public sealed class WorkflowOutboxTests
 
         public Task<OutboxLookup> FindDeliveryAsync(string application, OutboxSourceIdentity source, byte[] deliveryFingerprint, CancellationToken ct) =>
             inner.FindDeliveryAsync(application, source, deliveryFingerprint, ct);
+    }
+
+    [Theory]
+    [MemberData(nameof(OutboxData.SourcesAndStores), MemberType = typeof(OutboxData))]
+    [Trait("Case", "WF13")]
+    public async Task Outbox_retries_during_workflow_pruning_keep_the_original_delivery_and_binding(SourceKind kind, StoreKind store)
+    {
+        await using var o = await OutboxFixture.StartAsync("wfoutboxprune", kind, store: store);
+        static void Register(RunwickBuilder r) => r.AddWorkflow<OutboxStartWorkflow, OutboxStartHandler>();
+        var ct = TestContext.Current.CancellationToken;
+        var timeout = TimeSpan.FromSeconds(90);
+        LossyDestination? lossy = null;
+        var relay = await o.OpenHost(configure: Register, wrapAnyDestination: inner => lossy = new LossyDestination(inner) { Losses = int.MaxValue });
+        var input = new OutboxStartWorkflow("o-3");
+        var staged = await o.StageAsync(relay, WorkflowStartIntent.For(input, "order-3"));
+        var job = await lossy!.Applied.Task.WaitAsync(timeout, ct);
+        var f = o.Destination;
+        await using var worker = WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 1, configure: Register);
+        await worker.StartAsync();
+        await WorkerHost.WaitUntil(() => Runs(f).GetAwaiter().GetResult() == 1, timeout, "outbox workflow start");
+        var workflows = worker.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await workflows.FindByBusinessIdAsync("test.outbox-start", "order-3", ct))!.Value;
+        var client = worker.Services.GetRequiredService<IWorkflowClient>();
+        Assert.Equal("shipped o-3", (await client.WaitForResultAsync<string>(new WorkflowRunId(run), ct).WaitAsync(timeout, ct)).Value);
+        await worker.StopAsync();
+
+        // Keep losing acknowledgments while the consumer is offline and detail is pruned.
+        await WorkflowSuite.AgeRunsAsync(f, [run], TimeSpan.FromDays(30));
+        await using var reader = WorkerHost.Create(f.ClientConnectionString("cleaner"), f.Application, f.Faults, 1, configure: Register);
+        var storeReader = reader.Services.GetRequiredService<IWorkflowStore>();
+        Assert.Null((await storeReader.GetAsync(run, ct))!.DetailExpiredAt);
+        var cleanup = (IRetentionStore)reader.Services.GetRequiredService<IRunwickStore>();
+        var calls = lossy.Calls;
+        for (var i = 0; i < 100; i++)
+        {
+            var batch = await cleanup.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted,
+                new CleanupLimits(500, 1 << 20, TimeSpan.FromSeconds(10)), ct);
+            Assert.Equal("done", batch.Status);
+            if (batch.PassComplete)
+            {
+                break;
+            }
+        }
+
+        Assert.NotNull((await storeReader.GetAsync(run, ct))!.DetailExpiredAt);
+        await WorkerHost.WaitUntil(() => lossy.Calls > calls, timeout, "relay resend during retention");
+        lossy.Losses = 0;
+        await o.WaitStateAsync(staged.MessageId, "delivered", timeout);
+        Assert.Equal(job, await o.DeliveredJobAsync(staged.MessageId));
+        var again = await reader.Services.GetRequiredService<IWorkflowClient>().StartAsync(input, new WorkflowStartOptions { BusinessId = "order-3" }, ct);
+        Assert.Equal(new WorkflowStart(new WorkflowRunId(run), false), again);
+        Assert.Equal(1, await Runs(f));
+        Assert.NotNull((await storeReader.GetAsync(run, ct))!.DetailExpiredAt);
     }
 
     [Theory]
