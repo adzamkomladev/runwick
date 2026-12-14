@@ -87,6 +87,16 @@ async page => {
     await page.getByRole('tab', { name: 'History' }).click()
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="history-row"]').length >= 2)
   })
+  await step('a stale run link recovers the first page, removes only the cursor and can load more', async () => {
+    await page.goto(`${run}?limit=1&cursor=AAAAAAAAAAAAAAAA`)
+    await page.waitForURL(`${run}?limit=1`, { timeout: 15_000 })
+    const rows = page.getByTestId('step-row')
+    await rows.first().waitFor()
+    check(await rows.count() === 1 && (await rows.first().textContent()).includes('charge'), 'wrong first page')
+    await page.getByTestId('load-more').click()
+    await rows.nth(1).waitFor()
+    check(await rows.count() === 2, 'wrong merged step count')
+  })
   await step('list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row', async () => {
     await page.goto(`${base}/ops/runwick/workflows`)
     await page.getByTestId('lookup-business').fill('e2e-order-1')

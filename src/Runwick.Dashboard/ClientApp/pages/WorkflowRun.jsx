@@ -60,10 +60,24 @@ function timeline(run, steps, history) {
   return out
 }
 
+function firstPage(url) {
+  const u = new URL(url, window.location.href)
+  u.searchParams.delete('cursor')
+  return u.pathname + u.search + u.hash
+}
+
 function useLoadMore(steps, generation) {
-  const { url } = usePage()
+  const { url, props: { notice } } = usePage()
+  const skeleton = useSkeleton()
   const [state, setState] = useState({ url, more: false, loading: false })
   useEffect(() => setState({ url, more: false, loading: false }), [url])
+  // A direct visit already has page one. Remove the rejected cursor from
+  // the current history entry so later polls and Load more use that page.
+  useEffect(() => {
+    if (!skeleton && !state.loading && notice === 'invalid_cursor' && new URL(url, window.location.href).searchParams.has('cursor')) {
+      router.replace({ url: firstPage(url), preserveState: true, preserveScroll: true })
+    }
+  }, [url, notice, skeleton, state.loading])
   const load = () => {
     setState((x) => ({ ...x, loading: true }))
     let moved = false
@@ -73,7 +87,7 @@ function useLoadMore(steps, generation) {
     router.reload({ only: ['steps', 'run', 'notice'], data: { cursor: steps.next }, preserveUrl: true, preserveScroll: true,
       onSuccess: (page) => {
         moved = page.props.run?.run?.generation !== generation || page.props.notice === 'invalid_cursor'
-        if (moved) router.reload({ only: ['steps', 'run', 'notice'], reset: ['steps'], preserveUrl: true, preserveScroll: true })
+        if (moved) router.get(firstPage(url), {}, { only: ['steps', 'run', 'notice'], reset: ['steps'], replace: true, preserveScroll: true })
       },
       onFinish: () => setState((x) => ({ ...x, more: !moved, loading: false })) })
   }

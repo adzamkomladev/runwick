@@ -84,14 +84,15 @@ internal sealed class DashboardRequest(DashboardMount mount, HttpContext http, M
     /// One list read. A rejected cursor (invalid or expired) renders the first page with a notice; another invalid filter
     /// renders an empty list with its code as the notice. Neither is an error screen (21 §4).
     /// </summary>
-    public async Task<ManagementPage<T>> ListAsync<T>(Func<string?, Task<ManagementPage<T>>> read, string cursorParameter = "cursor")
+    public async Task<ManagementPage<T>> ListAsync<T>(Func<string?, Task<ManagementPage<T>>> read, string cursorParameter = "cursor",
+        bool append = false)
     {
         var cursor = Q(cursorParameter);
         try
         {
             return await read(cursor);
         }
-        catch (ManagementValidationException ex) when (ex.Code == "invalid_cursor" && cursor is not null)
+        catch (ManagementValidationException ex) when (!append && ex.Code == "invalid_cursor" && cursor is not null)
         {
             Notice = ex.Code;
             return await ListAsync<T>(_ => read(null), "\0");

@@ -316,10 +316,18 @@ public sealed class WorkflowPageTests
         Assert.Equal(HttpStatusCode.BadRequest, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items = items[..100] })).StatusCode);
 
-        // A refused steps cursor (final-mgmt K) answers no rows with the notice, never a first page the client would append to its list.
-        var refused = (await admin.VisitJsonAsync(runUrl + "?cursor=AAAAAAAAAAAAAAAA")).Props();
+        // A direct link recovers page one, while a partial merge must never
+        // append a different generation's first page to the existing rows.
+        var stale = runUrl + "?cursor=AAAAAAAAAAAAAAAA";
+        var direct = (await admin.VisitJsonAsync(stale)).Props();
+        Assert.Equal("invalid_cursor", direct.GetProperty("notice").GetString());
+        Assert.Equal("charge", direct.GetProperty("steps").GetProperty("items")[0].GetProperty("name").GetString());
+        var refused = (await admin.VisitJsonAsync(stale, Partial("WorkflowRun", "steps,run,notice"))).Props();
         Assert.Equal("invalid_cursor", refused.GetProperty("notice").GetString());
         Assert.Empty(refused.GetProperty("steps").GetProperty("items").EnumerateArray());
+        var invalid = (await admin.VisitJsonAsync(runUrl + "?limit=0")).Props();
+        Assert.Equal("invalid_request", invalid.GetProperty("notice").GetString());
+        Assert.Empty(invalid.GetProperty("steps").GetProperty("items").EnumerateArray());
 
         // A correlation the displayed wait does not have is another address: refused as stale_wait, nothing stored, the run still waits.
         var wait = detail.GetProperty("openWaits")[0].GetProperty("waitId").GetString();

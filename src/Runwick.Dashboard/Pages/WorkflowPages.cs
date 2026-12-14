@@ -338,22 +338,12 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
     }
 
     /// <summary>
-    /// The steps merge prop. A refused cursor (the run was rerun: a page belongs to one generation, 24 §17.2) answers no rows with the
-    /// notice, never the first page: the client appends what it gets, so a fallback page would mix generations before it resets the list.
+    /// Full visits can fall back to page one. Partial reloads append, so a
+    /// refused cursor must return no rows until the client resets the list.
     /// </summary>
-    async Task<object> StepsAsync(DashboardRequest r)
-    {
-        var cursor = r.Q("cursor");
-        try
-        {
-            return await r.Session.ListWorkflowStepsAsync(r.Caller, runId, r.QInt("limit") ?? FirstSteps, cursor, r.Ct);
-        }
-        catch (ManagementValidationException ex) when (ex.Code == "invalid_cursor" && cursor is not null)
-        {
-            r.Notice = ex.Code;
-            return new ManagementPage<WorkflowStepSummary>([], DateTimeOffset.UtcNow, null);
-        }
-    }
+    Task<ManagementPage<WorkflowStepSummary>> StepsAsync(DashboardRequest r) =>
+        r.ListAsync(cursor => r.Session.ListWorkflowStepsAsync(r.Caller, runId, r.QInt("limit") ?? FirstSteps, cursor, r.Ct),
+            append: r.Partial(Component) is not null);
 
     /// <summary><c>POST /workflows/{id}/wake|pause|resume|cancel|edit-and-rerun|compensate</c>.</summary>
     public static Task ControlAsync(DashboardRequest r, Guid runId, string action) => WorkflowControls.RunAsync(r, runId, action, null);
