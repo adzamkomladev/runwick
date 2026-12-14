@@ -93,6 +93,7 @@ for browser in "${browsers[@]}"; do
     stop_host
     RUNWICK_DASH_WORKFLOWS=1 start_host # the demo.order workflow is registered only when asked for
     run chromium workflows.js
+    if [ "${RUNWICK_DASH_SCALE:-0}" = 1 ]; then run chromium scale.js; fi
     stop_host
     RUNWICK_DASH_WORKFLOWS=1 RUNWICK_DASH_USAGE=0 start_host # operator drill without resource measurements
     run chromium drill.js

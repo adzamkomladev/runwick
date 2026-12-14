@@ -2,6 +2,7 @@
 //   RUNWICK_DASH_PG | RUNWICK_DASH_SQLITE | RUNWICK_DASH_REDIS  the store's connection string (exactly one); the schema is migrated at start
 //   RUNWICK_DASH_PORT  port on 127.0.0.1 (default 5791)
 //   RUNWICK_DASH_USAGE  "0" disables worker resource measurements for the operator drill
+//   RUNWICK_DASH_SCALE  "1" adds the 1,000-step rendering fixture to the workflow browser drill
 //   RUNWICK_DASH_WORKFLOWS  "1" registers the demo.order workflow (charge, approval wait, parallel ship, sleep) and demo.refund (a quote that
 //                      always fails, a confirmation wait and a long cool-off), plus demo.receipt (manual void-step recovery).
 //                      RUNWICK_DASH_DEMO also starts orders.
@@ -82,6 +83,10 @@ builder.Services.AddRunwick(r =>
         r.AddWorkflow<DemoOrder, DemoOrderHandler>();
         r.AddWorkflow<DemoRefund, DemoRefundHandler>();
         r.AddWorkflow<DemoReceipt, DemoReceiptHandler>();
+        if (Environment.GetEnvironmentVariable("RUNWICK_DASH_SCALE") == "1")
+        {
+            r.AddWorkflow<DemoBatch, DemoBatchHandler>();
+        }
     }
 
     r.AddScheduler();
@@ -236,6 +241,27 @@ sealed class DemoReceiptHandler : IWorkflowHandler<DemoReceipt, string>
         var recipient = await wf.ReadEventAsync<string>("recipient");
         await wf.StepAsync("send", () => Task.FromException(new PermanentJobFailureException("receipt_unavailable", "Send the receipt manually.")));
         return $"{input.OrderId}:{recipient.Value}";
+    }
+}
+
+[WorkflowName("demo.batch")]
+sealed record DemoBatch : IWorkflow<int>;
+
+sealed class DemoBatchHandler : IWorkflowHandler<DemoBatch, int>
+{
+    public async Task<int> RunAsync(DemoBatch input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        await wf.WaitForEventAsync<string>("release");
+        var partials = await Task.WhenAll(Enumerable.Range(0, 100)
+            .Select(i => wf.StepAsync("parcel", () => Task.FromResult(i), key: $"line-{i}")));
+        var sum = partials.Sum();
+        for (var i = 0; i < 900; i++)
+        {
+            var value = sum + 1;
+            sum = await wf.StepAsync($"checkpoint-{i:D3}", () => Task.FromResult(value));
+        }
+
+        return sum;
     }
 }
 
