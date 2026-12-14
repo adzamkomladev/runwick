@@ -46,7 +46,9 @@ METRICS = {
            ("warm CPU ms/run", "warmResources.processCpuMsPerRun", False),
            ("process peak RSS B", "warmResources.processPeakWorkingSetBytes", False)],
     "f": [("completions/s", "completionsPerSec", True), ("list p95 ms", "viewers.calls.list.p95", False), ("list p99 ms", "viewers.calls.list.p99", False),
-          ("detail p95 ms", "viewers.calls.detail.p95", False), ("detail p99 ms", "viewers.calls.detail.p99", False)],
+          ("detail p95 ms", "viewers.calls.detail.p95", False), ("detail p99 ms", "viewers.calls.detail.p99", False),
+          ("timeline p95 ms", "viewers.calls.timeline.p95", False), ("next page p95 ms", "viewers.calls.nextPage.p95", False),
+          ("compare p95 ms", "viewers.calls.compare.p95", False), ("stats p95 ms", "viewers.calls.stats.p95", False)],
     "g": [("recovery after overload s", "recoveryAfterOverloadS", False), ("recovery after kill s", "recoveryAfterKillS", False),
           ("accepted", "reconcile.accepted", True), ("completed", "reconcile.completed", True), ("refused", "reconcile.refused", False),
           ("offer->done p99", "reconcile.offerToCompletionMs.p99", False), ("oldest ready age max s", "oldestReadyAgeMaxS", False)],
@@ -60,6 +62,27 @@ def value(j, path, label):
         return round(c / s, 3) if c and s else None
     v = get(j, path)
     return v if type(v) in (int, float) and math.isfinite(v) else None
+
+
+def valid_operators(r, j):
+    steps = {"viewers-s1": 1, "viewers-s3": 3}.get(r["test"])
+    if (not steps or j.get("versions") != 2 or value(j, "steps", "") != steps
+            or j.get("drained") is not True or (value(j, "n", "") or 0) < 2 or j.get("completed") != j["n"]
+            or j.get("committedSteps") != j["n"] * steps or value(j, "safety.authorityLost", "") != 0):
+        return False
+    if r["arm"] == "alone":
+        return j.get("viewers") is None
+    if (r["arm"] != "viewers" or get(j, "viewers.complete") is not True or get(j, "viewers.errors") != {}
+            or get(j, "viewers.active") != 20 or get(j, "viewers.viewers") != 20 or value(j, "viewers.readErrors", "") != 0):
+        return False
+    for name in ["list", "detail", "timeline", "compare", "stats"] + (["nextPage"] if steps > 1 else []):
+        prefix = "viewers.calls." + name + "."
+        count = value(j, prefix + "count", "")
+        if count is None or count < (20 if name in ("list", "detail") else 1):
+            return False
+        if any((v := value(j, prefix + p, "")) is None or v < 0 for p in ("p95", "p99")):
+            return False
+    return True
 
 
 rows = {}
@@ -93,6 +116,7 @@ for r in runs:
     setup_missing = meta["scenario"] == "d" and any(
         j.get(key) is not True for key in ("seeded", "sleepsParkedBeforeDue", "woke"))
     if (r["rc"] != 0 or not j or recovery_missing or replay_missing or steady_missing or setup_missing
+            or (meta["scenario"] == "f" and not valid_operators(r, j))
             or (meta["scenario"] != "a" and get(j, "safety.pass") is not True)):
         bad.append(r)
     rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))

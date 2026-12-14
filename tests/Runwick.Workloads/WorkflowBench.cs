@@ -153,6 +153,16 @@ internal sealed class WfProbe : IDisposable
 
     public void Hook(WorkerEngine engine) => engine.Hooks.Event = (name, entry) =>
     {
+        if (name.StartsWith("lost:", StringComparison.Ordinal))
+        {
+            Counts.Count("authorityLost");
+            Counts.Count(name);
+        }
+        else if (name == "renewed")
+        {
+            Counts.Count("renewed");
+        }
+
         if (name is "finished" or "finishReplayed" && entry is not null && JobFinishedAt.TryAdd(entry.Reserved.Position.JobId, Stopwatch.GetTimestamp()))
         {
             Counts.Count("jobsFinished");
@@ -266,8 +276,8 @@ internal sealed class WfProbe : IDisposable
 /// <c>eng/bench-compare/wf22.sh</c>. One process, a fresh store per run (Stage2Mode.BuildAsync), queue <c>load</c> served by
 /// <c>--slots</c> slots; workflow activations go to the same queue so a workflow arm and a job arm share the pool.
 /// <list type="bullet">
-/// <item><c>--scenario b --arm job|wf [--steps k] --n N [--viewers v --poll-s 5]</c>: drain N preloaded jobs or N preloaded runs of k
-/// steps with 128-byte results. Viewers (scenario F) poll the workflow list and a run detail while the drain runs.</item>
+/// <item><c>--scenario b --arm job|wf [--steps k] --n N</c>: drain N preloaded jobs or N preloaded runs of k steps with 128-byte results.</item>
+/// <item><c>--scenario f --n N [--viewers 20 --poll-s 5]</c>: two versions with optional operators, comparisons and statistics.</item>
 /// <item><c>--scenario c --arm job|wf|mixed --rate r --seconds s [--warmup-s w] [--body-ms 0|10]</c>: open-loop offers on a fixed schedule;
 /// latency is from the scheduled offer to the confirmed completion; offers are reconciled by identity.</item>
 /// <item><c>--scenario d --parked N [--due 100] [--lead-s 20] [--early-signals k]</c>: N parked runs (event wait with a 24 h timeout),
@@ -360,7 +370,14 @@ internal static class WorkflowBench
                 sc.AddSingleton(probe);
                 sc.AddSingleton(new LoadBehaviour(TimeSpan.FromMilliseconds(a.Double("body-ms", 0))));
             },
-            configure: Register);
+            configure: r =>
+            {
+                Register(r);
+                if (a.OptStr("scenario") == "f")
+                {
+                    r.AddWorkflow<ViewerRun, ViewerHandler>();
+                }
+            });
 
     static WfBenchRun Input(Args a, long id, int? steps = null) =>
         new(id, steps ?? a.Int("steps", 1), a.Int("result-bytes", 128), a.Double("body-ms", 0), LoadJob.Create(id, a.Int("payload", 1024)).Pad);
@@ -449,6 +466,15 @@ internal static class WorkflowBench
         var arm = a.OptStr("arm") ?? "wf";
         var n = a.Int("n", 20000);
         var steps = a.Int("steps", 1);
+        var operators = a.OptStr("scenario") == "f";
+        var viewers = a.Int("viewers", 0);
+        var interval = TimeSpan.FromSeconds(a.Double("poll-s", 5));
+        if (arm is not ("wf" or "job") || n <= 0 || steps <= 0 || viewers < 0 || (viewers > 0 && !operators)
+            || (operators && (arm != "wf" || n < 2 || interval < TimeSpan.FromMilliseconds(1))))
+        {
+            throw new ArgumentException("B requires jobs or workflows; F requires two workflow versions and a positive poll interval.");
+        }
+
         var payload = a.Int("payload", 1024);
         await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
         var sp = setup.Provider;
@@ -464,24 +490,31 @@ internal static class WorkflowBench
         else
         {
             var client = sp.GetRequiredService<IWorkflowClient>();
-            await ParallelAsync(n, 16, async i => runs[i] = (await client.StartAsync(Input(a, i)).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
+            await ParallelAsync(n, 16, async i =>
+            {
+                var input = Input(a, i);
+                IWorkflow<int> request = operators && i % 2 == 1 ? new ViewerRun(input) : input;
+                runs[i] = (await client.StartAsync(request).ConfigureAwait(false)).RunId.Value;
+            }).ConfigureAwait(false);
         }
 
         result["seedSeconds"] = Math.Round(seed.Elapsed.TotalSeconds, 2);
-        var viewers = a.Int("viewers", 0);
         using var stopViewers = new CancellationTokenSource();
-        var viewerMetrics = new ViewerStats();
+        using var viewerDeadline = new CancellationTokenSource();
+        var load = viewers == 0 ? null : new WorkflowViewerLoad(sp.GetRequiredService<IManagementSession>(), viewers, interval, runs, steps, probe);
         var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
         var hosted = Hosted(sp);
         var t0 = Stopwatch.GetTimestamp();
         await StartAsync(hosted).ConfigureAwait(false);
-        var viewerTasks = Enumerable.Range(0, viewers).Select(v => ViewerAsync(sp.GetRequiredService<IManagementSession>(), v, viewers,
-            TimeSpan.FromSeconds(a.Double("poll-s", 5)), runs, viewerMetrics, stopViewers.Token)).ToList();
+        var viewerTasks = load?.StartAsync(stopViewers.Token, viewerDeadline.Token) ?? Task.CompletedTask;
         var done = await WaitUntilAsync(() => probe.Completed >= n, TimeSpan.FromSeconds(a.Double("timeout-s", Math.Max(120, n * steps / 20.0)))).ConfigureAwait(false);
         var t1 = done ? probe.LastCompletionTicks : Stopwatch.GetTimestamp();
-        var after = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
+        // Stop scheduling polls at drain, but let in-flight reads report their
+        // latency and outcome. Cancelling them here hides slow and failed calls.
+        viewerDeadline.CancelAfter(TimeSpan.FromSeconds(60));
         await stopViewers.CancelAsync().ConfigureAwait(false);
-        await Task.WhenAll(viewerTasks).ConfigureAwait(false);
+        await viewerTasks.ConfigureAwait(false);
+        var after = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
         var seconds = Ms(t1 - t0) / 1000;
         var committed = probe.Counts.Counter("step.attempts:succeeded");
         result["n"] = n;
@@ -494,68 +527,24 @@ internal static class WorkflowBench
         result["committedStepsPerSec"] = Math.Round(committed / seconds, 1);
         result["storeCalls"] = StoreCalls(before, after, arm == "job" ? n : committed, probe.Completed);
         result["latencies"] = probe.LatenciesJson();
-        if (viewers > 0)
+        if (operators)
         {
-            result["viewers"] = viewerMetrics.Json(viewers);
+            result["versions"] = 2;
+            result["viewers"] = load?.Json();
         }
 
-        result["safety"] = await SafetyAsync(sp, probe, arm == "job" ? 0 : n, arm == "job" ? 0 : steps, a).ConfigureAwait(false);
+        var safety = await SafetyAsync(sp, probe, arm == "job" ? 0 : n, arm == "job" ? 0 : steps, a).ConfigureAwait(false);
+        result["safety"] = safety;
         await StopAsync(hosted).ConfigureAwait(false);
-        return done ? 0 : 1;
-    }
-
-    /// <summary>Scenario F: one dashboard viewer polling the workflow list and one run's detail every interval.</summary>
-    static async Task ViewerAsync(IManagementSession session, int index, int count, TimeSpan interval, Guid[] runs, ViewerStats stats, CancellationToken ct)
-    {
-        var caller = new ManagementCaller(new ManagementActor($"svc:wf22-viewer-{index}", null, "host"),
-            [new ManagementGrant(ManagementPermissions.WorkflowsRead)]);
-        var random = new Random(index);
-        try
+        if (operators)
         {
-            await Task.Delay(interval * index / Math.Max(1, count), ct).ConfigureAwait(false);
-            using var timer = new PeriodicTimer(interval);
-            do
-            {
-                await stats.CallAsync("list", () => session.ListWorkflowsAsync(caller, new WorkflowListQuery(Limit: 50), ct)).ConfigureAwait(false);
-                var run = runs[random.Next(runs.Length)];
-                if (run != Guid.Empty)
-                {
-                    await stats.CallAsync("detail", () => session.GetWorkflowAsync(caller, run, ct)).ConfigureAwait(false);
-                }
-            }
-            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false));
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-        }
-    }
-
-    /// <summary>Scenario F viewer calls: latency per call kind and errors by type.</summary>
-    sealed class ViewerStats
-    {
-        readonly ConcurrentDictionary<string, LatencyReservoir> _calls = new(StringComparer.Ordinal);
-        readonly ConcurrentDictionary<string, long> _errors = new(StringComparer.Ordinal);
-
-        public async Task CallAsync<T>(string name, Func<Task<T>> call)
-        {
-            var started = Stopwatch.GetTimestamp();
-            try
-            {
-                await call().ConfigureAwait(false);
-                _calls.GetOrAdd(name, _ => new LatencyReservoir()).Add(Ms(Stopwatch.GetTimestamp() - started));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _errors.AddOrUpdate(ex.GetType().Name, 1, (_, v) => v + 1);
-            }
+            var losses = probe.Counts.Counter("authorityLost");
+            safety["authorityLost"] = losses;
+            safety["renewed"] = probe.Counts.Counter("renewed");
+            safety["pass"] = safety["pass"]!.GetValue<bool>() && losses == 0 && committed == (long)n * steps;
         }
 
-        public JsonObject Json(int viewers) => new()
-        {
-            ["viewers"] = viewers,
-            ["calls"] = new JsonObject([.. _calls.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)WfProbe.Summary(kv.Value)))]),
-            ["errors"] = new JsonObject([.. _errors.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
-        };
+        return done && load is not { Complete: false } ? 0 : 1;
     }
 
     // ------------------------------------------------------------------------------------------------------------------- C

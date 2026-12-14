@@ -10,7 +10,7 @@
 #   c  fixed-rate jobs, workflows and alternating mixed offers, no-op and 10 ms bodies      metric: completions/s, offer->completion p99
 #   d  1,000 vs 100,000 parked runs, the same 100 due at once, random early signals        metric: wake-to-ready p99 (store times)
 #   e  resume after 1/10/100/1,000 checkpoints, plus keyed waves of 32 and 100              metric: signal->resume p99, bytes decoded
-#   f  1-step workflow drain alone vs with 20 viewers polling list + detail every 5 s        metric: throughput ratio, viewer p95/p99
+#   f  1 and 3 steps, two versions, alone vs 20 viewers + compare + collector              metric: throughput ratio, viewer p95/p99
 #   g  150% of WF22_RATE, then 100%, one of two worker processes SIGKILLed and replaced      metric: recovery seconds, reconcile
 #
 # Arm order alternates every round (rotates for three or more arms). Every run ends with the safety checks (stuck eligible runs, orphan
@@ -131,8 +131,11 @@ case $scenario in
     tests+=("keyed|w32|w32=cand:$wave --fan-out 32 w100=cand:$wave --fan-out 100") ;;
   f)
     n=$(q 1000 20000)
-    f="wf --scenario f --arm wf --steps 1 --slots $slots --n $n --result-bytes 128"
-    tests+=("viewers|alone|alone=cand:$f viewers=cand:$f --viewers 20 --poll-s $(q 1 5)") ;;
+    f="wf --scenario f --arm wf --slots $slots --result-bytes 128"
+    for steps in 1 3; do
+      profile="$f --steps $steps --n $((n / steps))"
+      tests+=("viewers-s$steps|alone|alone=cand:$profile viewers=cand:$profile --viewers 20 --poll-s $(q 1 5)")
+    done ;;
   g)
     g="wf --scenario g --slots $slots --rate $(q 20 "$rate") --overload 1.5 --overload-s $(q 6 120) --recover-s $(q 12 240) --kill-at-s $(q 3 60) --restart-after-s $(q 2 5) --drain-s $(q 150 600)"
     tests+=("overload|g|g=cand:$g") ;;
