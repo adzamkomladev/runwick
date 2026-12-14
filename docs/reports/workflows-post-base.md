@@ -47,6 +47,24 @@ had connection failures and their first runs cannot establish conformance.
 The [selected TRX ledger](evidence/workflows-post-base/selected-runs.json)
 keeps the three independent projects under `full-base/attempt1/trx`.
 
+The six invalidated Debug projects were rerun with private stores. Adding
+only those reruns to the three valid results gives **2,527 passed, nine
+failed and six gated skips** in 2,542 tests. Contract passed 558, HTTP
+69, CLI 36, Dashboard 114 and Outbox 87 (two skips). Redis passed 316,
+skipped one and failed `Thirty_two_starts`: 32 replies agreed on one ID
+and business lookup found the run, but the name-filtered list was empty.
+
+The separate frozen Release archive (`frozen-release-trx`) contains
+**2,502 passed, 34 failed and six gated skips** in 2,542 tests. Failures
+were PostgreSQL 12 (including the separate Docker selection), Redis 17,
+SQLite one and Dashboard four. Fourteen Redis crash cases reported
+connection or profile-read failures. The same empty Redis list also
+occurred in Release. The isolated rerun files contain 156 passes:
+each of the 34 failed test names passed three times, plus 54 other
+results selected by the filters. Shared-host load and the reported
+inotify limit change complicate interpretation. These retries do not
+supersede either whole-project result.
+
 The WF44 PostgreSQL fixture expanded a volatile `jsonb_populate_record`
 call in the select list, evaluating it once per column. `e5e085aa` uses
 one lateral function scan per generated run and isolates the scale test
@@ -646,6 +664,13 @@ sleep depending on both shipments and a receipt depending on the sleep.
 The four activations were start, wake, sleep timer and wake. Two charge
 calls used one key and produced one effect. The 360 traces recorded 775
 loopback calls, no external calls and no DNS.
+
+The clean `26bbde78` pack (`reconciled`) brought the physical model
+into the checkpoint drill. All 45 checks passed on each provider,
+including setup. The 13 package hashes, 362 traces, 759 loopback calls,
+zero DNS or external calls, 73 trace exports and 301 metric exports
+are recorded in the [WF43 ledger](evidence/workflows-post-base/wf43-operators.json).
+The dashboard asset was `app-DR7nGU6w.js`.
 
 ### Operator receipts after sender replacement
 

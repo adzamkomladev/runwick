@@ -3461,5 +3461,742 @@
       "Passed": 6
     },
     "failures": []
+  },
+  "full-base/trx/aspnetcore.trx": {
+    "start": "2026-12-14T16:35:05.2710067+01:00",
+    "finish": "2026-12-14T16:38:50.9084849+01:00",
+    "sha256": "71caa8229cb2ee3ad5776a22c12c587dc74ddde57c549a47f415d92bef79e16b",
+    "outcomes": {
+      "Passed": 69
+    },
+    "failures": []
+  },
+  "full-base/trx/cli.trx": {
+    "start": "2026-12-14T16:34:02.1615933+01:00",
+    "finish": "2026-12-14T16:35:03.2632162+01:00",
+    "sha256": "7df3dbb50372edacf81f51023fa2348ef7793e75b300ee788588a88c50ae137a",
+    "outcomes": {
+      "Passed": 36
+    },
+    "failures": []
+  },
+  "full-base/trx/contract.trx": {
+    "start": "2026-12-14T17:23:40.4219324+01:00",
+    "finish": "2026-12-14T18:10:37.7475135+01:00",
+    "sha256": "cbaa62d6517b9fa3139a9c63705718d431e6f8ab20bdc447231fdf51b8cfd6bf",
+    "outcomes": {
+      "Passed": 558
+    },
+    "failures": []
+  },
+  "full-base/trx/dashboard.trx": {
+    "start": "2026-12-14T16:42:15.2987529+01:00",
+    "finish": "2026-12-14T16:45:45.8462156+01:00",
+    "sha256": "58c8bbb65d2403f30c7e5c2c0ee145e38e29d93205150b6ca185f3e5eaf0d43b",
+    "outcomes": {
+      "Passed": 114
+    },
+    "failures": []
+  },
+  "full-base/trx/outbox.trx": {
+    "start": "2026-12-14T16:38:52.7173492+01:00",
+    "finish": "2026-12-14T16:42:12.3244598+01:00",
+    "sha256": "b4bbf755b11d36db696aeca274f4d27e41227bc9b7b65c903b76fc03edfc9dab",
+    "outcomes": {
+      "Passed": 87,
+      "NotExecuted": 2
+    },
+    "failures": []
+  },
+  "full-base/trx/redis.trx": {
+    "start": "2026-12-14T16:45:48.6550399+01:00",
+    "finish": "2026-12-14T17:23:37.8608204+01:00",
+    "sha256": "6b78268717bfe694a1ecc9dc98012a44dc866ac0397e4df6a47bd64511ae6d01",
+    "outcomes": {
+      "Passed": 316,
+      "Failed": 1,
+      "NotExecuted": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowResolutionTests.Thirty_two_starts_through_separate_clients_make_one_run_one_binding_and_one_activation"
+    ]
+  },
+  "frozen-release-trx/aspnetcore.trx": {
+    "start": "2026-12-14T14:38:21.6765536+01:00",
+    "finish": "2026-12-14T14:42:54.0649659+01:00",
+    "sha256": "1f3e0e8fdcc8b41e8b6bc6b535c98c421290049832dbb0cdd0445f5b4d9d5f75",
+    "outcomes": {
+      "Passed": 69
+    },
+    "failures": []
+  },
+  "frozen-release-trx/cli.trx": {
+    "start": "2026-12-14T14:42:56.3028952+01:00",
+    "finish": "2026-12-14T14:43:59.2905475+01:00",
+    "sha256": "581da7ba82dfe241b85990a22f67529ab4323bfee1e919a0a7a46187ad159bad",
+    "outcomes": {
+      "Passed": 36
+    },
+    "failures": []
+  },
+  "frozen-release-trx/contract.trx": {
+    "start": "2026-12-14T15:40:23.9164420+01:00",
+    "finish": "2026-12-14T16:34:25.4974913+01:00",
+    "sha256": "8d24e116f068ae866d3c35fc6213d528b0c0f5161a9a289cb6a0c2ff529ad776",
+    "outcomes": {
+      "Passed": 558
+    },
+    "failures": []
+  },
+  "frozen-release-trx/core.trx": {
+    "start": "2026-12-14T14:08:15.8279937+01:00",
+    "finish": "2026-12-14T14:14:20.5706891+01:00",
+    "sha256": "cddb892ef06db7cd3ec2bb70337bf00ef7e35837b15d6d2565461bdc0aca27d5",
+    "outcomes": {
+      "Passed": 599
+    },
+    "failures": []
+  },
+  "frozen-release-trx/dashboard.trx": {
+    "start": "2026-12-14T14:47:21.7465123+01:00",
+    "finish": "2026-12-14T14:53:39.5789956+01:00",
+    "sha256": "595c98a3d310414ba4e96627e14243d37359942b77138888eee8c4af26554002",
+    "outcomes": {
+      "Passed": 110,
+      "Failed": 4
+    },
+    "failures": [
+      "Runwick.Dashboard.Tests.ControlTests.A_failing_audit_insert_shows_store_unavailable_and_reveals_nothing",
+      "Runwick.Dashboard.Tests.MountIsolationTests.Two_mounts_and_the_API_with_different_grants_answer_parallel_browsers_apart",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.No_steps_a_thousand_steps_and_a_hundred_parallel_keys_stay_inside_the_page_budgets(kind: Sqlite)",
+      "Runwick.Dashboard.Tests.MountIsolationTests.A_host_already_using_Inertia_keeps_its_responses_byte_identical"
+    ]
+  },
+  "frozen-release-trx/outbox.trx": {
+    "start": "2026-12-14T14:44:05.3221418+01:00",
+    "finish": "2026-12-14T14:47:14.5496463+01:00",
+    "sha256": "c490939de6a75f8fd2336e445e67768a4f653da74e0311ad5843c675d1ac7059",
+    "outcomes": {
+      "Passed": 87,
+      "NotExecuted": 2
+    },
+    "failures": []
+  },
+  "frozen-release-trx/postgres-docker.trx": {
+    "start": "2026-12-14T15:29:36.0174405+01:00",
+    "finish": "2026-12-14T15:40:19.5847666+01:00",
+    "sha256": "94a62e8ebac36fba4cefe36cbd46bae7a780581207b8e224e904f9ccae94c2ed",
+    "outcomes": {
+      "Passed": 6,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.StoreClockStepTests.Store_clock_steps_decide_on_stored_instants_without_local_revival"
+    ]
+  },
+  "frozen-release-trx/postgres.trx": {
+    "start": "2026-12-14T14:53:57.3744953+01:00",
+    "finish": "2026-12-14T15:29:18.0917750+01:00",
+    "sha256": "7a6cf94fa9b99131bc5684526db0cc7208073120a52a000f12171e9f38126372",
+    "outcomes": {
+      "Passed": 488,
+      "Failed": 11,
+      "NotExecuted": 2
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.DeploymentModeTests.A_control_only_process_steers_a_separate_worker",
+      "Runwick.Postgres.Tests.WorkflowContractTests.A_run_holds_exactly_its_step_limit_and_the_next_step_call_is_refused_before_any_effect",
+      "Runwick.Postgres.Tests.DeploymentModeTests.A_producer_only_process_feeds_separate_workers",
+      "Runwick.Postgres.Tests.FinishManyTests.A_renewal_racing_a_batched_finish_waits_and_then_finds_the_jobs_closed",
+      "Runwick.Postgres.Tests.WorkflowAttributeFilterScaleTests.A_million_stored_runs_filter_by_one_and_two_attributes_within_the_budget_through_the_attribute_index",
+      "Runwick.Postgres.Tests.PlanGuardTests.Rows_read_per_job_stay_linear_as_the_tables_grow_on_the_same_connections",
+      "Runwick.Postgres.Tests.RateGateRaceTests.Gate_changes_race_every_command_family_at_the_current_revision(family: \"Renew\")",
+      "Runwick.Postgres.Tests.TelemetryPeerTests.A_peer_killed_after_Finish_commits_keeps_the_transition_and_the_restart_counts_nothing_again",
+      "Runwick.Postgres.Tests.WorkerTests.Renewing_three_leases_with_one_stale_member",
+      "Runwick.Postgres.Tests.ScalerCaseTests.Two_workers_on_one_queue_share_the_backlog_and_the_survivor_takes_it_all",
+      "Runwick.Postgres.Tests.UpgradeTests.Expired_presence_and_leases_are_reported_never_taken_as_proof"
+    ]
+  },
+  "frozen-release-trx/redis.trx": {
+    "start": "2026-12-14T14:20:44.9551086+01:00",
+    "finish": "2026-12-14T14:38:13.8009612+01:00",
+    "sha256": "6e57c7014f046d6cb9cb6fe702369dcd5895a43f4a0569674bcf731688e03fc8",
+    "outcomes": {
+      "Passed": 300,
+      "Failed": 17,
+      "NotExecuted": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"Cleanup receipts\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"FinishMany\")",
+      "Runwick.Redis.Tests.RedisWorkflowResolutionTests.Thirty_two_starts_through_separate_clients_make_one_run_one_binding_and_one_activation",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"PublishPresence\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"ReserveAndBegin\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"RenewMany\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"Cancel\")",
+      "Runwick.Redis.Tests.RedisWorkflowResolutionTests.Simultaneous_operators_on_one_revision_apply_exactly_one_command_and_the_other_changes_nothing",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"ReceiveOutbox\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"Finish\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"Reserve+permit+fence\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"DispatchMany60\")",
+      "Runwick.Redis.Tests.RedisWorkflowTelemetrySafetyTests.Success_backoff_replay_child_work_and_cancellation_emit_the_frozen_names_units_links_and_counts",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"Recover\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"Release\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"Dispatch+window\")",
+      "Runwick.Redis.Tests.RedisCrashTests.Kill_9_in_every_interrupted_state_restarts_from_the_AOF_hides_the_partial_state_and_resends_to_the_clean_runs_bytes(name: \"Begin+rate-grants\")"
+    ]
+  },
+  "frozen-release-trx/sqlite.trx": {
+    "start": "2026-12-14T14:14:22.2403895+01:00",
+    "finish": "2026-12-14T14:20:42.9316964+01:00",
+    "sha256": "18627fc4fc9b47fb679f74c11d49cc7fae78418e28ad39e14f60f3b37ac5fb99",
+    "outcomes": {
+      "Passed": 249,
+      "NotExecuted": 1,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowTelemetryTests.A_run_emits_bounded_metrics_linked_spans_and_stored_timings"
+    ]
+  },
+  "frozen-release-trx/rerun/dash-audit-fail-1.trx": {
+    "start": "2026-12-14T17:12:21.3177826+01:00",
+    "finish": "2026-12-14T17:12:33.9662933+01:00",
+    "sha256": "38b5550e615d4d0043f5ccd9799a9cd845ada95d21cd71fef526ae7360196b02",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/dash-audit-fail-2.trx": {
+    "start": "2026-12-14T17:12:36.3277356+01:00",
+    "finish": "2026-12-14T17:12:47.7875567+01:00",
+    "sha256": "fc15441d9e977636d0a4891d9163b02a1bcc77cd2e218dbeea6262919964359c",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/dash-audit-fail-3.trx": {
+    "start": "2026-12-14T17:12:52.7292561+01:00",
+    "finish": "2026-12-14T17:13:13.4083430+01:00",
+    "sha256": "f651f8c708e12c71ffe83ad35b0675b420bb833d9c4c50c9b716012d05877d0e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/dash-coverage-budget-1.trx": {
+    "start": "2026-12-14T17:14:32.6310544+01:00",
+    "finish": "2026-12-14T17:16:05.2123739+01:00",
+    "sha256": "de6be1dbb3a0ddd083dec6f81760c362fc580641745ff8afe4abdf5829e48e57",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/dash-coverage-budget-2.trx": {
+    "start": "2026-12-14T17:16:08.7336369+01:00",
+    "finish": "2026-12-14T17:17:54.0959904+01:00",
+    "sha256": "12dd380173a05d0b16c8a43d34d876ca798bef41e8de7223fd198e3d48f5ed20",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/dash-coverage-budget-3.trx": {
+    "start": "2026-12-14T17:17:58.2752264+01:00",
+    "finish": "2026-12-14T17:19:29.4431498+01:00",
+    "sha256": "8b957b8b2d2f6b296dcaa0365ff2aa0dda5999270c6e74330d125807dffe5595",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/dash-mount-isolation-1.trx": {
+    "start": "2026-12-14T17:13:17.8404143+01:00",
+    "finish": "2026-12-14T17:13:41.2411617+01:00",
+    "sha256": "2b4a9a99048695592bdc1a051b7b1dd7b2af81ee53fd1e1d4c088d934aa61b3c",
+    "outcomes": {
+      "Passed": 8
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/dash-mount-isolation-2.trx": {
+    "start": "2026-12-14T17:13:44.7301974+01:00",
+    "finish": "2026-12-14T17:14:08.7806980+01:00",
+    "sha256": "ded3d17f8c206d88a766646351d181319234cde31d4f1f7b4b4f5c1b65e2921a",
+    "outcomes": {
+      "Passed": 8
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/dash-mount-isolation-3.trx": {
+    "start": "2026-12-14T17:14:11.1300801+01:00",
+    "finish": "2026-12-14T17:14:30.0951300+01:00",
+    "sha256": "200098504d33d121397590c1ef8152c907719a06b62cebc1368e70f1a7d6fa33",
+    "outcomes": {
+      "Passed": 8
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-attr-scale-1.trx": {
+    "start": "2026-12-14T17:22:11.2681699+01:00",
+    "finish": "2026-12-14T17:30:55.7103797+01:00",
+    "sha256": "dd27bd18a6b3fad423f2ad12b1e090c69a0291a6759de798c7383da9d45b54c7",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-attr-scale-2.trx": {
+    "start": "2026-12-14T17:30:57.7410576+01:00",
+    "finish": "2026-12-14T17:38:49.1193708+01:00",
+    "sha256": "9cd4501113e9e8008c1d64793bbe466bb611faa2aee25d26232e9cf2ca83479e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-attr-scale-3.trx": {
+    "start": "2026-12-14T17:38:50.6575856+01:00",
+    "finish": "2026-12-14T17:48:05.8406457+01:00",
+    "sha256": "10e98915892b89e286d6aca4dd0c725889dcd5dfb0f9e55761589b6f49a57cc0",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-deploy-control-1.trx": {
+    "start": "2026-12-14T17:19:31.6090239+01:00",
+    "finish": "2026-12-14T17:19:45.9518098+01:00",
+    "sha256": "561e79b2ecad04c55e9e50b3ca56c056df8acd99673294510a26137dee800218",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-deploy-control-2.trx": {
+    "start": "2026-12-14T17:19:47.9994811+01:00",
+    "finish": "2026-12-14T17:20:04.9476531+01:00",
+    "sha256": "809e17beb9ee1bae0f89affe51cdab476ca8c6ea150b9d8ef9b17274e0729032",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-deploy-control-3.trx": {
+    "start": "2026-12-14T17:20:07.4602793+01:00",
+    "finish": "2026-12-14T17:20:24.9657392+01:00",
+    "sha256": "1c3e8dfafe6e2333654e203ca8a97e3f683cc89f27560111b1c7a71cee952a9c",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-deploy-producer-1.trx": {
+    "start": "2026-12-14T17:20:28.1072314+01:00",
+    "finish": "2026-12-14T17:20:41.9808967+01:00",
+    "sha256": "4486b22a974db326a9c90c18c6bf494896d8f6f24c3eb619482887323f5876ed",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-deploy-producer-2.trx": {
+    "start": "2026-12-14T17:20:45.2007476+01:00",
+    "finish": "2026-12-14T17:20:57.3739632+01:00",
+    "sha256": "89cb0a6eeae4faf24589f0cd16b5d9bae04ce264353afc7556be6763e052a3c9",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-deploy-producer-3.trx": {
+    "start": "2026-12-14T17:20:59.4979240+01:00",
+    "finish": "2026-12-14T17:21:14.2432647+01:00",
+    "sha256": "57f2003024cb0dbf39bbb7d2e464a1fea3967947f88e183b3d4734dfa318afa0",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-finishmany-1.trx": {
+    "start": "2026-12-14T17:21:17.2834597+01:00",
+    "finish": "2026-12-14T17:21:27.9334785+01:00",
+    "sha256": "00c9c9ebe2cd12dcb53109db132ae91dca1b98a47a17d63eb2cca32aac2a31dc",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-finishmany-2.trx": {
+    "start": "2026-12-14T17:21:30.2943383+01:00",
+    "finish": "2026-12-14T17:21:45.6826929+01:00",
+    "sha256": "ef46a14e80fe37505c7a9ca8ec662985e38c74fbd161f0f53ae0dab0ab995720",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-finishmany-3.trx": {
+    "start": "2026-12-14T17:21:49.7802613+01:00",
+    "finish": "2026-12-14T17:22:06.7735571+01:00",
+    "sha256": "b5a4456cac9a976e43ddcce17f76bb8cdaba0b6e19ae7d8f0143cc31ad0fd34b",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-planguard-1.trx": {
+    "start": "2026-12-14T18:02:59.9116616+01:00",
+    "finish": "2026-12-14T18:03:37.4963432+01:00",
+    "sha256": "0966b2c03b2fe0af0467f2f1e51244a85d3c81755daa092bb93c44d05dc769f3",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-planguard-2.trx": {
+    "start": "2026-12-14T18:03:39.2507675+01:00",
+    "finish": "2026-12-14T18:04:13.9104270+01:00",
+    "sha256": "1de1375f0f0409c07de23d4578bff3143a783a0da48d028083901e6b4926a26f",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-planguard-3.trx": {
+    "start": "2026-12-14T18:04:16.2751157+01:00",
+    "finish": "2026-12-14T18:04:51.2029456+01:00",
+    "sha256": "12c4d426135ba19f053c9963d683c2b3c67c787a217785493600331d4581fb4e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-rategate-1.trx": {
+    "start": "2026-12-14T18:04:53.1754297+01:00",
+    "finish": "2026-12-14T18:05:28.8323829+01:00",
+    "sha256": "29732dda7484ec1bfbc312bb8bc7b42d9bc0ba453e07beaf89c5f49eacc13c48",
+    "outcomes": {
+      "Passed": 11
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-rategate-2.trx": {
+    "start": "2026-12-14T18:05:31.6485671+01:00",
+    "finish": "2026-12-14T18:06:01.2615340+01:00",
+    "sha256": "0845581d798d3bad413c06594106764ad218ac350c2e92b2b13478f19ed425c4",
+    "outcomes": {
+      "Passed": 11
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-rategate-3.trx": {
+    "start": "2026-12-14T18:06:03.6525393+01:00",
+    "finish": "2026-12-14T18:06:34.4575930+01:00",
+    "sha256": "e310e9b4e9ddbd06385c518874e7828583a192efe05082d4ba113bcc00c21e97",
+    "outcomes": {
+      "Passed": 11
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-scaler-two-workers-1.trx": {
+    "start": "2026-12-14T18:08:26.5736887+01:00",
+    "finish": "2026-12-14T18:09:22.8393822+01:00",
+    "sha256": "49f4742275bf657a6278536f60c3a84373a93b6097578f304136ec248be71558",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-scaler-two-workers-2.trx": {
+    "start": "2026-12-14T18:09:24.4451767+01:00",
+    "finish": "2026-12-14T18:10:21.4523438+01:00",
+    "sha256": "6166bc9bbc3de004ee809dc8f6901929feda4dc9d605eb222af84b34bd9c6e25",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-scaler-two-workers-3.trx": {
+    "start": "2026-12-14T18:10:23.7240519+01:00",
+    "finish": "2026-12-14T18:11:20.7372327+01:00",
+    "sha256": "22f4d5b2172480fa8c2add8991ade79645ce9522468a1dc29fee45f8f6c54ee2",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-step-limit-1.trx": {
+    "start": "2026-12-14T17:48:07.9800558+01:00",
+    "finish": "2026-12-14T17:52:56.5305089+01:00",
+    "sha256": "8512d9da741f332ecf15387ce282bf5f57ad61f2f1afc04e2ada68306dfb8fca",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-step-limit-2.trx": {
+    "start": "2026-12-14T17:52:59.8797950+01:00",
+    "finish": "2026-12-14T17:57:49.8793370+01:00",
+    "sha256": "a74d37964684c4d304e10ed89b1a80cc76f90af9c513ed2168a6fddf502af4bb",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-step-limit-3.trx": {
+    "start": "2026-12-14T17:57:52.2207952+01:00",
+    "finish": "2026-12-14T18:02:57.3972056+01:00",
+    "sha256": "1ce83de4eb4dd106ea84c9a17268348744d79f84a076b5b037ccb36763487047",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-store-clock-1.trx": {
+    "start": "2026-12-14T18:12:22.4931173+01:00",
+    "finish": "2026-12-14T18:13:19.4503149+01:00",
+    "sha256": "71484b9b9cd29d373c5bad8f0abcae4ef77978e4fb28162a3912c21cc939b393",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-store-clock-2.trx": {
+    "start": "2026-12-14T18:13:21.6443324+01:00",
+    "finish": "2026-12-14T18:14:14.4414894+01:00",
+    "sha256": "5bd0e81544675f62da0bad4406a8cb6a749441473ca1dc4e909aa31f74ddda51",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-store-clock-3.trx": {
+    "start": "2026-12-14T18:14:17.2381353+01:00",
+    "finish": "2026-12-14T18:15:18.0160450+01:00",
+    "sha256": "ebea6dd47dc6204f915840c75efe91c65dfaf4b9541fc9d4e3f2c8a3c15e8984",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-telemetry-peer-1.trx": {
+    "start": "2026-12-14T18:06:35.9946686+01:00",
+    "finish": "2026-12-14T18:06:47.4769279+01:00",
+    "sha256": "f281ec38961568cf90bab4f7b3062d16b681b808fceff2c26240d9edd7fcfc14",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-telemetry-peer-2.trx": {
+    "start": "2026-12-14T18:06:48.9791232+01:00",
+    "finish": "2026-12-14T18:06:59.9341770+01:00",
+    "sha256": "c38498a8468df50e1cc5186d1cfec32f05742db456b15b5a3ae3d8fbc53ace07",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-telemetry-peer-3.trx": {
+    "start": "2026-12-14T18:07:01.4615825+01:00",
+    "finish": "2026-12-14T18:07:15.3036469+01:00",
+    "sha256": "382879acbf3b8ae125fdbad0916cef30ee25e52cc32ac9c0e50c3d415399f7ef",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-upgrade-expired-1.trx": {
+    "start": "2026-12-14T18:11:24.3861598+01:00",
+    "finish": "2026-12-14T18:11:40.1145490+01:00",
+    "sha256": "3682dc422369b8e01b0686750613901b47303ff6f08011f41f3c5bc8d824b648",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-upgrade-expired-2.trx": {
+    "start": "2026-12-14T18:11:42.7290857+01:00",
+    "finish": "2026-12-14T18:11:58.9962152+01:00",
+    "sha256": "b500d003f0a79958db6a7d0e2268f13b2c90df18ac34b1c13c2ca12ed587314e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-upgrade-expired-3.trx": {
+    "start": "2026-12-14T18:12:02.2776514+01:00",
+    "finish": "2026-12-14T18:12:19.8015320+01:00",
+    "sha256": "55faeba07d6605633a1b1c02cd15ab09831b030f09b86fff35c5c765b5813997",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-worker-renew-1.trx": {
+    "start": "2026-12-14T18:07:17.2359133+01:00",
+    "finish": "2026-12-14T18:07:39.2526303+01:00",
+    "sha256": "0155e8ebd6e60ebdadfd2cf9a2f64e359d564d9d555d4036ef286ef3fccfd9f0",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-worker-renew-2.trx": {
+    "start": "2026-12-14T18:07:41.2993684+01:00",
+    "finish": "2026-12-14T18:08:01.5995089+01:00",
+    "sha256": "b29b8385060405bda71579a66242fc87a63cbec752fee66bcdcc38b8ecacc8b6",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/pg-worker-renew-3.trx": {
+    "start": "2026-12-14T18:08:03.6594472+01:00",
+    "finish": "2026-12-14T18:08:24.6564061+01:00",
+    "sha256": "40c0a4118699fd230adb6784ad96fd18c18b517f4201d55c67f6636a4728d0c6",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-crash-kill9-1.trx": {
+    "start": "2026-12-14T16:37:44.2622292+01:00",
+    "finish": "2026-12-14T16:48:47.2916432+01:00",
+    "sha256": "60fc1cf2ea982a5b0672ded780d5f7027de84dfec4ece33a49c5ab472ede922e",
+    "outcomes": {
+      "Passed": 14
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-crash-kill9-2.trx": {
+    "start": "2026-12-14T16:48:49.1801669+01:00",
+    "finish": "2026-12-14T17:01:43.7073540+01:00",
+    "sha256": "c471d43d339a363fbbd6bad34fef32ccc33bca038798d655313f46e447ddbd4e",
+    "outcomes": {
+      "Passed": 14
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-crash-kill9-3.trx": {
+    "start": "2026-12-14T17:01:46.4074648+01:00",
+    "finish": "2026-12-14T17:12:19.2585384+01:00",
+    "sha256": "8a8c2c36f770583feccd290ad1921e5164b1189054e421f1f9726cf82729b602",
+    "outcomes": {
+      "Passed": 14
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-resolution-32starts-1.trx": {
+    "start": "2026-12-14T16:35:46.4544324+01:00",
+    "finish": "2026-12-14T16:35:52.6096682+01:00",
+    "sha256": "e62ffab11473e465a53195be56e74aba9f41678168c86c04c1eaf392de726561",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-resolution-32starts-2.trx": {
+    "start": "2026-12-14T16:35:55.0289775+01:00",
+    "finish": "2026-12-14T16:36:01.4320728+01:00",
+    "sha256": "5b0016155e18b508632de3b2c5dfba115bf5c5b2dc083df77100958e462604ce",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-resolution-32starts-3.trx": {
+    "start": "2026-12-14T16:36:03.5978821+01:00",
+    "finish": "2026-12-14T16:36:13.1655307+01:00",
+    "sha256": "ee7c6a03c2156f655dffdbbe5b7a03944dff617e8af238cc8aeff9115653d4e3",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-resolution-simultaneous-1.trx": {
+    "start": "2026-12-14T16:36:16.4344164+01:00",
+    "finish": "2026-12-14T16:36:27.8889037+01:00",
+    "sha256": "7cf1bd06fa5fc02d3ec0b2c8db37c5fda5994bd156f2747ad2232993c6a9f0a0",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-resolution-simultaneous-2.trx": {
+    "start": "2026-12-14T16:36:30.5928453+01:00",
+    "finish": "2026-12-14T16:36:41.7420683+01:00",
+    "sha256": "17de3d1a4e8c8508447ede01237aaad1a1653e0d07ac68929761da9b12ec9897",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-resolution-simultaneous-3.trx": {
+    "start": "2026-12-14T16:36:43.8810454+01:00",
+    "finish": "2026-12-14T16:36:51.5007899+01:00",
+    "sha256": "fdd206f6f6d8e7d6ac2db92d7e06d0408158a69b685048fc1a8fd1722821d270",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-telemetrysafety-1.trx": {
+    "start": "2026-12-14T16:36:55.2477877+01:00",
+    "finish": "2026-12-14T16:37:06.3046244+01:00",
+    "sha256": "e9a8060e7f1c37546052f3b0ddfd2c43f87fa3b809fd1df0bcf474c1cb6e116e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-telemetrysafety-2.trx": {
+    "start": "2026-12-14T16:37:08.8186030+01:00",
+    "finish": "2026-12-14T16:37:22.9302385+01:00",
+    "sha256": "8de0a5c0383276248d166183857a007f4a2a9db3f43ec05a07b103341fd227d7",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/redis-telemetrysafety-3.trx": {
+    "start": "2026-12-14T16:37:26.5190988+01:00",
+    "finish": "2026-12-14T16:37:39.7125180+01:00",
+    "sha256": "23d6bfd6d38b1ca7771fdbde8e6dcdf9b11c0cacdf1c32ea28b6e2b95082d62e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/sqlite-telemetry-1.trx": {
+    "start": "2026-12-14T16:35:17.6586391+01:00",
+    "finish": "2026-12-14T16:35:27.1174261+01:00",
+    "sha256": "63f23af42c3f09763d0eb19070447e1c7ac38e4d5fa2f662b26d3a391ba181e4",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/sqlite-telemetry-2.trx": {
+    "start": "2026-12-14T16:35:29.5030847+01:00",
+    "finish": "2026-12-14T16:35:37.4325199+01:00",
+    "sha256": "f566a82d714127a208021d093d5c1e833b4134460528e24e705bb06fa2189bec",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-release-trx/rerun/sqlite-telemetry-3.trx": {
+    "start": "2026-12-14T16:35:38.9369839+01:00",
+    "finish": "2026-12-14T16:35:44.8022221+01:00",
+    "sha256": "b461c34ee12877acad8afdd57a7fc1b79ca9c6aa61c3e20d69df74af57c87bb4",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }
