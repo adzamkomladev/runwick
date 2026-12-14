@@ -1,0 +1,103 @@
+{
+  "publication": {
+    "packageSource": "wf43-bind",
+    "scratchDiffSha256": "b6b1c3187aa8c97020d0479bb31eab77016af2ee597945150ba3430cbfe5c6d0",
+    "patchSha256": "cc4b14519c39c3e525501465d58963f42fc6689d9865e31ebd6e30c6d153b8d4",
+    "base": "c57c1990",
+    "stores": {
+      "postgres": {
+        "summarySha256": "c2a5c16b9a821c341acb1507f318220379c8418e4050aee0741a82491136988c",
+        "hostSha256": "37938c570037cd447498a12ad17a6a6fde73e368a621e56237d3622d3a657702",
+        "publicationKeysSha256": "5ca40b8a9928b89d3b52dd9d45983b2ee80e5e392b3d882766b14e58bb130613",
+        "distinctKeys": 2,
+        "history": [
+          [
+            "WorkflowRerun",
+            "rerun",
+            2
+          ],
+          [
+            "WorkflowCancel",
+            "cancel_requested",
+            2
+          ]
+        ],
+        "events": [
+          "Publication prepared",
+          "Publication notification",
+          "Publication held",
+          "Publication drained",
+          "Publication cleanup Cancelled"
+        ]
+      },
+      "sqlite": {
+        "summarySha256": "c2a5c16b9a821c341acb1507f318220379c8418e4050aee0741a82491136988c",
+        "hostSha256": "7f4a2185ea7ffbd8017e4bfa4a2a9c3a360a892dee926dd0e2e41f2a06d12d70",
+        "publicationKeysSha256": "df03868110f4366a8b9d42b0672795287e187aabeebc4d44bc0afb49e9f1f37d",
+        "distinctKeys": 2,
+        "history": [
+          [
+            "WorkflowRerun",
+            "rerun",
+            2
+          ],
+          [
+            "WorkflowCancel",
+            "cancel_requested",
+            2
+          ]
+        ],
+        "events": [
+          "Publication prepared",
+          "Publication notification",
+          "Publication held",
+          "Publication drained",
+          "Publication cleanup Cancelled"
+        ]
+      },
+      "redis": {
+        "summarySha256": "c2a5c16b9a821c341acb1507f318220379c8418e4050aee0741a82491136988c",
+        "hostSha256": "e175ebe260a59dae7742614e72ae80906dea714bfcf0b7963f185beb65e67731",
+        "publicationKeysSha256": "061b6e2655b9901a9411e8ca317dd7a44571a43e74a74deccbac35d52832e138",
+        "distinctKeys": 2,
+        "history": [
+          [
+            "WorkflowRerun",
+            "rerun",
+            2
+          ],
+          [
+            "WorkflowCancel",
+            "cancel_requested",
+            2
+          ]
+        ],
+        "events": [
+          "Publication prepared",
+          "Publication notification",
+          "Publication held",
+          "Publication drained",
+          "Publication cleanup Cancelled"
+        ]
+      }
+    }
+  },
+  "scale": {
+    "commit": "f0412359",
+    "patchSha256": "c0aefbe512e9dfde729dc4639b8df833516b3558c002922713bb6015865d4db9",
+    "stores": {
+      "postgres": {
+        "sha256": "eb136b8d2e55f6b25f18b317dc561f77e26116f9c7730f192adedfe7f31c6742",
+        "passed": 3
+      },
+      "sqlite": {
+        "sha256": "eb136b8d2e55f6b25f18b317dc561f77e26116f9c7730f192adedfe7f31c6742",
+        "passed": 3
+      },
+      "redis": {
+        "sha256": "eb136b8d2e55f6b25f18b317dc561f77e26116f9c7730f192adedfe7f31c6742",
+        "passed": 3
+      }
+    }
+  }
+}

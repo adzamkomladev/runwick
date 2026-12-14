@@ -596,6 +596,19 @@ with two payment calls and one effect. The dashboard start replayed its
 redirect; the stale controller tab lost to bulk retry, and the API and
 CLI identified the same failure.
 
+The matched `bind-control` drill deliberately ignored the provider key
+on the same 13 packages. All three stores passed 38/38 checks with two
+same-key calls, **two external effects**, and one saved charge. The
+309 traces contained 631 loopback calls and no DNS.
+
+A [publication-only drill](evidence/workflows-post-base/operator-recovery.json)
+on those packages passed on all stores. The preview kept `prepare` and
+invalidated `publish` and `notify`. Generation 2 used a different key,
+held the publishing body through cancellation, then drained it before
+checkpointing `withdraw`. Only generation 1 sent a notification. Both
+commands replayed with one history entry each; the old publish attempt
+was listed separately. This targeted host skipped the initial peer cut.
+
 ## CI and browser checks
 
 `4358685a` requires the expiry retry as well as the lost-acknowledgment
@@ -647,6 +660,20 @@ non-null result was refused; explicit JSON `null` completed the run with
 one supply audit. The first PostgreSQL fixture lacked its database and
 was recreated before running the browser. Build and permission tests
 passed 11/11.
+
+`f30cb397` tested real retention with three open cookie sessions on each
+store. The reader and controller received 403 before and after cleanup.
+Support could read the result only before cleanup, then received 410.
+One disclosure audit remained. All three provider cases passed.
+
+`RUNWICK_DASH_SCALE=1` enables the [Chromium scale flow](evidence/workflows-post-base/operator-recovery.json)
+in `f0412359`. On each provider the parked run showed no future steps.
+The first 100 keyed siblings collapsed into one graph node and expanded
+into 100 bars. Ten pages contained 1,000 distinct links and Enter opened
+the last step. The first SQLite test assumed a single join, but seven
+nodes still referenced parcels because §19.8 records at most 17 IDs
+per call. The corrected test compared all 900 checkpoint dependencies
+against the paged responses; all three stores passed.
 
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
@@ -1204,7 +1231,7 @@ None of these is a pass on a single release build.
 | WF15 | Base | Base | Base | Command safety |
 | WF16 | Partial | Partial | Partial | Four surfaces at endpoint level; browser controls incomplete |
 | WF17 | Added | Added | Added | Workerless versus mounted, `5187f409` |
-| WF18 | Partial | Partial | Partial | Synthetic three-day rendering and cursor recovery on all nine store/browser pairs; full rendering limits outstanding |
+| WF18 | Partial | Partial | Partial | Three-day rendering and cursor recovery on all nine pairs; 1,000 steps and 100 keyed siblings in Chromium, `f0412359` |
 | WF19 | Added | Added | Added | Recording toggles, overlap and fresh listener, `c4b08fa1`, `1552ae7d`; earlier Redis timeout retained |
 | WF20 | Base | Base | Base | Telemetry safety |
 | WF21 | Added | Added | Added | Legacy rollback and enabled backup rehearsal, `9e32bae5` |
