@@ -793,6 +793,19 @@ DNS calls. An earlier timeout-wrapper syntax error stopped before the
 drill launched. Across the four profiles the 13 package hashes stayed
 fixed, and all 2,197 captured calls were loopback.
 
+A separate [direct dashboard access drill](evidence/workflows-post-base/candidate-7990cf4b.json)
+used the same 13 packages, checkpoint cut, local exporter, usage off
+and no timer competition. PostgreSQL and SQLite passed 44/44 each.
+For both run and step URLs the scoped reader got 200 with no actions,
+the other queue got 404, and a viewer without workflow grants got 403.
+Neither denied response exposed the attention code or private marker.
+
+Redis passed 41/44 and **did not reach the URL checks**. After a
+successful partial bulk replay, the final replay and the first quote
+start returned `rate_limited`. Expiry then lacked a repaired run.
+The three stores recorded 237, 234 and 177 loopback calls respectively
+and no external or DNS attempts. The original matrix exited 1.
+
 [Packed consumer checks](evidence/workflows-post-base/wf43-packed.json)
 passed 30/30 on each store using `b0cd3942` with the product patches from
 `7cbdc8bc` and `c48a7693` and the script from `120186d9`. The CLI resent

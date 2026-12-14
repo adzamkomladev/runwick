@@ -369,5 +369,96 @@
       "prefixSha256": "49f60c7ee058d559dcf2f13bc30e9bae1d947967d27e64af733ad6916ff9ad05",
       "rawLineSha256": "0842afa12a0279bd14955d0e35cf785fedb607f9099f50691d3dbcb7784a1008"
     }
+  },
+  "directAccessLocalExporterUsageOff": {
+    "postgres": {
+      "passed": 44,
+      "failed": 0,
+      "directAccess": [
+        [
+          "reader",
+          "run",
+          200
+        ],
+        [
+          "reader",
+          "step",
+          200
+        ],
+        [
+          "elsewhere",
+          "run",
+          404
+        ],
+        [
+          "elsewhere",
+          "step",
+          404
+        ],
+        [
+          "viewer",
+          "run",
+          403
+        ],
+        [
+          "viewer",
+          "step",
+          403
+        ]
+      ],
+      "rateLimited": [],
+      "summarySha256": "76db414c2433a53ae394deba2ce0481fda21c8ce409256557a5fe65be4cd1e03",
+      "logSha256": "27fd34d72944c5e4dac54804f629727ed56f1f98a5811c853ff47a0e92f57c36"
+    },
+    "sqlite": {
+      "passed": 44,
+      "failed": 0,
+      "directAccess": [
+        [
+          "reader",
+          "run",
+          200
+        ],
+        [
+          "reader",
+          "step",
+          200
+        ],
+        [
+          "elsewhere",
+          "run",
+          404
+        ],
+        [
+          "elsewhere",
+          "step",
+          404
+        ],
+        [
+          "viewer",
+          "run",
+          403
+        ],
+        [
+          "viewer",
+          "step",
+          403
+        ]
+      ],
+      "rateLimited": [],
+      "summarySha256": "496b48bff006f80812d1f91f39de7bcfdc1fccf0ccad2f0176ea35977eed7b19",
+      "logSha256": "7b51c1dde403693fb3dbf4d4bfda0b56f457e09a4066495d029fb1b3bf6bfb67"
+    },
+    "redis": {
+      "passed": 41,
+      "failed": 3,
+      "directAccess": [],
+      "rateLimited": [
+        "workflows bulk",
+        "workflows start"
+      ],
+      "summarySha256": "bf583ae60950becdf0e53de75ae85abd5680088f7c1804aa7d777189b7a01c52",
+      "logSha256": "38b9049f2401a751e102f7c71c8288228c49b37777367ce8dd7a28f8c84c020b"
+    }
   }
 }
