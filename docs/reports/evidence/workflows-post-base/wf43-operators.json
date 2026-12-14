@@ -2564,6 +2564,470 @@
         }
       },
       "patchSha256": "275c75e1848996556bdbefa38f49c2f46347cefd8d60ac2f021b8b4637595b65"
+    },
+    "expired": {
+      "base": "60b4e302",
+      "packages": {
+        "Runwick.0.3.0.nupkg": "b874ba8fa0666a7562b5893fb98aea7a3955ba86de7f939dd061f53617a9ff22",
+        "Runwick.AspNetCore.0.3.0.nupkg": "92963530ffcfa99e3437b9c0c77656571abe1b0b39cbf22aaf9d4cff65433175",
+        "Runwick.Cli.0.3.0.nupkg": "1103e8166e09b8c54b0d2b087749de6e6e3f8362f65756cff77507c3aff02725",
+        "Runwick.Contracts.0.3.0.nupkg": "f145aad9af0b084ed84d989ba3798ded8a6a7c7a504c5ef0da5632947328be93",
+        "Runwick.Dashboard.0.3.0.nupkg": "c734ba334ebeffecdaee6b7b88eb78eed56747ff99eb226ee35b0b0a9036b98f",
+        "Runwick.OpenTelemetry.0.3.0.nupkg": "0aa7e5bda6029b26fb7478f4b81fbdb1e3beb8c7d1317c973587c31805f33170",
+        "Runwick.Outbox.0.3.0.nupkg": "e7a53957ce93bc3fadd57953218a9ab5b13fb9c4191d5b140e3df3fb90dc2083",
+        "Runwick.Outbox.Postgres.0.3.0.nupkg": "4f72e88886793e9f63c69a01ef31de956e9daa0ffbb3605bf948b3c3d1945f94",
+        "Runwick.Outbox.Sqlite.0.3.0.nupkg": "cbba77bbd82c16bfe282ca5a57bf7b1d33cf25d269a8380adfbddbbfb382d466",
+        "Runwick.Postgres.0.3.0.nupkg": "865a7cd07e787b34083d24104d20b0cbf1e41b05c4e26b9db4f4d9d819e7b114",
+        "Runwick.Redis.0.3.0.nupkg": "c8a339b55bbee74ccb76311aea43ed1c2439706caf0fb9b352f02a4a3fc62aa4",
+        "Runwick.Sqlite.0.3.0.nupkg": "6abd3388461d3d4d67f169fdbde250062dee15f4185cb0c5961c2767c89184c8",
+        "Runwick.Testing.0.3.0.nupkg": "3cd03b1919837d1919da4c7020e37b962c7387ca86171e4e421c2ba55a8e0cbd"
+      },
+      "packageSource": "wf43-reconciled",
+      "stores": {
+        "postgres": {
+          "summarySha256": "9948f4db922e500020776c1ca1b91c75ca5b8bf36d5b024ada7d72e95ce0bcaa",
+          "logSha256": "6c01e74c90c1551e420d828fee08840e54e498e284f6836063fd1ce71d209bec",
+          "passed": 42,
+          "failed": [
+            "dashboard: scripts and styles are the package's prebuilt assets; no Node"
+          ],
+          "traceFiles": 121,
+          "inetCalls": 132,
+          "externalOrDns": 0,
+          "otlp": null,
+          "matchedOrderModel": true,
+          "publicationKeysSha256": "40f937eb25109cf6e56b6ebaaa90ab94dcc33128db960a4a812b0a7b48d44834",
+          "expiredDisclosure": true,
+          "firstPeerListener": true,
+          "firstPeerInetCalls": 5,
+          "firstPeerTraceSha256": "66020e4e80493b0d0e7caf3b853101aaeadb8d3b21c10ac49739cf41a804e723",
+          "replacementTraceSha256": "89af8456b44a077de4041b3a7dbdc5592c376640ec1629921b364266278311f9",
+          "parked": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 1,
+            "future": 2
+          },
+          "completed": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 1,
+            "activations": 4,
+            "future": 2
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "1d0449ddd2c118e8a589b8c416798b2f4572d3dc455e0236a95af903bb7db02c"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "1d0449ddd2c118e8a589b8c416798b2f4572d3dc455e0236a95af903bb7db02c"
+          }
+        },
+        "sqlite": {
+          "summarySha256": "5305b0f0dcc8044382882e6479d5bb490556e9cb0b73455242dfc4aa3e2257a8",
+          "logSha256": "d0ab93f7549911c840e79e0fc820342967444204686b5a0973d0d74f268d33f3",
+          "passed": 42,
+          "failed": [
+            "dashboard: scripts and styles are the package's prebuilt assets; no Node"
+          ],
+          "traceFiles": 126,
+          "inetCalls": 124,
+          "externalOrDns": 0,
+          "otlp": null,
+          "matchedOrderModel": true,
+          "publicationKeysSha256": "1c84ddceb8979809db6790a1be5262a110d928da927025f277aeca58d06620b8",
+          "expiredDisclosure": true,
+          "firstPeerListener": true,
+          "firstPeerInetCalls": 0,
+          "firstPeerTraceSha256": "fa0ab9201dcd14de9fec953ab7e4882c2b3a6ba0d21f0725674aad667cd35c1e",
+          "replacementTraceSha256": "5a5613e216c6c6b85227554edc0981937569591700de991d40d516b657c51ee5",
+          "parked": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 1,
+            "future": 2
+          },
+          "completed": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 1,
+            "activations": 4,
+            "future": 2
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "bf90c05f8018361191cb46410755fa27dbca8ac2b90a5a1394350d38f969240a"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "bf90c05f8018361191cb46410755fa27dbca8ac2b90a5a1394350d38f969240a"
+          }
+        },
+        "redis": {
+          "summarySha256": "85d54ba5b166ef5b86d2870561005b7c8127b591d35396ed641501a3fd81a675",
+          "logSha256": "eb69478242d16f2cd31c10c76a19a11919ca3aed912c50aeead2da27acb4ac02",
+          "passed": 42,
+          "failed": [
+            "dashboard: scripts and styles are the package's prebuilt assets; no Node"
+          ],
+          "traceFiles": 117,
+          "inetCalls": 131,
+          "externalOrDns": 0,
+          "otlp": null,
+          "matchedOrderModel": true,
+          "publicationKeysSha256": "928688dfe45e779110b019370d0f4589e48f1408ebf97830f6e733ed9a27a117",
+          "expiredDisclosure": true,
+          "firstPeerListener": true,
+          "firstPeerInetCalls": 8,
+          "firstPeerTraceSha256": "9cf34b215933f83e9ee02c61dd8de4daa65a4cb212703754c02ac72a7b5245c1",
+          "replacementTraceSha256": "ca5ed6b98275990938c53e978d1972e4e6a320ba159443777473a9b3aacbdd3b",
+          "parked": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 1,
+            "future": 2
+          },
+          "completed": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 1,
+            "activations": 4,
+            "future": 2
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "e721f6a12f4eeda1fcffe13b78239af65686ca90997b06710f61589a7fc7c3ed"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "e721f6a12f4eeda1fcffe13b78239af65686ca90997b06710f61589a7fc7c3ed"
+          }
+        }
+      },
+      "patchSha256": "fbb1822f8285b51bf3fe14f2695452096f69a6226cc12b810cf2e81d2472d10d"
+    },
+    "race": {
+      "base": "60b4e302",
+      "packages": {
+        "Runwick.0.3.0.nupkg": "b874ba8fa0666a7562b5893fb98aea7a3955ba86de7f939dd061f53617a9ff22",
+        "Runwick.AspNetCore.0.3.0.nupkg": "92963530ffcfa99e3437b9c0c77656571abe1b0b39cbf22aaf9d4cff65433175",
+        "Runwick.Cli.0.3.0.nupkg": "1103e8166e09b8c54b0d2b087749de6e6e3f8362f65756cff77507c3aff02725",
+        "Runwick.Contracts.0.3.0.nupkg": "f145aad9af0b084ed84d989ba3798ded8a6a7c7a504c5ef0da5632947328be93",
+        "Runwick.Dashboard.0.3.0.nupkg": "c734ba334ebeffecdaee6b7b88eb78eed56747ff99eb226ee35b0b0a9036b98f",
+        "Runwick.OpenTelemetry.0.3.0.nupkg": "0aa7e5bda6029b26fb7478f4b81fbdb1e3beb8c7d1317c973587c31805f33170",
+        "Runwick.Outbox.0.3.0.nupkg": "e7a53957ce93bc3fadd57953218a9ab5b13fb9c4191d5b140e3df3fb90dc2083",
+        "Runwick.Outbox.Postgres.0.3.0.nupkg": "4f72e88886793e9f63c69a01ef31de956e9daa0ffbb3605bf948b3c3d1945f94",
+        "Runwick.Outbox.Sqlite.0.3.0.nupkg": "cbba77bbd82c16bfe282ca5a57bf7b1d33cf25d269a8380adfbddbbfb382d466",
+        "Runwick.Postgres.0.3.0.nupkg": "865a7cd07e787b34083d24104d20b0cbf1e41b05c4e26b9db4f4d9d819e7b114",
+        "Runwick.Redis.0.3.0.nupkg": "c8a339b55bbee74ccb76311aea43ed1c2439706caf0fb9b352f02a4a3fc62aa4",
+        "Runwick.Sqlite.0.3.0.nupkg": "6abd3388461d3d4d67f169fdbde250062dee15f4185cb0c5961c2767c89184c8",
+        "Runwick.Testing.0.3.0.nupkg": "3cd03b1919837d1919da4c7020e37b962c7387ca86171e4e421c2ba55a8e0cbd"
+      },
+      "packageSource": "wf43-reconciled",
+      "stores": {
+        "postgres": {
+          "summarySha256": "1f85680aea7574c4e836f9f109b7f44e3a0e853fa74c3e4820ed63c8c0d30649",
+          "logSha256": "a7439f80d5ca1b772dad056ff15dd37a9de75e93dba43572409a1f15d841c6db",
+          "passed": 45,
+          "failed": [
+            "dashboard: scripts and styles are the package's prebuilt assets; no Node"
+          ],
+          "traceFiles": 118,
+          "inetCalls": 345,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 182,
+            "/v1/traces": 30
+          },
+          "matchedOrderModel": true,
+          "publicationKeysSha256": "cecf8dc42d1e44a676bdd08a5b2447a5b50a343046e6ce9b45dcaf7d147e38d4",
+          "expiredDisclosure": true,
+          "firstPeerListener": true,
+          "firstPeerInetCalls": 6,
+          "firstPeerTraceSha256": "55afa97f84fadc5cc13ae5221bfee212efdf3c13507d60826edec0d795790f21",
+          "replacementTraceSha256": "1fd2baa669f0683dc6157260c9b75bc5b131ac713c8579848e49c8a3a5ffa81d",
+          "parked": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 1,
+            "future": 2
+          },
+          "raced": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 2,
+            "future": 1
+          },
+          "completed": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 1,
+            "activations": 5,
+            "future": 1
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "barrier": [
+            "process default: True",
+            "runwick.workflow.signal: True"
+          ],
+          "hostSha256": "d99ac965a9eb5f1f8428b033ee68b5f24927e05b3f4f2d7f84e49829f66eae4e",
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "ff7d14e6ac8b990a859ca199d11e37e2c9634a6ecde35751fad5b83f613dd9e6"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "ff7d14e6ac8b990a859ca199d11e37e2c9634a6ecde35751fad5b83f613dd9e6"
+          }
+        },
+        "sqlite": {
+          "summarySha256": "fbd7b05d68725115336ca1565860286e8adcdd3da6f407e493f1fe0ded880b35",
+          "logSha256": "beab9b757b880ad7ddb884a036dd124f313ce3cbdcef41c6e693ea6d63d50a66",
+          "passed": 45,
+          "failed": [
+            "dashboard: scripts and styles are the package's prebuilt assets; no Node"
+          ],
+          "traceFiles": 129,
+          "inetCalls": 318,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 154,
+            "/v1/traces": 37
+          },
+          "matchedOrderModel": true,
+          "publicationKeysSha256": "3ad9f31a80f6d25af53921dc763faa53168b0d5014ff55e24ee43ea5a2b55c7c",
+          "expiredDisclosure": true,
+          "firstPeerListener": true,
+          "firstPeerInetCalls": 0,
+          "firstPeerTraceSha256": "0ee1cd7665c96db5ffc372c7ba335556dabf7578f87cf7b590960bd5a24ab9a5",
+          "replacementTraceSha256": "091d30fbbece703e319342cca695e93fcd3568b7bbb71afad5309c61f73f4c4f",
+          "parked": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 1,
+            "future": 2
+          },
+          "raced": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 2,
+            "future": 1
+          },
+          "completed": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 1,
+            "activations": 5,
+            "future": 1
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "barrier": [
+            "process default: True",
+            "runwick.workflow.signal: True"
+          ],
+          "hostSha256": "99d49168eb6194c78d71dbf7810c3aaae4f3ac8598a4e5a2acbf2f14f7c49157",
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "e12acb62a8b17974451d1a328b3c3087c9ded91e59558e89a1abbac7d0b0e4b5"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "e12acb62a8b17974451d1a328b3c3087c9ded91e59558e89a1abbac7d0b0e4b5"
+          }
+        },
+        "redis": {
+          "summarySha256": "b6c6949644860b75f2bba212bda49daccaeacc2d1223825e1bc10826beed3ad3",
+          "logSha256": "60abde5959bf5217dd1014d06d3aa88755caf23079c98acdc97b10247c5b7682",
+          "passed": 45,
+          "failed": [
+            "dashboard: scripts and styles are the package's prebuilt assets; no Node"
+          ],
+          "traceFiles": 118,
+          "inetCalls": 315,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 153,
+            "/v1/traces": 30
+          },
+          "matchedOrderModel": true,
+          "publicationKeysSha256": "290dc84445fecfa590c4ac20c73d4f63d5e96232f20944cdb04c0e8b0d410c9d",
+          "expiredDisclosure": true,
+          "firstPeerListener": true,
+          "firstPeerInetCalls": 8,
+          "firstPeerTraceSha256": "e6b1e6fc470f827331af0e3bd5e79b2f889c14649a371b17b47223b771bcc2f4",
+          "replacementTraceSha256": "235ecd60f1b0ecb5d9091501ae1f1fe1d7e8aa02910ff5fb212b3c01132f01c8",
+          "parked": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 1,
+            "future": 2
+          },
+          "raced": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 0,
+            "activations": 2,
+            "future": 1
+          },
+          "completed": {
+            "permits": 0,
+            "leases": 0,
+            "childLinks": 0,
+            "active": 0,
+            "pings": 3,
+            "receipts": 1,
+            "activations": 5,
+            "future": 1
+          },
+          "cut": [
+            "checkpoint"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "barrier": [
+            "process default: True",
+            "runwick.workflow.signal: True"
+          ],
+          "hostSha256": "04facc9b9831ae5fda85842dbffa52f1fde6b8b19aa97cb4dc074ee4fb6b0e74",
+          "observations": [
+            "charge checkpoint cut: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1",
+            "charge checkpoint resumed: calls=1 distinctKeys=1 effects=1"
+          ],
+          "charge-cut": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "916417d3d8ec944697da2ad70550957de4e774f94a807fe989b20e097ed9f2ad"
+          },
+          "charge-completed": {
+            "calls": 1,
+            "distinctKeys": 1,
+            "effects": 1,
+            "callsSha256": "916417d3d8ec944697da2ad70550957de4e774f94a807fe989b20e097ed9f2ad"
+          }
+        }
+      },
+      "patchSha256": "16f5a53cc38963a34ab11af8501139a9cb78bdbdecef9bd484dbb41b6438e655"
     }
   }
 }

@@ -724,6 +724,24 @@ one passed. Rechecking all nine unchanged captures counted 383, 785
 and 793 loopback calls respectively, with zero external or DNS attempts.
 The ledger retains the original failure and separate recheck hashes.
 
+The `expired` and `race` checkpoint runs on that feed **failed** the
+asset check on all three stores (42/43 and 45/46 per store). The
+`60b4e302` harness compared the served `app-DR7nGU6w.js` with its
+own checkout, which had already replaced that file. Both runs passed
+the new expiry check. After a completed repair was backdated 30 days,
+the installed worker expired it. Reader and controller got 403 on
+reveal, support got 410, dashboard detail was empty and exactly the
+original support disclosure remained in audit.
+
+In `race`, the retry met the timer's job-processing span while paused.
+The obsolete job settled: two successful activation jobs and one
+future job before resume, five successful activation jobs and one
+receipt after completion. The physical history still had four workflow
+activations. These totals distinguish job settlement from handler
+execution; that first barrier did not identify the wake span itself.
+The two profiles recorded 387 and 978 loopback calls respectively
+and no external or DNS calls.
+
 ### Operator receipts after sender replacement
 
 On each store `Every_operator_control_whose_reply_was_lost` now
