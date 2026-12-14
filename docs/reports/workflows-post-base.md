@@ -108,6 +108,22 @@ in the paused all-group case. That case passed on an isolated rerun. Both
 skips were opt-in million-run checks. These are separate runs, not a clean
 matrix on the latest tree.
 
+### PostgreSQL read gates and SQL retention
+
+`b3eacb39` applies the management statement timeout before locking the
+store and application controls. The original held-gate case exceeded the
+10 s test deadline; committing the concurrent update instead exposed SQLSTATE
+40001. The patched reader either returned `query_budget_exceeded` or retried
+the whole snapshot and returned the expected ID. Management and query-budget
+tests passed 19/19.
+
+`dccc9b55` fixes superseded JSON byte accounting. A pair of compressible
+36 KiB documents fit in a single 64 KiB cleanup on both old SQL builds:
+PostgreSQL counted compressed storage and SQLite counted characters.
+Both now charge decoded bytes, inspecting at most eight such documents at
+a time. Each deleted one document per batch and passed the adjacent large
+run cleanup case (4/4).
+
 ### Workflow telemetry cost (OBS-11)
 
 With enforcement off, the first SQLite Release screen ran 30 warmup workflows
@@ -141,6 +157,15 @@ unique settlements** across five arms. Off/on/on/off throughputs were
 `Workflow_activation_telemetry_overhead_and_lease_margin` with
 `RUNWICK_WF_OBS11=1`; reserve `RUNWICK_OBS11_ENFORCE=1` for the reference host.
 
+### Reordered recovery
+
+`4f0f5fc3` covers a saved 18-step chain replayed in reverse. Both inline and
+deferred result cases previously produced a cut dependency list for the
+next effect. A result already replaced by a descendant now retires its own
+incoming dependencies without becoming a new frontier entry. Both cases
+recorded the one expected edge; all 60 suspension tests passed. This does
+not remove incidental edges between independent branches.
+
 ### Interrupted bulk controls
 
 `850132aa` passed 9/9 combinations of HTTP, CLI and dashboard with the three
@@ -148,6 +173,11 @@ stores. Each case applied the first item, retried the list, then repeated the
 whole request after settlement. A stale cancellation was rejected in place;
 the other pause, retry, cancellation and subsequent resume each had one
 history and audit entry. A run added after selection was untouched.
+
+`bbed2de8` reads current steps and attempts for Compare, adding waits and
+activation intervals for critical paths. These projections skip superseded
+history, inbox and stored step results. The management/analysis selection
+passed 29/29 on each provider, excluding the opt-in million-run case.
 
 ## CI and browser checks
 
@@ -169,6 +199,13 @@ overview skeleton on the earlier assets. This reproduction required waiting
 for route handlers during teardown. The updated assets ignored partial finishes
 but initially timed out on Workers; a fresh retry passed. Hover prefetch can
 serve a cached visit without reaching the route gate.
+
+`0c974eb5` reloads the page and uses keyboard navigation so each visit
+reaches the gate. The same test failed on `fc6d04fa` assets when a partial
+finish dismissed the overview skeleton. The old host later aborted; seven
+subsequent failures are inconclusive. Two fresh SQLite Chromium runs with
+the new assets each produced 62 pass lines including one informational note,
+zero failures. The harness now reports host exit and tails its log.
 
 ## WF22 measurement integrity
 
@@ -196,6 +233,18 @@ two-step workflows on four slots at 6 offers/s for 12 seconds, 10 ms bodies,
 2 s warmup, 45 s drain. All stores finished 36 jobs and 36 workflows with 72
 step attempts each. PostgreSQL finished 61/72 within the window. SQLite also
 finished 18/18 in each single-kind control.
+
+### C: completed IDs after drain
+
+`b492640f` compares accepted and observed workflow IDs with every completed
+page after drain. At 30 offers/s for 8 s, 8 slots and 1 s warmup, each store
+completed 240/240 with zero missing or repeated/unexpected IDs, crossing the
+200-row boundary. The first Redis configuration was refused before startup
+because `aof-load-truncated` was enabled. SQLite job completed 238/238
+accepted. Mixed SQLite failed with 75 refusals despite completing 165/165;
+at 4/s it completed 32/32 with no refusals. An undrained run with 234 still
+outstanding failed, as did an invalid arm. See [counts and raw result
+hashes](evidence/workflows-post-base/c-identities.json).
 
 ### Mixed C: one-hour development screen
 
@@ -311,6 +360,32 @@ when safety later passes. The background waits retain timers but expire in
 24 hours instead of one, beyond the observed 3,943 s setup. A 100-parked
 SQLite check finished 13/13; deliberate incomplete seeding and missed lead
 both exited 1. The latter drained 120/120 with passing safety.
+
+### F: viewer load and telemetry
+
+`9a582def` exercises two versions, staggered viewers, timeline pages,
+comparisons and statistics. The initial end-of-drain cancellation coincided
+with 12 PostgreSQL and four Redis management history read errors, despite
+empty viewer error maps. Stop scheduling polls and allow those in progress
+to finish instead. Both kinds of error now fail the viewer arm. Synthetic
+ledgers also rejected missing call types, wrong viewer or checkpoint counts,
+lost authority and missing error counts.
+
+[Short development runs](evidence/workflows-post-base/f-operators.json)
+used 120 workflows, 4 slots, 10 ms bodies, 20 viewers and 1 s polls. Each
+had zero read errors, viewer errors and authority losses. These runs used the
+projected reads but predate `b3eacb39` and the Redis first-page optimization.
+They do not measure throughput retention against matched controls.
+
+| Store | Steps per run | List p95 / p99 ms | Detail p95 / p99 ms |
+|---|---:|---:|---:|
+| SQLite | 1 | 35 / 121 | 35 / 115 |
+| SQLite | 3 | 25 / 70 | 37 / 114 |
+| PostgreSQL | 3 | 443 / 596 | 407 / 572 |
+| Redis | 3 | 888 / 1,120 | 247 / 381 |
+
+PostgreSQL exceeded both 250 ms p95 targets; Redis exceeded the list p95
+and 1,000 ms p99 targets.
 
 ## Remaining gates
 

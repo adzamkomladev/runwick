@@ -939,5 +939,114 @@
       "Passed": 3
     },
     "failures": []
+  },
+  "wf-order/patched.trx": {
+    "start": "2026-12-14T12:17:11.4824767+01:00",
+    "finish": "2026-12-14T12:17:43.0566840+01:00",
+    "sha256": "9a5c3a785ece3649931e0360efc62673f55f86f700cb6c08a308319b939caedc",
+    "outcomes": {
+      "Passed": 60
+    },
+    "failures": []
+  },
+  "wf-order/old.trx": {
+    "start": "2026-12-14T12:15:45.0283332+01:00",
+    "finish": "2026-12-14T12:15:53.1622114+01:00",
+    "sha256": "41313b45643e2dffa0a2b0f0d16daad21ac563c602a626466621227d40e14e69",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Core.Tests.WorkflowSuspensionTests.Reordered_recovery_does_not_restore_replaced_ancestors_or_cut_a_single_dependency(deferred: False)",
+      "Runwick.Core.Tests.WorkflowSuspensionTests.Reordered_recovery_does_not_restore_replaced_ancestors_or_cut_a_single_dependency(deferred: True)"
+    ]
+  },
+  "wf-projections/Sqlite-rerun.trx": {
+    "start": "2026-12-14T12:13:06.3101891+01:00",
+    "finish": "2026-12-14T12:13:58.4645995+01:00",
+    "sha256": "aad523107b16ad99d392bef27b5f3cbbf34aab963be1a0054003261271d0b66b",
+    "outcomes": {
+      "Passed": 29
+    },
+    "failures": []
+  },
+  "wf-projections/Postgres-rerun.trx": {
+    "start": "2026-12-14T12:14:30.8851096+01:00",
+    "finish": "2026-12-14T12:16:37.3314439+01:00",
+    "sha256": "0768df9246889bd329957f978860e9e6bc590fee23c894990a88961204ced912",
+    "outcomes": {
+      "Passed": 29
+    },
+    "failures": []
+  },
+  "wf-projections/Redis-rerun.trx": {
+    "start": "2026-12-14T12:11:05.3984705+01:00",
+    "finish": "2026-12-14T12:12:39.8631326+01:00",
+    "sha256": "19542bfcb1bc673e2751975aa6fa24903e3cead7ae5d4dcfb57892b5b1f962ae",
+    "outcomes": {
+      "Passed": 29
+    },
+    "failures": []
+  },
+  "wf-pg-gate/patched-rerun.trx": {
+    "start": "2026-12-14T12:23:21.5052057+01:00",
+    "finish": "2026-12-14T12:24:23.2067478+01:00",
+    "sha256": "bdd701006aa673791c0a4be622f58baadb96d52696ae7e9e275b61af5c8d6770",
+    "outcomes": {
+      "Passed": 19
+    },
+    "failures": []
+  },
+  "wf-pg-gate/baseline.trx": {
+    "start": "2026-12-14T12:21:33.6704863+01:00",
+    "finish": "2026-12-14T12:21:53.5077756+01:00",
+    "sha256": "f984fb5275619ba48de6a8b0ccc02b015545276213add61ad6e3aecace6e528b",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowQueryBudgetTests.A_management_read_restarts_after_a_gate_update_or_times_out_while_the_gate_is_held(commit: True)",
+      "Runwick.Postgres.Tests.WorkflowQueryBudgetTests.A_management_read_restarts_after_a_gate_update_or_times_out_while_the_gate_is_held(commit: False)"
+    ]
+  },
+  "wf-purge-bytes/patched-postgres.trx": {
+    "start": "2026-12-14T12:26:20.3576836+01:00",
+    "finish": "2026-12-14T12:26:34.5589803+01:00",
+    "sha256": "79af4390b99b5b35d7a35a9100f2692c41cb7ad0feb4ca1d3c200b8f9556c457",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "wf-purge-bytes/patched-sqlite.trx": {
+    "start": "2026-12-14T12:26:49.5163381+01:00",
+    "finish": "2026-12-14T12:26:56.6807827+01:00",
+    "sha256": "be21786a67f94cb894be97e24421c22c3d51ccd6291c3c0bd76f7109ac6ad790",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "wf-purge-bytes/baseline-postgres.trx": {
+    "start": "2026-12-14T12:25:10.4672068+01:00",
+    "finish": "2026-12-14T12:25:23.0256020+01:00",
+    "sha256": "7950001ef380682c0e4a4a632e89cd41313283e81af0deeafe7f4a0116d57a8f",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowManagementTests.Retention_charges_uncompressed_superseded_JSON_bytes"
+    ]
+  },
+  "wf-purge-bytes/baseline-sqlite.trx": {
+    "start": "2026-12-14T12:25:45.0467906+01:00",
+    "finish": "2026-12-14T12:25:51.0543351+01:00",
+    "sha256": "3f2f2abb118e79ebddeffef0fbcc328a9931e0b494e1ba29e4b9ce62c09a4585",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowManagementTests.Retention_charges_UTF8_superseded_JSON_bytes"
+    ]
   }
 }

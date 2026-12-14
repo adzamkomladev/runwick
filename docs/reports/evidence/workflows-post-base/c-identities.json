@@ -1,0 +1,218 @@
+{
+  "postgres-wf": {
+    "sha256": "c744be24964ebe9bdc16c2727f17b36c5907fd8b9058c2155b5bbbe65dff4b4b",
+    "exitCode": 0,
+    "drained": true,
+    "rate": 30,
+    "seconds": 8,
+    "slots": 8,
+    "reconcile": {
+      "offered": 240,
+      "accepted": 240,
+      "refused": 0,
+      "unknown": 0,
+      "completed": 240,
+      "remaining": 0
+    },
+    "safety": {
+      "pass": true,
+      "acceptedWorkflowIdsMissing": 0,
+      "unexpectedOrRepeatedWorkflowIds": 0,
+      "storeCompleted": 240,
+      "ordinaryJobsFinished": null,
+      "ordinaryBodiesReturned": null
+    }
+  },
+  "redis-wf-retry": {
+    "sha256": "ca2d52f1bca543b1a63dad07d4e9c171fb02ed30fcba8fe9974d1c022bb2c543",
+    "exitCode": 0,
+    "drained": true,
+    "rate": 30,
+    "seconds": 8,
+    "slots": 8,
+    "reconcile": {
+      "offered": 240,
+      "accepted": 240,
+      "refused": 0,
+      "unknown": 0,
+      "completed": 240,
+      "remaining": 0
+    },
+    "safety": {
+      "pass": true,
+      "acceptedWorkflowIdsMissing": 0,
+      "unexpectedOrRepeatedWorkflowIds": 0,
+      "storeCompleted": 240,
+      "ordinaryJobsFinished": null,
+      "ordinaryBodiesReturned": null
+    }
+  },
+  "redis-wf": {
+    "sha256": "610bbdb4a801039ce61f593605d632b4b9a0c41a937da3d8eabb10c61449b205",
+    "exitCode": 1,
+    "drained": null,
+    "rate": null,
+    "seconds": null,
+    "slots": 8,
+    "reconcile": {
+      "offered": null,
+      "accepted": null,
+      "refused": null,
+      "unknown": null,
+      "completed": null,
+      "remaining": null
+    },
+    "safety": {
+      "pass": null,
+      "acceptedWorkflowIdsMissing": null,
+      "unexpectedOrRepeatedWorkflowIds": null,
+      "storeCompleted": null,
+      "ordinaryJobsFinished": null,
+      "ordinaryBodiesReturned": null
+    }
+  },
+  "sqlite-invalid": {
+    "sha256": "494b0099a7f314ce1369cfc7b028e98421f8e4811637c839f916d5bf7db18b04",
+    "exitCode": 1,
+    "drained": null,
+    "rate": null,
+    "seconds": null,
+    "slots": 8,
+    "reconcile": {
+      "offered": null,
+      "accepted": null,
+      "refused": null,
+      "unknown": null,
+      "completed": null,
+      "remaining": null
+    },
+    "safety": {
+      "pass": null,
+      "acceptedWorkflowIdsMissing": null,
+      "unexpectedOrRepeatedWorkflowIds": null,
+      "storeCompleted": null,
+      "ordinaryJobsFinished": null,
+      "ordinaryBodiesReturned": null
+    }
+  },
+  "sqlite-job": {
+    "sha256": "76cb89cf418d8a8289cd4968b9019ac4181c2f35a9b94165d735ccb15cdf5d66",
+    "exitCode": 0,
+    "drained": true,
+    "rate": 30,
+    "seconds": 8,
+    "slots": 8,
+    "reconcile": {
+      "offered": 240,
+      "accepted": 238,
+      "refused": 2,
+      "unknown": 0,
+      "completed": 238,
+      "remaining": 0
+    },
+    "safety": {
+      "pass": true,
+      "acceptedWorkflowIdsMissing": null,
+      "unexpectedOrRepeatedWorkflowIds": null,
+      "storeCompleted": 0,
+      "ordinaryJobsFinished": 238,
+      "ordinaryBodiesReturned": 238
+    }
+  },
+  "sqlite-mixed-retry": {
+    "sha256": "5ade3ff7e6f76034cf7bc16ef7d5cb8c6417e0366a30b929eb77398db872eaa2",
+    "exitCode": 0,
+    "drained": true,
+    "rate": 4,
+    "seconds": 8,
+    "slots": 8,
+    "reconcile": {
+      "offered": 32,
+      "accepted": 32,
+      "refused": 0,
+      "unknown": 0,
+      "completed": 32,
+      "remaining": 0
+    },
+    "safety": {
+      "pass": true,
+      "acceptedWorkflowIdsMissing": 0,
+      "unexpectedOrRepeatedWorkflowIds": 0,
+      "storeCompleted": 16,
+      "ordinaryJobsFinished": 16,
+      "ordinaryBodiesReturned": 16
+    }
+  },
+  "sqlite-mixed": {
+    "sha256": "4104cdad1f48dd6155f85012ab7720adacb92821ad96175fbf804b83d840d387",
+    "exitCode": 3,
+    "drained": true,
+    "rate": 30,
+    "seconds": 8,
+    "slots": 8,
+    "reconcile": {
+      "offered": 240,
+      "accepted": 165,
+      "refused": 75,
+      "unknown": 0,
+      "completed": 165,
+      "remaining": 0
+    },
+    "safety": {
+      "pass": false,
+      "acceptedWorkflowIdsMissing": 0,
+      "unexpectedOrRepeatedWorkflowIds": 0,
+      "storeCompleted": 120,
+      "ordinaryJobsFinished": 45,
+      "ordinaryBodiesReturned": 45
+    }
+  },
+  "sqlite-undrained": {
+    "sha256": "45e8be94cd6629353eaecf3f28f1f2e4c9b13a0143d1f821b02b8887ff8736ae",
+    "exitCode": 1,
+    "drained": false,
+    "rate": 30,
+    "seconds": 8,
+    "slots": 1,
+    "reconcile": {
+      "offered": 240,
+      "accepted": 240,
+      "refused": 0,
+      "unknown": 0,
+      "completed": 6,
+      "remaining": 234
+    },
+    "safety": {
+      "pass": false,
+      "acceptedWorkflowIdsMissing": null,
+      "unexpectedOrRepeatedWorkflowIds": null,
+      "storeCompleted": 6,
+      "ordinaryJobsFinished": null,
+      "ordinaryBodiesReturned": null
+    }
+  },
+  "sqlite-wf": {
+    "sha256": "b1cf14abeb36bd5b87dc133c28478c7faaa18a9dab82a8c3b74c11da2d56085f",
+    "exitCode": 0,
+    "drained": true,
+    "rate": 30,
+    "seconds": 8,
+    "slots": 8,
+    "reconcile": {
+      "offered": 240,
+      "accepted": 240,
+      "refused": 0,
+      "unknown": 0,
+      "completed": 240,
+      "remaining": 0
+    },
+    "safety": {
+      "pass": true,
+      "acceptedWorkflowIdsMissing": 0,
+      "unexpectedOrRepeatedWorkflowIds": 0,
+      "storeCompleted": 240,
+      "ordinaryJobsFinished": null,
+      "ordinaryBodiesReturned": null
+    }
+  }
+}
