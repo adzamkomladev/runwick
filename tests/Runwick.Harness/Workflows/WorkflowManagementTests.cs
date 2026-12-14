@@ -1270,13 +1270,16 @@ public abstract class WorkflowManagementTestsBase
         Assert.Equal(0, await RecordsLeftAsync(f, run));
     }
 
-    /// <summary>A run's detail records still stored, and 1 while it is still marked for purge; physical, so a record no read reaches counts.</summary>
+    /// <summary>Physical detail records, including a retained head if it still carries payloads or awaits purge.</summary>
     internal static async Task<long> RecordsLeftAsync(DriverFixture f, Guid run)
     {
         if (f.Kind == StoreKind.Redis)
         {
             var db = (await RedisServer.AdminAsync()).GetDatabase();
-            long n = 0;
+            var head = await db.HashGetAsync(RedisServer.Key(f.Application, $"wf:{run:N}"), ["doc", "input", "result"]);
+            var doc = JsonNode.Parse((string)head[0]!)!;
+            var fields = new[] { "Result", "ResultBytes", "ErrorMessage", "CleanupError", "CompensationError", "CompensationSteps" };
+            long n = head[1].IsNullOrEmpty && head[2].IsNull && fields.All(field => doc[field] is null) ? 0 : 1;
             foreach (var part in "stwixhvrcb")
             {
                 n += await db.HashLengthAsync(RedisServer.Key(f.Application, "wf:" + run.ToString("N") + ":" + part));
@@ -1292,7 +1295,11 @@ public abstract class WorkflowManagementTestsBase
 
         var tables = new[] { "wf_steps", "wf_step_attempts", "wf_waits", "wf_inbox", "wf_superseded", "wf_history", "wf_activations" };
         var sql = "SELECT " + string.Join(" + ", tables.Select(t => $"(SELECT count(*) FROM runwick.{t} WHERE run_id = @r)"))
-            + " + (SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND detail_purge_at IS NOT NULL)";
+            + """
+               + (SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND
+                  (detail_purge_at IS NOT NULL OR length(input) > 0 OR result IS NOT NULL OR error_message IS NOT NULL
+                   OR cleanup_error IS NOT NULL OR compensation_error IS NOT NULL OR compensation_steps IS NOT NULL))
+              """;
         return long.Parse((await WorkflowSql.TextAsync(f, sql, ("r", run)))[0], System.Globalization.CultureInfo.InvariantCulture);
     }
 
