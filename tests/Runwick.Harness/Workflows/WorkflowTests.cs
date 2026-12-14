@@ -361,22 +361,81 @@ public abstract class WorkflowTestsBase
         Assert.Equal(3, scripts.Count("invoke:early")); // start, wake, sleep timer: the stale timer never ran the handler
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(18)]
+    [Trait("Case", "WF02")]
+    public async Task A_saved_route_survives_source_changes_and_reversed_keyed_replay(int count)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wf_route"), Kind);
+        var scripts = new WorkflowScripts();
+        var expected = Enumerable.Range(0, count).Select(i => $"item-{i:D2}").ToArray();
+        var source = expected;
+        scripts.Scripts["route"] = async (wf, _) =>
+        {
+            var items = await wf.StepAsync("route", () =>
+            {
+                scripts.Hit("route");
+                return Task.FromResult(source);
+            });
+            var order = scripts.Count("invoke:route") == 1 ? items.AsEnumerable() : items.Reverse();
+            var shipped = await Task.WhenAll(order.Select(key => wf.StepAsync("ship", () =>
+            {
+                scripts.Hit("ship:" + key);
+                return Task.FromResult(key);
+            }, key: key)));
+            await wf.WaitForEventAsync<string>("release");
+            return string.Join(",", shipped);
+        };
+        WorkflowRunId run;
+        await using (var before = Host(f, scripts, "before"))
+        {
+            await before.StartAsync();
+            run = (await Client(before).StartAsync(new ScriptedWorkflow("route"))).RunId;
+            await WaitRunState(f, run, "waiting");
+            await before.StopAsync();
+        }
+
+        source = ["new-item"];
+        await using var after = Host(f, scripts, "after");
+        await Client(after).SignalAsync(run, "release", "ok", "release-1");
+        await after.StartAsync();
+        var result = await Client(after).WaitForResultAsync<string>(run).WaitAsync(Long);
+        Assert.Equal(WorkflowOutcomeStatus.Completed, result.Status);
+        Assert.Equal(string.Join(",", expected.Reverse()), result.Value);
+        Assert.Equal(1, scripts.Count("route"));
+        Assert.Equal(0, scripts.Count("ship:new-item"));
+        Assert.All(expected, key => Assert.Equal(1, scripts.Count("ship:" + key)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Case", "WF02")]
     [Trait("Case", "WF-MISMATCH")]
-    public async Task Renaming_a_step_between_activations_parks_in_needs_attention()
+    public async Task Changing_the_step_name_or_result_type_parks_before_another_effect(bool changeType)
     {
         await using var f = await DriverFixture.StartAsync(Ns("wf_mismatch"), Kind);
         var scripts = new WorkflowScripts();
-        var stepName = "reserve";
+        var changed = false;
         scripts.Scripts["m"] = async (wf, _) =>
         {
-            var name = stepName;
-            await wf.StepAsync(name, () =>
+            if (changed && changeType)
             {
-                scripts.Hit("body:" + name);
-                return Task.FromResult(1);
-            });
-            return (await wf.WaitForEventAsync<string>("go")).Value!;
+                await wf.StepAsync("reserve", () =>
+                {
+                    scripts.Hit("changed");
+                    return Task.FromResult("1");
+                });
+            }
+            else
+            {
+                await wf.StepAsync(changed ? "reserve-renamed" : "reserve", () => Task.FromResult(scripts.Hit(changed ? "changed" : "original")));
+            }
+            var message = await wf.WaitForEventAsync<string>("go");
+            await wf.StepAsync("publish", () => Task.FromResult(scripts.Hit("publish")));
+            return message.Value!;
         };
 
         await using var w = Host(f, scripts);
@@ -384,11 +443,13 @@ public abstract class WorkflowTestsBase
         var run = (await Client(w).StartAsync(new ScriptedWorkflow("m"))).RunId;
         await WaitRunState(f, run, "waiting");
 
-        stepName = "reserve-renamed"; // a deployment changed the code under a waiting run
+        changed = true; // a deployment changed the code under a waiting run
         await Client(w).SignalAsync(run, "go", "x", "m-1");
         await WaitRunState(f, run, "needs_attention");
         Assert.Equal([RunwickErrorCodes.WorkflowReplayMismatch], await Text(f, "SELECT error_code FROM runwick.wf_runs WHERE run_id = @r", run));
-        Assert.Equal(0, scripts.Count("body:reserve-renamed"));
+        Assert.Equal(1, scripts.Count("original"));
+        Assert.Equal(0, scripts.Count("changed"));
+        Assert.Equal(0, scripts.Count("publish"));
         Assert.Equal("needs_attention", (await Client(w).GetAsync(run))!.State);
         await WorkerHost.WaitUntil(() => UnfinishedActivations(f).GetAwaiter().GetResult() == 0, Long, "settled activation");
     }
