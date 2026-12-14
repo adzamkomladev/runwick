@@ -374,6 +374,14 @@ as known not applied. The harness did not retain the reason code. Keep the
 original classification in the evidence; either way the all-offers gate
 fails. Concurrent host load averaged 53.6 on eight reported CPUs.
 
+The preserved SQLite database contained all 7,200 odd workflow sequences
+and 5,270 distinct even ordinary job sequences. The 1,930 missing even IDs
+exactly match refusals, with no unknowns or harness skips. Grouping by
+scheduled minute (zero-based), minutes 26–33 account for 879 missing jobs
+and minute 29 for all 120 of its offers. The longest gap covers 167
+consecutive ordinary offers. These are scheduled times, not measurements
+of when admission ran. They show bursts but do not establish their cause.
+
 ### SQLite E: keyed fan-out
 
 `9919ba66` keeps handler continuations on the workflow pump. Two runs per
