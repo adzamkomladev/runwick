@@ -4388,5 +4388,32 @@
       "Passed": 3
     },
     "failures": []
+  },
+  "signal-parity/AspNetCore.trx": {
+    "start": "2026-12-14T18:53:06.8404364+01:00",
+    "finish": "2026-12-14T18:53:31.0399494+01:00",
+    "sha256": "0ae77f9c86d68d0a7cdc0cb8612d0566806e835a181b0c7adf5705be2d3cd35d",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "signal-parity/Cli.trx": {
+    "start": "2026-12-14T18:53:52.9835143+01:00",
+    "finish": "2026-12-14T18:54:22.8410062+01:00",
+    "sha256": "7e95a53dcba8ca5fa8a9a6f632aff3456b0dab17c6a2fefee2cace98c565b3fa",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "signal-parity/Dashboard.trx": {
+    "start": "2026-12-14T18:55:00.2181922+01:00",
+    "finish": "2026-12-14T18:55:29.6714481+01:00",
+    "sha256": "d63e800a8e816724314382743b7e793740dbbbe253954d04477bfe7dc68d39ea",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
   }
 }

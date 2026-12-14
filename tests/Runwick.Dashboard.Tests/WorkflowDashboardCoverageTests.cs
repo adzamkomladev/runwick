@@ -241,6 +241,12 @@ public sealed class WorkflowDashboardCoverageTests
             Assert.True(response.Headers.CacheControl?.NoStore);
             Assert.True(response.Headers.CacheControl?.Private);
             return System.Text.Json.Nodes.JsonNode.Parse((await Browser.JsonAsync(response)).GetRawText())!;
+        }, async (run, message, _) =>
+        {
+            using var response = await admin.PostAsync($"/runwick/workflows/{run}/signal",
+                new { message.EventName, message.Payload, message.WaitId, message.ExpectedRevision }, Guid.Parse(message.MessageId));
+            Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+            Assert.Equal($"/runwick/workflows/{run}", response.Headers.Location?.OriginalString);
         });
     }
 

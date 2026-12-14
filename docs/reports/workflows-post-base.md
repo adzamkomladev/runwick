@@ -815,6 +815,14 @@ the expected actors and reasons, and no private value in audit details
 or subsequent run reads. Neither changed generation or revision.
 HTTP and dashboard responses carried `private, no-store`.
 
+The follow-up `signal-parity` selection passed all nine combinations.
+Each transport delivered the approval. The session retried with a
+different value after partial delivery and the transport retried after
+completion. Both HTTP and CLI returned `duplicate`; the dashboard
+redirected to the same run. HTTP and dashboard sent the original wait
+and revision, while CLI used its run and message ID options. The
+audited result contained the original value.
+
 `ea615b06` makes the provider gate require operator and compensation
 reply recovery as well as all four first-proof profiles. Redis must
 also exercise both interrupted signal paths. The scheduled SQLite

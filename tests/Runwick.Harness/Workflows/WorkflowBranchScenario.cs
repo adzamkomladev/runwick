@@ -35,7 +35,7 @@ internal sealed class RepairHandler : IWorkflowHandler<RepairWorkflow, string>, 
 internal static class WorkflowBranchScenario
 {
     public static async Task GroupAsync(IManagementSession session, ManagementCaller caller, Func<Guid, Task<JsonNode>> detail,
-        Func<Guid, string, Task<JsonNode>> reveal)
+        Func<Guid, string, Task<JsonNode>> reveal, Func<Guid, WorkflowSignalRequest, bool, Task> signal)
     {
         var ct = TestContext.Current.CancellationToken;
         var run = (await session.StartWorkflowAsync(caller,
@@ -58,9 +58,15 @@ internal static class WorkflowBranchScenario
         }
 
         await Progress(0);
-        var approval = new WorkflowSignalRequest("approval", "m-approval", JsonValue.Create(Payload));
-        Assert.Equal("accepted", (await session.SignalWorkflowAsync(caller, run, approval, ct)).Disposition);
-        Assert.Equal("duplicate", (await session.SignalWorkflowAsync(caller, run, approval, ct)).Disposition);
+        var waiting = await session.GetWorkflowAsync(caller, run, ct);
+        var member = Assert.Single(waiting.OpenWaits, w => w.Kind == "member" && w.EventName == "approval");
+        var approval = new WorkflowSignalRequest("approval", Guid.CreateVersion7().ToString("D"), JsonValue.Create(Payload),
+            WaitId: member.WaitId, ExpectedRevision: waiting.Run.Revision);
+        await signal(run, approval, false);
+        // The binding is now stale. A retry, even after closure, must
+        // recognize the original message before inspecting that binding.
+        var resend = approval with { Payload = JsonValue.Create("changed") };
+        Assert.Equal("duplicate", (await session.SignalWorkflowAsync(caller, run, resend, ct)).Disposition);
         await Progress(1);
         var invalid = await Assert.ThrowsAsync<ManagementValidationException>(() =>
             session.SignalWorkflowAsync(caller, run, new WorkflowSignalRequest("webhook", "m-hook", JsonValue.Create("wrong")), ct));
@@ -74,6 +80,7 @@ internal static class WorkflowBranchScenario
         Assert.DoesNotContain(Payload, done.ToJsonString(), StringComparison.Ordinal);
 
         var original = (await session.GetWorkflowAsync(caller, run, ct)).Run;
+        await signal(run, resend, true);
         var value = await session.RevealWorkflowAsync(caller, run, false, new WorkflowRevealRequest("result", Reason: "session check"), ct);
         Assert.Equal(Payload + ":7", value.Value!.GetValue<string>());
         var response = await reveal(run, "transport check");

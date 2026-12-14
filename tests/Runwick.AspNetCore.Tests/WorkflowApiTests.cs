@@ -39,6 +39,12 @@ public sealed class WorkflowApiTests
             Assert.True(response.Response.Headers.CacheControl?.NoStore);
             Assert.True(response.Response.Headers.CacheControl?.Private);
             return response.Body!;
+        }, async (run, message, duplicate) =>
+        {
+            var response = await h.PostAsync($"workflows/{run}/signal", Users.Admin, message);
+            Assert.Equal(duplicate ? HttpStatusCode.OK : HttpStatusCode.Accepted, response.Status);
+            Assert.Equal(duplicate ? "duplicate" : "accepted", (string?)response.Body!["disposition"]);
+            Assert.Equal(message.MessageId, (string?)response.Body["messageId"]);
         });
     }
 

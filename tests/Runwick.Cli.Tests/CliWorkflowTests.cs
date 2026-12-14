@@ -48,6 +48,13 @@ public sealed class CliWorkflowTests
             var response = await h.AgentAsync("workflows", "reveal", run.ToString(), "--target", "result", "--reason", reason);
             Ok(response);
             return response.Result!;
+        }, async (run, message, duplicate) =>
+        {
+            var response = await h.RunAsync(["--agent", "workflows", "signal", "--run", run.ToString(), "--event", message.EventName,
+                "--message-id", message.MessageId, "--payload", "-", "--command-id", message.MessageId], stdin: message.Payload!.ToJsonString());
+            Ok(response);
+            Assert.Equal(duplicate ? "duplicate" : "accepted", (string?)response.Result!["disposition"]);
+            Assert.Equal(message.MessageId, (string?)response.Result["messageId"]);
         });
     }
 
