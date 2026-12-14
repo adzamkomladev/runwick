@@ -79,6 +79,30 @@ jobs:
           name: workflows-${{ matrix.store }}-pg${{ matrix.pg }}
           path: artifacts/workflows/
           if-no-files-found: error
+  workflow-hosts:
+    if: github.event_name == 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Recover file-backed SQLite workflows under each admission profile
+        run: dotnet test tests/Runwick.Sqlite.Tests -c Debug --filter "Case=WF-FIRST-PROOF" --logger "trx;LogFileName=Sqlite.trx" --results-directory artifacts/workflows
+      - run: python eng/check-workflow-trx.py artifacts/workflows/Sqlite.trx Sqlite Sqlite
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workflows-Sqlite-${{ matrix.os }}
+          path: artifacts/workflows/
+          if-no-files-found: error
   sqlite-win-x64:
     runs-on: windows-2025
     steps:
