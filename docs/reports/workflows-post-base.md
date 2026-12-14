@@ -457,6 +457,15 @@ record hashes. The operator trace, continuation, control and resolution
 selection passed 33/33. Enumerating message IDs still scales with chain
 history, and rerun still reads consumed records to relink them.
 
+`7cbdc8bc` reads open waits and at most one closed wait for the exact
+signal address. With 100 closed records the old path made three full-hash
+reads for a retired address, a different correlation and a duplicate.
+The new trace read no full wait hash and at most two individual records
+across the three calls. Redis passed 55/55, including interrupted expiry
+and removal of the new index; the separate correlated lifecycle case
+passed 1/1. This bounds the closed-history contribution, not the number
+of open waits.
+
 `15e70348` derives attempt maxima from Redis hash field names. The old
 claim trace showed a full hash read; the new trace showed a keys-only read,
 with maxima 12 and 3 for `one|two` and `one`. The management read still

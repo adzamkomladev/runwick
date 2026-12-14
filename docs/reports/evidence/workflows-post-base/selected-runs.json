@@ -1692,5 +1692,34 @@
       "Passed": 65
     },
     "failures": []
+  },
+  "signal/red.trx": {
+    "start": "2026-12-14T14:17:46.8628598+01:00",
+    "finish": "2026-12-14T14:17:52.8754328+01:00",
+    "sha256": "43814f0bac9cbd3fd6454e6a577ee29e674ba11f657654d9609e41ab5ae693d6",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Signals_read_open_waits_and_one_retirement_witness_not_closed_history"
+    ]
+  },
+  "signal/green.trx": {
+    "start": "2026-12-14T14:19:12.5880985+01:00",
+    "finish": "2026-12-14T14:24:16.9625202+01:00",
+    "sha256": "6581ac0ba2be050f09b0a7ae04e9a8ddeaa1f800b7e66e3f2aca60417a02a1f1",
+    "outcomes": {
+      "Passed": 55
+    },
+    "failures": []
+  },
+  "signal/correlated.trx": {
+    "start": "2026-12-14T14:24:31.7199699+01:00",
+    "finish": "2026-12-14T14:24:45.9091599+01:00",
+    "sha256": "8d57615124b73d3d1f1192c889021f26e93dac8d3b093d51574401e7be799f47",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }
