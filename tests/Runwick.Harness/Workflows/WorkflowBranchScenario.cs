@@ -35,11 +35,12 @@ internal sealed class RepairHandler : IWorkflowHandler<RepairWorkflow, string>, 
 internal static class WorkflowBranchScenario
 {
     public static async Task GroupAsync(IManagementSession session, ManagementCaller caller, Func<Guid, Task<JsonNode>> detail,
-        Func<Guid, string, Task<JsonNode>> reveal, Func<Guid, WorkflowSignalRequest, bool, Task> signal)
+        Func<Guid, string, Task<JsonNode>> reveal, Func<Guid, WorkflowSignalRequest, bool, Task> signal,
+        Func<WorkflowStartRequest, bool, Task<Guid>> start)
     {
         var ct = TestContext.Current.CancellationToken;
-        var run = (await session.StartWorkflowAsync(caller,
-            new WorkflowStartRequest(Guid.CreateVersion7(), "test.repair", JsonNode.Parse("""{"script":"group"}""")), ct)).RunId;
+        var request = new WorkflowStartRequest(Guid.CreateVersion7(), "test.repair", JsonNode.Parse("""{"script":"group"}"""));
+        var run = await start(request, false);
         const string Payload = "private-approval-134";
         async Task Progress(int received)
         {
@@ -59,6 +60,12 @@ internal static class WorkflowBranchScenario
 
         await Progress(0);
         var waiting = await session.GetWorkflowAsync(caller, run, ct);
+        Assert.Equal($"cmd:{request.CommandId:D}", waiting.BusinessId);
+        var replay = await session.StartWorkflowAsync(caller, request, ct);
+        Assert.Equal((run, "reused", waiting.Run.Revision), (replay.RunId, replay.Disposition, replay.Revision));
+        var conflict = await Assert.ThrowsAsync<ManagementConflictException>(() =>
+            session.StartWorkflowAsync(caller, request with { Input = JsonNode.Parse("""{"script":"bulk"}""") }, ct));
+        Assert.Equal(RunwickErrorCodes.CommandConflict, conflict.Code);
         var member = Assert.Single(waiting.OpenWaits, w => w.Kind == "member" && w.EventName == "approval");
         var approval = new WorkflowSignalRequest("approval", Guid.CreateVersion7().ToString("D"), JsonValue.Create(Payload),
             WaitId: member.WaitId, ExpectedRevision: waiting.Run.Revision);
@@ -80,7 +87,10 @@ internal static class WorkflowBranchScenario
         Assert.DoesNotContain(Payload, done.ToJsonString(), StringComparison.Ordinal);
 
         var original = (await session.GetWorkflowAsync(caller, run, ct)).Run;
+        Assert.Equal(run, await start(request, true));
         await signal(run, resend, true);
+        Assert.Empty((await session.ListWorkflowHistoryAsync(caller, run, cancellationToken: ct)).Items);
+        Assert.Empty((await session.ListAuditAsync(caller, new AuditQuery("workflow", run.ToString("D")), ct)).Items);
         var value = await session.RevealWorkflowAsync(caller, run, false, new WorkflowRevealRequest("result", Reason: "session check"), ct);
         Assert.Equal(Payload + ":7", value.Value!.GetValue<string>());
         var response = await reveal(run, "transport check");

@@ -8,6 +8,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowBranchScenario.cs" Link="Workflows\WorkflowBranchScenario.cs" />
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowComparisonScenario.cs" Link="Workflows\WorkflowComparisonScenario.cs" />
     <ProjectReference Include="..\..\src\Runwick.Dashboard\Runwick.Dashboard.csproj" />
     <ProjectReference Include="..\Runwick.Harness\Runwick.Harness.csproj" />
   </ItemGroup>

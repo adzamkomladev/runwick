@@ -31,6 +31,51 @@ public sealed class CliWorkflowTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_baseline_analysis_over_cli(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbaseline"), kind);
+        await using var h = await CliHost.StartAsync(f);
+        await WorkflowAnalysisTestsBase.CheckBaselineAsync(f, async run =>
+        {
+            var response = await h.AgentAsync("workflows", "analyze", run.ToString("D"), "--baseline");
+            Ok(response);
+            return response.Result!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_version_comparison_over_cli(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfversion"), kind);
+        await using var h = await CliHost.StartAsync(f);
+        await WorkflowAnalysisTestsBase.CheckVersionsAsync(f, async () =>
+        {
+            var response = await h.AgentAsync("workflows", "compare", "--name", "test.analysis", "--a-version", "1", "--b-version", "2");
+            Ok(response);
+            return response.Result!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_period_comparison_over_cli(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfperiod"), kind);
+        await using var h = await CliHost.StartAsync(f);
+        await WorkflowAnalysisTestsBase.CheckPeriodsAsync(f, async (a, b, c, d) =>
+        {
+            var response = await h.AgentAsync("workflows", "compare", "--name", "test.analysis", "--a-from", a, "--a-to", b, "--b-from", c, "--b-to", d);
+            Ok(response);
+            return response.Result!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF38")]
     public async Task Workflow_group_progress_over_cli(StoreKind kind)
     {
@@ -55,6 +100,13 @@ public sealed class CliWorkflowTests
             Ok(response);
             Assert.Equal(duplicate ? "duplicate" : "accepted", (string?)response.Result!["disposition"]);
             Assert.Equal(message.MessageId, (string?)response.Result["messageId"]);
+        }, async (request, replay) =>
+        {
+            var response = await h.RunAsync(["--agent", "workflows", "start", request.Name, "--input", "-", "--command-id",
+                request.CommandId.ToString()], stdin: request.Input!.ToJsonString());
+            Ok(response);
+            Assert.Equal(replay ? "reused" : "created", (string?)response.Result!["disposition"]);
+            return Guid.Parse(response.Result["runId"]!.GetValue<string>());
         });
     }
 

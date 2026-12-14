@@ -804,6 +804,21 @@ duration sample had zero completions but still aligned the older
 run's two steps. Full pages use an independent count and can reject
 incompatible denominators; this is not a cross-query snapshot.
 
+With source-generated comparison JSON, `typed-parity` passed 27/27
+across the three stores and HTTP, CLI and dashboard. Period and version
+cases compared the entire typed result with the session except the
+observation clock, including sparse data and unequal retention. Group
+cases started through each transport, reused the implicit command
+binding through the session, rejected a different input and returned
+the original run after completion without adding control history.
+
+`baseline-parity` passed 9/9. For a completed target with two keyed
+steps and four tries, each surface matched the session's entire analysis
+except its observation clock. Active and backoff totals matched durable
+attempt intervals. The baseline excluded the target, a waiting peer and
+another version. Four completed peers withheld the median; adding the
+fifth gave 3,000 ms for durations of one through five seconds.
+
 ### Operator receipts after sender replacement
 
 On each store `Every_operator_control_whose_reply_was_lost` now
@@ -1690,7 +1705,8 @@ None of these is a pass on a single release build.
 | WF36 | Base | Base | Base | Any-group winner |
 | WF37 | Added | Added | Added | One duration per resolved group, `2cd1266e`; earlier Redis race failure retained |
 | WF38 | Added | Added | Added | Absolute sleep and group progress, `1a2a5207`, `198548fb` |
-| WF39–40 | Base | Base | Base | Comparison and critical-path fixtures |
+| WF39 | Added | Added | Added | Period and version transport parity, filtered alignment and coverage race; see [comparison evidence](#comparison-regressions-and-transport-setup) |
+| WF40 | Base | Base | Base | Critical-path fixtures |
 | WF41 | Added | Added | Added | Usage panel on/off, `9f51e68b`, `7f8689d1`; Chromium rendering on all stores at `3c805468` |
 | WF42 | Partial | Partial | Partial | Forced timeout and development OBS-11 measurements; reference lease margin and overhead open |
 | WF43 | Partial | Partial | Partial | See isolated package drill; full integrated drills outstanding |

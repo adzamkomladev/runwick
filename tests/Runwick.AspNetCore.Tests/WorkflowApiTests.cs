@@ -19,6 +19,54 @@ public sealed class WorkflowApiTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_baseline_analysis_over_http(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbaseline"), kind);
+        await using var h = await MgmtHost.StartAsync(f);
+        Users.Seed(h);
+        await WorkflowAnalysisTestsBase.CheckBaselineAsync(f, async run =>
+        {
+            var response = await h.GetAsync($"workflows/{run}/analysis?baseline=true", Users.Admin);
+            Assert.Equal(HttpStatusCode.OK, response.Status);
+            return response.Body!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_version_comparison_over_http(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfversion"), kind);
+        await using var h = await MgmtHost.StartAsync(f);
+        Users.Seed(h);
+        await WorkflowAnalysisTestsBase.CheckVersionsAsync(f, async () =>
+        {
+            var response = await h.GetAsync("workflows/compare?name=test.analysis&aVersion=1&bVersion=2", Users.Admin);
+            Assert.Equal(HttpStatusCode.OK, response.Status);
+            return response.Body!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_period_comparison_over_http(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfperiod"), kind);
+        await using var h = await MgmtHost.StartAsync(f);
+        Users.Seed(h);
+        await WorkflowAnalysisTestsBase.CheckPeriodsAsync(f, async (a, b, c, d) =>
+        {
+            var response = await h.GetAsync($"workflows/compare?name=test.analysis&aFrom={a}&aTo={b}&bFrom={c}&bTo={d}", Users.Admin);
+            Assert.Equal(HttpStatusCode.OK, response.Status);
+            return response.Body!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF38")]
     public async Task Workflow_group_progress_over_http(StoreKind kind)
     {
@@ -45,6 +93,13 @@ public sealed class WorkflowApiTests
             Assert.Equal(duplicate ? HttpStatusCode.OK : HttpStatusCode.Accepted, response.Status);
             Assert.Equal(duplicate ? "duplicate" : "accepted", (string?)response.Body!["disposition"]);
             Assert.Equal(message.MessageId, (string?)response.Body["messageId"]);
+        }, async (request, replay) =>
+        {
+            var response = await h.PostAsync("workflows:start", Users.Admin, request);
+            Assert.Equal(replay ? HttpStatusCode.OK : HttpStatusCode.Created, response.Status);
+            Assert.Equal(replay ? "reused" : "created", (string?)response.Body!["disposition"]);
+            Assert.Equal(request.CommandId.ToString(), (string?)response.Body["commandId"]);
+            return Guid.Parse(response.Body["runId"]!.GetValue<string>());
         });
     }
 

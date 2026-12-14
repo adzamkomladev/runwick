@@ -22,6 +22,7 @@
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowTelemetrySafetyTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowContractTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowAnalysisTests.cs" Link="Workflows\%(Filename)%(Extension)" />
+    <Compile Include="..\Runwick.Harness\Workflows\WorkflowComparisonScenario.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowResolutionTests.cs" Link="Workflows\%(Filename)%(Extension)" />
     <Compile Include="..\Runwick.Harness\Workflows\WorkflowFaultTests.cs" Link="Workflows\%(Filename)%(Extension)" />
   </ItemGroup>

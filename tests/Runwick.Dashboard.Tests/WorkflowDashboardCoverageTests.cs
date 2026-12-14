@@ -220,6 +220,55 @@ public sealed class WorkflowDashboardCoverageTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_baseline_analysis_over_dashboard(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbaseline"), kind);
+        await using var h = await DashHost.StartAsync(f);
+        var browser = h.Browser(Users.Admin);
+        await WorkflowAnalysisTestsBase.CheckBaselineAsync(f, async run =>
+        {
+            var url = $"/runwick/workflows/{run}";
+            await browser.LoadAsync(url);
+            var page = await browser.VisitJsonAsync(url, Partial("WorkflowRun", "analysis"));
+            return System.Text.Json.Nodes.JsonNode.Parse(page.Props().GetProperty("analysis").GetRawText())!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_version_comparison_over_dashboard(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfversion"), kind);
+        await using var h = await DashHost.StartAsync(f);
+        var browser = h.Browser(Users.Admin);
+        await browser.LoadAsync("/runwick/workflows/compare");
+        await WorkflowAnalysisTestsBase.CheckVersionsAsync(f, async () =>
+        {
+            var page = await browser.VisitJsonAsync("/runwick/workflows/compare?name=test.analysis&aVersion=1&bVersion=2");
+            return System.Text.Json.Nodes.JsonNode.Parse(page.Props().GetProperty("comparison").GetRawText())!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF39")]
+    public async Task Workflow_period_comparison_over_dashboard(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfperiod"), kind);
+        await using var h = await DashHost.StartAsync(f);
+        var browser = h.Browser(Users.Admin);
+        await browser.LoadAsync("/runwick/workflows/compare");
+        await WorkflowAnalysisTestsBase.CheckPeriodsAsync(f, async (a, b, c, d) =>
+        {
+            var page = await browser.VisitJsonAsync($"/runwick/workflows/compare?name=test.analysis&aFrom={a}&aTo={b}&bFrom={c}&bTo={d}");
+            return System.Text.Json.Nodes.JsonNode.Parse(page.Props().GetProperty("comparison").GetRawText())!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF38")]
     public async Task Workflow_group_progress_over_dashboard(StoreKind kind)
     {
@@ -247,6 +296,13 @@ public sealed class WorkflowDashboardCoverageTests
                 new { message.EventName, message.Payload, message.WaitId, message.ExpectedRevision }, Guid.Parse(message.MessageId));
             Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
             Assert.Equal($"/runwick/workflows/{run}", response.Headers.Location?.OriginalString);
+        }, async (request, _) =>
+        {
+            const string list = "/runwick/workflows";
+            await admin.LoadAsync(list);
+            using var response = await admin.PostAsync(list + ":start", new { request.Name, request.Input }, request.CommandId);
+            Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+            return Guid.Parse(response.Headers.Location!.OriginalString.Split('/')[^1]);
         });
     }
 
