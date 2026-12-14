@@ -273,6 +273,25 @@ cli_list() { cli admin workflows list | jq -e --arg r "$run" 'any(.result.items[
 cli_get() { cli admin workflows get "$run" | jq -e '.result.run.state == "completed" and .result.run.version == 1 and .result.attributes.tenant == "acme"'; }
 cli_stats() { cli admin workflows stats --name order.fulfil | jq -e '.ok and .result.total >= 1'; }
 cli_compare() { cli admin workflows compare --name order.fulfil | jq -e '.ok'; }
+compare_versions() {
+  local run v step figures
+  for v in 1 2; do
+    run=$(cli admin workflows start consumer.quote --version "$v" --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
+      <<< '{"units":3}' | jq -er '.result.runId') || return 1
+    run_completes || return 1
+  done
+  # One completed sample per version: align logical steps but withhold duration percentiles.
+  figures='.a.runs == 1 and .b.runs == 1 and .a.durations == 1 and .b.durations == 1
+    and .a.durationP95Ms == null and .b.durationP95Ms == null
+    and [.steps[] | [.name,.change,.aRuns,.bRuns]] == [["legacy","removed",1,0],["quote","contract_changed",1,1],["rate","new",0,1]]'
+  cli admin workflows compare --name consumer.quote --a-version 1 --b-version 2 | jq -e ".result | $figures" || return 1
+  dash_json '/runwick/workflows/compare?name=consumer.quote&aVersion=1&bVersion=2' ".props.comparison | $figures" || return 1
+  step=$(cli admin workflows steps "$run" | jq -er '.result.items[] | select(.name == "rate" and .attempts == 2) | .stepId') || return 1
+  dash_json "/runwick/workflows/$run" ".props.analysis | .provisional == false and any(.criticalPath[]; .recordId == \"$step\")" \
+    WorkflowRun analysis || return 1
+  dash_json "/runwick/workflows/$run/steps/$step" '.props.step.attempts | length == 2 and .[0].outcome != "succeeded"
+    and .[1].outcome == "succeeded" and all(.[]; .usage.processCpuMicroseconds >= 0 and .usage.overlappingAttempts == 0)'
+}
 cli_attr() { # both raw replies go to the log first, so a refusal (ok:false) shows its error code
   local acme nobody
   acme=$(cli admin workflows list --attr tenant=acme) || true
@@ -447,6 +466,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
       check "interrupted bulk retry/cancel replays in order; stale and mistyped supplies fail before typed recovery" cli_repair
+      check "two pinned versions align across CLI and dashboard; the path links to both measured rate attempts" compare_versions
       check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
     fi
   fi

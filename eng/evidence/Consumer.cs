@@ -62,6 +62,8 @@ builder.Services.AddRunwick(r =>
     UseStore(r.Application("consumer"));
     r.AddWorkflow<FulfilOrder, FulfilOrderWorkflow>();
     r.AddWorkflow<ReleaseRequest, ReleaseHandler>();
+    r.AddWorkflow<QuoteV1, QuoteV1Handler>();
+    r.AddWorkflow<QuoteV2, QuoteV2Handler>();
     r.AddJob<SendReceipt>();
     r.AddHandler<SendReceipt, SendReceiptHandler>();
     r.AddJob<Ping>();
@@ -191,6 +193,36 @@ public sealed class PingHandler : IJobHandler<Ping>
 }
 
 public sealed record ApprovalHook(Guid RunId, bool Approved, string By, string MessageId);
+
+[WorkflowName("consumer.quote", Version = 1)]
+public sealed record QuoteV1(int Units) : IWorkflow<int>;
+
+[WorkflowName("consumer.quote", Version = 2)]
+public sealed record QuoteV2(int Units) : IWorkflow<int>;
+
+public sealed class QuoteV1Handler : IWorkflowHandler<QuoteV1, int>
+{
+    public async Task<int> RunAsync(QuoteV1 input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        var units = await wf.StepAsync("legacy", () => Task.FromResult(input.Units));
+        return await wf.StepAsync("quote", () => Task.FromResult(units * 10));
+    }
+}
+
+public sealed class QuoteV2Handler : IWorkflowHandler<QuoteV2, int>
+{
+    public async Task<int> RunAsync(QuoteV2 input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        var price = await wf.TryStepAsync("rate", async attempt =>
+        {
+            // Give the local service a measurable interval even at millisecond resolution.
+            await Task.Delay(TimeSpan.FromMilliseconds(50), attempt.CancellationToken);
+            return attempt.Attempt == 1 ? StepResult<int>.Retry("busy", TimeSpan.Zero) : StepResult<int>.Succeeded(10);
+        });
+        var quote = await wf.StepAsync("quote", () => Task.FromResult((long)input.Units * price.Value));
+        return checked((int)quote);
+    }
+}
 
 // WF43 exercises the public reusable-step and group APIs from packages only.
 [WorkflowName("consumer.release")]
