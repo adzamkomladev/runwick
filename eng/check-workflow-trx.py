@@ -19,9 +19,9 @@ if project == "Outbox":
     # The source-only tests always use a PostgreSQL destination. They cannot
     # stand in for the selected destination or its lost-acknowledgment proof.
     for source in ("Postgres", "Sqlite"):
-        if not any("A_start_staged_twice_with_a_lost_delivery_reply" in name
-                   and f"kind: {source}, store: {store}" in name for name in passed):
-            sys.exit(f"{store}: missing workflow outbox delivery from {source}")
+        for case in ("A_start_staged_twice_with_a_lost_delivery_reply", "Outbox_retries_during_workflow_pruning"):
+            if not any(case in name and f"kind: {source}, store: {store}" in name for name in passed):
+                sys.exit(f"{store}: missing {case} from {source}")
 if project in ("AspNetCore", "Cli", "Dashboard"):
     if not any("Workflow_branches_replay_one_command_and_audit_once" in name
                and f"kind: {store}" in name for name in passed):
