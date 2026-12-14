@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Runwick.Management;
+using Runwick.Protocol;
 using Runwick.Registration;
 using Runwick.Worker;
 using Runwick.Workflows;
@@ -549,6 +550,47 @@ internal static class WorkflowBench
 
     // ------------------------------------------------------------------------------------------------------------------- C
 
+    // Measure offer-clock lag separately from time spent in the producer.
+    // A stalled scheduler can turn an even stream into a burst at admission.
+    sealed class ProducerTiming
+    {
+        readonly LatencyReservoir _lag = new(4096), _accepted = new(4096), _refused = new(4096), _refusedLag = new(4096);
+        int _active, _peak;
+
+        public long Begin()
+        {
+            var active = Interlocked.Increment(ref _active);
+            int peak;
+            while (active > (peak = Volatile.Read(ref _peak)) && Interlocked.CompareExchange(ref _peak, active, peak) != peak)
+            {
+            }
+
+            return Stopwatch.GetTimestamp();
+        }
+
+        public void End(long due, long start, long end, bool? accepted)
+        {
+            Interlocked.Decrement(ref _active);
+            _lag.Add(Ms(start - due));
+            if (accepted is true)
+            {
+                _accepted.Add(Ms(end - start));
+            }
+            else if (accepted is false)
+            {
+                _refused.Add(Ms(end - start));
+                _refusedLag.Add(Ms(start - due));
+            }
+        }
+
+        public JsonObject Summary() => new()
+        {
+            ["peakConcurrentCalls"] = _peak, ["scheduleLagMs"] = WfProbe.Summary(_lag),
+            ["acceptedCallMs"] = WfProbe.Summary(_accepted), ["refusedCallMs"] = WfProbe.Summary(_refused),
+            ["refusedScheduleLagMs"] = WfProbe.Summary(_refusedLag),
+        };
+    }
+
     /// <summary>Open-loop offers by identity: scheduled time, accept time, accepted ID, refusal or unknown outcome.</summary>
     sealed class Offers
     {
@@ -569,7 +611,7 @@ internal static class WorkflowBench
 
     /// <summary>Offers on a fixed schedule (one phase after another), never waiting for replies; in-flight calls are capped.</summary>
     static async Task OfferAsync(Offers offers, IReadOnlyList<(double Rate, double Seconds)> phases, Func<long, Task<Guid>> offer, int maxInFlight,
-        long t0, Action<double>? onSecond = null)
+        long t0, Func<long, ProducerTiming>? timing = null)
     {
         long id = 0;
         var phaseStart = t0;
@@ -596,17 +638,32 @@ internal static class WorkflowBench
                 Interlocked.Increment(ref offers.InFlight);
                 _ = Task.Run(async () =>
                 {
+                    var producer = timing?.Invoke(my);
+                    var start = producer?.Begin() ?? 0;
                     try
                     {
-                        offers.Accepted[my] = await offer(my).ConfigureAwait(false);
-                        offers.AcceptMs.Add(Ms(Stopwatch.GetTimestamp() - due));
+                        var key = await offer(my).ConfigureAwait(false);
+                        var end = Stopwatch.GetTimestamp();
+                        producer?.End(due, start, end, true);
+                        offers.Accepted[my] = key;
+                        offers.AcceptMs.Add(Ms(end - due));
                     }
-                    catch (Exception ex) when (ex is WorkflowException or IRunwickError { Disposition: ErrorDisposition.KnownNotApplied })
+                    catch (Exception ex) when (ex is WorkflowException or StoreNotAppliedException or IRunwickError { Disposition: ErrorDisposition.KnownNotApplied })
                     {
-                        offers.Refused.AddOrUpdate(ex is WorkflowException w ? w.Code : ((IRunwickError)ex).Code, 1, (_, v) => v + 1);
+                        producer?.End(due, start, Stopwatch.GetTimestamp(), false);
+                        // Workflow starts can surface the store protocol directly.
+                        // Only the explicit not-applied type proves no commit (§03.9).
+                        var code = ex switch
+                        {
+                            StoreNotAppliedException refused => refused.Code,
+                            WorkflowException workflow => workflow.Code,
+                            _ => ((IRunwickError)ex).Code,
+                        };
+                        offers.Refused.AddOrUpdate(code, 1, (_, v) => v + 1);
                     }
                     catch (Exception ex)
                     {
+                        producer?.End(due, start, Stopwatch.GetTimestamp(), null);
                         offers.Unknown.AddOrUpdate(ex.GetType().Name, 1, (_, v) => v + 1);
                     }
                     finally
@@ -673,7 +730,7 @@ internal static class WorkflowBench
         var seconds = a.Double("seconds", 60);
         var warmup = a.Double("warmup-s", Math.Min(10, seconds / 5));
         if (arm is not ("job" or "wf" or "mixed") || !double.IsFinite(rate * seconds) || rate <= 0 || seconds <= 0
-            || !double.IsFinite(warmup) || warmup < 0 || warmup >= seconds || rate * seconds < 1)
+            || !double.IsFinite(warmup) || warmup < 0 || warmup >= seconds || rate * seconds < 1 || a.Int("max-inflight", 2000) <= 0)
         {
             throw new ArgumentException("C needs a job, wf or mixed arm, at least one offer and a positive measurement window.");
         }
@@ -709,7 +766,9 @@ internal static class WorkflowBench
                 }
             }
         });
-        await OfferAsync(offers, [(rate, seconds)], Offer, a.Int("max-inflight", 2000), t0).ConfigureAwait(false);
+        var jobTiming = new ProducerTiming();
+        var workflowTiming = new ProducerTiming();
+        await OfferAsync(offers, [(rate, seconds)], Offer, a.Int("max-inflight", 2000), t0, i => IsJob(i) ? jobTiming : workflowTiming).ConfigureAwait(false);
         var accepted = offers.Accepted.Count;
         var drained = await WaitUntilAsync(() => probe.Completed >= accepted, TimeSpan.FromSeconds(a.Double("drain-s", 60))).ConfigureAwait(false);
         await sampling.CancelAsync().ConfigureAwait(false);
@@ -720,6 +779,8 @@ internal static class WorkflowBench
         result["rate"] = rate;
         result["seconds"] = seconds;
         result["warmupSeconds"] = warmup;
+        result["producerCalls"] = a.Int("producer-calls", 2);
+        result["producerTiming"] = new JsonObject { ["job"] = jobTiming.Summary(), ["wf"] = workflowTiming.Summary() };
         result["drained"] = drained;
         result["reconcile"] = rec;
         result["completionsPerSec"] = Math.Round(Num(rec, "completedInWindow") / seconds, 1);
