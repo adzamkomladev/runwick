@@ -819,6 +819,30 @@ public sealed class RedisWorkflowTests
     }
 
     [Fact]
+    [Trait("Case", "WF03")]
+    public async Task A_start_retry_is_refused_after_a_workflow_read_observed_a_newer_history()
+    {
+        await using var f = await Start("wf_history");
+        await using var w = Host(f, new SuiteScripts());
+        var client = Client(w);
+        var input = new SuiteWorkflow("never");
+        var options = new WorkflowStartOptions { BusinessId = "order-1" };
+        var first = await client.StartAsync(input, options, Ct);
+        Assert.True(first.Created);
+        // A matching retry reads the binding at the post-start revision. No
+        // worker or ordinary job read is needed to witness this high-water mark.
+        Assert.Equal(new WorkflowStart(first.RunId, false), await client.StartAsync(input, options, Ct));
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        await db.HashSetAsync(RxClient.Meta(f.Application), "rev", "0");
+        var store = w.Services.GetRequiredService<RedisStore>();
+        await store.CheckHistoryAsync();
+        Assert.Equal("history_discontinuity", store.Runner.HistoryFailure);
+        var refused = await Assert.ThrowsAsync<StoreIncompatibleException>(() => client.StartAsync(input, options, Ct));
+        Assert.Contains("history_discontinuity", refused.Message, StringComparison.Ordinal);
+        Assert.Equal((1, 1), await Probe(f).CountsAsync());
+    }
+
+    [Fact]
     [Trait("Case", "WF22")]
     public async Task Batched_replay_keeps_missing_fields_in_position_and_checks_ownership()
     {

@@ -908,6 +908,7 @@ public abstract class WorkflowAnalysisTestsBase
     /// </summary>
     [Fact]
     [Trait("Case", "WF13")]
+    [Trait("Case", "WF03")]
     public async Task Start_receipts_and_business_bindings_survive_detail_expiry_and_the_audit_is_kept()
     {
         await using var f = await Start("wfan_bind");
@@ -949,6 +950,16 @@ public abstract class WorkflowAnalysisTestsBase
         {
             Assert.NotEqual("failed", (await retention.RunCleanupBatchAsync(f.Application, recordClass, new CleanupLimits(500, 1 << 20, TimeSpan.FromSeconds(10)), Ct)).Status);
         }
+
+        // Management starts use binding-lifetime proof, not a short-lived
+        // storage_commands receipt. Check both matching and changed requests
+        // after running ordinary receipt cleanup, through a fresh client.
+        await using var reader = Host(f, scripts, "start-retry");
+        var replay = await Session(reader).StartWorkflowAsync(Admin, viaSession, Ct);
+        Assert.Equal((second.RunId, "reused"), (replay.RunId, replay.Disposition));
+        var conflict = await Assert.ThrowsAsync<ManagementConflictException>(() =>
+            Session(reader).StartWorkflowAsync(Admin, viaSession with { BusinessId = "different" }, Ct));
+        Assert.Equal(RunwickErrorCodes.CommandConflict, conflict.Code);
 
         var audit = await session.GetAuditStatsAsync(Admin, cancellationToken: Ct);
         Assert.Contains(audit.Operations, o => o.Operation == "RevealPayload" && o.Count >= 1);
