@@ -350,6 +350,16 @@ internal interface IWorkflowStore
     /// <summary>The refusal of a signal bound to a wait that is no longer open at its address (24 §17.4).</summary>
     const string StaleWait = "stale_wait";
 
+    /// <summary>Under the write fence, validate the very same eligible wait that will consume the signal.
+    /// A buffered message cannot preserve a binding, and a stale binding takes precedence over retirement.</summary>
+    static void CheckSignalBinding(string? waitId, long? expectedRevision, string state, long revision, string? eligibleId)
+    {
+        if (waitId is not null && (state != "waiting" || (expectedRevision is { } rev && rev != revision) || eligibleId != waitId))
+        {
+            throw new WorkflowException(StaleWait, "The wait is no longer open at that address, or the run is not waiting.");
+        }
+    }
+
     /// <summary>
     /// Stores the message; wakes the run when it is waiting on an open wait for the address. Null when the run does not exist. A message
     /// ID already stored in the chain is <c>Duplicate</c> first, whatever the run's state. With <paramref name="waitId"/> the signal is

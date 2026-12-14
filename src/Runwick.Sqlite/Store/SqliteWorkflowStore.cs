@@ -1134,28 +1134,6 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             return SignalDisposition.RunClosed;
         }
 
-        // Bound to a wait (24 §17.4): under the write lock, the run is waiting (only then is the named wait resolved here; a buffered
-        // message keeps no binding), at the revision the caller saw, and that wait is open at this address.
-        if (waitId is not null && (run.State != "waiting" || (expectedRevision is { } rev && rev != run.Revision) || tx.Count(Q(tx, """
-            SELECT count(*) FROM runwick_wf_waits
-            WHERE run_id = @run AND wait_id = @wait AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
-              AND correlation_id IS @correlation AND (due_at IS NULL OR due_at > @now)
-            """).P("run", runId).P("wait", waitId).P("event", eventName).P("correlation", correlationId).P("now", tx.Now)) == 0))
-        {
-            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address, or the run is not waiting.");
-        }
-
-        // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
-        var (open, retired) = tx.One(Q(tx, """
-            SELECT coalesce(max(state = 'open'), 0), coalesce(max(state <> 'open' AND (kind = 'member' OR correlation_id IS NOT NULL)), 0)
-            FROM runwick_wf_waits
-            WHERE run_id = @run AND kind IN ('event', 'read', 'member') AND event_name = @event AND correlation_id IS @correlation
-            """).P("run", runId).P("event", eventName).P("correlation", correlationId), r => (r.Bool(0), r.Bool(1)));
-        if (retired && !open)
-        {
-            return SignalDisposition.Retired;
-        }
-
         // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins. Its contract is checked here.
         var wait = tx.One(Q(tx, """
             SELECT wait_id, kind, group_id, event_type FROM runwick_wf_waits
@@ -1164,6 +1142,21 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             ORDER BY created_at, wait_id LIMIT 1
             """).P("run", runId).P("event", eventName).P("correlation", correlationId).P("now", tx.Now).P("wait", waitId),
             r => (Id: r.GetString(0), Kind: r.GetString(1), Group: r.StrN(2), Type: r.StrN(3)));
+        IWorkflowStore.CheckSignalBinding(waitId, expectedRevision, run.State, run.Revision, wait.Id);
+        if (wait.Id is null)
+        {
+            // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
+            var (open, retired) = tx.One(Q(tx, """
+                SELECT coalesce(max(state = 'open'), 0), coalesce(max(state <> 'open' AND (kind = 'member' OR correlation_id IS NOT NULL)), 0)
+                FROM runwick_wf_waits
+                WHERE run_id = @run AND kind IN ('event', 'read', 'member') AND event_name = @event AND correlation_id IS @correlation
+                """).P("run", runId).P("event", eventName).P("correlation", correlationId), r => (r.Bool(0), r.Bool(1)));
+            if (retired && !open)
+            {
+                return SignalDisposition.Retired;
+            }
+        }
+
         if (accepts is not null && wait.Type is { } type && !accepts(type))
         {
             throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");

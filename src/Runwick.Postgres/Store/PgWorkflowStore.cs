@@ -967,29 +967,6 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             return SignalDisposition.RunClosed;
         }
 
-        // Bound to a wait (24 §17.4): under the run lock, the run is waiting (only then is the named wait resolved here; a buffered message
-        // keeps no binding), at the revision the caller saw, and that wait is open at this address.
-        if (waitId is not null && (run.State != "waiting" || (expectedRevision is { } rev && rev != run.Revision) || await Rows(conn, tx, """
-            SELECT 1 FROM runwick.wf_waits
-            WHERE run_id = @run AND wait_id = @wait AND state = 'open' AND kind IN ('event', 'read', 'member') AND event_name = @event
-              AND correlation_id IS NOT DISTINCT FROM @correlation::text AND (due_at IS NULL OR due_at > @now)
-            """, r => 1, ct, ("run", runId), ("wait", waitId), ("event", eventName), ("correlation", correlationId), ("now", run.Now)).ConfigureAwait(false) is []))
-        {
-            throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address, or the run is not waiting.");
-        }
-
-        // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
-        var (open, retired, pending) = (await Rows(conn, tx, """
-            SELECT coalesce(bool_or(state = 'open'), false), coalesce(bool_or(state <> 'open' AND (kind = 'member' OR correlation_id IS NOT NULL)), false),
-                   (SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @run AND consumed_by_wait IS NULL)
-            FROM runwick.wf_waits
-            WHERE run_id = @run AND kind IN ('event', 'read', 'member') AND event_name = @event AND correlation_id IS NOT DISTINCT FROM @correlation::text
-            """, r => (r.GetBoolean(0), r.GetBoolean(1), r.GetInt64(2)), ct, ("run", runId), ("event", eventName), ("correlation", correlationId)).ConfigureAwait(false)).Single();
-        if (retired && !open)
-        {
-            return SignalDisposition.Retired;
-        }
-
         // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins. Its contract is checked here.
         var wait = (await Rows(conn, tx, """
             SELECT wait_id, kind, group_id, event_type FROM runwick.wf_waits
@@ -998,14 +975,29 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             ORDER BY created_at, wait_id LIMIT 1
             """, r => (Id: r.GetString(0), Kind: r.GetString(1), Group: Text(r, 2), Type: Text(r, 3)), ct, ("run", runId), ("event", eventName),
             ("correlation", correlationId), ("now", run.Now), ("wait", waitId)).ConfigureAwait(false)).SingleOrDefault();
+        IWorkflowStore.CheckSignalBinding(waitId, expectedRevision, run.State, run.Revision, wait.Id);
         if (accepts is not null && wait.Type is { } type && !accepts(type))
         {
             throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
         }
 
-        if ((run.State != "waiting" || wait.Id is null) && pending >= WorkflowValues.MaxPendingSignals)
+        // Direct delivery proves the address is open and consumes no inbox capacity.
+        if (run.State != "waiting" || wait.Id is null)
         {
-            return SignalDisposition.InboxFull;
+            var (open, retired, pending) = (await Rows(conn, tx, """
+                SELECT coalesce(bool_or(state = 'open'), false), coalesce(bool_or(state <> 'open' AND (kind = 'member' OR correlation_id IS NOT NULL)), false),
+                       (SELECT count(*) FROM runwick.wf_inbox WHERE run_id = @run AND consumed_by_wait IS NULL)
+                FROM runwick.wf_waits
+                WHERE run_id = @run AND kind IN ('event', 'read', 'member') AND event_name = @event AND correlation_id IS NOT DISTINCT FROM @correlation::text
+                """, r => (r.GetBoolean(0), r.GetBoolean(1), r.GetInt64(2)), ct, ("run", runId), ("event", eventName), ("correlation", correlationId)).ConfigureAwait(false)).Single();
+            if (retired && !open)
+            {
+                return SignalDisposition.Retired;
+            }
+            if (pending >= WorkflowValues.MaxPendingSignals)
+            {
+                return SignalDisposition.InboxFull;
+            }
         }
 
         var seq = (await Rows(conn, tx, """

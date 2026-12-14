@@ -698,20 +698,14 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
 
             // A closed group member or correlated wait retires its address unless a new wait reopened it (24 §7.3).
             var address = run.Waits.Values.Where(w => w.Kind is "event" or "read" or "member" && w.EventName == eventName && w.CorrelationId == correlationId).ToList();
-            // A bound signal needs a waiting run: only then is the named wait resolved in this call (a buffered message keeps no binding).
-            if (waitId is not null && (run.State != "waiting" || (expectedRevision is { } rev && rev != run.Revision)
-                || !address.Any(w => w.WaitId == waitId && w.State == "open" && (w.DueAt is null || w.DueAt > now))))
-            {
-                throw new WorkflowException(IWorkflowStore.StaleWait, "The wait is no longer open at that address, or the run is not waiting.");
-            }
+            var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > now) && (waitId is null || w.WaitId == waitId))
+                .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
+            IWorkflowStore.CheckSignalBinding(waitId, expectedRevision, run.State, run.Revision, wait?.WaitId);
             if (!address.Any(w => w.State == "open") && address.Any(w => w.Kind == "member" || w.CorrelationId is not null))
             {
                 return Task.FromResult<SignalDisposition?>(SignalDisposition.Retired);
             }
 
-            // The oldest open wait for the address that is not yet due; at the cutoff instant the timeout wins. Its contract is checked here.
-            var wait = address.Where(w => w.State == "open" && (w.DueAt is null || w.DueAt > now) && (waitId is null || w.WaitId == waitId))
-                .OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal).FirstOrDefault();
             if (accepts is not null && wait?.EventType is { } type && !accepts(type))
             {
                 throw new WorkflowException(IWorkflowStore.SignalTypeMismatch, $"The payload does not bind to the declared type of event '{eventName}'.");
