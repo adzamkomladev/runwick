@@ -111,5 +111,62 @@
       "waterfall": false,
       "longLabel": false
     }
+  },
+  "serial": {
+    "sqlite-webkit": {
+      "logSha256": "170b47db108c57563169d0a5d711b194b32502c8147de5b05433d820f67f3d70",
+      "passed": 23,
+      "failedChecks": [],
+      "steps": true,
+      "waterfall": true,
+      "longLabel": true,
+      "browser": "webkit",
+      "version": "26.6",
+      "servedSha256": "40a60b108a728928ee580e54cfaa9abbf54e4a4db54d3ab81134fe7e8d513ed3"
+    },
+    "sqlite-chromium": {
+      "logSha256": "a40b7854c75a693f5d85f7257d4b81e6906d8c3190d81d42ce642ef851b84fb7",
+      "passed": 23,
+      "failedChecks": [],
+      "steps": true,
+      "waterfall": true,
+      "longLabel": true,
+      "browser": "chromium",
+      "version": "155.0.8059.12",
+      "servedSha256": "40a60b108a728928ee580e54cfaa9abbf54e4a4db54d3ab81134fe7e8d513ed3"
+    },
+    "sqlite-firefox": {
+      "logSha256": "9e47795983498acb5604b8955e1dd67e399b904f4787ce24240a0f2cf59fab9f",
+      "passed": 23,
+      "failedChecks": [],
+      "steps": true,
+      "waterfall": true,
+      "longLabel": true,
+      "browser": "firefox",
+      "version": "156.0",
+      "servedSha256": "40a60b108a728928ee580e54cfaa9abbf54e4a4db54d3ab81134fe7e8d513ed3"
+    },
+    "postgres-chromium": {
+      "logSha256": "a40b7854c75a693f5d85f7257d4b81e6906d8c3190d81d42ce642ef851b84fb7",
+      "passed": 23,
+      "failedChecks": [],
+      "steps": true,
+      "waterfall": true,
+      "longLabel": true,
+      "browser": "chromium",
+      "version": "155.0.8059.12",
+      "servedSha256": "40a60b108a728928ee580e54cfaa9abbf54e4a4db54d3ab81134fe7e8d513ed3"
+    },
+    "redis-chromium": {
+      "logSha256": "a40b7854c75a693f5d85f7257d4b81e6906d8c3190d81d42ce642ef851b84fb7",
+      "passed": 23,
+      "failedChecks": [],
+      "steps": true,
+      "waterfall": true,
+      "longLabel": true,
+      "browser": "chromium",
+      "version": "155.0.8059.12",
+      "servedSha256": "40a60b108a728928ee580e54cfaa9abbf54e4a4db54d3ab81134fe7e8d513ed3"
+    }
   }
 }

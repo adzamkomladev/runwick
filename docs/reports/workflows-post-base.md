@@ -1070,6 +1070,14 @@ and Firefox. Both full flows failed later, including a Chromium target
 crash. WebKit passed the Steps race but timed out opening Waterfall and
 never measured layout. No complete pass is inferred from those runs.
 
+After stopping idle test databases, the unchanged build passed 23/23
+checks in each of five serial runs: SQLite WebKit 26.6, Firefox 156.0
+and Chromium 155.0.8059.12, plus PostgreSQL and Redis Chromium.
+The [serial captures](evidence/workflows-post-base/browser-layout.json)
+verify each engine and the served JavaScript hash against `babf2602`.
+These 115 passes cover both pagers and both widths; they do not
+establish why the earlier browsers timed out or crashed.
+
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
 locked restore and Debug solution build passed. The separate SQLite Chromium
