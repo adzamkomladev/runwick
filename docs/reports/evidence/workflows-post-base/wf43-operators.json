@@ -458,6 +458,97 @@
           "observations": []
         }
       }
+    },
+    "shipping": {
+      "base": "3c805468",
+      "patchSha256": "c8666e4155cb5d3f9b9565dcb2f87f02a2505881058351531ba5c45b694937c5",
+      "packages": {
+        "Runwick.0.3.0.nupkg": "7909163ec790159c88205a76284fe6a9ba70fb5bba23f51a0d0cc1e068b0b490",
+        "Runwick.AspNetCore.0.3.0.nupkg": "f7129ee132daf0dcd6c056a58177dae3acb48a9f8439f30a26cf842f5c7e2065",
+        "Runwick.Cli.0.3.0.nupkg": "04cd7e3ccab06de7004d48ceb67b1fa4b6c3c5ca1342601dff0fc56d3bbe1530",
+        "Runwick.Contracts.0.3.0.nupkg": "12682a000c46805eac23ddf673c35dea1c52fd6d49efa1ef59709e66d53cc1b6",
+        "Runwick.Dashboard.0.3.0.nupkg": "5d6d35778197a75c7a217fe8fd9d1ec84126aa24676df64221f2680031cfbc0f",
+        "Runwick.OpenTelemetry.0.3.0.nupkg": "4bb32e0c5cc6d22e83ce760dad07785e49106549eefca4b9a225e640a9db82ae",
+        "Runwick.Outbox.0.3.0.nupkg": "dfa8b88c38a0afc6337a2fa4d7043837bb98a6aa3b9662477b522e579dab8243",
+        "Runwick.Outbox.Postgres.0.3.0.nupkg": "8223402515d1bd2d76853138b0f3ab2d8cc366fc02b726defb8560a56787fc41",
+        "Runwick.Outbox.Sqlite.0.3.0.nupkg": "09410328bdbe276c3012b4c8d88d77632773401b74d06dc541cafb773e77e0a9",
+        "Runwick.Postgres.0.3.0.nupkg": "35cff8ccc93a7bce8279d5de854c0bbb3e2746992a202eb005488ec7196afb5c",
+        "Runwick.Redis.0.3.0.nupkg": "b99c08efa6632b263182e84f13a56db41905e9e7f2f1223d32f589a807592b47",
+        "Runwick.Sqlite.0.3.0.nupkg": "c8ffe4290f828ac2fd9705eb5e44a5bb33131cc0bd085ad3cad5d84e10ef545f",
+        "Runwick.Testing.0.3.0.nupkg": "015b4ce3ca7c3eec49792d92cd4ba7ad9b41a1f7118ee19e5d22b957bc01f245"
+      },
+      "packageSource": "wf43-supply",
+      "stores": {
+        "postgres": {
+          "summarySha256": "20ddc5f2ed56737177df2db34bd7a7de87abd0a74d942ecfe49e0d2af247a3a3",
+          "logSha256": "ae6302d5397ee9dcd3f2707eec8a13884f3eadbafdfdcae35a4d26e6854f87fa",
+          "passed": 38,
+          "failed": [],
+          "traceFiles": 98,
+          "inetCalls": 253,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 113,
+            "/v1/traces": 29
+          },
+          "cut": [
+            "before"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge nonidempotent cut: calls=1 distinctKeys=1 effects=1",
+            "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2",
+            "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2"
+          ]
+        },
+        "sqlite": {
+          "summarySha256": "c79efb11680d31822062f4dad94c59b826ace5759cf976e515d0dc08a4964afa",
+          "logSha256": "9d0de6b2e1a779d8d35e3c1dc275b0b638b608ad656b61d91a5fbbdf03f1020e",
+          "passed": 38,
+          "failed": [],
+          "traceFiles": 106,
+          "inetCalls": 248,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 113,
+            "/v1/traces": 30
+          },
+          "cut": [
+            "before"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge nonidempotent cut: calls=1 distinctKeys=1 effects=1",
+            "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2",
+            "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2"
+          ]
+        },
+        "redis": {
+          "summarySha256": "e20eb2a48da8f18eded0af917317dab3392e5d6c2ae228178f2115483237c72b",
+          "logSha256": "80fe2896b2afbdd880223aebf7fd2b839b15b22f70596c848f3c330df25f38fe",
+          "passed": 38,
+          "failed": [],
+          "traceFiles": 97,
+          "inetCalls": 228,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 95,
+            "/v1/traces": 21
+          },
+          "cut": [
+            "before"
+          ],
+          "sameBinding": true,
+          "lostApproval": true,
+          "observations": [
+            "charge nonidempotent cut: calls=1 distinctKeys=1 effects=1",
+            "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2",
+            "charge nonidempotent resumed: calls=2 distinctKeys=1 effects=2"
+          ]
+        }
+      }
     }
   }
 }

@@ -440,6 +440,15 @@ the signal after completion returned `Duplicate`. Restoring the separate
 legacy backup preserved store identity, allowed v0.3.0 to finish the original
 jobs and removed the post-backup job. Rerun on the release candidate.
 
+The [integrated package rehearsal](evidence/workflows-post-base/integrated-packages.json)
+at `3c805468` repeated the same checks in the same order: PostgreSQL
+43/43, SQLite 43/43, Redis 44/44, including five shared setup checks.
+The old and new feeds both use version 0.3.0; the ledger identifies
+their packages by SHA-256. Graph, canonical vectors, snippet sync and the
+workflow sample passed. The Linux single-file publish left six portable
+lock files modified in the detached checkout, adding runtime-specific
+entries and the CLI's ILLink dependency.
+
 `c02c4b2e` also plants a pending dispatch, payload and policy snapshot in a
 revision-4 SQLite fixture and executes the job once after migration. Both
 audit-sequence variants passed. The fixture copies unchanged job tables
@@ -524,6 +533,16 @@ try, the receipt ran once, and the post-completion signal was a duplicate.
 The 297 traces recorded 715 loopback calls and no DNS. This version
 appended both peers' calls to one host trace per store. The local receiver
 counted 73 trace and 319 metric requests without the private marker.
+
+`ab4252ed` adds the opposite cut. The `shipping` control used the earlier
+`supply` feed and a fake payment service that **ignores** idempotency
+keys. Each store passed 38/38 checks. Killing the worker after the effect
+but before the save produced two calls with the same key, **two external
+effects**, and only one saved charge. The durable result cannot guarantee
+an external service charged only once. The webhook aborted the accepted
+approval response; the immediate retry returned `Duplicate`. One shipment
+remained in flight until the other's second try, and the receipt ran once.
+All 729 observed network calls were loopback with no DNS.
 
 ## CI and browser checks
 
@@ -875,6 +894,27 @@ verified the flags. A synthetic profile based on the first PostgreSQL
 round passed; missing or swapped flags, a wrong producer count, a candidate
 as control and zero rounds failed. The wrapper rejected both profile
 overrides and aborted before execution on a failed lock acquisition.
+
+The frozen A plan used 16 and 64 slots for drain but only 16 for live
+traffic. `025dbbe7` adds the missing 64-slot live group. Each round now
+has 12 samples: two modes × two slot counts × three registration arms.
+Repeat with `WF22_EXTRA=--trace` in a separate directory for pickup p99;
+tracing also enables additional server measurements on PostgreSQL.
+Finish p99 is available on live samples. Ratios divide each candidate
+by its own round's control before taking the median.
+
+Quick and standard synthetic plans passed with tracing off and on.
+Removing the 64-slot live group, changing worker or producer settings,
+mixing trace profiles or dropping a pickup observation failed. In a
+two-round test, failing the first control left only the second pair
+(pickup ratio 4, finish ratio 5). B still used committed steps per second
+against jobs per second. Tiny SQLite probes using the `2eec6285` build
+with the registration patch and the tagged control each returned eight
+pickup observations for eight drained jobs and ten for ten live jobs.
+A clean analyzer-enabled Release build of `025dbbe7` then repeated the
+probes with workflows registered. Pickup and finish trace counts matched
+8/8 and 10/10 respectively, with ten live finish latency observations.
+These probes verify the output format only.
 
 ### SQL B: short drain comparison
 

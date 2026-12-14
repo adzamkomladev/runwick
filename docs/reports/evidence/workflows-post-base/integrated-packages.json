@@ -1,0 +1,58 @@
+{
+  "commit": "3c805468c6f05d9491123c053757dd8b0ae34ccc",
+  "feeds": {
+    "old": {
+      "Runwick.0.3.0.nupkg": "3e24aa959ad74362e1b6a5c6fb5b583887769f2fa7e8277cab78bbe253d89efb",
+      "Runwick.AspNetCore.0.3.0.nupkg": "5afc69a462019304ba7dfc83c6dc9b27566c15caabb96ef55cd0d35853428741",
+      "Runwick.Cli.0.3.0.nupkg": "58126672562f888bf3f2a9f0bc24a4f2362438ae8cb321c15522dba7d0f0a9e2",
+      "Runwick.Contracts.0.3.0.nupkg": "63f4922c5ac9a643c7796b575dda8a3d5dd13af3266f9faaa1442610e19b1e1c",
+      "Runwick.Dashboard.0.3.0.nupkg": "a7d7e347245f8cd05fab216ea386b4311df005b6bf3a943041ec5d65901fc3d4",
+      "Runwick.OpenTelemetry.0.3.0.nupkg": "9129efbc2ce5ca1f31d095e9365a0f0dbf3a5e50e1afc74d14aa7a4ca6ffe6d9",
+      "Runwick.Outbox.0.3.0.nupkg": "5dfed6976301e9220b5dd747d86cd11588117065e4ad62b247a4c8bca78a7929",
+      "Runwick.Outbox.Postgres.0.3.0.nupkg": "22d7fb9928e7a6ffca6e4a6454c11f92491c13bbd7def73b4835cf0fea10c451",
+      "Runwick.Outbox.Sqlite.0.3.0.nupkg": "8c49d798ef23997954f90e3ff8e4b881a9b89d4bce0e1b6885d57b325a5b6f69",
+      "Runwick.Postgres.0.3.0.nupkg": "29c63617911f4dd2ebd7b1c02716a13d8b53cc92398cdd1e1d5abcc726775da2",
+      "Runwick.Redis.0.3.0.nupkg": "9706f362839b3eaa69c4cce459de8e346bc1424688dee559ed6217b48f177b7b",
+      "Runwick.Sqlite.0.3.0.nupkg": "aa327dd6dac8bd96b43b971c38146e5ff80f8e9964a0ed4b4ec3a71d5209587d",
+      "Runwick.Testing.0.3.0.nupkg": "ee63d5bcc949c8fa35f17088893e5d8ff2058c96b95e135fdac5a2140fe828e2"
+    },
+    "new": {
+      "Runwick.0.3.0.nupkg": "cb1116473cfe45b5d07b92ce8b413bd7a9954b38a46edbc47f353c0a29df012d",
+      "Runwick.AspNetCore.0.3.0.nupkg": "5ec682fcb50aa3fc51eed3979d12bfb7081e8d14149e0f80d8f64ff3259f2e29",
+      "Runwick.Cli.0.3.0.nupkg": "3a6188abf81aaccde2f9d073aecb638ee03d182139957eecda47a1a2cd000df2",
+      "Runwick.Contracts.0.3.0.nupkg": "2647cdec361318ef3fe05d7c7af11a6daf1977a15f165594103227415b7db4ad",
+      "Runwick.Dashboard.0.3.0.nupkg": "7c839211e4ac9f54a98b73fe1bca02fd4e2adb6b1ef2f82954ce72ce3d78af81",
+      "Runwick.OpenTelemetry.0.3.0.nupkg": "2bebaa42055dc9f280f3e70231430605c34305f1dea59fc12b1530b3c25bc575",
+      "Runwick.Outbox.0.3.0.nupkg": "da2b14abcb2a4483b0f6a833612d77d1f26502f48d963e61d8983533c6e9da36",
+      "Runwick.Outbox.Postgres.0.3.0.nupkg": "11871f36f1633630912a6ae5c094c9eb1b6b50fd04822695e5ee0c405ece96b6",
+      "Runwick.Outbox.Sqlite.0.3.0.nupkg": "7f6aaa386c507b2def479add11cc976e82cc7d9a55e531cc06de3a06abfa6213",
+      "Runwick.Postgres.0.3.0.nupkg": "5879f5f86d66edccf456b352fe80b3c59abcb1b1f94a9967a866123e645d4c39",
+      "Runwick.Redis.0.3.0.nupkg": "874ab094dd3713ea43ce7f3851c001a960dad52b454292b6e7532620fd0e145e",
+      "Runwick.Sqlite.0.3.0.nupkg": "e4d5d7743ab825b4c84baa85cc56a120b3cfaa1402bbe0e67b363523a94b0926",
+      "Runwick.Testing.0.3.0.nupkg": "39c917086d9e570c7b74c5e573f80c60f66a5f29bcb941861df682e4ed0b79f3"
+    }
+  },
+  "wf21": {
+    "postgres": {
+      "passed": 43,
+      "failed": 0,
+      "sameChecksAsWf21Dual": true,
+      "summarySha256": "2d1b53c0e0957a4a097c2131344f2e4bf8adcb5866f93740b039b4a3a403f40b",
+      "logSha256": "8f3cf508199b7a7fc5b5089c3d134707efb475ae8eb437f38ee5a4e0db8286ca"
+    },
+    "redis": {
+      "passed": 44,
+      "failed": 0,
+      "sameChecksAsWf21Dual": true,
+      "summarySha256": "9dc011d1d9592d291f3e6093be4a47e3d49950233fa7c0d6f23a1a553a365dc7",
+      "logSha256": "cd71fac67e242a2acef3ecaf12381e895a8dbe084c6d9d98e78362dde8162aac"
+    },
+    "sqlite": {
+      "passed": 43,
+      "failed": 0,
+      "sameChecksAsWf21Dual": true,
+      "summarySha256": "8f1c36e56fcb9df42496b724afa8c1399f145101bf663b450f3b1414bebfafae",
+      "logSha256": "ee6ee28f59610e86b8c83495e5a2f6ba390b1c7127ea8e85089908a092993975"
+    }
+  }
+}
