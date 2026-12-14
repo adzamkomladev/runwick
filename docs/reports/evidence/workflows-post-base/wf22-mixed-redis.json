@@ -1,0 +1,193 @@
+{
+  "system": "runwick",
+  "scenario": "c",
+  "arm": "mixed",
+  "store": "redis",
+  "slots": 4,
+  "startedUtc": "2026-12-14T09:53:29.8707466+00:00",
+  "rate": 6,
+  "seconds": 12,
+  "warmupSeconds": 2,
+  "drained": true,
+  "reconcile": {
+    "offered": 72,
+    "accepted": 72,
+    "refused": 0,
+    "refusedByCode": {},
+    "unknown": 0,
+    "unknownByType": {},
+    "skippedInFlightCap": 0,
+    "completed": 72,
+    "completedInWindow": 72,
+    "remaining": 0,
+    "measuredOffers": 60,
+    "measuredCompletedInWindowPct": 100,
+    "offerToCompletionMs": {
+      "count": 60,
+      "p50": 138.841,
+      "p95": 388.375,
+      "p99": 477.66,
+      "max": 477.66,
+      "mean": 154.882
+    },
+    "offerToAcceptMs": {
+      "count": 72,
+      "p50": 27.834,
+      "p95": 386.96,
+      "p99": 723.67,
+      "max": 723.67,
+      "mean": 74.828
+    }
+  },
+  "completionsPerSec": 6,
+  "backlogPerSecond": [
+    5,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0
+  ],
+  "latencies": {
+    "activationMs": {
+      "count": 36,
+      "p50": 85.892,
+      "p95": 611.708,
+      "p99": 840.851,
+      "max": 840.851,
+      "mean": 142.906
+    },
+    "checkpointMs": {
+      "count": 72,
+      "p50": 13.65,
+      "p95": 152.395,
+      "p99": 202.412,
+      "max": 202.412,
+      "mean": 29.926
+    },
+    "claimMs": {
+      "count": 36,
+      "p50": 17.539,
+      "p95": 165.369,
+      "p99": 352.541,
+      "max": 352.541,
+      "mean": 36.921
+    },
+    "duration:completed": {
+      "count": 36,
+      "p50": 171.164,
+      "p95": 1324.466,
+      "p99": 1780.746,
+      "max": 1780.746,
+      "mean": 332.396
+    },
+    "history.read.duration:activation,ok": {
+      "count": 36,
+      "p50": 17.555,
+      "p95": 185.398,
+      "p99": 352.606,
+      "max": 352.606,
+      "mean": 37.524
+    },
+    "history.read.size:activation,ok": {
+      "count": 36,
+      "p50": 1092,
+      "p95": 1092,
+      "p99": 1092,
+      "max": 1092,
+      "mean": 1091.861
+    },
+    "step.duration:succeeded": {
+      "count": 72,
+      "p50": 12.852,
+      "p95": 28.386,
+      "p99": 81.963,
+      "max": 81.963,
+      "mean": 16.018
+    },
+    "step.result.size": {
+      "count": 72,
+      "p50": 130,
+      "p95": 130,
+      "p99": 130,
+      "max": 130,
+      "mean": 130
+    },
+    "wake.delay:start": {
+      "count": 36,
+      "p50": 54.5,
+      "p95": 758.786,
+      "p99": 761.433,
+      "max": 761.433,
+      "mean": 154.931
+    }
+  },
+  "safety": {
+    "settleSeconds": 0.3,
+    "runStates": {
+      "completed": 36
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 36,
+    "observedCompleted": 36,
+    "storeCompleted": 36,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 20,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true,
+    "ordinaryJobsAccepted": 36,
+    "ordinaryJobsFinished": 36,
+    "ordinaryBodiesReturned": 36
+  },
+  "rssMiBPerSecond": [
+    98,
+    103,
+    104,
+    105,
+    105,
+    105,
+    106,
+    107,
+    108,
+    108,
+    109
+  ],
+  "counters": {
+    "ended:completed": 36,
+    "jobsFinished": 36,
+    "resumed:start": 36,
+    "settlement:confirmed": 36,
+    "spans:process": 72,
+    "spans:runwick.attempt.cleanup": 72,
+    "spans:runwick.begin": 72,
+    "spans:runwick.execute": 72,
+    "spans:runwick.retention.batch": 14,
+    "spans:runwick.workflow.activation": 36,
+    "spans:runwick.workflow.checkpoint": 72,
+    "spans:runwick.workflow.start": 36,
+    "spans:runwick.workflow.step": 72,
+    "spans:runwick.workflow.wake": 36,
+    "spans:send": 36,
+    "spans:settle load": 36,
+    "started": 36,
+    "step.attempts:succeeded": 72,
+    "step.resolutions:succeeded": 72
+  },
+  "exitCode": 0
+}

@@ -1,0 +1,59 @@
+{
+  "system": "runwick",
+  "scenario": "d",
+  "arm": "wf",
+  "store": "sqlite",
+  "slots": 1,
+  "startedUtc": "2026-12-14T10:15:11.4533477+00:00",
+  "parked": 200,
+  "due": 100,
+  "earlySignals": 20,
+  "seedSeconds": 11.53,
+  "seeded": false,
+  "seedParked": 51,
+  "safety": {
+    "settleSeconds": 0.9,
+    "runStates": {
+      "ready": 147,
+      "running": 1,
+      "waiting": 52
+    },
+    "activationJobsLive": {
+      "pending": 146,
+      "scheduled": 53,
+      "reserved": 0,
+      "running": 1
+    },
+    "expectedCompleted": 0,
+    "observedCompleted": 0,
+    "storeCompleted": 0,
+    "stuckEligibleRuns": 148,
+    "orphanActivations": 147,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 0,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": false
+  },
+  "counters": {
+    "parked:single": 63,
+    "resumed:start": 63,
+    "seed:historyBytes": 68849,
+    "seed:historyReads": 63,
+    "settlement:confirmed": 63,
+    "spans:process": 63,
+    "spans:runwick.attempt.cleanup": 63,
+    "spans:runwick.begin": 63,
+    "spans:runwick.execute": 63,
+    "spans:runwick.retention.batch": 14,
+    "spans:runwick.workflow.activation": 63,
+    "spans:runwick.workflow.start": 200,
+    "spans:runwick.workflow.wake": 63,
+    "spans:stage load": 263,
+    "started": 200
+  },
+  "exitCode": 1
+}

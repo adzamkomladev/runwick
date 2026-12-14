@@ -1,0 +1,82 @@
+{
+  "system": "runwick",
+  "scenario": "c",
+  "arm": "job",
+  "store": "sqlite",
+  "slots": 4,
+  "startedUtc": "2026-12-14T09:54:05.7351771+00:00",
+  "rate": 6,
+  "seconds": 3,
+  "warmupSeconds": 1,
+  "drained": true,
+  "reconcile": {
+    "offered": 18,
+    "accepted": 18,
+    "refused": 0,
+    "refusedByCode": {},
+    "unknown": 0,
+    "unknownByType": {},
+    "skippedInFlightCap": 0,
+    "completed": 18,
+    "completedInWindow": 18,
+    "remaining": 0,
+    "measuredOffers": 12,
+    "measuredCompletedInWindowPct": 100,
+    "offerToCompletionMs": {
+      "count": 12,
+      "p50": 143.877,
+      "p95": 383.883,
+      "p99": 383.883,
+      "max": 383.883,
+      "mean": 197.322
+    },
+    "offerToAcceptMs": {
+      "count": 18,
+      "p50": 57.173,
+      "p95": 688.616,
+      "p99": 688.616,
+      "max": 688.616,
+      "mean": 142.563
+    }
+  },
+  "completionsPerSec": 6,
+  "backlogPerSecond": [
+    8,
+    1
+  ],
+  "latencies": {},
+  "safety": {
+    "settleSeconds": 0.3,
+    "runStates": {},
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 0,
+    "observedCompleted": 0,
+    "storeCompleted": 0,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 0,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true
+  },
+  "counters": {
+    "jobsFinished": 18,
+    "spans:process": 18,
+    "spans:runwick.attempt.cleanup": 18,
+    "spans:runwick.begin": 18,
+    "spans:runwick.execute": 18,
+    "spans:runwick.retention.batch": 14,
+    "spans:send": 18,
+    "spans:settle load": 18
+  },
+  "exitCode": 0
+}

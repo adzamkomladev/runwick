@@ -1,0 +1,344 @@
+{
+  "system": "runwick",
+  "scenario": "e",
+  "arm": "wf",
+  "store": "redis",
+  "slots": 16,
+  "startedUtc": "2026-12-14T09:57:40.6422383+00:00",
+  "seedSeconds": 28.83,
+  "checkpoints": 1000,
+  "runs": 2,
+  "seeded": true,
+  "cold": {
+    "signalToResumeMs": {
+      "count": 2,
+      "p50": 680.705,
+      "p95": 829.171,
+      "p99": 829.171,
+      "max": 829.171,
+      "mean": 754.938
+    },
+    "storeCallsPerResume": {
+      "commandCalls": 3196,
+      "commandCallsPerRun": 1598,
+      "calls:hget": 2325,
+      "calls:hgetPerRun": 1162.5,
+      "calls:hmget": 6,
+      "calls:hmgetPerRun": 3,
+      "calls:evalsha": 169,
+      "calls:evalshaPerRun": 84.5
+    },
+    "historyReadsPerRun": 65,
+    "historyBytesPerRun": 131096,
+    "historyBytesDecoded": {
+      "count": 130,
+      "p50": 2080,
+      "p95": 2080,
+      "p99": 2080,
+      "max": 2080,
+      "mean": 2016.862
+    }
+  },
+  "warm": {
+    "signalToResumeMs": {
+      "count": 2,
+      "p50": 431.518,
+      "p95": 431.803,
+      "p99": 431.803,
+      "max": 431.803,
+      "mean": 431.66
+    },
+    "storeCallsPerResume": {
+      "commandCalls": 3127,
+      "commandCallsPerRun": 1563.5,
+      "calls:hget": 2318,
+      "calls:hgetPerRun": 1159,
+      "calls:hmget": 4,
+      "calls:hmgetPerRun": 2,
+      "calls:evalsha": 166,
+      "calls:evalshaPerRun": 83
+    },
+    "historyReadsPerRun": 66,
+    "historyBytesPerRun": 131100,
+    "historyBytesDecoded": {
+      "count": 132,
+      "p50": 2080,
+      "p95": 2080,
+      "p99": 2080,
+      "max": 2080,
+      "mean": 1986.364
+    }
+  },
+  "latencies": {
+    "cold:activationMs": {
+      "count": 2,
+      "p50": 405.175,
+      "p95": 433.169,
+      "p99": 433.169,
+      "max": 433.169,
+      "mean": 419.172
+    },
+    "cold:checkpointMs": {
+      "count": 2,
+      "p50": 9.644,
+      "p95": 10.618,
+      "p99": 10.618,
+      "max": 10.618,
+      "mean": 10.131
+    },
+    "cold:claimMs": {
+      "count": 2,
+      "p50": 215.742,
+      "p95": 250.464,
+      "p99": 250.464,
+      "max": 250.464,
+      "mean": 233.103
+    },
+    "cold:history.read.duration:activation,ok": {
+      "count": 130,
+      "p50": 1.532,
+      "p95": 22.008,
+      "p99": 216.674,
+      "max": 250.564,
+      "mean": 7.414
+    },
+    "cold:history.read.size:activation,ok": {
+      "count": 130,
+      "p50": 2080,
+      "p95": 2080,
+      "p99": 2080,
+      "max": 2080,
+      "mean": 2016.862
+    },
+    "cold:step.duration:succeeded": {
+      "count": 2,
+      "p50": 0.242,
+      "p95": 2.909,
+      "p99": 2.909,
+      "max": 2.909,
+      "mean": 1.575
+    },
+    "cold:step.result.size": {
+      "count": 2,
+      "p50": 1,
+      "p95": 1,
+      "p99": 1,
+      "max": 1,
+      "mean": 1
+    },
+    "cold:wait.duration:resolved": {
+      "count": 2,
+      "p50": 462.682,
+      "p95": 627.767,
+      "p99": 627.767,
+      "max": 627.767,
+      "mean": 545.224
+    },
+    "cold:wake.delay:wake": {
+      "count": 2,
+      "p50": 63.913,
+      "p95": 81.127,
+      "p99": 81.127,
+      "max": 81.127,
+      "mean": 72.52
+    },
+    "seed:activationMs": {
+      "count": 2,
+      "p50": 28023.471,
+      "p95": 28064.469,
+      "p99": 28064.469,
+      "max": 28064.469,
+      "mean": 28043.97
+    },
+    "seed:checkpointMs": {
+      "count": 2000,
+      "p50": 15.498,
+      "p95": 86.068,
+      "p99": 217.931,
+      "max": 634.261,
+      "mean": 26.616
+    },
+    "seed:claimMs": {
+      "count": 2,
+      "p50": 90.728,
+      "p95": 95.485,
+      "p99": 95.485,
+      "max": 95.485,
+      "mean": 93.107
+    },
+    "seed:history.read.duration:activation,ok": {
+      "count": 2,
+      "p50": 98.611,
+      "p95": 101.52,
+      "p99": 101.52,
+      "max": 101.52,
+      "mean": 100.066
+    },
+    "seed:history.read.size:activation,ok": {
+      "count": 2,
+      "p50": 1093,
+      "p95": 1093,
+      "p99": 1093,
+      "max": 1093,
+      "mean": 1093
+    },
+    "seed:step.duration:succeeded": {
+      "count": 2000,
+      "p50": 0.042,
+      "p95": 0.208,
+      "p99": 2.143,
+      "max": 17.975,
+      "mean": 0.138
+    },
+    "seed:step.result.size": {
+      "count": 2000,
+      "p50": 130,
+      "p95": 130,
+      "p99": 130,
+      "max": 130,
+      "mean": 130
+    },
+    "seed:wake.delay:start": {
+      "count": 2,
+      "p50": 315.412,
+      "p95": 317.816,
+      "p99": 317.816,
+      "max": 317.816,
+      "mean": 316.614
+    },
+    "warm:activationMs": {
+      "count": 2,
+      "p50": 425.308,
+      "p95": 444.275,
+      "p99": 444.275,
+      "max": 444.275,
+      "mean": 434.792
+    },
+    "warm:checkpointMs": {
+      "count": 2,
+      "p50": 3.183,
+      "p95": 84.118,
+      "p99": 84.118,
+      "max": 84.118,
+      "mean": 43.65
+    },
+    "warm:claimMs": {
+      "count": 2,
+      "p50": 42.899,
+      "p95": 50.152,
+      "p99": 50.152,
+      "max": 50.152,
+      "mean": 46.526
+    },
+    "warm:duration:completed": {
+      "count": 2,
+      "p50": 30215.799,
+      "p95": 30220.82,
+      "p99": 30220.82,
+      "max": 30220.82,
+      "mean": 30218.31
+    },
+    "warm:history.read.duration:activation,ok": {
+      "count": 132,
+      "p50": 3.434,
+      "p95": 12.012,
+      "p99": 43.047,
+      "max": 50.25,
+      "mean": 4.584
+    },
+    "warm:history.read.size:activation,ok": {
+      "count": 132,
+      "p50": 2080,
+      "p95": 2080,
+      "p99": 2080,
+      "max": 2080,
+      "mean": 1986.364
+    },
+    "warm:step.duration:succeeded": {
+      "count": 2,
+      "p50": 0.048,
+      "p95": 0.052,
+      "p99": 0.052,
+      "max": 0.052,
+      "mean": 0.05
+    },
+    "warm:step.result.size": {
+      "count": 2,
+      "p50": 1,
+      "p95": 1,
+      "p99": 1,
+      "max": 1,
+      "mean": 1
+    },
+    "warm:wait.duration:resolved": {
+      "count": 2,
+      "p50": 40.308,
+      "p95": 40.464,
+      "p99": 40.464,
+      "max": 40.464,
+      "mean": 40.386
+    },
+    "warm:wake.delay:wake": {
+      "count": 2,
+      "p50": 41.231,
+      "p95": 54.368,
+      "p99": 54.368,
+      "max": 54.368,
+      "mean": 47.799
+    }
+  },
+  "safety": {
+    "settleSeconds": 1,
+    "runStates": {
+      "completed": 2
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 2,
+    "observedCompleted": 2,
+    "storeCompleted": 2,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 2,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true
+  },
+  "counters": {
+    "cold:historyBytes": 262192,
+    "cold:historyReads": 130,
+    "ended:completed": 2,
+    "parked:single": 4,
+    "resumed:start": 2,
+    "resumed:wake": 4,
+    "seed:historyBytes": 2186,
+    "seed:historyReads": 2,
+    "settlement:confirmed": 6,
+    "signals:accepted": 4,
+    "spans:process": 6,
+    "spans:runwick.attempt.cleanup": 6,
+    "spans:runwick.begin": 6,
+    "spans:runwick.execute": 6,
+    "spans:runwick.retention.batch": 28,
+    "spans:runwick.workflow.activation": 6,
+    "spans:runwick.workflow.checkpoint": 2004,
+    "spans:runwick.workflow.signal": 4,
+    "spans:runwick.workflow.start": 2,
+    "spans:runwick.workflow.step": 2004,
+    "spans:runwick.workflow.wake": 6,
+    "started": 2,
+    "step.attempts:succeeded": 2004,
+    "step.resolutions:succeeded": 2004,
+    "warm:historyBytes": 262200,
+    "warm:historyReads": 132
+  },
+  "exitCode": 0
+}

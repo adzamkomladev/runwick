@@ -1,0 +1,196 @@
+{
+  "system": "runwick",
+  "scenario": "c",
+  "arm": "mixed",
+  "store": "postgres",
+  "slots": 4,
+  "startedUtc": "2026-12-14T09:53:08.4324410+00:00",
+  "rate": 6,
+  "seconds": 12,
+  "warmupSeconds": 2,
+  "drained": true,
+  "reconcile": {
+    "offered": 72,
+    "accepted": 72,
+    "refused": 0,
+    "refusedByCode": {},
+    "unknown": 0,
+    "unknownByType": {},
+    "skippedInFlightCap": 0,
+    "completed": 72,
+    "completedInWindow": 61,
+    "remaining": 0,
+    "measuredOffers": 60,
+    "measuredCompletedInWindowPct": 81.667,
+    "offerToCompletionMs": {
+      "count": 60,
+      "p50": 2298.064,
+      "p95": 3791.338,
+      "p99": 4142.792,
+      "max": 4142.792,
+      "mean": 2319.254
+    },
+    "offerToAcceptMs": {
+      "count": 72,
+      "p50": 248.524,
+      "p95": 748.289,
+      "p99": 906.402,
+      "max": 906.402,
+      "mean": 294.334
+    }
+  },
+  "completionsPerSec": 5.1,
+  "backlogPerSecond": [
+    7,
+    9,
+    14,
+    19,
+    16,
+    22,
+    17,
+    16,
+    7,
+    9,
+    10,
+    3
+  ],
+  "latencies": {
+    "activationMs": {
+      "count": 36,
+      "p50": 464.073,
+      "p95": 1744.321,
+      "p99": 2074.661,
+      "max": 2074.661,
+      "mean": 680.141
+    },
+    "checkpointMs": {
+      "count": 72,
+      "p50": 127.442,
+      "p95": 684.16,
+      "p99": 844.642,
+      "max": 844.642,
+      "mean": 207.442
+    },
+    "claimMs": {
+      "count": 36,
+      "p50": 197.62,
+      "p95": 438.69,
+      "p99": 864.359,
+      "max": 864.359,
+      "mean": 208.139
+    },
+    "duration:completed": {
+      "count": 36,
+      "p50": 2380.448,
+      "p95": 4042.22,
+      "p99": 4158.669,
+      "max": 4158.669,
+      "mean": 2471.674
+    },
+    "history.read.duration:activation,ok": {
+      "count": 36,
+      "p50": 197.651,
+      "p95": 438.705,
+      "p99": 864.437,
+      "max": 864.437,
+      "mean": 208.311
+    },
+    "history.read.size:activation,ok": {
+      "count": 36,
+      "p50": 1092,
+      "p95": 1092,
+      "p99": 1092,
+      "max": 1092,
+      "mean": 1091.861
+    },
+    "step.duration:succeeded": {
+      "count": 72,
+      "p50": 13.736,
+      "p95": 55.793,
+      "p99": 73.557,
+      "max": 73.557,
+      "mean": 18.846
+    },
+    "step.result.size": {
+      "count": 72,
+      "p50": 130,
+      "p95": 130,
+      "p99": 130,
+      "max": 130,
+      "mean": 130
+    },
+    "wake.delay:start": {
+      "count": 36,
+      "p50": 1510.363,
+      "p95": 2841.203,
+      "p99": 3122.482,
+      "max": 3122.482,
+      "mean": 1656.057
+    }
+  },
+  "safety": {
+    "settleSeconds": 1.4,
+    "runStates": {
+      "completed": 36
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 36,
+    "observedCompleted": 36,
+    "storeCompleted": 36,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 20,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true,
+    "ordinaryJobsAccepted": 36,
+    "ordinaryJobsFinished": 36,
+    "ordinaryBodiesReturned": 36
+  },
+  "rssMiBPerSecond": [
+    96,
+    100,
+    101,
+    101,
+    103,
+    106,
+    107,
+    109,
+    109,
+    111,
+    112,
+    113
+  ],
+  "counters": {
+    "ended:completed": 36,
+    "jobsFinished": 36,
+    "resumed:start": 36,
+    "settlement:confirmed": 36,
+    "spans:process": 72,
+    "spans:runwick.attempt.cleanup": 72,
+    "spans:runwick.begin": 72,
+    "spans:runwick.execute": 72,
+    "spans:runwick.retention.batch": 14,
+    "spans:runwick.workflow.activation": 36,
+    "spans:runwick.workflow.checkpoint": 72,
+    "spans:runwick.workflow.start": 36,
+    "spans:runwick.workflow.step": 72,
+    "spans:runwick.workflow.wake": 36,
+    "spans:send": 36,
+    "spans:settle load": 36,
+    "spans:stage load": 36,
+    "started": 36,
+    "step.attempts:succeeded": 72,
+    "step.resolutions:succeeded": 72
+  },
+  "exitCode": 0
+}

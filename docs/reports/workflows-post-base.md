@@ -1,0 +1,266 @@
+# Workflows post-base review — 14 December 2026
+
+**Decision: no-go.** The [B8 handoff](workflows-base.md) is frozen at
+`750d38a1d7ec1bc5d60e6e0bd3e508fb3ae3ea92`. The B and C performance gates failed on
+every store. No reference-host confirmation, extended mixed soak or single
+qualified candidate exists yet. The evidence below covers development builds.
+
+## Independent reproduction (P0)
+
+The requested Astra/Terra review used detached checkouts of the frozen commit.
+For regressions, copy only the indicated test bodies into the frozen tree first.
+Use fresh databases for the patched build: PostgreSQL 34, SQLite 5 and Redis 4
+are unreleased layouts edited in place. Do not reuse a B8 development database
+or an old PostgreSQL test template across these builds.
+
+The initial Debug filter covered the killed-worker one-slot proof, five
+lost-reply transitions, queue-scoped permissions, cancellation of a parked run,
+cleanup during a running body and upgrade from the previous layout:
+
+```sh
+filter='FullyQualifiedName~First_proof_charge|FullyQualifiedName~A_reply_lost_after_each_workflow_transition|FullyQualifiedName~Queue_scoped_grants_hold|FullyQualifiedName~Cancelling_a_parked_run|FullyQualifiedName~Cancellation_runs_the_checkpointed_cleanup|FullyQualifiedName~A_revision_33_store_upgrades_in_place|FullyQualifiedName~A_revision_4_store_upgrades_in_place|FullyQualifiedName~A_layout_3_store_upgrades_in_place'
+dotnet test "tests/Runwick.$store.Tests" -c Debug -m:2 --filter "$filter" --logger 'console;verbosity=normal'
+```
+
+| Store | Frozen results | Interpretation |
+|---|---|---|
+| PostgreSQL | 10/10 | Includes revision 33 upgrade. The injected lost-reply case does not test the wire-level ambiguity below. |
+| SQLite | 10/11; isolated lost replies 5/5 | `wf.Finish` saw `Fired = 0`, expected 1. A reader can see the commit before the worker reaches the after-commit hook. The test now waits for the hook and still requires exactly one firing. |
+| Redis | 11/11 with AOF always | The first fixture used an incompatible server configuration. The corrected run includes layout 3 upgrade. |
+
+## Findings and regression evidence (P1)
+
+Counts refer to separate runs, not a combined pass count. Each name below is a
+substring accepted by `dotnet test --filter FullyQualifiedName~…`.
+
+| Severity / invariant | Frozen observation | Change and evidence |
+|---|---|---|
+| High — undo must replay the target's history | `An_undo_cannot_skip` returned `(Completed, null)` for both a removed refund and a removed approval. | Persist a wait's scope through park and immediate resolution. Check only the current undo target before admitting an effect or saving its marker. Both variants now require `workflow_replay_mismatch` and no marker. |
+| High — child dispatch must match the recorded intent | `A_child_job_uses_the_payload` captured 7 but staged 42 after mutation of a nested array. | Stage an independent job decoded from the bytes used for the digest. The test now reads 7. |
+| High — PostgreSQL checkpoint commit ambiguity | `A_lost_checkpoint_commit_reply` failed with `NpgsqlException` / `EndOfStreamException`. A first experiment with worker services enabled passed on frozen code; a poll could take the drop. | Claim a real lease with services stopped, drop only the checkpoint COMMIT reply. Verify the saved rows under the live owner lock on a new connection before any retry. The passing case checks two bodies, two attempts, two revisions and the result. |
+| High — control receipts outlive step metadata | `Retry_gives_a_fresh_budget` returned `VersionConflict/ObservedNoEffect revision_conflict` on a supply resend after rerun deleted the step. | Fingerprint the caller's canonical JSON independently of the current type. The original generation replays, changed JSON conflicts and generation 2 has no supplied rows. PostgreSQL paired run with checkpoint case: 0/2 frozen → 2/2 patched. |
+| High — cancellation versus delayed retry | `Cancellation_before_a_delayed_retry_save` found `retry\|\|open` instead of `retry\|\|resolved` on all three providers. | Retire the handler's retry under the write fence, retaining cleanup retries. |
+| Medium — continuation deduplication | `A_message_consumed_before_continue` expected `Duplicate`, got `RunClosed` on Redis when resending to the predecessor. | Consult the chain's live business binding. Initial safety/control/lifecycle/group selection including cancellation and absolute sleeps: Redis 34/34, SQLite 48/48, PostgreSQL 35/35. |
+| Medium — admission drain | `A_clock_failure_while_checking` timed out at five seconds. | Complete the admission promise exceptionally. The patched test observes the fault rather than a hung drain. |
+| Medium — history bounds and wait intent | `A_patch_reserves_one` and `Negative_event_timeouts` both faulted their assertion-bearing handlers on frozen code. | Reserve capacity once per patch and per undo marker. Reject negative timeouts before consuming history; zero remains an immediate cutoff. |
+
+The frozen five-case core selection (undo ×2, child, patch and negative timeout)
+failed 5/5. The subsequent Core `FullyQualifiedName~Workflow` run passed 118/118,
+including the clock regression and `A_caller_transaction_result` (no second
+serialization after a committed transactional step). This run used an external
+artifact root populated with the repository assets needed by asset tests.
+Four selected ordinary worker tests passed; the broader worker-only attempt
+timed out and does not establish a pass.
+
+`56cf2ff5` contains the recovery, replay and receipt fixes. The next provider
+selection passed PostgreSQL 41/41, SQLite 40/40 and Redis 31/31. It included
+both cleanup-approval variants, the supply resend, transitions with lost
+replies, all three layout upgrades and both PostgreSQL proxy faults.
+
+The unsupported paused claim and cancellation from `needs_attention` failed
+on all three frozen stores. The Redis child-repair page bound also failed.
+After the fixes the lifecycle/control selection passed 29/29 on PostgreSQL
+and 29/29 on SQLite. Redis passed 45/47, including the three targeted fixes.
+The tied-due and wraparound timer repairs returned one repair too few. The
+isolated retry passed 3/3; the cause of the original failures is unresolved.
+
+After requiring the fixture to cancel exactly one pending job per wait and
+setting tied deadlines after shutdown, the shared three timer tests passed
+on PostgreSQL and SQLite and in ten fresh Redis runs (30/30). The broader
+Redis rerun passed 47/47. A separate Redis-only wraparound test failed in
+three of those ten repetitions (4, 6, 8). Its original 500 ms spacing did
+not ensure that only the first timer was due at the first page.
+`8e11d3fa` makes each deadline cross after the preceding page, checked
+against the Redis clock. Ten further fresh AOF-always servers passed all
+four timer cases each (40/40). [Selected TRX summaries](evidence/workflows-post-base/selected-runs.json)
+include both series, their input TRX hashes and failed case names.
+
+| Case / commit | Evidence |
+|---|---|
+| WF03 `cd4a0537` | Start proof after ordinary receipt cleanup, including changed intent from a fresh host, plus a Redis revision rewind observed through workflow calls: PostgreSQL 4/4, SQLite 4/4, Redis 5/5, Contract 3/3. Start receipts live as long as bindings and do not have the ordinary command TTL. |
+| WF06 `91f8631b` | At 255 buffered messages two senders raced for one slot. One stored its message; the other got `InboxFull` and later reused the same ID. A duplicate and a direct wake still worked when full. Core harness 32/32; SQLite query-plan test 1/1 after 10,000 consumed and 256 pending messages. |
+| WF07 `cab29289` | Default, claim-ahead 1, buffered finish and one activation per 5 s: 12/12 on three stores. Each kills the first owner after the charge, verifies one unrelated job while parked, then checks the exact stored history. The rated arm also requires a real deferral. |
+| WF06–08 `9c044c51` | The selection including inbox capacity, signal cutoff, duplicate delivery, one-slot wake versus timer, cancel versus finish and pause/resume versus cancel passed 6/6 per store. Six additional contract cases covered signal versus park and timeout (24/24 total). |
+| WF09 `349b2c98` | The first park dispatches a job to `children`; a child workflow finishes on `default`. Losing either reply left one job, one child workflow and three parent activations. Initial SQL assertions used a Redis-only probe; after switching to management reads both cases passed per store (6/6). |
+| WF09 `f0e6b447` | A waiting child prevents a parent rerun. After cancellation the child can complete independently. After a successful parent rerun the previous child cannot rerun or wake the replacement with a duplicate reply. Both variants passed per store (6/6). |
+| WF10/11 `4321cc38`, `3159f178` | Redis: 6/6 transition cases including continuation at five write cuts and a lost final reply. The successor received one pending delivery and retained deduplication. Expiry mark, record deletion and purge marker removal each recovered after the first write, preserved attributes and counted the expiry once (4/4 including adjacent retention coverage). |
+| WF12 `aa75d42a` | Skip, RunOnce and CatchUp × three stores: 9 workflow cases plus 9 adjacent schedule cases passed. Replaying materialization and resending a trigger with a different proposed job ID produced no extra jobs; completed runs matched the job IDs. |
+| WF16/28/34 `79c875f9`, `6e5bdb52` | The session and each of HTTP, CLI and dashboard POST endpoints exercised retry, typed supply, void skip, early wake and rerun. A generation-one receipt replay preserved generation two's failed quote. All nine store/transport cases passed, then 9/9 passed with compensation added: one refund, one undo marker, no eligible repeat, exact command history and audit counts. |
+| WF19 `5b305c4c` | Management type rejection increments the rejected signal counter. The initial Redis selection passed 22/23: the process-wide `later` counter saw 3 instead of 2. A concurrent management fixture uses that name too. Isolated listener collection with exact body and metric counts: Redis 23/23, PostgreSQL and SQLite 6/6 each. |
+| WF32/33 `381309b5` | Session versus HTTP, CLI and dashboard POST endpoints: fork and edit-and-rerun returned the same branch ID on resend, one audit and one history row per operation, and the expected original and replacement charge results. Including adjacent pause/resume/cancel cases, 18/18 passed. Nine initial CLI/dashboard host starts hit the inotify limit; both suites were rerun with the polling file watcher. These are endpoint tests, not browser coverage. |
+
+### PostgreSQL snapshot and write fence
+
+`7871809d` batches the seven claim snapshot reads. The checkpoint still
+locks the owner first and checks the live job in the following statement.
+The first PostgreSQL selection passed 23/23, including lease expiry while
+blocked and older attribute snapshots arriving late. The next selection
+passed 57/59. A cancellation's cleanup could advance the revision before a
+test read it; the all-group test could race a still-uncommitted timer when
+resuming. Comparing the command with its committed history and waiting for
+the paused group's resolution yielded 11/11 resolution cases plus 2/2
+repeats per store. The first Redis fixture rejected `aof-load-truncated=yes`;
+the passing runs used `no`.
+
+The broader optimized snapshot predates those race barriers. SQLite passed
+171 with one skip; PostgreSQL passed 155 with one skip and one `stale_revision`
+in the paused all-group case. That case passed on an isolated rerun. Both
+skips were opt-in million-run checks. These are separate runs, not a clean
+matrix on the latest tree.
+
+### Workflow telemetry cost (OBS-11)
+
+With enforcement off, the first SQLite Release screen ran 30 warmup workflows
+then 300 per off/on/on/off arm. Throughput was 80.19, 66.76, 55.30 and 52.39
+workflows/s. The paired ratios were 0.833 and 1.055 (geometric mean 0.937).
+Minimum settlement margin exceeded 49 s against a 25 s stop margin. PostgreSQL
+timed out waiting for warmup settlements after five minutes, before producing
+measurements. The first screen stopped there. These data do not qualify OBS-11.
+
+The instrumented retry recorded 30 PostgreSQL executions and staged finishes
+but only 22 confirmed settlements. Eight ordinary Finish attempts reported
+`InvalidState` after ownership ended. This is a settlement observation gap;
+it does not establish that eight stored workflow results were lost. Redis
+ratios were 1.188 and 0.658 (geometric mean 0.884, below target); SQLite
+ratios were 1.626 and 1.054 (1.309). Neither store crossed the 25 s stop
+margin. Enforcement was disabled on this shared host.
+
+## CI and browser checks
+
+`fc6d04fa` adds the store matrix and checks for an executed first proof. The
+SQLite lane passed 217 tests, skipped one and failed none across six projects;
+locked restore and Debug solution build passed. The separate SQLite Chromium
+smoke produced 62 pass lines, including a navigation note.
+`58c74757` requires the four admission profiles and three schedule policies
+on each store. All 21 single-case omissions failed the gate as intended.
+
+On frozen B8 the nine browser/store combinations produced 251 pass lines
+(including three notes) and one failure. SQLite Chromium timed out waiting
+for `main [data-skeleton]`. Firefox and WebKit each passed 11 checks on each
+store. `BuildAndPermissionTests` passed 11/11. These runs used the pinned
+Playwright CLI 0.1.22. A later pass alone does not clear the original timeout.
+
+With navigation responses held, a synthetic partial finish dismissed the
+overview skeleton on the earlier assets. This reproduction required waiting
+for route handlers during teardown. The updated assets ignored partial finishes
+but initially timed out on Workers; a fresh retry passed. Hover prefetch can
+serve a cached visit without reaching the route gate.
+
+## WF22 measurement integrity
+
+The frozen PostgreSQL C example `r2-steady-r200-body0-wf.json` recorded 34,279
+accepted, 4,815 completed in storage, 29,456 ready and 8 running. The final
+observed count was 4,913; the reported loss was 23, not 98. The harness read
+the changing counter at different times. This proves inconsistent sampling,
+not the eventual fate of those runs. Keep the original result failed.
+
+The corrected check takes one ID snapshot before each store read. Intentional
+short-drain runs on all three providers still failed safety with exit 1 and
+zero inferred lost effects. SQLite drained 240/240 in the positive control.
+The history sampler paged through 1,000 checkpoints on two runs. The recovery
+smoke completed 420/420, measuring 4 s after overload and 1 s after worker
+loss. These are harness checks on a shared host, not performance qualification.
+The refreshed `cd2aad0e` harness passed quick SQLite B, G and E; G finished
+420/420 and recorded 7 s and 4 s respectively. Reusing an evidence directory
+was refused without changing its hashes. Missing or duplicate ledger rows,
+reused result filenames and invalid G metrics failed validation. Failed B
+samples were excluded from medians and from both sides of paired ratios.
+
+The [development evidence](evidence/workflows-post-base/) contains the run JSON
+with command-line arguments removed. The mixed C screen alternated jobs and
+two-step workflows on four slots at 6 offers/s for 12 seconds, 10 ms bodies,
+2 s warmup, 45 s drain. All stores finished 36 jobs and 36 workflows with 72
+step attempts each. PostgreSQL finished 61/72 within the window. SQLite also
+finished 18/18 in each single-kind control.
+
+### SQLite E: keyed fan-out
+
+`9919ba66` keeps handler continuations on the workflow pump. Two runs per
+width, 100 checkpoints each, two slots and 10 ms bodies passed safety. All
+three widths recorded 9 cold and 10 warm history reads per run. These figures
+include process-wide work during the measured phase; peak RSS is cumulative.
+
+| Width | Allocated bytes/run cold / warm | CPU ms/run cold / warm | Peak RSS bytes |
+|---:|---:|---:|---:|
+| 1 (serial) | 3,201,856 / 3,534,484 | 88.84 / 68.17 | 104,235,008 |
+| 32 | 4,741,324 / 4,735,248 | 100.04 / 61.66 | 104,144,896 |
+| 100 | 3,252,588 / 4,327,432 | 92.34 / 37.54 | 100,540,416 |
+
+Width 101 was rejected for 100 checkpoints. A synthetic ledger verified
+round pairing and rejection of missing phase evidence, negative numbers
+and booleans. A separate mixed C smoke finished 32/32 after the pump change.
+
+### Redis E: server work versus replay reads
+
+The `redis-e-frozen` files use the B8 read script on the same instrumented
+development build as `redis-e-current`. The latter batches adjacent fields
+from one hash, up to 16 per HMGET. These are Redis 8.2 AOF-always runs.
+
+| Checkpoints × runs | Server commands/resume, cold / warm, before | After | History reads/run, both variants |
+|---|---:|---:|---:|
+| 100 × 4 | 312.25 / 287 | 221.25 / 228.25 | 9 / 10 |
+| 1,000 × 2 | 1,598 / 1,563.5 | 714.5 / 608.5 | 65 / 66 |
+
+All four safety checks passed. `INFO commandstats` includes Lua-internal
+commands. At 1,000 checkpoints cold HGET calls fell from 2,325 to 330 across
+two runs, but EVALSHA calls rose from 169 to 183. This demonstrates less
+server command work, not fewer network trips or a latency win. Redis safety
+and provider tests passed 29/29. The separate WF44 pass used one million
+attribute-index entries and three real runs.
+The revised fixture also writes completed documents, attribute hashes and
+management indexes. A reduced 10,000-document check passed list, stats and
+Compare, including the 10 → 5 intersection. The full fixture requires a
+dedicated server; the reduced run does not establish WF44 at one million.
+The separate sparse replay check in `24d5a806` passed with 35 requested
+fields, five present across batch boundaries, and a rejected non-owner.
+
+### SQL B: short drain comparison
+
+The [two-pair screen](evidence/workflows-post-base/sql-b.json) compared
+`56cf2ff5` to PostgreSQL snapshot batching and the SQLite covering index,
+before the later PostgreSQL fence change. Each arm drained 250 workflows at
+eight slots with 128-byte step results. All 16 arms passed safety. Host load
+was 46.7–76.7. Pair 2 reversed execution order; values below are baseline →
+candidate workflows/s in both columns.
+
+| Store | Steps | Pair 1 | Pair 2 |
+|---|---:|---:|---:|
+| PostgreSQL | 1 | 8.5 → 12.2 | 9.5 → 10.9 |
+| PostgreSQL | 10 | 3.7 → 3.3 | 3.4 → 4.0 |
+| SQLite | 1 | 34.6 → 22.9 | 24.7 → 19.5 |
+| SQLite | 10 | 8.1 → 9.0 | 21.1 → 13.2 |
+
+SQLite's one-step regression needs a quiet-host repeat. Neither this
+comparison nor the directionally positive PostgreSQL one-step figures
+establish the target ratio to ordinary jobs.
+
+### SQLite D: parked-run statistics
+
+The B8 failure stack stops in `CountRunsAsync` before sampling. In isolated
+SQLite 3.45.1 scratch measurements with 100,000 waiting runs, 1 KiB inputs
+and no writers, adding an expression index alone still took 2,308 ms median.
+Including the raw state columns made the expression index covering and
+avoided a temporary grouping tree: 42 ms median versus 401 ms for a plain
+covering index. These are five warmed queries per variant. They do not prove
+the end-to-end D gate, collector budget under writes or acceptable write cost.
+`39d9016b` passed 18/18 SQLite tests including the covering plan, 100,000
+waiting runs with zero then 1,000 overdue, and a forced management timeout.
+
+All three frozen PostgreSQL 100,000-run samples had `seeded: false` and
+`sleepsParkedBeforeDue: false`. They measured an outstanding initial backlog,
+not latency at equal parked populations. D now stops before adding due work
+on incomplete setup, records `seedParked`, and fails a missed deadline even
+when safety later passes. The background waits retain timers but expire in
+24 hours instead of one, beyond the observed 3,943 s setup. A 100-parked
+SQLite check finished 13/13; deliberate incomplete seeding and missed lead
+both exited 1. The latter drained 120/120 with passing safety.
+
+## Remaining gates
+
+Follow [handoff §18](workflows-base.md#18-known-gaps-and-residual-risks) and the
+[qualification plan](../plans/durable-workflows-test-plan.md). Outstanding
+work includes the complete same-build matrix, management surfaces and audit
+coverage, the Redis million-run case, retention and restore, telemetry cost,
+provider-specific B–F bottlenecks, mixed-load and fault soaks, reference-host
+pairs, packaging, upgrade and rollback. A passing subset or a retry does not
+clear these gates.
