@@ -16,6 +16,7 @@ namespace Runwick.Postgres.Tests;
 /// </summary>
 [Trait("Category", "Load")]
 [Trait("Item", "WF-B8")]
+[Collection("PlanMeasurements")]
 public sealed class WorkflowAttributeFilterScaleTests
 {
     const int Bulk = 1_000_000, Tenants = 1_000;
@@ -44,28 +45,35 @@ public sealed class WorkflowAttributeFilterScaleTests
         await using (var conn = new NpgsqlConnection(f.AdminConnectionString))
         {
             await conn.OpenAsync(Ct);
-            foreach (var sql in new[]
+            // Expanding (jsonb_populate_record(...)).* in the select list calls it once per column.
+            // A lateral function scan builds the whole copy once per generated run.
+            foreach (var (sql, expected) in new[]
             {
-                """
+                ("""
                 INSERT INTO runwick.wf_runs
-                SELECT (jsonb_populate_record(r, jsonb_build_object('run_id', gen_random_uuid(), 'business_id', 'bulk-' || g,
-                    'created_at', r.created_at - make_interval(secs => g)))).*
-                FROM runwick.wf_runs AS r, generate_series(1, @bulk) AS g WHERE r.run_id = @run
-                """,
-                """
+                SELECT copy.* FROM runwick.wf_runs AS r CROSS JOIN generate_series(1, @bulk) AS g
+                CROSS JOIN LATERAL jsonb_populate_record(r, jsonb_build_object('run_id', gen_random_uuid(), 'business_id', 'bulk-' || g,
+                    'created_at', r.created_at - make_interval(secs => g))) AS copy
+                WHERE r.run_id = @run
+                """, Bulk),
+                ("""
                 INSERT INTO runwick.wf_attributes (run_id, name, value)
                 SELECT run_id, 'tenant', 't' || (substr(business_id, 6)::integer % @tenants) FROM runwick.wf_runs WHERE business_id LIKE 'bulk-%'
                 UNION ALL
                 SELECT run_id, 'region', 'r' || (substr(business_id, 6)::integer / @tenants % 2) FROM runwick.wf_runs WHERE business_id LIKE 'bulk-%'
-                """,
-                "ANALYZE runwick.wf_runs", "ANALYZE runwick.wf_attributes",
+                """, 2 * Bulk),
+                ("ANALYZE runwick.wf_runs", -1), ("ANALYZE runwick.wf_attributes", -1),
             })
             {
                 await using var cmd = new NpgsqlCommand(sql, conn) { CommandTimeout = 600 };
                 cmd.Parameters.AddWithValue("bulk", Bulk);
                 cmd.Parameters.AddWithValue("tenants", Tenants);
                 cmd.Parameters.AddWithValue("run", template);
-                await cmd.ExecuteNonQueryAsync(Ct);
+                var affected = await cmd.ExecuteNonQueryAsync(Ct);
+                if (expected > 0)
+                {
+                    Assert.Equal(expected, affected);
+                }
             }
 
             // The list's statement shape (PgWorkflowStore.Filter) reads the attribute index and never scans the runs.
