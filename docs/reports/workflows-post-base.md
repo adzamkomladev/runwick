@@ -646,6 +646,16 @@ no outstanding ownership or eligible work. Across 355 trace files all
 1,038 network calls were loopback, with no DNS. The receivers recorded
 101 trace and 556 metric requests; the private marker check passed.
 
+Both pre-save controls passed 45/45 per store on the same packages
+with timer competition enabled, usage off and export off. The charge
+logs showed two calls with one key on each store. Deduplication left
+one external effect; ignoring the key left two. Both paths saved one
+charge. The stopped spans for the order identified by the CLI reported
+`Duplicate` for the signal and `stale` for the timer. The final snapshot
+had one receipt, five activation jobs and no open ownership. The two
+profiles recorded 387 and 386 loopback calls, respectively, and zero
+external or DNS calls.
+
 [Packed consumer checks](evidence/workflows-post-base/wf43-packed.json)
 passed 30/30 on each store using `b0cd3942` with the product patches from
 `7cbdc8bc` and `c48a7693` and the script from `120186d9`. The CLI resent

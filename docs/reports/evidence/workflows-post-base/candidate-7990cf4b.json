@@ -81,5 +81,87 @@
         "/v1/traces": 24
       }
     }
+  },
+  "before": {
+    "postgres": {
+      "passed": 45,
+      "sha256": "ef873c0b66e014a0885492b52be79ca972b25699b9f335fa85e117e1f49c8581",
+      "logSha256": "741dd36d59b1a45a59caa5c934c40c1e39ec65c874a0fd7a46f685b06ea1de9b",
+      "calls": 2,
+      "keys": 1,
+      "effects": 1,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 120,
+      "loopbackCalls": 133,
+      "externalOrDns": 0
+    },
+    "sqlite": {
+      "passed": 45,
+      "sha256": "9b484aa06c6a326f7b69edb8962770694506894de7792a3c7f2d5eaf81dad774",
+      "logSha256": "9bf5168c063298f3e886a8b5d2fe3a47a90366d2fa9beceab6f07c83e7f39e04",
+      "calls": 2,
+      "keys": 1,
+      "effects": 1,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 125,
+      "loopbackCalls": 123,
+      "externalOrDns": 0
+    },
+    "redis": {
+      "passed": 45,
+      "sha256": "b4f3cee2850fbb1b963e9367b395a0e47ae213f5a0346a338a4e54506f932a9b",
+      "logSha256": "afbcf408e8249e964fb6f1c36270a4ad5b4adb46d14b36c681d3d047a78b3ab3",
+      "calls": 2,
+      "keys": 1,
+      "effects": 1,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 117,
+      "loopbackCalls": 131,
+      "externalOrDns": 0
+    }
+  },
+  "nonidempotent": {
+    "postgres": {
+      "passed": 45,
+      "sha256": "eeaf46a911e24c2d1425c7547a2ff57aad52b3e7e80cfddecad3dfb713e8ce7f",
+      "logSha256": "c2b596544140d160923a9da8a069dea02b31c55aaedfcb5eabb34af97995e1d8",
+      "calls": 2,
+      "keys": 1,
+      "effects": 2,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 117,
+      "loopbackCalls": 131,
+      "externalOrDns": 0
+    },
+    "sqlite": {
+      "passed": 45,
+      "sha256": "066e29b4d31cb6bc92ecf3901422e3c12ebf17e3ac1430ab12a7353c2c9ec7a3",
+      "logSha256": "423fbdc629e59a831468aeef637e4249da3d2dd3a0cc1081107e716f390523f4",
+      "calls": 2,
+      "keys": 1,
+      "effects": 2,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 126,
+      "loopbackCalls": 124,
+      "externalOrDns": 0
+    },
+    "redis": {
+      "passed": 45,
+      "sha256": "a4e13709cd5e55f9e4a6ed80430c65203b93159c2b6facfb09eb87daeaace2e4",
+      "logSha256": "9d2eba83ea85bc7f5978ba274e589ce176e8d561eea481adc977994cc886131d",
+      "calls": 2,
+      "keys": 1,
+      "effects": 2,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 117,
+      "loopbackCalls": 131,
+      "externalOrDns": 0
+    }
   }
 }
