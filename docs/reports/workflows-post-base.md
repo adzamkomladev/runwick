@@ -125,6 +125,30 @@ ratios were 1.188 and 0.658 (geometric mean 0.884, below target); SQLite
 ratios were 1.626 and 1.054 (1.309). Neither store crossed the 25 s stop
 margin. Enforcement was disabled on this shared host.
 
+`4ce4ac42` fixes a reproducible PostgreSQL cause. With a one-connector pool,
+the handler committed its staged finish, disposed its connection and started
+an unrelated transaction before returning. Npgsql reused the transaction
+object. The worker mistook that second transaction for the caller's open
+transaction and skipped receipt resolution. The focused case observed zero
+`completionCommitted` events instead of one on the old code. Checking the
+original connection identity as well yielded 9/9 transactional completion
+cases, including rollback, an open caller transaction and a lost commit reply.
+
+The `9359fb26` workflow screen then completed on PostgreSQL 18 with **1,230
+unique settlements** across five arms. Off/on/on/off throughputs were
+16.58/19.70/20.13/25.63 workflows/s; ratios 1.188 and 0.785 (geometric mean
+0.966), minimum margin 47.61 s. To reproduce, run the Release Contract test
+`Workflow_activation_telemetry_overhead_and_lease_margin` with
+`RUNWICK_WF_OBS11=1`; reserve `RUNWICK_OBS11_ENFORCE=1` for the reference host.
+
+### Interrupted bulk controls
+
+`850132aa` passed 9/9 combinations of HTTP, CLI and dashboard with the three
+stores. Each case applied the first item, retried the list, then repeated the
+whole request after settlement. A stale cancellation was rejected in place;
+the other pause, retry, cancellation and subsequent resume each had one
+history and audit entry. A run added after selection was untouched.
+
 ## CI and browser checks
 
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
@@ -173,6 +197,27 @@ two-step workflows on four slots at 6 offers/s for 12 seconds, 10 ms bodies,
 step attempts each. PostgreSQL finished 61/72 within the window. SQLite also
 finished 18/18 in each single-kind control.
 
+### Mixed C: one-hour development screen
+
+**All three failed.** [Snapshot and counts](evidence/workflows-post-base/mixed-hour.json)
+are from tree `bfbe88f3`, before `39d9016b` and identity-level C reconciliation.
+The stores ran concurrently for 3,600 s, 4 offers/s alternating ordinary jobs
+and two-step workflows, 4 slots, 10 ms bodies, 30 s warmup, 180 s drain.
+
+| Store | Accepted and observed complete / 14,400 | Refused | Stored completed workflows | Exit |
+|---|---:|---:|---:|---:|
+| PostgreSQL | 14,298 | 102 | 7,200 | 3 |
+| Redis | 14,344 | 56 | 7,200 | 3 |
+| SQLite | 13,846 | 554 | unverified | 1 |
+
+All refusals were ordinary job `local_capacity_exceeded`. No offer had
+unknown disposition or hit the harness in-flight cap. PostgreSQL and Redis
+had zero reported lost effects, repeated bodies, duplicate completions,
+stuck runs and orphan activations, but failed the all-offers admission gate.
+SQLite observed 7,200 workflow settlements and 14,400 successful steps.
+The final `CountRunsAsync` exhausted its query-budget retries, so those
+observations lack a store safety check. These screens do not cover P2 faults.
+
 ### SQLite E: keyed fan-out
 
 `9919ba66` keeps handler continuations on the workflow pump. Two runs per
@@ -214,6 +259,12 @@ dedicated server; the reduced run does not establish WF44 at one million.
 The separate sparse replay check in `24d5a806` passed with 35 requested
 fields, five present across batch boundaries, and a rejected non-owner.
 
+`a3993634` avoids fetching consumed payloads merely to carry deduplication
+IDs across a continuation. A pause/resume reads the header without any run
+record hashes. The operator trace, continuation, control and resolution
+selection passed 33/33. Enumerating message IDs still scales with chain
+history, and rerun still reads consumed records to relink them.
+
 ### SQL B: short drain comparison
 
 The [two-pair screen](evidence/workflows-post-base/sql-b.json) compared
@@ -233,6 +284,12 @@ candidate workflows/s in both columns.
 SQLite's one-step regression needs a quiet-host repeat. Neither this
 comparison nor the directionally positive PostgreSQL one-step figures
 establish the target ratio to ordinary jobs.
+
+`74dac14f` combined SQLite checkpoint ownership and attribute ordering.
+Group tests passed 14/14. Transaction, safety and fault tests passed 43/45:
+two worker-kill cases timed out starting the peer. The isolated kill selection
+passed 8/8 with the same timeout (4.8–33.9 s per case). No stack was
+captured explaining the original timeouts.
 
 ### SQLite D: parked-run statistics
 
