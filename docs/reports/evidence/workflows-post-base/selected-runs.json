@@ -2205,5 +2205,32 @@
       "Passed": 2
     },
     "failures": []
+  },
+  "relay-gate/outbox.trx": {
+    "start": "2026-12-14T15:07:50.7665189+01:00",
+    "finish": "2026-12-14T15:08:43.0934837+01:00",
+    "sha256": "59e46f604d5df366f204c83b487f76bb9df638b88b348cc8220d01c6151031e3",
+    "outcomes": {
+      "Passed": 8
+    },
+    "failures": []
+  },
+  "pg-nightly/postgres-16.trx": {
+    "start": "2026-12-14T15:06:42.6669402+01:00",
+    "finish": "2026-12-14T15:08:17.7590140+01:00",
+    "sha256": "4765714049880fc92a886122b6efd2673fdd355d1b8776a2cff18d8ba1c4f50e",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "pg-nightly/postgres-17.trx": {
+    "start": "2026-12-14T15:08:53.1058561+01:00",
+    "finish": "2026-12-14T15:09:37.4648969+01:00",
+    "sha256": "ee854a19b4749ed7567915e20f9a56da8e93a3522322d3c42dd18c7d7f95aab2",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
   }
 }

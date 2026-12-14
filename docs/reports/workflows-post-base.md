@@ -306,6 +306,18 @@ smoke produced 62 pass lines, including a navigation note.
 `58c74757` requires the four admission profiles and three schedule policies
 on each store. All 21 single-case omissions failed the gate as intended.
 
+`6d561658` requires a lost-reply outbox case from each SQL source and a
+branch replay through each management transport for the selected destination.
+All eight outbox tests passed, including all six source/destination pairs.
+The gate accepted three relay and nine management results and rejected all
+15 individual omissions even with an unrelated passing test left in place.
+
+`c88c5f59` adds PostgreSQL 16 and 17 to the scheduled matrix. Local expansion
+gave five scheduled and three push jobs with distinct artifact names. With
+Testcontainers selecting each additional major, the correlated-request cut
+and rerun telemetry cases passed 2/2 on each. These are targeted checks;
+the complete scheduled lanes have not yet been verified.
+
 On frozen B8 the nine browser/store combinations produced 251 pass lines
 (including three notes) and one failure. SQLite Chromium timed out waiting
 for `main [data-skeleton]`. Firefox and WebKit each passed 11 checks on each
@@ -333,6 +345,13 @@ build/permissions selection passed 12/12; Chromium passed 11/11 including
 cursor removal and loading the next page.
 
 ## WF22 measurement integrity
+
+`8885bdb8` gives each wrapper invocation a private PostgreSQL or Redis
+container on a dynamic loopback port by default. With a stub workload, real
+PostgreSQL 18 and Redis 8.2 started, passed readiness, supplied the mapped
+ports and were removed by container ID. Simulated readiness failures exited
+2 before launch and removed both fixtures. Explicit `WF22_PG` and `WF22_REDIS`
+targets bypassed Docker. These checks measured setup only.
 
 The frozen PostgreSQL C example `r2-steady-r200-body0-wf.json` recorded 34,279
 accepted, 4,815 completed in storage, 29,456 ready and 8 running. The final
