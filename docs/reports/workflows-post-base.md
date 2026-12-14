@@ -1008,7 +1008,7 @@ passed 13/13, telemetry 6/6 and the remaining non-million-scale selection
 161/161, for 210 distinct passing test IDs across the five TRX files. This change
 postdates the `3c805468` integrated snapshot and has no paired result yet.
 
-### SQLite D: parked-run statistics
+### D: parked-run statistics and wake latency
 
 The B8 failure stack stops in `CountRunsAsync` before sampling. In isolated
 SQLite 3.45.1 scratch measurements with 100,000 waiting runs, 1 KiB inputs
@@ -1033,6 +1033,26 @@ both exited 1. The latter drained 120/120 with passing safety.
 waiting population and completions against the intended profile. All 118
 [synthetic ledger checks](evidence/workflows-post-base/cd-ledgers.json)
 passed, including exclusion of invalid baselines and candidates from ratios.
+
+The [PostgreSQL 18.7 pair](evidence/workflows-post-base/d-postgres.json)
+at `85f10980` reached both populations before the synchronized burst.
+Both arms completed all 100 timers and 20 early signals, leaving exactly
+980 and 99,980 waiting runs. Neither reported a safety violation.
+
+| Parked | Setup seconds | Timer due → claim p99 | Due → resume p99 | Signal → resume p99 |
+|---:|---:|---:|---:|---:|
+| 1,000 | 55.53 | 2,818 ms | 2,830 ms | 2,526 ms |
+| 100,000 | 10,166.48 | 4,481 ms | 4,499 ms | 3,917 ms |
+
+Timer p99 increased **59.0%**, above the 20% target. The historical
+`wakeToReadyMs` field measures `runwick.workflow.wake.delay` (telemetry
+§18): eligibility to claim, including dispatch and worker contention.
+There is no separate ready timestamp in that histogram. This was one
+small-first pair on a loaded shared host with 16 slots and 30 s lead.
+The large arm logged 35 worker warnings and PostgreSQL logged a cancelled
+renewal statement. The 7,200 s seed timeout bounded only the wait after
+submission. Neither the cause of the slowdown nor idle wake latency is
+established by this burst.
 
 ### F: viewer load and telemetry
 
