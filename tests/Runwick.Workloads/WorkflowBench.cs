@@ -19,7 +19,11 @@ namespace Runwick.Workloads;
 /// </summary>
 [WorkflowName("wf22.bench")]
 public sealed record WfBenchRun(long Id, int Steps, int ResultBytes, double BodyMs, string Pad, int Waits = 0, double TimeoutSeconds = 0,
-    DateTimeOffset? DueAt = null) : IWorkflow<int>;
+    DateTimeOffset? DueAt = null) : IWorkflow<int>
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int FanOut { get; init; }
+}
 
 internal sealed class WfBenchHandler(WfProbe probe) : IWorkflowHandler<WfBenchRun, int>
 {
@@ -27,32 +31,48 @@ internal sealed class WfBenchHandler(WfProbe probe) : IWorkflowHandler<WfBenchRu
     {
         var run = wf.RunId.Value;
         var result = new string('r', input.ResultBytes);
-        for (var i = 0; i < input.Steps; i++)
+        Task<string> Part(int i)
         {
-            var name = "s" + i.ToString(CultureInfo.InvariantCulture);
-            await wf.StepAsync(name, async () =>
+            var suffix = i.ToString(CultureInfo.InvariantCulture);
+            var keyed = input.FanOut > 1;
+            var name = keyed ? "part" : "s" + suffix;
+            return wf.StepAsync(name, async () =>
             {
-                probe.Body(run, name);
+                probe.Body(run, keyed ? "part:" + suffix : name);
                 if (input.BodyMs > 0)
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(input.BodyMs), cancellationToken).ConfigureAwait(false);
                 }
 
                 return result;
-            }).ConfigureAwait(false);
+            }, key: keyed ? suffix : null);
+        }
+
+        // Keep the handler on the workflow pump; only step bodies leave it.
+        for (var i = 0; i < input.Steps; i += Math.Max(1, input.FanOut))
+        {
+            if (input.FanOut <= 1)
+            {
+                await Part(i).ConfigureAwait(true);
+            }
+            else
+            {
+                var width = Math.Min(input.FanOut, input.Steps - i);
+                await Task.WhenAll(Enumerable.Range(i, width).Select(Part)).ConfigureAwait(true);
+            }
         }
 
         if (input.DueAt is { } due)
         {
-            await wf.SleepUntilAsync("nap", due).ConfigureAwait(false);
-            await Marker(wf, run, 1).ConfigureAwait(false);
+            await wf.SleepUntilAsync("nap", due).ConfigureAwait(true);
+            await Marker(wf, run, 1).ConfigureAwait(true);
         }
 
         for (var w = 1; w <= input.Waits; w++)
         {
             await wf.WaitForEventAsync<string>("go" + w.ToString(CultureInfo.InvariantCulture),
-                input.TimeoutSeconds > 0 ? TimeSpan.FromSeconds(input.TimeoutSeconds) : null).ConfigureAwait(false);
-            await Marker(wf, run, w).ConfigureAwait(false);
+                input.TimeoutSeconds > 0 ? TimeSpan.FromSeconds(input.TimeoutSeconds) : null).ConfigureAwait(true);
+            await Marker(wf, run, w).ConfigureAwait(true);
         }
 
         probe.Returned[run] = 0; // reached only by the invocation that completes the run
@@ -828,6 +848,16 @@ internal static class WorkflowBench
     {
         var k = a.Int("checkpoints", 10);
         var m = a.Int("runs", 100);
+        var width = a.Int("fan-out", 1);
+        if (k is < 1 or > 9998 || m < 1 || width < 1 || width > k)
+        {
+            throw new ArgumentException("E needs positive runs, 1–9998 checkpoints and a fan-out between 1 and the checkpoint count.");
+        }
+
+        using var process = Process.GetCurrentProcess();
+        result["fanOut"] = width;
+        result["checkpoints"] = k;
+        result["runs"] = m;
         await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
         var first = Hosted(setup.Provider);
         await StartAsync(first).ConfigureAwait(false);
@@ -837,10 +867,16 @@ internal static class WorkflowBench
         var runs = new Guid[m];
         var seed = Stopwatch.StartNew();
         await ParallelAsync(m, 16, async i => runs[i] = (await client.StartAsync(
-            new WfBenchRun(i, k, a.Int("result-bytes", 128), 0, pad, Waits: 2)).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
+            new WfBenchRun(i, k, a.Int("result-bytes", 128), a.Double("body-ms", 0), pad, Waits: 2)
+            { FanOut = width == 1 ? 0 : width }).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
         var seeded = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= m, TimeSpan.FromSeconds(Math.Max(120, m * k / 20.0))).ConfigureAwait(false);
         result["seedSeconds"] = Math.Round(seed.Elapsed.TotalSeconds, 2);
+        result["seeded"] = seeded;
         await StopAsync(first).ConfigureAwait(false);
+        if (!seeded)
+        {
+            return 1;
+        }
 
         // Cold: a new host (new connections, new engine) on the same store resumes every run.
         await using var cold = setup.Rebuild();
@@ -851,6 +887,9 @@ internal static class WorkflowBench
         {
             probe.Phase = phase + ":";
             var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
+            process.Refresh();
+            var cpu = process.TotalProcessorTime;
+            var allocated = GC.GetTotalAllocatedBytes(precise: true);
             var sent = new ConcurrentDictionary<Guid, long>();
             await ParallelAsync(m, 8, async i =>
             {
@@ -858,6 +897,13 @@ internal static class WorkflowBench
                 await coldClient.SignalAsync(new WorkflowRunId(runs[i]), "go" + wait.ToString(CultureInfo.InvariantCulture), "x", $"{phase}-{i}").ConfigureAwait(false);
             }).ConfigureAwait(false);
             var done = await WaitUntilAsync(() => runs.All(r => probe.ResumedAt.ContainsKey((r, wait))), TimeSpan.FromSeconds(Math.Max(60, m * k / 50.0))).ConfigureAwait(false);
+            process.Refresh();
+            result[phase + "Resources"] = new JsonObject
+            {
+                ["processAllocatedBytesPerRun"] = (GC.GetTotalAllocatedBytes(precise: true) - allocated) / (double)m,
+                ["processCpuMsPerRun"] = (process.TotalProcessorTime - cpu).TotalMilliseconds / m,
+                ["processPeakWorkingSetBytes"] = process.PeakWorkingSet64,
+            };
             var after = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
             var latency = new LatencyReservoir();
             foreach (var r in runs)
@@ -872,12 +918,16 @@ internal static class WorkflowBench
         }
 
         var (coldLatency, coldCalls, coldDone) = await Phase("cold", 1).ConfigureAwait(false);
-        await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= 2L * m, TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+        var parked = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= 2L * m, TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+        result["parkedBeforeWarm"] = parked;
+        if (!coldDone || !parked)
+        {
+            await StopAsync(hosted).ConfigureAwait(false);
+            return 1;
+        }
+
         var (warmLatency, warmCalls, warmDone) = await Phase("warm", 2).ConfigureAwait(false);
-        await WaitUntilAsync(() => probe.Completed >= m, TimeSpan.FromSeconds(60)).ConfigureAwait(false);
-        result["checkpoints"] = k;
-        result["runs"] = m;
-        result["seeded"] = seeded;
+        var settled = await WaitUntilAsync(() => probe.Completed >= m, TimeSpan.FromSeconds(60)).ConfigureAwait(false);
         result["cold"] = new JsonObject
         {
             ["signalToResumeMs"] = WfProbe.Summary(coldLatency), ["storeCallsPerResume"] = coldCalls,
@@ -895,7 +945,7 @@ internal static class WorkflowBench
         result["latencies"] = probe.LatenciesJson();
         result["safety"] = await SafetyAsync(cold, probe, m, k + 2, a).ConfigureAwait(false);
         await StopAsync(hosted).ConfigureAwait(false);
-        return seeded && coldDone && warmDone ? 0 : 1;
+        return warmDone && settled && probe.Bodies.Count == (long)m * (k + 2) ? 0 : 1;
     }
 
     // ------------------------------------------------------------------------------------------------------------------- G

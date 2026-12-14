@@ -39,7 +39,12 @@ METRICS = {
            ("Redis cmds/resume", "cold.storeCallsPerResume.commandCallsPerRun", False),
            ("Redis EVALSHA/resume", "cold.storeCallsPerResume.calls:evalshaPerRun", False),
            ("cold history reads/run", "cold.historyReadsPerRun", False), ("warm history reads/run", "warm.historyReadsPerRun", False),
-           ("cold history bytes/run", "cold.historyBytesPerRun", False), ("warm history bytes/run", "warm.historyBytesPerRun", False)],
+           ("cold history bytes/run", "cold.historyBytesPerRun", False), ("warm history bytes/run", "warm.historyBytesPerRun", False),
+           ("cold allocated B/run", "coldResources.processAllocatedBytesPerRun", False),
+           ("warm allocated B/run", "warmResources.processAllocatedBytesPerRun", False),
+           ("cold CPU ms/run", "coldResources.processCpuMsPerRun", False),
+           ("warm CPU ms/run", "warmResources.processCpuMsPerRun", False),
+           ("process peak RSS B", "warmResources.processPeakWorkingSetBytes", False)],
     "f": [("completions/s", "completionsPerSec", True), ("list p95 ms", "viewers.calls.list.p95", False), ("list p99 ms", "viewers.calls.list.p99", False),
           ("detail p95 ms", "viewers.calls.detail.p95", False), ("detail p99 ms", "viewers.calls.detail.p99", False)],
     "g": [("recovery after overload s", "recoveryAfterOverloadS", False), ("recovery after kill s", "recoveryAfterKillS", False),
@@ -74,7 +79,10 @@ for r in runs:
     # has no workflow safety object. Missing results are never a passing run.
     recovery_missing = meta["scenario"] == "g" and any(
         (v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:2])
-    if r["rc"] != 0 or not j or recovery_missing or (meta["scenario"] != "a" and get(j, "safety.pass") is not True):
+    replay_missing = meta["scenario"] == "e" and (
+        j.get("seeded") is not True or j.get("parkedBeforeWarm") is not True
+        or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:4] + metrics[8:]))
+    if r["rc"] != 0 or not j or recovery_missing or replay_missing or (meta["scenario"] != "a" and get(j, "safety.pass") is not True):
         bad.append(r)
     rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))
 

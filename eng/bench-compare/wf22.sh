@@ -125,7 +125,9 @@ case $scenario in
       tests+=("resume|k1|k1=cand:$e --checkpoints 1 --runs 20 k10=cand:$e --checkpoints 10 --runs 20 k100=cand:$e --checkpoints 100 --runs 5 k1000=cand:$e --checkpoints 1000 --runs 1")
     else
       tests+=("resume|k1|k1=cand:$e --checkpoints 1 --runs 200 k10=cand:$e --checkpoints 10 --runs 200 k100=cand:$e --checkpoints 100 --runs 100 k1000=cand:$e --checkpoints 1000 --runs 20")
-    fi ;;
+    fi
+    wave="$e --checkpoints 100 --runs $(q 2 20) --body-ms 10"
+    tests+=("keyed|w32|w32=cand:$wave --fan-out 32 w100=cand:$wave --fan-out 100") ;;
   f)
     n=$(q 1000 20000)
     f="wf --scenario f --arm wf --steps 1 --slots $slots --n $n --result-bytes 128"
