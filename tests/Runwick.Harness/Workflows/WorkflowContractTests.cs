@@ -49,7 +49,7 @@ internal sealed class QuoteStep(SuiteScripts scripts) : IWorkflowStep<int[], int
         var amount = input[0];
         input[0] = 999; // must not change the handler's input or the next try
         return Task.FromResult(context.Attempt == 1
-            ? StepResult<int>.Retry("busy", TimeSpan.Zero)
+            ? StepResult<int>.Retry("busy", TimeSpan.FromSeconds(scripts.Count("delay")))
             : StepResult<int>.Succeeded(amount));
     }
 }
@@ -169,6 +169,65 @@ public abstract class WorkflowContractTestsBase
         Assert.Equal((2, 1, 0), (scripts.Count("quote:7"), scripts.Count("quote:-1"), scripts.Count("quote:8")));
         Assert.Equal([1, 2], scripts.Counters.Where(x => x.Key.StartsWith("key:", StringComparison.Ordinal)).Select(x => x.Value).Order());
         Assert.Equal(3, (await Read(second, run)).Attempts.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Case", "WF04")]
+    [Trait("Case", "WF27")]
+    public async Task Restart_in_reusable_backoff_checks_the_original_intent_before_try_two(bool changed)
+    {
+        await using var f = await Start("wf_quote_retry");
+        var scripts = new SuiteScripts();
+        scripts.Counters["delay"] = 5;
+        scripts.Scripts["order"] = async (_, wf, _) =>
+        {
+            var price = await wf.StepAsync("price", new QuoteStep(scripts), new[] { 7 + scripts.Count("changed") });
+            return $"price:{price}";
+        };
+        WorkflowRunId run;
+        await using (var first = Host(f, scripts, "first"))
+        {
+            await first.StartAsync();
+            run = (await Client(first).StartAsync(new SuiteWorkflow("order"))).RunId;
+            await WaitState(first, run, "waiting");
+        }
+
+        await using var second = Host(f, scripts, "second");
+        var parked = await Read(second, run);
+        Assert.Empty(parked.Steps);
+        var firstTry = Assert.Single(parked.Attempts);
+        Assert.Equal((1, "retry"), (firstTry.Attempt, firstTry.Outcome));
+        var retry = Assert.Single(parked.Waits);
+        Assert.Equal(("retry", "open"), (retry.Kind, retry.State));
+        Assert.True(retry.DueAt >= firstTry.EndedAt.AddSeconds(5));
+        if (changed)
+        {
+            scripts.Hit("changed");
+        }
+
+        await second.StartAsync();
+        await WaitState(second, run, changed ? "needs_attention" : "completed");
+        var resumed = await Read(second, run);
+        Assert.Equal("resolved", Assert.Single(resumed.Waits).State);
+        Assert.Equal(0, scripts.Count("quote:8"));
+        Assert.Equal(changed ? 1 : 2, scripts.Count("quote:7"));
+        Assert.Single(scripts.Counters.Keys, k => k.StartsWith("key:", StringComparison.Ordinal));
+        if (changed)
+        {
+            Assert.Equal(RunwickErrorCodes.WorkflowReplayMismatch, resumed.Head.ErrorCode);
+            Assert.Single(resumed.Attempts);
+            Assert.Empty(resumed.Steps);
+        }
+        else
+        {
+            Assert.Equal("price:7", (await Result(second, run)).Value);
+            Assert.Equal(2, resumed.Attempts.Count);
+            var next = Assert.Single(resumed.Attempts, a => a.Attempt == 2);
+            Assert.Equal("succeeded", next.Outcome);
+            Assert.True(next.StartedAt >= retry.DueAt);
+        }
     }
 
     // ------------------------------------------------------------------ WF01 producer-only host, capability filter
