@@ -656,6 +656,15 @@ had one receipt, five activation jobs and no open ownership. The two
 profiles recorded 387 and 386 loopback calls, respectively, and zero
 external or DNS calls.
 
+The matching **post-checkpoint** kill with timer competition and export
+and usage off passed 45/45 per store. Each run retained one call, key
+and effect, consumed the approval once and matched the stored order
+model. The obsolete timer settled while paused with no extra wake.
+The 361 trace files contained 386 loopback calls and no external or
+DNS calls. An earlier timeout-wrapper syntax error stopped before the
+drill launched. Across the four profiles the 13 package hashes stayed
+fixed, and all 2,197 captured calls were loopback.
+
 [Packed consumer checks](evidence/workflows-post-base/wf43-packed.json)
 passed 30/30 on each store using `b0cd3942` with the product patches from
 `7cbdc8bc` and `c48a7693` and the script from `120186d9`. The CLI resent
@@ -2070,7 +2079,7 @@ None of these is a pass on a single release build.
 | WF40 | Added | Added | Added | Shared analyzer: [child snapshot bounds](#critical-paths-across-child-snapshots) |
 | WF41 | Added | Added | Added | Usage panel on/off, `9f51e68b`, `7f8689d1`; Chromium rendering on all stores at `3c805468` |
 | WF42 | Partial | Partial | Partial | Forced timeout and development OBS-11 measurements; reference lease margin and overhead open |
-| WF43 | Partial | Partial | Partial | See isolated package drill; full integrated drills outstanding |
+| WF43 | Partial | Partial | Partial | [Candidate recovery and operator drills](#wf43-isolated-package-drill) passed four profiles; full WF32–41 coverage on the isolated feed remains open |
 | WF44 | Added | Base | Added | PostgreSQL fixture passed after setup timeout, `e5e085aa`; million-document Redis fixture, `3f93a5fe` |
 
 ## Remaining gates

@@ -163,5 +163,46 @@
       "loopbackCalls": 131,
       "externalOrDns": 0
     }
+  },
+  "checkpoint-race": {
+    "postgres": {
+      "passed": 45,
+      "sha256": "45997352c5a6da0a399268586410823ffda78a5f91d77a5c9017787f7c2d28d4",
+      "logSha256": "a8a7d25ade2f5337aa46312bded881125532309ed95ec1ce419687961e159ad8",
+      "calls": 1,
+      "keys": 1,
+      "effects": 1,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 117,
+      "loopbackCalls": 130,
+      "externalOrDns": 0
+    },
+    "sqlite": {
+      "passed": 45,
+      "sha256": "ab31c49f31f27876e8f2f7df0a54043baae1ff49b0d401b03583b4069c3f67ca",
+      "logSha256": "e65e5fd6376edfd94966dd82b8df14037af99308da35a267de38c66d689219b0",
+      "calls": 1,
+      "keys": 1,
+      "effects": 1,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 127,
+      "loopbackCalls": 125,
+      "externalOrDns": 0
+    },
+    "redis": {
+      "passed": 45,
+      "sha256": "4ed7d00992b42f1d12d435bbf5c0c9963b36445fe91604972e4719d9937180ac",
+      "logSha256": "4900d1c860b197a679a33a988e72a633e85284d590e2071dafc9be7cfd746879",
+      "calls": 1,
+      "keys": 1,
+      "effects": 1,
+      "signal": "Duplicate",
+      "wake": "stale",
+      "traceFiles": 117,
+      "loopbackCalls": 131,
+      "externalOrDns": 0
+    }
   }
 }
