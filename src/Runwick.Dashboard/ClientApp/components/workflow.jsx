@@ -37,7 +37,7 @@ export const parseJson = (text) => {
 
 export const WAIT_KINDS = ['sleep', 'event', 'any', 'all', 'member', 'read', 'retry', 'job', 'workflow']
 export const RUN_STATES = ['ready', 'running', 'waiting', 'needs_attention', 'completed', 'failed', 'cancelled', 'timed_out', 'continued']
-const EVENT_KINDS = ['event', 'any', 'all', 'member']
+const EVENT_KINDS = ['event', 'read', 'any', 'all', 'member']
 export const isEventWait = (w) => EVENT_KINDS.includes(w.kind) && !!w.eventName
 
 /** A run is closed when it can no longer run: the same states the server calls closed. */

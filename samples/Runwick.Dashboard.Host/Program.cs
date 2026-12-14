@@ -3,7 +3,8 @@
 //   RUNWICK_DASH_PORT  port on 127.0.0.1 (default 5791)
 //   RUNWICK_DASH_USAGE  "0" disables worker resource measurements for the operator drill
 //   RUNWICK_DASH_WORKFLOWS  "1" registers the demo.order workflow (charge, approval wait, parallel ship, sleep) and demo.refund (a quote that
-//                      always fails, so an operator retries or supplies it; a confirmation wait; a long cool-off sleep to wake); RUNWICK_DASH_DEMO also starts orders
+//                      always fails, a confirmation wait and a long cool-off), plus demo.receipt (manual void-step recovery).
+//                      RUNWICK_DASH_DEMO also starts orders.
 //   RUNWICK_DASH_DEMO  "1" adds a steady stream of mixed jobs (imports, emails, thumbnails; some slow, some failing) so the
 //                      Overview charts have data to show. Off by default: the browser flows never set it.
 // A host with its own Inertia.Net page at /ops/ and the Runwick dashboard at /ops/runwick, mounted before the host's UseInertia().
@@ -80,6 +81,7 @@ builder.Services.AddRunwick(r =>
     {
         r.AddWorkflow<DemoOrder, DemoOrderHandler>();
         r.AddWorkflow<DemoRefund, DemoRefundHandler>();
+        r.AddWorkflow<DemoReceipt, DemoReceiptHandler>();
     }
 
     r.AddScheduler();
@@ -221,6 +223,19 @@ sealed class DemoRefundHandler : IWorkflowHandler<DemoRefund, string>
         await wf.SleepAsync("cool-off", TimeSpan.FromMinutes(10));
         var refund = await wf.StepAsync("refund", () => Task.FromResult($"rf_{input.OrderId}_{quote}"));
         return $"{refund}:{confirm.Value}";
+    }
+}
+
+[WorkflowName("demo.receipt")]
+sealed record DemoReceipt(string OrderId) : IWorkflow<string>;
+
+sealed class DemoReceiptHandler : IWorkflowHandler<DemoReceipt, string>
+{
+    public async Task<string> RunAsync(DemoReceipt input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        var recipient = await wf.ReadEventAsync<string>("recipient");
+        await wf.StepAsync("send", () => Task.FromException(new PermanentJobFailureException("receipt_unavailable", "Send the receipt manually.")));
+        return $"{input.OrderId}:{recipient.Value}";
     }
 }
 
