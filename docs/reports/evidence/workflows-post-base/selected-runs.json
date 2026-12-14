@@ -1444,5 +1444,69 @@
       "Passed": 30
     },
     "failures": []
+  },
+  "wf-page-edges/postgres-green.trx": {
+    "start": "2026-12-14T13:12:20.7420023+01:00",
+    "finish": "2026-12-14T13:14:36.3409765+01:00",
+    "sha256": "3f9f31cacc8b8a45d7a51a48affa03abff27f599deb46e85cab39e8a1572338c",
+    "outcomes": {
+      "Passed": 17,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowTelemetryTests.A_fan_out_and_join_records_its_dependency_edges_and_the_critical_path_follows_them"
+    ]
+  },
+  "wf-page-edges/postgres-rebuilt.trx": {
+    "start": "2026-12-14T13:16:05.1851519+01:00",
+    "finish": "2026-12-14T13:17:43.8051724+01:00",
+    "sha256": "0398aef9393edab755e3a67caf2c8d6c68e4cbed3e57c28fd28938f20c7bc014",
+    "outcomes": {
+      "Passed": 18
+    },
+    "failures": []
+  },
+  "wf-page-edges/postgres-red.trx": {
+    "start": "2026-12-14T13:10:13.4086538+01:00",
+    "finish": "2026-12-14T13:10:46.7002483+01:00",
+    "sha256": "72a6067d99150bb30122f2a980becb24135fc3f93d6fcc478661c928d679fe9d",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowTelemetryTests.A_fan_out_and_join_records_its_dependency_edges_and_the_critical_path_follows_them"
+    ]
+  },
+  "wf-page-edges/sqlite-green.trx": {
+    "start": "2026-12-14T13:12:20.9245440+01:00",
+    "finish": "2026-12-14T13:13:59.2778159+01:00",
+    "sha256": "02b51e8db806279c6e250e5e3a312a7baeb5901fecff94e31c28d97f55657ec3",
+    "outcomes": {
+      "Passed": 17,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowTelemetryTests.A_fan_out_and_join_records_its_dependency_edges_and_the_critical_path_follows_them"
+    ]
+  },
+  "wf-page-edges/sqlite-rebuilt.trx": {
+    "start": "2026-12-14T13:16:05.2099630+01:00",
+    "finish": "2026-12-14T13:16:53.8559508+01:00",
+    "sha256": "31902b9dc24132479f955e0e799f74b17ff1572c22373ef99715c2f3e1974bc3",
+    "outcomes": {
+      "Passed": 18
+    },
+    "failures": []
+  },
+  "wf-page-edges/sqlite-red.trx": {
+    "start": "2026-12-14T13:10:11.9921019+01:00",
+    "finish": "2026-12-14T13:10:32.3115375+01:00",
+    "sha256": "ce00fce5593a30177ab2617f60850d962f72ecb7dfb90724a899afb631048a01",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowTelemetryTests.A_fan_out_and_join_records_its_dependency_edges_and_the_critical_path_follows_them"
+    ]
   }
 }

@@ -158,6 +158,16 @@ showed both older generations and only the current attempt. Rerun, management
 and analysis passed PostgreSQL 32/32, SQLite 32/32 and Redis 31/31, excluding
 million-run cases.
 
+`4e0aa93f` stops reading every step ID and wait on each SQL step page.
+A page resolves local edges directly and follows off-page dependencies
+through waits to steps in the same snapshot. The first page in the fan-out
+test previously returned unrelated IDs on both stores. The last, one-step
+page now resolves the approval wait to exactly three packing steps. Both
+first post-copy runs used stale binaries (17/18 each); forced rebuilds
+passed 18/18 each. SQLite 3.45.1 `EXPLAIN QUERY PLAN` on 1,000 steps and
+1,000 waits used composite-key point lookups for the recursion and both
+final joins. Redis still reads step and wait hashes for a step page.
+
 ### Redis recovery and retention
 
 The first timer fixture suspended on one sleep. The corrected fixture parks
@@ -345,6 +355,25 @@ SQLite observed 7,200 workflow settlements and 14,400 successful steps.
 The final `CountRunsAsync` exhausted its query-budget retries, so those
 observations lack a store safety check. These screens do not cover P2 faults.
 
+**Round two also failed on every store.** [The repeat](evidence/workflows-post-base/mixed-hour-r2.json)
+used tree `a984b4db` with identity checks and the same workload. All accepted
+offers completed. All three stores reported zero missing, repeated or unexpected
+workflow IDs, stuck runs, orphan activations, lost effects and double resolutions.
+The preserved SQLite database passed `integrity_check` and contained 7,200
+completed workflows and 14,400 succeeded steps.
+
+| Store | Accepted / 14,400 | Local capacity refusals | Reported unknown | Completion p99 |
+|---|---:|---:|---:|---:|
+| PostgreSQL | 14,229 | 171 | 0 | 45.7 s |
+| Redis | 14,285 | 114 | 1 | 29.3 s |
+| SQLite | 12,470 | 1,930 | 0 | 144.1 s |
+
+The Redis report classified a `StoreNotAppliedException` as unknown.
+[Storage protocol §9](../spec/03-storage-protocol.md) defines that type
+as known not applied. The harness did not retain the reason code. Keep the
+original classification in the evidence; either way the all-offers gate
+fails. Concurrent host load averaged 53.6 on eight reported CPUs.
+
 ### SQLite E: keyed fan-out
 
 `9919ba66` keeps handler continuations on the workflow pump. Two runs per
@@ -477,6 +506,20 @@ The old request-count assertion failed at two. Index and management tests
 passed 19/19, including the split-tick ordering, scoped queue exclusion and
 20,050-run cases. The change in request count does not establish a latency
 improvement.
+
+### G: overload and recovery
+
+`7a4a626d` samples saved steps by reconciled ID. The producer's worker
+hooks previously had no completions to sample. Both surviving processes
+must report and the summary rejects missing or inconsistent evidence.
+In a [SQLite quick check](evidence/workflows-post-base/g-sqlite-quick.json)
+all 420 offers completed, 20 sampled runs had all three steps and the
+survivors reported 834 and 96 bodies with zero local repeats. The killed
+worker cannot supply a final report; these counts do not exclude repeats
+across processes. Ready depth reached the five-sample threshold 4 s after
+overload and 1 s after the kill. The latter precedes replacement readiness;
+this measures queue depth, not restoration of worker capacity. Two invalid
+profiles failed before spawning and the summary rejected 32 mutated cases.
 
 ## Remaining gates
 

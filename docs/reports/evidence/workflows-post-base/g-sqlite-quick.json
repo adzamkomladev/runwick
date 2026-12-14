@@ -1,0 +1,991 @@
+{
+  "system": "runwick",
+  "scenario": "g",
+  "arm": "wf",
+  "store": "sqlite",
+  "slots": 16,
+  "startedUtc": "2026-12-14T12:16:37.7821746+00:00",
+  "killedAtS": 9,
+  "restartedAtS": 13.1,
+  "drainSeconds": 58.7,
+  "rate": 20,
+  "overloadRate": 30,
+  "reconcile": {
+    "offered": 420,
+    "accepted": 420,
+    "refused": 0,
+    "refusedByCode": {},
+    "unknown": 0,
+    "unknownByType": {},
+    "skippedInFlightCap": 0,
+    "completed": 420,
+    "completedInWindow": 410,
+    "remaining": 0,
+    "measuredOffers": 420,
+    "measuredCompletedInWindowPct": 97.619,
+    "offerToCompletionMs": {
+      "count": 420,
+      "p50": 1737.331,
+      "p95": 3003.331,
+      "p99": 66182.331,
+      "max": 67297.331,
+      "mean": 2652.74
+    },
+    "offerToAcceptMs": {
+      "count": 420,
+      "p50": 257.337,
+      "p95": 1571.163,
+      "p99": 1725.626,
+      "max": 1788.698,
+      "mean": 497.602
+    },
+    "finalStates": {
+      "completed": 420
+    }
+  },
+  "samples": [
+    {
+      "t": 1,
+      "accepted": 18,
+      "ready": 22,
+      "oldestReadyAgeS": 0.3303663,
+      "childRssMb": [
+        78.8,
+        80.1
+      ]
+    },
+    {
+      "t": 2,
+      "accepted": 59,
+      "ready": 43,
+      "running": 16,
+      "oldestReadyAgeS": 1.0428544,
+      "childRssMb": [
+        80.6,
+        84.8
+      ]
+    },
+    {
+      "t": 3,
+      "accepted": 62,
+      "completed": 32,
+      "ready": 25,
+      "running": 5,
+      "oldestReadyAgeS": 1.8206155,
+      "childRssMb": [
+        86,
+        88.4
+      ]
+    },
+    {
+      "t": 4,
+      "accepted": 71,
+      "completed": 62,
+      "ready": 9,
+      "oldestReadyAgeS": 0.2043491,
+      "childRssMb": [
+        90.3,
+        91.8
+      ]
+    },
+    {
+      "t": 5,
+      "accepted": 137,
+      "completed": 62,
+      "ready": 75,
+      "oldestReadyAgeS": 1.2046152,
+      "childRssMb": [
+        94.6,
+        92.5
+      ]
+    },
+    {
+      "t": 6,
+      "accepted": 139,
+      "completed": 110,
+      "ready": 13,
+      "running": 16,
+      "oldestReadyAgeS": 1.2590969,
+      "childRssMb": [
+        96,
+        99.7
+      ]
+    },
+    {
+      "t": 7,
+      "accepted": 194,
+      "completed": 139,
+      "ready": 39,
+      "running": 16,
+      "oldestReadyAgeS": 0.572151,
+      "childRssMb": [
+        96.7,
+        103.8
+      ]
+    },
+    {
+      "t": 8,
+      "accepted": 194,
+      "completed": 178,
+      "ready": 7,
+      "running": 9,
+      "oldestReadyAgeS": 1.4134153,
+      "childRssMb": [
+        100.1,
+        104.8
+      ]
+    },
+    {
+      "t": 9,
+      "accepted": 238,
+      "completed": 184,
+      "ready": 41,
+      "running": 13,
+      "oldestReadyAgeS": 2.4250052,
+      "childRssMb": [
+        105.9
+      ]
+    },
+    {
+      "t": 10,
+      "accepted": 258,
+      "completed": 218,
+      "ready": 28,
+      "running": 12,
+      "oldestReadyAgeS": 1.3848221,
+      "childRssMb": [
+        107.8
+      ]
+    },
+    {
+      "t": 11,
+      "accepted": 278,
+      "completed": 268,
+      "ready": 3,
+      "running": 8,
+      "oldestReadyAgeS": 0.0382461,
+      "childRssMb": [
+        109.9
+      ]
+    },
+    {
+      "t": 12,
+      "accepted": 299,
+      "completed": 290,
+      "running": 9,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        110.3,
+        34.8
+      ]
+    },
+    {
+      "t": 13,
+      "accepted": 321,
+      "completed": 306,
+      "ready": 7,
+      "running": 8,
+      "oldestReadyAgeS": 0.0759394,
+      "childRssMb": [
+        110.8,
+        74.7
+      ]
+    },
+    {
+      "t": 14,
+      "accepted": 341,
+      "completed": 326,
+      "ready": 7,
+      "running": 8,
+      "oldestReadyAgeS": 0.071739,
+      "childRssMb": [
+        111.3,
+        79.5
+      ]
+    },
+    {
+      "t": 15,
+      "accepted": 360,
+      "completed": 346,
+      "ready": 6,
+      "running": 8,
+      "oldestReadyAgeS": 0.112445,
+      "childRssMb": [
+        111.9,
+        80.9
+      ]
+    },
+    {
+      "t": 16,
+      "accepted": 380,
+      "completed": 371,
+      "ready": 1,
+      "running": 8,
+      "oldestReadyAgeS": 0.0257358,
+      "childRssMb": [
+        111.9,
+        81.1
+      ]
+    },
+    {
+      "t": 17,
+      "accepted": 400,
+      "completed": 379,
+      "ready": 8,
+      "running": 14,
+      "oldestReadyAgeS": 0.3454029,
+      "childRssMb": [
+        113.4,
+        85.8
+      ]
+    },
+    {
+      "t": 18,
+      "accepted": 420,
+      "completed": 410,
+      "ready": 2,
+      "running": 8,
+      "oldestReadyAgeS": 0.0629633,
+      "childRssMb": [
+        113.4,
+        90.6
+      ]
+    },
+    {
+      "t": 19,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.4,
+        93.8
+      ]
+    },
+    {
+      "t": 20,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.4,
+        96
+      ]
+    },
+    {
+      "t": 21.1,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        96.1
+      ]
+    },
+    {
+      "t": 22,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        96.1
+      ]
+    },
+    {
+      "t": 23,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        96.1
+      ]
+    },
+    {
+      "t": 24,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        96.5
+      ]
+    },
+    {
+      "t": 25,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        96.6
+      ]
+    },
+    {
+      "t": 26,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        96.6
+      ]
+    },
+    {
+      "t": 27,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        96.6
+      ]
+    },
+    {
+      "t": 28,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        97.4
+      ]
+    },
+    {
+      "t": 29.1,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.5,
+        97.4
+      ]
+    },
+    {
+      "t": 30,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.8,
+        97.4
+      ]
+    },
+    {
+      "t": 31,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.8,
+        97.9
+      ]
+    },
+    {
+      "t": 32,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.9,
+        97.9
+      ]
+    },
+    {
+      "t": 33,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.9,
+        97.9
+      ]
+    },
+    {
+      "t": 34,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.9,
+        97.9
+      ]
+    },
+    {
+      "t": 35,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.9,
+        97.9
+      ]
+    },
+    {
+      "t": 36,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.9,
+        98
+      ]
+    },
+    {
+      "t": 37,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.9,
+        98
+      ]
+    },
+    {
+      "t": 38,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.9,
+        98
+      ]
+    },
+    {
+      "t": 39,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        113.9,
+        98.1
+      ]
+    },
+    {
+      "t": 40,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        98.1
+      ]
+    },
+    {
+      "t": 41,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        98.2
+      ]
+    },
+    {
+      "t": 42,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        98.2
+      ]
+    },
+    {
+      "t": 43,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        98.2
+      ]
+    },
+    {
+      "t": 44.1,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        98.5
+      ]
+    },
+    {
+      "t": 45,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        99
+      ]
+    },
+    {
+      "t": 46,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        99
+      ]
+    },
+    {
+      "t": 47,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        99
+      ]
+    },
+    {
+      "t": 48,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        99
+      ]
+    },
+    {
+      "t": 49,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.1,
+        99
+      ]
+    },
+    {
+      "t": 50,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.4,
+        99.1
+      ]
+    },
+    {
+      "t": 51,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.4,
+        99.1
+      ]
+    },
+    {
+      "t": 52,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.4,
+        99.1
+      ]
+    },
+    {
+      "t": 53,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.4,
+        99.1
+      ]
+    },
+    {
+      "t": 54,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.4,
+        99.1
+      ]
+    },
+    {
+      "t": 55,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.3,
+        99.1
+      ]
+    },
+    {
+      "t": 56,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.3,
+        99.1
+      ]
+    },
+    {
+      "t": 57,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.3,
+        99.1
+      ]
+    },
+    {
+      "t": 58,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.3,
+        99.1
+      ]
+    },
+    {
+      "t": 59,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.3,
+        99.1
+      ]
+    },
+    {
+      "t": 60,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.5,
+        99.1
+      ]
+    },
+    {
+      "t": 61,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.6,
+        99.1
+      ]
+    },
+    {
+      "t": 62,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.6,
+        99.1
+      ]
+    },
+    {
+      "t": 63,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.7,
+        99.1
+      ]
+    },
+    {
+      "t": 64,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.7,
+        99.3
+      ]
+    },
+    {
+      "t": 65,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.7,
+        99.3
+      ]
+    },
+    {
+      "t": 66,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.7,
+        99.3
+      ]
+    },
+    {
+      "t": 67,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.7,
+        99.3
+      ]
+    },
+    {
+      "t": 68,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.7,
+        99.3
+      ]
+    },
+    {
+      "t": 69,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.7,
+        99.3
+      ]
+    },
+    {
+      "t": 70,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.8,
+        99.3
+      ]
+    },
+    {
+      "t": 71,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.9,
+        99.3
+      ]
+    },
+    {
+      "t": 72,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.9,
+        99.3
+      ]
+    },
+    {
+      "t": 73,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.9,
+        99.3
+      ]
+    },
+    {
+      "t": 74,
+      "accepted": 420,
+      "completed": 412,
+      "running": 8,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        114.9,
+        101
+      ]
+    },
+    {
+      "t": 75,
+      "accepted": 420,
+      "completed": 418,
+      "running": 2,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        115.5,
+        105.5
+      ]
+    },
+    {
+      "t": 76,
+      "accepted": 420,
+      "completed": 420,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        115.5,
+        106
+      ]
+    },
+    {
+      "t": 77,
+      "accepted": 420,
+      "completed": 420,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        115.5,
+        109.6
+      ]
+    },
+    {
+      "t": 78,
+      "accepted": 420,
+      "completed": 420,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        115.5,
+        109.6
+      ]
+    },
+    {
+      "t": 79,
+      "accepted": 420,
+      "completed": 420,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        115.5,
+        109.6
+      ]
+    },
+    {
+      "t": 80,
+      "accepted": 420,
+      "completed": 420,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        115.6,
+        109.6
+      ]
+    },
+    {
+      "t": 81,
+      "accepted": 420,
+      "completed": 420,
+      "oldestReadyAgeS": 0,
+      "childRssMb": [
+        115.6,
+        109.6
+      ]
+    }
+  ],
+  "recoveryAfterOverloadS": 4,
+  "recoveryAfterKillS": 1,
+  "oldestReadyAgeMaxS": 2.4250052,
+  "safety": {
+    "settleSeconds": 0.2,
+    "runStates": {
+      "completed": 420
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 420,
+    "observedCompleted": 420,
+    "storeCompleted": 420,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 20,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true,
+    "survivorReports": 2,
+    "survivorReexecutions": 0
+  },
+  "drained": true,
+  "steps": 3,
+  "survivorBodies": {
+    "worker-2": {
+      "bodies": 834,
+      "reexecuted": 0
+    },
+    "worker-3": {
+      "bodies": 96,
+      "reexecuted": 0
+    }
+  },
+  "counters": {
+    "spans:runwick.workflow.start": 420,
+    "spans:stage load": 420,
+    "started": 420
+  },
+  "exitCode": 0,
+  "rawSha256": "aa70590388bf8a4064336a93034509d9fed088add43b352556c02a066545dc58"
+}
