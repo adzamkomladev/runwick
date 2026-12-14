@@ -330,6 +330,78 @@ public abstract class WorkflowTelemetrySafetyTestsBase
         return new WorkflowControlRequest(Guid.CreateVersion7(), d.Run.Revision, d.Run.Generation, reason);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Case", "WF19")]
+    public async Task Parallel_tries_keep_their_process_overlap_across_a_restart_with_recording_toggled(bool record)
+    {
+        await using var f = await Start("wftelusage");
+        var scripts = new SuiteScripts();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["parallel"] = async (_, wf, token) =>
+        {
+            var left = wf.StepAsync("left", async () =>
+            {
+                scripts.Hit("left");
+                entered.TrySetResult();
+                await release.Task.WaitAsync(Long, token);
+                return "a";
+            });
+            await entered.Task.WaitAsync(Long, token);
+            var right = wf.StepAsync("right", () =>
+            {
+                scripts.Hit("right");
+                release.TrySetResult();
+                return Task.FromResult("b");
+            });
+            var prefix = await Task.WhenAll(left, right);
+            await wf.WaitForEventAsync<string>("go");
+            var tail = await wf.StepAsync("tail", () => Task.FromResult("c"));
+            return string.Concat(prefix) + tail;
+        };
+        WorkflowRunId run;
+        WorkflowRunRead saved;
+        await using (var first = Host(f, scripts, options: o => o.RecordResourceUsage = record))
+        {
+            await first.StartAsync();
+            run = (await Client(first).StartAsync(new SuiteWorkflow("parallel"), ct: Ct)).RunId;
+            await WaitState(first, run.Value, "waiting");
+            saved = (await first.Services.GetRequiredService<IWorkflowStore>().ReadRunAsync(run.Value, Ct))!;
+            Assert.Equal(2, saved.Attempts.Count);
+        }
+
+        await using var next = Host(f, scripts, "replacement", options: o => o.RecordResourceUsage = !record);
+        await Client(next).SignalAsync(run, "go", "ok", "m1", ct: Ct);
+        await next.StartAsync();
+        Assert.Equal("abc", (await Client(next).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        Assert.Equal((1, 1), (scripts.Count("left"), scripts.Count("right")));
+        var session = Session(next);
+        var steps = (await session.ListWorkflowStepsAsync(Admin, run.Value, cancellationToken: Ct)).Items;
+        Assert.Equal(["left", "right", "tail"], steps.Select(s => s.Name));
+        foreach (var step in steps)
+        {
+            var attempt = Assert.Single((await session.GetWorkflowStepAsync(Admin, run.Value, step.StepId, Ct)).Attempts);
+            var parallel = step.Name != "tail";
+            if (parallel)
+            {
+                Assert.Equal(saved.Attempts.Single(a => a.StepId == step.StepId).Usage, attempt.Usage);
+            }
+
+            if (parallel == record)
+            {
+                var usage = Assert.IsType<AttemptResourceUsage>(attempt.Usage);
+                Assert.Equal(parallel ? 1 : 0, usage.OverlappingAttempts);
+                Assert.True(usage.WorkingSetPeakBytes >= Math.Max(usage.WorkingSetStartBytes, usage.WorkingSetEndBytes));
+            }
+            else
+            {
+                Assert.Null(attempt.Usage);
+            }
+        }
+    }
+
     [Fact]
     [Trait("Case", "WF37")]
     public async Task An_all_group_records_one_duration_after_partial_delivery_restart_and_a_later_replay()
