@@ -24,6 +24,13 @@ matched the progress log. These are **partial** counts:
 | SQLite | 303 | 1 | 1 |
 | Total | 2,048 | 1 | 6 |
 
+The original Release Contract TRX also passed the newer `8eadd34b`
+selection gate for each store. Independent enumeration found exactly
+one passing row with a duration for each of 21 race and nine schedule
+policy combinations. These 30 rows are included in the 567 Contract
+passes. This was an offline check, not a rerun of the race fixture
+with the later `fcff0ee2` deadline fix.
+
 Skips were the three telemetry overhead profiles, two million-run
 fixtures and PostgreSQL pool desynchronization. Redis was running;
 ASP.NET Core, CLI, Outbox and Dashboard had no result yet.
