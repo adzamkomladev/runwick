@@ -695,6 +695,43 @@ internal static partial class WorkflowBench
         }
     }
 
+    // Reconstruct outstanding demand at each whole second from the offer clock.
+    // Include blocked producers and overdue submissions even if the sampler stalled.
+    static JsonArray Outstanding(Offers offers, Func<Guid, long?> completedAt, long t0, double seconds)
+    {
+        var changes = new int[checked((int)seconds)];
+        foreach (var (id, due) in offers.Scheduled)
+        {
+            var first = (int)((due - t0) / Stopwatch.Frequency);
+            if (first >= changes.Length)
+            {
+                continue;
+            }
+
+            changes[first]++;
+            if (offers.Accepted.TryGetValue(id, out var key) && completedAt(key) is { } at)
+            {
+                // Offers due exactly at the boundary belong to the next second;
+                // confirmations exactly at the cutoff count as in-window.
+                var last = Math.Max(first, (at - t0 - 1) / Stopwatch.Frequency);
+                if (last < changes.Length)
+                {
+                    changes[last]--;
+                }
+            }
+        }
+
+        var series = new JsonArray();
+        var pending = 0;
+        foreach (var change in changes)
+        {
+            pending += change;
+            series.Add(pending);
+        }
+
+        return series;
+    }
+
     static JsonObject Reconcile(Offers offers, Func<Guid, long?> completedAt, long t0, double warmupS, double windowEndS)
     {
         var latency = new LatencyReservoir();
@@ -800,6 +837,7 @@ internal static partial class WorkflowBench
         result["windowCompletionsPerSec"] = Num(rec, "completedInWindow") / seconds;
         result["completionsPerSec"] = Num(rec, "completed") / Math.Max(seconds, elapsed);
         result["backlogPerSecond"] = backlog;
+        result["scheduledOutstandingPerSecond"] = Outstanding(offers, At, t0, seconds);
         result["latencies"] = probe.LatenciesJson();
         var safety = await SafetyAsync(sp, probe, accepted - jobs.Count, arm == "job" ? 0 : a.Int("steps", 1), a).ConfigureAwait(false);
         result["safety"] = safety;

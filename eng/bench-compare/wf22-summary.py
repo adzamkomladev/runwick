@@ -65,6 +65,20 @@ def value(j, path, label):
     return v if type(v) in (int, float) and math.isfinite(v) else None
 
 
+def sustained_backlog(j):
+    # Three non-overlapping five-minute blocks after warm-up. Unlike the
+    # live queue gauge this series also counts producers behind schedule.
+    series = j.get("scheduledOutstandingPerSecond")
+    if not isinstance(series, list) or len(series) != 1200:
+        return None
+    rate = value(j, "rate", "")
+    if (not rate or any(type(n) is not int or n < 0 or n > math.ceil(i * rate)
+                        or n - (series[i - 2] if i > 1 else 0) > math.ceil(i * rate) - math.ceil((i - 1) * rate)
+                        for i, n in enumerate(series, 1))):
+        return None
+    return [statistics.median(series[i:i + 300]) for i in (300, 600, 900)]
+
+
 def valid_steady(r, j):
     # Saturation samples can be safe after drain without meeting the sustained
     # target. Keep their evidence but never use them in paired rate ratios.
@@ -98,6 +112,11 @@ def valid_steady(r, j):
             or not math.isclose(j["windowCompletionsPerSec"], window / seconds)):
         return False
     jobs = total if arm == "job" else (total + 1) // 2 if arm == "mixed" else 0
+    if meta.get("sustained"):
+        blocks = sustained_backlog(j)
+        if (blocks is None or j["scheduledOutstandingPerSecond"][-1] != total - window
+                or blocks[0] < blocks[1] < blocks[2]):
+            return False
     if arm != "wf" and any(value(j, "safety." + key, "") != jobs for key in
                            ("ordinaryJobsAccepted", "ordinaryJobsFinished", "ordinaryBodiesReturned")):
         return False
@@ -181,6 +200,9 @@ for r in runs:
     rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))
 
 out = {"meta": meta, "failedRuns": [r["file"] for r in bad], "tests": {}}
+if meta.get("sustained"):
+    out["outstandingFiveMinuteMedians"] = {r["file"]: sustained_backlog(j)
+                                           for arms in rows.values() for items in arms.values() for r, j in items}
 profile = "quick smoke, not a result" if meta["quick"] else "sustained windows" if meta.get("sustained") else "screen"
 md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({profile})", "",
       f"Commit {meta['commit'][:10]}, host {meta['host']} ({meta['cores']} cores), SDK {meta['sdk']}, {meta['pairs']} rounds, started {meta['startedUtc']}.", ""]
