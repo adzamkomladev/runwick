@@ -105,6 +105,16 @@ At 45 minutes the three valid epochs per store totaled 7,917 pairs:
 The replacement logs still matched the ledger counts, with zero
 reexecutions and no prefix replay. No cleanup skips were recorded.
 
+The [first soak hour](evidence/workflows-post-base/candidate-7990cf4b.json)
+completed 10,522 pairs across 12 validated epochs. The first four
+ledger rows per store matched the recorded prefix hashes and replacement
+logs. PostgreSQL completed 3,477 pairs, SQLite 3,535 and Redis 3,510.
+There were no reexecutions, prefix replays or lock skips. Across 533
+cleanup batches SQLite reported one affected row, PostgreSQL and Redis
+zero. This does not yet establish expiration and pruning of the first
+canary. A file-event logging error interrupted only the milestone
+watcher; its replacement verified epoch four without restarting a store.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete

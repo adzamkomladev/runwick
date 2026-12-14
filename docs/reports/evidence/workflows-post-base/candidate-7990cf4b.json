@@ -266,5 +266,43 @@
       "elapsedSeconds": 900.1244874,
       "rawLineSha256": "98bcd6c3090d7acd58e6a4d7bd86d06dd3f41e00c8cd2df7e9c5921219a28078"
     }
+  },
+  "firstSoakHour": {
+    "postgres": {
+      "epochs": 4,
+      "elapsedSeconds": 3601.6676628,
+      "prefixSha256": "ab805ebf8c7b02ef6a45a7aa9c369a80b9ecce641de2f893db5f6203e06ec15b",
+      "pairs": 3477,
+      "checkpointSpans": 6958,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 0,
+      "cleanupBatches": 176,
+      "cleanupSkippedLocked": 0
+    },
+    "sqlite": {
+      "epochs": 4,
+      "elapsedSeconds": 3603.1550685,
+      "prefixSha256": "16b684174f4d6beb89523ae370ddc2101e32ec9039e29707f0ff9eeadc2ac3db",
+      "pairs": 3535,
+      "checkpointSpans": 7074,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 1,
+      "cleanupBatches": 179,
+      "cleanupSkippedLocked": 0
+    },
+    "redis": {
+      "epochs": 4,
+      "elapsedSeconds": 3600.9074965,
+      "prefixSha256": "c745f55f50c2d7e00ba04945dba77488a95227af5508eb621b0ce807eb431c78",
+      "pairs": 3510,
+      "checkpointSpans": 7024,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 0,
+      "cleanupBatches": 178,
+      "cleanupSkippedLocked": 0
+    }
   }
 }
