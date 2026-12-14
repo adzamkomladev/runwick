@@ -20,7 +20,8 @@ if g then return g end
 if m.admission == 'maintenance' then return { 'NONE', 'application_maintenance' } end -- as mread: maintenance refuses workflow reads too
 local out = { 'OK', t0[1] .. string.format('%06d', tonumber(t0[2])), m.rev or '0' }
 local n = tonumber(ARGS(1))
-for i = 1, n do
+local i = 1
+while i <= n do
   local b = 2 + 4 * (i - 1)
   local kind, key, a, c = ARGS(b), ARGS(b + 1), ARGS(b + 2), ARGS(b + 3)
   if string.sub(key, 1, 3) ~= 'wf:' and string.sub(key, 1, 4) ~= 'job:' then return { 'NONE', 'invalid_key' } end
@@ -28,7 +29,21 @@ for i = 1, n do
   if kind == 'H' then
     out[#out + 1] = redis.call('HGETALL', k)
   elseif kind == 'G' then
-    out[#out + 1] = redis.call('HGET', k, a)
+    -- Replay requests up to 16 adjacent fields of the result hash. Keep the
+    -- ownership check and all values in this script, preserving nil positions.
+    local last = i
+    while last < n and last - i < 15 and ARGS(2 + 4 * last) == 'G' and ARGS(3 + 4 * last) == key do
+      last = last + 1
+    end
+    if last == i then
+      out[#out + 1] = redis.call('HGET', k, a)
+    else
+      local fields = {}
+      for j = i, last do fields[#fields + 1] = ARGS(4 * j) end
+      local values = redis.call('HMGET', k, unpack(fields))
+      for j = 1, #fields do out[#out + 1] = values[j] end
+      i = last
+    end
   elseif kind == 'L' then
     out[#out + 1] = redis.call('ZRANGE', k, a == '' and '-' or '(' .. a, '+', 'BYLEX', 'LIMIT', 0, tonumber(c))
   elseif kind == 'R' then
@@ -57,5 +72,6 @@ for i = 1, n do
   else
     return { 'NONE', 'invalid_request' }
   end
+  i = i + 1
 end
 return out

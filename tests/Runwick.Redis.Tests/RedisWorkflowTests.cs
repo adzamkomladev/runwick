@@ -811,6 +811,32 @@ public sealed class RedisWorkflowTests
     }
 
     [Fact]
+    [Trait("Case", "WF22")]
+    public async Task Batched_replay_keeps_missing_fields_in_position_and_checks_ownership()
+    {
+        await using var f = await Start("wf_sparse");
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        var attempt = taken.Handle.AttemptId;
+        Assert.NotNull(await store.ClaimAsync(run, 1, null, taken.Handle.JobId, attempt, (_, _) => true, Ct));
+        var ids = Enumerable.Range(0, 35).Select(i => "s" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        int[] present = [1, 14, 16, 31, 33];
+        foreach (var i in present)
+        {
+            var step = new SavedStep(ids[i], i, "step", ids[i], null, 0, new byte[32], "succeeded", [(byte)i], null, null, 1);
+            await store.SaveStepAsync(run, attempt, ids[i], step, [], new Dictionary<string, string>(), Ct);
+        }
+
+        var values = await store.ReadValuesAsync(run, attempt, "step", ids, Ct);
+        Assert.Equal(present.Length, values.Count);
+        Assert.All(present, i => Assert.Equal((byte)i, Assert.Single(values[ids[i]])));
+        var stale = await Assert.ThrowsAsync<WorkflowException>(() => store.ReadValuesAsync(run, Guid.NewGuid(), "step", ids, Ct));
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, stale.Code);
+    }
+
+    [Fact]
     [Trait("Case", "WF-REDIS-LIMIT")]
     public async Task A_fork_larger_than_one_script_may_write_is_refused_with_the_limit_code_and_writes_nothing()
     {
