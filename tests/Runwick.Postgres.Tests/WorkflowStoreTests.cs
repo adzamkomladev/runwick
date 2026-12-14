@@ -348,6 +348,52 @@ public sealed class WorkflowTransactionStepTests
     }
 
     [Fact]
+    [Trait("Case", "WF11")]
+    public async Task Child_finish_locks_the_child_before_the_parent_and_publishes_both_together()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = await DriverFixture.StartAsync("wf_order_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres);
+        var scripts = new SuiteScripts();
+        var entered = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["parent"] = async (_, wf, _) => await wf.RunWorkflowAsync("invoice", new SuiteWorkflow("child"));
+        scripts.Scripts["child"] = async (_, wf, token) =>
+        {
+            entered.TrySetResult(wf.RunId.Value);
+            await release.Task.WaitAsync(token);
+            return "paid";
+        };
+        await using var w = WorkflowSuite.Host(f, scripts);
+        await w.StartAsync();
+        var client = WorkflowSuite.Client(w);
+        var parent = (await client.StartAsync(new SuiteWorkflow("parent"), ct: ct)).RunId;
+        var child = await entered.Task.WaitAsync(WorkflowSuite.Long, ct);
+        await using var conn = new NpgsqlConnection(f.AdminConnectionString);
+        await conn.OpenAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using var hold = new NpgsqlCommand("SELECT state FROM runwick.wf_runs WHERE run_id = @id FOR UPDATE", conn, tx);
+        hold.Parameters.AddWithValue("id", parent.Value);
+        Assert.Equal("waiting", await hold.ExecuteScalarAsync(ct));
+        release.SetResult();
+
+        // While finish is blocked on the parent, an independent reader must see the
+        // old child but cannot lock it. Acquiring the parent first would leave it free.
+        await WorkerHost.WaitUntil(() => f.CountAsync("""
+            SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND @pid = ANY(pg_blocking_pids(pid))
+              AND query LIKE '%wf_runs%FOR UPDATE%'
+            """, ("pid", conn.ProcessID)).GetAwaiter().GetResult() > 0, TimeSpan.FromSeconds(15), "child finish waiting for parent");
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @c AND state = 'running'", ("c", child)));
+        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM (SELECT 1 FROM runwick.wf_runs WHERE run_id = @c FOR UPDATE SKIP LOCKED) s", ("c", child)));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_waits WHERE run_id = @p AND state = 'open'", ("p", parent.Value)));
+        await tx.CommitAsync(ct);
+
+        Assert.Equal("paid", (await client.WaitForResultAsync<string>(parent, ct).WaitAsync(WorkflowSuite.Long, ct)).Value);
+        Assert.Equal(1, scripts.Count("invoke:child"));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @c AND state = 'completed'", ("c", child)));
+        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_waits WHERE run_id = @p AND state = 'resolved'", ("p", parent.Value)));
+    }
+
+    [Fact]
     [Trait("Case", "WF-FENCE-LEASE")]
     public async Task Checkpoint_checks_the_live_job_after_locking_and_keeps_the_newest_attribute_snapshot()
     {
