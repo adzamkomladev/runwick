@@ -29,6 +29,10 @@ internal sealed partial class ManagementSession
     static readonly WorkflowRegistry NoWorkflows = new([]);
     WorkflowControl? _control;
 
+    async Task<IDisposable> AdmitWorkflowAsync(CancellationToken ct) =>
+        await admission.TryEnterAsync(ct).ConfigureAwait(false)
+            ?? throw new ManagementUnavailableException("busy", "Local producer admission is full.");
+
     IWorkflowStore Wf => services?.GetService(typeof(IWorkflowStore)) as IWorkflowStore
         ?? throw new ManagementUnavailableException(RunwickErrorCodes.WorkflowsUnsupported, "The configured store has no workflow support.");
 
@@ -924,6 +928,7 @@ internal sealed partial class ManagementSession
 
         try
         {
+            using var lease = await AdmitWorkflowAsync(cancellationToken).ConfigureAwait(false);
             var start = await Wf.StartAsync(run, cancellationToken).ConfigureAwait(false);
             if (start.Created)
             {
@@ -1029,6 +1034,8 @@ internal sealed partial class ManagementSession
                     string? unbound = null;
                     try
                     {
+                        // Release before binding application types, which may reenter the producer.
+                        using var lease = await AdmitWorkflowAsync(cancellationToken).ConfigureAwait(false);
                         disposition = await Wf.SignalAsync(id.Value, request.EventName!, request.CorrelationId, request.MessageId!, bytes, cancellationToken,
                             request.WaitId, request.WaitId is null ? null : request.ExpectedRevision,
                             type => binds.TryGetValue(type, out var ok) ? ok : throw new WorkflowException(UnboundContract, unbound = type)).ConfigureAwait(false);
@@ -1102,6 +1109,7 @@ internal sealed partial class ManagementSession
             RequireStartOnDestination(caller);
         }
 
+        using var lease = await AdmitWorkflowAsync(cancellationToken).ConfigureAwait(false);
         var seed = await SeedAsync(request.CommandId, Operations.AdministrativeLifetime, cancellationToken).ConfigureAwait(false);
         var command = new WorkflowCommand(seed.CommandId, runId, request.ExpectedRevision, Actor(caller, request.Reason), request.ExpectedGeneration)
         {

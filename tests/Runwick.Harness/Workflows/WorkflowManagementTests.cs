@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Runwick.Dispatching;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Management;
@@ -90,6 +91,43 @@ public abstract class WorkflowManagementTestsBase
 
     static WorkflowControlRequest Command(WorkflowDetail d, string? reason = null) =>
         new(Guid.CreateVersion7(), d.Run.Revision, d.Run.Generation, reason);
+
+    [Fact]
+    [Trait("Case", "WF03")]
+    public async Task Workflow_mutations_share_producer_admission_and_refusal_leaves_no_effect()
+    {
+        await using var f = await Start("wf_gate");
+        await using var w = Host(f, new SuiteScripts(), more: r => r.Producer(o =>
+        {
+            o.MaxConcurrentCalls = 1;
+            o.MaxWaitingOperations = 0;
+        }));
+        var client = Client(w);
+        var session = Session(w);
+        var run = (await client.StartAsync(new SuiteWorkflow("never"), ct: Ct)).RunId;
+        var initial = await session.GetWorkflowAsync(Admin, run.Value, Ct);
+        var pause = Command(initial);
+        var start = new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite", JsonNode.Parse("""{"script":"admin"}"""));
+        var signal = new WorkflowSignalRequest("go", "admin", JsonValue.Create("yes"));
+        var options = new WorkflowStartOptions { BusinessId = "producer" };
+        using (var held = w.Services.GetRequiredService<LocalAdmission>().TryEnterNow())
+        {
+            Assert.NotNull(held);
+            await Assert.ThrowsAsync<LocalCapacityExceededException>(() => client.StartAsync(new SuiteWorkflow("other"), options, Ct));
+            await Assert.ThrowsAsync<LocalCapacityExceededException>(() => client.SignalAsync(run, "go", "yes", "client", ct: Ct));
+            await Assert.ThrowsAsync<LocalCapacityExceededException>(() => client.CancelAsync(run, Ct));
+            await Assert.ThrowsAsync<ManagementUnavailableException>(() => session.StartWorkflowAsync(Admin, start, Ct));
+            await Assert.ThrowsAsync<ManagementUnavailableException>(() => session.SignalWorkflowAsync(Admin, run.Value, signal, Ct));
+            await Assert.ThrowsAsync<ManagementUnavailableException>(() => session.ControlWorkflowAsync(Admin, run.Value, "pause", pause, Ct));
+            Assert.Equal(initial.Run.Revision, (await session.GetWorkflowAsync(Admin, run.Value, Ct)).Run.Revision);
+        }
+
+        Assert.True((await session.ControlWorkflowAsync(Admin, run.Value, "pause", pause, Ct)).Succeeded);
+        Assert.True((await client.StartAsync(new SuiteWorkflow("other"), options, Ct)).Created);
+        Assert.Equal("created", (await session.StartWorkflowAsync(Admin, start, Ct)).Disposition);
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "go", "yes", "client", ct: Ct)).Disposition);
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(Admin, run.Value, signal, Ct)).Disposition);
+    }
 
     [Fact]
     [Trait("Case", "WF-MGMT-01")]

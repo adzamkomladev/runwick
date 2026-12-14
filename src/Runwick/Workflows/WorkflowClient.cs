@@ -1,15 +1,20 @@
+using Runwick.Dispatching;
 using Runwick.Registration;
 
 namespace Runwick.Workflows;
 
-internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry jobs, IServiceProvider services, TimeProvider time) : IWorkflowClient
+internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry jobs, IServiceProvider services, TimeProvider time, LocalAdmission admission) : IWorkflowClient
 {
+    async Task<IDisposable> EnterAsync(CancellationToken ct) =>
+        await admission.TryEnterAsync(ct).ConfigureAwait(false) ?? throw new LocalCapacityExceededException();
+
     IWorkflowStore Store => (IWorkflowStore?)services.GetService(typeof(IWorkflowStore))
         ?? throw new WorkflowException(RunwickErrorCodes.WorkflowsUnsupported, "No workflow store is registered: configure a PostgreSQL, SQLite or Redis store.");
 
     public async Task<WorkflowStart> StartAsync<TResult>(IWorkflow<TResult> input, WorkflowStartOptions? options = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        using var lease = await EnterAsync(ct).ConfigureAwait(false);
         using var span = WorkflowTelemetry.Scope(WorkflowTelemetry.StartSpan); // the run stores this span's context (24 §19.3)
         var run = workflows.NewRun(input, jobs, options?.BusinessId, options?.Timeout, options?.Attributes).Run;
         span.Activity?.SetTag("runwick.workflow.name", Telemetry.Telemetry.WorkflowName(run.Name));
@@ -42,6 +47,7 @@ internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry job
             throw new ArgumentException("A message ID is 1–512 UTF-8 bytes without control characters.", nameof(messageId));
         }
 
+        using var lease = await EnterAsync(ct).ConfigureAwait(false);
         var bytes = WorkflowValues.Serialize(payload, typeof(T), WorkflowValues.MaxSignalBytes, "signal payload");
         SignalDisposition? disposition;
         using (var span = WorkflowTelemetry.Scope(WorkflowTelemetry.SignalSpan, runId: runId.Value))
@@ -55,9 +61,12 @@ internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry job
             ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotFound, $"Workflow run {runId} does not exist."));
     }
 
-    public async Task<bool> CancelAsync(WorkflowRunId runId, CancellationToken ct = default) =>
-        await Store.AbandonAsync(runId.Value, "cancelled", whenDue: false, ct).ConfigureAwait(false)
+    public async Task<bool> CancelAsync(WorkflowRunId runId, CancellationToken ct = default)
+    {
+        using var lease = await EnterAsync(ct).ConfigureAwait(false);
+        return await Store.AbandonAsync(runId.Value, "cancelled", whenDue: false, ct).ConfigureAwait(false)
             ?? throw new WorkflowException(RunwickErrorCodes.WorkflowNotFound, $"Workflow run {runId} does not exist.");
+    }
 
     public async Task<WorkflowStatus?> GetAsync(WorkflowRunId runId, CancellationToken ct = default) =>
         await Store.GetAsync(runId.Value, ct).ConfigureAwait(false) is { } r

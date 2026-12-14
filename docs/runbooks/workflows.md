@@ -8,6 +8,24 @@ None of them fires for a quiet queue or for a run that is sleeping on purpose. A
 
 Thresholds are starting points. Tune them to your workload.
 
+## A start or signal was refused
+
+Check the result code before retrying. These cases need different responses:
+
+- `local_capacity_exceeded` means the producer did not submit the command.
+  Starts, signals and cancellation share local slots with ordinary dispatch.
+  Reduce concurrent submissions and check store call times before increasing
+  `MaxConcurrentCalls`. Retry with backoff and the same business or message ID.
+- `inbox_full` means the run already has 256 unconsumed messages. Check its
+  open waits and the event name and correlation ID. A signal matching a live
+  wait can still wake the run. Retry the refused message with the same ID
+  after consumption frees a slot.
+- `duplicate` means the message ID was already accepted. Do not generate
+  another ID to force the same delivery.
+
+An unknown commit outcome is different: reconcile the original run, message
+or command ID before repeating any external effect.
+
 <a id="overdue"></a>
 ## RunwickWorkflowOverdue
 
