@@ -735,6 +735,8 @@ public sealed class WorkflowDashboardCoverageTests
                 expectedRevision = head.GetProperty("revision").GetInt64(), expectedGeneration = head.GetProperty("generation").GetInt32(), reason = "drill", acknowledge = true,
             }, Guid.NewGuid());
             Assert.True(rerun.StatusCode == HttpStatusCode.SeeOther, $"rerun {g}: {rerun.StatusCode} {await rerun.Content.ReadAsStringAsync(Ct)}");
+            // The cut removes this step until the worker reaches it again.
+            Assert.Equal(runUrl, rerun.Headers.Location?.OriginalString);
             var generation = g;
             await WaitFor(h, run, d => d.Run.Generation == generation && d.Run.State == "waiting", $"generation {generation} waiting");
         }
