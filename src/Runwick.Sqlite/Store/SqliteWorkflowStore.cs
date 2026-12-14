@@ -682,20 +682,20 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     /// This attempt owns the run and its job's lease is unexpired at the store clock (24 §2.3): the check of the write fence, of the
     /// owner's value reads and of a commit verification.
     /// </summary>
-    const string LiveOwner = """
-        SELECT count(*) FROM runwick_wf_runs AS r WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'
+    const string OwnerPredicate = """
+        run_id = @run AND owner_attempt = @attempt AND state = 'running'
           AND EXISTS (SELECT 1 FROM runwick_jobs AS j WHERE j.application = r.application AND j.job_id = r.owner_job AND j.state = 'running'
                       AND j.current_attempt_id = @attempt AND j.lease_expires_at > @now)
         """;
+
+    const string LiveOwner = "SELECT count(*) FROM runwick_wf_runs AS r WHERE " + OwnerPredicate;
 
     /// <summary>The ownership fence (24 §2.3): checks under the write lock that this attempt still owns the run and its job's lease.</summary>
     static RunRef Fence(SqTx tx, Guid runId, Guid attemptId)
     {
         var rows = tx.Query(Q(tx, $"""
             UPDATE runwick_wf_runs AS r SET revision = revision + 1, updated_at = @now
-            WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running'
-              AND EXISTS (SELECT 1 FROM runwick_jobs AS j WHERE j.application = r.application AND j.job_id = r.owner_job AND j.state = 'running'
-                          AND j.current_attempt_id = @attempt AND j.lease_expires_at > @now)
+            WHERE {OwnerPredicate}
             RETURNING {RunRefColumns}
             """).P("run", runId).P("attempt", attemptId).P("now", tx.Now), ReadRef, mutation: true);
         return rows.Count == 1 ? rows[0]
@@ -769,7 +769,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
     static bool SaveCheckpoint(SqTx tx, StepCheckpoint c, WaitRecord? retry)
     {
-        var run = SaveStep(tx, c);
+        var abandonReason = SaveStep(tx, c);
         if (retry is not null)
         {
             // The parked retry's due time, with its tries (24 §2.5); the park stages its timer.
@@ -778,7 +778,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 VALUES (@run, @wait, 'retry', @due, CASE WHEN @retire THEN 'retired' ELSE 'open' END, @now,
                     CASE WHEN @retire THEN @now END, @depends, @digest) ON CONFLICT DO NOTHING
                 """).P("run", c.RunId).P("wait", retry.WaitId).P("due", retry.DueAt).P("now", tx.Now).P("depends", WorkflowValues.JoinDepends(retry.DependsOn))
-                .P("digest", retry.Digest).P("retire", WorkflowContext.RetireHandlerRetry(retry, run.AbandonReason)));
+                .P("digest", retry.Digest).P("retire", WorkflowContext.RetireHandlerRetry(retry, abandonReason)));
         }
 
         return true;
@@ -825,9 +825,25 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     /// A step and its attempt rows, fenced; also the checkpoint of a caller-transaction step (24 §15.3), which is
     /// <paramref name="exclusive"/>: a step row that already exists refuses it, so the user's rows roll back with it.
     /// </summary>
-    static RunRef SaveStep(SqTx tx, StepCheckpoint c, bool exclusive = false)
+    static string? SaveStep(SqTx tx, StepCheckpoint c, bool exclusive = false)
     {
-        var run = Fence(tx, c.RunId, c.AttemptId);
+        // SQLite evaluates SET expressions against the old row. Advance the watermark
+        // with the fence even for empty snapshots; RETURNING sees the new sequence.
+        // A late checkpoint still saves its step, but cannot overwrite newer attributes.
+        var rows = tx.Query(Q(tx, $"""
+            UPDATE runwick_wf_runs AS r SET revision = revision + 1, updated_at = @now,
+                attr_seq = CASE WHEN attr_attempt IS NOT @attempt OR attr_seq <= @seq THEN @seq ELSE attr_seq END,
+                attr_attempt = @attempt
+            WHERE {OwnerPredicate}
+            RETURNING generation, abandon_reason, attr_seq IS @seq
+            """).P("run", c.RunId).P("attempt", c.AttemptId).P("now", tx.Now).P("seq", c.AttributeSeq),
+            r => (Generation: r.GetInt32(0), AbandonReason: r.StrN(1), Current: r.Bool(2)), mutation: true);
+        if (rows.Count != 1)
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {c.AttemptId} no longer owns workflow run {c.RunId}.");
+        }
+
+        var run = rows[0];
         if (c.Step is { } step)
         {
             var inserted = tx.Exec(Q(tx, """
@@ -858,17 +874,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 .P("outcome", a.Outcome).P("code", a.ErrorCode).P("usage", a.Usage is { } u ? Worker.ResourceUsageJson.Write(u) : null));
         }
 
-        // The attributes go only when no newer snapshot of this attempt is stored (24 §15.2). The check reads the run row as this
-        // transaction sees it, so a savepoint rolled back, a commit whose reply was lost and a late recovery are all ordered alike.
-        if (tx.Exec(Q(tx, """
-            UPDATE runwick_wf_runs SET attr_attempt = @attempt, attr_seq = @seq
-            WHERE run_id = @run AND (attr_attempt IS NOT @attempt OR attr_seq <= @seq)
-            """).P("run", c.RunId).P("attempt", c.AttemptId).P("seq", c.AttributeSeq)) == 1)
+        if (run.Current)
         {
             SaveAttributes(tx, c.RunId, c.Attributes);
         }
 
-        return run;
+        return run.AbandonReason;
     }
 
     /// <summary>Writes a closed wait (inserting it, or closing it while open) and consumes its inbox message.</summary>

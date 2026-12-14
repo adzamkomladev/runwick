@@ -759,8 +759,8 @@ public sealed class SqliteWorkflowGroupTests
         var b = await ClaimedAsync(f, w, c, 1);
         var before = await Revision(f, a.Run);
 
-        // The save's last statement (fence 1, step 2, attempt 3, attribute snapshot mark 4; no attributes) waits while its caller cancels.
-        var hold = f.ArmFault(FaultPoint.AfterMutation, FaultSpec.Barrier, new FaultTarget { CommandId = a.Attempt, Step = 4 });
+        // The save's last statement (fence and watermark 1, step 2, attempt 3; no attributes) waits while its caller cancels.
+        var hold = f.ArmFault(FaultPoint.AfterMutation, FaultSpec.Barrier, new FaultTarget { CommandId = a.Attempt, Step = 3 });
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var (saveA, saveB) = await QueueBehindWriterAsync(w, () => (
             store.SaveStepAsync(a.Run, a.Attempt, "s1", Step("s1"), Attempts, None, cancel.Token),
