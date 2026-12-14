@@ -244,29 +244,47 @@ function M.decide()
   end
   -- The workflow runs the detail class expired since the last batch (each expiry counted itself in wf:ix:sweep under its UTC day,
   -- 24 §17.6) join this batch's progress and are consumed here, so an interruption between the two loses no count; one from before
-  -- today belongs to the day being closed. ARGS 7: whether the workflow phase reached its horizon; a budget it used up leaves this
-  -- phase nothing.
+  -- today belongs to its encoded day, even across several interrupted batches.
+  -- ARGS 7: whether the workflow phase reached its horizon; a budget it used up leaves this phase nothing.
   local wfield = CLASS == 'job_detail_completed' and 'n:completed:' or CLASS == 'job_detail_failed' and 'n:failed:' or nil
-  local extra, earlier = 0, 0
+  local extra, earlier, closed = 0, 0, {}
+  if p.day and p.day < td then closed[p.day] = 0 end
   if wfield then
     local h = redis.call('HGETALL', P .. 'wf:ix:sweep')
     for i = 1, #h, 2 do
       if string.sub(h[i], 1, #wfield) == wfield then
-        if tonumber(string.sub(h[i], #wfield + 1)) < td then earlier = earlier + tonumber(h[i + 1]) else extra = extra + tonumber(h[i + 1]) end
-        U.hset('wf:ix:sweep', h[i], nil)
+        local day = tonumber(string.sub(h[i], #wfield + 1))
+        if day < td then
+          closed[day] = tonumber(h[i + 1])
+        elseif day == td then
+          extra = tonumber(h[i + 1])
+          U.hset('wf:ix:sweep', h[i], nil)
+        end
       end
     end
   end
-  if p.day and p.day < td then
-    p.dr = (p.dr or 0) + earlier
-    U.audit('RetentionSummary', { subject = 'runwick:retention', scheme = 'system' }, { targetKind = 'application', targetId = CLASS,
-      details = { batches = p.db or 0, day = ymd(p.day), failures = p.df or 0, rows = p.dr } })
-    p.tr, p.pr, earlier = (p.tr or 0) + earlier, (p.pr or 0) + earlier, 0
+  -- Bound the audit writes. Close the progress day first, since only its
+  -- counters are reset below. Unprocessed expiry fields remain for the next batch.
+  local days = {}
+  for day in pairs(closed) do
+    if day ~= p.day then days[#days + 1] = day end
   end
-  extra = extra + earlier -- no day to close: they join today's
+  table.sort(days)
+  if p.day and p.day < td then table.insert(days, 1, p.day) end
+  local dayLimit = 14
+  for i = 1, math.min(#days, dayLimit) do
+    local day = days[i]
+    local current = day == p.day
+    local rows = closed[day]
+    if rows > 0 then U.hset('wf:ix:sweep', wfield .. U.S(day), nil) end
+    earlier = earlier + rows
+    U.audit('RetentionSummary', { subject = 'runwick:retention', scheme = 'system' }, { targetKind = 'application', targetId = CLASS,
+      details = { batches = current and p.db or 0, day = ymd(day), failures = current and p.df or 0, rows = (current and p.dr or 0) + rows } })
+  end
+  p.tr, p.pr = (p.tr or 0) + earlier, (p.pr or 0) + earlier
   WF_WORKED = ARGS(8) == '1'
   local rows = math.min(tonumber(ARGS(3)), 100)
-  local extraDone = (ARGS(7) or '1') ~= '0'
+  local extraDone = (ARGS(7) or '1') ~= '0' and #days <= dayLimit
   local deleted, complete, cs, ca, ck
   if rows > 0 then
     deleted, complete, cs, ca, ck = sweep(p, rows)

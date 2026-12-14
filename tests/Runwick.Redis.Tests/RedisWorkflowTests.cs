@@ -948,9 +948,12 @@ public sealed class RedisWorkflowTests
         Assert.Equal(0L, await db.HashLengthAsync(RedisServer.Key(f.Application, "wf:" + run.Value.ToString("N") + ":r")));
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(16)]
     [Trait("Case", "WF-REDIS-RETENTION")]
-    public async Task A_workflow_expiry_left_over_midnight_counts_in_the_summary_of_its_own_day()
+    public async Task A_workflow_expiry_left_over_midnight_counts_in_the_summary_of_its_own_day(int days)
     {
         await using var f = await Start("wf_retday");
         await using var w = Host(f, new SuiteScripts());
@@ -959,25 +962,38 @@ public sealed class RedisWorkflowTests
         var limits = new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10));
         Assert.Equal("done", (await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).Status);
 
-        // Yesterday's last batch counted 5; then two runs expired before midnight and one after, all before the next cleanup script.
+        // The last batch counted five rows. Expiry commits can survive a
+        // crash before cleanup resumes, even on several successive days.
         var db = (await RedisServer.AdminAsync()).GetDatabase();
         var today = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 86_400_000;
         var progressKey = RedisServer.Key(f.Application, "retention");
         var progress = JsonNode.Parse((string)(await db.HashGetAsync(progressKey, "p:job_detail_completed"))!)!.AsObject();
-        (progress["day"], progress["dr"]) = (today - 1, 5);
+        (progress["day"], progress["dr"], progress["tr"]) = (today - days, 5, 5);
         await db.HashSetAsync(progressKey, "p:job_detail_completed", progress.ToJsonString());
         var sweep = RedisServer.Key(f.Application, "wf:ix:sweep");
-        await db.HashSetAsync(sweep, "n:completed:" + (today - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), 2);
-        await db.HashSetAsync(sweep, "n:completed:" + today.ToString(System.Globalization.CultureInfo.InvariantCulture), 1);
+        for (var age = 0; age <= days; age++)
+        {
+            await db.HashSetAsync(sweep, "n:completed:" + (today - age).ToString(System.Globalization.CultureInfo.InvariantCulture), age + 1);
+        }
 
+        Assert.Equal("done", (await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).Status);
+        Assert.Equal(Math.Max(0, days - 14), (await db.HashGetAllAsync(sweep)).Count(e => ((string)e.Name!).StartsWith("n:", StringComparison.Ordinal)));
         Assert.Equal("done", (await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).Status);
         var session = w.Services.GetRequiredService<IManagementSession>();
         var admin = new ManagementCaller(new ManagementActor("ops@example.test", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
-        var summary = Assert.Single((await session.ListAuditAsync(admin, new AuditQuery("application", RecordClasses.JobDetailCompleted), Ct)).Items,
-            e => e.Operation == "RetentionSummary");
-        Assert.Equal(7, (int)summary.Details["rows"]!);
+        var summaries = (await session.ListAuditAsync(admin, new AuditQuery("application", RecordClasses.JobDetailCompleted), Ct)).Items
+            .Where(e => e.Operation == "RetentionSummary").ToDictionary(e => (string)e.Details["day"]!, StringComparer.Ordinal);
+        Assert.Equal(days, summaries.Count);
+        for (var age = 1; age <= days; age++)
+        {
+            var day = DateTimeOffset.UnixEpoch.AddDays(today - age).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(age + 1 + (age == days ? 5 : 0), (int)summaries[day].Details["rows"]!);
+        }
+
         var classes = (await retention.GetRetentionAsync(f.Application, Ct)).Value.Classes;
-        Assert.Equal(1, classes.Single(c => c.RecordClass == RecordClasses.JobDetailCompleted).TodayRows);
+        var completed = classes.Single(c => c.RecordClass == RecordClasses.JobDetailCompleted);
+        Assert.Equal(1, completed.TodayRows);
+        Assert.Equal(5 + Enumerable.Range(1, days + 1).Sum(), completed.TotalRows);
         Assert.DoesNotContain(await db.HashGetAllAsync(sweep), e => ((string)e.Name!).StartsWith("n:", StringComparison.Ordinal));
     }
 
