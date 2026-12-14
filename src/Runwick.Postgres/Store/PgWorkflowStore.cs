@@ -14,7 +14,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     PgStore store, TimeProvider time) : IWorkflowStore
 {
     async Task<T> InTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct,
-        System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
+        int? readTimeoutMs = null)
     {
         // The producer lane's gate keeps workflow calls inside the work pool's budget (04 §9.1), like every producer call.
         // Ready first: the handshake needs a producer permit itself, so taking it under the gate could deadlock.
@@ -23,7 +23,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await RunInTransaction(body, ct, isolation).ConfigureAwait(false);
+            return await RunInTransaction(body, readTimeoutMs, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -31,16 +31,16 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         }
     }
 
-    async Task<T> RunInTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct,
-        System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
+    async Task<T> RunInTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, int? readTimeoutMs, CancellationToken ct)
     {
         var conn = await sources.For(PgLane.Producer).OpenConnectionAsync(ct).ConfigureAwait(false);
         await using (conn.ConfigureAwait(false))
         {
+            var isolation = readTimeoutMs is null ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.RepeatableRead;
             var tx = await conn.BeginTransactionAsync(isolation, ct).ConfigureAwait(false);
             await using (tx.ConfigureAwait(false))
             {
-                await Gate(conn, tx, ct).ConfigureAwait(false);
+                await Gate(conn, tx, ct, readTimeoutMs).ConfigureAwait(false);
                 var result = await body(conn, tx).ConfigureAwait(false);
                 await tx.CommitAsync(ct).ConfigureAwait(false);
                 return result;
@@ -49,9 +49,9 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     }
 
     /// <summary>The store and application gates (03 §10.1) in this transaction, before any workflow lock: maintenance refuses every write.</summary>
-    async Task Gate(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    async Task Gate(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct, int? readTimeoutMs = null)
     {
-        if (await runner.WorkflowGateAsync(conn, tx, App, ct).ConfigureAwait(false) is { } refused)
+        if (await runner.WorkflowGateAsync(conn, tx, App, ct, readTimeoutMs).ConfigureAwait(false) is { } refused)
         {
             throw new WorkflowException(refused, $"The store refused the workflow change ({refused}).");
         }

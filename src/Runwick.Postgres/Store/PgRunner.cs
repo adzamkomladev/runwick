@@ -15,7 +15,14 @@ namespace Runwick.Postgres.Store;
 /// </summary>
 internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, TimeProvider time)
 {
-    const int MaxTransientRetries = 3;
+    internal const int MaxTransientRetries = 3;
+
+    internal static TimeSpan RetryDelay(int attempt)
+    {
+        var nominal = Math.Min(1000, 100 << attempt);
+        return TimeSpan.FromMilliseconds((nominal + 1) / 2 + RandomNumberGenerator.GetInt32(nominal / 2 + 1));
+    }
+
     static readonly TimeSpan DefaultBudget = TimeSpan.FromSeconds(5);
 
     long _transientConflicts;
@@ -64,9 +71,7 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
                 }
                 catch (TransientConflictException) when (attempt < MaxTransientRetries && time.GetUtcNow() < op.NotAfter && !ct.IsCancellationRequested)
                 {
-                    var nominal = Math.Min(1000, 100 << attempt);
-                    var delay = (nominal + 1) / 2 + RandomNumberGenerator.GetInt32(nominal / 2 + 1);
-                    await Task.Delay(TimeSpan.FromMilliseconds(delay), time, ct).ConfigureAwait(false);
+                    await Task.Delay(RetryDelay(attempt), time, ct).ConfigureAwait(false);
                 }
                 catch (TransientConflictException) when (time.GetUtcNow() >= op.NotAfter)
                 {
@@ -742,11 +747,12 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
     /// G1/G2 inside a workflow transaction (24 §2.2, 03 §10.1), before any workflow lock: the refusal code (<c>store_maintenance</c>,
     /// <c>application_maintenance</c>, ...) or null. Staged jobs keep their own creation gate (refused while draining).
     /// </summary>
-    internal async Task<string?> WorkflowGateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string application, CancellationToken ct)
+    internal async Task<string?> WorkflowGateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string application, CancellationToken ct,
+        int? readTimeoutMs = null)
     {
         var tx = new PgTx(connection, transaction, new PgOp(application, Guid.Empty, WorkflowWrite, DateTimeOffset.MaxValue, null, PgLane.Producer, null),
             faults, ct);
-        return (await CheckGatesAsync<object>(tx, null).ConfigureAwait(false))?.Error?.Code;
+        return (await CheckGatesAsync<object>(tx, readTimeoutMs is { } ms ? (0L, ms) : null).ConfigureAwait(false))?.Error?.Code;
     }
 
     /// <summary>

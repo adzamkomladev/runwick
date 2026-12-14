@@ -3,6 +3,7 @@ using Npgsql;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
 using Runwick.Harness.Workflows;
+using Runwick.Management;
 using Runwick.Postgres;
 using Runwick.Postgres.Store;
 using Runwick.Workflows;
@@ -78,6 +79,46 @@ public sealed class WorkflowAnalysisTests : WorkflowAnalysisTestsBase
 public sealed class WorkflowQueryBudgetTests : WorkflowQueryBudgetTestsBase
 {
     protected override StoreKind Kind => StoreKind.Postgres;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Case", "WF42")]
+    public async Task A_management_read_restarts_after_a_gate_update_or_times_out_while_the_gate_is_held(bool commit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = await DriverFixture.StartAsync("wf42_" + Guid.NewGuid().ToString("N")[..8], Kind);
+        await using var reader = WorkflowSuite.Host(f, new SuiteScripts(), "reader");
+        var session = reader.Services.GetRequiredService<IManagementSession>();
+        var caller = new ManagementCaller(new ManagementActor("reader", null, "test"), [new ManagementGrant(ManagementPermissions.WorkflowsRead)]);
+        var id = (await reader.Services.GetRequiredService<IWorkflowClient>().StartAsync(new SuiteWorkflow("hold"), ct: ct)).RunId.Value;
+        async Task<Guid> Read() => Assert.Single((await session.ListWorkflowsAsync(caller, new WorkflowListQuery(), ct)).Items).RunId;
+        Assert.Equal(id, await Read());
+
+        await using var conn = new NpgsqlConnection(f.AdminConnectionString);
+        await conn.OpenAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using var update = new NpgsqlCommand("UPDATE runwick.application_controls SET revision = revision + 1 WHERE application = @app", conn, tx);
+        update.Parameters.AddWithValue("app", f.Application);
+        Assert.Equal(1, await update.ExecuteNonQueryAsync(ct));
+        var blocked = Read();
+        if (commit)
+        {
+            await WorkerHost.WaitUntil(() => f.CountAsync("""
+                SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND @pid = ANY(pg_blocking_pids(pid))
+                """, ("pid", conn.ProcessID)).GetAwaiter().GetResult() > 0, TimeSpan.FromSeconds(5), "reader waiting for G2");
+            await tx.CommitAsync(ct);
+            Assert.Equal(id, await blocked);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<ManagementQueryBudgetException>(() => blocked.WaitAsync(TimeSpan.FromSeconds(10), ct));
+            Assert.Equal("query_budget_exceeded", error.Code);
+            await tx.RollbackAsync(ct);
+        }
+
+        Assert.Equal(id, await Read());
+    }
 }
 
 [Trait("Category", "Fault")]

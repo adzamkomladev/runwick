@@ -28,11 +28,39 @@ internal sealed partial class PgWorkflowStore
     {
         try
         {
-            return await InTransaction(async (conn, tx) =>
+            // G1/G2 take shared row locks. A concurrent controls update can
+            // invalidate the snapshot before the first workflow query. Restart
+            // the entire read with a fresh snapshot, never a partial page.
+            var started = time.GetTimestamp();
+            for (var attempt = 0; ; attempt++)
             {
-                await Exec(conn, tx, "SELECT set_config('statement_timeout', '1000ms', true)", ct).ConfigureAwait(false);
-                return await body(conn, tx).ConfigureAwait(false);
-            }, ct, System.Data.IsolationLevel.RepeatableRead).ConfigureAwait(false);
+                var remaining = 1000 - (int)time.GetElapsedTime(started).TotalMilliseconds;
+                if (remaining <= 0)
+                {
+                    throw new StoreNotAppliedException("statement_timeout");
+                }
+
+                try
+                {
+                    return await InTransaction(body, ct, readTimeoutMs: remaining).ConfigureAwait(false);
+                }
+                catch (PostgresException ex) when (ex.SqlState is "40P01" or "40001" or "55P03")
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var delay = PgRunner.RetryDelay(attempt);
+                    if (time.GetElapsedTime(started) + delay >= TimeSpan.FromSeconds(1))
+                    {
+                        throw new StoreNotAppliedException("statement_timeout", ex);
+                    }
+
+                    if (attempt >= PgRunner.MaxTransientRetries)
+                    {
+                        throw new StoreNotAppliedException("transient_conflict_exhausted", ex);
+                    }
+
+                    await Task.Delay(delay, time, ct).ConfigureAwait(false);
+                }
+            }
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.QueryCanceled && !ct.IsCancellationRequested)
         {
