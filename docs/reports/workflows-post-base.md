@@ -694,6 +694,14 @@ zero DNS or external calls, 73 trace exports and 301 metric exports
 are recorded in the [WF43 ledger](evidence/workflows-post-base/wf43-operators.json).
 The dashboard asset was `app-DR7nGU6w.js`.
 
+The [same-feed installation and restore rehearsal](evidence/workflows-post-base/reconciled-install.json)
+used `SKIP_PACK=1` and checked all 13 hashes before and after each
+drill. WF21 passed 42 checks each on PostgreSQL and SQLite and 43
+on Redis, including both legacy rollback and workflow-enabled restore.
+WF23 passed 27 checks on each store. Counts include shared setup.
+The old feed matched the earlier v0.3.0 rehearsal. These packages
+predate the Redis moving-cell and dashboard pagination fixes.
+
 The same 13 packages were copied and rechecked for three more profiles:
 
 | WF43 profile | PostgreSQL | SQLite | Redis | Charge calls / effects per store |

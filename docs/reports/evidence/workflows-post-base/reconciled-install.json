@@ -1,0 +1,63 @@
+{
+  "base": "26bbde78",
+  "source": "wf43-operators.json:reconciled",
+  "oldSource": "integrated-packages.json:feeds.old",
+  "candidate": {
+    "Runwick.0.3.0.nupkg": "b874ba8fa0666a7562b5893fb98aea7a3955ba86de7f939dd061f53617a9ff22",
+    "Runwick.AspNetCore.0.3.0.nupkg": "92963530ffcfa99e3437b9c0c77656571abe1b0b39cbf22aaf9d4cff65433175",
+    "Runwick.Cli.0.3.0.nupkg": "1103e8166e09b8c54b0d2b087749de6e6e3f8362f65756cff77507c3aff02725",
+    "Runwick.Contracts.0.3.0.nupkg": "f145aad9af0b084ed84d989ba3798ded8a6a7c7a504c5ef0da5632947328be93",
+    "Runwick.Dashboard.0.3.0.nupkg": "c734ba334ebeffecdaee6b7b88eb78eed56747ff99eb226ee35b0b0a9036b98f",
+    "Runwick.OpenTelemetry.0.3.0.nupkg": "0aa7e5bda6029b26fb7478f4b81fbdb1e3beb8c7d1317c973587c31805f33170",
+    "Runwick.Outbox.0.3.0.nupkg": "e7a53957ce93bc3fadd57953218a9ab5b13fb9c4191d5b140e3df3fb90dc2083",
+    "Runwick.Outbox.Postgres.0.3.0.nupkg": "4f72e88886793e9f63c69a01ef31de956e9daa0ffbb3605bf948b3c3d1945f94",
+    "Runwick.Outbox.Sqlite.0.3.0.nupkg": "cbba77bbd82c16bfe282ca5a57bf7b1d33cf25d269a8380adfbddbbfb382d466",
+    "Runwick.Postgres.0.3.0.nupkg": "865a7cd07e787b34083d24104d20b0cbf1e41b05c4e26b9db4f4d9d819e7b114",
+    "Runwick.Redis.0.3.0.nupkg": "c8a339b55bbee74ccb76311aea43ed1c2439706caf0fb9b352f02a4a3fc62aa4",
+    "Runwick.Sqlite.0.3.0.nupkg": "6abd3388461d3d4d67f169fdbde250062dee15f4185cb0c5961c2767c89184c8",
+    "Runwick.Testing.0.3.0.nupkg": "3cd03b1919837d1919da4c7020e37b962c7387ca86171e4e421c2ba55a8e0cbd"
+  },
+  "skipPack": true,
+  "wf21": {
+    "unchangedAfter": true,
+    "setupSha256": "c4a9785fcc99245f9a9b88bc639aa9d0851aad095b81fcd2dead741581394e60",
+    "stores": {
+      "postgres": {
+        "passed": 42,
+        "logSha256": "ce3af1ab67edf8438ae76b46cd4f2e4dc3ba2429de592c6f39d5bf666ccd09ea",
+        "summarySha256": "77f3e7a9877d859e2997273299d8ab193643c0b53c31e9accb5ad421d5feddea"
+      },
+      "sqlite": {
+        "passed": 42,
+        "logSha256": "232c1ed345aa63fd5265d080f4442c94a395c136065eb6008da65ee83196b353",
+        "summarySha256": "53efd5098a260fef11fecd5ae8dc81dc651058357e510f7b54d7b2f49c217c1d"
+      },
+      "redis": {
+        "passed": 43,
+        "logSha256": "91315d9adc7c77563cf82b08ebe28b18396769d9df0ef577e80ff01785d2d793",
+        "summarySha256": "e893b0aaf88e914d73b756aec18d530b886427cb74d81ae68f10f6b12bf115f3"
+      }
+    }
+  },
+  "wf23": {
+    "unchangedAfter": true,
+    "setupSha256": "895d9e7e9c01f22de2b82c906fd6be4f55c6e40349e02d74ec923269748ee3d9",
+    "stores": {
+      "postgres": {
+        "passed": 27,
+        "logSha256": "558e3ce5d870b5be291bd7b52fc49f81ce90581b29b28fcc1c613b1b0b03c04f",
+        "summarySha256": "18fcdeb3f863cb906d1a2a2824046cde48b613c2d08042f292cdea121e126aee"
+      },
+      "sqlite": {
+        "passed": 27,
+        "logSha256": "d3a2b2e9e3ddb8d7539235f7813867fb7098ee51b85748b1529d97dd4127f60d",
+        "summarySha256": "95cece4f908f8d32443aee15d6f1bdf1e5b0807f3cc98994bb55dd0e00532af9"
+      },
+      "redis": {
+        "passed": 27,
+        "logSha256": "e6251912d47774609a96987acb392d64b68dd377c8a1bac7db26bf0cf3b4f69b",
+        "summarySha256": "61070f5a7ecd9ebcb8e7a213339dabc85c1c1d279c7d97c29636537d53f6f9ca"
+      }
+    }
+  }
+}
