@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
+using Runwick.Harness.Workflows;
 using Runwick.Management;
 using Runwick.Workflows;
 using static Runwick.AspNetCore.Tests.StandaloneHostTests;
@@ -120,6 +121,29 @@ public sealed class WorkflowApiTests
         var rows = items.OrderBy(i => i.Resulting).ToList();
         var origin = rows.Count == 0 ? 0 : rows[0].Expected;
         return [.. rows.Select(i => $"{i.Operation}|{i.Effect}|g{i.Generation}|{i.Expected - origin}>{i.Resulting - origin}")];
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF32")]
+    [Trait("Case", "WF33")]
+    public async Task Workflow_branches_replay_one_command_and_audit_once_over_http(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbranch"), kind);
+        await using var h = await MgmtHost.StartAsync(f, register: Register);
+        Users.Seed(h);
+        var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), Users.All);
+        await WorkflowBranchScenario.CheckAsync(f, h.App.Services.GetRequiredService<IManagementSession>(), caller,
+            "test.api", """{"order":"1"}""", """{"order":"2"}""", async (run, action, cmd) =>
+            {
+                var path = cmd.StepId is null ? $"workflows/{run}" : $"workflows/{run}/steps/{Uri.EscapeDataString(cmd.StepId)}";
+                var response = await h.PostAsync($"{path}/{action}", Users.Admin, new
+                {
+                    cmd.CommandId, cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Reason, cmd.BusinessId, cmd.Input, cmd.Acknowledge,
+                });
+                Assert.True(response.Status is HttpStatusCode.OK or HttpStatusCode.Accepted, response.Body?.ToString());
+                return Guid.Parse(response.Body!["newRunId"]!.GetValue<string>());
+            });
     }
 
     [Theory]

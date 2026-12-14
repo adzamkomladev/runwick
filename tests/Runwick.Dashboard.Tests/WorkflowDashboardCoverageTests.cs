@@ -95,6 +95,41 @@ public sealed class WorkflowDashboardCoverageTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF32")]
+    [Trait("Case", "WF33")]
+    public async Task Workflow_branches_replay_one_command_and_audit_once_over_dashboard(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbranch"), kind);
+        await using var h = await DashHost.StartAsync(f, workflows: true);
+        h.Scripts.Scripts["order"] = async (input, wf, _) =>
+        {
+            var charge = await wf.StepAsync("charge", () => Task.FromResult("ch-" + input.N));
+            return charge + ":" + (await wf.WaitForEventAsync<string>("approval")).Value;
+        };
+        await using var w = WorkflowSuite.Host(f, h.Scripts);
+        await w.StartAsync();
+        var admin = h.Browser(Users.Admin);
+        await WorkflowBranchScenario.CheckAsync(f, Session(h), Admin, "test.suite",
+            """{"script":"order","n":1}""", """{"script":"order","n":2}""", async (run, action, cmd) =>
+            {
+                var path = $"/runwick/workflows/{run}";
+                await admin.LoadAsync(path);
+                if (cmd.StepId is not null)
+                {
+                    path += "/steps/" + Uri.EscapeDataString(cmd.StepId);
+                }
+
+                var response = await admin.PostAsync($"{path}/{action}", new
+                {
+                    cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Reason, cmd.BusinessId, cmd.Input, cmd.Acknowledge,
+                }, cmd.CommandId);
+                Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+                return Guid.Parse(response.Headers.Location!.OriginalString.Split('/')[^1]);
+            });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF16")]
     public async Task The_same_pause_resume_cancel_scenario_through_the_session_and_the_dashboard_leaves_the_same_history_and_audit(StoreKind kind)
     {

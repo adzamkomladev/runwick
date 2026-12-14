@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Runwick.Harness.Engine;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Store;
+using Runwick.Harness.Workflows;
 using Runwick.Management;
 using Runwick.Workflows;
 
@@ -132,6 +133,30 @@ public sealed class CliWorkflowTests
         var reveal = await h.AgentAsync("workflows", "reveal", run, "--target", "result", "--reason", "support");
         Ok(reveal);
         Assert.Equal("ch-9:yes", reveal.Result!["value"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF32")]
+    [Trait("Case", "WF33")]
+    public async Task Workflow_branches_replay_one_command_and_audit_once_over_cli(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbranch"), kind);
+        await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<CliWorkflow, CliWorkflowHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+        var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+        await WorkflowBranchScenario.CheckAsync(f, h.App.Services.GetRequiredService<IManagementSession>(), caller,
+            "test.cli", """{"order":"1"}""", """{"order":"2"}""", async (run, action, cmd) =>
+            {
+                string[] target = cmd.StepId is null ? ["--input", "-"] : [cmd.StepId];
+                var response = await h.RunAsync(["--agent", "workflows", action, run.ToString(), .. target,
+                    "--expected-revision", cmd.ExpectedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "--expected-generation", cmd.ExpectedGeneration!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "--command-id", cmd.CommandId.ToString(), "--business-id", cmd.BusinessId!, "--reason", cmd.Reason!, "--confirm"],
+                    stdin: cmd.Input?.ToJsonString() ?? "");
+                Ok(response);
+                return Guid.Parse(response.Result!["newRunId"]!.GetValue<string>());
+            });
     }
 
     [Theory]
