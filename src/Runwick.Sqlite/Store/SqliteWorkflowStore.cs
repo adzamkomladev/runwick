@@ -481,8 +481,17 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
         Func<string, int, bool> supported, CancellationToken ct) => Settle<RunSnapshot?>(attemptId, tx =>
     {
-        var row = Lock(tx, runId);
-        if (row is null || row.Seq != activationSeq)
+        // The SQLite writer already owns the lock. Read the pre-claim wake
+        // metadata and check the backing job lease in the same statement.
+        var (row, eligible, woke) = tx.One(Q(tx, $"""
+            SELECT {RunRefColumns}, updated_at, woke_waits
+            FROM runwick_wf_runs
+            WHERE run_id = @run AND application = @application AND activation_seq = @seq
+              AND EXISTS (SELECT 1 FROM runwick_jobs WHERE application = @application AND job_id = @job
+                          AND state = 'running' AND current_attempt_id = @attempt AND lease_expires_at > @now)
+            """).P("run", runId).P("seq", activationSeq).P("job", jobId).P("attempt", attemptId).P("now", tx.Now),
+            r => (ReadRef(r), r.Time(20), r.StrN(21)));
+        if (row is null)
         {
             return null;
         }
@@ -495,14 +504,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             return null;
         }
 
-        // Only the job's current, leased attempt claims: an attempt that stalled past its lease never takes the run back (24 §2.3).
-        if (tx.Count(Q(tx, LiveJob).P("job", jobId).P("attempt", attemptId).P("now", tx.Now)) == 0)
-        {
-            return null;
-        }
-
         // When the run became eligible (24 §19.4): a wake's store time (the ready transition's updated_at) or a timer's due time.
-        var eligible = retake ? default : tx.One(Q(tx, "SELECT updated_at FROM runwick_wf_runs WHERE run_id = @run").P("run", runId), r => r.Time(0));
         if (!retake && waitId is not null)
         {
             var due = row.State != "waiting" ? null : tx.Query(Q(tx, """
@@ -558,7 +560,6 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
 
         // A fresh claim takes the waits resolved outside an activation since the last one (24 §19.4); a retake leaves them for none.
-        var woke = tx.One(Q(tx, "SELECT woke_waits FROM runwick_wf_runs WHERE run_id = @run").P("run", runId), r => r.StrN(0));
         tx.Exec(Q(tx, """
             UPDATE runwick_wf_runs SET state = 'running', owner_attempt = @attempt, owner_job = @job, revision = revision + 1, updated_at = @now,
                 abandon_reason = CASE WHEN @latch THEN 'timed_out' ELSE abandon_reason END, woke_waits = CASE WHEN @retake THEN woke_waits END
@@ -668,15 +669,6 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             LoadedAt = tx.Now,
         };
     }
-
-    /// <summary>
-    /// The backing job still belongs to this attempt (24 §2.3): running, this attempt current and its lease unexpired at the store clock.
-    /// Checked by every claim and fence, so an attempt whose lease expired can neither take the run nor write for it.
-    /// </summary>
-    const string LiveJob = """
-        SELECT count(*) FROM runwick_jobs WHERE application = @application AND job_id = @job AND state = 'running' AND current_attempt_id = @attempt
-            AND lease_expires_at > @now
-        """;
 
     /// <summary>
     /// This attempt owns the run and its job's lease is unexpired at the store clock (24 §2.3): the check of the write fence, of the

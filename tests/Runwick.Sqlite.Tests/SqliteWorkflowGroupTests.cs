@@ -208,6 +208,31 @@ public sealed class SqliteWorkflowGroupTests
     }
 
     [Fact]
+    [Trait("Case", "WF22-SQLITE-CLAIM")]
+    public async Task Claim_checks_the_live_attempt_and_preserves_pre_claim_eligibility()
+    {
+        await using var f = await Start("wf_claim");
+        await using var w = Host(f, new SuiteScripts());
+        var claim = await TakeAsync(f, w, await f.OpenClient(), 0);
+        var store = Store(w);
+        var before = await Revision(f, claim.Run);
+        var eligible = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds();
+        await f.ExecAsync("UPDATE runwick_wf_runs SET updated_at = @t WHERE run_id = @r", ("t", eligible), ("r", claim.Run));
+
+        Task<RunSnapshot?> Claim(long seq, Guid attempt) => store.ClaimAsync(claim.Run, seq, null, claim.Job, attempt, (_, _) => true, Ct);
+        Assert.Null(await Claim(2, claim.Attempt));
+        Assert.Null(await Claim(1, Guid.NewGuid()));
+        Assert.Equal(before, await Revision(f, claim.Run));
+        var snapshot = await Claim(1, claim.Attempt);
+        Assert.NotNull(snapshot?.Activation);
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(eligible), snapshot.Activation.EligibleAt);
+
+        await f.ExecAsync("UPDATE runwick_jobs SET lease_expires_at = @t WHERE job_id = @j", ("t", eligible), ("j", claim.Job));
+        Assert.Null(await Claim(1, claim.Attempt));
+        Assert.Equal(before + 1, await Revision(f, claim.Run));
+    }
+
+    [Fact]
     [Trait("Case", "WF22-SQLITE-GROUP-LOST-REPLY")]
     public async Task A_checkpoint_whose_reply_was_lost_replays_without_writing_again_and_other_writes_report_their_own_attempt()
     {
