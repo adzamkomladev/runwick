@@ -103,15 +103,37 @@ hook() { # $1: the secret. POSTs the approval to the application's own webhook; 
 }
 hook_refused() { hook wrong-secret | tail -1 | grep -qx 401; }
 hook_signal() { local out; out=$(hook local-hook-secret); echo "$out"; [ "$(tail -1 <<<"$out")" = 200 ] && grep -q '"disposition":"Accepted"' <<<"$out"; }
+hook_duplicate() { local out; out=$(hook local-hook-secret); echo "$out"; [ "$(tail -1 <<<"$out")" = 200 ] && grep -q '"disposition":"Duplicate"' <<<"$out"; }
 
 cli() { # cli <user> <args...>: the single-file CLI as that user (Bearer token-for-<user>); the agent envelope on stdout, kept as cli-*.json
   local user=$1; shift
   local name t=()
-  name=cli-$(tr -c 'a-zA-Z0-9=.-' '_' <<<"$user $*" | cut -c1-90).json
+  # Retain both calls of a replay, including the first call's network trace.
+  name=$(mktemp "$dir/cli-$(tr -c 'a-zA-Z0-9=.-' '_' <<<"$user $*" | cut -c1-90)-XXXXXX.json") || return 1
+  name=${name##*/}
   [ "$mode" = wf43 ] && t=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg -o "$dir/strace-$name.txt")
   echo "\$ runwick --agent --url $api $* (as $user)" >&2
   inns env -i PATH="$clean_path" HOME="$work/home" RUNWICK_CONFIG="$work/home/runwick-cli.json" RUNWICK_SECRET="token-for-$user" \
     "${t[@]}" "$work/cli/Runwick.Cli" --agent --url "$api" "$@" | tee "$dir/$name"
+}
+cli_control() {
+  local action=$1 position revision generation command first replay
+  local -a args
+  position=$(cli admin workflows get "$run") || return 1
+  revision=$(jq -er '.result.run.revision' <<<"$position") || return 1
+  generation=$(jq -er '.result.run.generation' <<<"$position") || return 1
+  command=$(cat /proc/sys/kernel/random/uuid) || return 1
+  args=(workflows "$action" "$run" --expected-revision "$revision" --expected-generation "$generation" --command-id "$command" --reason "packed drill")
+  first=$(cli admin "${args[@]}") || return 1
+  replay=$(cli admin "${args[@]}") || return 1
+  jq -e --arg id "$command" --argjson replay "$replay" '
+    .ok and .result.succeeded and .result.commandId == $id and .result.replayed == false
+    and $replay.ok and $replay.result.replayed == true and ($replay.result == (.result + {replayed:true}))
+  ' <<<"$first" || return 1
+  cli admin workflows history "$run" | jq -e --arg id "$command" '.ok and ([.result.items[] | select(.commandId == $id)] | length) == 1'
+}
+cli_held() {
+  cli admin workflows get "$run" | jq -e '.ok and .result.run.paused and .result.run.state == "ready" and (.result.openWaits | length) == 0'
 }
 run_completes() {
   local s=""
@@ -271,8 +293,16 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
   run=$(sed -n 's/^RUN //p' "$dir/host.txt")
   if [ -n "$run" ]; then
     check "the application's webhook refuses a wrong secret (401)" hook_refused
+    if [ "$mode" = wf43 ]; then
+      check "CLI pause replays the receipt and leaves one history row" cli_control pause
+    fi
     check "a signal delivered through the application's webhook is Accepted" hook_signal
+    if [ "$mode" = wf43 ]; then
+      check "the paused order consumed the approval but has not resumed" cli_held
+      check "CLI resume replays the receipt and leaves one history row" cli_control resume
+    fi
     check "the run completes after the signal (CLI workflows get)" run_completes
+    check "the webhook retry after completion is Duplicate" hook_duplicate
     check "CLI workflows list shows the run" cli_list
     check "CLI workflows get: completed, version 1, attribute tenant=acme" cli_get
     check "CLI workflows stats counts it" cli_stats
