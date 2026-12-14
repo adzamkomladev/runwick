@@ -2284,5 +2284,230 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "reusable/postgres.trx": {
+    "start": "2026-12-14T15:40:39.4960266+01:00",
+    "finish": "2026-12-14T15:41:07.5336955+01:00",
+    "sha256": "d4b213cefdc6d8b2478993e7b06d2a0f74850858b2b9c593d873980d43d2796f",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "reusable/redis.trx": {
+    "start": "2026-12-14T15:43:18.6941012+01:00",
+    "finish": "2026-12-14T15:43:47.1200462+01:00",
+    "sha256": "e0d0d6d9b245efb5772a08b57ca8083b8130707cec06d033b7c5b415f36eff3a",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "reusable/sqlite.trx": {
+    "start": "2026-12-14T15:41:53.7032145+01:00",
+    "finish": "2026-12-14T15:42:13.7194835+01:00",
+    "sha256": "016b44a8a4d277a912522662f280596a9e215ee74570fb1a2e3a1c04fb669848",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "reusable-memory/core.trx": {
+    "start": "2026-12-14T15:41:03.3580495+01:00",
+    "finish": "2026-12-14T15:41:30.7377697+01:00",
+    "sha256": "d7e8a777a39ee41a3f13a038da4f96c75613357d4fc48e9cb5484eaaef088aca",
+    "outcomes": {
+      "Passed": 104
+    },
+    "failures": []
+  },
+  "workerless/dashboard.trx": {
+    "start": "2026-12-14T15:46:39.4049776+01:00",
+    "finish": "2026-12-14T15:47:07.1715658+01:00",
+    "sha256": "2020d8f384d0f2de5330b9b1250391dc83c58d2af45f4a4dbe67068f8c710571",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "retry-digest/core.trx": {
+    "start": "2026-12-14T15:47:55.8458202+01:00",
+    "finish": "2026-12-14T15:48:04.8662934+01:00",
+    "sha256": "ca2127c81f2c445588e25925e01a4168f89dd65ffa85dfb9e4e03178eea6ea82",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "retry-digest/injected-Sqlite.trx": {
+    "start": "2026-12-14T15:48:28.4215919+01:00",
+    "finish": "2026-12-14T15:48:45.4141991+01:00",
+    "sha256": "c5fd8cfbdf5e6e846197d496e5434e23f292cc0c1e4c877697540338694312a3",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "retry-digest/retry-Postgres.trx": {
+    "start": "2026-12-14T15:46:03.8743462+01:00",
+    "finish": "2026-12-14T15:46:17.9575175+01:00",
+    "sha256": "1759fc8600ceacc30965d5f25756bde9fa51eccd9ade5f2a4194281183c461d8",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "retry-digest/retry-Redis.trx": {
+    "start": "2026-12-14T15:46:58.9042222+01:00",
+    "finish": "2026-12-14T15:47:13.7564159+01:00",
+    "sha256": "419ec48b4fa8d74e4cabccb6ab535d84f13a1f676ad7156e2436f6a4ecef2c58",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "retry-digest/retry-Sqlite.trx": {
+    "start": "2026-12-14T15:44:51.5922765+01:00",
+    "finish": "2026-12-14T15:45:07.5444765+01:00",
+    "sha256": "23c8cc0e02211fcb5522248152e321f886cd1cd3e80e3896cc607ca250d775b5",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "reusable-vectors/contract.trx": {
+    "start": "2026-12-14T15:44:26.7033343+01:00",
+    "finish": "2026-12-14T15:44:40.1210323+01:00",
+    "sha256": "3e5d1dd5dbcc7645b42ad0555d9380c822c7e5b7a5a3c7aef2533e88c34d821b",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "prune-rerun/Postgres.trx": {
+    "start": "2026-12-14T15:47:53.4945038+01:00",
+    "finish": "2026-12-14T15:48:15.9032879+01:00",
+    "sha256": "2389724a98c5eaf3ba4539c791de48c60c70e6f1913245d7473f48fa362388d7",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "prune-rerun/Redis.trx": {
+    "start": "2026-12-14T15:49:31.6206965+01:00",
+    "finish": "2026-12-14T15:49:43.8682587+01:00",
+    "sha256": "f20a51b9b9b6590a82e3eb4a2270e65f0c4a79a450de93fc3d08e4102b38de41",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "prune-rerun/Sqlite.trx": {
+    "start": "2026-12-14T15:48:52.6248642+01:00",
+    "finish": "2026-12-14T15:49:06.6651317+01:00",
+    "sha256": "995b0e87873bed387ab28118caa836c1ec6cb77633a1541fa0eb7453e37126c8",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "prune-relay/outbox.trx": {
+    "start": "2026-12-14T15:49:13.2963597+01:00",
+    "finish": "2026-12-14T15:50:11.9121915+01:00",
+    "sha256": "7cc70ea24fd283047753ffcfcd4975ca1ca2378b8c3cca336f549d3471469ce0",
+    "outcomes": {
+      "Passed": 14
+    },
+    "failures": []
+  },
+  "prune-relay/sqlite-retention.trx": {
+    "start": "2026-12-14T15:50:49.9298292+01:00",
+    "finish": "2026-12-14T15:50:58.2388581+01:00",
+    "sha256": "f2f4bcd21cc38d0249e5938a946a0f7d91af860d212ba4a763b0d0042cad5514",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "lock-order/postgres.trx": {
+    "start": "2026-12-14T15:50:56.0462904+01:00",
+    "finish": "2026-12-14T15:51:09.4074883+01:00",
+    "sha256": "04ac3484440589b16c10bf9a750b556743592f7284cdf7e3212b5eca778b013c",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "reusable-limits/core.trx": {
+    "start": "2026-12-14T15:52:13.1401911+01:00",
+    "finish": "2026-12-14T15:52:18.6443070+01:00",
+    "sha256": "100757bd55310ec55d05f0f9d24ba799204080192b90250e4aa875480939c728",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "purge-index-count/redis.trx": {
+    "start": "2026-12-14T15:54:12.2227577+01:00",
+    "finish": "2026-12-14T15:54:33.0356122+01:00",
+    "sha256": "4a88575c8a0725b42eb500fa98b904d37ad29a10188ffcbe341d2303dabf41c3",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "reusable-park/Postgres.trx": {
+    "start": "2026-12-14T15:53:23.4456741+01:00",
+    "finish": "2026-12-14T15:53:55.8783239+01:00",
+    "sha256": "87e15893aca4578d2285956457092676f167f7e598811fb134523a53a8fda83c",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "reusable-park/Redis.trx": {
+    "start": "2026-12-14T15:55:22.7208514+01:00",
+    "finish": "2026-12-14T15:55:42.5868072+01:00",
+    "sha256": "a552ce86d30a7343e2c719aee6373f022765556f7d7590f553c316b8c838228f",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "reusable-park/Sqlite.trx": {
+    "start": "2026-12-14T15:54:22.2299980+01:00",
+    "finish": "2026-12-14T15:54:46.4355027+01:00",
+    "sha256": "6b234ff2cd29efa3d4701328e912222dbcf274f540aa76062c7193a7a2d8ef10",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "usage-restart/Postgres.trx": {
+    "start": "2026-12-14T15:55:21.8506778+01:00",
+    "finish": "2026-12-14T15:55:36.8932068+01:00",
+    "sha256": "efcf749143a42194bb182f84297938094edf12c411b73422f986ddce8de5f92e",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "usage-restart/Redis.trx": {
+    "start": "2026-12-14T15:56:22.9088183+01:00",
+    "finish": "2026-12-14T15:56:33.1588640+01:00",
+    "sha256": "66f261a2f5752991b78db0bb62f96255138c40bcc42b2bba25ece6f9c90ea55f",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "usage-restart/Sqlite.trx": {
+    "start": "2026-12-14T15:55:53.7296011+01:00",
+    "finish": "2026-12-14T15:56:03.4652188+01:00",
+    "sha256": "4970f6a7e13028cf3465d6ab68aedcc07852b14c2bca52eb54b6407d686a1323",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
   }
 }

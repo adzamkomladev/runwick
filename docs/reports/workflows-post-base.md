@@ -103,7 +103,60 @@ include both series, their input TRX hashes and failed case names.
 | WF38 `198548fb` | The session delivered a typed approval, its duplicate, a rejected webhook and a corrected webhook using the same message ID. HTTP and CLI reads passed 6/6 across the three stores. The dashboard fixture initially issued a versionless Inertia request (409 on all three); loading the full page passed 3/3. Each view showed 0/2, then 1/2 through the invalid payload, then no open waits, without exposing the approval. Only the corrected dashboard TRX survived the host restart. |
 | WF41 `9f51e68b` | With recording on and off, both full and restricted dashboard readers followed the comparison to the slow run and its failed and successful step attempts. Process CPU, allocations, peak working set and overlap counts matched stored history when enabled and were absent when disabled. Dashboard endpoint tests passed 6/6 across the stores. |
 
+### Reusable steps, host registration and pruning
+
+`e686aa4b` adds injected reusable steps (WF04/27). A mutable quantity was
+restored on retry; replay reused both the quote and a handled rejection.
+Changing the quantity stopped the run before another quote. The initial
+provider selection passed 4/4 per store, and Core passed 104/104, including
+canonical property reordering during backoff. After the latch and retry
+lookup changes, Core passed both backoff variants, SQLite passed both
+injection variants, and each store reloaded the 64-byte retry digest intact.
+The independent generator verified six vector files and the contract digest
+test passed. Locked restore and the analyzer-enabled Debug solution build
+passed with zero warnings and errors on the vector snapshot.
+
+`e237975e` checked the 256 KiB boundary, unsupported JSON, identical numeric
+JSON with a changed declared type, and three exhausted retries without a
+second handler invocation (Core 2/2). `0a37c0f7` replaced the worker during
+a five-second retry. The first attempt and open due time survived with no
+step row. The second worker either resumed no earlier than due with the
+same key, or stopped at `workflow_replay_mismatch` without a second try
+after a quantity change. With the injected step cases, 4/4 per store passed.
+
+`5187f409` compared a mounted worker, a registered workerless dashboard
+and a host without the contract (WF14/17). All saw the same completed
+revision and charge without raw values. Only registered hosts advertised
+typed starts and edits. The unregistered POST returned
+`workflow_not_registered`; replay on either registered host returned the
+same run. Including the adjacent start test, 6/6 passed across the stores.
+
+`b2c58c68` ran prune-first, rerun-first and concurrent WF13 cases on each
+store (9/9). Expiry won with no steps remaining or the next generation
+kept the charge and ran only the shipment again. `3150768c` withheld
+outbox acknowledgments through workflow expiry. Both SQL sources recovered
+the original job ID on each destination and a business-ID retry found the
+original expired run. Outbox passed 14/14, including these six cases, and
+the SQLite retention check passed 1/1.
+
+`3b7ba64e` counts residual Redis step, history and signal sorted-set entries
+alongside the detail hashes and purge marker. Independent fork pruning,
+expiry between pages, control refusal during purge and post-purge editing
+passed 4/4.
+
+`c4b08fa1` held one step open while a sibling ran, parked, then replaced the
+worker with resource recording toggled. The two measured siblings each
+reported one overlapping attempt; a measured serial step reported zero.
+Unmeasured attempts had no readings. The management API preserved the
+earlier measurements across restart. Both directions passed on each store.
+
 ### PostgreSQL snapshot and write fence
+
+`cf4c7fb0` held the parent row while a child finished (WF11). PostgreSQL
+reported the blocked transaction and a `SKIP LOCKED` probe could not lock
+the child. Readers still saw a running child and open parent wait.
+Releasing the parent published the result once. This and the checkpoint
+lease-expiry case passed 2/2.
 
 `7871809d` batches the seven claim snapshot reads. The checkpoint still
 locks the owner first and checks the live job in the following statement.
