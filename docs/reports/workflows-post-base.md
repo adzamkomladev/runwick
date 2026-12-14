@@ -714,6 +714,15 @@ or step page reports expiry. Both poll and fresh-visit checks passed
 in the [five 16-check browser runs](evidence/workflows-post-base/operator-recovery.json):
 all three engines on SQLite and Chromium on PostgreSQL and Redis.
 
+The replacement editor held a separate copy of the input after an
+audited load. On SQLite Chromium the old client failed `expired input
+retained in replacement editor`; the still-open dialog then intercepted
+the next check. `cceefaa9` resets the editor when disclosure becomes
+unavailable, including a reveal still in flight. All three SQLite
+engines passed 16/16 with the editor populated before the expiry poll
+and empty afterwards. The [browser ledger](evidence/workflows-post-base/operator-recovery.json)
+keeps the initial failure and the three corrected runs.
+
 `RUNWICK_DASH_SCALE=1` enables the [Chromium scale flow](evidence/workflows-post-base/operator-recovery.json)
 in `f0412359`. On each provider the parked run showed no future steps.
 The first 100 keyed siblings collapsed into one graph node and expanded

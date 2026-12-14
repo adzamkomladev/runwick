@@ -145,5 +145,31 @@
         "passed": 16
       }
     }
+  },
+  "replacementEditor": {
+    "commit": "cceefaa9",
+    "store": "sqlite",
+    "logs": {
+      "green-chromium-sqlite-retry": {
+        "sha256": "a54f5ac9fd743246e225c0a12e9cbc9c37015cfba7428a254daaef50f1000c2b",
+        "passed": 16,
+        "failed": 0
+      },
+      "green-firefox-sqlite-retry": {
+        "sha256": "bc108932efc85fa78ac4dd4dcf7488210b2c8eae397f339c61e42db623aaad9e",
+        "passed": 16,
+        "failed": 0
+      },
+      "green-webkit-sqlite-retry": {
+        "sha256": "921dca5c24446933ee15681fb6386bebcf7c7df200e64b314b0dd2bb498e6773",
+        "passed": 16,
+        "failed": 0
+      },
+      "red-chromium-sqlite-retry": {
+        "sha256": "b208659c97b463d9395f26260eac7b5e4c1c125f804295179de4955778cc041f",
+        "passed": 14,
+        "failed": 2
+      }
+    }
   }
 }
