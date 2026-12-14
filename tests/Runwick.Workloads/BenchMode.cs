@@ -333,8 +333,7 @@ internal static class BenchMode
             if (!a.Has("db-reuse") && !reportOnly)
             {
                 // --db-reuse: run against an existing database (for example one cloned from a retained-data template); it is only migrated.
-                await G2Orchestrator.ExecAsync(admin, $"DROP DATABASE IF EXISTS {database} WITH (FORCE)").ConfigureAwait(false);
-                await G2Orchestrator.ExecAsync(admin, $"CREATE DATABASE {database}").ConfigureAwait(false);
+                await RecreateDatabaseAsync(admin, database).ConfigureAwait(false);
             }
 
             if (outboxRate > 0)
@@ -343,8 +342,7 @@ internal static class BenchMode
                 var sourceDatabase = database + "_src";
                 if (!a.Has("db-reuse") && !reportOnly)
                 {
-                    await G2Orchestrator.ExecAsync(admin, $"DROP DATABASE IF EXISTS {sourceDatabase} WITH (FORCE)").ConfigureAwait(false);
-                    await G2Orchestrator.ExecAsync(admin, $"CREATE DATABASE {sourceDatabase}").ConfigureAwait(false);
+                    await RecreateDatabaseAsync(admin, sourceDatabase).ConfigureAwait(false);
                 }
 
                 outboxSourceCs = new NpgsqlConnectionStringBuilder(adminCs) { Database = sourceDatabase, ApplicationName = "bench:outbox-source", MaxPoolSize = 32 }.ConnectionString;
@@ -2365,6 +2363,16 @@ internal static class BenchMode
         }
 
         return new JsonObject([.. totals.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]);
+    }
+
+    internal static async Task RecreateDatabaseAsync(string admin, string database)
+    {
+        // The connection's Database is case-sensitive. Unquoted DDL folds
+        // timestamp suffixes such as T...Z to lowercase before migration.
+        using var builder = new NpgsqlCommandBuilder();
+        var identifier = builder.QuoteIdentifier(database);
+        await G2Orchestrator.ExecAsync(admin, $"DROP DATABASE IF EXISTS {identifier} WITH (FORCE)").ConfigureAwait(false);
+        await G2Orchestrator.ExecAsync(admin, $"CREATE DATABASE {identifier}").ConfigureAwait(false);
     }
 
     /// <summary>

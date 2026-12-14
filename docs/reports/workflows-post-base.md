@@ -1511,6 +1511,15 @@ without the later ordinary-job ID and execution checks.
 | Redis | 14,280 / 14,280 | 2,065 ms | Passed this screen |
 | SQLite | 11,541 / 14,280 | 51,273 ms | Failed admission and safety |
 
+The original PostgreSQL `3D000` came from unquoted setup DDL folding
+the timestamp's `T` and `Z` to lowercase while Npgsql requested the
+original spelling. The workload now quotes the database identifier for
+drop and creation. Two six-second probes using the original mixed-case
+name completed 24/24 offers each. PostgreSQL recreated the target
+(OID 16385 → 17573) and left the lowercase control untouched (OID
+16384 throughout). The Release analyzer build passed with no warnings
+or errors. The successful lowercase hour predates this fix.
+
 The two earlier rounds below used different builds.
 
 **All three failed.** [Snapshot and counts](evidence/workflows-post-base/mixed-hour.json)
