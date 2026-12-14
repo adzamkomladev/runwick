@@ -4,6 +4,7 @@
 
 ## Changes
 
+- 2026-12-14 (post-base review): a wait records its replay scope so removing a cleanup approval or undo wait cannot silently skip it (§2.4). PostgreSQL revision 34 and SQLite revision 5 add `replay_scope` to their workflow waits; Redis layout 4 adds `ReplayScope` to the wait document. These unreleased layouts are edited in place. Recreate development stores made by earlier workflow builds; upgrade from released v0.3.0 as before. Supply-result receipts fingerprint the supplied canonical JSON, independent of the current step type (§13). A late handler retry saved after cancellation is retired in the same commit (§8).
 - 2026-12-13 (attribute order, every store): attribute snapshots are ordered by the number the engine takes with each snapshot, on PostgreSQL, SQLite, Redis and the memory store alike: a step checkpoint writes its attributes only when the run's `attr_attempt`/`attr_seq` name another attempt or a number no higher than its own (PostgreSQL `wf_runs` revision 34 and SQLite revision 5 edited in place; Redis run doc fields `AttrAttempt`/`AttrSeq`, layout 4 in place; all unreleased), so parallel steps whose saves arrive out of capture order never put an older value back. A name set back to its stored value after an earlier change in the same activation stays in later snapshots, so it replaces that earlier write. Details in §14.4 and §15.2.
 - 2026-12-13 (B8, WF22 B): on SQLite, settlement-lane workflow writes of different calls (claim, load, step checkpoint, wait resolution, park, finish, continue, end of compensation) that wait for the writer at the same moment share one commit, at most 16, and the settlement lane has 16 permits (20 Changes 2026-12-13, §15.2). Each write keeps its own savepoint, gates, decision time, fence and staged jobs; one that fails rolls back alone; nothing is answered before the commit; an unclear commit outcome fails every write of the group as `commit_outcome_unknown` under its own attempt, and a step checkpoint resolves it by looking for itself under its fence (found: replayed with no write; not found: written). A running owner's abandon poll (§8) reads a reader snapshot and takes the writer only to latch a due deadline. Measured before: about 160 commits/s for every workflow arm (docs/reports/evidence/wf22/sqlite-b/summary.md). PostgreSQL and Redis unchanged. Step checkpoints carry an attribute snapshot number taken with the snapshot; SQLite `wf_runs` adds `attr_attempt` and `attr_seq` (revision 5 edited in place, unreleased) and writes a snapshot's attributes only when no newer one of the same attempt is stored; PostgreSQL and Redis then took the same rule (next entry above).
 - 2026-12-12 (B8 coverage, drain fix): a worker whose claim landed while an operator drained the application no longer stops claiming for good; it cools the queue and claims again after reopen (05 Changes 2026-12-12). Before, a run signalled after reopen could stay `ready` with its activation job pending forever (WF26, WF07). No storage change.
@@ -99,6 +100,7 @@ Before any of these, the claim checks the activation job itself: it is `running`
 
 ### 2.4 Replay identity and limits (item 3)
 
+- Replay checks cover one scope at a time: the main handler (null), `cleanup`, or `undo/<marker ID>`. An event, read, group head, sleep or child wait carries its scope even when resolved without parking. Group members follow their head. An undo only requires steps whose identity belongs to its target. It cannot save `undone` if a saved step, wait or pending retry of that target was skipped.
 - A step's identity is `(kind, name, key, occurrence)`. `occurrence` counts earlier calls with the same `(kind, name, key)` in this invocation, in call order. Keyed fan-out uses `key` and is therefore independent of completion order.
 - Each saved step stores a **digest**: SHA-256 over the canonical encoding of kind, name, key, occurrence, result contract type name and, for reusable steps, the serialized input. On replay a different digest stops the run in `needs_attention` with code `workflow_replay_mismatch` before any new effect.
 - Each event, read, sleep, group and child wait stores a **semantic digest** (domain `runwick.workflow-wait.v1`, WF27) of its declared intent: the payload type and requested timeout of an event or read wait, each member's address with its own payload type (in address order) and the timeout of a group, the requested delay (or absolute instant) of a sleep, the target type and input of a child. The 32 bytes are one equal slice per category (the first 32 / n bytes of the digest of kind, category and value), so a saved wait whose digest differs is a mismatch before its old outcome is reused, and the error names only the categories whose slices differ. Vectors: `tests/vectors/wire/workflow.json`. A parked retry's digest names its owner instead: the phase (`step`, `cleanup`) or the undo target (`undo/<marker ID>`) whose replay check it belongs to.
@@ -173,7 +175,7 @@ Migration `0002_workflows` adds tables only. No job data is rewritten, so a revi
 | `wf_start_commands` | `(application, command_id)` | start receipts of management starts (§14.1): name, business_id, input_digest (the start fingerprint), created_at; kept like the bindings |
 | `wf_steps` | `(run_id, step_id)` | step_id = hex of identity digest; ordinal, kind, name, key, occurrence, digest, state, result, error_code, error_message, attempts, created_at, completed_at |
 | `wf_step_attempts` | `(run_id, step_id, attempt)` | started_at, ended_at, outcome, error_code |
-| `wf_waits` | `(run_id, wait_id)` | kind (`event`, `sleep`, `retry`), event_name, due_at, state (`open`, `resolved`, `timed_out`), message_id, created_at, resolved_at |
+| `wf_waits` | `(run_id, wait_id)` | kind, event_name, due_at, state (`open`, `resolved`, `timed_out`, `retired`), message_id, created_at, resolved_at, replay_scope, depends_on, digest |
 | `wf_inbox` | `(run_id, seq)` unique `(run_id, message_id)`, partial `(run_id, consumed_by_wait)` where consumed | event_name, payload, accepted_at, consumed_by_wait |
 | `wf_attributes` | `(run_id, name)` index `(name, value)` | run attributes |
 
@@ -271,6 +273,8 @@ Deviation: operator history is the per-run `wf_history` table, not `management_a
 
 ### 13.2 Pause and resume
 
+The version check applies even to a paused claim. Cancellation from `needs_attention` advances the activation sequence before dispatching cleanup; a parked `waiting` run already advanced it at park.
+
 Pause sets `paused_at` on an open run (effect `paused`, or `pause_requested` for a `running` run: its body runs on to its next park or finish). A paused run keeps its waits. Signals are accepted into the inbox and due timers fire, but the wake they cause is held: the run becomes `ready` with no activation job. A claim that finds the run paused holds it the same way. Cancellation and deadlines still apply to a paused run. Resume clears `paused_at` and, if the run is `ready`, stages exactly one activation with the next activation sequence.
 
 ### 13.3 Retry a step and supply a result
@@ -291,6 +295,8 @@ Both act on a run in `needs_attention` and a step in state `failed`. The failed 
 - Bulk: an explicit, ordered list of up to 200 items, each with its own command (and receipt); only pause, resume, cancel and retry. Each item gets its own status, so a conflict on one does not stop the rest. Resending the list replays the applied items.
 
 ### 13.6 Generation and idempotency key
+
+On `CompensationTarget`, `OriginalIdempotencyKey` identifies the original effect. `IdempotencyKey` identifies the reversal, using `undo/` followed by the step ID and the original generation. A refund can therefore look up a charge and deduplicate the refund independently.
 
 Every step saved records the run generation that wrote it. `IStepContext.IdempotencyKey`, passed to the step overloads that take an `IStepContext`, is the hex digest (domain `runwick.workflow-effect.v1`) of application, run ID, step ID and generation. It is stable across retries, replays and worker loss within a generation and changes on rerun, so an external system sees a rerun as a new request. A compensation target carries the key of the step it undoes.
 
@@ -362,6 +368,8 @@ Limits, to revisit: the ambiguous-commit branch has no fault-injected test; the 
 ## 16. Redis store (B4)
 
 ### 16.1 Keys
+
+`wf:kids:ix` orders the job IDs in `wf:kids` for recovery (§11). The commit script adds or removes the index member with its link, using the final job ID after uniqueness resolution. A page has a hard item limit even when Redis stores the hash in compact form.
 
 Layout revision 4 (22 §3.1) keeps a run in `wf:<run>` (the run row as JSON in `doc`, the input bytes, a `cas` change counter, the `owner` attempt ID and the immutable `queue`) and its steps, attempts, waits, inbox, attributes, superseded records and history in one hash each (`wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h`, and `:v` for activation timings, §19.4). Values that grow with the run's history are kept apart so a claim never reads them (§2.2): step results and wait results (under `w:`) in `:r`, consumed messages and the message-ID index (`m:`) in `:c`, and each superseded step's attempt base in `:b` (what a claim needs of `:x`). Per application there are also `wf:bind` (business bindings), `wf:startcmd` (start receipts, §14.1: field = command ID hex, value JSON {name, business ID, digest, created}), the run indexes `wf:ix:*` (§19.7), `wf:kids` (child job → parent wait) and `wf:attrs` (the attribute filter index). Every key carries the application prefix, so workflow keys share the hash slot of the application's job keys and one script can change both.
 

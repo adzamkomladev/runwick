@@ -124,6 +124,7 @@ CREATE TABLE runwick_wf_waits (
     event_type     TEXT,
     depends_on     TEXT,
     digest         BLOB,
+    replay_scope   TEXT,
     timer_job      BLOB,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id)
 ) STRICT, WITHOUT ROWID;

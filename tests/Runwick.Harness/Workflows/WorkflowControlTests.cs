@@ -64,6 +64,46 @@ public abstract class WorkflowControlTestsBase
 
     static Task<WorkflowOutcome<string>> Result(WorkerHost w, WorkflowRunId run) => Client(w).WaitForResultAsync<string>(run).WaitAsync(Long);
 
+    [Fact]
+    public async Task An_unsupported_claim_cannot_consume_a_paused_activation()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfpausedclaim"), Kind);
+        await using var w = Host(f, new CtlScripts());
+        var run = (await Client(w).StartAsync(new CtlWorkflow("paused"))).RunId;
+        var lease = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromSeconds(60));
+        Applied(await Control(w).PauseAsync(await Cmd(w, run)), "paused");
+        var store = Store(w);
+        var before = await store.GetAsync(run.Value, CancellationToken.None);
+        var error = await Assert.ThrowsAsync<WorkflowException>(() => store.ClaimAsync(run.Value, 1, null,
+            lease.Handle.JobId, lease.Handle.AttemptId, (_, _) => false, CancellationToken.None));
+        Assert.Equal(RunwickErrorCodes.WorkflowVersionUnsupported, error.Code);
+        Assert.Equal(before!.Revision, (await store.GetAsync(run.Value, CancellationToken.None))!.Revision);
+        Assert.Equal(["ready|0"], await Text(f, "SELECT state || '|' || (activation_job IS NULL)::int FROM runwick.wf_runs WHERE run_id = @r", run));
+    }
+
+    [Fact]
+    public async Task Cancellation_from_attention_requires_a_fresh_activation_sequence()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfattentionseq"), Kind);
+        var scripts = new CtlScripts();
+        scripts.Scripts["stop"] = (_, wf, _) => wf.StepAsync<string>("stop", () => throw new PermanentJobFailureException("stop", "stop"));
+        WorkflowRunId run;
+        await using (var worker = Host(f, scripts))
+        {
+            await worker.StartAsync();
+            run = (await Client(worker).StartAsync(new CtlWorkflow("stop"))).RunId;
+            await WaitState(f, run, "needs_attention");
+        }
+
+        await using var w = Host(f, scripts, identity: "cleanup");
+        Assert.True(await Client(w).CancelAsync(run));
+        var lease = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromSeconds(60));
+        Task<RunSnapshot?> Claim(long seq) => Store(w).ClaimAsync(run.Value, seq, null, lease.Handle.JobId, lease.Handle.AttemptId,
+            (_, _) => true, CancellationToken.None);
+        Assert.Null(await Claim(1));
+        Assert.Equal("cancelled", (await Claim(2))!.AbandonReason);
+    }
+
     static void Applied(StoreReply<WorkflowControlResult> reply, string effect)
     {
         Assert.True(reply.Status == StoreStatus.Applied, reply.ToString());
@@ -74,6 +114,36 @@ public abstract class WorkflowControlTestsBase
     {
         Assert.True(reply.Status == status, reply.ToString());
         Assert.Equal(code, reply.Error!.Code);
+    }
+
+    [Fact]
+    [Trait("Case", "WF38")]
+    public async Task A_past_sleep_never_parks_and_an_absolute_sleep_replays_at_an_equivalent_offset_after_early_wake()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfabsolute"), Kind);
+        var scripts = new CtlScripts();
+        var due = DateTimeOffset.UtcNow.AddDays(2);
+        scripts.Scripts["absolute"] = async (_, wf, _) =>
+        {
+            await wf.SleepUntilAsync("past", DateTimeOffset.UnixEpoch);
+            var instant = scripts.Hit("offset") == 1 ? due : due.ToOffset(TimeSpan.FromHours(5.5));
+            await wf.SleepUntilAsync("future", instant);
+            scripts.Hit("resumed");
+            return "awake";
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new CtlWorkflow("absolute"))).RunId;
+        await WaitState(f, run, "waiting");
+        var sleep = Assert.Single((await Store(w).ReadRunAsync(run.Value, CancellationToken.None))!.Waits);
+        Assert.Equal(("sleep", "open"), (sleep.Kind, sleep.State));
+        Assert.Equal(WorkflowValues.CeilMs(due), sleep.DueAt);
+        var command = await Cmd(w, run);
+        Applied(await Control(w).WakeAsync(command, sleep.WaitId), "woken");
+        Assert.Equal("awake", (await Result(w, run)).Value);
+        Assert.True((await Control(w).WakeAsync(command, sleep.WaitId)).Replayed);
+        Assert.Equal((2, 1), (scripts.Count("offset"), scripts.Count("resumed")));
+        Assert.Equal(["resolved"], await Text(f, "SELECT state FROM runwick.wf_waits WHERE run_id = @r", run));
     }
 
     [Fact]
@@ -174,7 +244,8 @@ public abstract class WorkflowControlTestsBase
             "workflow_result_type_mismatch");
         Refused(await Control(w).SupplyResultAsync(await Cmd(w, other), quote, "\"" + new string('x', 300_000) + "\""), StoreStatus.InvalidRequest,
             RunwickErrorCodes.WorkflowLimitExceeded);
-        Applied(await Control(w).SupplyResultAsync(await Cmd(w, other), quote, "42"), "result_supplied");
+        var supply = await Cmd(w, other);
+        Applied(await Control(w).SupplyResultAsync(supply, quote, "42"), "result_supplied");
         await WorkerHost.WaitUntil(() => Text(f, "SELECT name FROM runwick.wf_steps WHERE run_id = @r AND state = 'failed'", other)
             .GetAwaiter().GetResult() is ["notify"], Long, "notify fails");
         await WaitState(f, other, "needs_attention");
@@ -182,6 +253,20 @@ public abstract class WorkflowControlTestsBase
         Assert.Equal("quote 42", (await Result(w, other)).Value);
         Assert.Equal(["notify|succeeded|null", "quote|succeeded|42"], await Text(f,
             "SELECT name || '|' || state || '|' || convert_from(result, 'UTF8') FROM runwick.wf_steps WHERE run_id = @r ORDER BY name", other));
+
+        // The original supply response was lost. A later rerun removed the typed step:
+        // resending must still consult the receipt, never supply a value to generation 2.
+        await w.StopAsync();
+        await using var operatorHost = Host(f, scripts, identity: "operator");
+        var control = Control(operatorHost);
+        Applied(await control.RerunAsync(await Cmd(operatorHost, other), quote), "rerun");
+        Assert.Empty(await Text(f, "SELECT name FROM runwick.wf_steps WHERE run_id = @r", other));
+        var replay = await control.SupplyResultAsync(supply, quote, " 42 ");
+        Applied(replay, "result_supplied");
+        Assert.True(replay.Replayed);
+        Assert.Equal(1, replay.Value!.Generation);
+        Refused(await control.SupplyResultAsync(supply, quote, "43"), StoreStatus.CommandConflict, RunwickErrorCodes.CommandConflict);
+        Assert.Empty(await Text(f, "SELECT name FROM runwick.wf_steps WHERE run_id = @r", other));
     }
 
     static void Order(CtlScripts scripts)

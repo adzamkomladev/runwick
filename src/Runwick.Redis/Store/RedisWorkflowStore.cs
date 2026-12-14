@@ -792,6 +792,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             Touch(run);
         }
 
+        if (!supported(d.Name, d.Version))
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported, $"This worker has no handler for workflow {d.Name} version {d.Version}.");
+        }
+
         if (d.PausedAt is not null && d.AbandonReason is null && !retake)
         {
             // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one. A timer that fired
@@ -809,12 +814,6 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             d.UpdatedAt = wx.Now;
             Touch(run);
             return null;
-        }
-
-        if (!supported(d.Name, d.Version))
-        {
-            // Thrown before anything is written: the run keeps its state for a worker that registered this version.
-            throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported, $"This worker has no handler for workflow {d.Name} version {d.Version}.");
         }
 
         d.State = "running";
@@ -956,7 +955,9 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         if (retry is not null && !run.Waits.ContainsKey(retry.WaitId))
         {
-            PutWait(wx, run, WfWait.From(retry, wx.Now)); // the parked retry's due time, with its tries (24 §2.5); the park stages its timer
+            var wait = WfWait.From(retry, wx.Now);
+            PutWait(wx, run, WorkflowContext.RetireHandlerRetry(retry, run.Doc.AbandonReason)
+                ? wait with { State = "retired", ResolvedAt = wx.Now } : wait);
         }
 
         // The attributes go only when no newer snapshot of this attempt is stored (24 §15.2); the commit's cas guard on the run doc
@@ -1237,6 +1238,15 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             return SignalDisposition.Duplicate;
         }
 
+        // Each continuation inherits all prior IDs. The business binding points
+        // directly to the tail, including IDs accepted after this member closed.
+        if (run.Doc.SuccessorRun is not null
+            && await FieldAsync(wx, Bindings, BindField(run.Doc.Name, run.Doc.BusinessId)).ConfigureAwait(false) is { } binding
+            && await FieldAsync(wx, Sub(Dec<WfBinding>(binding).RunId, 'c'), "m:" + messageId).ConfigureAwait(false) is not null)
+        {
+            return SignalDisposition.Duplicate;
+        }
+
         if (Closed(run.Doc))
         {
             return SignalDisposition.RunClosed;
@@ -1358,7 +1368,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         if (state is "waiting" or "needs_attention" || (state == "ready" && paused))
         {
-            Ready(wx, run, bump: state == "ready", force: true); // a paused run is not held from its cleanup
+            Ready(wx, run, bump: state != "waiting", force: true); // only park already advanced the sequence
         }
     }
 
@@ -1389,7 +1399,23 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
     // A sweep's end (the highest active run, the due-time cutoff) is fixed when it begins and kept across its pages (24 §11): runs
     // and timers arriving during it wait for the next sweep, so a steady stream of them cannot keep a cursor from wrapping back.
-    string _sweep = "", _sweepEnd = "", _kids = "0", _timers = "-", _timersEnd = "";
+    string _sweep = "", _sweepEnd = "", _kids = "", _kidsEnd = "", _timers = "-", _timersEnd = "";
+
+    // COUNT on HSCAN is a hint: a compact hash can return every field even
+    // when page == 1. Both sweeps use a hard limit and a fixed high-water mark.
+    async Task<RedisResult[]> SweepAsync(Wx probe, string index, string after, string end, int page)
+    {
+        if (end == "")
+        {
+            return [];
+        }
+
+        return (RedisResult[])(await ReadAsync(probe, [("Y", index, Lex(after == "" ? "-" : "(" + after, "[" + end), page.ToString(CultureInfo.InvariantCulture))])
+            .ConfigureAwait(false))[0]!;
+    }
+
+    async Task<string> LastAsync(Wx probe, string index) =>
+        ((RedisResult[])(await ReadAsync(probe, [("W", index, Lex("-", "+"), "1")]).ConfigureAwait(false))[0]!) is [var last] ? (string)last! : "";
 
     static bool Finished(string? state) => state is null or "succeeded" or "failed" or "cancelled";
 
@@ -1400,14 +1426,22 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         // Finished child jobs (24 §9): deliver the outcome to the parent once; the link is consumed with the delivery.
         var probe = new Wx(ct);
-        var scan = (RedisResult[])(await ReadAsync(probe, [("S", Kids, _kids, page.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false))[0]!;
-        _kids = (string)scan[0]!;
-        var links = Hash(scan[1]).Select(e => (Job: Guid.ParseExact(e.Key, "N"), Link: (string)e.Value!)).ToList();
+        if (_kids == "")
+        {
+            _kidsEnd = await LastAsync(probe, Kids + ":ix").ConfigureAwait(false);
+        }
+
+        var children = await SweepAsync(probe, Kids + ":ix", _kids, _kidsEnd, page).ConfigureAwait(false);
+        _kids = children.Length == page ? (string)children[^1]! : "";
+        RedisResult[] values = children.Length == 0 ? [] :
+            await ReadAsync(probe, [.. children.Select(id => ("G", Kids, (string)id!, ""))]).ConfigureAwait(false);
+        var links = values.Select((v, i) => (Job: Guid.ParseExact((string)children[i]!, "N"), Link: (string?)v))
+            .Where(x => x.Link is not null).ToList();
         var states = await JobFieldsAsync(probe, [.. links.Select(l => (l.Job, "state"))]).ConfigureAwait(false);
         for (var i = 0; i < links.Count; i++)
         {
             var (job, link) = links[i];
-            if (!Finished(states[i]))
+            if (link is null || !Finished(states[i]))
             {
                 continue;
             }
@@ -1443,12 +1477,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             .ConfigureAwait(false))[0]!;
         if (_sweep == "")
         {
-            _sweepEnd = ((RedisResult[])(await ReadAsync(probe, [("W", IxActive, Lex("-", "+"), "1")]).ConfigureAwait(false))[0]!) is [var last] ? (string)last! : "";
+            _sweepEnd = await LastAsync(probe, IxActive).ConfigureAwait(false);
         }
 
-        var sweep = _sweepEnd == "" ? [] // no active run
-            : (RedisResult[])(await ReadAsync(probe, [("Y", IxActive, Lex(_sweep == "" ? "-" : "(" + _sweep, "[" + _sweepEnd), page.ToString(CultureInfo.InvariantCulture))])
-                .ConfigureAwait(false))[0]!;
+        var sweep = await SweepAsync(probe, IxActive, _sweep, _sweepEnd, page).ConfigureAwait(false);
         _sweep = sweep.Length == page ? (string)sweep[^1]! : ""; // past the last page the next pass starts again
         var ids = due.Select(m => ((string)m!)[20..]).Concat(sweep.Select(m => (string)m!)).Distinct(StringComparer.Ordinal).ToList();
         var docs = (await ReadAsync(probe, [.. ids.Select(id => ("G", "wf:" + id, "doc", ""))]).ConfigureAwait(false))
@@ -1746,6 +1778,8 @@ internal sealed record WfWait
 
     public string? EventType { get; init; }
 
+    public string? ReplayScope { get; init; }
+
     public IReadOnlyList<string>? DependsOn { get; init; }
 
     /// <summary>The semantic digest compared on replay (24 §2.4); null when none was recorded.</summary>
@@ -1760,13 +1794,14 @@ internal sealed record WfWait
     {
         WaitId = w.WaitId, Kind = w.Kind, EventName = w.EventName, DueAt = w.DueAt, State = w.State, MessageId = w.MessageId, CorrelationId = w.CorrelationId,
         GroupId = w.GroupId, ChildId = w.ChildId, Result = w.Result, ErrorCode = w.ErrorCode, ErrorMessage = w.ErrorMessage, CreatedAt = now,
-        EventType = w.EventType, DependsOn = w.DependsOn, Digest = w.Digest,
+        EventType = w.EventType, DependsOn = w.DependsOn, Digest = w.Digest, ReplayScope = w.ReplayScope,
     };
 
     public WaitRecord ToRecord() => new(WaitId, Kind, EventName, DueAt, State, MessageId, CorrelationId, GroupId, ChildId, Result, ErrorCode, ErrorMessage)
     {
         CreatedAt = CreatedAt,
         ResolvedAt = ResolvedAt,
+        ReplayScope = ReplayScope,
         DependsOn = DependsOn,
         Digest = Digest,
         Deferred = Result is null && HasResult,

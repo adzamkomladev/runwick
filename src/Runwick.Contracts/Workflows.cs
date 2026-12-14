@@ -287,4 +287,8 @@ public sealed class CompensatesAttribute(string stepName) : Attribute
 }
 
 /// <summary>The step being undone: its name, key, saved result (JSON) and the undo's stable idempotency key.</summary>
-public sealed record CompensationTarget(string StepName, string? StepKey, string StepId, byte[]? Result, string IdempotencyKey);
+public sealed record CompensationTarget(string StepName, string? StepKey, string StepId, byte[]? Result, string IdempotencyKey)
+{
+    /// <summary>The original effect's key, for looking up the operation to reverse. Use <see cref="IdempotencyKey"/> to deduplicate the undo.</summary>
+    public string? OriginalIdempotencyKey { get; init; }
+}

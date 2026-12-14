@@ -121,15 +121,33 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
             return Refuse(StoreStatus.InvalidRequest, RunwickErrorCodes.WorkflowLimitExceeded, "The supplied result is over the result limit.");
         }
 
+        WorkflowAction action;
+        try
+        {
+            action = new WorkflowAction(WorkflowAction.SupplyResult)
+            {
+                StepId = stepId,
+                SuppliedDigest = Convert.ToHexStringLower(WorkflowValues.InputDigest(System.Text.Encoding.UTF8.GetBytes(json))),
+            };
+        }
+        catch (WorkflowException)
+        {
+            return Refuse(StoreStatus.InvalidRequest, "workflow_result_type_mismatch", "The supplied result is not valid workflow JSON.");
+        }
+
         var read = await Store.ReadRunMetadataAsync(command.RunId, ct).ConfigureAwait(false);
-        var step = read?.Steps.FirstOrDefault(s => s.StepId == stepId && s.Kind == "step");
+        if (read is null || read.Head.Revision != command.ExpectedRevision
+            || (command.ExpectedGeneration is { } generation && generation != read.Head.Generation))
+        {
+            // A successful supply always advances the revision. Ask the receipt
+            // protocol before looking for a step a subsequent rerun may have removed.
+            return await Apply(command, action, ct).ConfigureAwait(false);
+        }
+
+        var step = read.Steps.FirstOrDefault(s => s.StepId == stepId && s.Kind == "step");
         if (step is null)
         {
-            // A tab that read before another operator's retry is told its position moved, as the store would, not that the step is gone (24 §17.3).
-            return read?.Head is { } head && (head.Revision != command.ExpectedRevision || (command.ExpectedGeneration is { } g && g != head.Generation))
-                ? StoreReply<WorkflowControlResult>.NoEffect(StoreStatus.VersionConflict,
-                    new StoreError("revision_conflict", ActualRevision: head.Revision, Detail: $"actual={head.Generation}/{head.Revision}"), time.GetUtcNow())
-                : Refuse(StoreStatus.NotFound, read is null ? RunwickErrorCodes.WorkflowNotFound : "workflow_step_not_found");
+            return Refuse(StoreStatus.NotFound, "workflow_step_not_found");
         }
 
         // The type is the step's own recorded one, never one the caller names (24 §17.4); the store still checks it against the digest.
@@ -156,7 +174,7 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
             return Refuse(StoreStatus.InvalidRequest, ex.Code, ex.Message);
         }
 
-        var reply = await Apply(command, new WorkflowAction(WorkflowAction.SupplyResult) { StepId = stepId, Value = bytes, ResultType = step.ResultType }, ct)
+        var reply = await Apply(command, action with { Value = bytes, ResultType = step.ResultType }, ct)
             .ConfigureAwait(false);
         if (reply.Value is not null && !reply.Replayed)
         {

@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using Runwick.Protocol;
 using Runwick.Workflows;
 
 namespace Runwick.Postgres.Store;
@@ -334,6 +335,12 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             row = row with { AbandonReason = "timed_out" };
         }
 
+        if (!supported(row.Name, row.Version))
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported,
+                $"This worker has no handler for workflow {row.Name} version {row.Version}.");
+        }
+
         if (row.Paused && row.AbandonReason is null && !retake)
         {
             // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one. A timer that fired
@@ -349,13 +356,6 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
                 WHERE run_id = @run
                 """, ct, ("run", runId)).ConfigureAwait(false);
             return null;
-        }
-
-        if (!supported(row.Name, row.Version))
-        {
-            // Thrown before any write commits: the run keeps its state for a worker that registered this version.
-            throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported,
-                $"This worker has no handler for workflow {row.Name} version {row.Version}.");
         }
 
         // A fresh claim takes the waits resolved outside an activation since the last one (24 §19.4); a retake leaves them for none.
@@ -438,13 +438,13 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             r => (r.GetString(0), r.GetInt32(1)), ct, ("run", runId)).ConfigureAwait(false);
         var waits = await Rows(conn, tx, """
             SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result IS NOT NULL, error_code, error_message,
-                   created_at, resolved_at, depends_on, digest
+                   created_at, resolved_at, depends_on, digest, replay_scope
             FROM runwick.wf_waits WHERE run_id = @run
             """, r => new WaitRecord(r.GetString(0), r.GetString(1), Text(r, 2), Time(r, 3), r.GetString(4), Text(r, 5), Text(r, 6), Text(r, 7),
             r.IsDBNull(8) ? null : r.GetGuid(8), null, Text(r, 10), Text(r, 11))
             {
                 CreatedAt = r.GetFieldValue<DateTimeOffset>(12), ResolvedAt = Time(r, 13), DependsOn = WorkflowValues.SplitDepends(Text(r, 14)),
-                Digest = r.IsDBNull(15) ? null : (byte[])r[15], Deferred = r.GetBoolean(9),
+                Digest = r.IsDBNull(15) ? null : (byte[])r[15], ReplayScope = Text(r, 16), Deferred = r.GetBoolean(9),
             }, ct, ("run", runId)).ConfigureAwait(false);
         var inbox = await Rows(conn, tx, """
             SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick.wf_inbox
@@ -508,23 +508,95 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         }
     }
 
-    public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) => InTransaction(async (conn, tx) =>
+    public async Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
     {
-        await SaveStep(conn, tx, new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes) { AttributeSeq = attributeSeq }, ct).ConfigureAwait(false);
+        var checkpoint = new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes) { AttributeSeq = attributeSeq };
+        var committing = false;
+        try
+        {
+            await InTransaction(async (conn, tx) =>
+            {
+                await SaveCheckpoint(conn, tx, checkpoint, retry, ct).ConfigureAwait(false);
+                committing = true;
+                return true;
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception unknown) when (committing && unknown is not PostgresException && !ct.IsCancellationRequested)
+        {
+            // The producer permit and broken connection have been released. The original
+            // transaction held the run lock until commit, so the fenced read below is final.
+            try
+            {
+                await InTransaction(async (conn, tx) =>
+                {
+                    await Own(conn, tx, runId, attemptId, "FOR UPDATE", ct).ConfigureAwait(false);
+                    if (!await CheckpointSaved(conn, tx, checkpoint, retry, ct).ConfigureAwait(false))
+                    {
+                        await SaveCheckpoint(conn, tx, checkpoint, retry, ct).ConfigureAwait(false);
+                    }
+
+                    return true;
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost }
+                && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
+            {
+                // Never turn an unresolved save into a handler failure on the last execution.
+                throw new StoreOutcomeUnknownException("commit_outcome_unknown", attemptId, "WorkflowStep", unknown);
+            }
+        }
+    }
+
+    static async Task SaveCheckpoint(NpgsqlConnection conn, NpgsqlTransaction tx, StepCheckpoint c, WaitRecord? retry, CancellationToken ct)
+    {
+        var run = await SaveStep(conn, tx, c, ct).ConfigureAwait(false);
         if (retry is not null)
         {
             // The parked retry's due time, with its tries (24 §2.5); the park stages its timer.
             await Exec(conn, tx, """
-                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, due_at, state, created_at, depends_on, digest)
-                VALUES (@run, @wait, 'retry', @due, 'open', now(), @depends::text, @digest::bytea) ON CONFLICT DO NOTHING
-                """, ct, ("run", runId), ("wait", retry.WaitId), ("due", retry.DueAt!.Value), ("depends", WorkflowValues.JoinDepends(retry.DependsOn)),
-                ("digest", retry.Digest))
+                INSERT INTO runwick.wf_waits (run_id, wait_id, kind, due_at, state, created_at, resolved_at, depends_on, digest)
+                VALUES (@run, @wait, 'retry', @due, CASE WHEN @retire THEN 'retired' ELSE 'open' END, now(),
+                    CASE WHEN @retire THEN now() END, @depends::text, @digest::bytea) ON CONFLICT DO NOTHING
+                """, ct, ("run", c.RunId), ("wait", retry.WaitId), ("due", retry.DueAt!.Value), ("depends", WorkflowValues.JoinDepends(retry.DependsOn)),
+                ("digest", retry.Digest), ("retire", WorkflowContext.RetireHandlerRetry(retry, run.AbandonReason)))
                 .ConfigureAwait(false);
         }
+    }
 
-        return true;
-    }, ct);
+    static async Task<bool> CheckpointSaved(NpgsqlConnection conn, NpgsqlTransaction tx, StepCheckpoint c, WaitRecord? retry, CancellationToken ct)
+    {
+        if (c.Step is null && c.Attempts.Count == 0 && retry is null)
+        {
+            throw new InvalidOperationException("The checkpoint holds nothing that identifies it.");
+        }
+
+        if (c.Step is { } step && await Rows(conn, tx, """
+            SELECT 1 FROM runwick.wf_steps WHERE run_id = @run AND step_id = @step AND state = @state AND attempts = @attempts
+              AND result IS NOT DISTINCT FROM @result::bytea AND error_code IS NOT DISTINCT FROM @code::text
+              AND error_message IS NOT DISTINCT FROM @message::text
+            """, r => 1, ct, ("run", c.RunId), ("step", c.StepId), ("state", step.State), ("attempts", step.Attempts),
+            ("result", step.Result), ("code", step.ErrorCode), ("message", step.ErrorMessage)).ConfigureAwait(false) is not [_])
+        {
+            return false;
+        }
+
+        foreach (var a in c.Attempts)
+        {
+            if (await Rows(conn, tx, """
+                SELECT 1 FROM runwick.wf_step_attempts WHERE run_id = @run AND step_id = @step AND attempt = @attempt
+                  AND started_at = @started AND ended_at = @ended AND outcome = @outcome
+                """, r => 1, ct, ("run", c.RunId), ("step", c.StepId), ("attempt", a.Attempt), ("started", a.StartedAt),
+                ("ended", a.EndedAt), ("outcome", a.Outcome)).ConfigureAwait(false) is not [_])
+            {
+                return false;
+            }
+        }
+
+        return retry is null || await Rows(conn, tx,
+            "SELECT 1 FROM runwick.wf_waits WHERE run_id = @run AND wait_id = @wait AND kind = 'retry' AND due_at = @due",
+            r => 1, ct, ("run", c.RunId), ("wait", retry.WaitId), ("due", retry.DueAt!.Value)).ConfigureAwait(false) is [_];
+    }
 
     public Task RetirePendingAsync(Guid runId, Guid attemptId, string stepId, CancellationToken ct) => InTransaction(async (conn, tx) =>
     {
@@ -538,7 +610,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     /// A step and its attempt rows, fenced; also the checkpoint of a caller-transaction step (24 §15.3), which is
     /// <paramref name="exclusive"/>: a step row that already exists refuses it, so the user's rows roll back with it.
     /// </summary>
-    static async Task SaveStep(NpgsqlConnection conn, NpgsqlTransaction tx, StepCheckpoint c, CancellationToken ct, bool exclusive = false)
+    static async Task<RunRef> SaveStep(NpgsqlConnection conn, NpgsqlTransaction tx, StepCheckpoint c, CancellationToken ct, bool exclusive = false)
     {
         var (runId, stepId, step, attempts, attributes) = (c.RunId, c.StepId, c.Step, c.Attempts, c.Attributes);
         var run = await Fence(conn, tx, runId, c.AttemptId, ct).ConfigureAwait(false);
@@ -580,6 +652,8 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         {
             await SaveAttributes(conn, tx, runId, attributes, ct).ConfigureAwait(false);
         }
+
+        return run;
     }
 
     /// <summary>Writes a closed wait (inserting it, or closing it while open) and consumes its inbox message.</summary>
@@ -587,15 +661,15 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         Exec(conn, tx, """
             WITH w AS (
                 INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, created_at, resolved_at,
-                    depends_on, digest)
+                    depends_on, digest, replay_scope)
                 VALUES (@run, @wait, @kind, @event, @due::timestamptz, @state, @message, @correlation::text, @group::text, now(), now(), @depends::text,
-                    @digest::bytea)
+                    @digest::bytea, @scope::text)
                 ON CONFLICT (run_id, wait_id) DO UPDATE SET state = EXCLUDED.state, message_id = EXCLUDED.message_id, resolved_at = now()
                 WHERE runwick.wf_waits.state = 'open')
             UPDATE runwick.wf_inbox SET consumed_by_wait = @wait WHERE run_id = @run AND seq = @seq AND consumed_by_wait IS NULL
             """, ct, ("run", runId), ("wait", wait.WaitId), ("kind", wait.Kind), ("event", wait.EventName), ("due", wait.DueAt), ("state", wait.State),
             ("message", wait.MessageId), ("correlation", wait.CorrelationId), ("group", wait.GroupId), ("seq", wait.Seq ?? -1L),
-            ("depends", WorkflowValues.JoinDepends(wait.DependsOn)), ("digest", wait.Digest));
+            ("depends", WorkflowValues.JoinDepends(wait.DependsOn)), ("digest", wait.Digest), ("scope", wait.ReplayScope));
 
     public Task ResolveWaitAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, CancellationToken ct) => InTransaction(async (conn, tx) =>
     {
@@ -653,13 +727,13 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
 
             var inserted = await Exec(conn, tx, """
                 INSERT INTO runwick.wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, group_id, created_at, event_type, depends_on,
-                    digest)
+                    digest, replay_scope)
                 VALUES (@run, @wait, @kind, @event, @due::timestamptz, 'open', @correlation::text, @group::text, now(), @type::text, @depends::text,
-                    @digest::bytea)
+                    @digest::bytea, @scope::text)
                 ON CONFLICT DO NOTHING
                 """, ct, ("run", runId), ("wait", wait.WaitId), ("kind", wait.Kind), ("event", wait.EventName), ("due", wait.DueAt),
                 ("correlation", wait.CorrelationId), ("group", wait.GroupId), ("type", wait.EventType),
-                ("depends", WorkflowValues.JoinDepends(wait.DependsOn)), ("digest", wait.Digest)).ConfigureAwait(false);
+                ("depends", WorkflowValues.JoinDepends(wait.DependsOn)), ("digest", wait.Digest), ("scope", wait.ReplayScope)).ConfigureAwait(false);
             if (inserted == 0 || wait.Child is null)
             {
                 continue;
@@ -971,7 +1045,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
 
         if (run.State is "waiting" or "needs_attention" || (run.State == "ready" && run.Paused))
         {
-            await Ready(conn, tx, runId, run, bump: run.State == "ready", ct, force: true).ConfigureAwait(false); // a paused run is not held from its cleanup
+            await Ready(conn, tx, runId, run, bump: run.State != "waiting", ct, force: true).ConfigureAwait(false); // only park already advanced the sequence
         }
     }
 
@@ -1035,8 +1109,11 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
                 // The outcome is read again, locked, in the delivering transaction: a child retried meanwhile is not finished.
                 var job = (await Rows(conn, tx, "SELECT state, terminal_reason FROM runwick.jobs WHERE application = @app AND job_id = @job FOR SHARE",
                     r => (State: r.GetString(0), Reason: Text(r, 1)), ct, ("app", App), ("job", c.Job)).ConfigureAwait(false)).SingleOrDefault();
-                if (!JobEnded(job.State) || await Exec(conn, tx, "DELETE FROM runwick.wf_child_jobs WHERE application = @app AND job_id = @job", ct,
-                    ("app", App), ("job", c.Job)).ConfigureAwait(false) == 0)
+                // A different scanner may already have answered this wait, and a
+                // deduplicated job may since have been linked to another parent.
+                if (!JobEnded(job.State) || await Exec(conn, tx, """
+                    DELETE FROM runwick.wf_child_jobs WHERE application = @app AND job_id = @job AND run_id = @run AND wait_id = @wait
+                    """, ct, ("app", App), ("job", c.Job), ("run", c.Run), ("wait", c.Wait)).ConfigureAwait(false) == 0)
                 {
                     return 0;
                 }

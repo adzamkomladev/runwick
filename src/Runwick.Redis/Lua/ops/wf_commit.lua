@@ -97,6 +97,12 @@ function M.decide()
   end
   for _, x in ipairs(writes) do
     local op, k = x[1], x[2]
+    -- Index the actual job ID after uniqueness resolution, in the same commit
+    -- as its parent link. Recovery pages this index in lexical order.
+    if k == 'wf:kids' then
+      if op == 'H' then U.zadd('wf:kids:ix', 0, x[3])
+      elseif op == 'HD' then U.zrem('wf:kids:ix', x[3]) end
+    end
     if op == 'H' then U.hset(k, x[3], x[4])
     elseif op == 'HD' then U.hset(k, x[3], nil)
     elseif op == 'Z' then U.zadd(k, 0, x[3])

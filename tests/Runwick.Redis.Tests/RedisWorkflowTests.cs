@@ -30,6 +30,38 @@ public sealed class RedisWorkflowTests
     static Task<WorkflowOutcome<string>> Result(WorkerHost w, WorkflowRunId run) => Client(w).WaitForResultAsync<string>(run).WaitAsync(Long);
 
     [Fact]
+    [Trait("Case", "WF09")]
+    public async Task Child_repair_limits_each_page_and_wraps_at_the_original_end()
+    {
+        await using var f = await Start("wf_kids");
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var hash = RedisServer.Key(f.Application, "wf:kids");
+        var index = RedisServer.Key(f.Application, "wf:kids:ix");
+        // A missing child of an already purged parent needs only link cleanup.
+        async Task Seed(int n)
+        {
+            var id = n.ToString("x32", System.Globalization.CultureInfo.InvariantCulture);
+            await db.HashSetAsync(hash, id, $"{Guid.NewGuid():N}|wait");
+            await db.SortedSetAddAsync(index, id, 0);
+        }
+
+        await Seed(2);
+        await Seed(3);
+        Assert.Equal(1, await store.RepairAsync(1, Ct));
+        await Seed(1);
+        await Seed(4);
+        Assert.Equal(1, await store.RepairAsync(1, Ct));
+        Assert.Equal(0, await store.RepairAsync(1, Ct)); // end of the original sweep
+        Assert.Equal(2, await db.HashLengthAsync(hash));
+        Assert.Equal(2, await db.SortedSetLengthAsync(index));
+        Assert.Equal(2, await store.RepairAsync(2, Ct));
+        Assert.Equal(0, await db.HashLengthAsync(hash));
+        Assert.Equal(0, await db.SortedSetLengthAsync(index));
+    }
+
+    [Fact]
     [Trait("Case", "WF-FIRST-PROOF")]
     public async Task First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run()
     {

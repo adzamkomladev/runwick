@@ -134,6 +134,47 @@ public abstract class WorkflowSafetyTestsBase
         }
     }
 
+    [Fact]
+    [Trait("Case", "WF08")]
+    public async Task Cancellation_before_a_delayed_retry_save_retires_only_the_handlers_retry()
+    {
+        await using var f = await Start("wf_cancel_retry");
+        var scripts = new SuiteScripts();
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["pay"] = async (_, wf, _) =>
+        {
+            await wf.TryStepAsync<int>("charge", async () =>
+            {
+                scripts.Hit("charge");
+                running.TrySetResult();
+                await release.Task;
+                return StepResult<int>.Retry("busy", TimeSpan.FromDays(1));
+            });
+            return "paid";
+        };
+        scripts.Cleanups["pay"] = (wf, _) => wf.TryStepAsync<int>("refund", () => Task.FromResult(
+            scripts.Hit("refund") == 1 ? StepResult<int>.Retry("busy", TimeSpan.FromSeconds(1)) : StepResult<int>.Succeeded(1)));
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var run = (await client.StartAsync(new SuiteWorkflow("pay"))).RunId;
+        await running.Task.WaitAsync(Long);
+        try
+        {
+            Assert.True(await client.CancelAsync(run));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        Assert.Equal(WorkflowOutcomeStatus.Cancelled, (await client.WaitForResultAsync<string>(run).WaitAsync(Long)).Status);
+        Assert.Equal("completed", (await client.GetAsync(run))!.CleanupState);
+        Assert.Equal((1, 2), (scripts.Count("charge"), scripts.Count("refund")));
+        Assert.Equal(["retry||resolved", "retry||retired"], (await Waits(w, run)).Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [Trait("Case", "WF29")]
     [InlineData("exists")]
@@ -208,6 +249,7 @@ public abstract class WorkflowSafetyTestsBase
 
     [Fact]
     [Trait("Case", "WF-DEDUP-CHAIN")]
+    [Trait("Case", "WF10")]
     public async Task A_message_consumed_before_continue_as_new_stays_a_duplicate_for_the_successor()
     {
         await using var f = await Start("wf_dedup");
@@ -235,6 +277,44 @@ public abstract class WorkflowSafetyTestsBase
         Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(next, "go", "one", "m1")).Disposition);
         Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(next, "go", "two", "m2")).Disposition);
         Assert.Equal("two", (await client.WaitForResultAsync<string>(next).WaitAsync(Long)).Value);
+        // A sender still addressing the predecessor must also see IDs first accepted by the successor.
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(first, "go", "two", "m2")).Disposition);
+        Assert.Equal(SignalDisposition.RunClosed, (await client.SignalAsync(first, "go", "new", "m3")).Disposition);
+    }
+
+    [Theory]
+    [Trait("Case", "WF08")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cleanup_approval_must_be_replayed_before_a_refund_but_the_abandoned_handlers_wait_is_ignored(bool removeApproval)
+    {
+        await using var f = await Start("wf_cleanup_wait");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["pay"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("ship")).Value!;
+        scripts.Cleanups["pay"] = async (wf, _) =>
+        {
+            if (scripts.Hit("cleanup-version") == 1 || !removeApproval)
+            {
+                await wf.WaitForEventAsync<string>("confirm-refund");
+            }
+            await wf.StepAsync("refund", () => Task.FromResult(scripts.Hit("refund")));
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var run = (await client.StartAsync(new SuiteWorkflow("pay"))).RunId;
+        await WorkerHost.WaitUntil(() => Waits(w, run).GetAwaiter().GetResult().Contains("event|ship|open"), Long, "handler parked");
+        Assert.True(await client.CancelAsync(run));
+        await WorkerHost.WaitUntil(() => Waits(w, run).GetAwaiter().GetResult().Contains("event|confirm-refund|open"), Long, "cleanup parked");
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "confirm-refund", "yes", "m1")).Disposition);
+        Assert.Equal(WorkflowOutcomeStatus.Cancelled, (await client.WaitForResultAsync<string>(run).WaitAsync(Long)).Status);
+        var read = (await Store(w).ReadRunAsync(run.Value, CancellationToken.None))!;
+        Assert.Equal(removeApproval ? "failed" : "completed", read.Head.CleanupState);
+        Assert.Equal(removeApproval ? 0 : 1, scripts.Count("refund"));
+        if (removeApproval)
+        {
+            Assert.StartsWith(RunwickErrorCodes.WorkflowReplayMismatch, read.CleanupError, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

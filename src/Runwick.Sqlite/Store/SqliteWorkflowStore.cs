@@ -534,6 +534,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             row = row with { AbandonReason = "timed_out" };
         }
 
+        if (!supported(row.Name, row.Version))
+        {
+            throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported,
+                $"This worker has no handler for workflow {row.Name} version {row.Version}.");
+        }
+
         if (row.Paused && row.AbandonReason is null && !retake)
         {
             // Paused (24 §13.1): the wake or due timer is held as a ready run without an activation; resume stages one. A timer that fired
@@ -549,13 +555,6 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 WHERE run_id = @run
                 """).P("run", runId).P("now", tx.Now));
             return null;
-        }
-
-        if (!supported(row.Name, row.Version))
-        {
-            // Thrown before the commit: the run keeps its state for a worker that registered this version.
-            throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported,
-                $"This worker has no handler for workflow {row.Name} version {row.Version}.");
         }
 
         // A fresh claim takes the waits resolved outside an activation since the last one (24 §19.4); a retake leaves them for none.
@@ -639,13 +638,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             r => (r.GetString(0), r.GetInt32(1)));
         var waits = tx.Query(Q(tx, """
             SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result IS NOT NULL, error_code, error_message,
-                   created_at, resolved_at, depends_on, digest
+                   created_at, resolved_at, depends_on, digest, replay_scope
             FROM runwick_wf_waits WHERE run_id = @run
             """).P("run", runId), r => new WaitRecord(r.GetString(0), r.GetString(1), r.StrN(2), r.TimeN(3), r.GetString(4), r.StrN(5), r.StrN(6),
             r.StrN(7), r.UuidN(8), null, r.StrN(10), r.StrN(11))
             {
                 CreatedAt = r.Time(12), ResolvedAt = r.TimeN(13), DependsOn = WorkflowValues.SplitDepends(r.StrN(14)), Digest = r.IsDBNull(15) ? null : r.Blob(15),
-                Deferred = r.GetInt64(9) != 0,
+                ReplayScope = r.StrN(16), Deferred = r.GetInt64(9) != 0,
             });
         var inbox = tx.Query(Q(tx, """
             SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick_wf_inbox
@@ -770,15 +769,16 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
     static bool SaveCheckpoint(SqTx tx, StepCheckpoint c, WaitRecord? retry)
     {
-        SaveStep(tx, c);
+        var run = SaveStep(tx, c);
         if (retry is not null)
         {
             // The parked retry's due time, with its tries (24 §2.5); the park stages its timer.
             tx.Exec(Q(tx, """
-                INSERT INTO runwick_wf_waits (run_id, wait_id, kind, due_at, state, created_at, depends_on, digest)
-                VALUES (@run, @wait, 'retry', @due, 'open', @now, @depends, @digest) ON CONFLICT DO NOTHING
+                INSERT INTO runwick_wf_waits (run_id, wait_id, kind, due_at, state, created_at, resolved_at, depends_on, digest)
+                VALUES (@run, @wait, 'retry', @due, CASE WHEN @retire THEN 'retired' ELSE 'open' END, @now,
+                    CASE WHEN @retire THEN @now END, @depends, @digest) ON CONFLICT DO NOTHING
                 """).P("run", c.RunId).P("wait", retry.WaitId).P("due", retry.DueAt).P("now", tx.Now).P("depends", WorkflowValues.JoinDepends(retry.DependsOn))
-                .P("digest", retry.Digest));
+                .P("digest", retry.Digest).P("retire", WorkflowContext.RetireHandlerRetry(retry, run.AbandonReason)));
         }
 
         return true;
@@ -825,7 +825,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     /// A step and its attempt rows, fenced; also the checkpoint of a caller-transaction step (24 §15.3), which is
     /// <paramref name="exclusive"/>: a step row that already exists refuses it, so the user's rows roll back with it.
     /// </summary>
-    static void SaveStep(SqTx tx, StepCheckpoint c, bool exclusive = false)
+    static RunRef SaveStep(SqTx tx, StepCheckpoint c, bool exclusive = false)
     {
         var run = Fence(tx, c.RunId, c.AttemptId);
         if (c.Step is { } step)
@@ -867,6 +867,8 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         {
             SaveAttributes(tx, c.RunId, c.Attributes);
         }
+
+        return run;
     }
 
     /// <summary>Writes a closed wait (inserting it, or closing it while open) and consumes its inbox message.</summary>
@@ -874,13 +876,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     {
         tx.Exec(Q(tx, """
             INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, created_at, resolved_at,
-                depends_on, digest)
-            VALUES (@run, @wait, @kind, @event, @due, @state, @message, @correlation, @group, @now, @now, @depends, @digest)
+                depends_on, digest, replay_scope)
+            VALUES (@run, @wait, @kind, @event, @due, @state, @message, @correlation, @group, @now, @now, @depends, @digest, @scope)
             ON CONFLICT (run_id, wait_id) DO UPDATE SET state = excluded.state, message_id = excluded.message_id, resolved_at = @now
             WHERE runwick_wf_waits.state = 'open'
             """).P("run", runId).P("wait", wait.WaitId).P("kind", wait.Kind).P("event", wait.EventName).P("due", wait.DueAt).P("state", wait.State)
             .P("message", wait.MessageId).P("correlation", wait.CorrelationId).P("group", wait.GroupId).P("now", tx.Now)
-            .P("depends", WorkflowValues.JoinDepends(wait.DependsOn)).P("digest", wait.Digest));
+            .P("depends", WorkflowValues.JoinDepends(wait.DependsOn)).P("digest", wait.Digest).P("scope", wait.ReplayScope));
         tx.Exec(Q(tx, "UPDATE runwick_wf_inbox SET consumed_by_wait = @wait WHERE run_id = @run AND seq = @seq AND consumed_by_wait IS NULL")
             .P("run", runId).P("wait", wait.WaitId).P("seq", wait.Seq ?? -1L));
     }
@@ -939,11 +941,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
             var inserted = tx.Exec(Q(tx, """
                 INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, correlation_id, group_id, created_at, event_type, depends_on,
-                    digest)
-                VALUES (@run, @wait, @kind, @event, @due, 'open', @correlation, @group, @now, @type, @depends, @digest) ON CONFLICT DO NOTHING
+                    digest, replay_scope)
+                VALUES (@run, @wait, @kind, @event, @due, 'open', @correlation, @group, @now, @type, @depends, @digest, @scope) ON CONFLICT DO NOTHING
                 """).P("run", runId).P("wait", wait.WaitId).P("kind", wait.Kind).P("event", wait.EventName).P("due", wait.DueAt)
                 .P("correlation", wait.CorrelationId).P("group", wait.GroupId).P("now", tx.Now).P("type", wait.EventType)
-                .P("depends", WorkflowValues.JoinDepends(wait.DependsOn)).P("digest", wait.Digest));
+                .P("depends", WorkflowValues.JoinDepends(wait.DependsOn)).P("digest", wait.Digest).P("scope", wait.ReplayScope));
             if (inserted == 0 || wait.Child is null)
             {
                 continue;
@@ -1242,7 +1244,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
         if (run.State is "waiting" or "needs_attention" || (run.State == "ready" && run.Paused))
         {
-            Ready(tx, runId, run, bump: run.State == "ready", force: true); // a paused run is not held from its cleanup
+            Ready(tx, runId, run, bump: run.State != "waiting", force: true); // only park already advanced the sequence
         }
     }
 
@@ -1306,7 +1308,10 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 // The outcome is read again under the write lock: a child retried since the page was read is not finished.
                 var job = tx.Query(Q(tx, "SELECT state, terminal_reason FROM runwick_jobs WHERE application = @application AND job_id = @job").P("job", c.Job),
                     r => (State: r.GetString(0), Reason: r.StrN(1))).SingleOrDefault();
-                if (!JobEnded(job.State) || tx.Exec(Q(tx, "DELETE FROM runwick_wf_child_jobs WHERE application = @application AND job_id = @job").P("job", c.Job)) == 0)
+                // Consume only the link this scanner saw, even when the job ID was reused.
+                if (!JobEnded(job.State) || tx.Exec(Q(tx, """
+                    DELETE FROM runwick_wf_child_jobs WHERE application = @application AND job_id = @job AND run_id = @run AND wait_id = @wait
+                    """).P("job", c.Job).P("run", c.Run).P("wait", c.Wait)) == 0)
                 {
                     return 0;
                 }

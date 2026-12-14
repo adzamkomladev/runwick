@@ -63,7 +63,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     readonly List<MemoryJob> _jobs = [];
     readonly Dictionary<Guid, (Guid Run, string Wait)> _children = [];
     readonly HashSet<Guid> _dead = [];
-    readonly Dictionary<Guid, StoreReply<WorkflowControlResult>> _receipts = [];
+    readonly Dictionary<Guid, (byte[] Fingerprint, StoreReply<WorkflowControlResult> Reply)> _receipts = [];
     bool _busy;
 
     DateTimeOffset Now => time.GetUtcNow();
@@ -305,7 +305,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
 
         if (run.State is "waiting" or "needs_attention" || (run.State == "ready" && run.Paused))
         {
-            Ready(run, bump: run.State == "ready", force: true);
+            Ready(run, bump: run.State != "waiting", force: true);
         }
     }
 
@@ -390,14 +390,21 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 return Task.FromResult<RunSnapshot?>(null);
             }
 
-            var eligible = run.UpdatedAt;
-            if (!retake && waitId is not null)
+            WaitRecord? timer = null;
+            if (!retake && waitId is not null && (run.State != "waiting" || !run.Waits.TryGetValue(waitId, out timer) || timer.State != "open"))
             {
-                if (run.State != "waiting" || !run.Waits.TryGetValue(waitId, out var timer) || timer.State != "open")
-                {
-                    return Task.FromResult<RunSnapshot?>(null);
-                }
+                return Task.FromResult<RunSnapshot?>(null);
+            }
 
+            if (!supported(run.Start.Name, run.Start.Version))
+            {
+                throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported,
+                    $"This host has no handler for workflow {run.Start.Name} version {run.Start.Version}.");
+            }
+
+            var eligible = run.UpdatedAt;
+            if (timer is not null && waitId is not null)
+            {
                 run.Waits[waitId] = timer with { State = timer.Kind is "sleep" or "retry" ? "resolved" : "timed_out", ResolvedAt = Now };
                 eligible = timer.DueAt ?? Now;
                 foreach (var member in run.Waits.Values.Where(w => w.GroupId == waitId && w.State == "open").ToList())
@@ -417,12 +424,6 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 (run.OwnerAttempt, run.OwnerJob) = (null, null);
                 Touch(run);
                 return Task.FromResult<RunSnapshot?>(null);
-            }
-
-            if (!supported(run.Start.Name, run.Start.Version))
-            {
-                throw new WorkflowException(RunwickErrorCodes.WorkflowVersionUnsupported,
-                    $"This host has no handler for workflow {run.Start.Name} version {run.Start.Version}.");
             }
 
             (run.State, run.OwnerAttempt, run.OwnerJob) = ("running", attemptId, jobId);
@@ -484,7 +485,9 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
             var run = Fence(runId, attemptId);
             if (retry is not null && !run.Waits.ContainsKey(retry.WaitId))
             {
-                run.Waits[retry.WaitId] = retry with { CreatedAt = Now };
+                run.Waits[retry.WaitId] = WorkflowContext.RetireHandlerRetry(retry, run.AbandonReason)
+                    ? retry with { CreatedAt = Now, State = "retired", ResolvedAt = Now }
+                    : retry with { CreatedAt = Now };
             }
 
             if (step is not null && (!run.Steps.TryGetValue(stepId, out var had) || had.Step.State == "pending"))
@@ -811,15 +814,18 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     {
         lock (_lock)
         {
-            if (_receipts.TryGetValue(command.CommandId, out var replay))
+            var fingerprint = action.Fingerprint(Guid.Empty, application, command);
+            if (_receipts.TryGetValue(command.CommandId, out var receipt))
             {
-                return Task.FromResult(StoreReply<WorkflowControlResult>.Applied(replay.Value!, replay.DecidedAt, replayed: true));
+                return Task.FromResult(receipt.Fingerprint.AsSpan().SequenceEqual(fingerprint)
+                    ? StoreReply<WorkflowControlResult>.Applied(receipt.Reply.Value!, receipt.Reply.DecidedAt, replayed: true)
+                    : StoreReply<WorkflowControlResult>.NoEffect(StoreStatus.CommandConflict, new StoreError(RunwickErrorCodes.CommandConflict), Now));
             }
 
             var reply = Decide(command, action);
             if (reply.Value is not null)
             {
-                _receipts[command.CommandId] = reply;
+                _receipts[command.CommandId] = (fingerprint, reply);
             }
 
             return Task.FromResult(reply);
@@ -912,7 +918,8 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 }
 
                 var supply = a.Kind == WorkflowAction.SupplyResult;
-                if (supply && !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType!).AsSpan().SequenceEqual(step.Digest))
+                if (supply && (a.Value is null || a.ResultType is null
+                    || !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType).AsSpan().SequenceEqual(step.Digest)))
                 {
                     return No(StoreStatus.InvalidRequest, "workflow_result_type_mismatch", $"Step '{step.Name}' was not declared with {a.ResultType}.");
                 }

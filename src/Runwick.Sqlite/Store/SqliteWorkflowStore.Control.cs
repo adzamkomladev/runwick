@@ -1,7 +1,5 @@
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Runwick.Protocol;
-using Runwick.Serialization;
 using Runwick.Workflows;
 
 namespace Runwick.Sqlite.Store;
@@ -24,26 +22,11 @@ internal sealed partial class SqliteWorkflowStore
 
         var storeId = (await runtime.EnsureReadyAsync(ct).ConfigureAwait(false)).StoreId;
         var notAfter = SqTime.Floor(command.NotAfter ?? time.GetUtcNow() + DefaultCommandWindow);
-        var fp = CommandEnvelopes.Fingerprint(storeId, App, action.Kind, command.CommandId, command.NotAfter ?? DateTimeOffset.UnixEpoch, Intent(command, action));
+        var fp = action.Fingerprint(storeId, App, command);
         var op = new SqOp(App, command.CommandId, action.Kind, notAfter, fp, SqLane.Background, storeId);
         return await InTransaction(op, tx => runner.ExecuteIn(tx, t => Decide(t, command, action),
             (_, row) => StoreReply<WorkflowControlResult>.Applied(ReadResult(row.Result!), row.DecidedAt!.Value, replayed: true)), ct).ConfigureAwait(false);
     }
-
-    /// <summary>The command's intent: everything the caller chose, nothing generated per call (the new run's ID).</summary>
-    static CanonicalValue Intent(WorkflowCommand c, WorkflowAction a) => CanonicalValue.Object()
-        .Add("actor", CommandEnvelopes.Actor(c.Actor))
-        .Add("businessId", a.BusinessId)
-        .Add("expectedGeneration", c.ExpectedGeneration ?? 0)
-        .Add("expectedRevision", c.ExpectedRevision)
-        .Add("input", a.NewRun is { Input.Length: > 0 } run ? Convert.ToHexStringLower(run.InputDigest) : null)
-        .Add("resultType", a.ResultType)
-        .Add("run", Fingerprints.Uuid(c.RunId))
-        .Add("step", a.StepId)
-        .Add("steps", a.Steps is null ? null : string.Join(",", a.Steps))
-        .Add("value", a.Value is null ? null : Convert.ToHexStringLower(SHA256.HashData(a.Value)))
-        .Add("wait", a.WaitId)
-        .Build();
 
     static JsonObject WriteResult(WorkflowControlResult r) => new()
     {
@@ -166,7 +149,8 @@ internal sealed partial class SqliteWorkflowStore
                 }
 
                 var supply = a.Kind == WorkflowAction.SupplyResult;
-                if (supply && !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType!).AsSpan().SequenceEqual(step.Digest))
+                if (supply && (a.Value is null || a.ResultType is null
+                    || !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType).AsSpan().SequenceEqual(step.Digest)))
                 {
                     return No(tx, StoreStatus.InvalidRequest, "workflow_result_type_mismatch", $"Step '{step.Name}' was not declared with {a.ResultType}.");
                 }

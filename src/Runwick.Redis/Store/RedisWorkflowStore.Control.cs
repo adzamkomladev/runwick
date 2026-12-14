@@ -1,8 +1,6 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Runwick.Protocol;
-using Runwick.Serialization;
 using Runwick.Workflows;
 using StackExchange.Redis;
 
@@ -27,8 +25,7 @@ internal sealed partial class RedisWorkflowStore
 
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var notAfter = DateTimeOffset.FromUnixTimeMilliseconds((command.NotAfter ?? time.GetUtcNow() + DefaultCommandWindow).ToUnixTimeMilliseconds());
-        var fp = CommandEnvelopes.Fingerprint(runtime.StoreId, App, action.Kind, command.CommandId, command.NotAfter ?? DateTimeOffset.UnixEpoch,
-            Intent(command, action));
+        var fp = action.Fingerprint(runtime.StoreId, App, command);
         var deferWakes = false;
         for (var attempt = 0; ; attempt++)
         {
@@ -69,21 +66,6 @@ internal sealed partial class RedisWorkflowStore
                 : r.Reject<WorkflowControlResult>();
         }
     }
-
-    /// <summary>The command's intent: everything the caller chose, nothing generated per call (the new run's ID).</summary>
-    static CanonicalValue Intent(WorkflowCommand c, WorkflowAction a) => CanonicalValue.Object()
-        .Add("actor", CommandEnvelopes.Actor(c.Actor))
-        .Add("businessId", a.BusinessId)
-        .Add("expectedGeneration", c.ExpectedGeneration ?? 0)
-        .Add("expectedRevision", c.ExpectedRevision)
-        .Add("input", a.NewRun is { Input.Length: > 0 } run ? Convert.ToHexStringLower(run.InputDigest) : null)
-        .Add("resultType", a.ResultType)
-        .Add("run", Fingerprints.Uuid(c.RunId))
-        .Add("step", a.StepId)
-        .Add("steps", a.Steps is null ? null : string.Join(",", a.Steps))
-        .Add("value", a.Value is null ? null : Convert.ToHexStringLower(SHA256.HashData(a.Value)))
-        .Add("wait", a.WaitId)
-        .Build();
 
     static JsonObject WriteResult(WorkflowControlResult r) => new()
     {
@@ -194,7 +176,8 @@ internal sealed partial class RedisWorkflowStore
                 }
 
                 var supply = a.Kind == WorkflowAction.SupplyResult;
-                if (supply && !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType!).AsSpan().SequenceEqual(step.Digest))
+                if (supply && (a.Value is null || a.ResultType is null
+                    || !WorkflowValues.StepDigest(step.Kind, step.Name, step.Key, step.Occurrence, a.ResultType).AsSpan().SequenceEqual(step.Digest)))
                 {
                     return No(StoreStatus.InvalidRequest, "workflow_result_type_mismatch", $"Step '{step.Name}' was not declared with {a.ResultType}.");
                 }

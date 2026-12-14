@@ -131,6 +131,7 @@ CREATE TABLE runwick.wf_waits (
     event_type text,
     depends_on text,
     digest bytea,
+    replay_scope text,
     timer_job uuid,
     CONSTRAINT wf_waits_pk PRIMARY KEY (run_id, wait_id),
     CONSTRAINT wf_waits_kind_ck CHECK ((kind = ANY (ARRAY['event'::text, 'read'::text, 'sleep'::text, 'retry'::text, 'any'::text, 'all'::text, 'member'::text, 'job'::text, 'workflow'::text]))),

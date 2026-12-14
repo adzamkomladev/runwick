@@ -316,6 +316,9 @@ public abstract class WorkflowFaultTestsBase
 
         var outcome = await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct);
         Assert.Equal((WorkflowOutcomeStatus.Completed, "ch:yes"), (outcome.Status, outcome.Value));
+        // A reader can see the committed finish before the worker gets back
+        // from the store to the after-commit fault hook.
+        await WorkerHost.WaitUntil(() => lost.Fired > 0, Long, $"lost reply for {transition}");
         Assert.Equal(1, lost.Fired);
         Assert.Equal((1, 1), (scripts.Count("charge"), scripts.Count("ship")));
 

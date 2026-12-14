@@ -26,6 +26,45 @@ public sealed class WorkflowProxyFaultTests
 
     [Fact]
     [Trait("Case", "WF11")]
+    public async Task A_lost_checkpoint_commit_reply_does_not_fault_the_invocation_or_save_the_checkpoint_twice()
+    {
+        await using var f = await DriverFixture.StartAsync("wf_ckpt_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres, StoreProfile.DirectPrimaryViaProxy);
+        var scripts = new SuiteScripts();
+        // Claim a real lease without starting background services. No worker poll,
+        // heartbeat or cancellation watcher can take the drop intended for the save.
+        await using var worker = WorkflowSuite.Host(f, scripts, maxExecutions: 1);
+        var store = worker.Services.GetRequiredService<IWorkflowStore>();
+        var run = (await WorkflowSuite.Client(worker).StartAsync(new SuiteWorkflow("checkpoint"), ct: Ct)).RunId;
+        var lease = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), worker, TimeSpan.FromSeconds(60));
+        var snapshot = await store.ClaimAsync(run.Value, 1, null, lease.Handle.JobId, lease.Handle.AttemptId, (_, _) => true, Ct);
+        Assert.NotNull(snapshot);
+        var revision = (await store.GetAsync(run.Value, Ct))!.Revision;
+        var context = new WorkflowContext(snapshot, store, lease.Handle.AttemptId, TimeProvider.System, Ct);
+        var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker"));
+        var outcome = await context.RunAsync(async (wf, _) =>
+        {
+            var value = await wf.StepAsync("charge", () =>
+            {
+                scripts.Hit("charge");
+                return Task.FromResult("charged");
+            });
+            return await wf.StepAsync("ship", () =>
+            {
+                scripts.Hit("ship");
+                return Task.FromResult(value + ":shipped");
+            });
+        }).WaitAsync(Long, Ct);
+        await dropped.WaitAsync(Long, Ct);
+        Assert.Equal(["COMMIT"], f.Proxy!.DroppedCommitTags);
+        Assert.True(outcome.Kind == InvocationKind.Completed, outcome.Error?.ToString());
+        Assert.Equal("charged:shipped", outcome.Result);
+        Assert.Equal((1, 1), (scripts.Count("charge"), scripts.Count("ship")));
+        Assert.Equal(revision + 2, (await store.GetAsync(run.Value, Ct))!.Revision);
+        Assert.Equal(2, (await store.ReadRunAsync(run.Value, Ct))!.Attempts.Count);
+    }
+
+    [Fact]
+    [Trait("Case", "WF11")]
     public async Task A_start_a_signal_and_a_pause_whose_commit_reply_is_lost_on_the_wire_resolve_to_one_decision()
     {
         await using var f = await DriverFixture.StartAsync("wf_proxy_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres, StoreProfile.DirectPrimaryViaProxy);

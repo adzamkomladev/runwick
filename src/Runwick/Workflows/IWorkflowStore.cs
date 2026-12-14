@@ -1,4 +1,5 @@
 using Runwick.Protocol;
+using Runwick.Serialization;
 
 namespace Runwick.Workflows;
 
@@ -85,6 +86,9 @@ internal sealed record WaitRecord(string WaitId, string Kind, string? EventName,
 
     /// <summary>The declared payload type's full name of an event, read or member wait, stored with the open wait (24 §17.4).</summary>
     public string? EventType { get; init; }
+
+    /// <summary>Null for the handler, "cleanup" for cleanup, or "undo/" plus the target marker ID.</summary>
+    public string? ReplayScope { get; init; }
 
     public DateTimeOffset? ResolvedAt { get; init; }
 
@@ -205,6 +209,9 @@ internal sealed record WorkflowAction(string Kind)
 
     public string? ResultType { get; init; }
 
+    /// <summary>The caller's canonical JSON digest, independent of the currently loaded step contract.</summary>
+    public string? SuppliedDigest { get; init; }
+
     /// <summary>Fork and edit-and-rerun: the business ID the caller asked for (null: the new run's ID).</summary>
     public string? BusinessId { get; init; }
 
@@ -216,6 +223,22 @@ internal sealed record WorkflowAction(string Kind)
 
     /// <summary>Compensate: the step names the handler registered undo operations for.</summary>
     public IReadOnlyCollection<string>? Undoable { get; init; }
+
+    /// <summary>Only caller choices belong to a receipt. A generated run ID or a type read from mutable history does not.</summary>
+    public byte[] Fingerprint(Guid storeId, string application, WorkflowCommand command) =>
+        CommandEnvelopes.Fingerprint(storeId, application, Kind, command.CommandId, command.NotAfter ?? DateTimeOffset.UnixEpoch, CanonicalValue.Object()
+            .Add("actor", CommandEnvelopes.Actor(command.Actor))
+            .Add("businessId", BusinessId)
+            .Add("expectedGeneration", command.ExpectedGeneration ?? 0)
+            .Add("expectedRevision", command.ExpectedRevision)
+            .Add("input", NewRun is { Input.Length: > 0 } run ? Convert.ToHexStringLower(run.InputDigest) : null)
+            .Add("resultType", (string?)null)
+            .Add("run", Fingerprints.Uuid(command.RunId))
+            .Add("step", StepId)
+            .Add("steps", Steps is null ? null : string.Join(",", Steps))
+            .Add("value", SuppliedDigest)
+            .Add("wait", WaitId)
+            .Build());
 }
 
 /// <summary>The answer to an operator command; <see cref="Effect"/> names what happened (e.g. <c>paused</c>, <c>pause_requested</c>).</summary>

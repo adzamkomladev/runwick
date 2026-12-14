@@ -164,6 +164,53 @@ public sealed class WorkflowSuspensionTests
 
     static byte[] Json(string value) => JsonSerializer.SerializeToUtf8Bytes(value);
 
+    sealed record MutableJob(int[] Values) : IQueueJob;
+
+    [Fact]
+    public async Task A_child_job_uses_the_payload_that_was_hashed_even_if_the_parent_mutates_it_before_park()
+    {
+        var job = new MutableJob([7]);
+        var parked = await Invoke(Snapshot(), new MemoryStore(), async wf =>
+        {
+            var pending = wf.RunJobAsync("send", job);
+            job.Values[0] = 42;
+            await pending;
+            return "sent";
+        });
+        Assert.Equal(InvocationKind.Park, parked.Kind);
+        Assert.Equal(7, Assert.IsType<MutableJob>(Assert.Single(parked.Waits).Child).Values[0]);
+    }
+
+    [Fact]
+    public async Task Negative_event_timeouts_cannot_alias_an_unbounded_wait()
+    {
+        var timeout = TimeSpan.FromTicks(-1);
+        var result = await Invoke(Snapshot(), new MemoryStore(), async wf =>
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => wf.WaitForEventAsync<int>("one", timeout));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => wf.WaitForAnyAsync("group", [EventSpec.For<int>("one")], timeout));
+            return "done";
+        });
+        Assert.Equal(InvocationKind.Completed, result.Kind);
+    }
+
+    [Fact]
+    public async Task A_patch_reserves_one_history_row_even_when_consulted_twice()
+    {
+        var run = Snapshot(steps: [.. Enumerable.Range(1, WorkflowValues.MaxStepsPerRun - 1).Select(i =>
+            new SavedStep($"old-{i}", i, "patch", "old", null, 0, new byte[32], "succeeded", null, null, null, 0))]);
+        var store = new MemoryStore();
+        var result = await Invoke(run, store, wf =>
+        {
+            Assert.True(wf.Patched("current"));
+            Assert.True(wf.Patched("current"));
+            Assert.Equal(RunwickErrorCodes.WorkflowLimitExceeded, Assert.Throws<WorkflowException>(() => wf.Patched("extra")).Code);
+            return Task.FromResult("done");
+        });
+        Assert.Equal(InvocationKind.Completed, result.Kind);
+        Assert.Equal("current", Assert.Single(store.Saved).Step!.Name);
+    }
+
     [Fact]
     public async Task A_catch_all_around_a_wait_cannot_swallow_the_suspension()
     {
@@ -790,6 +837,8 @@ public sealed class WorkflowSuspensionTests
         {
             await context.UndoAsync(target, t =>
             {
+                Assert.Equal(WorkflowValues.IdempotencyKey("", Run, target.StepId, target.Generation), t.OriginalIdempotencyKey);
+                Assert.NotEqual(t.OriginalIdempotencyKey, t.IdempotencyKey);
                 _ = wf.StepAsync("refund", async () =>
                 {
                     lock (store.Saved)
@@ -810,6 +859,65 @@ public sealed class WorkflowSuspensionTests
         Assert.True(refunded.Task.IsCompleted);
         Assert.False(markerBeforeRefund);
         Assert.Equal(["undo", "undone"], store.Saved.Select(s => s.Step!.Kind));
+    }
+
+    sealed class SingleSerialization
+    {
+        int _reads;
+        public string Value => ++_reads == 1 ? "committed" : throw new InvalidOperationException("serialized after commit");
+    }
+
+    [Fact]
+    [Trait("Case", "WF30")]
+    public async Task A_caller_transaction_result_is_not_serialized_again_after_its_success_was_committed()
+    {
+        var store = new MemoryStore();
+        var outcome = await Invoke(Snapshot(), store, async wf =>
+        {
+            await wf.StepAsync("pay", s =>
+            {
+                var context = Assert.IsType<WorkflowContext.StepContext>(s);
+                var value = new SingleSerialization();
+                var checkpoint = context.Checkpoint!(value, typeof(SingleSerialization));
+                store.Saved.Add((checkpoint.StepId, checkpoint.Step, checkpoint.Attempts));
+                context.Saved = true;
+                return Task.FromResult(value);
+            });
+            return "done";
+        });
+        Assert.Equal(InvocationKind.Completed, outcome.Kind);
+        Assert.Equal("succeeded", Assert.Single(store.Saved).Step!.State);
+    }
+
+    sealed class BrokenClock(Exception failure) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => throw failure;
+    }
+
+    [Fact]
+    [Trait("Case", "WF24")]
+    public async Task A_clock_failure_while_checking_a_parked_retry_faults_the_activation_without_stranding_the_drain()
+    {
+        var live = new MemoryStore();
+        var parked = await Invoke(Snapshot(), live, async wf =>
+            (await wf.TryStepAsync<string>("call", () => Task.FromResult(StepResult<string>.Retry("busy", TimeSpan.FromHours(1))))).Value!);
+        Assert.Equal(InvocationKind.Park, parked.Kind);
+        var id = Assert.Single(live.Saved).StepId;
+        var run = Saved(live, [Assert.Single(live.Retries)]) with { AttemptCounts = new Dictionary<string, int> { [id] = 1 } };
+        var failure = new InvalidOperationException("clock unavailable");
+        var store = new MemoryStore();
+        var context = new WorkflowContext(run, store, Guid.NewGuid(), new BrokenClock(failure), CancellationToken.None);
+        var calls = 0;
+        var outcome = await context.RunAsync(async (wf, _) => await wf.TryStepAsync<string>("call", () =>
+        {
+            Interlocked.Increment(ref calls);
+            return Task.FromResult(StepResult<string>.Succeeded("unexpected"));
+        })).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(InvocationKind.Faulted, outcome.Kind);
+        Assert.Same(failure, outcome.Error);
+        Assert.Equal(0, calls);
+        Assert.Empty(store.Saved);
     }
 
     [Fact]
@@ -1414,13 +1522,21 @@ public sealed class WorkflowSuspensionTests
         return outcome;
     }
 
+    // The calling pump item must return (and attach its continuations) before the store can reply.
+    static Task AfterPumpItem()
+    {
+        var reply = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Assert.IsType<HandlerPump>(SynchronizationContext.Current).Post(_ => reply.SetResult(), null);
+        return reply.Task;
+    }
+
     /// <summary>Resolutions and reads that finish off the handler's pump, as a store's do.</summary>
     static MemoryStore OffPump(IReadOnlyDictionary<string, byte[]>? values = null) => new()
     {
-        OnResolve = _ => Task.Delay(1),
+        OnResolve = _ => AfterPumpItem(),
         OnRead = async (_, ids) =>
         {
-            await Task.Delay(1).ConfigureAwait(false);
+            await AfterPumpItem().ConfigureAwait(false);
             return values ?? new Dictionary<string, byte[]>();
         },
     };
@@ -1502,6 +1618,34 @@ public sealed class WorkflowSuspensionTests
             await context.UndoAsync(target, _ => undo(wf)).ConfigureAwait(true);
             return null;
         });
+    }
+
+    [Theory]
+    [Trait("Case", "WF34")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_undo_cannot_skip_a_saved_refund_or_approval_after_a_restart(bool approval)
+    {
+        var target = new SavedStep("t1", 0, "step", "charge", null, 0, new byte[32], "succeeded", Json("ch"), null, null, 1);
+        var live = new MemoryStore();
+        var first = await Compensate(Snapshot(steps: [target]) with { Compensation = [target] }, live, target, async wf =>
+        {
+            if (approval)
+            {
+                await wf.WaitForEventAsync<string>("approval");
+            }
+            else
+            {
+                await wf.StepAsync("refund", () => Task.FromResult(1));
+                throw new InvalidOperationException("stopped before the marker");
+            }
+        });
+        Assert.Equal(approval ? InvocationKind.Park : InvocationKind.Faulted, first.Kind);
+        var run = Snapshot(first.Waits, steps: [target, .. live.Saved.Select(s => s.Step!)]) with { Compensation = [target] };
+        var replay = new MemoryStore();
+        var skipped = await Compensate(run, replay, target, _ => Task.CompletedTask);
+        Assert.Equal((InvocationKind.NeedsAttention, RunwickErrorCodes.WorkflowReplayMismatch), (skipped.Kind, skipped.Code));
+        Assert.Empty(replay.Saved);
     }
 
     [Fact]
