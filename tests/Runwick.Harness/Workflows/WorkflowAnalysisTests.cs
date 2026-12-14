@@ -1210,9 +1210,7 @@ public abstract class WorkflowAnalysisTestsBase
 }
 
 /// <summary>
-/// WF42 on the stores whose read budget a test can trip from outside: PostgreSQL (a table lock the 1 s statement timeout cannot wait out) and
-/// Redis (an index longer than the 20,000 members one read may walk). SQLite's reader is interrupted by its own timer and cannot be held up
-/// from another connection in WAL mode, so it has no forced-timeout fixture.
+/// WF42: PostgreSQL waits on a table lock, Redis exhausts its index budget and SQLite interrupts a long-running statement.
 /// </summary>
 public abstract class WorkflowQueryBudgetTestsBase
 {
@@ -1245,6 +1243,34 @@ public abstract class WorkflowQueryBudgetTestsBase
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 await conn.DisposeAsync();
+            });
+        }
+
+        if (Kind == StoreKind.Sqlite)
+        {
+            // A WAL writer cannot block a reader. Make the same list query do
+            // real work inside SQLite so its sqlite3_interrupt timer must fire.
+            void Execute(string sql)
+            {
+                using var conn = new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False");
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = sql;
+                cmd.ExecuteNonQuery();
+            }
+
+            Execute("""
+                BEGIN;
+                ALTER TABLE runwick_wf_waits RENAME TO saved_waits;
+                CREATE VIEW runwick_wf_waits AS SELECT * FROM saved_waits WHERE
+                    (WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 100000000)
+                     SELECT max(i) FROM n) > 0;
+                COMMIT;
+                """);
+            return new Squeeze(() =>
+            {
+                Execute("BEGIN; DROP VIEW runwick_wf_waits; ALTER TABLE saved_waits RENAME TO runwick_wf_waits; COMMIT;");
+                return Task.CompletedTask;
             });
         }
 
@@ -1287,6 +1313,10 @@ public abstract class WorkflowQueryBudgetTestsBase
             await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(Admin, run, Ct).GetAwaiter().GetResult().Run.State == "waiting", WorkflowSuite.Long, "waiting");
         }
 
+        // No recovery worker should query the temporary SQLite fixture.
+        await w.StopAsync();
+        await using var reader = WorkflowSuite.Host(f, scripts, "reader");
+        session = reader.Services.GetRequiredService<IManagementSession>();
         var query = new WorkflowListQuery(WaitKind: "event");
         Assert.Equal(runs.Order(), (await session.ListWorkflowsAsync(Admin, query, Ct)).Items.Select(i => i.RunId).Order());
 

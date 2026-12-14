@@ -226,9 +226,11 @@ internal sealed partial class SqliteWorkflowStore
             SELECT r.queue, r.state, min(r.updated_at) FROM runwick_wf_runs AS r
             WHERE r.application = @application AND {Active} AND r.state IN ('ready', 'needs_attention') GROUP BY 1, 2
             """), r => (r.GetString(0), r.GetString(1), r.Time(2)));
+        // SQLite preserves CROSS JOIN loop order. Start from the capped due
+        // index, not every run in the application when nothing is overdue.
         var overdue = tx.Query(Q(tx, """
             SELECT r.queue, count(DISTINCT r.run_id) FROM (SELECT run_id FROM runwick_wf_waits WHERE state = 'open' AND due_at IS NOT NULL AND kind <> 'member' AND due_at <= @cutoff LIMIT @cap) AS w
-            JOIN runwick_wf_runs AS r ON r.run_id = w.run_id AND r.application = @application AND r.state = 'waiting' GROUP BY 1
+            CROSS JOIN runwick_wf_runs AS r ON r.run_id = w.run_id AND r.application = @application AND r.state = 'waiting' GROUP BY 1
             """).P("cutoff", tx.Now - overdueAfter).P("cap", WorkflowSample.MaxCount), r => (r.GetString(0), r.GetInt64(1)));
         return new WorkflowSample(runs, oldest, overdue, tx.Now);
     }, ct);

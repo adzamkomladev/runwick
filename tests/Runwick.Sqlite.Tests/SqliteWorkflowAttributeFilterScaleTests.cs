@@ -45,6 +45,49 @@ public sealed class SqliteWorkflowAttributeFilterScaleTests
     }
 
     [Fact]
+    [Trait("Case", "WF22")]
+    public async Task Statistics_count_one_hundred_thousand_parked_runs_without_reading_their_inputs()
+    {
+        await using var f = await DriverFixture.StartAsync("sqwfstats_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
+        await using var w = WorkflowSuite.Host(f, new SuiteScripts());
+        var session = w.Services.GetRequiredService<IManagementSession>();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        using (var conn = new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False"))
+        {
+            conn.Open();
+            Column(conn, """
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 100000)
+                INSERT INTO runwick_wf_runs (run_id, application, name, version, queue, business_id, state, revision,
+                    activation_seq, input, created_at, updated_at, chain_depth, generation)
+                SELECT unhex(printf('%032x',i)), @app, 'test.suite', 1, 'default', 'w-' || i, 'waiting', 2,
+                    2, zeroblob(1024), @now, @now, 0, 1 FROM n;
+                INSERT INTO runwick_wf_waits (run_id, wait_id, kind, event_name, due_at, state, created_at)
+                SELECT run_id, 'approval', 'event', 'approval', @now + 3600000, 'open', @now FROM runwick_wf_runs;
+                """, ("app", f.Application), ("now", now));
+            var plan = Column(conn, """
+                EXPLAIN QUERY PLAN SELECT name, version, queue, coalesce(prior_state,state), error_code, count(*), min(created_at)
+                FROM runwick_wf_runs WHERE application = @app GROUP BY 1,2,3,4,5
+                """, ("app", f.Application));
+            Assert.Contains(plan, line => line.Contains("COVERING INDEX runwick_wf_runs_stats", StringComparison.Ordinal));
+        }
+
+        var stats = await session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(), Ct);
+        Assert.Equal(100_000, stats.Total);
+        Assert.Equal("waiting", Assert.Single(stats.Cells).State);
+        Assert.Equal(0L, stats.Overdue);
+        using (var conn = new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False"))
+        {
+            conn.Open();
+            Column(conn, """
+                UPDATE runwick_wf_waits SET due_at = @past
+                WHERE run_id IN (SELECT run_id FROM runwick_wf_runs ORDER BY run_id LIMIT 1000)
+                """, ("past", now - 3600000));
+        }
+
+        Assert.Equal(1000L, (await session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(), Ct)).Overdue);
+    }
+
+    [Fact]
     [Trait("Case", "WF44")]
     public async Task A_million_stored_runs_filter_by_one_and_two_attributes_within_the_budget_through_the_attribute_index()
     {

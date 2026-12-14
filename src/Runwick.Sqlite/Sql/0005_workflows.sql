@@ -193,6 +193,10 @@ CREATE TABLE runwick_wf_child_jobs (
 
 -- Management reads (24 §17): lists page newest first within an application; retention finds finished runs whose detail is still kept.
 CREATE INDEX runwick_wf_runs_list ON runwick_wf_runs (application, created_at, run_id);
+-- Keep the grouping expression in order and its source columns in the index.
+-- Otherwise SQLite still visits the run (including large inputs) for each row.
+CREATE INDEX runwick_wf_runs_stats ON runwick_wf_runs
+    (application, name, version, queue, coalesce(prior_state, state), error_code, created_at, prior_state, state);
 
 -- Claimed activations (24 §19.4): eligible and claimed store times, so queue delay is stored rather than inferred.
 CREATE TABLE runwick_wf_activations (
