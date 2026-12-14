@@ -258,6 +258,51 @@ public abstract class WorkflowFaultTestsBase
     public static TheoryData<string> Transitions =>
         [WorkflowStoreFaults.Start, WorkflowStoreFaults.SaveStep, WorkflowStoreFaults.Park, WorkflowStoreFaults.Finish, WorkflowStoreFaults.Signal];
 
+    [Theory]
+    [InlineData(WorkflowStoreFaults.Park)]
+    [InlineData(WorkflowStoreFaults.Finish)]
+    [Trait("Case", "WF09")]
+    public async Task Child_dispatch_and_completion_survive_lost_replies_with_a_separate_job_queue(string transition)
+    {
+        await using var f = await Start("wf_kids");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["parent"] = async (_, wf, _) =>
+        {
+            await wf.RunJobAsync("receipt", new WorkJob("receipt"));
+            return await wf.RunWorkflowAsync("invoice", new SuiteWorkflow("invoice"));
+        };
+        scripts.Scripts["invoice"] = (_, _, _) => Task.FromResult("paid");
+        await using var w = WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults, 1,
+            queue: "children", worker: b => b.Pool("activations", p => p.Queues("default").FixedConcurrency(1)),
+            services: s => s.AddSingleton(scripts), configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>(),
+            overrides: WorkflowStoreFaults.Install);
+        // The first park dispatches the job. The invoice is the only workflow
+        // that can finish before the parent receives its result.
+        var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Op(transition));
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("parent"), ct: Ct)).RunId;
+        await w.StartAsync();
+        Assert.Equal("paid", (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        Assert.Equal(1, lost.Fired);
+        Assert.Equal(1, w.Script.InvocationsOf("receipt"));
+        Assert.Equal(1, scripts.Count("invoke:invoice"));
+        var waits = (await Read(w, run)).Waits;
+        Assert.Equal(2, waits.Count);
+        Assert.All(waits, x => Assert.Equal("resolved", x.State));
+        var job = Assert.Single(waits, x => x.Kind == "job");
+        var invoice = Assert.Single(waits, x => x.Kind == "workflow");
+        var jobs = await Session(w).ListJobsAsync(Admin, new JobListQuery(JobName: "test.work"), Ct);
+        var receipt = Assert.Single(jobs.Items);
+        Assert.Equal(job.ChildId, receipt.JobId);
+        Assert.Equal(("children", "succeeded"), (receipt.Queue, receipt.State));
+        var runs = (await Session(w).ListWorkflowsAsync(Admin, new WorkflowListQuery(), Ct)).Items;
+        Assert.Equal(2, runs.Count);
+        Assert.Contains(runs, r => r.RunId == invoice.ChildId);
+        Assert.Single(await Activations(w, new WorkflowRunId(invoice.ChildId!.Value)));
+        var parent = await Activations(w, run);
+        Assert.Equal(3, parent.Count);
+        Assert.All(parent, a => Assert.Equal(("default", "succeeded"), (a.Job.Queue, a.Job.State)));
+    }
+
     /// <summary>
     /// WF11: the store commits the transition and its answer is lost. A start or a signal is sent again unchanged (same business ID,
     /// same message ID) and returns the original receipt; a lost step save, park or finish ends the activation and the next one
