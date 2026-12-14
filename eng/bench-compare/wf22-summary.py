@@ -8,6 +8,7 @@ usage: wf22-summary.py <evidence-dir>
 """
 import json, math, os, statistics, sys
 from collections import Counter
+from datetime import datetime
 
 d = sys.argv[1]
 runs = [json.loads(l) for l in open(os.path.join(d, "runs.jsonl")) if l.strip()]
@@ -195,7 +196,8 @@ def valid_steady(r, j):
             return False
     done = get(j, "reconcile.measuredCompletedInWindow")
     window = get(j, "reconcile.completedInWindow")
-    if (measured <= 0 or type(done) is not int or type(window) is not int
+    if (measured <= 0 or elapsed + 1e-6 < (total - 1) / rate
+            or type(done) is not int or type(window) is not int
             or not measured * 99 <= done * 100 <= measured * 100 or not done <= window <= done + total - measured
             or value(j, "reconcile.measuredOffers", "") != measured
             or any(value(j, "reconcile." + key, "") != total for key in ("offered", "accepted", "completed"))
@@ -380,6 +382,9 @@ expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for ar
 actual = Counter((r["round"], r["test"], r["arm"], r["baseline"]) for r in runs)
 if actual != expected or len({r["file"] for r in runs}) != len(runs):
     sys.exit(f"incomplete or duplicated WF22 ledger: missing {expected - actual}, extra {actual - expected}")
+if meta.get("sustained") and meta["scenario"] != "c":
+    sys.exit("only WF22 C has sustained windows")
+previous_end = None
 for r in runs:
     path = os.path.join(d, r["file"])
     j = json.load(open(path)) if os.path.exists(path) else {}
@@ -388,6 +393,22 @@ for r in runs:
     recovery_missing = meta["scenario"] == "g" and not valid_recovery(j)
     replay_missing = meta["scenario"] == "e" and not valid_replay(r, j)
     steady_missing = meta["scenario"] == "c" and not valid_steady(r, j)
+    if meta.get("sustained") and not steady_missing:
+        # A renamed copy of a successful window must not count as another
+        # independent observation. The wrapper runs each arm serially;
+        # startedUtc precedes setup, so this is a lower bound on its end.
+        try:
+            stamp = datetime.fromisoformat(j["startedUtc"].replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                raise ValueError("missing offset")
+            start = stamp.timestamp()
+        except (KeyError, AttributeError, ValueError, OverflowError):
+            steady_missing = True
+        else:
+            if previous_end is not None and start < previous_end:
+                steady_missing = True
+            else:
+                previous_end = start + j["elapsedSeconds"]
     setup_missing = meta["scenario"] == "d" and not valid_parked(r, j)
     if (r["rc"] != 0 or not j or recovery_missing or replay_missing or steady_missing or setup_missing
             or (meta["scenario"] == "a" and not valid_ordinary(r, j))

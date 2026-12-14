@@ -1323,6 +1323,15 @@ recorded zero early calls. Quick, screen and sustained synthetic ledgers
 passed; the checker rejected all 36 mutations of counts, latency order,
 measured acceptance and early-call evidence.
 
+The old checker also accepted three synthetic rounds made by copying
+the first round's six files twice under new names. The sustained check
+now uses each process's offset-qualified `startedUtc` and elapsed time
+to reject overlapping windows in ledger order. It rejected all 12
+copies, an overlap, missing and naive timestamps, and a run ending
+before its last scheduled offer. Independent windows 1,300 seconds
+apart passed, as did quick and screen controls. The failed rows did
+not enter metrics or paired ratios. This is checker evidence only.
+
 ### SQLite E: keyed fan-out
 
 `9919ba66` keeps handler continuations on the workflow pump. Two runs per
