@@ -63,7 +63,7 @@ public abstract class WorkflowRaceTestsBase
         [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
 
     /// <summary>Pauses or resumes the default queue through the management session (any store kind).</summary>
-    static async Task PauseQueue(DriverFixture f, WorkerHost w, bool paused)
+    internal static async Task PauseQueue(WorkerHost w, bool paused)
     {
         var session = w.Services.GetRequiredService<IManagementSession>();
         var queue = (await session.ListQueuesAsync(Admin)).Items.Single(q => q.Name == "default");
@@ -391,14 +391,14 @@ public abstract class WorkflowRaceTestsBase
         await WaitState(f, run, "waiting");
         var before = await Activations(f);
 
-        await PauseQueue(f, w, true);
+        await PauseQueue(w, true);
         Assert.Equal(SignalDisposition.Accepted, (await Client(w).SignalAsync(run, "go", "held", "q-1")).Disposition);
         await Task.Delay(TimeSpan.FromSeconds(2.5));
         Assert.Equal("ready", await State(f, run)); // queued under normal admission: the activation exists but is not claimed
         Assert.Equal(before + 1, await Activations(f));
         Assert.Equal(1, scripts.Count("invoke:wait"));
 
-        await PauseQueue(f, w, false);
+        await PauseQueue(w, false);
         Assert.Equal("held", (await Result(w, run)).Value);
         Assert.Equal(before + 1, await Activations(f));
         Assert.Equal(2, scripts.Count("invoke:wait"));

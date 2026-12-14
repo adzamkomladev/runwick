@@ -225,13 +225,16 @@ public abstract class WorkflowControlTestsBase
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfpause"), Kind);
         var scripts = new CtlScripts();
+        await using var w = Host(f, scripts);
         scripts.Scripts["pause"] = async (_, wf, _) =>
         {
             var go = await wf.WaitForEventAsync<string>("go");
+            // Hold dispatch before parking. Otherwise the timer can claim
+            // between observing "waiting" and pausing this run.
+            await wf.StepAsync("hold-queue", () => WorkflowRaceTestsBase.PauseQueue(w, true));
             await wf.SleepAsync("nap", TimeSpan.FromMilliseconds(300));
             return go.Value!;
         };
-        await using var w = Host(f, scripts);
         await w.StartAsync();
         var run = (await Client(w).StartAsync(new CtlWorkflow("pause"))).RunId;
         await WaitState(f, run, "waiting");
@@ -252,6 +255,7 @@ public abstract class WorkflowControlTestsBase
         Applied(await Control(w).ResumeAsync(await Cmd(w, run)), "resumed");
         await WaitState(f, run, "waiting"); // now on the nap
         Applied(await Control(w).PauseAsync(await Cmd(w, run)), "paused");
+        await WorkflowRaceTestsBase.PauseQueue(w, false);
 
         // The due timer fires while paused: its fact is held (the wait closes, the run is ready, nothing runs).
         await WorkerHost.WaitUntil(() => Text(f, "SELECT state FROM runwick.wf_waits WHERE run_id = @r AND kind = 'sleep'", run)

@@ -552,11 +552,34 @@ public abstract class WorkflowManagementTestsBase
         var session = Session(w);
 
         // 1. A run completed before its deadline: compensating it after the deadline passed is no timeout (24 §8, §13.5).
-        var paid = (await Client(w).StartAsync(new CtlWorkflow("paid"), new WorkflowStartOptions { Timeout = TimeSpan.FromSeconds(1.5) })).RunId.Value;
+        var paid = (await Client(w).StartAsync(new CtlWorkflow("paid"), new WorkflowStartOptions { Timeout = TimeSpan.FromHours(1) })).RunId.Value;
         await WaitState(w, paid, "completed");
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        // Move only the closed run's deadline past completion. No active
+        // deadline index member remains, and startup need not beat a 1.5 s timer.
+        var completed = (await session.GetWorkflowAsync(Admin, paid, Ct)).Run.CompletedAt!.Value;
+        var deadline = completed.AddMilliseconds(1);
+        if (Kind == StoreKind.Redis)
+        {
+            var db = (await RedisServer.AdminAsync()).GetDatabase();
+            var key = RedisServer.Key(f.Application, $"wf:{paid:N}");
+            var doc = JsonNode.Parse((string)(await db.HashGetAsync(key, "doc"))!)!.AsObject();
+            doc["DeadlineAt"] = deadline;
+            await db.HashSetAsync(key, "doc", doc.ToJsonString());
+        }
+        else if (Kind == StoreKind.Sqlite)
+        {
+            await f.ExecAsync("UPDATE runwick_wf_runs SET deadline_at = @d WHERE run_id = @r", ("d", deadline.ToUnixTimeMilliseconds()), ("r", paid));
+        }
+        else
+        {
+            await f.ExecAsync("UPDATE runwick.wf_runs SET deadline_at = @d WHERE run_id = @r", ("d", deadline), ("r", paid));
+        }
+
+        await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(Admin, paid, Ct).GetAwaiter().GetResult().ObservedAt > deadline,
+            Long, "former deadline passed");
         var charge = await StepOf(session, paid, "charge");
         var d = await session.GetWorkflowAsync(Admin, paid, Ct);
+        Assert.True(d.DeadlineAt > completed && d.DeadlineAt < d.ObservedAt);
         Assert.True((await session.ControlWorkflowAsync(Admin, paid, "compensate", Command(d, "undo the charge") with { Acknowledge = true, Steps = [charge] }, Ct)).Succeeded);
         await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(Admin, paid, Ct).GetAwaiter().GetResult().Run.CompensationState == "completed", Long,
             "compensation completed");
