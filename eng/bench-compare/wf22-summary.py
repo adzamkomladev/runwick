@@ -233,6 +233,9 @@ def valid_parked(r, j):
             or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics)):
         return False
     expected = {"due": due, "earlySignals": early, "seedParked": parked,
+                "safety.earlySignalsAccepted": early, "safety.committedSteps": due + early,
+                "safety.authorityLost": 0, "safety.acceptedWorkflowIdsMissing": 0, "safety.unexpectedOrRepeatedWorkflowIds": 0,
+                "counters.parked:single": parked, "counters.parked:sleep": due,
                 "wakeToReadyMs.count": due, "dueToResumeMs.count": due, "signalToResumeMs.count": early,
                 "safety.runStates.waiting": parked - early, "safety.runStates.completed": due + early,
                 "safety.observedCompleted": due + early, "safety.storeCompleted": due + early,
@@ -281,7 +284,7 @@ def valid_safety(j):
     expected = s.get("expectedCompleted")
     sampled = s.get("sampledRuns")
     if (type(expected) is not int or expected < 0 or type(sampled) is not int
-            or not 0 <= sampled <= expected or (expected and meta["scenario"] != "d" and not sampled)):
+            or not 0 <= sampled <= expected or (expected and not sampled)):
         return False
     states = s.get("runStates")
     jobs = s.get("activationJobsLive")

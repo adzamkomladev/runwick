@@ -1703,6 +1703,16 @@ renewal statement. The 7,200 s seed timeout bounded only the wait after
 submission. Neither the cause of the slowdown nor idle wake latency is
 established by this burst.
 
+D now reconciles completed IDs against the due and signalled sets,
+checks the signal dispositions, samples persisted marker steps and
+requires exact checkpoint and park counts with zero authority loss.
+The historical pair predates those checks. A small SQLite run with
+ten parked runs, four timers and two signals completed and sampled
+all six markers. Disabling the sample exited 3. The shared completed-ID
+check also passed a 24-offer mixed C run. A synthetic quick D ledger
+passed and all 19 mutations were rejected. The Release analyzer build
+had zero warnings and errors.
+
 ### F: viewer load and telemetry
 
 Run F once with the default workflow listeners and once with

@@ -971,23 +971,7 @@ internal static partial class WorkflowBench
             // A matching count can hide a missing ID and an unexpected completion.
             // Page only after drain: the completed set is then stable, and the scan
             // cannot affect measured throughput or claim loss from a moving cursor.
-            var session = sp.GetRequiredService<IManagementSession>();
-            var missing = new HashSet<Guid>(workflows);
-            long unexpected = 0;
-            string? cursor = null;
-            do
-            {
-                var query = new WorkflowListQuery(State: "completed", Limit: 200, Cursor: cursor);
-                var page = await BenchMode.RetryBudgetAsync(() => session.ListWorkflowsAsync(Reader, query)).ConfigureAwait(false);
-                unexpected += page.Items.Count(run => !missing.Remove(run.RunId));
-                cursor = page.Next;
-            }
-            while (cursor is not null);
-
-            safety["acceptedWorkflowIdsMissing"] = missing.Count;
-            safety["unexpectedOrRepeatedWorkflowIds"] = unexpected;
-            accounted &= missing.Count == 0 && unexpected == 0 && workflows.SetEquals(probe.CompletedAt.Keys)
-                && Num(safety, "storeCompleted") == workflows.Count;
+            accounted &= await CompletedIdsMatchAsync(sp, probe, workflows, safety).ConfigureAwait(false);
         }
 
         if (arm != "wf")
@@ -1051,6 +1035,27 @@ internal static partial class WorkflowBench
 
     // ------------------------------------------------------------------------------------------------------------------- D
 
+    static async Task<bool> CompletedIdsMatchAsync(IServiceProvider sp, WfProbe probe, HashSet<Guid> workflows, JsonObject safety)
+    {
+        var session = sp.GetRequiredService<IManagementSession>();
+        var missing = new HashSet<Guid>(workflows);
+        long unexpected = 0;
+        string? cursor = null;
+        do
+        {
+            var query = new WorkflowListQuery(State: "completed", Limit: 200, Cursor: cursor);
+            var page = await BenchMode.RetryBudgetAsync(() => session.ListWorkflowsAsync(Reader, query)).ConfigureAwait(false);
+            unexpected += page.Items.Count(run => !missing.Remove(run.RunId));
+            cursor = page.Next;
+        }
+        while (cursor is not null);
+
+        safety["acceptedWorkflowIdsMissing"] = missing.Count;
+        safety["unexpectedOrRepeatedWorkflowIds"] = unexpected;
+        return missing.Count == 0 && unexpected == 0 && workflows.SetEquals(probe.CompletedAt.Keys)
+            && Num(safety, "storeCompleted") == workflows.Count;
+    }
+
     static async Task<int> ParkedAsync(Args a, string store, WfProbe probe, JsonObject result)
     {
         var parked = a.Int("parked", 1000);
@@ -1067,6 +1072,7 @@ internal static partial class WorkflowBench
         result["earlySignals"] = early;
         await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
         var sp = setup.Provider;
+        probe.Hook(sp.GetRequiredService<WorkerEngine>());
         var hosted = Hosted(sp);
         await StartAsync(hosted).ConfigureAwait(false);
         var client = sp.GetRequiredService<IWorkflowClient>();
@@ -1107,12 +1113,17 @@ internal static partial class WorkflowBench
         var random = new Random(a.Int("seed", 22));
         var signalled = parkedRuns.OrderBy(_ => random.Next()).Take(early).ToArray();
         var signalAt = new ConcurrentDictionary<Guid, long>();
+        var acceptedSignals = 0;
         var window = Math.Max(1, Ms(dueTicks - Stopwatch.GetTimestamp()) + 5000);
         var signals = signalled.Select(async run =>
         {
             await Task.Delay(TimeSpan.FromMilliseconds(random.Next((int)window))).ConfigureAwait(false);
             signalAt[run] = Stopwatch.GetTimestamp();
-            await client.SignalAsync(new WorkflowRunId(run), "go1", "x", "early-" + run.ToString("N")).ConfigureAwait(false);
+            var reply = await client.SignalAsync(new WorkflowRunId(run), "go1", "x", "early-" + run.ToString("N")).ConfigureAwait(false);
+            if (reply.Disposition == SignalDisposition.Accepted)
+            {
+                Interlocked.Increment(ref acceptedSignals);
+            }
         }).ToList();
         await Task.WhenAll(signals).ConfigureAwait(false);
         var woke = await WaitUntilAsync(() => dueRuns.All(r => probe.ResumedAt.ContainsKey((r, 1))) && signalled.All(r => probe.ResumedAt.ContainsKey((r, 1))),
@@ -1143,8 +1154,20 @@ internal static partial class WorkflowBench
         result["signalToResumeMs"] = WfProbe.Summary(signalToResume);
         result["latencies"] = probe.LatenciesJson();
         await WaitUntilAsync(() => probe.Completed >= dueCount + early, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-        result["safety"] = await SafetyAsync(sp, probe, dueCount + early, 0, a).ConfigureAwait(false);
+        // Every resumed run commits one marker. Do not equate entering the
+        // marker body with durable completion, or let a different ID replace it.
+        var safety = await SafetyAsync(sp, probe, dueCount + early, 1, a).ConfigureAwait(false);
+        result["safety"] = safety;
+        var expected = dueRuns.Concat(signalled).ToHashSet();
+        var matched = await CompletedIdsMatchAsync(sp, probe, expected, safety).ConfigureAwait(false);
         await StopAsync(hosted).ConfigureAwait(false);
+        safety["earlySignalsAccepted"] = acceptedSignals;
+        safety["committedSteps"] = probe.Counts.Counter("step.attempts:succeeded");
+        safety["authorityLost"] = probe.Counts.Counter("authorityLost");
+        safety["pass"] = safety["pass"]!.GetValue<bool>() && matched && expected.Count == dueCount + early
+            && acceptedSignals == early && Num(safety, "committedSteps") == expected.Count && Num(safety, "authorityLost") == 0
+            && probe.Counts.Counter("parked:single") == parked && probe.Counts.Counter("parked:sleep") == dueCount
+            && w?.Count == dueCount && dueToResume.Count == dueCount && signalToResume.Count == early;
         return sleepsParked && woke && result["wakeToReadyMs"] is not null ? 0 : 1;
     }
 
