@@ -905,6 +905,28 @@ nodes still referenced parcels because §19.8 records at most 17 IDs
 per call. The corrected test compared all 900 checkpoint dependencies
 against the paged responses; all three stores passed.
 
+The [additional browser runs](evidence/workflows-post-base/browser-paging.json)
+separate scale, label and pagination results. WebKit passed the older
+scale drill on all stores. Firefox failed on all three: PostgreSQL
+timed out counting rows, and SQLite and Redis checked the destination
+URL before it reflected the selected step. The PostgreSQL timeout's
+cause is unknown.
+
+The stronger SQLite Chromium check found distinct keyed siblings
+with the same occurrence number. `8d4dfd5d` uses their recorded
+ordinal in table, graph, waterfall and accessible names. The label
+checks passed in Chromium on every store and SQLite WebKit and
+Firefox. SQLite Firefox still failed the immediate URL check. With
+an explicit wait for the intended URL and the first pagination fix,
+Firefox passed on all stores, including Enter on step 1,000.
+
+Separately, holding a first-page poll while appending the second
+page reproduced the loss of merged steps in SQLite Chromium. The
+third row never appeared. Disabling the table's Load more button
+during a poll and suspending polling during page loads passed 21/21
+checks per run in SQLite Chromium, Firefox and WebKit and PostgreSQL
+and Redis Chromium. This first check covered the table only.
+
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
 locked restore and Debug solution build passed. The separate SQLite Chromium
@@ -1492,7 +1514,7 @@ None of these is a pass on a single release build.
 | WF15 | Base | Base | Base | Command safety |
 | WF16 | Partial | Partial | Partial | Four surfaces, matched repair and branch audit, browser two-run cancellation and compensation; remaining commands need equivalent audit comparison |
 | WF17 | Added | Added | Added | Workerless versus mounted, `5187f409` |
-| WF18 | Partial | Partial | Partial | Three-day rendering and cursor recovery on all nine pairs; 1,000 steps and 100 keyed siblings in Chromium, `f0412359` |
+| WF18 | Partial | Partial | Partial | Three-day rendering and cursor recovery; 1,000 steps and 100 keyed siblings in all three engines on development builds; see browser paging evidence |
 | WF19 | Added | Added | Added | Recording toggles, overlap and fresh listener, `c4b08fa1`, `1552ae7d`; earlier Redis timeout retained |
 | WF20 | Base | Base | Base | Telemetry safety |
 | WF21 | Added | Added | Added | Legacy rollback and enabled backup rehearsal, `9e32bae5` |

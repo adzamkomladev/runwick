@@ -1,0 +1,160 @@
+{
+  "scale-other-engines": {
+    "base": "62da1f40",
+    "runs": {
+      "postgres-firefox": {
+        "logSha256": "99fe193b4e8ec7aec27d940002287c276ec75df2981bc1af700da08e8290c6c5",
+        "passed": 2,
+        "failures": [
+          "FAIL  firefox: scale: page.waitForFunction: Timeout 30000ms exceeded."
+        ],
+        "snapshotSha256": "c04f2277153a7069e1703b04e3500e4784ee48151ecc4477b1075a29ee2efedd"
+      },
+      "postgres-webkit": {
+        "logSha256": "d3a43e787c16fa59c2b069c9ed8cf7ddc998cf19fbaa73b90d3bca858d8b4934",
+        "passed": 3,
+        "failures": []
+      },
+      "redis-firefox": {
+        "logSha256": "bbf32c7b9dce8a447484a844b938c0be0fcbffa76acfed11d76d262adc5e6c64",
+        "passed": 2,
+        "failures": [
+          "FAIL  firefox: scale: last step opened a different record"
+        ],
+        "snapshotSha256": "0a17343c70a1651d4205ddf03a7e7457681f235f6ff1ee5f4ab03ec83eff7311"
+      },
+      "redis-webkit": {
+        "logSha256": "d3a43e787c16fa59c2b069c9ed8cf7ddc998cf19fbaa73b90d3bca858d8b4934",
+        "passed": 3,
+        "failures": []
+      },
+      "sqlite-firefox": {
+        "logSha256": "c201f3adaa3c3f3deced62499ed7987413d16fdb2d380a71b2d5a99b8b31bbcb",
+        "passed": 2,
+        "failures": [
+          "FAIL  firefox: scale: last step opened a different record"
+        ],
+        "snapshotSha256": "af9aebe7e763b81d4c60bf6cc092f8a7d36c654275a7f71f6a781fe154caa057"
+      },
+      "sqlite-webkit": {
+        "logSha256": "d3a43e787c16fa59c2b069c9ed8cf7ddc998cf19fbaa73b90d3bca858d8b4934",
+        "passed": 3,
+        "failures": []
+      }
+    }
+  },
+  "scale-labels-red": {
+    "base": "20ebafaa",
+    "runs": {
+      "sqlite": {
+        "logSha256": "5b6f19c56239269021db7182230a6e97974bd18ae51bc1c8aed9b884219527e4",
+        "passed": 1,
+        "failures": [
+          "FAIL  chromium: scale: table: parcel label disagrees with position"
+        ],
+        "snapshotSha256": "727b72225b5c6fd906504ec4b4f65e3769011caae9b12448e3a05da559cc3ce3"
+      }
+    },
+    "patchSha256": "ca4508fc5484e8373c87c0605c727037229845704b9ae4f5f66cbb03e48f9393"
+  },
+  "scale-labels": {
+    "base": "20ebafaa",
+    "runs": {
+      "postgres-chromium": {
+        "logSha256": "eb136b8d2e55f6b25f18b317dc561f77e26116f9c7730f192adedfe7f31c6742",
+        "passed": 3,
+        "failures": []
+      },
+      "redis-chromium": {
+        "logSha256": "eb136b8d2e55f6b25f18b317dc561f77e26116f9c7730f192adedfe7f31c6742",
+        "passed": 3,
+        "failures": []
+      },
+      "sqlite-chromium": {
+        "logSha256": "eb136b8d2e55f6b25f18b317dc561f77e26116f9c7730f192adedfe7f31c6742",
+        "passed": 3,
+        "failures": []
+      },
+      "sqlite-firefox": {
+        "logSha256": "c67f9613fbedaf2d2a7fe4749dd07d9a6b105b3104891c2aef63c93737e74161",
+        "passed": 2,
+        "failures": [
+          "FAIL  firefox: scale: last step opened a different record"
+        ],
+        "snapshotSha256": "765ab2d6c44bd6e1ad9e7e7f3f41a52eb4aae29b5fc841fbefd71d01fd4aea08"
+      },
+      "sqlite-webkit": {
+        "logSha256": "d3a43e787c16fa59c2b069c9ed8cf7ddc998cf19fbaa73b90d3bca858d8b4934",
+        "passed": 3,
+        "failures": []
+      }
+    },
+    "patchSha256": "9f9ea1d62fc6da0b338c48a8dc7156c9f045c22cd1d17fa50a5935df237c50ea"
+  },
+  "scale-navigation": {
+    "base": "8d4dfd5d",
+    "runs": {
+      "postgres-firefox": {
+        "logSha256": "2446a057be85db94c221a25ced20b0c6b79cbabe64ef5bc89a03fece4cc6397a",
+        "passed": 3,
+        "failures": []
+      },
+      "redis-firefox": {
+        "logSha256": "2446a057be85db94c221a25ced20b0c6b79cbabe64ef5bc89a03fece4cc6397a",
+        "passed": 3,
+        "failures": []
+      },
+      "sqlite-firefox": {
+        "logSha256": "2446a057be85db94c221a25ced20b0c6b79cbabe64ef5bc89a03fece4cc6397a",
+        "passed": 3,
+        "failures": []
+      }
+    },
+    "patchSha256": "520d4a4f2c061c249cf82f9518c1c87e363ed06e5436f6adfdbeac8c85fe255e"
+  },
+  "poll-merge-red": {
+    "base": "50fd4880",
+    "runs": {
+      "sqlite": {
+        "logSha256": "60a83df34f438fd1a46a19d1acd84f95955e439e9f1f3c367541d8d5b3f9c315",
+        "passed": 20,
+        "failures": [
+          "FAIL  chromium: a first-page poll cannot reset a later page during Load more: locator.waitFor: Timeout 10000ms exceeded."
+        ],
+        "snapshotSha256": "e5b83e9ff287d3a12b1ca8213ff8c1d9fec27de04f9d01b12446f3fed2a6cb83"
+      }
+    },
+    "patchSha256": "8c2500550335c846f4ed4892e7f035685d9fdf94380399ca799f1b6c749c68d4"
+  },
+  "poll-merge-green": {
+    "base": "8d4dfd5d",
+    "runs": {
+      "postgres-chromium": {
+        "logSha256": "c1d22706418e76cbafff2da64f3a28da78dd8798eaa670dda3f5971b37392240",
+        "passed": 21,
+        "failures": []
+      },
+      "redis-chromium": {
+        "logSha256": "c1d22706418e76cbafff2da64f3a28da78dd8798eaa670dda3f5971b37392240",
+        "passed": 21,
+        "failures": []
+      },
+      "sqlite-chromium": {
+        "logSha256": "c1d22706418e76cbafff2da64f3a28da78dd8798eaa670dda3f5971b37392240",
+        "passed": 21,
+        "failures": []
+      },
+      "sqlite-firefox": {
+        "logSha256": "e246d3e30cddaf5025bf19c48a4eecd4bd8bace401d08825c09d666c28428233",
+        "passed": 21,
+        "failures": []
+      },
+      "sqlite-webkit": {
+        "logSha256": "4a87383a3af76b6a4b154d8a46ec143c6fa21f0f4bacddf3b59a4dc2826db76d",
+        "passed": 21,
+        "failures": []
+      }
+    },
+    "patchSha256": "520d4a4f2c061c249cf82f9518c1c87e363ed06e5436f6adfdbeac8c85fe255e"
+  }
+}
