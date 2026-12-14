@@ -6,15 +6,16 @@
 # - Install first, with the network: pack, restore and publish the consumer and the single-file CLI. Then cut it off.
 # - Isolation: each host runs in the network namespace of a `--network none` container that holds the store (busybox for SQLite),
 #   entered with nsenter. Only loopback exists; the store is at 127.0.0.1 inside it. Every process gets `env -i` with PATH and HOME
-#   only, plus the store, port and OTLP settings, so no Cloud credential can be inherited.
+#   only, plus the store, port, drill fixture and OTLP settings, so no Cloud credential can be inherited.
 # - WF43_CUT=checkpoint (default): kill after saving the charge. Use before to kill after the effect but before saving it,
 #   or nonidempotent for the same cut with a fake that ignores the key. Use fresh evidence directories for each profile.
-# - Inside: kill a one-slot peer, recover the same order, compare charge invocations and effects, deliver a
-#   signal through the application's own webhook, then check the dashboard's workflows, compare and run pages and the run analysis,
+# - Inside: kill a one-slot peer, recover the same order, compare charge invocations and effects, drop the accepted webhook reply,
+#   retry the approval, and hold one shipment through its sibling's retry. Check dashboard workflows, compare and run pages, analysis,
 #   CLI list, stats, compare, analyze, attribute filter, replayed pause/resume, fork and edit with fresh approval, group progress,
-#   bulk retry/cancel, scoped disclosure and typed repair, and a two-version comparison through measured attempts.
+#   dashboard start replay, interrupted bulk retry/cancel, stale controller tab, scoped disclosure, typed repair and version comparison.
 #   A local OTLP/HTTP receiver counts trace and metric requests and checks the raw bodies for a private fixture marker.
-# - Capture: strace (seccomp-bpf) on the host and on every CLI run records each connect, sendto and sendmsg. Any non-loopback address
+# - Capture: strace (seccomp-bpf) records each peer's bind and every connect, sendto and sendmsg of both peers and the CLI.
+#   The first peer must bind its HTTP listener even on SQLite, where it may never connect out. Any non-loopback destination
 #   or DNS port fails the run. A route-less connect fails before any packet exists, so tcpdump or conntrack would see nothing; the
 #   system call is the attempt.
 # - Cloud: grep of the environment, the output, the CLI replies and the logs for cloud, enrollment, entitlement, license key or

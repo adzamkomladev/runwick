@@ -200,10 +200,34 @@ wait_for_kind() {
   done
   return 1
 }
+dashboard_csrf() {
+  sed -n 's/.*<meta name="runwick-csrf" content="\([^"]*\)">.*/\1/p' "$1"
+}
+dashboard_start() {
+  local csrf command response location first="" attempt
+  csrf=$(dashboard_csrf "$dir/page.html")
+  [ -n "$csrf" ] || return 1
+  command=$(cat /proc/sys/kernel/random/uuid) || return 1
+  for attempt in 1 2; do
+    response=$(inns curl -sS -b "$(jar)" -c "$(jar)" -o /dev/null -w '%{http_code} %{redirect_url}' \
+      -H "X-Runwick-Csrf: $csrf" -H "X-Runwick-Command-Id: $command" \
+      -H 'X-Inertia: true' -H "X-Inertia-Version: $(page_field version)" -H 'Content-Type: application/json' \
+      --data-binary "{\"name\":\"consumer.release\",\"version\":1,\"input\":$1}" "$base/runwick/workflows:start") || return 1
+    location=${response#"303 $base/runwick/workflows/"}
+    [ "$location" != "$response" ] || return 1
+    if [ "$attempt" = 1 ]; then first=$location; else [ "$first" = "$location" ] || return 1; fi
+  done
+  local run=$first
+  has_order_id && echo "$run"
+}
 start_release() {
-  local run
-  run=$(cli admin workflows start consumer.release --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
-    <<< '{"until":"2099-01-01T00:00:00+02:00","privateNote":"packed-note-71f4"}' | jq -er '.result.runId') || return 1
+  local run input='{"until":"2099-01-01T00:00:00+02:00","privateNote":"packed-note-71f4"}'
+  if [ "${2:-cli}" = dashboard ]; then
+    run=$(dashboard_start "$input") || return 1
+  else
+    run=$(cli admin workflows start consumer.release --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
+      <<< "$input" | jq -er '.result.runId') || return 1
+  fi
   wait_for_kind any >/dev/null || return 1
   cli admin workflows signal --run "$run" --event manual --message-id route --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
     <<< "$1" | jq -e '.ok and .result.disposition == "accepted"' >/dev/null || return 1
@@ -244,9 +268,38 @@ refused_supply() {
     --expected-revision "$1" --expected-generation 1 --command-id "$(cat /proc/sys/kernel/random/uuid)" <<<"$2") && return 1
   jq -e --arg code "$3" '.ok == false and .error.code == $code' <<<"$reply"
 }
+controller_tab() {
+  local cookies="$work/controller.cookies" page="$work/controller.html"
+  inns curl -fsS -c "$cookies" -o /dev/null "$base/login/controller" || return 1
+  inns curl -fsS -b "$cookies" -c "$cookies" "$base$step_path" -o "$page" || return 1
+  ! grep -q 'packed-note-71f4' "$page" || return 1
+  inns curl -fsS -b "$cookies" -H 'X-Inertia: true' -H "X-Inertia-Version: $(page_field version)" "$base$step_path" |
+    jq -e --argjson rev "$revision" '
+      .component == "WorkflowStep" and .props.run.run.revision == $rev and .props.run.run.generation == 1
+      and .props.run.run.attentionCode == "ticket_missing" and .props.run.allowedActions == ["supply-result"]
+      and (tostring | contains("packed-note-71f4") | not)'
+}
+stale_tab() {
+  local csrf command
+  csrf=$(dashboard_csrf "$work/controller.html")
+  [ -n "$csrf" ] || return 1
+  command=$(cat /proc/sys/kernel/random/uuid) || return 1
+  inns curl -fsS -b "$work/controller.cookies" -H "X-Runwick-Csrf: $csrf" -H "X-Runwick-Command-Id: $command" \
+    -H 'X-Inertia: true' -H "X-Inertia-Version: $(page_field version)" -H 'Content-Type: application/json' \
+    -d "{\"expectedRevision\":$revision,\"expectedGeneration\":1,\"value\":7,\"reason\":\"stale tab\"}" \
+    "$base$step_path/supply-result" | jq -e --arg cmd "$command" --argjson rev "$current" '
+      .props.outcome.commandId == $cmd and .props.outcome.code == "stale_revision"
+      and .props.run.run.revision == $rev and .props.run.run.state == "needs_attention"
+      and (tostring | contains("packed-note-71f4") | not)'
+}
 check_disclosure() {
   local who status response="$work/reveal.json" url="$api/v1/workflows/$run"
-  cli reader workflows get "$run" | jq -e --arg run "$run" '.result.run | .runId == $run and .state == "needs_attention"' || return 1
+  cli reader workflows get "$run" | jq -e --arg run "$run" '
+    .result.run.runId == $run and .result.run.state == "needs_attention" and .result.run.attentionCode == "ticket_missing"
+    and .result.elapsedMs >= 0 and .result.allowedActions == []' || return 1
+  inns curl -fsS -H 'Authorization: Bearer token-for-reader' "$url" | jq -e --arg run "$run" --argjson rev "$current" '
+    .run.runId == $run and .run.state == "needs_attention" and .run.revision == $rev
+    and (tostring | contains("packed-note-71f4") | not)' || return 1
   status=$(inns curl -sS -H 'Authorization: Bearer token-for-elsewhere' -o "$response" -w '%{http_code}' "$url") || return 1
   [ "$status" = 404 ] && ! grep -q 'packed-note-71f4' "$response" || return 1
   for who in reader controller support; do
@@ -265,10 +318,12 @@ check_disclosure() {
   ! grep -q 'packed-note-71f4' "$dir/host.txt" "$dir"/cli-*.json
 }
 cli_repair() {
-  local run other revision other_revision step retry cancel batch first replay current
-  run=$(start_release -1) && other=$(start_release -2) || return 1
+  local run other revision other_revision step step_path retry cancel batch first replay current
+  run=$(start_release -1 dashboard) && other=$(start_release -2) || return 1
   revision=$(wait_for_state "$run" needs_attention) && other_revision=$(wait_for_state "$other" needs_attention) || return 1
   step=$(cli admin workflows steps "$run" | jq -er '.result.items[] | select(.name == "ticket" and .errorCode == "ticket_missing") | .stepId') || return 1
+  step_path="/runwick/workflows/$run/steps/$step"
+  controller_tab || return 1
   retry=$(jq -cn --arg id "$run" --arg step "$step" --argjson rev "$revision" \
     '{runId:$id,action:"retry",expectedRevision:$rev,expectedGeneration:1,stepId:$step}') || return 1
   cancel=$(jq -cn --arg id "$other" --argjson rev "$other_revision" \
@@ -285,11 +340,14 @@ cli_repair() {
     and $replay.result == (.result | .items[].result.replayed = true)' <<<"$first" || return 1
   wait_for_state "$other" cancelled || return 1
   current=$(wait_for_state "$run" needs_attention "$revision") || return 1
-  check_disclosure || return 1
+  stale_tab && check_disclosure || return 1
   refused_supply "$revision" 7 stale_revision && refused_supply "$current" '{}' workflow_result_type_mismatch || return 1
   [ "$(wait_for_state "$run" needs_attention)" = "$current" ] || return 1
   echo 7 >"$work/ticket.json"
-  cli_control supply-result "$step" --value "@$work/ticket.json" && finish_release
+  cli_control supply-result "$step" --value "@$work/ticket.json" && finish_release || return 1
+  cli admin audit list --target-kind workflow --target-id "$run" | jq -e '
+    [.result.items[] | select(.operation == "WorkflowRetryStep") | .actorSubject] == ["admin"]
+    and [.result.items[] | select(.operation == "WorkflowSupplyResult") | [.actorSubject,.reason]] == [["controller","packed drill"]]'
 }
 run_completes() {
   local s=""
@@ -375,28 +433,41 @@ egress_none() { # every inet address the host and the CLI connected or sent to: 
 import ipaddress, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 replies = set(root.glob("cli-*.json"))
-expected = {root / "strace-host.txt"} | {root / f"strace-{p.name}.txt" for p in replies}
+expected = {root / "strace-first-host.txt", root / "strace-host.txt"} | {root / f"strace-{p.name}.txt" for p in replies}
 traces = set(root.glob("strace-*.txt"))
 if not replies or traces != expected:
     sys.exit("missing CLI evidence or unmatched host/CLI traces")
-call = re.compile(r"\b(connect|sendto|sendmsg)\(")
+call = re.compile(r"\b(connect|sendto|sendmsg|bind)\(")
 addr = re.compile(r'sa_family=AF_INET6?, sin6?_port=htons\((\d+)\).*?(?:inet_addr\("([^"]+)"\)|inet_pton\(AF_INET6, "([^"]+)")')
 total, bad = 0, []
 for name in sorted(traces):
     before = total
+    bound = False
     for line in open(name):
-        if not call.search(line):
+        operation = call.search(line)
+        if not operation:
             continue
         matches = list(addr.finditer(line))
         if "sa_family=AF_INET" in line and not matches:
             sys.exit(f"unparsed network address in {name}")
         for m in matches:
-            total += 1
             ip = ipaddress.ip_address(m.group(2) or m.group(3))
             ip = getattr(ip, "ipv4_mapped", None) or ip
+            if operation.group(1) == "bind":
+                # The file-backed first peer can die without a single
+                # outbound call. Its HTTP listener is a positive trace
+                # witness, not an outbound connection.
+                if str(ip) == "127.0.0.1" and int(m.group(1)) == 5800 and re.search(r"=\s*0\s*$", line):
+                    bound = True
+                continue
+            total += 1
             if not ip.is_loopback or int(m.group(1)) == 53:
                 bad.append(f"{name}: {line.strip()}")
-    if total == before:
+    if name.name == "strace-first-host.txt":
+        if not bound:
+            sys.exit("missing first peer loopback listener bind")
+        print(f"first peer bound 127.0.0.1:5800; {total - before} inet connect/send calls")
+    elif total == before:
         sys.exit(f"no network calls captured in {name}")
 print(f"{len(traces)} trace files, {total} inet connect/send calls, {len(bad)} to a non-loopback address or DNS")
 for b in bad[:50]:
@@ -405,7 +476,7 @@ sys.exit(1 if bad else 0)
 PY
 }
 no_cloud() { # nothing asks for or mentions a Cloud setting, enrollment, entitlement or billing; the app has no settings file
-  ! grep -i -n -E 'cloud|enrol|entitlement|licen[cs]e.?key|billing' "$dir/host.txt" "$dir/host-env.txt" "$dir"/cli-*.json \
+  ! grep -i -n -E 'cloud|enrol|entitlement|licen[cs]e.?key|billing' "$dir/first-host.txt" "$dir/host.txt" "$dir/host-env.txt" "$dir"/cli-*.json \
     && ! find "$work/consumer/out" -name 'appsettings*.json' | grep .
 }
 plain_jobs() {
@@ -443,11 +514,11 @@ charge_counts() {
 cut_first_peer() {
   local rc=0 cut=checkpoint
   if [ "$profile" != checkpoint ]; then cut=before; fi
-  # strace follows the consumer through the checkpoint kill. Append the
-  # replacement peer's calls to the same trace so both are inspected.
-  timeout -k 10 150 "${NS[@]}" env -i "${envs[@]}" RW_CUT="$cut" "${tracer[@]}" \
+  # Require independent network observations from each peer.
+  timeout -k 10 150 "${NS[@]}" env -i "${envs[@]}" RW_CUT="$cut" "${tracer[@]}" -o "$dir/strace-first-host.txt" \
     dotnet "$work/consumer/out/Consumer.dll" >"$dir/first-host.txt" 2>&1 || rc=$?
-  [ "$rc" = 137 ] && grep -qx "CUT charge $cut" "$dir/first-host.txt" && charge_counts cut
+  [ "$rc" = 137 ] && grep -qx "CUT charge $cut" "$dir/first-host.txt" && charge_counts cut &&
+    cp -r "$ledger" "$dir/charge-cut"
 }
 recovered_charge() {
   grep -qx "BOUND $run" "$dir/first-host.txt" && grep -qx "BOUND $run" "$dir/host.txt" && charge_counts resumed || return 1
@@ -455,12 +526,21 @@ recovered_charge() {
 }
 completed_order() {
   charge_counts resumed && [ "$(grep -Fc "Receipt sent for order $order." "$dir/host.txt")" = 1 ] || return 1
+  cp -r "$ledger" "$dir/charge-completed" || return 1
   cli admin workflows steps "$run" | jq -e '
-    ([.result.items[] | select(.name == "ship") | [.keyed,.state,.attempts]] | sort) == [[true,"succeeded",1],[true,"succeeded",2]]'
+    [.result.items[] | select(.name == "charge")] as $charges |
+    .ok and (.result.items | length) == 3 and ($charges | length) == 1 and
+    $charges[0].state == "succeeded" and $charges[0].attempts == 1 and
+    ([.result.items[] | select(.name == "ship") | [.keyed,.state,.attempts,.dependsOn]] | sort)
+      == [[true,"succeeded",1,[$charges[0].stepId]],[true,"succeeded",2,[$charges[0].stepId]]]'
 }
 
 run_store() {
   store=$1 dir="$evid/$1"
+  if [ -e "$dir/charge-cut" ] || [ -e "$dir/charge-completed" ]; then
+    echo "Use a fresh evidence directory for $store" >&2
+    exit 2
+  fi
   mkdir -p "$dir"
   rm -f "$dir"/cli-*.json "$dir"/strace-*.txt "$dir/otlp-counts.json"
   log="$dir/log.txt"
@@ -498,9 +578,9 @@ run_store() {
     mkdir "$ledger" || return 1
     envs+=(RW_ORDER_ID="$order" RW_LEDGER="$ledger")
     if [ "$profile" = nonidempotent ]; then envs+=(RW_IGNORE_KEY=1); fi
-    tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg -o "$dir/strace-host.txt")
+    tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg,bind)
     check "first one-slot peer deduplicates the start and dies at the charge cut ($profile)" cut_first_peer
-    tracer+=(-A)
+    tracer+=(-o "$dir/strace-host.txt")
     envs+=(RW_OTLP=http://127.0.0.1:4318)
     # Check the literal fixture marker in uncompressed OTLP bytes without retaining payloads or decoding spans.
     inns python3 -c 'import http.server, json, os, sys
@@ -522,7 +602,9 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     otlppid=$!
   fi
   for e in "${envs[@]}"; do case $e in RW_CONN=*) echo "RW_CONN=<the store connection, not recorded>" ;; *) echo "$e" ;; esac; done >"$dir/host-env.txt"
-  "${NS[@]}" env -i "${envs[@]}" "${tracer[@]}" dotnet "$work/consumer/out/Consumer.dll" >"$dir/host.txt" 2>&1 &
+  # Clear any earlier readiness line before the background process is scheduled.
+  : >"$dir/host.txt" || return 1
+  "${NS[@]}" env -i "${envs[@]}" "${tracer[@]}" dotnet "$work/consumer/out/Consumer.dll" >>"$dir/host.txt" 2>&1 &
   hostpid=$!
   for _ in $(seq 240); do grep -q '^READY' "$dir/host.txt" && break; kill -0 "$hostpid" 2>/dev/null || break; sleep 1; done
   run=$(sed -n 's/^RUN //p' "$dir/host.txt")
@@ -567,7 +649,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "CLI fork replays once, inherits the charge and requires fresh approval" cli_branch fork
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
-      check "interrupted bulk replays; only support can reveal; the scoped controller repairs a typed result" cli_repair
+      check "dashboard start and interrupted bulk replay; API and CLI find the failure; support reveals and controller repairs" cli_repair
       check "two pinned versions align across CLI and dashboard; the path links to both measured rate attempts" compare_versions
       check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
     fi
@@ -596,14 +678,15 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     echo "exists. The CLI is the single-file publish. Sign-in is local: a cookie for the dashboard, a fixed bearer token for the CLI."
     if [ "$mode" = wf43 ]; then
       echo
-      echo "Egress capture: strace (seccomp-bpf) records every connect, sendto and sendmsg of the host and of each CLI run. Any inet"
+      echo "Charge profile: $profile. Compare calls and effect files in charge-cut/ and charge-completed/ for the original order."
+      echo "Egress capture: strace records both peers' binds and every connect, sendto and sendmsg of both peers and each CLI run. Any inet"
       echo "address that is not loopback, or any DNS port, counts as an attempt. With no route a connect fails before a packet exists,"
       echo "so a packet capture would see nothing; the system call is the attempt. Telemetry goes to a local OTLP/HTTP receiver."
     fi
     echo
     printf -- '- %s\n' "${results[@]}"
     echo
-    echo "Files: log.txt (every check's output), host.txt (the consumer's console), host-env.txt (its whole environment), cli-*.json$([ "$mode" = wf43 ] && echo ", strace-*.txt, otlp-counts.json")."
+    echo "Files: log.txt (every check's output), host.txt (the consumer's console), host-env.txt (connection redacted), cli-*.json$([ "$mode" = wf43 ] && echo ", first-host.txt, strace-*.txt, otlp-counts.json")."
   } >"$dir/summary.md"
   [ "$fails" = 0 ]
 }
