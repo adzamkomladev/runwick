@@ -659,6 +659,11 @@ including the synthetic three-day duration and stale cursor on each
 engine. Three informational notes are excluded: Chromium reloaded on
 back navigation rather than using a bfcache entry on each store.
 
+The later `5c0312b8` [unfiltered Dashboard assembly](evidence/workflows-post-base/selected-runs.json)
+passed 135/135 without skips. The locked restore, Debug analyzer build
+and all three provider-specific TRX checks passed. This covers the
+`5055fb82` run-page expiry change, including the packaged client assets.
+
 The SQLite rerun regression returned a 303 to `/steps/{stepId}` even
 though the command had just removed that step. `2bc534ed` redirects to
 the run, which remains readable while the worker recreates the step.

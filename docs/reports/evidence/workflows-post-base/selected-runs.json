@@ -3323,5 +3323,14 @@
       "Passed": 3
     },
     "failures": []
+  },
+  "dashboard-5c0312b8/dashboard.trx": {
+    "start": "2026-12-14T17:42:42.4949328+01:00",
+    "finish": "2026-12-14T17:46:31.9508668+01:00",
+    "sha256": "c0075976ef635bf41ec44dbe4857d2f0a1df747f4bcfa1ccb29026318bd18cd3",
+    "outcomes": {
+      "Passed": 135
+    },
+    "failures": []
   }
 }
