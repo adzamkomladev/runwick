@@ -11,10 +11,11 @@ are still outstanding. The evidence below covers development builds.
 
 ## Candidate `7990cf4b`: Release and soak checkpoint
 
-At 22:35 UTC on 14 December the resumed, unfiltered Release matrix
-had four completed assemblies. The runner verified 73/73 existing
-build files. All four [TRX hashes](evidence/workflows-post-base/selected-runs.json)
-matched the progress log. These are **partial** counts:
+The resumed, unfiltered Release matrix finished at 23:04 UTC on
+14 December. The runner verified 73/73 existing build files. All nine
+[TRX hashes](evidence/workflows-post-base/selected-runs.json) matched
+the progress log. **The suite exited 1** because of the SQLite timeout,
+even though all 21 `f6613940` selection checks passed.
 
 | Assembly | Passed | Failed | Skipped |
 |---|---:|---:|---:|
@@ -22,7 +23,12 @@ matched the progress log. These are **partial** counts:
 | Contract | 567 | 0 | 3 |
 | PostgreSQL (harness-owned) | 561 | 0 | 2 |
 | SQLite | 303 | 1 | 1 |
-| Total | 2,048 | 1 | 6 |
+| Redis | 399 | 0 | 1 |
+| ASP.NET Core | 92 | 0 | 0 |
+| CLI | 60 | 0 | 0 |
+| Outbox | 93 | 0 | 2 |
+| Dashboard | 144 | 0 | 0 |
+| Total | 2,836 | 1 | 9 |
 
 The original Release Contract TRX also passed the newer `8eadd34b`
 selection gate for each store. Independent enumeration found exactly
@@ -31,9 +37,9 @@ policy combinations. These 30 rows are included in the 567 Contract
 passes. This was an offline check, not a rerun of the race fixture
 with the later `fcff0ee2` deadline fix.
 
-Skips were the three telemetry overhead profiles, two million-run
-fixtures and PostgreSQL pool desynchronization. Redis was running;
-ASP.NET Core, CLI, Outbox and Dashboard had no result yet.
+Skips were the three telemetry overhead profiles, three million-run
+fixtures, PostgreSQL pool desynchronization and two SQLite Outbox
+drain benchmarks.
 
 SQLite's WF01 step-limit test reached `WorkflowContractTests.cs:402`.
 The limit error and exactly 10,000 body calls had already been asserted.
@@ -78,6 +84,11 @@ Each store refused the stale intervention. No prefix body ran again,
 no repeated body was reported and no cleanup batch skipped a lock.
 The 134 batches deleted zero rows before the one-hour retention horizon.
 This first epoch does not verify final counters, pruning or 24-hour duration.
+
+The second epoch added 877 PostgreSQL, 889 SQLite and 884 Redis pairs.
+Both rows per store passed the frozen epoch checks. The replacement
+logs matched the second rows, with zero reexecutions. At 30 minutes
+the three stores had completed 5,298 pairs with zero cleanup skips.
 
 ## Workflow-only Debug matrix and restart checkpoint
 
