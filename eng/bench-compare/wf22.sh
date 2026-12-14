@@ -2,7 +2,7 @@
 # WF22 workflow benchmark screens (docs/plans/durable-workflows-test-plan.md "Workload budgets"): alternating matched pairs, one fresh
 # store per run, `uptime` before and after every run, raw JSON per run, then wf22-summary.py writes summary.md and summary.json.
 #
-# usage: eng/bench-compare/wf22.sh <postgres|sqlite|redis> <a|b|c|d|e|f|g> <pairs> [--quick] [--evidence DIR]
+# usage: eng/bench-compare/wf22.sh <postgres|sqlite|redis> <a|b|c|d|e|f|g> <pairs> [--quick|--sustained] [--evidence DIR]
 #
 #   a  ordinary jobs: control (v0.3.0 tag build) vs candidate with workflows unregistered vs registered but idle;
 #      20,000 x 1 KiB drain at 16 and 64 slots, plus the steady (live) profile          metric: completionsPerSec, steady p99
@@ -16,6 +16,7 @@
 # Arm order alternates every round (rotates for three or more arms). Every run ends with the safety checks (stuck eligible runs, orphan
 # activations, lost committed effects, double resolutions); a failed check fails the run and shows in the summary.
 #
+# --sustained: C only, at least three fresh-store windows per arm, each with a 5 min warm-up and 15 min measurement.
 # --quick: smoke sizes (seconds, not a screen). Stores: PostgreSQL in container runwick-wf22-pg (postgres:18, 127.0.0.1:56496, password
 # pg), Redis in runwick-wf22-redis (AOF always profile, 127.0.0.1:56395); either is started when missing and removed at the end if this
 # script started it. SQLite uses a fresh file per run under WF22_SQLITE_DIR (default $TMPDIR).
@@ -25,10 +26,11 @@
 # WF22_SLOTS (default 16), WF22_EXTRA (extra args for every run). Runs take the shared bench lock /tmp/runwick-bench.lock per round.
 set -uo pipefail
 store=${1:?store}; scenario=${2:?scenario}; pairs=${3:?pairs}; shift 3
-quick=0; evidence=""
+quick=0; sustained=0; evidence=""
 while (($#)); do
   case $1 in
     --quick) quick=1 ;;
+    --sustained) sustained=1 ;;
     --evidence) evidence=$2; shift ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
@@ -36,6 +38,10 @@ while (($#)); do
 done
 case $store in postgres|sqlite|redis) ;; *) echo "store must be postgres, sqlite or redis" >&2; exit 2 ;; esac
 [[ $pairs =~ ^[1-9][0-9]*$ ]] || { echo "pairs must be a positive integer" >&2; exit 2; }
+if ((sustained)) && [[ $scenario != c || $quick != 0 || $pairs -lt 3 ]]; then
+  echo "--sustained requires scenario c, at least three rounds and no --quick" >&2
+  exit 2
+fi
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
 export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_NOLOGO=1 DOTNET_gcServer=1
 commit=$(git -C "$root" rev-parse --short HEAD)
@@ -112,6 +118,7 @@ case $scenario in
     tests+=("drain|job|job=cand:$b --arm job --n $n wf1=cand:$b --arm wf --steps 1 --n $n wf10=cand:$b --arm wf --steps 10 --n $(( n / 10 > 0 ? n / 10 : 1 )) wf100=cand:$b --arm wf --steps 100 --n $(( n / 100 > 0 ? n / 100 : 3 ))") ;;
   c)
     secs=$(q 8 300); warm=$(q 2 60); crate=$(q 30 "$rate")
+    if ((sustained)); then secs=1200; warm=300; fi
     for body in 0 10; do
       c="wf --scenario c --slots $slots --rate $crate --seconds $secs --warmup-s $warm --body-ms $body --drain-s $(q 30 120)"
       tests+=("steady-r$crate-body$body|job|job=cand:$c --arm job wf=cand:$c --arm wf --steps 1 mixed=cand:$c --arm mixed --steps 1")
@@ -160,7 +167,7 @@ PY
 cat > "$evidence/meta.json" <<EOF
 {"store": "$store", "scenario": "$scenario", "pairs": $pairs, "quick": $quick, "commit": "$(git -C "$root" rev-parse HEAD)",
  "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",
- "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots}
+ "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained}
 EOF
 exec 9>/tmp/runwick-bench.lock
 failed=0

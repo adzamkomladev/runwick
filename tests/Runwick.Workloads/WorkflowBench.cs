@@ -725,6 +725,7 @@ internal static partial class WorkflowBench
             ["unknown"] = offers.Unknown.Values.Sum(), ["unknownByType"] = new JsonObject([.. offers.Unknown.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
             ["skippedInFlightCap"] = offers.SkippedInflightCap, ["completed"] = completed, ["completedInWindow"] = completedInWindow,
             ["remaining"] = offers.Accepted.Count - completed, ["measuredOffers"] = measured,
+            ["measuredCompletedInWindow"] = measuredInWindow,
             ["measuredCompletedInWindowPct"] = measured == 0 ? 0 : Math.Round(100.0 * measuredInWindow / measured, 3),
             ["offerToCompletionMs"] = WfProbe.Summary(latency), ["offerToAcceptMs"] = WfProbe.Summary(offers.AcceptMs),
         };
@@ -778,6 +779,7 @@ internal static partial class WorkflowBench
         await OfferAsync(offers, [(rate, seconds)], Offer, a.Int("max-inflight", 2000), t0, i => IsJob(i) ? jobTiming : workflowTiming).ConfigureAwait(false);
         var accepted = offers.Accepted.Count;
         var drained = await WaitUntilAsync(() => probe.Completed >= accepted, TimeSpan.FromSeconds(a.Double("drain-s", 60))).ConfigureAwait(false);
+        var elapsed = Ms(Stopwatch.GetTimestamp() - t0) / 1000;
         await sampling.CancelAsync().ConfigureAwait(false);
         await sampler.ContinueWith(_ => { }, TaskScheduler.Default).ConfigureAwait(false);
         var jobs = offers.Accepted.Where(o => IsJob(o.Key)).Select(o => o.Value).ToHashSet();
@@ -786,11 +788,17 @@ internal static partial class WorkflowBench
         result["rate"] = rate;
         result["seconds"] = seconds;
         result["warmupSeconds"] = warmup;
+        result["bodyMs"] = a.Double("body-ms", 0);
+        result["steps"] = arm == "job" ? 0 : a.Int("steps", 1);
         result["producerCalls"] = a.Int("producer-calls", 2);
         result["producerTiming"] = new JsonObject { ["job"] = jobTiming.Summary(), ["wf"] = workflowTiming.Summary() };
         result["drained"] = drained;
         result["reconcile"] = rec;
-        result["completionsPerSec"] = Math.Round(Num(rec, "completedInWindow") / seconds, 1);
+        // The schedule window excludes drain. End-to-end throughput must pay
+        // for outstanding producer calls and all remaining completions.
+        result["elapsedSeconds"] = elapsed;
+        result["windowCompletionsPerSec"] = Num(rec, "completedInWindow") / seconds;
+        result["completionsPerSec"] = Num(rec, "completed") / Math.Max(seconds, elapsed);
         result["backlogPerSecond"] = backlog;
         result["latencies"] = probe.LatenciesJson();
         var safety = await SafetyAsync(sp, probe, accepted - jobs.Count, arm == "job" ? 0 : a.Int("steps", 1), a).ConfigureAwait(false);

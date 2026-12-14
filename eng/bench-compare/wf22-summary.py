@@ -28,7 +28,8 @@ METRICS = {
     "b": [("completions/s", "completionsPerSec", True), ("committed steps/s", "committedStepsPerSec", True),
           ("checkpoint p99 ms", "latencies.checkpointMs.p99", False), ("PG tx/step", "storeCalls.transactionsPerStep", False),
           ("Redis cmds/step", "storeCalls.commandCallsPerStep", False), ("checkpoints/step", None, False)],
-    "c": [("completions/s", "completionsPerSec", True), ("offer->done p50", "reconcile.offerToCompletionMs.p50", False),
+    "c": [("end-to-end completions/s", "completionsPerSec", True), ("window completions/s", "windowCompletionsPerSec", True),
+          ("offer->done p50", "reconcile.offerToCompletionMs.p50", False),
           ("offer->done p95", "reconcile.offerToCompletionMs.p95", False), ("offer->done p99", "reconcile.offerToCompletionMs.p99", False),
           ("refused", "reconcile.refused", False), ("unknown", "reconcile.unknown", False), ("done in window %", "reconcile.measuredCompletedInWindowPct", True)],
     "d": [("wake->ready p99 ms", "wakeToReadyMs.p99", False), ("wake->ready p50", "wakeToReadyMs.p50", False), ("wake->ready p95", "wakeToReadyMs.p95", False),
@@ -62,6 +63,47 @@ def value(j, path, label):
         return round(c / s, 3) if c and s else None
     v = get(j, path)
     return v if type(v) in (int, float) and math.isfinite(v) else None
+
+
+def valid_steady(r, j):
+    # Saturation samples can be safe after drain without meeting the sustained
+    # target. Keep their evidence but never use them in paired rate ratios.
+    arm = r["arm"]
+    if (arm not in ("job", "wf", "mixed") or j.get("arm") != arm or j.get("drained") is not True
+            or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics)
+            or any(value(j, "reconcile." + key, "") != 0 for key in
+                   ("remaining", "unknown", "refused", "skippedInFlightCap"))):
+        return False
+    rate, seconds, warm, elapsed = (value(j, key, "") for key in ("rate", "seconds", "warmupSeconds", "elapsedSeconds"))
+    profile = (30, 8, 2) if meta["quick"] else (meta["rate"], 300, 60)
+    if meta.get("sustained"):
+        if meta["quick"] or meta["pairs"] < 3:
+            return False
+        profile = (meta["rate"], 1200, 300)
+    if (None in (rate, seconds, warm, elapsed) or (rate, seconds, warm) != profile or elapsed <= 0 or rate <= 0
+            or j.get("scenario") != "c" or j.get("store") != meta["store"] or value(j, "slots", "") != meta["slots"]
+            or value(j, "steps", "") != (0 if arm == "job" else 1) or value(j, "bodyMs", "") not in (0, 10)
+            or r["test"] != f"steady-r{rate:g}-body{j['bodyMs']:g}" or value(j, "exitCode", "") != 0):
+        return False
+    total = int(rate * seconds)
+    measured = total - math.ceil(rate * warm)
+    done = get(j, "reconcile.measuredCompletedInWindow")
+    window = get(j, "reconcile.completedInWindow")
+    if (measured <= 0 or type(done) is not int or type(window) is not int
+            or not measured * 99 <= done * 100 <= measured * 100 or not done <= window <= done + total - measured
+            or value(j, "reconcile.measuredOffers", "") != measured
+            or any(value(j, "reconcile." + key, "") != total for key in ("offered", "accepted", "completed"))
+            or not math.isclose(j["reconcile"]["measuredCompletedInWindowPct"], 100 * done / measured, abs_tol=0.00051)
+            or not math.isclose(j["completionsPerSec"], total / max(seconds, elapsed))
+            or not math.isclose(j["windowCompletionsPerSec"], window / seconds)):
+        return False
+    jobs = total if arm == "job" else (total + 1) // 2 if arm == "mixed" else 0
+    if arm != "wf" and any(value(j, "safety." + key, "") != jobs for key in
+                           ("ordinaryJobsAccepted", "ordinaryJobsFinished", "ordinaryBodiesReturned")):
+        return False
+    return (all(value(j, "safety." + key, "") == total - jobs for key in ("storeCompleted", "observedCompleted"))
+            and (arm == "job" or all(value(j, "safety." + key, "") == 0 for key in
+                                     ("acceptedWorkflowIdsMissing", "unexpectedOrRepeatedWorkflowIds"))))
 
 
 def valid_recovery(j):
@@ -129,11 +171,7 @@ for r in runs:
     replay_missing = meta["scenario"] == "e" and (
         j.get("seeded") is not True or j.get("parkedBeforeWarm") is not True
         or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:4] + metrics[8:]))
-    steady_missing = meta["scenario"] == "c" and (
-        j.get("arm") != r["arm"] or j.get("drained") is not True
-        or any(value(j, key, "") != 0 for key in ("reconcile.remaining", "reconcile.unknown"))
-        or (r["arm"] != "job" and any(value(j, "safety." + key, "") != 0 for key in
-                                      ("acceptedWorkflowIdsMissing", "unexpectedOrRepeatedWorkflowIds"))))
+    steady_missing = meta["scenario"] == "c" and not valid_steady(r, j)
     setup_missing = meta["scenario"] == "d" and any(
         j.get(key) is not True for key in ("seeded", "sleepsParkedBeforeDue", "woke"))
     if (r["rc"] != 0 or not j or recovery_missing or replay_missing or steady_missing or setup_missing
@@ -143,7 +181,8 @@ for r in runs:
     rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))
 
 out = {"meta": meta, "failedRuns": [r["file"] for r in bad], "tests": {}}
-md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({'quick smoke, not a result' if meta['quick'] else 'screen'})", "",
+profile = "quick smoke, not a result" if meta["quick"] else "sustained windows" if meta.get("sustained") else "screen"
+md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({profile})", "",
       f"Commit {meta['commit'][:10]}, host {meta['host']} ({meta['cores']} cores), SDK {meta['sdk']}, {meta['pairs']} rounds, started {meta['startedUtc']}.", ""]
 if bad:
     md += ["**Failed samples excluded from performance metrics and ratios:** " + ", ".join(r["file"] for r in bad), ""]
