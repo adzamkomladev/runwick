@@ -4937,5 +4937,28 @@
       "Passed": 7
     },
     "failures": []
+  },
+  "workflow-matrix-6bd81702/evidence/trx/Core.trx": {
+    "start": "2026-12-14T20:18:50.5911996+01:00",
+    "finish": "2026-12-14T20:19:20.0944040+01:00",
+    "sha256": "efe1923314b4f85c68fe9f27aaaba484582e5004053d6aa3658cd351d141e821",
+    "outcomes": {
+      "Passed": 127
+    },
+    "failures": []
+  },
+  "workflow-matrix-6bd81702/evidence/trx/Contract.trx": {
+    "start": "2026-12-14T20:19:23.9156239+01:00",
+    "finish": "2026-12-14T21:09:27.7347430+01:00",
+    "sha256": "986b93d335e9d6caf7c3d9ab6fdfcb82f740b6f70c14638a1faa7ada1523af0e",
+    "outcomes": {
+      "Passed": 32,
+      "Failed": 2,
+      "NotExecuted": 3
+    },
+    "failures": [
+      "Runwick.Contract.Tests.WorkflowRaceSweepContractTests.Two_operators_on_one_revision(kind: Sqlite)",
+      "Runwick.Contract.Tests.WorkflowRaceSweepContractTests.A_signal_racing_a_timeout(kind: Redis)"
+    ]
   }
 }

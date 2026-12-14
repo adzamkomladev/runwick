@@ -7,6 +7,24 @@ every store. Both one-hour mixed rounds failed admission, and all three
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
+## Restart checkpoint
+
+The `6bd81702` workflow-only Debug matrix produced two complete
+[TRX files](evidence/workflows-post-base/selected-runs.json) before the
+restart. Core passed 127/127. Contract passed 32, skipped three and
+failed two: SQLite timed out reading the operator step ID, and the Redis
+timeout race dereferenced an absent deadline in `Seed.DueAsync`. The
+PostgreSQL project was interrupted. The separate `7990cf4b` Release
+matrix had built but had no completed project TRX at the restart.
+
+The [post-soak comparisons](evidence/workflows-post-base/restart-screen.json)
+finished before the restart. All 24 raw JSON hashes match the execution
+ledger. All 12 SQLite B runs stored 250 completions each and all 12
+PostgreSQL F runs stored 120 each. **Zero eligible pairs:** neither
+historical harness recorded seeded workflow ID equality, and SQLite
+also lacked an authority-loss count. This excludes both warm-ups and
+all five alternating pairs per comparison. No performance ratios apply.
+
 ## Independent reproduction (P0)
 
 The requested Astra/Terra review used detached checkouts of the frozen commit.
@@ -1354,6 +1372,19 @@ outstanding failed, as did an invalid arm. See [counts and raw result
 hashes](evidence/workflows-post-base/c-identities.json).
 
 ### Mixed C: one-hour development screen
+
+The [default-admission follow-up](evidence/workflows-post-base/restart-screen.json)
+on `26bbde78` used eight producer calls. SQLite exited 3: 11,662 of
+14,400 offers accepted and completed, 2,738 `local_capacity_exceeded`
+refusals, no unknowns, 80.819% of measured offers completed in-window.
+All 5,829 workflows matched stored IDs. **Ordinary-job safety failed:**
+5,833 jobs accepted and finished, but 5,835 body returns. The log
+records two distinct `completion_unresolved` authority losses after
+41,188 and 41,439 ms. This build lacks per-job execution reconciliation,
+so the counts cannot identify which bodies repeated. PostgreSQL failed
+setup with `3D000` in both preflight and measurement. Redis passed
+preflight but the restart interrupted measurement. Neither is an hour
+result. The two earlier rounds below used different builds.
 
 **All three failed.** [Snapshot and counts](evidence/workflows-post-base/mixed-hour.json)
 are from tree `bfbe88f3`, before `39d9016b` and identity-level C reconciliation.

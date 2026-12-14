@@ -1,0 +1,317 @@
+{
+  "postSoakPairs": {
+    "ledgerSha256": "c3c8c9d04198fea5226d0d7df91046a33026ead62a629b76fb081ebbd253e886",
+    "excluded": "No seededWorkflowIdsMatched; SQLite also lacks authorityLost",
+    "samples": [
+      {
+        "run": "sqlite-b/warm-A",
+        "commit": "a3993634f8e335fa5b20c882c0729472b3162aa8",
+        "sha256": "01ef34e4395c9d322c0288686e26f285feb81dc9d07c5879eb6d0d09ba52981a",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/warm-B",
+        "commit": "74dac14f8f913513e7e1f8af2a38462184ec2afd",
+        "sha256": "66fa91b1f7dabd3a321e2dbda579ba46ab7d7d8c83cc1da19d56b7418dfc33a5",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair1-A",
+        "commit": "a3993634f8e335fa5b20c882c0729472b3162aa8",
+        "sha256": "42d92cd22e96aa2a8c18add16af17d0070ef18f1ff0f1b469e50ca168638f878",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair1-B",
+        "commit": "74dac14f8f913513e7e1f8af2a38462184ec2afd",
+        "sha256": "0979f079035eea699f30816c05c9359dfde5c1b12cd9cc0ebd1dc9b6538784ec",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair2-B",
+        "commit": "74dac14f8f913513e7e1f8af2a38462184ec2afd",
+        "sha256": "2bd4acf12cedd4dea248c0b8e6c5ef892c771c3846f2125398de322457047fc7",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair2-A",
+        "commit": "a3993634f8e335fa5b20c882c0729472b3162aa8",
+        "sha256": "86928d04a26b9ba9c0f5e2790be0214656b5cfb0b891783a8d110aff960a519c",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair3-A",
+        "commit": "a3993634f8e335fa5b20c882c0729472b3162aa8",
+        "sha256": "ad6826cd9d02fa930370f2e851ff4e814ec7599189ee3743fd174d32ab5cf610",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair3-B",
+        "commit": "74dac14f8f913513e7e1f8af2a38462184ec2afd",
+        "sha256": "682ac3f5a26ee2561899cbdcdd5c0becac483ca31ca4fb63fa5a84af371b8a23",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair4-B",
+        "commit": "74dac14f8f913513e7e1f8af2a38462184ec2afd",
+        "sha256": "040d93982c60f1586cc7bc67765e809774ed2bab6103afc43a148e6a6067e21f",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair4-A",
+        "commit": "a3993634f8e335fa5b20c882c0729472b3162aa8",
+        "sha256": "4ccfbbc3d01276ba1dbee8a093561e4c85ef48bfa937064afb95ad2004e29d29",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair5-A",
+        "commit": "a3993634f8e335fa5b20c882c0729472b3162aa8",
+        "sha256": "6ebf61b8d3a332db2ce5840264ce3bf99ebf5f36edef8fe71e24c11b85ef7495",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "sqlite-b/pair5-B",
+        "commit": "74dac14f8f913513e7e1f8af2a38462184ec2afd",
+        "sha256": "f908d182b2307f2aac94f6318dcfe353161bccc634ee34dbb642aef2af662cd2",
+        "exitCode": 0,
+        "stored": 250,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/warm-A",
+        "commit": "df74a80b2c3be4b3685b376b2d445c81dc228d7c",
+        "sha256": "646f63562af5486b3b02d0599e8a037d73fcae33058e198e516d9d60cae62633",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/warm-B",
+        "commit": "8e86477ba0c7039c5f928abe961fe321bc6d47f1",
+        "sha256": "0121db614af010bd0dc08190ee7b01d2d72682cf3fe17d2a26950df2b46ed75a",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair1-A",
+        "commit": "df74a80b2c3be4b3685b376b2d445c81dc228d7c",
+        "sha256": "78d71f16f3617650c55784acf1e75bc4e8bd483a3f0e06c5368d998244c4fa2e",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair1-B",
+        "commit": "8e86477ba0c7039c5f928abe961fe321bc6d47f1",
+        "sha256": "e8a2d983d5c1d62df973ee19c427b0975c11f92354387449340aab66415bb7c5",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair2-B",
+        "commit": "8e86477ba0c7039c5f928abe961fe321bc6d47f1",
+        "sha256": "07e59aac4fbc4a7e1e62e7adceeab6eb914a398a14504034ef8701585201661a",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair2-A",
+        "commit": "df74a80b2c3be4b3685b376b2d445c81dc228d7c",
+        "sha256": "50a83002dd2099a10f1f89798505c9e4c7bec24b6df984510622b97f7ae4c137",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair3-A",
+        "commit": "df74a80b2c3be4b3685b376b2d445c81dc228d7c",
+        "sha256": "494f3d1f002cbd5fb0a65b453d5bb6354109a99c8ddd597897b5136126e631af",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair3-B",
+        "commit": "8e86477ba0c7039c5f928abe961fe321bc6d47f1",
+        "sha256": "cb01a0753ae63e45861f7ed3dd2cc337e73b80868d12415b299327dd30ee05d1",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair4-B",
+        "commit": "8e86477ba0c7039c5f928abe961fe321bc6d47f1",
+        "sha256": "7033a8e3bda64650d910c0d346d6679c1e22a093bbfba4a4a7519907bc679b11",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair4-A",
+        "commit": "df74a80b2c3be4b3685b376b2d445c81dc228d7c",
+        "sha256": "e8b0dbc9402687c0038095ecd2a89a5ba8f789f52ddf9e5683a06373ee7c0748",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair5-A",
+        "commit": "df74a80b2c3be4b3685b376b2d445c81dc228d7c",
+        "sha256": "b8d2dc23cea3a4d745bce96dde7503f98d112de870cf3b98d75e90007764d264",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      },
+      {
+        "run": "pg-f/pair5-B",
+        "commit": "8e86477ba0c7039c5f928abe961fe321bc6d47f1",
+        "sha256": "af89de17ab9dcc36b986203149e301190a473c88a72bf04337deda40579027e9",
+        "exitCode": 0,
+        "stored": 120,
+        "eligible": false
+      }
+    ]
+  },
+  "admissionHours": {
+    "snapshot": "26bbde78",
+    "sqlite": {
+      "startedUtc": "2026-12-14T19:04:44.7075466+00:00",
+      "producerCalls": 8,
+      "slots": 4,
+      "steps": 2,
+      "seconds": 3600,
+      "drained": true,
+      "exitCode": 3,
+      "safety": {
+        "settleSeconds": 3,
+        "runStates": {
+          "completed": 5829
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 5829,
+        "observedCompleted": 5829,
+        "storeCompleted": 5829,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": false,
+        "acceptedWorkflowIdsMissing": 0,
+        "unexpectedOrRepeatedWorkflowIds": 0,
+        "ordinaryJobsAccepted": 5833,
+        "ordinaryJobsFinished": 5833,
+        "ordinaryBodiesReturned": 5835
+      },
+      "counters": {
+        "authorityLost": 2,
+        "ended:completed": 5829,
+        "historyBytes": 6377810,
+        "historyReads": 5829,
+        "jobsFinished": 5833,
+        "lost:CompletionUnresolved": 2,
+        "resumed:start": 5829,
+        "settlement:confirmed": 5829,
+        "spans:process": 11664,
+        "spans:runwick.attempt.cleanup": 11664,
+        "spans:runwick.begin": 11664,
+        "spans:runwick.execute": 11664,
+        "spans:runwick.recover": 3,
+        "spans:runwick.retention.batch": 1741,
+        "spans:runwick.workflow.activation": 5829,
+        "spans:runwick.workflow.checkpoint": 11658,
+        "spans:runwick.workflow.start": 5829,
+        "spans:runwick.workflow.step": 11658,
+        "spans:runwick.workflow.wake": 5829,
+        "spans:send": 7200,
+        "spans:settle load": 5835,
+        "spans:stage load": 5829,
+        "started": 5829,
+        "step.attempts:succeeded": 11658,
+        "step.resolutions:succeeded": 11658
+      },
+      "reconcile": {
+        "offered": 14400,
+        "accepted": 11662,
+        "refused": 2738,
+        "refusedByCode": {
+          "local_capacity_exceeded": 2738
+        },
+        "unknown": 0,
+        "unknownByType": {},
+        "skippedInFlightCap": 0,
+        "completed": 11662,
+        "completedInWindow": 11661,
+        "remaining": 0,
+        "measuredOffers": 14280,
+        "measuredCompletedInWindow": 11541,
+        "measuredCompletedInWindowPct": 80.819,
+        "offerToCompletionMs": {
+          "count": 11542,
+          "p50": 239.743,
+          "p95": 32867.945,
+          "p99": 51273.446,
+          "max": 197846.514,
+          "mean": 3834.267
+        },
+        "offerToAcceptMs": {
+          "count": 11662,
+          "p50": 29.526,
+          "p95": 5633.44,
+          "p99": 13853.11,
+          "max": 37947.073,
+          "mean": 889.358
+        }
+      },
+      "sha256": "786f0ffc5768e4562f4b790b4b9d93e78a18ad531e5e04bee7e5e48f088bce9a",
+      "logSha256": "64f100b4a5c2c9af3a1319e5d414f27ae93ed0a7cabf3f6848e09a80d331e84f"
+    },
+    "postgresSetupErrors": [
+      {
+        "file": "postgres-hour.json",
+        "sha256": "efbe3b07a283b7ed3509400f5a891cd6ba9fd8e68c7afccab6dedee31b97701b",
+        "sqlstate": "3D000"
+      },
+      {
+        "file": "postgres-preflight.json",
+        "sha256": "e84094f25d016bff00be2bcc8e2ade52f54bb9c2c412e4b460f06bec4feeb723",
+        "sqlstate": "3D000"
+      }
+    ],
+    "redis": "interrupted before result"
+  }
+}
