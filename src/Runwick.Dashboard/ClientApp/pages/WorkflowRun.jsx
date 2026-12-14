@@ -144,18 +144,23 @@ function Bottlenecks({ analysis, onShow }) {
   )
 }
 
-export default function WorkflowRun({ base, can, run, steps, analysis, history, audit }) {
-  const more = useLoadMore(steps, run.run.generation)
+export default function WorkflowRun({ base, can, run, steps: pageSteps, analysis: pageAnalysis, history: pageHistory, audit }) {
+  const r = run.run
+  const expired = !!run.detailExpiredAt || r.detailExpired || pageSteps.expired
+  // Polls replace only the head and steps. Once retention marks the run,
+  // discard the deferred views even if Inertia still has their old props.
+  const steps = expired ? { expired: true } : pageSteps
+  const analysis = expired ? { expired: true } : pageAnalysis
+  const history = expired ? { expired: true } : pageHistory
+  const more = useLoadMore(steps, r.generation)
   const live = usePoll(['run', 'steps'], more.more ? 0 : 5)
   const command = useCommand()
   const [dialog, setDialog] = useState(null)
   const [tab, setTab] = useState('overview')
   const [view, setView] = useState('bars')
   const [selected, setSelected] = useState(null)
-  const r = run.run
   const url = `${base}/workflows/${r.runId}`
   const allowed = (a, ability) => run.allowedActions.includes(a) && can[ability]
-  const expired = !!run.detailExpiredAt || r.detailExpired
   const items = steps.items ?? []
   const failed = items.filter((s) => s.state === 'failed')
   // The timeline wants the operator history; it is read once, then kept (a poll does not reload it).
@@ -177,8 +182,8 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
         {buttons.filter(([a, , ability]) => allowed(a, ability)).map(([a, Icon]) => (
           <Button key={a} size="sm" variant="outline" data-testid={`action-${a}`} onClick={() => setDialog({ action: a })}><Icon />{labels[a]}</Button>))}
         {can.wfRevealPayload && !expired && <Button size="sm" variant="secondary" data-testid="reveal-input" onClick={() => reveal('input', 'Input')}><IconEye />Input</Button>}
-        {can.wfRevealPayload && run.hasResult && <Button size="sm" variant="secondary" data-testid="reveal-result" onClick={() => reveal('result', 'Result')}><IconEye />Result</Button>}
-        {can.wfRevealError && run.hasError && <Button size="sm" variant="secondary" data-testid="reveal-run-error" onClick={() => reveal('error', 'Error', true)}><IconEye />Error</Button>}
+        {can.wfRevealPayload && !expired && run.hasResult && <Button size="sm" variant="secondary" data-testid="reveal-result" onClick={() => reveal('result', 'Result')}><IconEye />Result</Button>}
+        {can.wfRevealError && !expired && run.hasError && <Button size="sm" variant="secondary" data-testid="reveal-run-error" onClick={() => reveal('error', 'Error', true)}><IconEye />Error</Button>}
       </>}>
       <CommandBar command={command} />
       {expired && <p className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm" data-testid="detail-expired"><IconAlertTriangle className="size-4 text-warning" />
@@ -239,7 +244,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
             </TabsContent>
             <TabsContent value="bottlenecks"><Bottlenecks analysis={analysis} onShow={show} /></TabsContent>
             <TabsContent value="history">
-              <TableCard empty={(history?.items ?? []).length === 0 && (history === undefined ? 'Loading…' : 'No operator commands on this run.')}>
+              <TableCard empty={history?.expired ? 'Operator history is no longer kept for this run.' : (history?.items ?? []).length === 0 && (history === undefined ? 'Loading…' : 'No operator commands on this run.')}>
                 {(history?.items ?? []).length > 0 && <Table data-testid="history"><TableHeader><TableRow className="hover:bg-transparent"><TableHead>When</TableHead><TableHead>Command</TableHead><TableHead>By</TableHead><TableHead>Effect</TableHead><TableHead>Revision</TableHead><TableHead>New run</TableHead></TableRow></TableHeader>
                   <TableBody>{history.items.map((h) => <TableRow key={h.commandId} data-testid="history-row"><TableCell className="whitespace-nowrap text-muted-foreground">{time(h.occurredAt)}</TableCell><TableCell>{h.operation.replace(/^Workflow/, '')}</TableCell>
                     <TableCell>{h.actorDisplay ?? h.actorSubject}</TableCell><TableCell>{h.effect?.replaceAll('_', ' ') ?? '—'}</TableCell><TableCell className="tabular-nums">{h.expectedRevision} → {h.resultingRevision}</TableCell>
@@ -263,7 +268,7 @@ export default function WorkflowRun({ base, can, run, steps, analysis, history, 
         </div>
       </div>
       {dialog?.action && <ActionDialog action={dialog.action} run={run} waitId={dialog.waitId} command={command} onClose={() => setDialog(null)} />}
-      {dialog?.reveal && <RevealDialog reveal={dialog.reveal} run={run} onClose={() => setDialog(null)} />}
+      {!expired && dialog?.reveal && <RevealDialog reveal={dialog.reveal} run={run} onClose={() => setDialog(null)} />}
     </Layout>
   )
 }

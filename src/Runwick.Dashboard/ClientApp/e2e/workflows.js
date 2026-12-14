@@ -194,6 +194,43 @@ async page => {
       check(await rows.count() === 1, `${action} recorded more than once`)
     }
   })
+  await step('retention clears loaded history and timings and ends deferred loading (synthetic expiry)', async () => {
+    await page.getByRole('tab', { name: 'Bottlenecks' }).click()
+    await page.getByTestId('bottlenecks').waitFor()
+    const expire = async route => {
+      if (!route.request().headers()['x-inertia']) return route.continue()
+      const response = await route.fetch()
+      const data = await response.json()
+      const detail = data.props.run
+      if (detail) {
+        detail.run.detailExpired = true
+        detail.detailExpiredAt = detail.observedAt
+        detail.hasResult = detail.hasError = false
+        detail.steps = detail.failedSteps = 0
+        data.props.steps = { expired: true }
+      }
+      await route.fulfill({ response, json: data })
+    }
+    await page.route(run, expire)
+    try {
+      for (const visit of ['poll', 'fresh']) {
+        if (visit === 'fresh') {
+          await page.getByTestId('nav-workflows').click()
+          await page.getByTestId('workflow-link').first().click()
+        }
+        await page.getByTestId('detail-expired').waitFor({ timeout: 30_000 })
+        await page.getByRole('tab', { name: 'Bottlenecks' }).click()
+        check(await page.getByTestId('analysis-expired').count() === 1, `${visit}: expired analysis still loaded or loading`)
+        await page.getByRole('tab', { name: 'History' }).click()
+        check(await page.getByTestId('history-row').count() === 0, `${visit}: retained expired history`)
+        check(await page.getByText('Operator history is no longer kept for this run.').count() === 1, `${visit}: missing history expiry notice`)
+        await page.getByRole('tab', { name: 'Steps', exact: true }).click()
+        check(await page.getByTestId('step-row').count() === 0 && await page.getByTestId('reveal-input').count() === 0, 'retained expired steps or reveal')
+      }
+    } finally {
+      await page.unroute(run, expire)
+    }
+  })
   await step('definitions and compare pages load with the sample worker listed', async () => {
     await page.getByTestId('nav-workflowDefinitions').click()
     await page.getByTestId('definition-row').first().waitFor()
