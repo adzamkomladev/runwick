@@ -705,6 +705,66 @@ public sealed class RedisWorkflowTests
         Assert.Equal(3, await Expired());
     }
 
+    [Theory]
+    [Trait("Case", "WF11")]
+    [Trait("Case", "WF-REDIS-RETENTION")]
+    [InlineData("WorkflowExpireDetail")]
+    [InlineData("WorkflowPurgeDetail")]
+    [InlineData("WorkflowPurgeDone")]
+    public async Task An_interrupted_expiry_or_purge_recovers_all_records_and_counts_once(string operation)
+    {
+        await using var f = await Start("wf_purge");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["purge"] = async (_, wf, _) =>
+        {
+            wf.SetAttribute("tenant", "kept");
+            return await wf.StepAsync("load", () => Task.FromResult("saved"));
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("purge"), ct: Ct)).RunId;
+        Assert.Equal("saved", (await Result(w, run)).Value);
+        await w.StopAsync();
+        await AgeAsync(f, [run.Value], TimeSpan.FromDays(30));
+
+        await using var cleaner = Host(f, scripts, "cleaner");
+        var workflows = (RedisWorkflowStore)cleaner.Services.GetRequiredService<IWorkflowStore>();
+        var client = cleaner.Services.GetRequiredService<RedisStore>().Runner.Client;
+        client.FailAfterOperation = operation;
+        client.FailAfter = 1;
+        try
+        {
+            await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => workflows.ExpireDetailAsync(true, 500, 65536, true, Ct));
+        }
+        finally
+        {
+            client.FailAfter = 0;
+            client.FailAfterOperation = null;
+        }
+
+        await using var recovery = Host(f, scripts, "recovery");
+        var retention = (IRetentionStore)recovery.Services.GetRequiredService<IRunwickStore>();
+        var limits = new CleanupLimits(500, 65536, TimeSpan.FromSeconds(10));
+        foreach (var expected in new[] { 1, 0 })
+        {
+            var batch = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct);
+            Assert.Equal(("done", expected), (batch.Status, batch.Rows));
+        }
+
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var key = "wf:" + run.Value.ToString("N");
+        var doc = JsonNode.Parse((string)(await db.HashGetAsync(RedisServer.Key(f.Application, key), "doc"))!)!;
+        Assert.NotNull(doc["DetailExpiredAt"]);
+        Assert.Null(doc["Result"]);
+        Assert.Equal(0L, await db.SortedSetLengthAsync(RedisServer.Key(f.Application, "wf:ix:purge")));
+        var attributes = RedisServer.Key(f.Application, key + ":a");
+        Assert.Equal("kept", (string?)await db.HashGetAsync(attributes, "tenant"));
+        await foreach (var remaining in (await RedisServer.AdminAsync()).GetServers()[0].KeysAsync(pattern: RedisServer.Key(f.Application, key + ":*")))
+        {
+            Assert.Equal(attributes.ToString(), remaining.ToString());
+        }
+    }
+
     [Fact]
     [Trait("Case", "WF-REDIS-RETENTION")]
     public async Task A_batch_that_finishes_an_earlier_purge_gives_the_jobs_no_first_item_exception()
