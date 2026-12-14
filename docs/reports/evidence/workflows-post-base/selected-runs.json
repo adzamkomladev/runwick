@@ -2509,5 +2509,66 @@
       "Passed": 2
     },
     "failures": []
+  },
+  "wait-browser-green/dashboard-retry.trx": {
+    "start": "2026-12-14T16:01:14.7485344+01:00",
+    "finish": "2026-12-14T16:01:52.4880525+01:00",
+    "sha256": "54681304452f4c53078990169e890e076f38c3afcac7d56a7b86b0202b940cc7",
+    "outcomes": {
+      "Passed": 11
+    },
+    "failures": []
+  },
+  "wait-browser-green/dashboard.trx": {
+    "start": "2026-12-14T15:59:50.4585173+01:00",
+    "finish": "2026-12-14T16:00:44.4212938+01:00",
+    "sha256": "dc8426836cd432d91c05334a75c42307ecb7501a24d50a7aa788900ad41ec894",
+    "outcomes": {
+      "Failed": 3,
+      "Passed": 8
+    },
+    "failures": [
+      "Runwick.Dashboard.Tests.BuildAndPermissionTests.Nav_and_can_map_match_the_preset_permissions(kind: Redis, user: \"operator\")",
+      "Runwick.Dashboard.Tests.BuildAndPermissionTests.Nav_and_can_map_match_the_preset_permissions(kind: Redis, user: \"administrator\")",
+      "Runwick.Dashboard.Tests.BuildAndPermissionTests.Nav_and_can_map_match_the_preset_permissions(kind: Redis, user: \"viewer\")"
+    ]
+  },
+  "cli-dupe/red/sqlite.trx": {
+    "start": "2026-12-14T16:01:16.7396343+01:00",
+    "finish": "2026-12-14T16:01:25.5374876+01:00",
+    "sha256": "b595e039d2af533eb6f09c68053e7b6e91c31c09345cc574b0141f733cb27682",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Cli.Tests.CliWorkflowTests.Workflow_bulk_rejects_repeated_run_ids_before_submitting_any_action(kind: Sqlite)"
+    ]
+  },
+  "cli-dupe/green/Postgres.trx": {
+    "start": "2026-12-14T16:01:59.8829244+01:00",
+    "finish": "2026-12-14T16:02:20.5514053+01:00",
+    "sha256": "0cfbde68793a8339f374a561664e16109871931170ccc505b530fb449d26963a",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "cli-dupe/green/Redis.trx": {
+    "start": "2026-12-14T16:02:58.8284033+01:00",
+    "finish": "2026-12-14T16:03:11.2506835+01:00",
+    "sha256": "de44032e3ac60bab2397d4931613e7b1e71e511640120e4e860819d00274c1d5",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "cli-dupe/green/Sqlite.trx": {
+    "start": "2026-12-14T16:02:30.0914064+01:00",
+    "finish": "2026-12-14T16:02:43.3947524+01:00",
+    "sha256": "cbfd6ff9212254e93950f851a75c26fca4fd2a3b44d2a675f0d54acc2f7de2e9",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
   }
 }

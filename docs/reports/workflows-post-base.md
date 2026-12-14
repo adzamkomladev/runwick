@@ -2,7 +2,7 @@
 
 **Decision: no-go.** The [B8 handoff](workflows-base.md) is frozen at
 `750d38a1d7ec1bc5d60e6e0bd3e508fb3ae3ea92`. The B and C performance gates failed on
-every store. No reference-host confirmation, extended mixed soak or single
+every store. The ordinary-job control also needs confirmation. No reference-host confirmation, extended mixed soak or single
 qualified candidate exists yet. The evidence below covers development builds.
 
 ## Independent reproduction (P0)
@@ -367,6 +367,28 @@ or a non-loopback address. Full isolated operator drills and WF32–41
 coverage are still outstanding.
 
 ## CI and browser checks
+
+`4358685a` requires the expiry retry as well as the lost-acknowledgment
+proof for both SQL outbox sources. The checker accepted the 14-case
+run for each destination. It rejected all 12 individual omissions, each
+with the other 13 passing cases still present.
+
+`399b00e7` addresses a CLI-only bulk conflict: two spellings of the same
+run ID produced the same item command ID, even for different actions.
+SQLite advanced the revision from 1 to 2 on a pause/cancel file before
+the second command could succeed. The CLI now rejects the file before
+submission. A corrected file with the same command ID applied normally.
+Including interrupted bulk replay, the selection passed 2/2 per store.
+
+`dab20b35` keeps open waits in the waterfall after the analysis response.
+The ranked delays intentionally omit approval waits. The old assets failed
+`open approval missing or duplicated after analysis` in Chromium.
+On SQLite the workflow flow passed 13/13 in Chromium, Firefox and WebKit
+separately, including removal after completion. For the three-day label
+check only, the browser advanced the observation timestamp in the read
+response and blocked external requests. This is rendering evidence, not
+three days of timer operation. The build and permissions suite passed
+8/11 initially (three Redis connection failures), then 11/11 on retry.
 
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
