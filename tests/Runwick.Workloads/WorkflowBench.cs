@@ -386,6 +386,17 @@ internal static partial class WorkflowBench
     static WfBenchRun Input(Args a, long id, int? steps = null) =>
         new(id, steps ?? a.Int("steps", 1), a.Int("result-bytes", 128), a.Double("body-ms", 0), LoadJob.Create(id, a.Int("payload", 1024)).Pad);
 
+    // Fixture creation is closed-loop. Do not have the seeder queue behind
+    // its own producer permits. Measured offers and signals keep their own clocks.
+    static int SeedCallers(Args a, JsonObject result, int limit)
+    {
+        var calls = a.Int("producer-calls", 2);
+        var callers = Math.Min(limit, calls);
+        result["producerCalls"] = calls;
+        result["seedCallers"] = callers;
+        return callers;
+    }
+
     static async Task ParallelAsync(int n, int callers, Func<int, Task> body)
     {
         var next = -1;
@@ -488,7 +499,7 @@ internal static partial class WorkflowBench
         if (arm == "job")
         {
             var dispatcher = sp.GetRequiredService<IJobDispatcher>();
-            await ParallelAsync((n + 99) / 100, 4, async c =>
+            await ParallelAsync((n + 99) / 100, SeedCallers(a, result, 4), async c =>
             {
                 var start = c * 100;
                 var count = Math.Min(100, n - start);
@@ -508,7 +519,7 @@ internal static partial class WorkflowBench
         else
         {
             var client = sp.GetRequiredService<IWorkflowClient>();
-            await ParallelAsync(n, 16, async i =>
+            await ParallelAsync(n, SeedCallers(a, result, 16), async i =>
             {
                 var input = Input(a, i);
                 IWorkflow<int> request = operators && i % 2 == 1 ? new ViewerRun(input) : input;
@@ -939,7 +950,8 @@ internal static partial class WorkflowBench
         probe.Phase = "seed:";
         var seed = Stopwatch.StartNew();
         var parkedRuns = new Guid[parked];
-        await ParallelAsync(parked, 32, async i => parkedRuns[i] = (await client.StartAsync(
+        var callers = SeedCallers(a, result, 32);
+        await ParallelAsync(parked, callers, async i => parkedRuns[i] = (await client.StartAsync(
             new WfBenchRun(i, 0, 0, 0, pad, Waits: 1, TimeoutSeconds: 86400)).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
         var seedBudget = a.Double("seed-timeout-s", Math.Max(120, parked / 50.0));
         var seeded = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= parked, TimeSpan.FromSeconds(seedBudget)).ConfigureAwait(false);
@@ -960,7 +972,7 @@ internal static partial class WorkflowBench
         var dueAt = DateTimeOffset.UtcNow.AddSeconds(lead);
         var dueTicks = Stopwatch.GetTimestamp() + (long)(lead * Stopwatch.Frequency);
         var dueRuns = new Guid[dueCount];
-        await ParallelAsync(dueCount, 16, async i => dueRuns[i] = (await client.StartAsync(
+        await ParallelAsync(dueCount, Math.Min(16, callers), async i => dueRuns[i] = (await client.StartAsync(
             new WfBenchRun(parked + i, 0, 0, 0, pad, DueAt: dueAt)).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
         var sleepsParked = await WaitUntilAsync(() => probe.Counts.Counter("parked:sleep") >= dueCount, TimeSpan.FromSeconds(lead)).ConfigureAwait(false)
             && Stopwatch.GetTimestamp() < dueTicks;
@@ -1033,7 +1045,7 @@ internal static partial class WorkflowBench
         probe.Phase = "seed:";
         var runs = new Guid[m];
         var seed = Stopwatch.StartNew();
-        await ParallelAsync(m, 16, async i => runs[i] = (await client.StartAsync(
+        await ParallelAsync(m, SeedCallers(a, result, 16), async i => runs[i] = (await client.StartAsync(
             new WfBenchRun(i, k, a.Int("result-bytes", 128), a.Double("body-ms", 0), pad, Waits: 2)
             { FanOut = width == 1 ? 0 : width }).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
         var seeded = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= m, TimeSpan.FromSeconds(Math.Max(120, m * k / 20.0))).ConfigureAwait(false);
