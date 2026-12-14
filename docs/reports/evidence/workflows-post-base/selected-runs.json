@@ -5142,5 +5142,14 @@
     "failures": [
       "Runwick.Sqlite.Tests.SqliteWorkflowContractTests.A_run_holds_exactly_its_step_limit_and_the_next_step_call_is_refused_before_any_effect"
     ]
+  },
+  "sqlite-limit-7990cf4b/results/sqlite-limit.trx": {
+    "start": "2026-12-14T23:36:26.8736909+01:00",
+    "finish": "2026-12-14T23:37:37.7410076+01:00",
+    "sha256": "48261992f5f3b27a1fcc04d75d19aad056e61694de1c42c795f68ba01845d224",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }

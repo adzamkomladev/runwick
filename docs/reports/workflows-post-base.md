@@ -34,6 +34,11 @@ The final persisted-count check failed while reading metadata: SQLite
 interrupted a query under the one-second management budget and
 `SqRunner.ReadAsync` reported `statement_timeout`. The failed read
 neither verifies the stored count nor shows an extra body execution.
+The same test passed in isolation in 67.179 seconds, including the
+persisted count. The 235-file Release output copy matched the original
+SHA-256 manifest. The ten-minute result wait and one-second metadata
+budget were unchanged. This separate `sqlite-limit-7990cf4b` TRX
+does not replace the matrix failure or establish its cause.
 
 The candidate soak acquired the benchmark lock at 22:29:35 UTC.
 All three prebuilds exited zero and the drivers launched at 22:31:59 UTC
