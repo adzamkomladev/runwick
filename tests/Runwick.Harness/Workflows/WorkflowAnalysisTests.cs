@@ -693,20 +693,26 @@ public abstract class WorkflowAnalysisTestsBase
         var two = await Find(("tenant", "needle"), ("region", "eu"));
         Assert.Equal(2, two.Ids.Count);
         Assert.True(two.Took < TimeSpan.FromSeconds(2), $"two attributes took {two.Took}");
-        if (Kind != StoreKind.Redis)
-        {
-            var popular = await Find(("tenant", "tenant-7")); // 10 stored runs, found by the index, not by reading a million rows
-            Assert.Equal(10, popular.Ids.Count);
-            Assert.True(popular.Took < TimeSpan.FromSeconds(2), $"a populated tenant took {popular.Took}");
-        }
+        var popular = await Find(("tenant", "tenant-7"));
+        Assert.Equal(10, popular.Ids.Count);
+        Assert.True(popular.Took < TimeSpan.FromSeconds(2), $"a populated tenant took {popular.Took}");
 
-        if (Kind != StoreKind.Redis)
+        var timer = Stopwatch.StartNew();
+        var list = await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(State: "completed", Limit: 50), Ct);
+        Assert.Equal(50, list.Items.Count);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(2), $"the list took {timer.Elapsed}");
+        if (Kind == StoreKind.Redis)
         {
-            // The newest page of finished runs also answers inside the budget.
-            var timer = Stopwatch.StartNew();
-            var list = await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(State: "completed", Limit: 50), Ct);
-            Assert.Equal(50, list.Items.Count);
-            Assert.True(timer.Elapsed < TimeSpan.FromSeconds(2), $"the list took {timer.Elapsed}");
+            var filter = new Dictionary<string, string> { ["tenant"] = "tenant-7" };
+            Assert.Equal(popular.Ids.Order(), (await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Attributes: filter), Ct))
+                .Items.Select(i => i.RunId).Order());
+            Assert.Equal(10L, (await session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(Attributes: filter), Ct)).Total);
+            filter["region"] = "r7-0";
+            Assert.Equal(5, (await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(Attributes: filter), Ct)).Items.Count);
+            Assert.Equal(5L, (await session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(Attributes: filter), Ct)).Total);
+            var side = new WorkflowCompareSide(Version: 1);
+            var compared = await session.CompareWorkflowsAsync(Admin, new WorkflowCompareQuery("test.million", side, side, Attributes: filter), Ct);
+            Assert.Equal((5L, 5L), (compared.A.Runs, compared.B.Runs));
         }
     }
 
@@ -716,22 +722,56 @@ public abstract class WorkflowAnalysisTestsBase
         {
             case StoreKind.Redis:
             {
-                // The attribute index holds one member per run and attribute; the lookup rechecks each candidate it reads, so entries of
-                // other tenants only matter if the lookup walks them: it must not.
+                // Synthetic completed run rows as on SQL, not just index members.
+                // Use a dedicated test server: these layout-4 hashes and indexes
+                // need several GiB. Keep the pipeline bounded even with AOF always.
                 var db = (await RedisServer.AdminAsync()).GetDatabase();
-                var key = RedisServer.Key(f.Application, "wf:attrs");
-                for (var start = 0; start < 1_000_000; start += 10_000)
+                var prefix = RedisServer.Key(f.Application, "wf:");
+                const string Cell = "12:test.million1:17:default9:completed-";
+                var done = DateTimeOffset.UtcNow.AddDays(-1);
+                var completed = done.UtcTicks.ToString("D19", CultureInfo.InvariantCulture);
+                var doc = new JsonObject
                 {
-                    var batch = new SortedSetEntry[10_000];
-                    for (var i = 0; i < batch.Length; i++)
+                    ["Application"] = f.Application, ["Name"] = "test.million", ["Version"] = 1, ["Queue"] = "default",
+                    ["State"] = "completed", ["Generation"] = 1, ["Revision"] = 1, ["Seq"] = 1,
+                    ["CompletedAt"] = done, ["UpdatedAt"] = done,
+                };
+                await db.SortedSetAddAsync(prefix + "ix:cells", Cell, 0);
+                const int Batch = 500;
+                for (var start = 0; start < 1_000_000; start += Batch)
+                {
+                    Ct.ThrowIfCancellationRequested();
+                    var writes = new List<Task>(2 * Batch + 4);
+                    var attrs = new SortedSetEntry[2 * Batch];
+                    var created = new SortedSetEntry[Batch];
+                    var finished = new SortedSetEntry[Batch];
+                    for (var i = 0; i < Batch; i++)
                     {
-                        var tenant = "tenant-" + ((start + i) % 100_000).ToString(CultureInfo.InvariantCulture);
-                        batch[i] = new SortedSetEntry($"6:tenant{tenant.Length}:{tenant}{Guid.NewGuid():N}", 0);
+                        var n = start + i;
+                        var id = Guid.NewGuid().ToString("N");
+                        var at = done.AddSeconds(-n);
+                        var tenant = "tenant-" + (n % 100_000).ToString(CultureInfo.InvariantCulture);
+                        // 500 members per region, within the bounded intersection budget.
+                        var region = FormattableString.Invariant($"r{n % 1000}-{n / 100_000 % 2}");
+                        doc["BusinessId"] = "m-" + id;
+                        doc["CreatedAt"] = at;
+                        writes.Add(db.HashSetAsync(prefix + id, [new HashEntry("doc", doc.ToJsonString()), new HashEntry("cas", 1),
+                            new HashEntry("input", "{}"), new HashEntry("queue", "default")]));
+                        writes.Add(db.HashSetAsync(prefix + id + ":a", [new HashEntry("tenant", tenant), new HashEntry("region", region)]));
+                        attrs[2 * i] = new SortedSetEntry($"6:tenant{tenant.Length}:{tenant}{id}", 0);
+                        attrs[2 * i + 1] = new SortedSetEntry($"6:region{region.Length}:{region}{id}", 0);
+                        created[i] = new SortedSetEntry((DateTimeOffset.MaxValue.UtcTicks - at.UtcTicks).ToString("D19", CultureInfo.InvariantCulture) + "|" + id, 0);
+                        finished[i] = new SortedSetEntry(completed + "|" + id, 0);
                     }
 
-                    await db.SortedSetAddAsync(key, batch);
+                    writes.Add(db.SortedSetAddAsync(prefix + "attrs", attrs));
+                    writes.Add(db.SortedSetAddAsync(prefix + "ix:c", created));
+                    writes.Add(db.SortedSetAddAsync(prefix + "ix:k:" + Cell, created));
+                    writes.Add(db.SortedSetAddAsync(prefix + "ix:done", finished));
+                    await Task.WhenAll(writes);
                 }
 
+                Assert.Equal(1_000_000L, await db.SortedSetLengthAsync(prefix + "ix:k:" + Cell));
                 break;
             }
 

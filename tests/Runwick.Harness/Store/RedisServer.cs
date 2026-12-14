@@ -35,15 +35,22 @@ internal static class RedisServer
         var mux = await AdminAsync().ConfigureAwait(false);
         var db = mux.GetDatabase();
         var server = mux.GetServer(mux.GetEndPoints()[0]);
-        var batch = new List<RedisKey>();
+        // WF44 creates two million hashes. SCAN visits every key present for
+        // the whole iteration; duplicate visits are harmless for deletion.
+        var batch = new List<RedisKey>(500);
         await foreach (var k in server.KeysAsync(db.Database, RxClient.KeyPrefix(application) + "*", 1000).ConfigureAwait(false))
         {
             batch.Add(k);
+            if (batch.Count == 500)
+            {
+                await db.KeyDeleteAsync([.. batch]).ConfigureAwait(false);
+                batch.Clear();
+            }
         }
 
-        foreach (var chunk in batch.Chunk(500))
+        if (batch.Count > 0)
         {
-            await db.KeyDeleteAsync(chunk).ConfigureAwait(false);
+            await db.KeyDeleteAsync([.. batch]).ConfigureAwait(false);
         }
     }
 }
