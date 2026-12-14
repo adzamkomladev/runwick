@@ -95,6 +95,36 @@ public sealed class WorkflowDashboardCoverageTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF16")]
+    [Trait("Case", "WF28")]
+    public async Task Workflow_repair_replays_and_audits_each_action_over_dashboard(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfrepair"), kind);
+        await using var h = await DashHost.StartAsync(f, workflows: true);
+        h.Scripts.Scripts["repair"] = (_, wf, _) => RepairHandler.RepairAsync(wf);
+        await using var w = WorkflowSuite.Host(f, h.Scripts);
+        await w.StartAsync();
+        var admin = h.Browser(Users.Admin);
+        await WorkflowBranchScenario.RepairAsync(f, Session(h), Admin, "test.suite", async (run, action, cmd, _) =>
+        {
+            var path = $"/runwick/workflows/{run}";
+            await admin.LoadAsync(path);
+            if (cmd.StepId is not null)
+            {
+                path += "/steps/" + Uri.EscapeDataString(cmd.StepId);
+            }
+
+            var response = await admin.PostAsync($"{path}/{action}", new
+            {
+                cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Reason, cmd.WaitId, cmd.Value, cmd.Acknowledge,
+            }, cmd.CommandId);
+            var answer = await Answer(response);
+            Assert.True(answer.Ok, answer.Code);
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF32")]
     [Trait("Case", "WF33")]
     public async Task Workflow_branches_replay_one_command_and_audit_once_over_dashboard(StoreKind kind)

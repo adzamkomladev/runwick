@@ -29,6 +29,35 @@ public sealed class CliWorkflowTests
 
     static void Ok(CliRun r) => Assert.True(r.Exit == 0, $"exit {r.Exit}\n{r.Out}\n{r.Error}");
 
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF16")]
+    [Trait("Case", "WF28")]
+    public async Task Workflow_repair_replays_and_audits_each_action_over_cli(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfrepair"), kind);
+        await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<RepairWorkflow, RepairHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+        var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+        await WorkflowBranchScenario.RepairAsync(f, h.App.Services.GetRequiredService<IManagementSession>(), caller, "test.repair",
+            async (run, action, cmd, replay) =>
+            {
+                string[] target = action switch
+                {
+                    "wake" => ["--wait", cmd.WaitId!],
+                    "supply-result" => [cmd.StepId!, "--value", "-"],
+                    "rerun" => [cmd.StepId!, "--confirm"],
+                    _ => [cmd.StepId!],
+                };
+                var answer = await h.RunAsync(["--agent", "workflows", action, run.ToString(), .. target,
+                    "--expected-revision", cmd.ExpectedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "--expected-generation", cmd.ExpectedGeneration!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "--command-id", cmd.CommandId.ToString(), "--reason", cmd.Reason!], stdin: cmd.Value?.ToJsonString() ?? "null");
+                Ok(answer);
+                Assert.Equal(replay, answer.Result!["replayed"]!.GetValue<bool>());
+            });
+    }
+
     static Task<long> Audits(DriverFixture f, Guid commandId) =>
         f.CountAsync("SELECT count(*) FROM runwick.management_audit WHERE command_id = @c", ("c", commandId));
 

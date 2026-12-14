@@ -17,6 +17,30 @@ public sealed class WorkflowApiTests
 {
     static readonly TimeSpan Long = TimeSpan.FromSeconds(120);
 
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF16")]
+    [Trait("Case", "WF28")]
+    public async Task Workflow_repair_replays_and_audits_each_action_over_http(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfrepair"), kind);
+        await using var h = await MgmtHost.StartAsync(f, register: r => r.AddWorkflow<RepairWorkflow, RepairHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+        Users.Seed(h);
+        var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), Users.All);
+        await WorkflowBranchScenario.RepairAsync(f, h.App.Services.GetRequiredService<IManagementSession>(), caller, "test.repair",
+            async (run, action, cmd, replay) =>
+            {
+                var path = cmd.StepId is null ? $"workflows/{run}" : $"workflows/{run}/steps/{Uri.EscapeDataString(cmd.StepId)}";
+                var response = await h.PostAsync($"{path}/{action}", Users.Admin, new
+                {
+                    cmd.CommandId, cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Reason, cmd.WaitId, cmd.Value, cmd.Acknowledge,
+                });
+                Assert.True(response.Status == HttpStatusCode.OK, response.Body?.ToString());
+                Assert.Equal(replay, response.Body!["replayed"]!.GetValue<bool>());
+            });
+    }
+
     const string JobsUser = "jobs-only";
 
     // The management host runs no worker by default; this one runs the workflow's activations.
