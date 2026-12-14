@@ -79,12 +79,44 @@ def sustained_backlog(j):
     return [statistics.median(series[i:i + 300]) for i in (300, 600, 900)]
 
 
+def valid_ordinary(r, j):
+    # The released job-only binary reports outcomes, not workflow safety.
+    # A refused offer can still give exit 0 and a high rate for the rest.
+    if (j.get("store") != meta["store"] or value(j, "payloadBytes", "") != 1024
+            or value(j, "failedDispatch", "") != 0 or (value(j, "completionsPerSec", "") or 0) <= 0):
+        return False
+    if r["test"].startswith("drain-s"):
+        n = 1000 if meta["quick"] else 20000
+        if (j.get("mode") != "drain" or value(j, "workers", "") != int(r["test"][7:])
+                or value(j, "insertCalls", "") != 8 or j.get("drained") is not True
+                or any(value(j, key, "") != n for key in ("jobs", "accepted", "finished"))):
+            return False
+    else:
+        rate, seconds = (50, 10) if meta["quick"] else (meta["rate"], 60)
+        n = j.get("offered")
+        # The old offer clock stops by elapsed time, not exact offer count.
+        if (j.get("mode") != "steady" or value(j, "workers", "") != 16 or value(j, "dispatchCalls", "") != 8
+                or value(j, "offeredPerSec", "") != rate or value(j, "seconds", "") != seconds
+                or type(n) is not int or n <= 0 or abs(n - rate * seconds) > max(1, rate * seconds * 0.01)
+                or any(value(j, key, "") != n for key in ("inserted", "completed", "latencySamples"))
+                or (p99 := value(j, "latencyMs.p99", "")) is None or p99 < 0):
+            return False
+    return (value(j, "invocations", "") == n and value(j, "outcome.succeeded", "") == n
+            and all(value(j, "outcome." + state, "") == 0 for state in
+                    ("pending", "reserved", "running", "retrying", "failed", "cancelled")))
+
+
 def valid_drain(r, j):
     steps = {"job": 0, "wf1": 1, "wf10": 10, "wf100": 100}.get(r["arm"])
     if steps is None or r["test"] != "drain" or r["baseline"] != "job":
         return False
     n = (300 if meta["quick"] else 20000) // max(1, steps)
-    if (j.get("store") != meta["store"] or j.get("scenario") != "b" or j.get("drained") is not True
+    return valid_finishes(j, n, steps)
+
+
+def valid_finishes(j, n, steps):
+    # B and F use the same seeder, worker hooks and checkpoint accounting.
+    if (j.get("drained") is not True
             or j.get("arm") != ("wf" if steps else "job") or value(j, "slots", "") != meta["slots"]
             or value(j, "exitCode", "") != 0 or value(j, "safety.authorityLost", "") != 0
             or value(j, "n", "") != n or value(j, "completed", "") != n or value(j, "steps", "") != steps
@@ -174,11 +206,22 @@ def valid_parked(r, j):
 
 
 def valid_recovery(j):
+    rate, overload_s, recover_s, kill_s, restart_s = (20, 6, 12, 9, 2) if meta["quick"] else (meta["rate"], 120, 240, 180, 5)
+    if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0:
+        return False
+    # Match OfferAsync's separate truncation of each phase. A local harness
+    # cap is not store backpressure: skipped offers never reached the client.
+    offered = int(rate * 1.5 * overload_s) + int(rate * recover_s)
     accepted = value(j, "reconcile.accepted", "")
+    refused = value(j, "reconcile.refused", "")
     killed = value(j, "killedAtS", "")
     restarted = value(j, "restartedAtS", "")
-    if (j.get("drained") is not True or not accepted or accepted < 1
-            or killed is None or restarted is None or not 0 <= killed <= restarted
+    if (j.get("drained") is not True or type(accepted) is not int or accepted < 1
+            or type(refused) is not int or refused < 0 or accepted + refused != offered
+            or value(j, "rate", "") != rate or value(j, "overloadRate", "") != rate * 1.5
+            or value(j, "reconcile.offered", "") != offered or value(j, "reconcile.skippedInFlightCap", "") != 0
+            or killed is None or restarted is None or not kill_s <= killed < overload_s + recover_s
+            or restarted < killed + restart_s
             or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics)
             or any(value(j, key, "") != accepted for key in
                    ("reconcile.completed", "safety.storeCompleted", "safety.observedCompleted"))
@@ -195,11 +238,22 @@ def valid_recovery(j):
     return True
 
 
+def valid_replay(r, j):
+    keyed = r["test"] == "keyed"
+    width = int(r["arm"][1:]) if keyed else 1
+    checkpoints = 100 if keyed else int(r["arm"][1:])
+    runs = {1: 20, 10: 20, 100: 5, 1000: 1} if meta["quick"] else {1: 200, 10: 200, 100: 100, 1000: 20}
+    n = (2 if meta["quick"] else 20) if keyed else runs[checkpoints]
+    return (j.get("seeded") is True and j.get("parkedBeforeWarm") is True
+            and value(j, "fanOut", "") == width and value(j, "checkpoints", "") == checkpoints
+            and all(value(j, key, "") == n for key in ("runs", "cold.signalToResumeMs.count", "warm.signalToResumeMs.count",
+                                                       "safety.storeCompleted", "safety.observedCompleted"))
+            and all((v := value(j, key, label)) is not None and v >= 0 for label, key, _ in metrics[:4] + metrics[8:]))
+
+
 def valid_operators(r, j):
     steps = {"viewers-s1": 1, "viewers-s3": 3}.get(r["test"])
-    if (not steps or j.get("versions") != 2 or value(j, "steps", "") != steps
-            or j.get("drained") is not True or (value(j, "n", "") or 0) < 2 or j.get("completed") != j["n"]
-            or j.get("committedSteps") != j["n"] * steps or value(j, "safety.authorityLost", "") != 0):
+    if not steps or j.get("versions") != 2 or not valid_finishes(j, (1000 if meta["quick"] else 20000) // steps, steps):
         return False
     if r["arm"] == "alone":
         return j.get("viewers") is None
@@ -222,10 +276,20 @@ plan_path = os.path.join(d, "plan.json")
 if not os.path.exists(plan_path):
     sys.exit("missing WF22 plan.json; use the matching harness revision for historical evidence")
 plan = json.load(open(plan_path))
-if meta["scenario"] == "b" and plan != {"drain": ["job", "wf1", "wf10", "wf100"]}:
-    sys.exit("incomplete WF22 B drain plan")
-if not plan or any(not arms or len(set(arms)) != len(arms) for arms in plan.values()):
-    sys.exit("empty or duplicated WF22 plan")
+# The ledger and plan can lose the same arm together. Check the planned
+# populations and baseline independently before accepting any paired ratio.
+quick = meta["quick"]
+plans = {
+    "a": {test: ["control", "unreg", "idle"] for test in ("drain-s16", "drain-s64", f"steady-r{50 if quick else meta['rate']}")},
+    "b": {"drain": ["job", "wf1", "wf10", "wf100"]},
+    "c": {f"steady-r{30 if quick else meta['rate']}-body{body}": ["job", "wf", "mixed"] for body in (0, 10)},
+    "d": {"parked": ["p200", "p2000"] if quick else ["p1000", "p100000"]},
+    "e": {"resume": ["k1", "k10", "k100", "k1000"], "keyed": ["w32", "w100"]},
+    "f": {f"viewers-s{steps}": ["alone", "viewers"] for steps in (1, 3)},
+    "g": {"overload": ["g"]},
+}
+if plan != plans[meta["scenario"]]:
+    sys.exit(f"incomplete or mismatched WF22 {meta['scenario'].upper()} plan")
 expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for arm in arms
                    for i in range(1, meta["pairs"] + 1))
 actual = Counter((r["round"], r["test"], r["arm"], r["baseline"]) for r in runs)
@@ -237,15 +301,15 @@ for r in runs:
     # A runs the ordinary-job harness (including the released binary), which
     # has no workflow safety object. Missing results are never a passing run.
     recovery_missing = meta["scenario"] == "g" and not valid_recovery(j)
-    replay_missing = meta["scenario"] == "e" and (
-        j.get("seeded") is not True or j.get("parkedBeforeWarm") is not True
-        or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:4] + metrics[8:]))
+    replay_missing = meta["scenario"] == "e" and not valid_replay(r, j)
     steady_missing = meta["scenario"] == "c" and not valid_steady(r, j)
     setup_missing = meta["scenario"] == "d" and not valid_parked(r, j)
     if (r["rc"] != 0 or not j or recovery_missing or replay_missing or steady_missing or setup_missing
+            or (meta["scenario"] == "a" and not valid_ordinary(r, j))
             or (meta["scenario"] == "b" and not valid_drain(r, j))
             or (meta["scenario"] == "f" and not valid_operators(r, j))
-            or (meta["scenario"] != "a" and get(j, "safety.pass") is not True)):
+            or (meta["scenario"] != "a" and (get(j, "safety.pass") is not True or j.get("scenario") != meta["scenario"]
+                or j.get("store") != meta["store"] or value(j, "slots", "") != meta["slots"] or value(j, "exitCode", "") != 0))):
         bad.append(r)
     rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))
 
