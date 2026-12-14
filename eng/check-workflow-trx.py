@@ -23,7 +23,7 @@ if project == "Outbox":
             if not any(case in name and f"kind: {source}, store: {store}" in name for name in passed):
                 sys.exit(f"{store}: missing {case} from {source}")
 if project in ("AspNetCore", "Cli", "Dashboard"):
-    if not any("Workflow_branches_replay_one_command_and_audit_once" in name
-               and f"kind: {store}" in name for name in passed):
-        sys.exit(f"{store}/{project}: missing workflow branch replay")
+    for case in ("Workflow_branches_replay_one_command_and_audit_once", "Workflow_repair_replays_and_audits_each_action"):
+        if not any(case in name and f"kind: {store}" in name for name in passed):
+            sys.exit(f"{store}/{project}: missing {case}")
 print(f"{store}/{project}: {len(passed)} passed of {len(results)} workflow cases")
