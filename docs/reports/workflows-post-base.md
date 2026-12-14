@@ -115,6 +115,15 @@ zero. This does not yet establish expiration and pruning of the first
 canary. A file-event logging error interrupted only the milestone
 watcher; its replacement verified epoch four without restarting a store.
 
+At 75 minutes, [epoch five](evidence/workflows-post-base/candidate-7990cf4b.json)
+confirmed cleanup activity on every store. PostgreSQL reported 1,103
+rows in 44 completed batches, SQLite 1,780 in 45 and Redis 135 in 45.
+PostgreSQL also recorded two `skipped_locked` attempts. Both retried
+within the permitted bound and neither counted as a completed batch.
+The first-hour ledger hashes still matched. All 13,170 pairs across
+five epochs per store reconciled without a repeated body or prefix.
+Final canary expiration and zero remaining records are still required.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
