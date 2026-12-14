@@ -52,6 +52,12 @@ var chargeId = await wf.StepAsync("charge",
 - `step.IdempotencyKey` is the same on every retry and every replay of that step. Send it to the payment provider or the warehouse so a second call cannot do the work twice. If an operator reruns the step from the dashboard, the key changes, because that is a new request on purpose.
 - `step.Attempt` is the try number. `step.CancellationToken` stops when the run is cancelled or times out.
 
+### Reusing a step
+
+Implement `IWorkflowStep<TInput, TResult>` when several handlers share a step. Register the implementation as a service, for example `services.AddScoped<QuoteStep>()`, and inject it into each handler. Call `await wf.StepAsync("quote", quoteStep, request)` or use `TryStepAsync` to handle a final failure in the workflow. The step's `RunAsync` takes the input and an `IStepContext` and returns `Task<StepResult<TResult>>`.
+
+Each try receives a fresh copy of the input. Runwick checks its declared type and JSON value on replay, including after a delayed retry. Reordering object properties is fine. Changing a quantity or switching from an inline step to a reusable one under the same name can put an existing run in **needs attention**. Keep the old workflow version available for those runs.
+
 ### Failures and retries
 
 | The body | What happens |

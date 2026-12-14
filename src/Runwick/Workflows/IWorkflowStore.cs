@@ -95,7 +95,7 @@ internal sealed record WaitRecord(string WaitId, string Kind, string? EventName,
     /// <summary>Recorded dependencies (24 §19.8) of an event, read, sleep, group, child or retry wait. Null: not recorded.</summary>
     public IReadOnlyList<string>? DependsOn { get; init; }
 
-    /// <summary>The semantic digest of an event, read, sleep, group or child wait (24 §2.4, WF27), compared on replay. Null: none.</summary>
+    /// <summary>Replay intent (24 §2.4, WF27). A retry carries its owner digest followed by the step digest (legacy: owner only). Null: none.</summary>
     public byte[]? Digest { get; init; }
 
     /// <summary>A loaded wait carries no child result: true when it has one, read on demand like a step's (<see cref="SavedStep.Deferred"/>).</summary>

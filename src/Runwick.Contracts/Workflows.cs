@@ -11,6 +11,15 @@ public interface IWorkflowHandler<in TInput, TResult> where TInput : class, IWor
     Task<TResult> RunAsync(TInput input, IWorkflowContext wf, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// A reusable step, normally injected into the workflow handler. Each try receives a fresh copy of the
+/// declared input. Use the context's idempotency key for external effects and its token for cancellation.
+/// </summary>
+public interface IWorkflowStep<TInput, TResult>
+{
+    Task<StepResult<TResult>> RunAsync(TInput input, IStepContext context);
+}
+
 /// <summary>The stable workflow name and version a run is pinned to at start.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
 public sealed class WorkflowNameAttribute(string name) : Attribute
@@ -88,6 +97,12 @@ public interface IWorkflowContext
 
     /// <inheritdoc cref="StepAsync{T}(string, Func{IStepContext, Task{T}}, string?)"/>
     Task<StepOutcome<T>> TryStepAsync<T>(string name, Func<IStepContext, Task<StepResult<T>>> body, string? key = null);
+
+    /// <summary>Runs a reusable step. The input contract and canonical input participate in replay validation.</summary>
+    Task<TResult> StepAsync<TInput, TResult>(string name, IWorkflowStep<TInput, TResult> step, TInput input, string? key = null);
+
+    /// <summary>Like a reusable step, returning its final error to the workflow instead of parking it for attention.</summary>
+    Task<StepOutcome<TResult>> TryStepAsync<TInput, TResult>(string name, IWorkflowStep<TInput, TResult> step, TInput input, string? key = null);
 
     /// <summary>A one-shot event. With a correlation ID the address is retired once the wait closes: later deliveries are refused.</summary>
     Task<EventOutcome<T>> WaitForEventAsync<T>(string eventName, TimeSpan? timeout = null, string? correlationId = null);

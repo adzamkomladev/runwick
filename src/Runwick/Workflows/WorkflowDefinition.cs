@@ -387,9 +387,18 @@ internal static class WorkflowValues
     public static string Id(string kind, string name, string? key, int occurrence) =>
         Convert.ToHexStringLower(Fingerprints.Digest(IdentityDomain, Identity(kind, name, key, occurrence).Build()));
 
-    /// <summary>The replay digest: identity plus the result contract type name.</summary>
-    public static byte[] StepDigest(string kind, string name, string? key, int occurrence, string resultType) =>
-        Fingerprints.Digest(StepDomain, Identity(kind, name, key, occurrence).Add("resultType", resultType).Build());
+    /// <summary>Keep the inline digest stable. Reusable calls also bind the input contract and canonical value.</summary>
+    public static byte[] StepDigest(string kind, string name, string? key, int occurrence, string resultType,
+        (string Type, string Digest)? input = null)
+    {
+        var intent = Identity(kind, name, key, occurrence).Add("resultType", resultType);
+        if (input is { } declared)
+        {
+            intent.Add("inputType", declared.Type).Add("input", declared.Digest);
+        }
+
+        return Fingerprints.Digest(StepDomain, intent.Build());
+    }
 
     /// <summary>
     /// The activation job's payload version for a workflow version (24 §10): a stable 31-bit number from the name and version, so

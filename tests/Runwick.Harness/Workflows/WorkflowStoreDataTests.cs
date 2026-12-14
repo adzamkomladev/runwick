@@ -40,7 +40,8 @@ public abstract class WorkflowStoreDataTestsBase
 
         // The tries before a parked retry, saved with the retry's due time in the same write (the park never happens: a crash).
         var due = WorkflowValues.CeilMs(now.AddHours(1));
-        var retry = new WaitRecord("r1", "retry", null, due, "open", null) { DependsOn = ["s0"] };
+        var retryDigest = Enumerable.Range(0, 64).Select(i => (byte)i).ToArray(); // owner and step intent
+        var retry = new WaitRecord("r1", "retry", null, due, "open", null) { DependsOn = ["s0"], Digest = retryDigest };
         await store.SaveStepAsync(run.Value, attempt, "s1", null, [new(1, now, now, "retry", null)], none, CancellationToken.None, retry);
 
         // A compensatable step saved as pending before its body, then replaced by its result.
@@ -60,6 +61,7 @@ public abstract class WorkflowStoreDataTestsBase
         var savedRetry = loaded.Waits.Single(x => x.WaitId == "r1");
         Assert.Equal(("retry", "open", (DateTimeOffset?)due), (savedRetry.Kind, savedRetry.State, savedRetry.DueAt));
         Assert.Equal(["s0"], savedRetry.DependsOn!);
+        Assert.Equal(retryDigest, savedRetry.Digest);
         Assert.Equal(1, loaded.AttemptCounts["s1"]);
         Assert.Equal(("succeeded", 1), loaded.Steps.Single(s => s.StepId == "s2") is var s2 ? (s2.State, s2.Attempts) : default);
         Assert.Equal(digest, loaded.Waits.Single(x => x.WaitId == "w1").Digest);

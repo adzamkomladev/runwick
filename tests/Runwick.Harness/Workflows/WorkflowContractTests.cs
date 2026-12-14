@@ -32,6 +32,41 @@ internal sealed class ContractVersionedHandler(SuiteScripts scripts) : IWorkflow
     }
 }
 
+[WorkflowName("test.reusable")]
+public sealed record ReusableOrder(string Id) : IWorkflow<string>;
+
+internal sealed class QuoteStep(SuiteScripts scripts) : IWorkflowStep<int[], int>
+{
+    public Task<StepResult<int>> RunAsync(int[] input, IStepContext context)
+    {
+        scripts.Hit("quote:" + input[0]);
+        scripts.Hit("key:" + context.IdempotencyKey);
+        if (input[0] < 0)
+        {
+            return Task.FromResult(StepResult<int>.Failed("rejected", "negative quantity"));
+        }
+
+        var amount = input[0];
+        input[0] = 999; // must not change the handler's input or the next try
+        return Task.FromResult(context.Attempt == 1
+            ? StepResult<int>.Retry("busy", TimeSpan.Zero)
+            : StepResult<int>.Succeeded(amount));
+    }
+}
+
+internal sealed class ReusableOrderHandler(QuoteStep quote, SuiteScripts scripts) : IWorkflowHandler<ReusableOrder, string>
+{
+    public async Task<string> RunAsync(ReusableOrder input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        int[] quantity = [scripts.Count("changed") == 0 ? 7 : 8];
+        var price = await wf.StepAsync("quote", quote, quantity, input.Id);
+        var rejected = await wf.TryStepAsync("quote", quote, new[] { -1 }, "rejected");
+        await wf.WaitForEventAsync<string>("go");
+        scripts.Hit("after");
+        return $"{price}:{quantity[0]}:{rejected.Error?.Code}";
+    }
+}
+
 /// <summary>Job middleware that answers success for chosen activation attempts without calling the activation (WF02 short-circuit).</summary>
 internal sealed class ShortCircuit
 {
@@ -90,6 +125,50 @@ public abstract class WorkflowContractTestsBase
         {
             return ex.Code;
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Case", "WF04")]
+    [Trait("Case", "WF27")]
+    public async Task An_injected_reusable_step_replays_its_value_and_handled_failure_only_for_the_original_input(bool changed)
+    {
+        await using var f = await Start("wf_reusable");
+        var scripts = new SuiteScripts();
+        WorkerHost Worker(string id) => Host(f, scripts, id, services: s => s.AddScoped<QuoteStep>(),
+            more: r => r.AddWorkflow<ReusableOrder, ReusableOrderHandler>());
+        WorkflowRunId run;
+        await using (var first = Worker("first"))
+        {
+            await first.StartAsync();
+            run = (await Client(first).StartAsync(new ReusableOrder("item"))).RunId;
+            await WaitState(first, run, "waiting");
+        }
+
+        if (changed)
+        {
+            scripts.Hit("changed");
+        }
+
+        await using var second = Worker("second");
+        await second.StartAsync();
+        await Client(second).SignalAsync(run, "go", "yes", "m1");
+        if (changed)
+        {
+            await WaitState(second, run, "needs_attention");
+            Assert.Equal(RunwickErrorCodes.WorkflowReplayMismatch, (await Read(second, run)).Head.ErrorCode);
+            Assert.Equal(0, scripts.Count("after"));
+        }
+        else
+        {
+            Assert.Equal("7:7:rejected", (await Result(second, run)).Value);
+            Assert.Equal(1, scripts.Count("after"));
+        }
+
+        Assert.Equal((2, 1, 0), (scripts.Count("quote:7"), scripts.Count("quote:-1"), scripts.Count("quote:8")));
+        Assert.Equal([1, 2], scripts.Counters.Where(x => x.Key.StartsWith("key:", StringComparison.Ordinal)).Select(x => x.Value).Order());
+        Assert.Equal(3, (await Read(second, run)).Attempts.Count);
     }
 
     // ------------------------------------------------------------------ WF01 producer-only host, capability filter

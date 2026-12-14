@@ -627,6 +627,18 @@ internal sealed class HarnessWorkflowContext(IWorkflowContext inner, WorkflowHar
         After(name, inner.TryStepAsync(name, harness.Fake(name) is { } fake
             ? _ => Task.FromResult(fake(key) switch { StepResult<T> result => result, var value => StepResult<T>.Succeeded((T)value!) }) : body, key));
 
+    sealed class FakeReusable<TInput, TResult>(Func<string?, object?> fake, string? key) : IWorkflowStep<TInput, TResult>
+    {
+        public Task<StepResult<TResult>> RunAsync(TInput input, IStepContext context) =>
+            Task.FromResult(fake(key) switch { StepResult<TResult> result => result, var value => StepResult<TResult>.Succeeded((TResult)value!) });
+    }
+
+    public Task<TResult> StepAsync<TInput, TResult>(string name, IWorkflowStep<TInput, TResult> step, TInput input, string? key = null) =>
+        After(name, inner.StepAsync(name, harness.Fake(name) is { } fake ? new FakeReusable<TInput, TResult>(fake, key) : step, input, key));
+
+    public Task<StepOutcome<TResult>> TryStepAsync<TInput, TResult>(string name, IWorkflowStep<TInput, TResult> step, TInput input, string? key = null) =>
+        After(name, inner.TryStepAsync(name, harness.Fake(name) is { } fake ? new FakeReusable<TInput, TResult>(fake, key) : step, input, key));
+
     public Task<EventOutcome<T>> WaitForEventAsync<T>(string eventName, TimeSpan? timeout = null, string? correlationId = null) =>
         inner.WaitForEventAsync<T>(eventName, timeout, correlationId);
 

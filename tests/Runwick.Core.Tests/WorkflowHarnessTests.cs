@@ -650,6 +650,53 @@ public sealed class WorkflowHarnessTests
         Assert.Equal("ready", State(f, starts[0].RunId));
     }
 
+    sealed class DelayedQuote(SuiteScripts scripts) : IWorkflowStep<Dictionary<string, int>, int>
+    {
+        public Task<StepResult<int>> RunAsync(Dictionary<string, int> input, IStepContext context)
+        {
+            scripts.Hit("real");
+            return Task.FromResult(context.Attempt == 1
+                ? StepResult<int>.Retry("busy", TimeSpan.FromMinutes(1))
+                : StepResult<int>.Succeeded(input["units"] * input["price"]));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Case", "WF04")]
+    [Trait("Case", "WF27")]
+    public async Task A_reusable_step_binds_its_input_during_backoff_but_ignores_property_order(bool changed)
+    {
+        await using var f = Start();
+        var quote = new DelayedQuote(f.Scripts);
+        var input = new Dictionary<string, int> { ["units"] = 2, ["price"] = 7 };
+        f.Scripts.Scripts["order"] = async (_, wf, _) =>
+        {
+            var price = await wf.StepAsync("quote", quote, input);
+            var fake = await wf.TryStepAsync("discount", quote, input, "vip");
+            return $"{price}:{fake.Error?.Code}";
+        };
+        f.H.FakeStep("discount", key => StepResult<int>.Failed(key!, "unavailable"));
+        var run = (await f.H.StartAsync(new SuiteWorkflow("order"))).RunId;
+        await WaitState(f, run, "waiting");
+        Assert.Equal(["retry|open"], await Waits(f, run));
+        input = new Dictionary<string, int> { ["price"] = 7, ["units"] = changed ? 3 : 2 };
+        await f.H.AdvanceTimeAsync(TimeSpan.FromMinutes(2));
+        if (changed)
+        {
+            await WaitState(f, run, "needs_attention");
+            Assert.Equal(RunwickErrorCodes.WorkflowReplayMismatch, (await Read(f, run)).Head.ErrorCode);
+            Assert.Equal(1, f.Scripts.Count("real"));
+        }
+        else
+        {
+            Assert.Equal("14:vip", await Result(f, run));
+            Assert.Equal(2, f.Scripts.Count("real"));
+            Assert.Equal(["discount|1|failed", "quote|1|retry", "quote|2|succeeded"], await Attempts(f, run));
+        }
+    }
+
     [Fact]
     [Trait("Case", "WF04")]
     public async Task Step_results_retries_and_failures_follow_the_attempt_budget()

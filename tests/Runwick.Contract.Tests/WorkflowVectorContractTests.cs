@@ -74,6 +74,9 @@ public sealed class WorkflowVectorContractTests
         Assert.Equal(S(input, "canonicalHex"), Hex(CanonicalEncoder.Encode(JsonPayloadScanner.Scan(payload))));
         Assert.Equal(S(input, "inputDigest"), Hex(WorkflowValues.InputDigest(payload)));
         Assert.Equal(S(input, "inputDigest"), Hex(WorkflowValues.InputDigest(Encoding.UTF8.GetBytes(S(input, "reordered")))));
+        var reusable = WorkflowValues.StepDigest("step", "charge", null, 0, "System.String", (S(input, "inputType"), Hex(WorkflowValues.InputDigest(payload))));
+        Assert.Equal(S(input, "reusableDigest"), Hex(reusable));
+        Assert.NotEqual(S(v.GetProperty("steps")[0], "stepDigest"), Hex(reusable));
         foreach (var s in input.GetProperty("starts").EnumerateArray())
         {
             var ticks = s.GetProperty("timeout").GetInt64();

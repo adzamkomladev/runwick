@@ -211,6 +211,8 @@
     "reordered": "{ \"note\": \"café\", \"n\": 7, \"script\": \"vector\" }",
     "canonicalHex": "060000000303000000016e04000000013703000000046e6f74650300000005636166c3a903000000067363726970740300000006766563746f72",
     "inputDigest": "e48c16d7a9c724207426c51b17f1572d8042d5e67d8f49dc218c251fd9891ebb",
+    "inputType": "Runwick.Harness.Workflows.SuiteWorkflow",
+    "reusableDigest": "41b754239f14c5f1e8f2321806b64f834c292e318e5a1d05638924aaa46649e7",
     "starts": [
       {
         "version": 1,

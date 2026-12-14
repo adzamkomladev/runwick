@@ -554,6 +554,29 @@ internal sealed class WorkflowContext : IWorkflowContext
         return Step(name, key, TypeName(typeof(T)), attention: false, body);
     }
 
+    public async Task<TResult> StepAsync<TInput, TResult>(string name, IWorkflowStep<TInput, TResult> step, TInput input, string? key = null)
+    {
+        var outcome = await Reusable(name, step, input, key, attention: true).ConfigureAwait(false);
+        return outcome.Value!;
+    }
+
+    public Task<StepOutcome<TResult>> TryStepAsync<TInput, TResult>(string name, IWorkflowStep<TInput, TResult> step, TInput input, string? key = null) =>
+        Reusable(name, step, input, key, attention: false);
+
+    Task<StepOutcome<TResult>> Reusable<TInput, TResult>(string name, IWorkflowStep<TInput, TResult> step, TInput input, string? key, bool attention)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (Latched)
+        {
+            return Never<StepOutcome<TResult>>();
+        }
+
+        var bytes = WorkflowValues.Serialize(input, typeof(TInput), WorkflowValues.MaxInputBytes, "step input");
+        var intent = (TypeName(typeof(TInput)), Convert.ToHexStringLower(WorkflowValues.InputDigest(bytes)));
+        return Step(name, key, TypeName(typeof(TResult)), attention,
+            context => step.RunAsync(WorkflowValues.Deserialize<TInput>(bytes)!, context), intent);
+    }
+
     /// <summary>
     /// A try's context. <see cref="Checkpoint"/> builds the fenced save of a success (step row, every try's attempt row, attributes) for a
     /// caller-transaction step (24 §15.3), which writes it in the user's transaction and sets <see cref="Saved"/> once that commit is known.
@@ -572,7 +595,8 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// One step call. <paramref name="attention"/> (<c>StepAsync</c>): a failure, saved or fresh, sets needs_attention at once, before its
     /// result is handed over, so a sibling wait cannot park the run first and no new effect starts beside it (24 §4).
     /// </summary>
-    Task<StepOutcome<T>> Step<T>(string name, string? key, string resultType, bool attention, Func<IStepContext, Task<StepResult<T>>> body)
+    Task<StepOutcome<T>> Step<T>(string name, string? key, string resultType, bool attention, Func<IStepContext, Task<StepResult<T>>> body,
+        (string Type, string Digest)? input = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (Latched)
@@ -584,6 +608,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         byte[] digest;
         int ordinal, occurrence;
         SavedStep? saved;
+        WaitRecord? retry;
         string[] observed;
         lock (_lock)
         {
@@ -591,20 +616,24 @@ internal sealed class WorkflowContext : IWorkflowContext
             occurrence = Next(_stepKind, name, key);
             ordinal = _ordinal++;
             id = WorkflowValues.Id(_stepKind + _scope, name, key, occurrence);
-            digest = WorkflowValues.StepDigest(_stepKind + _scope, name, key, occurrence, resultType);
+            digest = WorkflowValues.StepDigest(_stepKind + _scope, name, key, occurrence, resultType, input);
             Visit(id);
-            Visit(RetryWaitId(id, _run.AttemptCounts.GetValueOrDefault(id))); // its parked retry, if one is saved (24 §2.5)
+            var retryId = RetryWaitId(id, _run.AttemptCounts.GetValueOrDefault(id));
+            Visit(retryId);
+            _waits.TryGetValue(retryId, out retry);
             if (!_saved.TryGetValue(id, out saved))
             {
                 ReserveStep();
             }
         }
 
-        if (saved is not null && !saved.Digest.AsSpan().SequenceEqual(digest))
+        if ((saved is not null && !saved.Digest.AsSpan().SequenceEqual(digest))
+            || (saved is null && retry?.Digest is { Length: 64 } prior && !prior.AsSpan(32).SequenceEqual(digest)))
         {
             // Stop before any new effect: the code no longer matches the saved history (24 §2.4).
+            var change = saved is not null && saved.ResultType != resultType ? "result type" : "declared intent";
             Attention(RunwickErrorCodes.WorkflowReplayMismatch,
-                $"Step call '{name}' (occurrence {occurrence}) does not match the saved step '{saved.Name}': its result type changed.");
+                $"Step call '{name}' (occurrence {occurrence}) does not match the saved step '{name}': its {change} changed.");
             return Never<StepOutcome<T>>();
         }
 
@@ -633,7 +662,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
 
         // A parked retry keeps the dependencies of the first call (24 §19.8); a pending row (a compensatable effect) keeps its own.
-        var depends = saved?.DependsOn ?? (_waits.TryGetValue(RetryWaitId(id, _run.AttemptCounts.GetValueOrDefault(id)), out var retry) && retry.DependsOn is { } d ? d : observed);
+        var depends = saved?.DependsOn ?? retry?.DependsOn ?? observed;
         var shape = new SavedStep(id, ordinal, _stepKind, name, key, occurrence, digest, "", null, null, null, 0) { ResultType = resultType, DependsOn = depends };
         var admitted = new TaskCompletionSource<StepOutcome<T>?>(TaskCreationOptions.RunContinuationsAsynchronously);
         StepOutcome<T>? outcome = null;
@@ -1118,7 +1147,8 @@ internal sealed class WorkflowContext : IWorkflowContext
                     // The due time is saved with the tries, so a worker that dies before the park still waits for it (24 §2.5).
                     var wait = new WaitRecord(RetryWaitId(id, n), "retry", null, WorkflowValues.CeilMs(Now + result.Delay), "open", null)
                     {
-                        DependsOn = shape.DependsOn, Digest = RetryOwner(owner),
+                        // Until the step is saved, the retry is its only durable replay witness.
+                        DependsOn = shape.DependsOn, Digest = [.. RetryOwner(owner), .. shape.Digest],
                     };
                     await SaveTriesAsync(id, shape.Name, null, attempts, wait).ConfigureAwait(false);
                     Suspend(wait);
@@ -1196,7 +1226,7 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     /// <summary>A retry saved without an owner digest belongs to every phase.</summary>
     static bool Owned(WaitRecord retry, byte[] owner) =>
-        retry.Digest is not { Length: > 0 } digest || owner.AsSpan().SequenceEqual(digest);
+        retry.Digest is not { Length: > 0 } digest || (digest.Length is 32 or 64 && digest.AsSpan(0, 32).SequenceEqual(owner));
 
     static string? Truncate(string? text) => text is { Length: > 256 } ? text[..256] : text;
 

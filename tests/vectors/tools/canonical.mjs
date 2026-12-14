@@ -433,6 +433,10 @@ function workflowVectors() {
   const input = '{"script":"vector","n":7,"note":"caf\u00e9"}';
   const reordered = '{ "note": "café", "n": 7, "script": "vector" }';
   const inputDigest = digest("runwick.workflow-input.v1", parsePayload(Buffer.from(input, "utf8")));
+  const inputType = "Runwick.Harness.Workflows.SuiteWorkflow";
+  const reusableDigest = digest("runwick.workflow-step.v1", C.obj({
+    ...wfIdentity("step", "charge", null, 0), resultType: C.str("System.String"), inputType: C.str(inputType), input: C.str(inputDigest),
+  }));
   const start = (version, queue, timeout) => digest("runwick.workflow-start.v1",
     C.obj({ input: C.str(inputDigest), version: C.int(version), queue: C.str(queue), timeout: C.int(timeout) }));
   return {
@@ -441,7 +445,7 @@ function workflowVectors() {
       "runwick.workflow-input.v1", "runwick.workflow-start.v1", "runwick.workflow-effect.v1"],
     capabilities, steps, waits,
     input: {
-      payload: input, reordered, canonicalHex: encode(parsePayload(Buffer.from(input, "utf8"))).toString("hex"), inputDigest,
+      payload: input, reordered, canonicalHex: encode(parsePayload(Buffer.from(input, "utf8"))).toString("hex"), inputDigest, inputType, reusableDigest,
       starts: [[1, "default", -1], [2, "default", -1], [1, "bulk", -1], [1, "default", 864000000000]]
         .map(([version, queue, timeout]) => ({ version, queue, timeout, startDigest: start(version, queue, timeout) })),
     },
