@@ -455,7 +455,7 @@ public sealed class RedisWorkflowTests
         await using var f = await Start("wf_recwrap");
         var p = Probe(f);
         var scripts = new SuiteScripts();
-        scripts.Scripts["long"] = async (input, wf, _) => (await wf.WaitForEventAsync<string>("a", TimeSpan.FromMilliseconds(1000 + 500 * input.N))).Value ?? "-";
+        scripts.Scripts["long"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("a", TimeSpan.FromHours(1))).Value ?? "-";
         var runs = new List<WorkflowRunId>();
         await using (var w = Host(f, scripts))
         {
@@ -475,10 +475,18 @@ public sealed class RedisWorkflowTests
         var db = (await RedisServer.AdminAsync()).GetDatabase();
         async Task<JsonObject> Wait(WorkflowRunId run) => (await db.HashGetAllAsync(RedisServer.Key(f.Application, "wf:" + run.Value.ToString("N") + ":w")))
             .Select(e => JsonNode.Parse((string)e.Value!)!.AsObject()).Single(x => x["DueAt"] is not null);
-        async Task PastDue(WorkflowRunId run)
+        async Task FallDue(WorkflowRunId run)
         {
-            var due = DateTimeOffset.Parse((string)(await Wait(run))["DueAt"]!, System.Globalization.CultureInfo.InvariantCulture);
-            while (DateTimeOffset.UtcNow < due.AddMilliseconds(50))
+            // Schedule each crossing only after the preceding page. Under
+            // load all five original deadlines could precede the first scan.
+            await RedisWorkflowRows.UpdateDueAsync(f.Application,
+                "UPDATE runwick.wf_waits SET due_at = now() - @ago WHERE run_id = @r AND due_at IS NOT NULL",
+                [("ago", TimeSpan.FromMilliseconds(-100)), ("r", run.Value)]);
+            var wait = await Wait(run);
+            Assert.Equal("open", (string?)wait["State"]);
+            var due = DateTimeOffset.Parse((string)wait["DueAt"]!, System.Globalization.CultureInfo.InvariantCulture);
+            var server = db.Multiplexer.GetServer(db.Multiplexer.GetEndPoints()[0]);
+            while (await server.TimeAsync() < due.UtcDateTime)
             {
                 await Task.Delay(20, Ct);
             }
@@ -489,13 +497,13 @@ public sealed class RedisWorkflowTests
 
         // r3-redis B2: a page of one passes the first due wait while its timer is healthy; then that timer is lost while one more wait
         // falls due before every pass. A sweep whose cutoff moved with each pass would follow them and never come back.
-        await PastDue(runs[0]);
+        await FallDue(runs[0]);
         Assert.Equal(0, await store.RepairAsync(1, CancellationToken.None));
         await LoseJobAsync(f, (string)(await Wait(runs[0]))["TimerJob"]!);
         var repaired = 0;
         foreach (var run in runs.Skip(1))
         {
-            await PastDue(run);
+            await FallDue(run);
             repaired += await store.RepairAsync(1, CancellationToken.None);
         }
 

@@ -254,9 +254,9 @@ internal static class RedisWorkflowRows
         DateTimeOffset to;
         switch (normalized)
         {
-            case "UPDATE runwick.wf_waits SET due_at = (SELECT min(due_at) FROM runwick.wf_waits WHERE due_at IS NOT NULL) WHERE due_at IS NOT NULL":
+            case "UPDATE runwick.wf_waits SET due_at = @due WHERE due_at IS NOT NULL":
                 waits = await Due(runs).ConfigureAwait(false);
-                to = waits.Min(w => DateTimeOffset.Parse((string)w.Wait["DueAt"]!, CultureInfo.InvariantCulture));
+                to = (DateTimeOffset)parameters.Single(p => p.Name == "due").Value;
                 break;
             case "UPDATE runwick.wf_waits SET due_at = now() - @ago WHERE run_id = @r AND due_at IS NOT NULL":
                 waits = await Due([((Guid)parameters.Single(p => p.Name == "r").Value).ToString("N")]).ConfigureAwait(false);

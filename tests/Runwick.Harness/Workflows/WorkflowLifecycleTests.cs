@@ -575,13 +575,31 @@ public abstract class WorkflowLifecycleTestsBase
         await w.DisposeAsync();
     }
 
+    static async Task LoseTimerAsync(DriverFixture f, IJobControl control, WorkflowRunId run)
+    {
+        var timers = await Text(f, """
+            SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j
+            WHERE j.state = 'pending' AND j.job_id = (SELECT timer_job FROM runwick.wf_waits WHERE run_id = @r)
+            """, run);
+        var parts = Assert.Single(timers).Split('|');
+        Assert.Equal("cancelled", (await control.CancelAsync(new JobTarget(new JobId(Guid.Parse(parts[0])), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+            long.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture)), new ManagementActor("test", null, "test"), "test")).Effect);
+    }
+
+    static Task MakeTimersDueAsync(DriverFixture f)
+    {
+        var due = DateTimeOffset.UtcNow.AddMinutes(-1);
+        return TextAsync(f, "UPDATE runwick.wf_waits SET due_at = @due WHERE due_at IS NOT NULL",
+            ("due", f.Kind == StoreKind.Sqlite ? due.ToUnixTimeMilliseconds() : (object)due));
+    }
+
     [Fact]
     [Trait("Case", "WF-RECOVERY-TIMER")]
     public async Task Recovery_restages_a_lost_timer_of_a_parked_run_and_the_timeout_then_fires()
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfrectimer"), Kind);
         var scripts = new LifeScripts();
-        scripts.Scripts["timer"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("never", TimeSpan.FromSeconds(1))).Value ?? "timed out";
+        scripts.Scripts["timer"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("never", TimeSpan.FromHours(1))).Value ?? "timed out";
         WorkflowRunId run;
         await using (var w = Host(f, scripts))
         {
@@ -594,15 +612,8 @@ public abstract class WorkflowLifecycleTestsBase
         await using var w2 = Host(f, scripts);
         var store = w2.Services.GetRequiredService<IWorkflowStore>();
         var control = w2.Services.GetRequiredService<IJobControl>();
-        var timers = await Text(f, """
-            SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j
-            WHERE j.state = 'pending' AND j.job_id = (SELECT timer_job FROM runwick.wf_waits WHERE run_id = @r)
-            """, run);
-        var parts = Assert.Single(timers).Split('|');
-        Assert.Equal("cancelled", (await control.CancelAsync(new JobTarget(new JobId(Guid.Parse(parts[0])), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
-            long.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture)), new ManagementActor("test", null, "test"), "test")).Effect);
-
-        await Task.Delay(TimeSpan.FromSeconds(1.2));
+        await LoseTimerAsync(f, control, run);
+        await MakeTimersDueAsync(f);
         var repaired = 0;
         for (var i = 0; i < 3; i++)
         {
@@ -620,7 +631,7 @@ public abstract class WorkflowLifecycleTestsBase
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfrecpage"), Kind);
         var scripts = new LifeScripts();
-        scripts.Scripts["one"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("a", TimeSpan.FromSeconds(1))).Value ?? "-";
+        scripts.Scripts["one"] = async (_, wf, _) => (await wf.WaitForEventAsync<string>("a", TimeSpan.FromHours(1))).Value ?? "-";
         WorkflowRunId first, second;
         await using (var w = Host(f, scripts))
         {
@@ -637,20 +648,11 @@ public abstract class WorkflowLifecycleTestsBase
         var control = w2.Services.GetRequiredService<IJobControl>();
         foreach (var run in new[] { first, second })
         {
-            foreach (var row in await Text(f, """
-                SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j
-                WHERE j.state = 'pending' AND j.job_id IN (SELECT timer_job FROM runwick.wf_waits WHERE run_id = @r)
-                """, run))
-            {
-                var parts = row.Split('|');
-                Assert.Equal("cancelled", (await control.CancelAsync(new JobTarget(new JobId(Guid.Parse(parts[0])), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
-                    long.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture)), new ManagementActor("test", null, "test"), "test")).Effect);
-            }
+            await LoseTimerAsync(f, control, run);
         }
 
-        await Text(f, "UPDATE runwick.wf_waits SET due_at = (SELECT min(due_at) FROM runwick.wf_waits WHERE due_at IS NOT NULL) WHERE due_at IS NOT NULL", first);
+        await MakeTimersDueAsync(f);
         Assert.Equal(["1"], await Text(f, "SELECT count(DISTINCT due_at) FROM runwick.wf_waits WHERE due_at IS NOT NULL AND run_id <> @r", new WorkflowRunId(Guid.Empty)));
-        await Task.Delay(TimeSpan.FromSeconds(1.2));
 
         // Pages of one: the second page continues after the first wait's full key instead of skipping the tied one.
         var repaired = 0;
@@ -703,15 +705,7 @@ public abstract class WorkflowLifecycleTestsBase
 
         // Then its timer job is lost, while one more wait falls due before every pass: each would fill the next page, and a sweep
         // without a fixed end would follow them forever and never come back to the lost timer.
-        foreach (var row in await Text(f, """
-            SELECT j.job_id::text || '|' || j.generation || '|' || j.revision FROM runwick.jobs j
-            WHERE j.state = 'pending' AND j.job_id = (SELECT timer_job FROM runwick.wf_waits WHERE run_id = @r)
-            """, runs[0]))
-        {
-            var parts = row.Split('|');
-            Assert.Equal("cancelled", (await control.CancelAsync(new JobTarget(new JobId(Guid.Parse(parts[0])), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
-                long.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture)), new ManagementActor("test", null, "test"), "test")).Effect);
-        }
+        await LoseTimerAsync(f, control, runs[0]);
 
         var repaired = 0;
         foreach (var run in runs.Skip(1))
