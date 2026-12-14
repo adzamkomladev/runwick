@@ -24,8 +24,15 @@ now selects the timed record, even after resolution. The timeout and
 pause sweeps recheck that deadline after the transition. The Debug
 solution build had zero warnings or errors; both sweeps and the
 two-operator race passed 9/9 across the three stores with three seeds
-each (`sweep-deadline` TRX). This does not explain the earlier SQLite
-read timeout or replace the 100-seed sweep.
+each (`sweep-deadline` TRX).
+
+The [100-seed confirmation](evidence/workflows-post-base/selected-runs.json)
+reused that Debug build with Contract sources matching `fcff0ee2`.
+Signal versus timeout and pause versus timer passed on every provider.
+SQLite also passed the two-operator sweep. This covers 700 seeded
+executions in seven provider/scenario rows without retries: SQLite
+3/3 in 8m15s, PostgreSQL 2/2 in 8m11s and Redis 2/2 in 9m41s.
+The original SQLite read timeout remains unexplained.
 
 The Contract gate now requires all seven race scenarios for the
 selected store. Offline, the `3c805468` Contract TRX passed all three
