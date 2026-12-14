@@ -260,11 +260,16 @@ def valid_recovery(j):
 
 def valid_replay(r, j):
     keyed = r["test"] == "keyed"
+    archive = r["test"] == "archive"
+    tails = int(r["arm"][1:]) if archive else 0
     width = int(r["arm"][1:]) if keyed else 1
-    checkpoints = 100 if keyed else int(r["arm"][1:])
+    checkpoints = 100 if keyed else 10 if archive else int(r["arm"][1:])
     runs = {1: 20, 10: 20, 100: 5, 1000: 1} if meta["quick"] else {1: 200, 10: 200, 100: 100, 1000: 20}
     n = (2 if meta["quick"] else 20) if keyed else runs[checkpoints]
+    if archive:
+        n = 2 if meta["quick"] else 100
     return (j.get("seeded") is True and j.get("parkedBeforeWarm") is True
+            and value(j, "archivedTailsPerRun", "") == tails and value(j, "distinctBodies", "") == n * (checkpoints + tails + 2)
             and value(j, "fanOut", "") == width and value(j, "checkpoints", "") == checkpoints
             and all(value(j, key, "") == n for key in ("runs", "cold.signalToResumeMs.count", "warm.signalToResumeMs.count",
                                                        "safety.storeCompleted", "safety.observedCompleted"))
@@ -328,7 +333,7 @@ plans = {
     "b": {"drain": ["job", "wf1", "wf10", "wf100"]},
     "c": {f"steady-r{30 if quick else meta['rate']}-body{body}": ["job", "wf", "mixed"] for body in (0, 10)},
     "d": {"parked": ["p200", "p2000"] if quick else ["p1000", "p100000"]},
-    "e": {"resume": ["k1", "k10", "k100", "k1000"], "keyed": ["w32", "w100"]},
+    "e": {"resume": ["k1", "k10", "k100", "k1000"], "keyed": ["w32", "w100"], "archive": ["a1", "a10"]},
     "f": {f"viewers-s{steps}": ["alone", "viewers"] for steps in (1, 3)},
     "g": {"overload": ["g"]},
 }
@@ -397,6 +402,10 @@ for test, arms in rows.items():
         arm_path = "committedStepsPerSec" if meta["scenario"] == "b" and arm.startswith("wf") else path
         a["pairedRatio"] = paired(valid if arm != base else [], base_by_round, arm_path, path)
         ratio = "baseline" if arm == base else spread(a["pairedRatio"])
+        if test == "archive" and arm != base:
+            warm = "warm.signalToResumeMs.p99"
+            a["warmP99Ratio"] = paired(valid, base_by_round, warm, warm)
+            ratio += f"<br>warm p99: {spread(a['warmP99Ratio'])}"
         if meta["scenario"] == "a" and arm != base:
             # Compare tails within each round: a ratio of independently
             # pooled medians can include rounds whose control was refused.

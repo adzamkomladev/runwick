@@ -9,7 +9,7 @@
 #   b  1 no-op inline step vs 1 no-op job, then 10 and 100 steps with 128-byte results     metric: jobs or workflows/s, committed steps/s
 #   c  fixed-rate jobs, workflows and alternating mixed offers, no-op and 10 ms bodies      metric: completions/s, offer->completion p99
 #   d  1,000 vs 100,000 parked runs, the same 100 due at once, random early signals        metric: timer due-to-claim p99 (store times)
-#   e  resume after 1/10/100/1,000 checkpoints, plus keyed waves of 32 and 100              metric: signal->resume p99, bytes decoded
+#   e  resume after 1/10/100/1,000 checkpoints, keyed waves and 1 vs 10 archived tails    metric: signal->resume p99, bytes decoded
 #   f  1 and 3 steps, two versions, alone vs 20 viewers + compare + collector              metric: throughput ratio, viewer p95/p99
 #   g  150% of WF22_RATE, then 100%, one of two worker processes SIGKILLed and replaced      metric: recovery seconds, reconcile
 #
@@ -167,7 +167,9 @@ case $scenario in
       tests+=("resume|k1|k1=cand:$e --checkpoints 1 --runs 200 k10=cand:$e --checkpoints 10 --runs 200 k100=cand:$e --checkpoints 100 --runs 100 k1000=cand:$e --checkpoints 1000 --runs 20")
     fi
     wave="$e --checkpoints 100 --runs $(q 2 20) --body-ms 10"
-    tests+=("keyed|w32|w32=cand:$wave --fan-out 32 w100=cand:$wave --fan-out 100") ;;
+    tests+=("keyed|w32|w32=cand:$wave --fan-out 32 w100=cand:$wave --fan-out 100")
+    archive="$e --checkpoints 10 --runs $(q 2 100)"
+    tests+=("archive|a1|a1=cand:$archive --archived-tails 1 a10=cand:$archive --archived-tails 10") ;;
   f)
     n=$(q 1000 20000)
     f="wf --scenario f --arm wf --slots $slots --result-bytes 128"

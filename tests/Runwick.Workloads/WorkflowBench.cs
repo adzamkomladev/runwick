@@ -24,6 +24,9 @@ public sealed record WfBenchRun(long Id, int Steps, int ResultBytes, double Body
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int FanOut { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ArchiveTail { get; init; }
 }
 
 internal sealed class WfBenchHandler(WfProbe probe) : IWorkflowHandler<WfBenchRun, int>
@@ -37,6 +40,17 @@ internal sealed class WfBenchHandler(WfProbe probe) : IWorkflowHandler<WfBenchRu
             var suffix = i.ToString(CultureInfo.InvariantCulture);
             var keyed = input.FanOut > 1;
             var name = keyed ? "part" : "s" + suffix;
+            if (input.ArchiveTail && i == input.Steps - 1)
+            {
+                // Reruns intentionally repeat just this body with a new key.
+                // Reusing a prior generation's key must still fail safety.
+                return wf.StepAsync(name, step =>
+                {
+                    probe.Body(run, "tail:" + step.IdempotencyKey);
+                    return Task.FromResult(result);
+                });
+            }
+
             return wf.StepAsync(name, async () =>
             {
                 probe.Body(run, keyed ? "part:" + suffix : name);
@@ -1026,11 +1040,64 @@ internal static partial class WorkflowBench
 
     // ------------------------------------------------------------------------------------------------------------------- E
 
+    static async Task ArchiveTailAsync(IServiceProvider sp, WfProbe probe, Guid[] runs, int k, int archives, int callers)
+    {
+        var session = sp.GetRequiredService<IManagementSession>();
+        var operatorCaller = new ManagementCaller(new ManagementActor("svc:wf22", null, "host"),
+            [new ManagementGrant(ManagementPermissions.WorkflowsRead), new ManagementGrant(ManagementPermissions.WorkflowsRerun)]);
+        var tails = new string[runs.Length];
+        await ParallelAsync(runs.Length, callers, async i =>
+        {
+            var page = await session.ListWorkflowStepsAsync(Reader, runs[i], limit: 100).ConfigureAwait(false);
+            tails[i] = page.Items.Single(s => s.Name == "s" + (k - 1).ToString(CultureInfo.InvariantCulture)).StepId;
+        }).ConfigureAwait(false);
+        for (var generation = 1; generation <= archives; generation++)
+        {
+            await ParallelAsync(runs.Length, callers, async i =>
+            {
+                var detail = await session.GetWorkflowAsync(Reader, runs[i]).ConfigureAwait(false);
+                if (detail.Run.State != "waiting" || detail.Run.Generation != generation)
+                {
+                    throw new InvalidOperationException("Archive seeding did not reach the expected generation.");
+                }
+
+                var command = new WorkflowControlRequest(Guid.NewGuid(), detail.Run.Revision, generation, "WF22 archived tail")
+                    { StepId = tails[i], Acknowledge = true };
+                var reply = await session.ControlWorkflowAsync(operatorCaller, runs[i], "rerun", command).ConfigureAwait(false);
+                if (!reply.Succeeded)
+                {
+                    throw new InvalidOperationException("Archive rerun failed: " + reply.Code);
+                }
+            }).ConfigureAwait(false);
+            if (!await WaitUntilAsync(() => probe.Counts.Counter("parked:single") == (generation + 1L) * runs.Length,
+                TimeSpan.FromSeconds(120)).ConfigureAwait(false))
+            {
+                throw new TimeoutException("Rerun did not park after archiving a tail.");
+            }
+        }
+
+        await ParallelAsync(runs.Length, callers, async i =>
+        {
+            var tail = await session.GetWorkflowStepAsync(Reader, runs[i], tails[i]).ConfigureAwait(false);
+            if (tail.Step.Generation != archives + 1 || tail.Attempts.Count != 1
+                || !tail.Superseded.Where(s => s.State == "succeeded").Select(s => s.Generation).Order().SequenceEqual(Enumerable.Range(1, archives)))
+            {
+                throw new InvalidOperationException("Archived tail generations do not match the requested population.");
+            }
+        }).ConfigureAwait(false);
+    }
+
     static async Task<int> ResumeAsync(Args a, string store, WfProbe probe, JsonObject result)
     {
         var k = a.Int("checkpoints", 10);
         var m = a.Int("runs", 100);
         var width = a.Int("fan-out", 1);
+        var archives = a.Int("archived-tails", 0);
+        if (archives is < 0 or > 100 || (archives > 0 && (width != 1 || k > 100 || a.Double("body-ms", 0) != 0)))
+        {
+            throw new ArgumentException("Archived replay needs 1–100 sequential no-op checkpoints and at most 100 archived tails.");
+        }
+
         if (k is < 1 or > 9998 || m < 1 || width < 1 || width > k)
         {
             throw new ArgumentException("E needs positive runs, 1–9998 checkpoints and a fan-out between 1 and the checkpoint count.");
@@ -1048,10 +1115,17 @@ internal static partial class WorkflowBench
         probe.Phase = "seed:";
         var runs = new Guid[m];
         var seed = Stopwatch.StartNew();
-        await ParallelAsync(m, SeedCallers(a, result, 16), async i => runs[i] = (await client.StartAsync(
+        var callers = SeedCallers(a, result, 16);
+        await ParallelAsync(m, callers, async i => runs[i] = (await client.StartAsync(
             new WfBenchRun(i, k, a.Int("result-bytes", 128), a.Double("body-ms", 0), pad, Waits: 2)
-            { FanOut = width == 1 ? 0 : width }).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
+            { FanOut = width == 1 ? 0 : width, ArchiveTail = archives > 0 }).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
         var seeded = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= m, TimeSpan.FromSeconds(Math.Max(120, m * k / 20.0))).ConfigureAwait(false);
+        if (seeded && archives > 0)
+        {
+            await ArchiveTailAsync(setup.Provider, probe, runs, k, archives, callers).ConfigureAwait(false);
+        }
+
+        result["archivedTailsPerRun"] = archives;
         result["seedSeconds"] = Math.Round(seed.Elapsed.TotalSeconds, 2);
         result["seeded"] = seeded;
         await StopAsync(first).ConfigureAwait(false);
@@ -1100,7 +1174,7 @@ internal static partial class WorkflowBench
         }
 
         var (coldLatency, coldCalls, coldDone) = await Phase("cold", 1).ConfigureAwait(false);
-        var parked = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= 2L * m, TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+        var parked = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") == (2L + archives) * m, TimeSpan.FromSeconds(60)).ConfigureAwait(false);
         result["parkedBeforeWarm"] = parked;
         if (!coldDone || !parked)
         {
@@ -1127,7 +1201,8 @@ internal static partial class WorkflowBench
         result["latencies"] = probe.LatenciesJson();
         result["safety"] = await SafetyAsync(cold, probe, m, k + 2, a).ConfigureAwait(false);
         await StopAsync(hosted).ConfigureAwait(false);
-        return warmDone && settled && probe.Bodies.Count == (long)m * (k + 2) ? 0 : 1;
+        result["distinctBodies"] = probe.Bodies.Count;
+        return warmDone && settled && probe.Bodies.Count == (long)m * (k + archives + 2) ? 0 : 1;
     }
 
     // ------------------------------------------------------------------------------------------------------------------- G
