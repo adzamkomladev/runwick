@@ -62,7 +62,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     /// </summary>
     [Flags]
     internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, Meta = 63, Results = 64, Consumed = 128,
-        All = 255, PendingCount = 256 }
+        PendingCount = 256, MessageIds = 512 }
 
     /// <summary>What one transition read and will write. Writes to a run's keys mark the run, whose <c>cas</c> then moves by one.</summary>
     internal sealed class Wx(CancellationToken ct)
@@ -402,6 +402,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             commands.Add(("G", key, field, ""));
         }
 
+        if (parts.HasFlag(Parts.MessageIds))
+        {
+            commands.Add(("K", Sub(id, 'c'), "", ""));
+        }
+
         if (parts.HasFlag(Parts.PendingCount))
         {
             commands.Add(("D", Sub(id, 'i'), "", ""));
@@ -418,6 +423,18 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         var run = new WfRun(id, Dec<WfRunDoc>(doc), long.Parse((string)head["cas"]!, CultureInfo.InvariantCulture),
             head.TryGetValue("input", out var input) ? (byte[])input! : [], head.TryGetValue("owner", out var owner) ? (string?)owner : null);
         run.Indexed = IndexMembers(id, run.Doc);
+        if (parts.HasFlag(Parts.MessageIds))
+        {
+            foreach (var field in (RedisResult[])a[order.Count + 1 + fields.Length]!)
+            {
+                var key = (string)field!;
+                if (key.StartsWith("m:", StringComparison.Ordinal))
+                {
+                    run.MessageIds.Add(key[2..]);
+                }
+            }
+        }
+
         if (parts.HasFlag(Parts.PendingCount))
         {
             run.PendingCount = (long)a[^1];
@@ -455,11 +472,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
                 case 'i' or 'c':
                     foreach (var (k, v) in map)
                     {
-                        if (k.StartsWith("m:", StringComparison.Ordinal))
-                        {
-                            run.MessageSeq[k[2..]] = long.Parse((string)v!, CultureInfo.InvariantCulture);
-                        }
-                        else
+                        if (!k.StartsWith("m:", StringComparison.Ordinal))
                         {
                             var m = Dec<WfMessage>(v);
                             run.Inbox[m.Seq] = m;
@@ -1185,7 +1198,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
         CancellationToken ct) => Do("WorkflowContinue", async wx =>
     {
-        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Inbox | Parts.Consumed | Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
+        var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Inbox | Parts.MessageIds | Parts.Attrs | Parts.Waits).ConfigureAwait(false), runId, attemptId);
         var d = run.Doc;
         if (d.AbandonReason is not null || LatchIfDue(wx, run))
         {
@@ -1215,7 +1228,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         // Every other message ID of the chain stays a duplicate for the successor (24 §9): a resend after a lost reply is not delivered
         // again. 0 marks an ID with no message in this member.
         var carried = run.Inbox.Values.Where(m => m.ConsumedBy == "continued").Select(m => m.MessageId).ToHashSet(StringComparer.Ordinal);
-        foreach (var id in run.MessageSeq.Keys.Where(id => !carried.Contains(id)))
+        foreach (var id in run.MessageIds.Where(id => !carried.Contains(id)))
         {
             wx.HSet(Sub(successor.RunId, 'c'), "m:" + id, "0");
         }
@@ -1296,7 +1309,6 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         {
             Seq = seq, MessageId = messageId, EventName = eventName, CorrelationId = correlationId, Payload = payload, AcceptedAt = wx.Now,
         });
-        run.MessageSeq[messageId] = seq;
         wx.HSet(Sub(runId, 'c'), "m:" + messageId, seq.ToString(CultureInfo.InvariantCulture));
         if (run.Doc.State != "waiting" || wait is null)
         {
@@ -1624,7 +1636,7 @@ internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[] input, strin
 
     public SortedDictionary<long, WfMessage> Inbox { get; } = [];
 
-    public Dictionary<string, long> MessageSeq { get; } = new(StringComparer.Ordinal);
+    public List<string> MessageIds { get; } = [];
 
     public Dictionary<string, string> Attributes { get; } = new(StringComparer.Ordinal);
 

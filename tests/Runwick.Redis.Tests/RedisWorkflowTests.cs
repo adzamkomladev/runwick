@@ -234,7 +234,28 @@ public sealed class RedisWorkflowTests
         var run = (await Client(w).StartAsync(new SuiteWorkflow("pause"))).RunId;
         await WaitRunState(p, run, "waiting");
         var pause = await Cmd(run);
-        var applied = await control.PauseAsync(pause);
+        // A separate operator host has no concurrent worker reads. Even with
+        // substantial history a pause must not fetch any of the record hashes.
+        await using var op = Host(f, scripts, "operator");
+        var client = op.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var keys = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var prefix = "wf:" + run.Value.ToString("N");
+        client.Traced = (script, args, _) =>
+        {
+            if (script.Name == "wf_read")
+            {
+                foreach (var arg in args)
+                {
+                    if ((string?)arg is { } key && key.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        keys.Enqueue(key);
+                    }
+                }
+            }
+        };
+        var applied = await op.Services.GetRequiredService<IWorkflowControl>().PauseAsync(pause);
+        client.Traced = null;
+        Assert.Equal([prefix], keys.Distinct());
         Assert.True(applied is { Status: StoreStatus.Applied, Value.Effect: "paused" }, applied.ToString());
         var replay = await control.PauseAsync(pause);
         Assert.True(replay is { Status: StoreStatus.Applied, Replayed: true } && replay.Value!.Revision == applied.Value!.Revision, replay.ToString());

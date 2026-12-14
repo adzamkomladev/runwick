@@ -2,6 +2,7 @@
 -- under the application's prefix and only wf:* or job:*:
 --   H key       → HGETALL key
 --   D key       → HLEN key (pending signal count without payloads)
+--   K key       → HKEYS key (continuation deduplication without consumed payloads)
 --   G key field → HGET key field (nil when absent)
 --   L key from limit → the members after from (exclusive, '' = first) of a lexical sorted set, ascending, at most limit
 --   R key prefix limit → the members starting with prefix, descending, at most limit
@@ -31,6 +32,8 @@ while i <= n do
     out[#out + 1] = redis.call('HGETALL', k)
   elseif kind == 'D' then
     out[#out + 1] = redis.call('HLEN', k)
+  elseif kind == 'K' then
+    out[#out + 1] = redis.call('HKEYS', k)
   elseif kind == 'G' then
     -- Replay requests up to 16 adjacent fields of the result hash. Keep the
     -- ownership check and all values in this script, preserving nil positions.

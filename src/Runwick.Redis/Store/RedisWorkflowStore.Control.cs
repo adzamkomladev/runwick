@@ -84,7 +84,18 @@ internal sealed partial class RedisWorkflowStore
     async Task<Decision> DecideAsync(Wx wx, WorkflowCommand c, WorkflowAction a)
     {
         var id = c.RunId;
-        if (await ReadRunAsync(wx, id, Parts.All).ConfigureAwait(false) is not { } run || run.Doc.Application != App)
+        // A pause/resume needs only the run header; cancellation and an early
+        // wake also need waits. Only a rerun relinks consumed deliveries.
+        var parts = a.Kind switch
+        {
+            WorkflowAction.Cancel or WorkflowAction.Wake => Parts.Waits,
+            WorkflowAction.RetryStep or WorkflowAction.SupplyResult or WorkflowAction.Compensate => Parts.Steps | Parts.Superseded,
+            WorkflowAction.Rerun => Parts.Steps | Parts.Superseded | Parts.Waits | Parts.Results | Parts.Consumed,
+            WorkflowAction.Fork => Parts.Steps | Parts.Waits | Parts.Results | Parts.Attrs,
+            WorkflowAction.EditAndRerun => Parts.Attrs,
+            _ => Parts.None,
+        };
+        if (await ReadRunAsync(wx, id, parts).ConfigureAwait(false) is not { } run || run.Doc.Application != App)
         {
             return No(StoreStatus.NotFound, RunwickErrorCodes.WorkflowNotFound);
         }
