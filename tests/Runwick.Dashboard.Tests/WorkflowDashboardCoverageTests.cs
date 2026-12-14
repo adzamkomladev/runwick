@@ -95,6 +95,66 @@ public sealed class WorkflowDashboardCoverageTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF14")]
+    [Trait("Case", "WF17")]
+    public async Task Workerless_and_mounted_dashboards_agree_on_history_and_only_registered_hosts_accept_typed_input(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("dwf_hosts"), kind);
+        await using var mounted = await DashHost.StartAsync(f, workflows: true, jobs: false,
+            register: r => r.AddWorker(w => w.Pool("orders", p => p.Queue("default", 1).FixedConcurrency(1))));
+        await using var standalone = await DashHost.StartAsync(f, workflows: true);
+        await using var storedOnly = await DashHost.StartAsync(f);
+        mounted.Scripts.Scripts["done"] = async (_, wf, _) =>
+            await wf.StepAsync("charge", () => Task.FromResult("secret-charge-" + mounted.Scripts.Hit("charge")));
+        const string list = "/runwick/workflows";
+        var command = Guid.NewGuid();
+        var body = new { name = "test.suite", version = 1, input = new { script = "done", note = "secret-input" }, businessId = "host-order" };
+        var producer = standalone.Browser(Users.Admin);
+        await producer.LoadAsync(list);
+        var started = await producer.PostAsync(list + ":start", body, command);
+        Assert.Equal(HttpStatusCode.SeeOther, started.StatusCode);
+        var url = started.Headers.Location!.OriginalString;
+        var run = Guid.Parse(url.Split('/')[^1]);
+        await WaitState(mounted, run, "completed");
+        var expected = await Detail(mounted, run);
+        foreach (var host in new[] { mounted, standalone, storedOnly })
+        {
+            var registered = host != storedOnly;
+            var browser = host.Browser(Users.Admin);
+            var (_, html, page) = await browser.LoadAsync(list);
+            var type = Assert.Single(page.Props().GetProperty("types").EnumerateArray());
+            Assert.Equal("test.suite", type.GetProperty("name").GetString());
+            Assert.Equal(registered, type.GetProperty("registered").GetBoolean());
+            var actions = type.GetProperty("actions").EnumerateArray().Select(a => a.GetString()).ToArray();
+            Assert.Equal(registered, actions.Contains("start"));
+            Assert.Equal(registered, actions.Contains("edit-and-rerun"));
+            var detail = (await browser.VisitJsonAsync(url)).Props();
+            var current = detail.GetProperty("run");
+            Assert.Equal(expected.Run.Revision, current.GetProperty("run").GetProperty("revision").GetInt64());
+            Assert.Equal("completed", current.GetProperty("run").GetProperty("state").GetString());
+            Assert.Equal(registered, current.GetProperty("allowedActions").EnumerateArray().Any(a => a.GetString() == "edit-and-rerun"));
+            Assert.Equal("charge", Assert.Single(Items(detail, "steps")).GetProperty("name").GetString());
+            Assert.DoesNotContain("secret-", html + detail.GetRawText(), StringComparison.Ordinal);
+            if (registered)
+            {
+                var replay = await browser.PostAsync(list + ":start", body, command);
+                Assert.Equal(started.Headers.Location, replay.Headers.Location);
+            }
+            else
+            {
+                var refused = await browser.PostAsync(list + ":start", body with { businessId = "other" }, Guid.NewGuid());
+                Assert.NotEqual(HttpStatusCode.SeeOther, refused.StatusCode);
+                var outcome = (await Browser.JsonAsync(refused)).Props().GetProperty("outcome");
+                Assert.Equal(RunwickErrorCodes.WorkflowNotRegistered, outcome.GetProperty("code").GetString());
+            }
+        }
+
+        Assert.Equal(1, mounted.Scripts.Count("charge"));
+        Assert.Equal(1, Assert.Single(await Session(standalone).ListWorkflowTypesAsync(Admin, Ct)).Runs);
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF38")]
     public async Task Workflow_group_progress_over_dashboard(StoreKind kind)
     {

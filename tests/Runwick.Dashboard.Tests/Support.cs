@@ -79,7 +79,7 @@ internal sealed class DashHost : IAsyncDisposable
     public static async Task<DashHost> StartAsync(DriverFixture? f, Action<WebApplicationBuilder>? services = null, Action<WebApplication>? before = null,
         Action<WebApplication>? routes = null, bool api = false, Action<ManagementOptions>? limits = null, Action<DashboardOptions>? mount = null,
         string path = "/runwick", bool map = true, string? contentRoot = null, bool dashboard = true, bool workflows = false,
-        Action<RunwickBuilder>? register = null)
+        Action<RunwickBuilder>? register = null, bool jobs = true)
     {
         var grants = Users.Seeded();
         var scripts = new SuiteScripts();
@@ -93,7 +93,11 @@ internal sealed class DashHost : IAsyncDisposable
             b.Services.AddRunwick(r =>
             {
                 f.UseStore(r.Application(f.Application), "dash");
-                Jobs(r);
+                if (jobs)
+                {
+                    Jobs(r);
+                }
+
                 register?.Invoke(r);
                 if (workflows)
                 {
