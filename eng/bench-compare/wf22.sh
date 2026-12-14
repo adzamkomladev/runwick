@@ -39,9 +39,16 @@ here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
 export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_NOLOGO=1 DOTNET_gcServer=1
 commit=$(git -C "$root" rev-parse --short HEAD)
 evidence=${evidence:-$root/docs/reports/evidence/wf22/$commit/$store-$scenario-$(date -u +%Y%m%dT%H%M%SZ)}
-mkdir -p "$evidence"
+mkdir -p "$evidence" || exit 2
+if [[ -e $evidence/meta.json || -e $evidence/runs.jsonl ]]; then
+  echo "evidence already exists: $evidence" >&2
+  exit 2
+fi
 dll=${WF22_DLL:-$root/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll}
-[[ -f $dll ]] || (cd "$root" && dotnet build tests/Runwick.Workloads -c Release >/dev/null && dotnet build-server shutdown >/dev/null)
+if [[ -z ${WF22_DLL:-} ]]; then
+  dotnet build "$root/tests/Runwick.Workloads" -c Release >&2 || exit 2
+fi
+[[ -f $dll ]] || { echo "missing candidate: $dll" >&2; exit 2; }
 rate=${WF22_RATE:-200}; slots=${WF22_SLOTS:-16}
 read -ra extra <<< "${WF22_EXTRA:-}"
 
@@ -115,7 +122,7 @@ case $scenario in
   e)
     e="wf --scenario e --slots $slots --result-bytes 128"
     if ((quick)); then
-      tests+=("resume|k1|k1=cand:$e --checkpoints 1 --runs 20 k10=cand:$e --checkpoints 10 --runs 20 k100=cand:$e --checkpoints 100 --runs 5")
+      tests+=("resume|k1|k1=cand:$e --checkpoints 1 --runs 20 k10=cand:$e --checkpoints 10 --runs 20 k100=cand:$e --checkpoints 100 --runs 5 k1000=cand:$e --checkpoints 1000 --runs 1")
     else
       tests+=("resume|k1|k1=cand:$e --checkpoints 1 --runs 200 k10=cand:$e --checkpoints 10 --runs 200 k100=cand:$e --checkpoints 100 --runs 100 k1000=cand:$e --checkpoints 1000 --runs 20")
     fi ;;
@@ -131,6 +138,19 @@ esac
 
 load() { echo "{\"uptime\": \"$(uptime | sed 's/"//g')\", \"loadavg\": \"$(cut -d' ' -f1-3 /proc/loadavg)\", \"cores\": $(nproc)}"; }
 runs="$evidence/runs.jsonl"
+# Record the planned arms before starting any worker. A truncated ledger can
+# otherwise look like a complete screen, even if a whole arm never ran.
+python3 - "${tests[@]}" > "$evidence/plan.json" <<'PY' || exit 2
+import json, re, sys
+plan = {}
+for spec in sys.argv[1:]:
+    name, base, args = spec.split("|", 2)
+    arms = re.findall(r"(?:^| )([a-z0-9]+)=(?:cand|ctrl):", args)
+    if not arms or arms[0] != base or len(set(arms)) != len(arms):
+        sys.exit(f"invalid WF22 arms: {name}")
+    plan[name] = arms
+print(json.dumps(plan))
+PY
 cat > "$evidence/meta.json" <<EOF
 {"store": "$store", "scenario": "$scenario", "pairs": $pairs, "quick": $quick, "commit": "$(git -C "$root" rev-parse HEAD)",
  "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",

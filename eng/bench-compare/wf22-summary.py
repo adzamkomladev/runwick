@@ -6,7 +6,8 @@ baseline the median of the per-round paired ratios (arm / baseline of the same r
 Numbers are only as good as the host: the load columns are the 1-minute load average before each run.
 usage: wf22-summary.py <evidence-dir>
 """
-import json, os, statistics, sys
+import json, math, os, statistics, sys
+from collections import Counter
 
 d = sys.argv[1]
 runs = [json.loads(l) for l in open(os.path.join(d, "runs.jsonl")) if l.strip()]
@@ -35,7 +36,10 @@ METRICS = {
     "e": [("cold resume p99 ms", "cold.signalToResumeMs.p99", False), ("cold p50", "cold.signalToResumeMs.p50", False),
           ("warm resume p99 ms", "warm.signalToResumeMs.p99", False), ("warm p50", "warm.signalToResumeMs.p50", False),
           ("bytes decoded p99", "cold.historyBytesDecoded.p99", False), ("PG tx/resume", "cold.storeCallsPerResume.transactionsPerRun", False),
-          ("Redis cmds/resume", "cold.storeCallsPerResume.commandCallsPerRun", False)],
+           ("Redis cmds/resume", "cold.storeCallsPerResume.commandCallsPerRun", False),
+           ("Redis EVALSHA/resume", "cold.storeCallsPerResume.calls:evalshaPerRun", False),
+           ("cold history reads/run", "cold.historyReadsPerRun", False), ("warm history reads/run", "warm.historyReadsPerRun", False),
+           ("cold history bytes/run", "cold.historyBytesPerRun", False), ("warm history bytes/run", "warm.historyBytesPerRun", False)],
     "f": [("completions/s", "completionsPerSec", True), ("list p95 ms", "viewers.calls.list.p95", False), ("list p99 ms", "viewers.calls.list.p99", False),
           ("detail p95 ms", "viewers.calls.detail.p95", False), ("detail p99 ms", "viewers.calls.detail.p99", False)],
     "g": [("recovery after overload s", "recoveryAfterOverloadS", False), ("recovery after kill s", "recoveryAfterKillS", False),
@@ -50,32 +54,51 @@ def value(j, path, label):
         c, s = (j.get("counters") or {}).get("spans:runwick.workflow.checkpoint"), j.get("committedSteps")
         return round(c / s, 3) if c and s else None
     v = get(j, path)
-    return v if isinstance(v, (int, float)) else None
+    return v if type(v) in (int, float) and math.isfinite(v) else None
 
 
 rows = {}
+bad = []
+plan_path = os.path.join(d, "plan.json")
+if os.path.exists(plan_path):
+    plan = json.load(open(plan_path))
+    expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for arm in arms
+                       for i in range(1, meta["pairs"] + 1))
+    actual = Counter((r["round"], r["test"], r["arm"], r["baseline"]) for r in runs)
+    if actual != expected or len({r["file"] for r in runs}) != len(runs):
+        sys.exit(f"incomplete or duplicated WF22 ledger: missing {expected - actual}, extra {actual - expected}")
 for r in runs:
     path = os.path.join(d, r["file"])
     j = json.load(open(path)) if os.path.exists(path) else {}
+    # A runs the ordinary-job harness (including the released binary), which
+    # has no workflow safety object. Missing results are never a passing run.
+    recovery_missing = meta["scenario"] == "g" and any(
+        (v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:2])
+    if r["rc"] != 0 or not j or recovery_missing or (meta["scenario"] != "a" and get(j, "safety.pass") is not True):
+        bad.append(r)
     rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))
 
-out = {"meta": meta, "tests": {}}
+out = {"meta": meta, "failedRuns": [r["file"] for r in bad], "tests": {}}
 md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({'quick smoke, not a result' if meta['quick'] else 'screen'})", "",
       f"Commit {meta['commit'][:10]}, host {meta['host']} ({meta['cores']} cores), SDK {meta['sdk']}, {meta['pairs']} rounds, started {meta['startedUtc']}.", ""]
+if bad:
+    md += ["**Failed samples excluded from performance metrics and ratios:** " + ", ".join(r["file"] for r in bad), ""]
 for test, arms in rows.items():
     base = runs[[x["test"] for x in runs].index(test)]["baseline"]
     md += [f"## {test} (baseline {base})", "",
            "| arm | runs | ok | safety | load1 | " + " | ".join(m[0] for m in metrics) + " | paired ratio (median, spread) |",
            "|---|---|---|---|---|" + "---|" * len(metrics) + "---|"]
     t = out["tests"][test] = {}
-    base_by_round = {r["round"]: j for r, j in arms.get(base, [])}
+    # Keep failed rows visible but exclude them from both sides of each pair.
+    base_by_round = {r["round"]: j for r, j in arms.get(base, []) if r not in bad}
     for arm, items in arms.items():
-        a = t[arm] = {"runs": len(items), "ok": sum(1 for r, j in items if r["rc"] == 0),
-                      "safetyPass": sum(1 for _, j in items if get(j, "safety.pass") is not False),
+        valid = [(r, j) for r, j in items if r not in bad]
+        a = t[arm] = {"runs": len(items), "ok": len(valid),
+                      "safetyPass": sum(1 for _, j in items if get(j, "safety.pass") is True),
                       "load1": [float(r["before"]["loadavg"].split()[0]) for r, _ in items], "metrics": {}}
         cells = []
         for label, path, _ in metrics:
-            vals = [v for _, j in items if (v := value(j, path, label)) is not None]
+            vals = [v for _, j in valid if (v := value(j, path, label)) is not None]
             med = statistics.median(vals) if vals else None
             a["metrics"][label] = {"median": med, "values": vals}
             cells.append("—" if med is None else f"{med:g}")
@@ -84,7 +107,7 @@ for test, arms in rows.items():
         arm_path = "committedStepsPerSec" if meta["scenario"] == "b" and arm.startswith("wf") else path
         ratios = []
         if arm != base:
-            for r, j in items:
+            for r, j in valid:
                 b = base_by_round.get(r["round"])
                 v, bv = value(j, arm_path, label), value(b, path, label) if b else None
                 if v is not None and bv:
@@ -93,7 +116,8 @@ for test, arms in rows.items():
                             "min": min(ratios) if ratios else None, "max": max(ratios) if ratios else None, "pairs": len(ratios)}
         ratio = "baseline" if arm == base else ("—" if not ratios else
                 f"{statistics.median(ratios):.3f} ({min(ratios):.3f}..{max(ratios):.3f}, n={len(ratios)})")
-        md.append(f"| {arm} | {a['runs']} | {a['ok']} | {a['safetyPass']}/{a['runs']} | {statistics.median(a['load1']):.2f} | "
+        safety = "n/a" if meta["scenario"] == "a" else f"{a['safetyPass']}/{a['runs']}"
+        md.append(f"| {arm} | {a['runs']} | {a['ok']} | {safety} | {statistics.median(a['load1']):.2f} | "
                   + " | ".join(cells) + f" | {ratio} |")
     md.append("")
 md += ["Safety: a run passes when, after settling, no run is ready or running, no activation job is eligible and unfinished, every run seen "
@@ -101,5 +125,4 @@ md += ["Safety: a run passes when, after settling, no run is ready or running, n
 open(os.path.join(d, "summary.md"), "w").write("\n".join(md))
 json.dump(out, open(os.path.join(d, "summary.json"), "w"), indent=1)
 print("\n".join(md))
-bad = [r for r in runs if r["rc"] != 0]
-sys.exit(1 if bad else 0)
+sys.exit(1 if bad or not runs else 0)

@@ -193,6 +193,12 @@ internal sealed class WfProbe : IDisposable
         var v = Convert.ToDouble(value, CultureInfo.InvariantCulture);
         if (instrument is Histogram<T>)
         {
+            if (name == "history.read.size:activation,ok")
+            {
+                Counts.Count(Phase + "historyReads");
+                Counts.Count(Phase + "historyBytes", (long)v);
+            }
+
             // seconds become ms; byte sizes stay bytes
             Observe(Phase + name, instrument.Unit == "s" ? v * 1000 : v);
         }
@@ -272,7 +278,7 @@ internal static class WorkflowBench
         {
             ["system"] = "runwick", ["scenario"] = scenario, ["arm"] = a.OptStr("arm") ?? "wf", ["store"] = store,
             ["slots"] = a.Int("slots", 16), ["startedUtc"] = DateTimeOffset.UtcNow.ToString("O"),
-            ["args"] = string.Join(' ', a.Raw),
+            ["args"] = string.Join(' ', a.Raw.Select((arg, i) => i > 0 && a.Raw[i - 1] is "--conn" or "--redis" ? "<redacted>" : arg)),
         };
         using var probe = new WfProbe();
         int code;
@@ -393,7 +399,7 @@ internal static class WorkflowBench
     static JsonObject StoreCalls(JsonObject? before, JsonObject? after, double steps, double runs)
     {
         var o = new JsonObject();
-        foreach (var key in new[] { "transactions", "commandCalls", "walBytes", "rowsWritten" })
+        foreach (var key in new[] { "transactions", "commandCalls", "calls:hget", "calls:hmget", "calls:evalsha", "walBytes", "rowsWritten" })
         {
             if (before?[key] is null || after?[key] is null)
             {
@@ -610,7 +616,10 @@ internal static class WorkflowBench
             await Task.Delay(TimeSpan.FromMilliseconds(end)).ConfigureAwait(false);
         }
 
-        await WaitUntilAsync(() => Interlocked.Read(ref offers.InFlight) == 0, TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+        if (!await WaitUntilAsync(() => Interlocked.Read(ref offers.InFlight) == 0, TimeSpan.FromSeconds(60)).ConfigureAwait(false))
+        {
+            throw new TimeoutException("Offers are still in flight; the accepted set cannot be reconciled.");
+        }
     }
 
     static JsonObject Reconcile(Offers offers, Func<Guid, long?> completedAt, long t0, double warmupS, double windowEndS)
@@ -662,11 +671,15 @@ internal static class WorkflowBench
         await StartAsync(hosted).ConfigureAwait(false);
         var dispatcher = sp.GetRequiredService<IJobDispatcher>();
         var client = sp.GetRequiredService<IWorkflowClient>();
-        Func<long, Task<Guid>> offer = arm == "job"
-            ? async i => (await dispatcher.DispatchAsync(LoadJob.Create(i, payload)).ConfigureAwait(false)).JobId.Value
-            : async i => (await client.StartAsync(Input(a, i)).ConfigureAwait(false)).RunId.Value;
+        // Alternate on the offer clock, not completion order. Both kinds use
+        // the same queue, worker and payload size, including under backpressure.
+        bool IsJob(long i) => arm == "job" || (arm == "mixed" && i % 2 == 0);
+        async Task<Guid> Offer(long i) => IsJob(i)
+            ? (await dispatcher.DispatchAsync(LoadJob.Create(i, payload)).ConfigureAwait(false)).JobId.Value
+            : (await client.StartAsync(Input(a, i)).ConfigureAwait(false)).RunId.Value;
         var offers = new Offers();
         var backlog = new JsonArray();
+        var rss = new JsonArray();
         var t0 = Stopwatch.GetTimestamp();
         using var sampling = new CancellationTokenSource();
         var sampler = Task.Run(async () =>
@@ -675,17 +688,20 @@ internal static class WorkflowBench
             while (await timer.WaitForNextTickAsync(sampling.Token).ConfigureAwait(false))
             {
                 backlog.Add(offers.Accepted.Count - probe.Completed);
+                if (arm == "mixed")
+                {
+                    rss.Add(Environment.WorkingSet / 1048576);
+                }
             }
         });
-        await OfferAsync(offers, [(rate, seconds)], offer, a.Int("max-inflight", 2000), t0).ConfigureAwait(false);
+        await OfferAsync(offers, [(rate, seconds)], Offer, a.Int("max-inflight", 2000), t0).ConfigureAwait(false);
         var accepted = offers.Accepted.Count;
         var drained = await WaitUntilAsync(() => probe.Completed >= accepted, TimeSpan.FromSeconds(a.Double("drain-s", 60))).ConfigureAwait(false);
         await sampling.CancelAsync().ConfigureAwait(false);
         await sampler.ContinueWith(_ => { }, TaskScheduler.Default).ConfigureAwait(false);
-        Func<Guid, long?> at = arm == "job"
-            ? id => probe.JobFinishedAt.TryGetValue(id, out var t) ? t : null
-            : id => probe.CompletedAt.TryGetValue(id, out var t) ? t : null;
-        var rec = Reconcile(offers, at, t0, warmup, seconds);
+        var jobs = offers.Accepted.Where(o => IsJob(o.Key)).Select(o => o.Value).ToHashSet();
+        long? At(Guid id) => (jobs.Contains(id) ? probe.JobFinishedAt : probe.CompletedAt).TryGetValue(id, out var t) ? t : null;
+        var rec = Reconcile(offers, At, t0, warmup, seconds);
         result["rate"] = rate;
         result["seconds"] = seconds;
         result["warmupSeconds"] = warmup;
@@ -694,7 +710,19 @@ internal static class WorkflowBench
         result["completionsPerSec"] = Math.Round(Num(rec, "completedInWindow") / seconds, 1);
         result["backlogPerSecond"] = backlog;
         result["latencies"] = probe.LatenciesJson();
-        result["safety"] = await SafetyAsync(sp, probe, arm == "job" ? 0 : accepted, arm == "job" ? 0 : a.Int("steps", 1), a).ConfigureAwait(false);
+        var safety = await SafetyAsync(sp, probe, accepted - jobs.Count, arm == "job" ? 0 : a.Int("steps", 1), a).ConfigureAwait(false);
+        result["safety"] = safety;
+        if (arm == "mixed")
+        {
+            result["rssMiBPerSecond"] = rss;
+            var finished = jobs.Count(probe.JobFinishedAt.ContainsKey);
+            safety["ordinaryJobsAccepted"] = jobs.Count;
+            safety["ordinaryJobsFinished"] = finished;
+            safety["pass"] = safety["pass"]!.GetValue<bool>() && jobs.Count > 0 && jobs.Count < accepted
+                && finished == jobs.Count && accepted == offers.Scheduled.Count && Num(rec, "remaining") == 0
+                && Num(safety, "storeCompleted") == accepted - jobs.Count && LoadHandler.Returned == jobs.Count;
+            safety["ordinaryBodiesReturned"] = LoadHandler.Returned;
+        }
         await StopAsync(hosted).ConfigureAwait(false);
         return drained ? 0 : 1;
     }
@@ -707,6 +735,14 @@ internal static class WorkflowBench
         var dueCount = a.Int("due", 100);
         var lead = a.Double("lead-s", 20);
         var early = a.Int("early-signals", 20);
+        if (parked < 1 || dueCount < 1 || early < 0 || early > parked || lead <= 0)
+        {
+            throw new ArgumentException("D requires positive parked, due and lead-s, and 0 <= early-signals <= parked.");
+        }
+
+        result["parked"] = parked;
+        result["due"] = dueCount;
+        result["earlySignals"] = early;
         await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
         var sp = setup.Provider;
         var hosted = Hosted(sp);
@@ -717,10 +753,20 @@ internal static class WorkflowBench
         var seed = Stopwatch.StartNew();
         var parkedRuns = new Guid[parked];
         await ParallelAsync(parked, 32, async i => parkedRuns[i] = (await client.StartAsync(
-            new WfBenchRun(i, 0, 0, 0, pad, Waits: 1, TimeoutSeconds: 3600)).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
-        var seeded = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= parked, TimeSpan.FromSeconds(Math.Max(120, parked / 50.0))).ConfigureAwait(false);
+            new WfBenchRun(i, 0, 0, 0, pad, Waits: 1, TimeoutSeconds: 86400)).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
+        var seedBudget = a.Double("seed-timeout-s", Math.Max(120, parked / 50.0));
+        var seeded = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= parked, TimeSpan.FromSeconds(seedBudget)).ConfigureAwait(false);
         result["seedSeconds"] = Math.Round(seed.Elapsed.TotalSeconds, 2);
         result["seeded"] = seeded;
+        result["seedParked"] = probe.Counts.Counter("parked:single");
+        if (!seeded)
+        {
+            // A backlog of initial starts is not a parked population. Preserve
+            // the failure and its store counts without launching the wake arm.
+            result["safety"] = await SafetyAsync(sp, probe, 0, 0, a).ConfigureAwait(false);
+            await StopAsync(hosted).ConfigureAwait(false);
+            return 1;
+        }
 
         // The due runs: all sleep until one instant, lead seconds away (enough for them all to park first).
         probe.Phase = "due:";
@@ -729,7 +775,8 @@ internal static class WorkflowBench
         var dueRuns = new Guid[dueCount];
         await ParallelAsync(dueCount, 16, async i => dueRuns[i] = (await client.StartAsync(
             new WfBenchRun(parked + i, 0, 0, 0, pad, DueAt: dueAt)).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
-        var sleepsParked = await WaitUntilAsync(() => probe.Counts.Counter("parked:sleep") >= dueCount, TimeSpan.FromSeconds(lead)).ConfigureAwait(false);
+        var sleepsParked = await WaitUntilAsync(() => probe.Counts.Counter("parked:sleep") >= dueCount, TimeSpan.FromSeconds(lead)).ConfigureAwait(false)
+            && Stopwatch.GetTimestamp() < dueTicks;
 
         // Random early signals to parked runs, spread from now to a few seconds after the due instant.
         var random = new Random(a.Int("seed", 22));
@@ -763,9 +810,6 @@ internal static class WorkflowBench
             }
         }
 
-        result["parked"] = parked;
-        result["due"] = dueCount;
-        result["earlySignals"] = early;
         result["sleepsParkedBeforeDue"] = sleepsParked;
         result["woke"] = woke;
         result["wakeToReadyMs"] = probe.Latencies.TryGetValue("due:wake.delay:timer", out var w) ? WfProbe.Summary(w) : null;
@@ -775,7 +819,7 @@ internal static class WorkflowBench
         await WaitUntilAsync(() => probe.Completed >= dueCount + early, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         result["safety"] = await SafetyAsync(sp, probe, dueCount + early, 0, a).ConfigureAwait(false);
         await StopAsync(hosted).ConfigureAwait(false);
-        return seeded && woke ? 0 : 1;
+        return sleepsParked && woke && result["wakeToReadyMs"] is not null ? 0 : 1;
     }
 
     // ------------------------------------------------------------------------------------------------------------------- E
@@ -837,11 +881,15 @@ internal static class WorkflowBench
         result["cold"] = new JsonObject
         {
             ["signalToResumeMs"] = WfProbe.Summary(coldLatency), ["storeCallsPerResume"] = coldCalls,
+            ["historyReadsPerRun"] = probe.Counts.Counter("cold:historyReads") / (double)m,
+            ["historyBytesPerRun"] = probe.Counts.Counter("cold:historyBytes") / (double)m,
             ["historyBytesDecoded"] = probe.Latencies.Where(kv => kv.Key.StartsWith("cold:history.read.size:activation", StringComparison.Ordinal)).Select(kv => WfProbe.Summary(kv.Value)).FirstOrDefault(),
         };
         result["warm"] = new JsonObject
         {
             ["signalToResumeMs"] = WfProbe.Summary(warmLatency), ["storeCallsPerResume"] = warmCalls,
+            ["historyReadsPerRun"] = probe.Counts.Counter("warm:historyReads") / (double)m,
+            ["historyBytesPerRun"] = probe.Counts.Counter("warm:historyBytes") / (double)m,
             ["historyBytesDecoded"] = probe.Latencies.Where(kv => kv.Key.StartsWith("warm:history.read.size:activation", StringComparison.Ordinal)).Select(kv => WfProbe.Summary(kv.Value)).FirstOrDefault(),
         };
         result["latencies"] = probe.LatenciesJson();
@@ -905,11 +953,15 @@ internal static class WorkflowBench
             var samples = new JsonArray();
             var t0 = Stopwatch.GetTimestamp();
             using var sampling = new CancellationTokenSource();
+            var drainedSamples = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var drained = false;
             var sampler = Task.Run(async () =>
             {
+                var stable = 0;
                 using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
                 while (await timer.WaitForNextTickAsync(sampling.Token).ConfigureAwait(false))
                 {
+                    var afterDrain = Volatile.Read(ref drained);
                     var row = new JsonObject { ["t"] = Math.Round(Ms(Stopwatch.GetTimestamp() - t0) / 1000, 1), ["accepted"] = offers.Accepted.Count };
                     try
                     {
@@ -934,6 +986,11 @@ internal static class WorkflowBench
 
                     row["childRssMb"] = new JsonArray([.. live.Select(c => (JsonNode?)RssMb(c.Id))]);
                     samples.Add(row);
+                    stable = afterDrain && IsRecovered(row, 2.0 * slots) ? stable + 1 : 0;
+                    if (stable >= RecoverySamples)
+                    {
+                        drainedSamples.TrySetResult();
+                    }
                 }
             });
             var killTask = Task.Run(async () =>
@@ -966,6 +1023,14 @@ internal static class WorkflowBench
             }
             while (open > 0 && drainStart.Elapsed < drainLimit);
             result["drainSeconds"] = Math.Round(drainStart.Elapsed.TotalSeconds, 1);
+            // A busy store may first drop below threshold on the very last drain poll.
+            // Keep measuring, without charging the confirmation window to the drain.
+            if (open == 0)
+            {
+                Volatile.Write(ref drained, true);
+                await Task.WhenAny(drainedSamples.Task, sampler, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false);
+            }
+
             await sampling.CancelAsync().ConfigureAwait(false);
             await sampler.ContinueWith(_ => { }, TaskScheduler.Default).ConfigureAwait(false);
 
@@ -1011,7 +1076,7 @@ internal static class WorkflowBench
 
             result["survivorBodies"] = reexecuted;
 
-            return open == 0 ? 0 : 1;
+            return open == 0 && result["recoveryAfterOverloadS"] is not null && result["recoveryAfterKillS"] is not null ? 0 : 1;
         }
         finally
         {
@@ -1022,13 +1087,18 @@ internal static class WorkflowBench
         }
     }
 
+    const int RecoverySamples = 5;
+
+    // A successful stats read omits empty states. A failed read is not evidence of an empty queue.
+    static bool IsRecovered(JsonObject row, double threshold) => !row.ContainsKey("statsError") && Num(row, "ready") <= threshold;
+
     /// <summary>Seconds after <paramref name="fromS"/> until ready runs stay at or under the threshold for five samples in a row.</summary>
     static double? RecoverySeconds(JsonArray samples, double fromS, double threshold)
     {
         var rows = samples.OfType<JsonObject>().Where(s => Num(s, "t") >= fromS).ToList();
-        for (var i = 0; i + 5 <= rows.Count; i++)
+        for (var i = 0; i + RecoverySamples <= rows.Count; i++)
         {
-            if (rows.Skip(i).Take(5).All(r => Num(r, "ready") <= threshold))
+            if (rows.Skip(i).Take(RecoverySamples).All(r => IsRecovered(r, threshold)))
             {
                 return Math.Round(Num(rows[i], "t") - fromS, 1);
             }
@@ -1065,10 +1135,14 @@ internal static class WorkflowBench
         var session = sp.GetRequiredService<IManagementSession>();
         var settle = Stopwatch.StartNew();
         long stuck, orphans;
+        ICollection<Guid> observed;
         Dictionary<string, long> runStates;
         Dictionary<string, long> activationJobs;
         do
         {
+            // Keys is a snapshot. Only compare completions already observed before the store
+            // read, even when workers keep draining through the job read and step sampling.
+            observed = probe.CompletedAt.Keys;
             var stats = await BenchMode.RetryBudgetAsync(() => session.GetWorkflowStatsAsync(Reader, new WorkflowStatsQuery())).ConfigureAwait(false);
             runStates = stats.Cells.GroupBy(c => c.State).ToDictionary(g => g.Key, g => g.Sum(c => c.Runs), StringComparer.Ordinal);
             var jobs = await BenchMode.RetryBudgetAsync(() => session.GetJobStatsAsync(Reader,
@@ -1076,7 +1150,7 @@ internal static class WorkflowBench
             activationJobs = jobs.Now.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
             stuck = runStates.GetValueOrDefault("ready") + runStates.GetValueOrDefault("running");
             orphans = activationJobs.GetValueOrDefault("pending") + activationJobs.GetValueOrDefault("reserved") + activationJobs.GetValueOrDefault("running");
-            if (stuck == 0 && orphans == 0)
+            if (stuck == 0 && orphans == 0 && observed.Count >= expectCompleted)
             {
                 break;
             }
@@ -1086,15 +1160,24 @@ internal static class WorkflowBench
         while (settle.Elapsed < TimeSpan.FromSeconds(a.Double("settle-s", 30)));
 
         var storeCompleted = runStates.GetValueOrDefault("completed");
-        var missingCompleted = Math.Max(0, probe.CompletedAt.Count - storeCompleted);
+        var missingCompleted = Math.Max(0, observed.Count - storeCompleted);
         long shortRuns = 0, sampled = 0;
         if (expectSteps > 0)
         {
-            foreach (var run in probe.CompletedAt.Keys.Take(a.Int("safety-sample", 20)))
+            foreach (var run in observed.Take(a.Int("safety-sample", 20)))
             {
-                var page = await BenchMode.RetryBudgetAsync(() => session.ListWorkflowStepsAsync(Reader, run, limit: 1000)).ConfigureAwait(false);
+                var succeeded = 0;
+                string? cursor = null;
+                do
+                {
+                    var page = await BenchMode.RetryBudgetAsync(() => session.ListWorkflowStepsAsync(Reader, run, limit: 200, cursor: cursor)).ConfigureAwait(false);
+                    succeeded += page.Items.Count(s => s.State == "succeeded");
+                    cursor = page.Next;
+                }
+                while (cursor is not null && succeeded < expectSteps);
+
                 sampled++;
-                if (page.Items.Count(s => s.State == "succeeded") < Math.Min(expectSteps, 1000))
+                if (succeeded < expectSteps)
                 {
                     shortRuns++;
                 }
@@ -1109,12 +1192,12 @@ internal static class WorkflowBench
             ["settleSeconds"] = Math.Round(settle.Elapsed.TotalSeconds, 1),
             ["runStates"] = new JsonObject([.. runStates.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
             ["activationJobsLive"] = new JsonObject([.. activationJobs.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
-            ["expectedCompleted"] = expectCompleted, ["observedCompleted"] = probe.CompletedAt.Count, ["storeCompleted"] = storeCompleted,
+            ["expectedCompleted"] = expectCompleted, ["observedCompleted"] = observed.Count, ["storeCompleted"] = storeCompleted,
             ["stuckEligibleRuns"] = stuck, ["orphanActivations"] = orphans,
             ["lostCommittedEffects"] = lostEffects, ["sampledRuns"] = sampled, ["sampledRunsShort"] = shortRuns, ["acceptedNeverCompleted"] = lost,
             ["doubleResolutions"] = reexecuted + completedTwice, ["stepBodiesReexecuted"] = reexecuted, ["completionSeenTwice"] = completedTwice,
             ["pass"] = stuck == 0 && orphans == 0 && lostEffects == 0 && reexecuted + completedTwice == 0
-                && (expectCompleted == 0 || probe.CompletedAt.Count >= expectCompleted),
+                && observed.Count >= expectCompleted,
         };
     }
 }
