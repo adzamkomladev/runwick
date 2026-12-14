@@ -60,6 +60,29 @@ public sealed class CliWorkflowTests
             });
     }
 
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF35")]
+    public async Task Workflow_bulk_replays_an_interrupted_list_over_cli(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbulk"), kind);
+        await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<RepairWorkflow, RepairHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+        var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+        await WorkflowBranchScenario.BulkAsync(f, h.App.Services.GetRequiredService<IManagementSession>(), caller, async (id, items) =>
+        {
+            var input = string.Join("\n", items.Select(i => new JsonObject
+            {
+                ["runId"] = i.RunId.ToString(), ["action"] = i.Action, ["expectedRevision"] = i.ExpectedRevision,
+                ["expectedGeneration"] = i.ExpectedGeneration, ["stepId"] = i.StepId,
+            }.ToJsonString()));
+            var result = await h.RunAsync(["--agent", "workflows", "bulk", "--file", "-", "--confirm", "--command-id", id.ToString(),
+                "--reason", "bulk drill"], stdin: input);
+            Ok(result);
+            return result.Result!["items"]!.AsArray();
+        });
+    }
+
     static Task<long> Audits(DriverFixture f, Guid commandId) =>
         f.CountAsync("SELECT count(*) FROM runwick.management_audit WHERE command_id = @c", ("c", commandId));
 

@@ -127,6 +127,73 @@ internal static class WorkflowBranchScenario
         }
     }
 
+    public static async Task BulkAsync(DriverFixture f, IManagementSession session, ManagementCaller caller,
+        Func<Guid, WorkflowBulkTarget[], Task<JsonArray>> send)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Task<WorkflowDetail> Read(Guid id) => session.GetWorkflowAsync(caller, id, ct);
+        async Task<WorkflowSummary> Start()
+        {
+            var id = (await session.StartWorkflowAsync(caller,
+                new WorkflowStartRequest(Guid.CreateVersion7(), "test.repair", JsonNode.Parse("""{"script":"bulk"}""")), ct)).RunId;
+            await WorkerHost.WaitUntil(() => Read(id).GetAwaiter().GetResult().Run.State == "needs_attention",
+                TimeSpan.FromSeconds(120), "bulk target failed quote");
+            return (await Read(id)).Run;
+        }
+
+        static WorkflowBulkTarget Item(WorkflowSummary run, string action, string? step = null) =>
+            new(run.RunId, action, Guid.CreateVersion7(), run.Revision, run.Generation, step);
+
+        var pause = await Start();
+        var cancel = await Start();
+        var retry = await Start();
+        var step = Assert.Single((await session.ListWorkflowStepsAsync(caller, retry.RunId, cancellationToken: ct)).Items,
+            s => s.Name == "quote").StepId;
+        var stale = await Start();
+        WorkflowBulkTarget[] targets = [Item(pause, "pause"), Item(stale, "cancel") with { ExpectedRevision = stale.Revision - 1 },
+            Item(retry, "retry", step), Item(cancel, "cancel")];
+        var late = await Start();
+        async Task Check(Guid id, WorkflowBulkTarget[] items, params string[] statuses)
+        {
+            var rows = await send(id, items);
+            Assert.Equal(items.Select(i => i.RunId), rows.Select(r => Guid.Parse(r!["runId"]!.GetValue<string>())));
+            Assert.Equal(statuses, rows.Select(r => r!["status"]!.GetValue<string>()));
+            if (items.Length > 1)
+            {
+                Assert.Equal("stale_revision", rows[1]!["code"]!.GetValue<string>());
+            }
+        }
+
+        // Simulate interruption after the first command, then lose the full reply.
+        var batch = Guid.CreateVersion7();
+        await Check(batch, [targets[0]], "applied");
+        await Check(batch, targets, "applied", "rejected", "applied", "applied");
+        await WorkerHost.WaitUntil(() => Read(cancel.RunId).GetAwaiter().GetResult().Run.State == "cancelled"
+            && Read(retry.RunId).GetAwaiter().GetResult().Run.State == "needs_attention",
+            TimeSpan.FromSeconds(120), "bulk cancellation and retried quote");
+        await Check(batch, targets, "applied", "rejected", "applied", "applied");
+        var paused = (await Read(pause.RunId)).Run;
+        Assert.True(paused.Paused);
+        var resume = Guid.CreateVersion7();
+        WorkflowBulkTarget[] resumeItems = [Item(paused, "resume")];
+        await Check(resume, resumeItems, "applied");
+        await Check(resume, resumeItems, "applied");
+        Assert.False((await Read(pause.RunId)).Run.Paused);
+        foreach (var (run, operations) in new (Guid, string[])[]
+        {
+            (pause.RunId, ["WorkflowPause", "WorkflowResume"]), (retry.RunId, ["WorkflowRetryStep"]),
+            (cancel.RunId, ["WorkflowCancel"]), (stale.RunId, []), (late.RunId, []),
+        })
+        {
+            var history = (await session.ListWorkflowHistoryAsync(caller, run, cancellationToken: ct)).Items;
+            Assert.Equal(operations, history.OrderBy(h => h.ResultingRevision).Select(h => h.Operation));
+            Assert.Equal(operations.LongLength, await f.CountAsync("""
+                SELECT count(*) FROM runwick.management_audit WHERE target_kind = 'workflow' AND target_id = @t
+                  AND operation IN ('WorkflowPause','WorkflowResume','WorkflowCancel','WorkflowRetryStep')
+                """, ("t", run.ToString("D"))));
+        }
+    }
+
     public static async Task CheckAsync(DriverFixture f, IManagementSession session, ManagementCaller caller, string workflow,
         string original, string replacement, Func<Guid, string, WorkflowControlRequest, Task<Guid>> send)
     {

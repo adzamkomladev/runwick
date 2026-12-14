@@ -42,6 +42,24 @@ public sealed class WorkflowApiTests
             });
     }
 
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF35")]
+    public async Task Workflow_bulk_replays_an_interrupted_list_over_http(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbulk"), kind);
+        await using var h = await MgmtHost.StartAsync(f, register: r => r.AddWorkflow<RepairWorkflow, RepairHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+        Users.Seed(h);
+        var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), Users.All);
+        await WorkflowBranchScenario.BulkAsync(f, h.App.Services.GetRequiredService<IManagementSession>(), caller, async (_, items) =>
+        {
+            var response = await h.PostAsync("workflows:bulk", Users.Admin, new { items, reason = "bulk drill" });
+            Assert.True(response.Status == HttpStatusCode.OK, response.Body?.ToString());
+            return response.Body!["items"]!.AsArray();
+        });
+    }
+
     const string JobsUser = "jobs-only";
 
     // The management host runs no worker by default; this one runs the workflow's activations.

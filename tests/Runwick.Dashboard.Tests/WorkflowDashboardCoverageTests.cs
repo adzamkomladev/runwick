@@ -126,6 +126,26 @@ public sealed class WorkflowDashboardCoverageTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF35")]
+    public async Task Workflow_bulk_replays_an_interrupted_list_over_dashboard(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfbulk"), kind);
+        static void Register(RunwickBuilder r) => r.AddWorkflow<RepairWorkflow, RepairHandler>();
+        await using var h = await DashHost.StartAsync(f, register: Register);
+        await using var w = WorkflowSuite.Host(f, h.Scripts, more: Register);
+        await w.StartAsync();
+        var admin = h.Browser(Users.Admin);
+        await admin.LoadAsync("/runwick/workflows");
+        await WorkflowBranchScenario.BulkAsync(f, Session(h), Admin, async (_, items) =>
+        {
+            var response = await admin.PostAsync("/runwick/workflows:bulk", new { items, reason = "bulk drill" });
+            var outcome = (await Browser.JsonAsync(response)).Props().GetProperty("outcome");
+            return System.Text.Json.Nodes.JsonNode.Parse(outcome.GetProperty("items").GetRawText())!.AsArray();
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF32")]
     [Trait("Case", "WF33")]
     public async Task Workflow_branches_replay_one_command_and_audit_once_over_dashboard(StoreKind kind)
