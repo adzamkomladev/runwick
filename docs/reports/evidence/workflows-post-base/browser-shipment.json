@@ -1,0 +1,48 @@
+{
+  "commit": "7990cf4b",
+  "store": "sqlite",
+  "patchSha256": "940df54bb646d819ac849f3b522b6eebab70f14ae8d1c7b4e7b285581ab7cac1",
+  "runs": [
+    {
+      "browser": "chromium",
+      "passed": 24,
+      "failed": [],
+      "shipmentLabelsPassed": true,
+      "logSha256": "baf1572883971b06f39bc426d61f9f2381af76535d5abf821984909581fdbf24"
+    },
+    {
+      "browser": "firefox",
+      "passed": 24,
+      "failed": [],
+      "shipmentLabelsPassed": true,
+      "logSha256": "3b4ae55cfc109eed587849f710471d56f7687ea2a0ade7119d6587be8d4055eb"
+    },
+    {
+      "browser": "webkit",
+      "passed": 13,
+      "failed": [
+        "Waterfall",
+        "long step labels and text states at 390 and 640 CSS pixels (synthetic label)",
+        "list",
+        "rerun from charge",
+        "cancel the replacement generation and verify both operator decisions in history",
+        "retention clears loaded history and timings and ends deferred loading (synthetic expiry)",
+        "fork",
+        "edit-and-rerun",
+        "bulk cancellation previews both branches and leaves one decision on each",
+        "compensation requires a selected effect and checkpoints one refund without reopening the order",
+        "no CSP violations, dialogs or page errors"
+      ],
+      "shipmentLabelsPassed": true,
+      "logSha256": "c577d854634ca2844d38f11c37b539f0fa521e00477684a47b315339ba4da2af"
+    }
+  ],
+  "firstFailure": {
+    "browser": "webkit",
+    "action": "Waterfall Load more",
+    "call": "amwv@337",
+    "timeoutMs": 30000,
+    "elapsedMs": 30286.106,
+    "traceSha256": "ae0353ce8ff1a6fe7eec21eb72321de189888d3dd1b74dd7dff879dd9e01d76e"
+  }
+}

@@ -146,6 +146,43 @@ async page => {
     await page.getByRole('tab', { name: 'History' }).click()
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="history-row"]').length >= 2)
   })
+  await step('keyboard and screen-reader labels identify the same two shipments in every view', async () => {
+    await page.getByRole('tab', { name: 'Waterfall' }).click()
+    await page.getByTestId('view-bars').click()
+    const bars = page.getByTestId('waterfall')
+    const toggle = bars.getByRole('button', { name: 'Collapse ship', expanded: true, exact: true })
+    await toggle.focus()
+    await page.keyboard.press('Space')
+    const expand = bars.getByRole('button', { name: 'Expand ship', expanded: false, exact: true })
+    await expand.waitFor()
+    const ships = bars.getByRole('link', { name: /^ship #\d+$/ })
+    check(await ships.count() === 0, 'collapsed shipment links still accessible')
+    await page.keyboard.press('Enter')
+    await toggle.waitFor()
+    const labels = await ships.allTextContents()
+    check(new Set(labels).size === 2 && labels.length === 2, 'shipment labels not distinct')
+    const targets = new Map()
+    for (const label of labels) {
+      const bar = bars.getByRole('img', { name: new RegExp(`^${label}: succeeded, \\d`) })
+      check(await bar.count() === 1, `${label}: missing state or duration`)
+      targets.set(label, await bars.getByRole('link', { name: label, exact: true }).getAttribute('href'))
+    }
+    check(new Set(targets.values()).size === 2, 'shipments share a step link')
+    await page.getByTestId('view-graph').click()
+    const graph = page.getByRole('list', { name: 'Steps by their recorded dependencies' })
+    for (const [label, href] of targets) {
+      const node = graph.getByRole('link', { name: `${label} succeeded`, exact: true })
+      check(await node.getAttribute('href') === href, `${label}: graph link differs`)
+    }
+    await page.getByTestId('view-table').click()
+    const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Generation' }) })
+    for (const [label, href] of targets) {
+      const row = table.getByRole('row').filter({ has: page.getByRole('link', { name: label, exact: true }) })
+      check(await row.getByRole('cell', { name: 'succeeded', exact: true }).count() === 1, `${label}: state missing`)
+      const open = row.getByRole('link', { name: `Open step ${label}`, exact: true })
+      check(await open.getAttribute('href') === href, `${label}: table action differs`)
+    }
+  })
   await step('a stale run link recovers the first page, removes only the cursor and can load more', async () => {
     await page.goto(`${run}?limit=1&cursor=AAAAAAAAAAAAAAAA`)
     await page.waitForURL(`${run}?limit=1`, { timeout: 15_000 })

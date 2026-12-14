@@ -1265,6 +1265,16 @@ PostgreSQL and Redis on `7990cf4b` each passed 23/23 at 200% in
 Chromium 155.0.8059.12. Both retained the same tab zoom, measured
 widths and DPR, and served the expected JavaScript hash.
 
+The [SQLite shipment drill](evidence/workflows-post-base/browser-shipment.json)
+on `7990cf4b` used Space and Enter to collapse and reopen the fan-out.
+All three engines exposed distinct shipment names, state and duration
+labels, and matching step destinations in the bars, graph and table.
+These are browser accessibility checks, not a human screen-reader session.
+Chromium and Firefox passed 24/24 each. WebKit passed 13/24. Its first
+failure was the later Waterfall `Load more` click: trace `amwv@337`
+recorded 30,286 ms against a 30,000 ms timeout. Subsequent navigation
+and dependent checks failed, including the final page-error check.
+
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
 locked restore and Debug solution build passed. The separate SQLite Chromium
