@@ -19,6 +19,24 @@ public sealed class WorkflowApiTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF38")]
+    public async Task Workflow_group_progress_over_http(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfprogress"), kind);
+        await using var h = await MgmtHost.StartAsync(f, register: r => r.AddWorkflow<RepairWorkflow, RepairHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+        Users.Seed(h);
+        var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), Users.All);
+        await WorkflowBranchScenario.GroupAsync(h.App.Services.GetRequiredService<IManagementSession>(), caller, async run =>
+        {
+            var response = await h.GetAsync($"workflows/{run}", Users.Admin);
+            Assert.Equal(HttpStatusCode.OK, response.Status);
+            return response.Body!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF16")]
     [Trait("Case", "WF28")]
     [Trait("Case", "WF34")]

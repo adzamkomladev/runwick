@@ -95,6 +95,25 @@ public sealed class WorkflowDashboardCoverageTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF38")]
+    public async Task Workflow_group_progress_over_dashboard(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfprogress"), kind);
+        static void Register(RunwickBuilder r) => r.AddWorkflow<RepairWorkflow, RepairHandler>();
+        await using var h = await DashHost.StartAsync(f, register: Register);
+        await using var w = WorkflowSuite.Host(f, h.Scripts, more: Register);
+        await w.StartAsync();
+        var admin = h.Browser(Users.Admin);
+        await WorkflowBranchScenario.GroupAsync(Session(h), Admin, async run =>
+        {
+            var (response, _, page) = await admin.LoadAsync($"/runwick/workflows/{run}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return System.Text.Json.Nodes.JsonNode.Parse(page.Props().GetProperty("run").GetRawText())!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF16")]
     [Trait("Case", "WF28")]
     [Trait("Case", "WF34")]

@@ -31,6 +31,23 @@ public sealed class CliWorkflowTests
 
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF38")]
+    public async Task Workflow_group_progress_over_cli(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfprogress"), kind);
+        await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<RepairWorkflow, RepairHandler>()
+            .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
+        var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+        await WorkflowBranchScenario.GroupAsync(h.App.Services.GetRequiredService<IManagementSession>(), caller, async run =>
+        {
+            var response = await h.AgentAsync("workflows", "get", run.ToString());
+            Ok(response);
+            return response.Result!;
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF16")]
     [Trait("Case", "WF28")]
     [Trait("Case", "WF34")]

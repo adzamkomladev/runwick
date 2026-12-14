@@ -17,6 +17,12 @@ internal sealed class RepairHandler : IWorkflowHandler<RepairWorkflow, string>, 
 
     public async Task<string> RunAsync(RepairWorkflow input, IWorkflowContext wf, CancellationToken cancellationToken)
     {
+        if (input.Script == "group")
+        {
+            var both = await wf.WaitForAllAsync("release", [EventSpec.For<string>("approval"), EventSpec.For<int>("webhook")]);
+            return both.Value!.Get<string>("approval") + ":" + both.Value.Get<int>("webhook");
+        }
+
         await wf.StepAsync("charge", () => Task.FromResult("ch-1"));
         var quote = await wf.StepAsync<int>("quote", () => throw new PermanentJobFailureException("pricing_down", "No quote."));
         await wf.StepAsync("notify", () => Task.FromException(new PermanentJobFailureException("offline", "Offline.")));
@@ -28,6 +34,45 @@ internal sealed class RepairHandler : IWorkflowHandler<RepairWorkflow, string>, 
 /// <summary>WF16/28/32–34: drive the same commands through the session and a transport, including lost replies.</summary>
 internal static class WorkflowBranchScenario
 {
+    public static async Task GroupAsync(IManagementSession session, ManagementCaller caller, Func<Guid, Task<JsonNode>> detail)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var run = (await session.StartWorkflowAsync(caller,
+            new WorkflowStartRequest(Guid.CreateVersion7(), "test.repair", JsonNode.Parse("""{"script":"group"}""")), ct)).RunId;
+        const string Payload = "private-approval-134";
+        async Task Progress(int received)
+        {
+            await WorkerHost.WaitUntil(() =>
+            {
+                var d = session.GetWorkflowAsync(caller, run, ct).GetAwaiter().GetResult();
+                return d.Run.State == "waiting" && d.OpenWaits.Any(x => x.Kind == "all" && x.Received == received);
+            }, TimeSpan.FromSeconds(120), $"group progress {received}/2");
+            var page = await detail(run);
+            Assert.DoesNotContain(Payload, page.ToJsonString(), StringComparison.Ordinal);
+            var waits = page["openWaits"]!.AsArray();
+            var group = Assert.Single(waits, w => (string?)w!["kind"] == "all")!;
+            Assert.Equal(2, (int)group["members"]!);
+            Assert.Equal(received, (int)group["received"]!);
+            Assert.Equal(2 - received, waits.Count(w => (string?)w!["kind"] == "member"));
+        }
+
+        await Progress(0);
+        var approval = new WorkflowSignalRequest("approval", "m-approval", JsonValue.Create(Payload));
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(caller, run, approval, ct)).Disposition);
+        Assert.Equal("duplicate", (await session.SignalWorkflowAsync(caller, run, approval, ct)).Disposition);
+        await Progress(1);
+        var invalid = await Assert.ThrowsAsync<ManagementValidationException>(() =>
+            session.SignalWorkflowAsync(caller, run, new WorkflowSignalRequest("webhook", "m-hook", JsonValue.Create("wrong")), ct));
+        Assert.Equal("workflow_signal_type_mismatch", invalid.Code);
+        await Progress(1);
+        Assert.Equal("accepted", (await session.SignalWorkflowAsync(caller, run, new WorkflowSignalRequest("webhook", "m-hook", JsonValue.Create(7)), ct)).Disposition);
+        await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(caller, run, ct).GetAwaiter().GetResult().Run.State == "completed",
+            TimeSpan.FromSeconds(120), "both group members received");
+        var done = await detail(run);
+        Assert.Empty(done["openWaits"]!.AsArray());
+        Assert.DoesNotContain(Payload, done.ToJsonString(), StringComparison.Ordinal);
+    }
+
     public static async Task RepairAsync(DriverFixture f, IManagementSession session, ManagementCaller caller,
         Func<Guid, string, WorkflowControlRequest, bool, Task> send)
     {
