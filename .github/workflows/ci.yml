@@ -30,6 +30,50 @@ jobs:
         with:
           name: packages
           path: artifacts/packages
+  workflows:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [Postgres, Sqlite, Redis]
+    env:
+      RUNWICK_TEST_STORES: ${{ matrix.store }}
+      RUNWICK_WF_SWEEP_SEEDS: ${{ github.event_name == 'schedule' && '100' || '3' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Start the Redis AOF-always store
+        if: matrix.store == 'Redis'
+        run: |
+          docker run -d --name workflow-redis -p 127.0.0.1:56379:6379 redis:8.2 redis-server \
+            --appendonly yes --appendfsync always --no-appendfsync-on-rewrite no \
+            --maxmemory-policy noeviction --aof-load-truncated no
+          echo 'RUNWICK_TEST_REDIS=127.0.0.1:56379' >> "$GITHUB_ENV"
+      - run: dotnet restore Runwick.slnx --locked-mode
+      - run: dotnet build Runwick.slnx -c Debug --no-restore
+      - name: Run provider, race, outbox and management workflow cases
+        run: bash eng/test-workflows.sh
+      - name: Exercise the workflow dashboard in Chromium
+        if: matrix.store == 'Sqlite'
+        env:
+          RUNWICK_DASH_SQLITE: Data Source=${{ runner.temp }}/dashboard.db
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" @playwright/cli@0.1.22
+          export PATH="$RUNNER_TEMP/browser/node_modules/.bin:$PATH"
+          playwright-core install --with-deps chromium
+          bash src/Runwick.Dashboard/ClientApp/e2e/browser.sh chromium | tee artifacts/workflows/chronology.log
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workflows-${{ matrix.store }}
+          path: artifacts/workflows/
+          if-no-files-found: error
   sqlite-win-x64:
     runs-on: windows-2025
     steps:

@@ -50,9 +50,14 @@ open_session() { # session browserName
 }
 run() { # session file
   local out
+  local -a lines=()
   out=$(cd "$work" && playwright-cli -s="$1" --raw run-code --filename="$work/$2" 2>&1)
   if [[ $out == \[* ]]; then
-    mapfile -t lines < <(node -e 'for (const l of JSON.parse(process.argv[1])) console.log(l)' "$out")
+    if ! out=$(node -e 'const rows = JSON.parse(process.argv[1]); if (!Array.isArray(rows) || !rows.length || rows.some(l => typeof l !== "string" || !/^(pass|FAIL)  /.test(l))) process.exit(1); for (const l of rows) console.log(l)' "$out"); then
+      results+=("FAIL  $1 $2: missing or malformed browser results")
+      return
+    fi
+    mapfile -t lines <<< "$out"
     results+=("${lines[@]}")
   else
     results+=("FAIL  $1 $2: ${out%%$'\n'*}")
@@ -78,7 +83,7 @@ for browser in "${browsers[@]}"; do
     stop_host
     start_host --build v2 # stands in for a deploy
     run chromium upgrade.js
-    open_session viewer chromium && run viewer viewer.js
+    if open_session viewer chromium; then run viewer viewer.js; else results+=("FAIL  viewer: did not launch"); fi
     stop_host
     start_host # fresh data for the smoke runs
   else
