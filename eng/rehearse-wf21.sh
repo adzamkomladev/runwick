@@ -22,7 +22,8 @@
 #     binary; the upgraded schema equals a freshly migrated one (PostgreSQL catalog, SQLite objects and columns, Redis stamps).
 #  5. Workflow fixture on the new build: parked runs (signal, timer) and one inside a step, then SIGTERM. There is no revision after
 #     this one, so the forward change is: migrate again (applies nothing) and restart with version 2 deployed beside version 1.
-#     Parked runs must wake and finish on v1; a new run starts on v2.
+#     Take a second backup while parked. Finish v1 and start v2, then restore this workflow-enabled backup, verify the v2
+#     run and the signal are absent, and replay the same signal against the restored v1 run.
 #  6. Rollback: drain, maintenance, restore the backup over the store (identity kept), then the restore runbook's checks: old
 #     revision and store ID, the new binary and CLI do not take it as ready, v0.3.0 reopens it and finishes every pre-backup job, and
 #     what was written after the backup is gone (listed for reconcile). Redis also: a server without the AOF-always profile is
@@ -185,20 +186,23 @@ seed() {
 }
 
 backup() {
+  local dest="$work/$store-${1:-legacy}-backup"
+  mkdir "$dest" || return 1
   case $store in
-    postgres) docker exec "$ctr" pg_dump -U postgres -Fc wf21 >"$work/backup.dump" && ls -l "$work/backup.dump" ;;
-    sqlite) mkdir -p "$work/backup" && cp -v "$work"/wf21.db* "$work/backup/" ;;
-    redis) docker stop "$ctr" >/dev/null && cp -a "$work/redis-data" "$work/redis-backup" && docker start "$ctr" >/dev/null && wait_store \
-      && ls -lR "$work/redis-backup" ;;
+    postgres) docker exec "$ctr" pg_dump -U postgres -Fc wf21 >"$dest/backup.dump" && ls -l "$dest/backup.dump" ;;
+    sqlite) cp -v "$work"/wf21.db* "$dest/" ;;
+    redis) docker stop "$ctr" >/dev/null && cp -a "$work/redis-data" "$dest/data" && docker start "$ctr" >/dev/null && wait_store \
+      && ls -lR "$dest/data" ;;
   esac
 }
 
 restore() {
+  local src="$work/$store-${1:-legacy}-backup"
   case $store in
     postgres) psql_ -c "DROP DATABASE wf21 WITH (FORCE)" -c "CREATE DATABASE wf21" \
-      && docker exec -i "$ctr" pg_restore -U postgres -d wf21 --no-owner <"$work/backup.dump" ;;
-    sqlite) rm -f "$work"/wf21.db* && cp -v "$work"/backup/wf21.db* "$work/" ;;
-    redis) docker stop "$ctr" >/dev/null && rm -rf "$work/redis-data" && cp -a "$work/redis-backup" "$work/redis-data" \
+      && docker exec -i "$ctr" pg_restore -U postgres -d wf21 --no-owner <"$src/backup.dump" ;;
+    sqlite) rm -f "$work"/wf21.db* && cp -v "$src"/wf21.db* "$work/" ;;
+    redis) docker stop "$ctr" >/dev/null && rm -rf "$work/redis-data" && cp -a "$src/data" "$work/redis-data" \
       && docker start "$ctr" >/dev/null && wait_store ;;
   esac
 }
@@ -385,9 +389,17 @@ rehearse() {
   check "no workflow table, index, constraint or function is missing: the upgraded schema equals a fresh migration" same_as_fresh
   check "the new CLI's doctor passes on the upgraded store" ok_json ncli doctor
   check "new build: two parked runs (signal, timer) and one inside a step, then SIGTERM" wf_start
+  check "drain the workflow-enabled store before its backup" ok_json ncli store admission --mode drain
+  check "back up the stopped workflow fixture independently of the rollback image" backup workflow
+  check "reopen the backed-up store" ok_json ncli store admission --mode open
   note "Forward change: this branch has no store revision after $new_rev, so the supported forward change is a restart with version 2 of the workflow deployed beside version 1 (migrate run again first)."
   check "the forward step: migrate again applies nothing" forward_noop
   check "after the restart with v2 beside v1: the parked runs wake and finish on v1 (signal, timer, interrupted step); a new run starts on v2" fx_new wf-finish
+  check "drain and enter maintenance before restoring the workflow fixture" quiesce ncli
+  check "restore the workflow-enabled backup" restore workflow
+  check "the restored workflow store keeps revision $new_rev and its identity" migrated_ok
+  check "reopen the restored workflow store" ok_json ncli store admission --mode open
+  check "the v2 run is absent, the v1 wait is open, and replaying the lost signal finishes the original runs" fx_new wf-finish --restored
 
   # rollback: the restore runbook (replace, identity kept)
   check "restore step 1: drain and maintenance (new CLI)" quiesce ncli

@@ -194,13 +194,29 @@ switch (mode)
     case "wf-finish":
     {
         var client = host.Services.GetRequiredService<IWorkflowClient>();
-        var lines = File.ReadAllLines(idsFile).Select(l => l.Split(' ')).Where(f => f.Length == 2 && f[0].StartsWith("wf-", StringComparison.Ordinal)).ToList();
+        var records = File.ReadAllLines(idsFile).Select(l => l.Split(' ')).Where(f => f.Length == 2).ToList();
+        var lines = new[] { "wf-signal", "wf-timer", "wf-active" }.Select(kind => records.Single(f => f[0] == kind)).ToList();
         var runs = lines.Select(f => new WorkflowRunId(Guid.Parse(f[1]))).ToList();
+        var restored = args.Contains("--restored");
+        if (restored)
+        {
+            var originalV2 = new WorkflowRunId(Guid.Parse(records.Single(f => f[0] == "wf-v2")[1]));
+            if (await client.GetAsync(originalV2) is not null || await client.GetAsync(runs[0]) is not { Version: 1, State: "waiting" })
+            {
+                Console.WriteLine("BAD restore: post-backup v2 run exists or v1 signal wait is missing");
+                return 1;
+            }
+
+            Console.WriteLine($"absent {originalV2.Value}: reconcile post-backup v2 run; v1 signal wait restored");
+        }
+
         var fresh = (await client.StartAsync(new Wf21OrderV2("new"))).RunId;
+        await File.AppendAllLinesAsync(idsFile, [$"{(restored ? "wf-restored-v2" : "wf-v2")} {fresh.Value}"]);
         var ok = true;
         foreach (var f in lines.Where(f => f[0] == "wf-signal"))
         {
             var receipt = await client.SignalAsync(new WorkflowRunId(Guid.Parse(f[1])), "go", "proceed", messageId: $"wf21-go-{f[1]}");
+            ok &= receipt.Disposition == SignalDisposition.Accepted;
             Console.WriteLine($"signal to {f[1]}: {receipt.Disposition}");
         }
 
@@ -208,13 +224,16 @@ switch (mode)
         {
             var outcome = await client.WaitForResultAsync<string>(run).WaitAsync(timeout);
             var status = await client.GetAsync(run);
-            var good = outcome.Status == WorkflowOutcomeStatus.Completed && status?.Version == version;
+            var kind = version == 2 ? "new" : lines.Single(f => Guid.Parse(f[1]) == run.Value)[0][3..];
+            var good = outcome.Status == WorkflowOutcomeStatus.Completed && status?.Version == version && outcome.Value == $"{kind} finished on v{version}";
             ok &= good;
             Console.WriteLine($"{(good ? "ok" : "BAD")} run {run.Value} v{status?.Version} {outcome.Status}: {outcome.Value}");
         }
 
+        var duplicate = await client.SignalAsync(runs[0], "go", "proceed", messageId: $"wf21-go-{runs[0].Value}");
+        Console.WriteLine($"signal after completion: {duplicate.Disposition}");
         await host.StopAsync();
-        return ok ? 0 : 1;
+        return ok && duplicate.Disposition == SignalDisposition.Duplicate ? 0 : 1;
     }
 #endif
 
