@@ -1,8 +1,17 @@
 """Require the selected workflow proofs in a VSTest result: TRX, project, store."""
+import argparse
 import sys
 import xml.etree.ElementTree as ET
 
-path, project, store = sys.argv[1:]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("path")
+parser.add_argument("project")
+parser.add_argument("store")
+parser.add_argument("--first-proof-only", action="store_true", help="Scheduled SQLite host portability lane")
+args = parser.parse_args()
+path, project, store = args.path, args.project, args.store
+if args.first_proof_only and (project, store) != ("Sqlite", "Sqlite"):
+    parser.error("--first-proof-only requires the SQLite provider project")
 results = ET.parse(path).findall(".//{*}UnitTestResult")
 passed = [r.attrib["testName"] for r in results if r.get("outcome") == "Passed"]
 if not passed:
@@ -11,6 +20,14 @@ if project == store:
     for profile in ("default", "ahead", "buffered", "rated"):
         if not any("First_proof_charge_survives_a_killed_worker" in name and f'profile: "{profile}"' in name for name in passed):
             sys.exit(f"{store}: missing first proof ({profile})")
+    if not args.first_proof_only:
+        for case in ("Every_operator_control_whose_reply_was_lost", "Compensation_runs_one_checkpointed_undo_per_registered_step"):
+            if not any(case in name for name in passed):
+                sys.exit(f"{store}: missing {case}")
+        if store == "Redis":
+            for early in ("True", "False"):
+                if not any("Interrupted_signal_recovers_the_original_value" in name and f"early: {early}" in name for name in passed):
+                    sys.exit(f"Redis: missing interrupted signal (early: {early})")
 if project == "Contract":
     for policy in ("Skip", "RunOnce", "CatchUp"):
         if not any("Workflow_starts_follow_misfire_policy" in name and f"kind: {store}, policy: {policy}" in name for name in passed):
