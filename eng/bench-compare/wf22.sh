@@ -24,7 +24,7 @@
 # under WF22_SQLITE_DIR (default $TMPDIR).
 #
 # Environment: WF22_DLL (candidate Runwick.Workloads.dll, default this checkout's Release build), WF22_CONTROL_DLL (scenario a; default:
-# build tag v0.3.0 in a detached git worktree at WF22_CONTROL_DIR, default ~/.cache/runwick-wf22/control-v0.3.0), WF22_RATE (c, g; default 200),
+# build tag v0.3.0 in a detached git worktree at WF22_CONTROL_DIR, default ~/.cache/runwick-wf22/control-v0.3.0), WF22_RATE (a, c, g; default 200),
 # WF22_SLOTS (default 16), WF22_EXTRA (extra args for every run). Runs take the shared bench lock /tmp/runwick-bench.lock per round.
 set -uo pipefail
 store=${1:?store}; scenario=${2:?scenario}; pairs=${3:?pairs}; shift 3
@@ -45,6 +45,10 @@ if ((sustained)) && [[ $scenario != c || $quick != 0 || $pairs -lt 3 ]]; then
   exit 2
 fi
 read -ra extra <<< "${WF22_EXTRA:-}"
+if [[ $scenario == a && ( " ${extra[*]} " == *" --wf-registered "* || " ${extra[*]} " == *" --producer-calls "* ) ]]; then
+  echo "scenario A fixes workflow registration by arm and uses 8 producer calls" >&2
+  exit 2
+fi
 producer_calls=null
 if [[ $scenario == c ]]; then
   producer_calls=${WF22_PRODUCER_CALLS:-2}
@@ -195,10 +199,10 @@ cat > "$evidence/meta.json" <<EOF
  "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",
  "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained, "producerCalls": $producer_calls}
 EOF
-exec 9>/tmp/runwick-bench.lock
+exec 9>/tmp/runwick-bench.lock || exit 2
 failed=0
 for ((r = 1; r <= pairs; r++)); do
-  flock 9
+  flock 9 || exit 2
   for t in "${tests[@]}"; do
     IFS='|' read -r test base armspec <<< "$t"
     # split "name=kind:args name=kind:args" on the " name=" boundaries
@@ -217,7 +221,7 @@ for ((r = 1; r <= pairs; r++)); do
       echo "{\"round\": $r, \"test\": \"$test\", \"arm\": \"$arm\", \"baseline\": \"$base\", \"file\": \"$name.json\", \"rc\": $rc, \"before\": $before, \"after\": $(load)}" >> "$runs"
     done
   done
-  flock -u 9
+  flock -u 9 || exit 2
 done
 python3 "$here/wf22-summary.py" "$evidence" || failed=1
 echo "evidence: $evidence"

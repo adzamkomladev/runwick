@@ -82,6 +82,11 @@ def sustained_backlog(j):
 def valid_ordinary(r, j):
     # The released job-only binary reports outcomes, not workflow safety.
     # A refused offer can still give exit 0 and a high rate for the rest.
+    if r["arm"] == "control":
+        if "workflowsRegistered" in j:
+            return False  # the tagged control predates workflow registration
+    elif j.get("workflowsRegistered") is not (r["arm"] == "idle") or value(j, "producerCalls", "") != 8:
+        return False
     if (j.get("store") != meta["store"] or value(j, "payloadBytes", "") != 1024
             or value(j, "failedDispatch", "") != 0 or (value(j, "completionsPerSec", "") or 0) <= 0):
         return False
@@ -279,6 +284,11 @@ plan = json.load(open(plan_path))
 # The ledger and plan can lose the same arm together. Check the planned
 # populations and baseline independently before accepting any paired ratio.
 quick = meta["quick"]
+if (type(meta["pairs"]) is not int or meta["pairs"] < 1 or type(quick) is not int or quick not in (0, 1)
+        or meta["store"] not in ("postgres", "sqlite", "redis")
+        or type(meta["slots"]) is not int or meta["slots"] < 1
+        or (value(meta, "rate", "") or 0) <= 0):
+    sys.exit("invalid WF22 run profile")
 plans = {
     "a": {test: ["control", "unreg", "idle"] for test in ("drain-s16", "drain-s64", f"steady-r{50 if quick else meta['rate']}")},
     "b": {"drain": ["job", "wf1", "wf10", "wf100"]},

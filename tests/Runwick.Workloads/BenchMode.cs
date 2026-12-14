@@ -155,6 +155,8 @@ internal static class BenchMode
         var database = a.OptStr("db") ?? "bench_runwick";
         var adminCs = a.OptStr("conn") ?? DefaultAdmin;
         var calls = Math.Max(1, a.Int("calls", 1));
+        var producerCalls = a.OptInt("producer-calls") ?? Math.Max(2, calls);
+        var workflowsRegistered = a.Has("wf-registered");
 
         // Fresh store per run: a new PostgreSQL database, a new SQLite file, or a flushed Redis (only the instance named by --redis).
         var store = a.OptStr("store") ?? "postgres";
@@ -469,13 +471,13 @@ internal static class BenchMode
                 r.AddHandler<LoadJob, LoadHandler>();
             }
 
-            if (a.Has("wf-registered")) // WF22 scenario A: workflows registered (activations on the load queue) but never started
+            if (workflowsRegistered) // WF22 scenario A: workflows registered (activations on the load queue) but never started
             {
                 WorkflowBench.Register(r);
             }
 
             // --producer-calls n: producer slots (connections) independent of the caller count; default one per caller.
-            r.Producer(o => o.MaxConcurrentCalls = a.OptInt("producer-calls") ?? Math.Max(2, calls));
+            r.Producer(o => o.MaxConcurrentCalls = producerCalls);
             if (schedule)
             {
                 // One schedule firing every second on its own queue, so its jobs never count as load jobs.
@@ -794,6 +796,8 @@ internal static class BenchMode
             ["store"] = store,
             ["mode"] = mode,
             ["workers"] = workers,
+            ["workflowsRegistered"] = workflowsRegistered,
+            ["producerCalls"] = producerCalls,
             ["payloadBytes"] = payload,
             ["bulkChunk"] = chunk,
         };
@@ -851,7 +855,6 @@ internal static class BenchMode
                 ["p95"] = Math.Round(es.P95Ms, 2),
                 ["p99"] = Math.Round(es.P99Ms, 2),
             };
-            result["producerCalls"] = a.OptInt("producer-calls") ?? Math.Max(2, calls);
             if (driver is Runwick.Postgres.Store.PgStore { GroupsDispatch: true } grouped)
             {
                 result["pgGroup"] = new JsonObject
