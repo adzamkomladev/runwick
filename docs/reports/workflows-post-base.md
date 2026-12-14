@@ -622,6 +622,12 @@ checkpointing `withdraw`. Only generation 1 sent a notification. Both
 commands replayed with one history entry each; the old publish attempt
 was listed separately. This targeted host skipped the initial peer cut.
 
+The [exporter-free WF23 run](evidence/workflows-post-base/operator-recovery.json)
+with the same feed and `5c0312b8` order-page checks passed 27/27 on
+each store. The list linked to the completed order. The run, empty
+operator history and all three step pages matched the CLI and expected
+charge → two shipments. These were HTTP visits to dashboard routes.
+
 ## CI and browser checks
 
 `4358685a` requires the expiry retry as well as the lost-acknowledgment
@@ -678,6 +684,14 @@ passed 11/11.
 store. The reader and controller received 403 before and after cleanup.
 Support could read the result only before cleanup, then received 410.
 One disclosure audit remained. All three provider cases passed.
+
+In the browser, a synthetic expiry on the next poll left the old
+analysis visible on SQLite Chromium. A fresh expired visit could also
+show indefinite loading because the deferred requests were suppressed.
+`5055fb82` hides previously loaded rows and timings as soon as the head
+or step page reports expiry. Both poll and fresh-visit checks passed
+in the [five 16-check browser runs](evidence/workflows-post-base/operator-recovery.json):
+all three engines on SQLite and Chromium on PostgreSQL and Redis.
 
 `RUNWICK_DASH_SCALE=1` enables the [Chromium scale flow](evidence/workflows-post-base/operator-recovery.json)
 in `f0412359`. On each provider the parked run showed no future steps.

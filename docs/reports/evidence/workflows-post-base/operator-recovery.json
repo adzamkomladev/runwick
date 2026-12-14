@@ -99,5 +99,51 @@
         "passed": 3
       }
     }
+  },
+  "exporterFree": {
+    "packageSource": "wf43-bind",
+    "patchSha256": "87de82a86943db49ee80956e8f9a0ca167a4af6b6312a2dabde3b05b04ab2dc5",
+    "stores": {
+      "postgres": {
+        "summarySha256": "9882cb3805537f8b3229615465e090a92481c5dccec683b6647fdfa1754be31a",
+        "logSha256": "be828f28639592f5876b3d1ce68d87afcc955f810493c3f64aa6568bbe14428c",
+        "passed": 27
+      },
+      "sqlite": {
+        "summarySha256": "8464cadfdbfc3d39d2f4bbac24d663c3e24ae747b26372be2660d1a7d0a768a3",
+        "logSha256": "74ceaf107a9b952367c0efdbe0933c7e0b852c825490831a8cfd38a4ff05aa96",
+        "passed": 27
+      },
+      "redis": {
+        "summarySha256": "60e885de7c02eaf67b715723b9dac4df5bd3257d4017d81375105a6df673f49c",
+        "logSha256": "8a0b8b7883aa0a3cc08bae76f998459241c7700cfdb9df98f4cbaf8be50a0525",
+        "passed": 27
+      }
+    }
+  },
+  "syntheticExpiry": {
+    "commit": "5055fb82",
+    "browsers": {
+      "chromium-postgres": {
+        "sha256": "a54f5ac9fd743246e225c0a12e9cbc9c37015cfba7428a254daaef50f1000c2b",
+        "passed": 16
+      },
+      "chromium-redis": {
+        "sha256": "a54f5ac9fd743246e225c0a12e9cbc9c37015cfba7428a254daaef50f1000c2b",
+        "passed": 16
+      },
+      "chromium-sqlite": {
+        "sha256": "a54f5ac9fd743246e225c0a12e9cbc9c37015cfba7428a254daaef50f1000c2b",
+        "passed": 16
+      },
+      "firefox-sqlite": {
+        "sha256": "bc108932efc85fa78ac4dd4dcf7488210b2c8eae397f339c61e42db623aaad9e",
+        "passed": 16
+      },
+      "webkit-sqlite": {
+        "sha256": "921dca5c24446933ee15681fb6386bebcf7c7df200e64b314b0dd2bb498e6773",
+        "passed": 16
+      }
+    }
   }
 }
