@@ -608,6 +608,97 @@
           }
         }
       }
+    },
+    "before": {
+      "base": "3c805468",
+      "patchSha256": "d5721486fc7cffd87953490f13549e56a805811c45c844d50e7ea907530d357f",
+      "packages": {
+        "Runwick.0.3.0.nupkg": "7aef8bda4940a8b21a26ea8e3e65d1cf767b9ee8f1174f783eee486a6479ad46",
+        "Runwick.AspNetCore.0.3.0.nupkg": "6bfd7ea034a46545154169814af8fe70e8f5c5273ff5cab6069449324ce575ec",
+        "Runwick.Cli.0.3.0.nupkg": "91d2e032ab15341b9c18eeeb52faeff68fee4608ca7a246520fb48c91ff3a0ea",
+        "Runwick.Contracts.0.3.0.nupkg": "94aa6573f01527a7d13de8a48873ddff887f5676d90619bcb48e60bc0ec9cbeb",
+        "Runwick.Dashboard.0.3.0.nupkg": "e8370948e64ac8620253fe8ff645015a48b824da02b45dcde6b3ec5ed4c2acb0",
+        "Runwick.OpenTelemetry.0.3.0.nupkg": "fee417f781e8af7073ee164f92a9a28fe9f5b7ee52ff1e1901bc0ce29071cc31",
+        "Runwick.Outbox.0.3.0.nupkg": "e1d7c907a57df104922e7b1edb29be8f931cda556a775a7ee373ff19d4c49c62",
+        "Runwick.Outbox.Postgres.0.3.0.nupkg": "69eac004f84b662ab7eb711a53b75ef616d280b39d1b4dc3fc17455508c82f62",
+        "Runwick.Outbox.Sqlite.0.3.0.nupkg": "a825f220c33cbb3cebb07f956c3c27e8d448508da9dcd110b60eafe060348e9c",
+        "Runwick.Postgres.0.3.0.nupkg": "21c8850d6834fe6977847a44df8719967f541cc6c0ee61f32fcbada62b818aa4",
+        "Runwick.Redis.0.3.0.nupkg": "bcd3f0e4e9fcef6a782f137475ae39f96fe942c4c98c9840f6822cf714cfce49",
+        "Runwick.Sqlite.0.3.0.nupkg": "13ca1f4d1de03953a22d7fa467853c9b25637445bc6b2d390f1ac683f6f4b133",
+        "Runwick.Testing.0.3.0.nupkg": "ee4cead3c853829c64efaf0f722edecf726cb38def4a11177859bea3d2250df8"
+      },
+      "packageSource": "wf43-restart",
+      "stores": {
+        "postgres": {
+          "summarySha256": "04ddd0cb8feae9c00ff6ba3874588c67a1241ef6ffc961e889caa0a6733a80f0",
+          "logSha256": "62473c8b46573a0cf54fc99c6dd707e6af33375b3fa48a3f5451e7cd6ea8532c",
+          "passed": 38,
+          "failed": [],
+          "traceFiles": 97,
+          "inetCalls": 233,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 103,
+            "/v1/traces": 21
+          },
+          "cut": [
+            "before"
+          ],
+          "sameBinding": true,
+          "lostApproval": false,
+          "observations": [
+            "charge before cut: calls=1 distinctKeys=1 effects=1",
+            "charge before resumed: calls=2 distinctKeys=1 effects=1",
+            "charge before resumed: calls=2 distinctKeys=1 effects=1"
+          ]
+        },
+        "sqlite": {
+          "summarySha256": "20eeb83eea20b4dc9030925b8b865e2d440a5fcd34bf64720a8b1df8b48900ac",
+          "logSha256": "4349a7a4613fdb4a2924b63a1b4323a16915ae2715c6ae7e3fb007a2b81f893e",
+          "passed": 38,
+          "failed": [],
+          "traceFiles": 105,
+          "inetCalls": 225,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 95,
+            "/v1/traces": 26
+          },
+          "cut": [
+            "before"
+          ],
+          "sameBinding": true,
+          "lostApproval": false,
+          "observations": [
+            "charge before cut: calls=1 distinctKeys=1 effects=1",
+            "charge before resumed: calls=2 distinctKeys=1 effects=1",
+            "charge before resumed: calls=2 distinctKeys=1 effects=1"
+          ]
+        },
+        "redis": {
+          "summarySha256": "8dfc0e06b165819d07ee2884cdc3fc5c54b107d5b968ef30b7ed61c2864913ed",
+          "logSha256": "59aa20f60d7d1081dd76951a47a5512fd1dd788a5c6ebca3638a090fab7de1cb",
+          "passed": 38,
+          "failed": [],
+          "traceFiles": 97,
+          "inetCalls": 227,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 95,
+            "/v1/traces": 20
+          },
+          "cut": [
+            "before"
+          ],
+          "sameBinding": true,
+          "lostApproval": false,
+          "observations": [
+            "charge before cut: calls=1 distinctKeys=1 effects=1",
+            "charge before resumed: calls=2 distinctKeys=1 effects=1",
+            "charge before resumed: calls=2 distinctKeys=1 effects=1"
+          ]
+        }
+      }
     }
   }
 }

@@ -550,8 +550,15 @@ The 297 traces recorded 715 loopback calls and no DNS. This version
 appended both peers' calls to one host trace per store. The local receiver
 counted 73 trace and 319 metric requests without the private marker.
 
-`ab4252ed` adds the opposite cut. The `shipping` control used the earlier
-`supply` feed and a fake payment service that **ignores** idempotency
+The `before` run used the same 13 packages as `restart` (identical hashes)
+and killed the first process after the external effect but before saving
+its result. Each store passed 38/38 checks. The replacement called the
+payment service again with the original key. Each ledger recorded two
+calls but **one external effect**; the CLI showed one saved charge.
+There were 685 loopback calls across 299 traces and no DNS.
+
+The `shipping` control in `ab4252ed` used the earlier `supply` feed
+and a fake payment service that **ignores** idempotency
 keys. Each store passed 38/38 checks. Killing the worker after the effect
 but before the save produced two calls with the same key, **two external
 effects**, and only one saved charge. The durable result cannot guarantee
