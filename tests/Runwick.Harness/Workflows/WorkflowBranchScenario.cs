@@ -73,6 +73,24 @@ internal static class WorkflowBranchScenario
         Assert.DoesNotContain(Payload, done.ToJsonString(), StringComparison.Ordinal);
     }
 
+    static void CheckDecision(IReadOnlyList<AuditEntry> audit, WorkflowHistoryEntry entry, WorkflowControlRequest request, string actor)
+    {
+        var row = Assert.Single(audit, a => a.CommandId == request.CommandId);
+        Assert.Equal(request.CommandId, entry.CommandId);
+        Assert.Equal(actor, entry.ActorSubject);
+        Assert.Equal(request.ExpectedRevision, entry.ExpectedRevision);
+        // A control can also transition the run to ready. The audit and
+        // history must agree on the final revision of the whole decision.
+        Assert.True(entry.ResultingRevision > request.ExpectedRevision);
+        Assert.Equal(entry.Operation, row.Operation);
+        Assert.Equal(entry.ActorSubject, row.ActorSubject);
+        Assert.Equal(request.Reason, row.Reason);
+        Assert.Equal(entry.ExpectedRevision, row.ExpectedRevision);
+        Assert.Equal(entry.ResultingRevision, row.ResultingRevision);
+        Assert.Equal(entry.Effect, row.Details["effect"]?.GetValue<string>());
+        Assert.Equal(entry.NewRunId?.ToString("D"), row.Details["newRunId"]?.GetValue<string>());
+    }
+
     public static async Task RepairAsync(DriverFixture f, IManagementSession session, ManagementCaller caller,
         Func<Guid, string, WorkflowControlRequest, bool, Task> send)
     {
@@ -113,7 +131,7 @@ internal static class WorkflowBranchScenario
 
             var current = await After("needs_attention", 0);
             var quote = await Failed("quote");
-            var commands = new List<Guid>();
+            var commands = new List<WorkflowControlRequest>();
             async Task<WorkflowControlRequest> Apply(string action, string next, string? step = null, JsonNode? value = null)
             {
                 var command = new WorkflowControlRequest(Guid.CreateVersion7(), current.Run.Revision, current.Run.Generation, "repair drill")
@@ -121,7 +139,7 @@ internal static class WorkflowBranchScenario
                     StepId = step, WaitId = action == "wake" ? Assert.Single(current.OpenWaits).WaitId : null,
                     Value = value, Acknowledge = action == "rerun",
                 };
-                commands.Add(command.CommandId);
+                commands.Add(command);
                 await Submit(action, command, false);
                 current = await After(next, command.ExpectedRevision);
                 await Submit(action, command, true);
@@ -148,7 +166,7 @@ internal static class WorkflowBranchScenario
             {
                 Steps = [charge], Acknowledge = true,
             };
-            commands.Add(undo.CommandId);
+            commands.Add(undo);
             await Submit("compensate", undo, false);
             await WorkerHost.WaitUntil(() => Read().GetAwaiter().GetResult().Run.CompensationState == "completed",
                 TimeSpan.FromSeconds(120), "refund completed");
@@ -160,8 +178,17 @@ internal static class WorkflowBranchScenario
             Assert.Single(steps, s => s.Kind == "undo" && s.Name == "refund" && s.Attempts == 1);
             Assert.Single(steps, s => s.Kind == "undone" && s.Name == charge);
             var history = (await session.ListWorkflowHistoryAsync(caller, run, cancellationToken: ct)).Items.OrderBy(h => h.ResultingRevision).ToList();
-            Assert.Equal(commands, history.Select(h => h.CommandId));
+            Assert.Equal(commands.Select(c => c.CommandId), history.Select(h => h.CommandId));
+            Assert.Equal([1, 1, 1, 1, 2, 2], history.Select(h => h.Generation));
+            Assert.Equal(["WorkflowRetryStep", "WorkflowSupplyResult", "WorkflowSupplyResult", "WorkflowWake", "WorkflowRerun", "WorkflowCompensate"],
+                history.Select(h => h.Operation));
             Assert.Equal(["retrying", "result_supplied", "result_supplied", "woken", "rerun", "compensation_requested"], history.Select(h => h.Effect));
+            var audit = (await session.ListAuditAsync(caller, new AuditQuery("workflow", run.ToString("D")), ct)).Items;
+            foreach (var (request, entry) in commands.Zip(history))
+            {
+                CheckDecision(audit, entry, request, transport ? "admin" : caller.Actor.Subject);
+            }
+
             foreach (var (operation, expected) in new[] { ("WorkflowRetryStep", 1), ("WorkflowSupplyResult", 2), ("WorkflowWake", 1),
                 ("WorkflowRerun", 1), ("WorkflowCompensate", 1) })
             {
@@ -322,7 +349,10 @@ internal static class WorkflowBranchScenario
                 var entry = Assert.Single(history, h => h.CommandId == request.CommandId);
                 Assert.Equal(operation, entry.Operation);
                 Assert.Equal(created, entry.NewRunId);
-                Assert.Equal(before.Revision, entry.ExpectedRevision);
+                Assert.Equal(edit ? "edited" : "forked", entry.Effect);
+                Assert.Equal(before.Generation, entry.Generation);
+                var audit = (await session.ListAuditAsync(caller, new AuditQuery("workflow", source.ToString("D")), ct)).Items;
+                CheckDecision(audit, entry, request, transport ? "admin" : caller.Actor.Subject);
                 Assert.Equal(1, await f.CountAsync("""
                     SELECT count(*) FROM runwick.management_audit WHERE operation = @o AND target_kind = 'workflow' AND target_id = @t
                     """, ("o", operation), ("t", source.ToString("D"))));

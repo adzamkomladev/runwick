@@ -4198,5 +4198,71 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "decisions-audit/aspnetcore.trx": {
+    "start": "2026-12-14T18:14:20.4169643+01:00",
+    "finish": "2026-12-14T18:15:11.2853309+01:00",
+    "sha256": "2463829293b399dd8ed7ca6f21c5e69aa38c50bdb003fff4de49f07f4aa39fb0",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "decisions-audit/cli.trx": {
+    "start": "2026-12-14T18:15:40.6929441+01:00",
+    "finish": "2026-12-14T18:16:37.3829901+01:00",
+    "sha256": "f356d869154de94a84a21111c67d71bd6a6d76fa67ddfdec9f5b414926cb32e9",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "decisions-audit/dashboard.trx": {
+    "start": "2026-12-14T18:17:08.5734231+01:00",
+    "finish": "2026-12-14T18:18:14.8994635+01:00",
+    "sha256": "820ea915742880d75bcf9893bcc9bf6f3ba7c0cd3377a0e5fbc94b935ec0b185",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "repair-audit/aspnetcore.trx": {
+    "start": "2026-12-14T18:10:09.6814957+01:00",
+    "finish": "2026-12-14T18:10:30.0583468+01:00",
+    "sha256": "c13a1f83a40dc3e59774f6c6cdd4d6c88413af6f279a324afcc0ec6e9792af17",
+    "outcomes": {
+      "Failed": 3
+    },
+    "failures": [
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_repair_replays_and_audits_each_action_over_http(kind: Redis)",
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_repair_replays_and_audits_each_action_over_http(kind: Postgres)",
+      "Runwick.AspNetCore.Tests.WorkflowApiTests.Workflow_repair_replays_and_audits_each_action_over_http(kind: Sqlite)"
+    ]
+  },
+  "repair-audit/cli.trx": {
+    "start": "2026-12-14T18:10:54.1569932+01:00",
+    "finish": "2026-12-14T18:11:25.6522261+01:00",
+    "sha256": "fb3bd33f2708fb54ea80abbac3760b468792cee28ee7f315a31a8bc08d607f2f",
+    "outcomes": {
+      "Failed": 3
+    },
+    "failures": [
+      "Runwick.Cli.Tests.CliWorkflowTests.Workflow_repair_replays_and_audits_each_action_over_cli(kind: Redis)",
+      "Runwick.Cli.Tests.CliWorkflowTests.Workflow_repair_replays_and_audits_each_action_over_cli(kind: Sqlite)",
+      "Runwick.Cli.Tests.CliWorkflowTests.Workflow_repair_replays_and_audits_each_action_over_cli(kind: Postgres)"
+    ]
+  },
+  "repair-audit/dashboard.trx": {
+    "start": "2026-12-14T18:11:51.5326575+01:00",
+    "finish": "2026-12-14T18:12:22.3301834+01:00",
+    "sha256": "1ec7962f1f5652cabd66cc104a800906831404a26979ad3f0aa4898c547b5f8e",
+    "outcomes": {
+      "Failed": 3
+    },
+    "failures": [
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_repair_replays_and_audits_each_action_over_dashboard(kind: Postgres)",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_repair_replays_and_audits_each_action_over_dashboard(kind: Redis)",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Workflow_repair_replays_and_audits_each_action_over_dashboard(kind: Sqlite)"
+    ]
   }
 }

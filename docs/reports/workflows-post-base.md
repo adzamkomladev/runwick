@@ -725,6 +725,18 @@ AOF-always. This samples the direct wake's prefix, not every write.
 
 ## CI and browser checks
 
+The shared branch and repair scenarios now compare each submitted ID,
+actor, reason, operation, effect and revision pair with its management
+audit and workflow history, including generation and visible branch ID.
+They run each scenario through the session and then the selected
+transport. The first audit assertion incorrectly assumed a revision
+increment of one. All nine repair cases observed 8 rather than 7:
+returning a run to ready can advance its revision before the control
+is recorded. Requiring a strict increase and an exact audit/history
+match passed [18/18](evidence/workflows-post-base/selected-runs.json)
+across HTTP, CLI and dashboard on the three stores. These are endpoint
+checks; the browser drill is separate.
+
 `ea615b06` makes the provider gate require operator and compensation
 reply recovery as well as all four first-proof profiles. Redis must
 also exercise both interrupted signal paths. The scheduled SQLite
@@ -1426,7 +1438,7 @@ None of these is a pass on a single release build.
 | WF13 | Added | Added | Added | Rerun and relay retry through expiry, `b2c58c68`, `3150768c`; physical detail counts |
 | WF14 | Partial | Partial | Partial | Unregistered host and scoped history reads, `5187f409`, `0fecf7d8`; timing equivalence unproven |
 | WF15 | Base | Base | Base | Command safety |
-| WF16 | Partial | Partial | Partial | Four surfaces, browser branches, two-run cancellation and compensation, `81ae1f03`, `b1631a4b`; full normalized audit comparison outstanding |
+| WF16 | Partial | Partial | Partial | Four surfaces, matched repair and branch audit, browser two-run cancellation and compensation; remaining commands need equivalent audit comparison |
 | WF17 | Added | Added | Added | Workerless versus mounted, `5187f409` |
 | WF18 | Partial | Partial | Partial | Three-day rendering and cursor recovery on all nine pairs; 1,000 steps and 100 keyed siblings in Chromium, `f0412359` |
 | WF19 | Added | Added | Added | Recording toggles, overlap and fresh listener, `c4b08fa1`, `1552ae7d`; earlier Redis timeout retained |
