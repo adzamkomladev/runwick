@@ -1117,6 +1117,7 @@ public sealed class RedisWorkflowStoreDataTests : WorkflowStoreDataTestsBase
 
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
+[Collection(nameof(WorkflowTelemetryIsolation))]
 public sealed class RedisWorkflowTelemetrySafetyTests : WorkflowTelemetrySafetyTestsBase
 {
     protected override StoreKind Kind => StoreKind.Redis;

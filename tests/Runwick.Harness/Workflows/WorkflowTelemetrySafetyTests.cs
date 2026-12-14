@@ -17,6 +17,11 @@ using T = Runwick.Telemetry.Telemetry;
 
 namespace Runwick.Harness.Workflows;
 
+// Step attempts and rejected signals have no workflow-name dimension. Other
+// fixtures also run "later", and a throwing listener affects the entire process.
+[CollectionDefinition(nameof(WorkflowTelemetryIsolation), DisableParallelization = true)]
+public sealed class WorkflowTelemetryIsolation;
+
 /// <summary>A workflow with a unique name, so the process-wide instruments can be counted exactly for it (24 §19).</summary>
 [WorkflowName("test.tel8")]
 public sealed record TelWorkflow(string Script, string Note = "") : IWorkflow<string>;
@@ -579,6 +584,11 @@ public abstract class WorkflowTelemetrySafetyTestsBase
 
         await WaitState(w, ok, "waiting");
         await WaitState(w, park, "waiting");
+        var rejected = capture.Sum("runwick.workflow.signals", ("runwick.result", "rejected"));
+        var mismatch = await Assert.ThrowsAsync<ManagementValidationException>(() =>
+            Session(w).SignalWorkflowAsync(Admin, ok, new WorkflowSignalRequest("go", "m-invalid", JsonValue.Create(42)), Ct));
+        Assert.Equal(IWorkflowStore.SignalTypeMismatch, mismatch.Code);
+        Assert.Equal(rejected + 1, capture.Sum("runwick.workflow.signals", ("runwick.result", "rejected")));
         await Session(w).SignalWorkflowAsync(Admin, ok, new WorkflowSignalRequest("go", "m-1", JsonValue.Create("yes")), Ct); // replay: the second activation
         Assert.True((await Session(w).ControlWorkflowAsync(Admin, park, "cancel", await Command(w, park, "stop"), Ct)).Succeeded);
         var client = WorkflowSuite.Client(w);
@@ -608,6 +618,7 @@ public abstract class WorkflowTelemetrySafetyTestsBase
         // Replay: two activations ran the step "pay" body once, and the attempt was counted once. Backoff: one try asked to retry, one succeeded.
         Assert.Equal(1, scripts.Count("pay"));
         Assert.Equal(1, capture.Sum("runwick.workflow.step.attempts", ("runwick.workflow.step", "pay"), ("runwick.outcome", "succeeded")));
+        Assert.Equal(2, scripts.Count("later"));
         Assert.Equal(2, capture.Sum("runwick.workflow.step.attempts", ("runwick.workflow.step", "later")));
         Assert.Equal(1, capture.Sum("runwick.workflow.step.attempts", ("runwick.workflow.step", "later"), ("runwick.outcome", "succeeded")));
         foreach (var kind in new[] { "single", "retry", "child" })

@@ -604,6 +604,7 @@ public sealed class SqliteWorkflowStoreDataTests : WorkflowStoreDataTestsBase
 
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
+[Collection(nameof(WorkflowTelemetryIsolation))]
 public sealed class SqliteWorkflowTelemetrySafetyTests : WorkflowTelemetrySafetyTestsBase
 {
     protected override StoreKind Kind => StoreKind.Sqlite;

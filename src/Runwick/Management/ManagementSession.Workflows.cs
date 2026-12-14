@@ -1023,6 +1023,7 @@ internal sealed partial class ManagementSession
         }
         catch (WorkflowException ex) when (ex.Code == IWorkflowStore.SignalTypeMismatch)
         {
+            WorkflowTelemetry.SignalRejected();
             throw new ManagementValidationException(ex.Code, ex.Message);
         }
         catch (WorkflowException ex)

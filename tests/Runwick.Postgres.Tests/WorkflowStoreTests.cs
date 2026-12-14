@@ -405,6 +405,7 @@ public sealed class WorkflowStoreDataTests : WorkflowStoreDataTestsBase
 
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B8")]
+[Collection(nameof(WorkflowTelemetryIsolation))]
 public sealed class WorkflowTelemetrySafetyTests : WorkflowTelemetrySafetyTestsBase
 {
     protected override StoreKind Kind => StoreKind.Postgres;
