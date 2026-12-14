@@ -65,6 +65,10 @@ public sealed class WorkflowRaceTests : WorkflowRaceTestsBase
 public sealed class WorkflowManagementTests : WorkflowManagementTestsBase
 {
     protected override StoreKind Kind => StoreKind.Postgres;
+
+    [Fact]
+    [Trait("Case", "WF44")]
+    public Task Retention_charges_uncompressed_superseded_JSON_bytes() => SupersededByteBudgetAsync();
 }
 
 [Trait("Category", "Fault")]

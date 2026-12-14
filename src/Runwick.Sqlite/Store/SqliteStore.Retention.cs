@@ -272,7 +272,7 @@ internal sealed partial class SqliteStore : IRetentionStore
     static readonly (string Table, string Key, string Size)[] WorkflowDetail =
     [
         ("runwick_wf_steps", "step_id", "length(result)"), ("runwick_wf_inbox", "seq", "length(payload)"), ("runwick_wf_waits", "wait_id", "length(result)"),
-        ("runwick_wf_step_attempts", "step_id, attempt", "0"), ("runwick_wf_superseded", "command_id, record_kind, record_id", "length(data)"),
+        ("runwick_wf_step_attempts", "step_id, attempt", "0"), ("runwick_wf_superseded", "command_id, record_kind, record_id", "length(CAST(data AS BLOB))"),
         ("runwick_wf_history", "command_id", "0"), ("runwick_wf_activations", "seq", "0"),
     ];
 
@@ -294,9 +294,11 @@ internal sealed partial class SqliteStore : IRetentionStore
                         return false;
                     }
 
-                    // A chunk: the table's next records of the run in key order, cut at the bytes left (sizes from the record headers).
+                    // Count UTF-8 bytes even on SQLite 3.38 (before octet_length).
+                    // The cast can read the full text, so bound speculative reads.
+                    var rows = table == "runwick_wf_superseded" ? Math.Min(8, budget.Rows) : budget.Rows;
                     var chunk = tx.Query(tx.SqlUncached($"SELECT coalesce({size}, 0) FROM {table} WHERE run_id = @run ORDER BY {key} LIMIT @rows")
-                        .P("run", run).P("rows", Math.Max(1, budget.Rows)), r => r.GetInt64(0));
+                        .P("run", run).P("rows", Math.Max(1, rows)), r => r.GetInt64(0));
                     if (chunk.Count == 0)
                     {
                         break;

@@ -65,6 +65,10 @@ public sealed class SqliteWorkflowRaceTests : WorkflowRaceTestsBase
 public sealed class SqliteWorkflowManagementTests : WorkflowManagementTestsBase
 {
     protected override StoreKind Kind => StoreKind.Sqlite;
+
+    [Fact]
+    [Trait("Case", "WF44")]
+    public Task Retention_charges_UTF8_superseded_JSON_bytes() => SupersededByteBudgetAsync();
 }
 
 [Trait("Category", "Fault")]

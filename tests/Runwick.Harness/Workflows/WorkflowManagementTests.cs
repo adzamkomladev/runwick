@@ -870,6 +870,45 @@ public abstract class WorkflowManagementTestsBase
         await session.ListWorkflowHistoryAsync(Admin, open, cancellationToken: Ct);
     }
 
+    protected async Task SupersededByteBudgetAsync()
+    {
+        await using var f = await Start("wfsupbytes");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["done"] = (_, _, _) => Task.FromResult("ok");
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var id = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new SuiteWorkflow("done"), ct: Ct)).RunId.Value;
+        await WaitState(w, id, "completed");
+        await w.StopAsync();
+
+        // Each document is ~36 KiB in UTF-8 but only ~12K characters and
+        // highly compressible. Either wrong size would let both fit in 64 KiB.
+        var data = "{\"name\":\"archive\",\"state\":\"succeeded\",\"result\":\"" + new string('界', 12_288) + "\"}";
+        for (var i = 0; i < 2; i++)
+        {
+            await f.ExecAsync(Kind == StoreKind.Postgres ? """
+                INSERT INTO runwick.wf_superseded (run_id, command_id, record_kind, record_id, generation, data, superseded_at)
+                VALUES (@r, @c, 'step', 'archive', 1, @data::jsonb, now())
+                """ : """
+                INSERT INTO runwick_wf_superseded (run_id, command_id, record_kind, record_id, generation, data, superseded_at)
+                VALUES (@r, @c, 'step', 'archive', 1, @data, 1)
+                """, ("r", id), ("c", Guid.CreateVersion7()), ("data", data));
+        }
+
+        await AgeRunsAsync(f, [id], TimeSpan.FromDays(30));
+        await using var cleaner = Host(f, scripts, "cleaner");
+        var retention = (IRetentionStore)cleaner.Services.GetRequiredService<IRunwickStore>();
+        var limits = new CleanupLimits(100, 64 * 1024, TimeSpan.FromSeconds(10));
+        Task<long> Remaining() => f.CountAsync("SELECT count(*) FROM runwick.wf_superseded WHERE run_id = @r", ("r", id));
+        Assert.Equal(2, await Remaining());
+        var first = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct);
+        Assert.Equal("done", first.Status);
+        Assert.Equal(1, await Remaining());
+        Assert.False(first.PassComplete);
+        await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct);
+        Assert.Equal(0, await Remaining());
+    }
+
     [Fact]
     [Trait("Case", "WF-MGMT-03b")]
     public async Task Retention_purges_an_oversized_run_in_chunks_within_each_batch_budget()

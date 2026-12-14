@@ -320,7 +320,7 @@ internal sealed partial class PgStore : IRetentionStore
     static readonly (string Table, string Size)[] WorkflowDetail =
     [
         ("wf_steps", "octet_length(result)"), ("wf_inbox", "octet_length(payload)"), ("wf_waits", "octet_length(result)"), ("wf_step_attempts", "0"),
-        ("wf_superseded", "pg_column_size(data)"), ("wf_history", "0"), ("wf_activations", "0"),
+        ("wf_superseded", "octet_length(data::text)"), ("wf_history", "0"), ("wf_activations", "0"),
     ];
 
     /// <summary>
@@ -351,9 +351,11 @@ internal sealed partial class PgStore : IRetentionStore
                         return false;
                     }
 
-                    // A chunk: the table's next records of the run (physical order, value sizes from their headers), cut at the bytes left.
+                    // JSONB must be decoded to charge the full document, not its
+                    // compressed TOAST size. Limit speculative decoding per chunk.
+                    var rows = table == "wf_superseded" ? Math.Min(8, budget.Rows) : budget.Rows;
                     using var q = tx.Sql($"SELECT ctid::text, coalesce({size}, 0)::bigint FROM runwick.{table} WHERE run_id = @run LIMIT @rows")
-                        .P("run", run).P("rows", Math.Max(1, budget.Rows));
+                        .P("run", run).P("rows", Math.Max(1, rows));
                     var chunk = await tx.QueryAsync(q, r => (Tid: r.GetString(0), Bytes: r.GetInt64(1))).ConfigureAwait(false);
                     if (chunk.Count == 0)
                     {
