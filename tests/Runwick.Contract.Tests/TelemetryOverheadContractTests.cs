@@ -2,8 +2,11 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
+using Runwick.Harness.Workflows;
+using Runwick.Workflows;
 
 namespace Runwick.Contract.Tests;
 
@@ -15,6 +18,7 @@ namespace Runwick.Contract.Tests;
 /// </summary>
 [Trait("Category", "Perf")]
 [Trait("Item", "SP-028")]
+[Collection(nameof(ProcessUsageCollection))]
 public sealed class TelemetryOverheadContractTests(ITestOutputHelper output)
 {
     const int Jobs = 300;
@@ -94,6 +98,124 @@ public sealed class TelemetryOverheadContractTests(ITestOutputHelper output)
     static double Percentile(List<double> sorted, double p) => sorted[Math.Min(sorted.Count - 1, (int)Math.Ceiling(p * sorted.Count) - 1)];
 
     long _done;
+
+    [Theory]
+    [MemberData(nameof(CoreContractTests.Kinds), MemberType = typeof(CoreContractTests))]
+    [Trait("Case", "OBS-11")]
+    [Trait("Case", "WF22")]
+    public async Task Workflow_activation_telemetry_overhead_and_lease_margin(StoreKind kind)
+    {
+        var enforce = Environment.GetEnvironmentVariable("RUNWICK_OBS11_ENFORCE") == "1";
+        if (!enforce && Environment.GetEnvironmentVariable("RUNWICK_WF_OBS11") != "1")
+        {
+            Assert.Skip("set RUNWICK_WF_OBS11=1 for the paired workflow telemetry screen");
+        }
+
+        await Measure("warmup", 30);
+        var off = await Measure("off", Jobs);
+        var on = await Measure("on", Jobs);
+        var on2 = await Measure("on", Jobs);
+        var off2 = await Measure("off", Jobs);
+        var ratio = Math.Sqrt(on / off * (on2 / off2));
+        output.WriteLine(FormattableString.Invariant($"{kind} on/off: {on / off:F3}, {on2 / off2:F3}; geometric mean {ratio:F3}; enforced={enforce}"));
+        if (enforce)
+        {
+            Assert.True(ratio >= 0.9, $"{kind}: workflow telemetry throughput ratio {ratio:F3}");
+        }
+
+        async Task<double> Measure(string mode, int count)
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await using var f = await DriverFixture.StartAsync("wf_obs_" + Guid.NewGuid().ToString("N")[..8], kind);
+            var scripts = new SuiteScripts();
+            scripts.Scripts["one"] = async (_, wf, _) => await wf.StepAsync("charge", () =>
+            {
+                scripts.Hit("body");
+                return Task.FromResult("paid");
+            });
+            await using var w = WorkerHost.Create(f.ClientConnectionString("obs11"), f.Application, f.Faults, Concurrency,
+                divisor: 1, services: s => s.AddSingleton(scripts), configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>());
+            var client = WorkflowSuite.Client(w);
+            var ids = new List<WorkflowRunId>();
+            for (var i = 0; i < count; i++)
+            {
+                ids.Add((await client.StartAsync(new SuiteWorkflow("one", i), ct: ct)).RunId);
+            }
+
+            // Both arms time the same worker events, independently of any listener.
+            // A workflow can settle inside the run transaction rather than via Finish.
+            var engine = w.Engine;
+            var samples = new ConcurrentDictionary<Guid, (double Execution, double Settlement, double Margin, long End)>();
+            var events = engine.Hooks.Event;
+            var duplicates = 0;
+            engine.Hooks.Event = (name, entry) =>
+            {
+                events?.Invoke(name, entry);
+                if (name is not ("completionCommitted" or "finished" or "finishReplayed") || entry is null)
+                {
+                    return;
+                }
+
+                var now = engine.Clock.Now;
+                var finish = name == "completionCommitted" ? entry.Staged?.Command : entry.FinishCommand;
+                if (entry.Deadline is { } deadline && entry.ExecutionStartedAt is { } start && finish is not null)
+                {
+                    var execution = finish.Body.ExecutionElapsed;
+                    if (!samples.TryAdd(entry.Reserved.Position.JobId, (execution.TotalMilliseconds, (now - start - execution).TotalMilliseconds,
+                        (deadline - now).TotalMilliseconds, Stopwatch.GetTimestamp())))
+                    {
+                        Interlocked.Increment(ref duplicates);
+                    }
+                }
+            };
+            using var recorder = mode == "on" ? new Recorder() : null;
+            var allocated = GC.GetTotalAllocatedBytes();
+            var began = Stopwatch.GetTimestamp();
+            await w.StartAsync();
+            try
+            {
+                await WorkerHost.WaitUntil(() => samples.Count >= count, TimeSpan.FromMinutes(5), mode + " workflow settlements");
+            }
+            catch (TimeoutException)
+            {
+                output.WriteLine($"{mode}: {samples.Count}/{count} settlements, {scripts.Count("body")} bodies, {duplicates} repeated settlements");
+                output.WriteLine(string.Join(", ", w.Events.GroupBy(e => e.Name).Select(g => $"{g.Key}={g.Count()}")));
+                output.WriteLine(string.Join(Environment.NewLine, engine.Health().Diagnostics));
+                throw;
+            }
+
+            var bytes = (GC.GetTotalAllocatedBytes() - allocated) / (double)count;
+            await w.StopAsync();
+            Assert.Equal(count, samples.Count);
+            Assert.Equal(0, duplicates);
+            Assert.Equal(count, scripts.Count("body"));
+            var completed = samples.Values;
+            var rate = count / Stopwatch.GetElapsedTime(began, completed.Max(x => x.End)).TotalSeconds;
+            var execution = completed.Select(x => x.Execution).Order().ToList();
+            var settle = completed.Select(x => x.Settlement).Order().ToList();
+            var margin = Math.Min(completed.Min(x => x.Margin), (recorder?.MinMargin ?? double.MaxValue) * 1000);
+            var stop = engine.Settings.StopMargin.TotalMilliseconds;
+            output.WriteLine(FormattableString.Invariant(
+                $"{kind} {mode} n={count} wf/s={rate:F2} execution p50/p99 ms={Percentile(execution, .5):F2}/{Percentile(execution, .99):F2} settlement p50/p99 ms={Percentile(settle, .5):F2}/{Percentile(settle, .99):F2} bytes/wf={bytes:F0} minMarginMs={margin:F2} stopMarginMs={stop:F2}"));
+            if (recorder is not null)
+            {
+                Assert.Equal(count, recorder.Spans.Count(a => a.OperationName == "runwick.workflow.activation"));
+                Assert.Contains(recorder.Series.Keys, k => k.StartsWith("runwick.workflow.", StringComparison.Ordinal));
+            }
+
+            if (enforce && mode != "warmup")
+            {
+                Assert.True(margin >= stop, $"minimum margin {margin} ms below {stop} ms");
+            }
+
+            foreach (var id in ids)
+            {
+                Assert.Equal("paid", (await client.WaitForResultAsync<string>(id, ct).WaitAsync(TimeSpan.FromSeconds(10), ct)).Value);
+            }
+
+            return rate;
+        }
+    }
 
     async Task<Run> RunAsync(DriverFixture f, string mode)
     {
