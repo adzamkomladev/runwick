@@ -4,20 +4,29 @@ def count: positive and floor == .;
 def utc: sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601;
 ($seconds == 86400) as $full |
 (if $full then 1000 else 12 end) as $k |
+(if $full then 900 else 30 end) as $period |
 ($ledger | length) as $n |
 ($full or $seconds == 60)
 and .store == $store and .scenario == "soak" and .exitCode == 0 and .safety.pass == true
 and .requestedSeconds == $seconds and .slots == 4 and .checkpoints == $k
+and (.args | contains("--seconds \($seconds) --epoch-s \($period) --slots 4 --body-ms 10 --checkpoints \($k) --pairs-per-s 1 --out "))
 and (.elapsedSeconds | positive) and .elapsedSeconds >= $seconds and .safety.liveActivations == 0
 and .epochs == $ledger and $n >= (if $full then 2 else 1 end)
 and ($ledger | map(.canary) | unique | length) == $n
-and all(range($n); . as $i | $ledger[$i] |
+and all(range($n); . as $i |
+  (if $i == 0 then 0 else $ledger[$i-1].elapsedSeconds end) as $prior |
+  $ledger[$i] |
   .epoch == $i + 1 and (.canary | type == "string" and test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"))
   and (.startedUtc | utc) > (if $i == 0 then 0 else ($ledger[$i-1].startedUtc | utc) end)
-  and (.elapsedSeconds | positive) and ($i == 0 or .elapsedSeconds > $ledger[$i-1].elapsedSeconds)
+  # A fresh worker pair starts each period. The last period may be
+  # shorter, and setup/cleanup can overrun the target by the 10 min budget.
+  and (.elapsedSeconds | positive) and .elapsedSeconds > $prior and $prior < $seconds
+  and .elapsedSeconds >= ([$prior + $period, $seconds] | min)
+  and .elapsedSeconds <= ([$prior + $period, $seconds] | min) + 600
+  and (((.startedUtc | utc) - ($ledger[0].startedUtc | utc) - $prior) | fabs) <= 5
   and .staleRefused == true and .attempts == $k + 3
   and .prefixBodies == $k and .disconnectedCheckpointSpans == 0 and .replayedPrefixBodies == 0
-  and (.pairs | count) and .ordinaryBodies == .pairs and .workflowBodies == 2 * .pairs and .reexecuted == 0
+  and (.pairs | count) and .pairs <= $period and .ordinaryBodies == .pairs and .workflowBodies == 2 * .pairs and .reexecuted == 0
   and (.workerRssMiB | positive) and (.cleanupRows == 0 or (.cleanupRows | count))
   and (has("pendingJob") or has("pendingWorkflow") | not)
   and (.cleanupSkippedLocked == 0 or (.cleanupSkippedLocked | count))

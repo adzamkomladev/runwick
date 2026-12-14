@@ -1788,6 +1788,15 @@ row actually locked, the sixth skip failed the run after 16 pairs
 and left the row unchanged. This demonstrates a possible source of
 the old generic error, not what happened in the original run.
 
+The period checker also rejected a synthetic 24-hour ledger made
+of two oversized epochs that the previous checker accepted. It checks
+the wrapper settings, elapsed-time bounds, one-pair-per-second cap
+and agreement between UTC starts and cumulative monotonic time
+within five seconds. All three quick captures and a synthetic
+96-epoch full ledger passed. Truncation, excessive pair counts,
+clock disagreement and the wrong profile failed even with matching
+ledger copies. This does not substitute for a full soak.
+
 ## Handoff gap coverage by provider
 
 This table tracks the specific missing checks in [B8 §8](workflows-base.md#8-conformance-verdicts-per-store-wf01wf44).
