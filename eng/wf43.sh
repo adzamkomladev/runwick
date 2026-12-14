@@ -8,7 +8,8 @@
 #   entered with nsenter. Only loopback exists; the store is at 127.0.0.1 inside it. Every process gets `env -i` with PATH and HOME
 #   only, plus the store, port and OTLP settings, so no Cloud credential can be inherited.
 # - Inside: a signal through the application's own webhook, the dashboard's workflows, compare and run pages and the run analysis,
-#   CLI list, stats, compare, analyze and an attribute filter, a viewer refused (grants enforced), and OTLP/HTTP export to a local
+#   CLI list, stats, compare, analyze, attribute filter, replayed pause/resume, fork and edit with fresh approval, a viewer
+#   refused (grants enforced), and OTLP/HTTP export to a local
 #   receiver that counts trace and metric requests.
 # - Capture: strace (seccomp-bpf) on the host and on every CLI run records each connect, sendto and sendmsg. Any non-loopback address
 #   or DNS port fails the run. A route-less connect fails before any packet exists, so tcpdump or conntrack would see nothing; the

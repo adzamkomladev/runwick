@@ -56,10 +56,12 @@ builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.AddSingleton<IPayments, FakePayments>();
 builder.Services.AddSingleton<IWarehouse, FakeWarehouse>();
+builder.Services.AddScoped<CheckRelease>();
 builder.Services.AddRunwick(r =>
 {
     UseStore(r.Application("consumer"));
     r.AddWorkflow<FulfilOrder, FulfilOrderWorkflow>();
+    r.AddWorkflow<ReleaseRequest, ReleaseHandler>();
     r.AddJob<SendReceipt>();
     r.AddHandler<SendReceipt, SendReceiptHandler>();
     r.AddJob<Ping>();
@@ -189,6 +191,34 @@ public sealed class PingHandler : IJobHandler<Ping>
 }
 
 public sealed record ApprovalHook(Guid RunId, bool Approved, string By, string MessageId);
+
+// WF43 exercises the public reusable-step and group APIs from packages only.
+[WorkflowName("consumer.release")]
+public sealed record ReleaseRequest(DateTimeOffset Until) : IWorkflow<string>;
+
+public sealed class CheckRelease : IWorkflowStep<int, int>
+{
+    public Task<StepResult<int>> RunAsync(int input, IStepContext context) => Task.FromResult(StepResult<int>.Succeeded(input));
+}
+
+public sealed class ReleaseHandler(CheckRelease check) : IWorkflowHandler<ReleaseRequest, string>
+{
+    public async Task<string> RunAsync(ReleaseRequest input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        await wf.SleepUntilAsync("past", DateTimeOffset.UnixEpoch);
+        var route = await wf.WaitForAnyAsync("route", [EventSpec.For<int>("manual"), EventSpec.For<int>("automatic")]);
+        var ticket = await wf.StepAsync("ticket", check, route.Value!.Get<int>());
+        var conditions = await wf.WaitForAllAsync("release", [EventSpec.For<Approval>("approval"), EventSpec.For<int>("stock")]);
+        if (route.Value.Member.EventName != "manual" || ticket != 7 || conditions.Value!.Get<Approval>("approval")?.Approved != true
+            || conditions.Value.Get<int>("stock") != ticket)
+        {
+            throw new InvalidOperationException("Unexpected release conditions.");
+        }
+
+        await wf.SleepUntilAsync("hold", input.Until);
+        return "released";
+    }
+}
 
 /// <summary>Accepts "Authorization: Bearer token-for-NAME" (as samples/Runwick.Scenarios/Auth.cs). Names without grants get none.</summary>
 sealed class BearerHandler(IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l, UrlEncoder e) : AuthenticationHandler<AuthenticationSchemeOptions>(o, l, e)

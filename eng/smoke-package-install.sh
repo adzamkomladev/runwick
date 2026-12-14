@@ -118,22 +118,94 @@ cli() { # cli <user> <args...>: the single-file CLI as that user (Bearer token-f
 }
 cli_control() {
   local action=$1 position revision generation command first replay
+  shift
   local -a args
   position=$(cli admin workflows get "$run") || return 1
   revision=$(jq -er '.result.run.revision' <<<"$position") || return 1
   generation=$(jq -er '.result.run.generation' <<<"$position") || return 1
   command=$(cat /proc/sys/kernel/random/uuid) || return 1
-  args=(workflows "$action" "$run" --expected-revision "$revision" --expected-generation "$generation" --command-id "$command" --reason "packed drill")
+  args=(workflows "$action" "$run" "$@" --expected-revision "$revision" --expected-generation "$generation" --command-id "$command" --reason "packed drill")
   first=$(cli admin "${args[@]}") || return 1
   replay=$(cli admin "${args[@]}") || return 1
   jq -e --arg id "$command" --argjson replay "$replay" '
     .ok and .result.succeeded and .result.commandId == $id and .result.replayed == false
     and $replay.ok and $replay.result.replayed == true and ($replay.result == (.result + {replayed:true}))
-  ' <<<"$first" || return 1
-  cli admin workflows history "$run" | jq -e --arg id "$command" '.ok and ([.result.items[] | select(.commandId == $id)] | length) == 1'
+  ' <<<"$first" >/dev/null || return 1
+  cli admin workflows history "$run" | jq -e --arg id "$command" '.ok and ([.result.items[] | select(.commandId == $id)] | length) == 1' >/dev/null || return 1
+  jq -er '.result.newRunId // .result.runId' <<<"$first"
+}
+cli_branch() {
+  local kind=$1 run=$run source branch ship detail inherited
+  if [ "$kind" = fork ]; then
+    # The original order ships two lines concurrently. A later ordinal can
+    # finish first, legitimately blocking a cut through the parallel steps.
+    run=$(cli admin workflows start order.fulfil --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
+      <<< '{"orderId":"b76621ce-e27b-479c-b669-f15a4e191419","amount":27,"lines":[{"sku":"book","quantity":1}],"coolOff":"00:00:01"}' \
+      | jq -er '.result.runId') || return 1
+    wait_for_kind event && hook_signal && run_completes && hook_duplicate || return 1
+    ship=$(cli admin workflows steps "$run" | jq -er '[.result.items[] | select(.name == "ship")] | select(length == 1) | .[0].stepId') || return 1
+    branch=$(cli_control fork "$ship" --confirm --business-id packed-fork) || return 1
+    inherited=true
+  else
+    cat >"$work/edit.json" <<'EOF'
+{"orderId":"b76621ce-e27b-479c-b669-f15a4e191418","amount":18,"lines":[{"sku":"map","quantity":2}],"coolOff":"00:00:01"}
+EOF
+    branch=$(cli_control edit-and-rerun --input "@$work/edit.json" --confirm --business-id packed-edit) || return 1
+    inherited=false
+  fi
+  source=$run
+  [ "$branch" != "$source" ] || return 1
+  # Scope the webhook, status polling and duplicate check to this independent run.
+  run=$branch
+  for _ in $(seq 30); do
+    detail=$(cli admin workflows get "$run") || return 1
+    [ "$(jq -r '.result.run.state' <<<"$detail")" = waiting ] && break
+    sleep 1
+  done
+  jq -e --arg source "$source" --arg kind "$kind" '
+    .ok and .result.lineage.sourceRunId == $source and .result.lineage.sourceKind == $kind
+    and .result.run.state == "waiting" and [.result.openWaits[].eventName] == ["approval"]
+  ' <<<"$detail" || return 1
+  cli admin workflows steps "$run" | jq -e --argjson inherited "$inherited" '
+    .ok and (.result.items | length) == 1 and .result.items[0].name == "charge" and .result.items[0].inherited == $inherited
+  ' || return 1
+  hook_signal && run_completes && hook_duplicate || return 1
+  cli admin workflows steps "$run" | jq -e '
+    .ok and ([.result.items[] | select(.name == "ship") | [.state, .inherited]] == [["succeeded", false]])
+  ' || return 1
+  cli admin workflows get "$source" | jq -e '.ok and .result.run.state == "completed" and .result.run.generation == 1'
 }
 cli_held() {
   cli admin workflows get "$run" | jq -e '.ok and .result.run.paused and .result.run.state == "ready" and (.result.openWaits | length) == 0'
+}
+wait_for_kind() {
+  local detail
+  for _ in $(seq 30); do
+    detail=$(cli admin workflows get "$run") || return 1
+    if jq -e --arg kind "$1" '.ok and .result.run.state == "waiting" and any(.result.openWaits[]; .kind == $kind)' <<<"$detail" >/dev/null; then
+      jq -er --arg kind "$1" '.result.openWaits[] | select(.kind == $kind) | .waitId' <<<"$detail"
+      return
+    fi
+    sleep 1
+  done
+  return 1
+}
+cli_groups() {
+  local run wait
+  run=$(cli admin workflows start consumer.release --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
+    <<< '{"until":"2099-01-01T00:00:00+02:00"}' | jq -er '.result.runId') || return 1
+  wait_for_kind any || return 1
+  cli admin workflows signal --run "$run" --event manual --message-id route --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
+    <<< '7' | jq -e '.ok and .result.disposition == "accepted"' || return 1
+  wait_for_kind all || return 1
+  hook_signal && hook_duplicate || return 1
+  cli admin workflows get "$run" | jq -e '.ok and any(.result.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
+  dash_json "/runwick/workflows/$run" 'any(.props.run.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
+  cli admin workflows signal --run "$run" --event stock --message-id inventory --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
+    <<< '7' | jq -e '.ok and .result.disposition == "accepted"' || return 1
+  wait=$(wait_for_kind sleep) || return 1
+  cli_control wake --wait "$wait" && run_completes || return 1
+  cli admin workflows steps "$run" | jq -e '.ok and [.result.items[] | select(.name == "ticket") | .attempts] == [1]'
 }
 run_completes() {
   local s=""
@@ -317,7 +389,12 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     check "dashboard: compare page" dash_json "/runwick/workflows/compare?name=order.fulfil" '.component == "WorkflowCompare" and (.props | has("comparison"))'
     check "dashboard: run page" dash_json "/runwick/workflows/$run" '.component == "WorkflowRun" and .props.run != null'
     check "dashboard: run analysis (deferred prop)" dash_json "/runwick/workflows/$run" '.props.analysis != null' WorkflowRun analysis
-    [ "$mode" = wf43 ] && check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
+    if [ "$mode" = wf43 ]; then
+      check "CLI fork replays once, inherits the charge and requires fresh approval" cli_branch fork
+      check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
+      check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
+      check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
+    fi
   fi
   stop_host
   [ -n "$otlppid" ] && { kill "$otlppid" 2>/dev/null; wait "$otlppid" 2>/dev/null; otlppid=""; }
