@@ -189,7 +189,8 @@ Every application key is `rw:{<hex>}:<suffix>`. The records are those of Postgre
 | consumed messages | `wf:<run>:c` | hash | field = inbox sequence (a message moves here from `:i` when consumed), plus `m:<message ID>` → sequence for every message ID of the chain |
 | attempt bases | `wf:<run>:b` | hash | field = step ID; value = the highest attempt of its superseded generations (what a claim needs of `:x`) |
 | detail purge | `wf:ix:purge` | sorted set | score 0; member = run ID of a run whose detail expired and whose record hashes are still being deleted in chunks (24 §17.6) |
-| `wf_child_jobs` | `wf:kids` | hash | field = child job ID, value `<run>\|<wait ID>` (paged with `HSCAN` by the recovery pass) |
+| `wf_child_jobs` | `wf:kids` | hash | field = child job ID, value `<run>\|<wait ID>` |
+| child recovery index | `wf:kids:ix` | sorted set | score 0, member = child job ID; the recovery pass pages in lexical order up to the last member observed at its start |
 | attribute filter index | `wf:attrs` | sorted set | score 0, member `<len>:<name><len>:<value><run>` |
 
 Outside every application slot there is one key, `rw:store` (hash: store ID, `driver = redis`, layout revision, epoch, migration mode, manifest, digest), written only by the migration runner (§9) and read by Describe. Application scripts never touch it; RegisterApplication copies its gate fields into `meta` and the runner keeps the copies in step (§9.2).

@@ -179,6 +179,26 @@ activation intervals for critical paths. These projections skip superseded
 history, inbox and stored step results. The management/analysis selection
 passed 29/29 on each provider, excluding the opt-in million-run case.
 
+### WF21 package upgrade, restore and rollback
+
+The [dual-backup rehearsal](evidence/workflows-post-base/wf21-dual.json)
+used packages from `4f0f5fc3` with the fixture and script later committed in
+`9e32bae5`. PostgreSQL 33 → 34 and SQLite 4 → 5 passed 43 checks each; Redis
+3 → 4 passed 44, including refusal of a server without AOF-always.
+The released v0.3.0 binary was refused after migration. After restoring
+the workflow-enabled backup, the original v1 signal wait was open and the
+post-backup v2 run absent. The original signal ID was accepted, all three
+v1 workflows and a fresh v2 returned their expected results, and resending
+the signal after completion returned `Duplicate`. Restoring the separate
+legacy backup preserved store identity, allowed v0.3.0 to finish the original
+jobs and removed the post-backup job. Rerun on the release candidate.
+
+`c02c4b2e` also plants a pending dispatch, payload and policy snapshot in a
+revision-4 SQLite fixture and executes the job once after migration. Both
+audit-sequence variants passed. The fixture copies unchanged job tables
+from a current producer; the package rehearsal exercises the actual legacy
+producer.
+
 ## CI and browser checks
 
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
@@ -386,6 +406,13 @@ They do not measure throughput retention against matched controls.
 
 PostgreSQL exceeded both 250 ms p95 targets; Redis exceeded the list p95
 and 1,000 ms p99 targets.
+
+`9760c30a` reduced the first unfiltered Redis page from two `wf_read`
+requests to one, with a fallback for a page splitting an equal-time group.
+The old request-count assertion failed at two. Index and management tests
+passed 19/19, including the split-tick ordering, scoped queue exclusion and
+20,050-run cases. The change in request count does not establish a latency
+improvement.
 
 ## Remaining gates
 

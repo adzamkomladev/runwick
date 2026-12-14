@@ -1048,5 +1048,34 @@
     "failures": [
       "Runwick.Sqlite.Tests.SqliteWorkflowManagementTests.Retention_charges_UTF8_superseded_JSON_bytes"
     ]
+  },
+  "wf-list/baseline.trx": {
+    "start": "2026-12-14T12:28:44.8791015+01:00",
+    "finish": "2026-12-14T12:28:54.7183462+01:00",
+    "sha256": "80cc27216374275dec0902c9da2e17bfd203d3c05e46e6653a0d7623c5aed857",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowIndexTests.The_first_operator_page_reads_once_and_keeps_descending_ID_order_across_a_split_tick"
+    ]
+  },
+  "wf-list/patched.trx": {
+    "start": "2026-12-14T12:30:14.0011167+01:00",
+    "finish": "2026-12-14T12:33:28.5075777+01:00",
+    "sha256": "f221655949113f6e94b6a436a2d6e2ee39e145ed9df4da45df2f3f3ff03f3e10",
+    "outcomes": {
+      "Passed": 19
+    },
+    "failures": []
+  },
+  "wf-sq-legacy/sqlite.trx": {
+    "start": "2026-12-14T12:50:46.3813061+01:00",
+    "finish": "2026-12-14T12:51:23.6440748+01:00",
+    "sha256": "67cfb5771d0a6bc968ea1dc060b823370cc7fe95a90c00e4cd7d7a469549986d",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
   }
 }
