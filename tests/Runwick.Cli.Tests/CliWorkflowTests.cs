@@ -80,6 +80,31 @@ public sealed class CliWorkflowTests
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF35")]
+    public async Task Workflow_bulk_rejects_repeated_run_ids_before_submitting_any_action(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfdup"), kind);
+        await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<CliWorkflow, CliWorkflowHandler>());
+        var client = h.App.Services.GetRequiredService<IWorkflowClient>();
+        var id = (await client.StartAsync(new CliWorkflow("nine"))).RunId.Value;
+        var before = await h.AgentAsync("workflows", "get", id.ToString());
+        Ok(before);
+        var revision = before.Result!["run"]!["revision"]!.GetValue<long>();
+        var pause = $$"""{"runId":"{{id:D}}","action":"pause","expectedRevision":{{revision}}}""";
+        var cancel = $$"""{"runId":"{{id:N}}","action":"cancel","expectedRevision":{{revision}}}""";
+        string[] args = ["--agent", "workflows", "bulk", "--file", "-", "--confirm", "--command-id", Guid.NewGuid().ToString()];
+        var refused = await h.RunAsync(args, stdin: pause + "\n" + cancel);
+        var after = await h.AgentAsync("workflows", "get", id.ToString());
+        Ok(after);
+        Assert.Equal(revision, after.Result!["run"]!["revision"]!.GetValue<long>());
+        Assert.Equal(2, refused.Exit);
+        var corrected = await h.RunAsync(args, stdin: pause);
+        Ok(corrected);
+        Assert.Equal("applied", Assert.Single(corrected.Result!["items"]!.AsArray())!["status"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF35")]
     public async Task Workflow_bulk_replays_an_interrupted_list_over_cli(StoreKind kind)
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfbulk"), kind);

@@ -91,7 +91,7 @@ runwick workflows supply-result 0193c3a1-... <stepId> --value @result.json --rea
 runwick workflows rerun-preview 0193c3a1-... <stepId>
 runwick workflows rerun 0193c3a1-... <stepId> --reason "provider fixed" --confirm
 runwick workflows cancel 0193c3a1-... --confirm
-runwick workflows bulk --file runs.jsonl --confirm   # up to 100 lines
+runwick workflows bulk --file runs.jsonl --confirm   # up to 100 lines, one per run
 ```
 
 Bodies (input, results, payloads) come from `@file` or `-` (standard input), never from the command line, so they stay out of shell history. `--attr name=value` (once or twice) filters `list`, `stats` and `compare` by attribute; the CLI sends the pairs in a request body, never in the URL. `reveal` shows an input, a result, an event payload or an error text, and is audited.

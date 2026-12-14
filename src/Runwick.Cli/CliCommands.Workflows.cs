@@ -120,7 +120,7 @@ internal static partial class CliCommands
             [id], [confirm, Opt("--steps", V.String, "Comma-separated step IDs (see workflows preview).", required: true)],
             (inv, b) => b["steps"] = new JsonArray([.. inv.Opt("--steps")!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(s => (JsonNode?)JsonValue.Create(s))]));
-        yield return Mutation("workflows bulk", "Pause, resume, cancel or retry up to 100 runs listed as JSON Lines {runId, action, expectedRevision, expectedGeneration?, stepId?}.",
+        yield return Mutation("workflows bulk", "Pause, resume, cancel or retry up to 100 distinct runs listed as JSON Lines {runId, action, expectedRevision, expectedGeneration?, stepId?}.",
             P.WorkflowsBulk, typeof(WorkflowBulkBody), [], [Opt("--file", V.Path, "JSON Lines file, or - for stdin.", required: true), confirm], WorkflowBulkAsync,
             Cols("runId", "status", "code"));
         yield return Mutation("workflows reveal", "Show a run's input, result, event payload or error text; the server writes an audit row first.", P.WorkflowsReadPayload,
@@ -252,6 +252,7 @@ internal static partial class CliCommands
         }
 
         var items = new JsonArray();
+        var seen = new HashSet<Guid>();
         foreach (var line in lines)
         {
             try
@@ -259,7 +260,13 @@ internal static partial class CliCommands
                 var o = JsonNode.Parse(line)!;
                 var run = Guid.Parse(Str(o["runId"]), CultureInfo.InvariantCulture);
                 var action = Str(o["action"]);
-                // One command ID per item, derived from the request's and the run (and action), so a resend replays each item.
+                // Item IDs bind the request and run only. Two actions on the same
+                // run would collide after the first command had already applied.
+                if (!seen.Add(run))
+                {
+                    throw CliErrors.Usage("Each workflow run can appear only once in a bulk request.");
+                }
+
                 var item = new JsonObject
                 {
                     ["runId"] = run.ToString("D"), ["action"] = action, ["commandId"] = BulkItemId(id, run).ToString("D"),
