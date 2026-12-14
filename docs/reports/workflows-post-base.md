@@ -301,6 +301,13 @@ each. Redis passed 24/25 before isolating the process-wide listener from
 concurrent management tests, then 25/25. The isolated check also passed
 on both SQL stores. This checks work performed, not constant response time.
 
+The [scoped baseline checks](evidence/workflows-post-base/selected-runs.json)
+passed on all three stores. With the source on queue A and five completed
+peers on B, the administrator saw five peers and a median. The A-only
+reader saw zero peers. The B-only reader inspecting the replacement saw
+four other peers, no source ID or source step, and no median. Hidden runs
+therefore did not push either reader past the five-peer threshold.
+
 `1a2a5207` reproduced a past sleep parking and a zero-timeout stream
 read consuming a message at equality with the clock fixed halfway through
 a millisecond. Immediate requests now check the unrounded instant. Future

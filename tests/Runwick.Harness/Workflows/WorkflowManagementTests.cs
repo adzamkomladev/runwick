@@ -788,6 +788,32 @@ public abstract class WorkflowManagementTestsBase
         Assert.Equal(edited.NewRunId.Value.ToString("D"),
             (string?)Assert.Single((await session.ListAuditAsync(Admin, new AuditQuery("workflow", source.ToString("D")), Ct)).Items).Details["newRunId"]);
 
+        // Build a publishable baseline using only the other queue. A scoped
+        // reader must not learn even the number of hidden peers. Check both
+        // directions: the destination reader has four peers, not five.
+        await WaitState(wb, edited.NewRunId.Value, "completed");
+        for (var i = 0; i < 4; i++)
+        {
+            var peer = await sessionB.StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
+                JsonNode.Parse("""{"script":"done"}""")), Ct);
+            await WaitState(wb, peer.RunId, "completed");
+        }
+
+        var readB = Scoped("read-b", (ManagementPermissions.WorkflowsRead, "wf-b"));
+        var lineage = (await session.GetWorkflowAsync(readB, edited.NewRunId.Value, Ct)).Lineage;
+        Assert.Null(lineage.SourceRunId);
+        Assert.Null(lineage.SourceStepId);
+        Assert.Equal(source, (await session.GetWorkflowAsync(Admin, edited.NewRunId.Value, Ct)).Lineage.SourceRunId);
+        var all = await session.AnalyzeWorkflowAsync(Admin, source, true, Ct);
+        Assert.Equal(5, all.BaselineRuns);
+        Assert.NotNull(all.BaselineP50Ms);
+        var onlyA = await session.AnalyzeWorkflowAsync(readA, source, true, Ct);
+        Assert.Equal(0, onlyA.BaselineRuns);
+        Assert.Null(onlyA.BaselineP50Ms);
+        var onlyB = await session.AnalyzeWorkflowAsync(readB, edited.NewRunId.Value, true, Ct);
+        Assert.Equal(4, onlyB.BaselineRuns);
+        Assert.Null(onlyB.BaselineP50Ms);
+
         // A host that runs no workflows has no queue for a fork's or an edit's new run: refused before anything is written.
         await using var bare = WorkerHost.Create(f.ClientConnectionString("bare"), f.Application, f.Faults, 1, queue: "plain");
         await bare.StartAsync();

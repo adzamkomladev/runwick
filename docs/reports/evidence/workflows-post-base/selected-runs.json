@@ -4960,5 +4960,32 @@
       "Runwick.Contract.Tests.WorkflowRaceSweepContractTests.Two_operators_on_one_revision(kind: Sqlite)",
       "Runwick.Contract.Tests.WorkflowRaceSweepContractTests.A_signal_racing_a_timeout(kind: Redis)"
     ]
+  },
+  "scope-baseline/sqlite.trx": {
+    "start": "2026-12-14T21:11:17.4796232+01:00",
+    "finish": "2026-12-14T21:11:30.0503840+01:00",
+    "sha256": "14c6cd0d49787db4a6e7d51d8bd3c01ed7a773d21430813b0cc4890c453265e6",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "scope-baseline/resume1/postgres.trx": {
+    "start": "2026-12-14T21:27:42.4747480+01:00",
+    "finish": "2026-12-14T21:28:08.8472104+01:00",
+    "sha256": "3b9baa3939f1afff4ccc1c2f15c745f65b0dc4e22cc8c9e217be93c38b80b7e1",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "scope-baseline/resume1/redis.trx": {
+    "start": "2026-12-14T21:29:47.4552113+01:00",
+    "finish": "2026-12-14T21:30:13.8994950+01:00",
+    "sha256": "2ac1cb7bf2ef33bb6183dca3c88cbffb5c691f8143bb6c3ba7715c228e64dc3c",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }
