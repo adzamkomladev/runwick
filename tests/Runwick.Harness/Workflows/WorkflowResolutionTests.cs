@@ -526,7 +526,11 @@ public abstract class WorkflowResolutionTestsBase
             // The last member races the expiry while paused; resume after the due time.
             await Until(due, TimeSpan.FromMilliseconds((i * 8) - 30));
             var sent = await client.SignalAsync(run, "receipt", "rec", "r-" + i, ct: Ct);
-            await Until(due, TimeSpan.FromMilliseconds(300));
+            // Either the signal or the timer moves the paused run to ready.
+            // Reading its revision before the timer commits races the resume.
+            await Until(due, TimeSpan.Zero);
+            await WaitFor(w, run, r => r.Head.State == "ready" && r.Waits.Single(x => x.Kind == "all").State != "open",
+                "the winner resolved the group while paused");
             var paused = await session.GetWorkflowAsync(Admin, run.Value, Ct);
             Assert.True(paused.Run.Paused);
             var resume = await session.ControlWorkflowAsync(Admin, run.Value, "resume", new WorkflowControlRequest(Guid.CreateVersion7(), paused.Run.Revision, paused.Run.Generation), Ct);
@@ -560,10 +564,110 @@ public abstract class WorkflowResolutionTestsBase
         Assert.Equal(8, complete + timedOut);
     }
 
+    [Fact]
+    [Trait("Case", "WF07")]
+    public async Task A_sleep_timer_and_an_operator_wake_share_one_resume_at_one_slot()
+    {
+        await using var f = await Start("wfr_sleep");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["nap"] = async (_, wf, _) =>
+        {
+            await wf.SleepAsync("nap", TimeSpan.FromSeconds(2));
+            scripts.Hit("awake");
+            return "awake";
+        };
+        await using var w = Host(f, scripts, concurrency: 1);
+        await w.StartAsync();
+        var session = Session(w);
+        Task<long> Unfinished() => WorkflowSql.CountAsync(f,
+            "SELECT count(*) FROM runwick.jobs WHERE job_name = 'runwick.workflow.activation' AND state <> 'succeeded'");
+        foreach (var offset in new[] { -500, -10, 0, 10, 500 })
+        {
+            var run = (await Client(w).StartAsync(new SuiteWorkflow("nap", offset), ct: Ct)).RunId;
+            await WaitState(w, run, "waiting");
+            var parked = await session.GetWorkflowAsync(Admin, run.Value, Ct);
+            var sleep = Assert.Single(parked.OpenWaits);
+            var cmd = new WorkflowControlRequest(Guid.CreateVersion7(), parked.Run.Revision, parked.Run.Generation, "wake race")
+            {
+                WaitId = sleep.WaitId,
+            };
+            await Until(sleep.DueAt!.Value, TimeSpan.FromMilliseconds(offset));
+            Task<WorkflowCommandResult> Wake() => session.ControlWorkflowAsync(Admin, run.Value, "wake", cmd, Ct);
+            var sent = await Wake();
+            Assert.Equal("awake", (await Result(w, run)).Value);
+            await WorkerHost.WaitUntil(() => Unfinished().GetAwaiter().GetResult() == 0,
+                Long, "both the timer and the winning activation settled");
+            var history = (await session.ListWorkflowHistoryAsync(Admin, run.Value, cancellationToken: Ct)).Items;
+            if (sent.Succeeded)
+            {
+                Assert.Equal("woken", sent.Effect);
+                Assert.True((await Wake()).Replayed);
+                Assert.Equal(["WorkflowWake"], history.Select(h => h.Operation));
+            }
+            else
+            {
+                Assert.Equal("stale_revision", sent.Code);
+                Assert.Empty(history);
+            }
+
+            var resolved = Assert.Single((await Read(w, run)).Waits);
+            Assert.Equal(("sleep", "resolved"), (resolved.Kind, resolved.State));
+        }
+
+        Assert.Equal(5, scripts.Count("awake"));
+        Assert.Equal(10, scripts.Count("invoke:nap"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF08")]
+    public async Task Cancellation_racing_a_normal_finish_cannot_publish_a_late_success()
+    {
+        await using var f = await Start("wfr_finish");
+        var scripts = new SuiteScripts();
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        foreach (var order in new[] { "cancel", "race", "finish" })
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            scripts.Scripts[order] = async (_, _, _) =>
+            {
+                entered.SetResult();
+                await release.Task.WaitAsync(Long, Ct); // deliberately ignore the workflow cancellation token
+                return "normal";
+            };
+            var run = (await Client(w).StartAsync(new SuiteWorkflow(order), ct: Ct)).RunId;
+            await entered.Task.WaitAsync(Long, Ct);
+            if (order == "finish")
+            {
+                release.SetResult();
+                await WaitState(w, run, "completed");
+            }
+
+            var cancel = Client(w).CancelAsync(run, Ct);
+            if (order == "cancel")
+            {
+                Assert.True(await cancel);
+                Assert.Equal(0, scripts.Count("cleanup:" + order));
+            }
+
+            release.TrySetResult();
+            var won = await cancel;
+            var outcome = await Result(w, run);
+            Assert.Equal(won ? WorkflowOutcomeStatus.Cancelled : WorkflowOutcomeStatus.Completed, outcome.Status);
+            Assert.Equal(won ? null : "normal", outcome.Value);
+            Assert.Equal(won ? 1 : 0, scripts.Count("cleanup:" + order));
+            Assert.Equal(1, scripts.Count("invoke:" + order));
+            Assert.False(await Client(w).CancelAsync(run, Ct));
+            Assert.Equal(outcome.Status, (await Result(w, run)).Status);
+        }
+    }
+
     // ------------------------------------------------------------------ WF15: simultaneous operators
 
     [Fact]
     [Trait("Case", "WF15")]
+    [Trait("Case", "WF08")]
     public async Task Simultaneous_operators_on_one_revision_apply_exactly_one_command_and_the_other_changes_nothing()
     {
         await using var f = await Start("wfr_ops");
@@ -574,12 +678,24 @@ public abstract class WorkflowResolutionTestsBase
         await using var other = Host(f, scripts, identity: "operator2");
         var (a, b) = (Session(w), Session(other));
 
-        foreach (var (first, second) in new[] { ("pause", "pause"), ("pause", "cancel"), ("cancel", "pause"), ("cancel", "cancel") })
+        foreach (var (first, second) in new[] { ("pause", "pause"), ("pause", "cancel"), ("cancel", "pause"), ("cancel", "cancel"),
+            ("resume", "cancel"), ("cancel", "resume") })
         {
             var run = (await Session(w).StartWorkflowAsync(Admin, new WorkflowStartRequest(Guid.CreateVersion7(), "test.suite",
                 JsonNode.Parse("""{"script":"wait"}""")), Ct)).RunId;
             await WaitState(w, new WorkflowRunId(run), "waiting");
             var d = await a.GetWorkflowAsync(Admin, run, Ct);
+            Guid? setup = null;
+            if (first == "resume" || second == "resume")
+            {
+                var pause = new WorkflowControlRequest(Guid.CreateVersion7(), d.Run.Revision, d.Run.Generation);
+                Assert.True((await a.ControlWorkflowAsync(Admin, run, "pause", pause, Ct)).Succeeded);
+                setup = pause.CommandId;
+                Assert.Equal(SignalDisposition.Accepted, (await Client(w).SignalAsync(new WorkflowRunId(run), "go", "held", "held", ct: Ct)).Disposition);
+                d = await a.GetWorkflowAsync(Admin, run, Ct);
+                Assert.True(d.Run.Paused);
+                Assert.Equal("ready", d.Run.State);
+            }
             using var gate = new ManualResetEventSlim();
             Task<WorkflowCommandResult> Send(IManagementSession s, ManagementCaller who, string action) => Task.Run(() =>
             {
@@ -596,15 +712,25 @@ public abstract class WorkflowResolutionTestsBase
             Assert.Equal("stale_revision", refused.Code);
             var byFirst = results[0].Succeeded;
             var action = byFirst ? first : second;
-            var history = (await a.ListWorkflowHistoryAsync(Admin, run, cancellationToken: Ct)).Items;
+            var all = (await a.ListWorkflowHistoryAsync(Admin, run, cancellationToken: Ct)).Items;
+            Assert.Equal(setup.HasValue ? 2 : 1, all.Count);
+            var history = all.Where(h => h.CommandId != setup).ToArray();
             Assert.Equal([applied.CommandId], history.Select(h => h.CommandId));
             Assert.Equal(byFirst ? "ops@example.test" : "oncall@example.test", history[0].ActorSubject);
-            var after = await a.GetWorkflowAsync(Admin, run, Ct);
-            Assert.Equal(applied.Revision, after.Run.Revision);
+            // The history row is the revision at the command's commit. A
+            // cancellation can already have been claimed by the cleanup worker.
+            Assert.Equal(d.Run.Revision, history[0].ExpectedRevision);
+            Assert.Equal(applied.Revision, history[0].ResultingRevision);
             if (action == "pause")
             {
+                var after = await a.GetWorkflowAsync(Admin, run, Ct);
+                Assert.Equal(applied.Revision, after.Run.Revision);
                 Assert.True(after.Run.Paused);
                 Assert.Equal("waiting", after.Run.State);
+            }
+            else if (action == "resume")
+            {
+                Assert.Equal("held", (await Result(w, new WorkflowRunId(run))).Value);
             }
             else
             {
