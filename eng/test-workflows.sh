@@ -11,8 +11,12 @@ mkdir -p "$out"
 for project in "$RUNWICK_TEST_STORES" Contract Outbox AspNetCore Cli Dashboard; do
   trx=$out/$project.trx
   rm -f "$trx"
+  filter='FullyQualifiedName~Workflow'
+  if [[ $project == Sqlite ]]; then
+    filter+='|FullyQualifiedName~Read_deadlines_interrupt_only_the_snapshot_that_registered_them'
+  fi
   dotnet test "tests/Runwick.$project.Tests" -c Debug --no-build \
-    --filter 'FullyQualifiedName~Workflow' --results-directory "$out" \
+    --filter "$filter" --results-directory "$out" \
     --logger "trx;LogFileName=$project.trx"
   # VSTest exits successfully when a filter matches no cases. Require a real
   # pass in each assembly and every admission, scheduling and relay profile.

@@ -1085,6 +1085,15 @@ smoke produced 62 pass lines, including a navigation note.
 `58c74757` requires the four admission profiles and three schedule policies
 on each store. All 21 single-case omissions failed the gate as intended.
 
+The comparison gate requires the population, coverage and older-completion
+proofs on each store, the SQLite interrupt lifetime test, and group,
+period, version and baseline checks on each transport. All 17 source
+TRX hashes matched [the ledger](evidence/workflows-post-base/selected-runs.json).
+Synthetic composites passed three provider and nine adapter gates;
+all 10 new provider omissions and 54 adapter omissions were rejected.
+The four-row SQLite portability gate still passed. These offline checks
+verify the selection rules, not a single candidate run.
+
 `6d561658` requires a lost-reply outbox case from each SQL source and a
 branch replay through each management transport for the selected destination.
 All eight outbox tests passed, including all six source/destination pairs.

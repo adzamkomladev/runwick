@@ -21,7 +21,13 @@ if project == store:
         if not any("First_proof_charge_survives_a_killed_worker" in name and f'profile: "{profile}"' in name for name in passed):
             sys.exit(f"{store}: missing first proof ({profile})")
     if not args.first_proof_only:
-        for case in ("Every_operator_control_whose_reply_was_lost", "Compensation_runs_one_checkpointed_undo_per_registered_step"):
+        required = ["Every_operator_control_whose_reply_was_lost", "Compensation_runs_one_checkpointed_undo_per_registered_step",
+                    "Comparison_aligns_only_steps_of_runs_matching_the_state_filter",
+                    "Starting_a_run_before_the_comparison_sample_cannot_raise_coverage_above_one",
+                    "Comparison_aligns_older_completions_outside_the_duration_sample"]
+        if store == "Sqlite":
+            required.append("Read_deadlines_interrupt_only_the_snapshot_that_registered_them")
+        for case in required:
             if not any(case in name for name in passed):
                 sys.exit(f"{store}: missing {case}")
         if store == "Redis":
@@ -49,7 +55,9 @@ if project == "Outbox":
             if not any(case in name and f"kind: {source}, store: {store}" in name for name in passed):
                 sys.exit(f"{store}: missing {case} from {source}")
 if project in ("AspNetCore", "Cli", "Dashboard"):
-    for case in ("Workflow_branches_replay_one_command_and_audit_once", "Workflow_repair_replays_and_audits_each_action"):
+    for case in ("Workflow_branches_replay_one_command_and_audit_once", "Workflow_repair_replays_and_audits_each_action",
+                 "Workflow_group_progress_over_", "Workflow_period_comparison_over_", "Workflow_version_comparison_over_",
+                 "Workflow_baseline_analysis_over_"):
         if not any(case in name and f"kind: {store}" in name for name in passed):
             sys.exit(f"{store}/{project}: missing {case}")
 print(f"{store}/{project}: {len(passed)} passed of {len(results)} workflow cases")
