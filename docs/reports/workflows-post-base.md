@@ -535,6 +535,25 @@ passed 29/29 on each provider, excluding the opt-in million-run case.
 
 ### WF21 package upgrade, restore and rollback
 
+The [fresh `7990cf4b` candidate](evidence/workflows-post-base/candidate-7990cf4b.json)
+passed both backup rehearsals: PostgreSQL 43/43, SQLite 43/43, Redis
+44/44, including shared setup. All 13 packages identified the same
+commit. Verify the feed before and after each rehearsal, using the
+expected full revision even when the harness is newer:
+
+```bash
+revision=7990cf4b99174c78f2aa12bd3d4e2625ec808e4b
+python3 eng/evidence/workflow-feed.py "$revision" artifacts/packages > before.sha256
+# Run the retained-feed rehearsal with SKIP_PACK=1.
+python3 eng/evidence/workflow-feed.py "$revision" artifacts/packages > after.sha256
+cmp before.sha256 after.sha256
+```
+
+Independent `sha256sum` output matched both the candidate and the
+`cf8224f0` feed. Disposable copies failed for omitted, mixed-revision,
+duplicate, renamed and unexpected packages, and for wrong or malformed
+expected revisions. Version alone cannot distinguish these feeds.
+
 The [dual-backup rehearsal](evidence/workflows-post-base/wf21-dual.json)
 used packages from `4f0f5fc3` with the fixture and script later committed in
 `9e32bae5`. PostgreSQL 33 → 34 and SQLite 4 → 5 passed 43 checks each; Redis
