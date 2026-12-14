@@ -1193,6 +1193,9 @@ sheet before checking links and grants passed 23/23 at both 100% and
 before and after the flow; 1280 × 800 at DPR 1 became 640 × 400 at
 DPR 2. At 200% the runner doubled the requested viewport dimensions
 for the label checks and verified actual widths of 390 and 640 CSS pixels.
+PostgreSQL and Redis on `7990cf4b` each passed 23/23 at 200% in
+Chromium 155.0.8059.12. Both retained the same tab zoom, measured
+widths and DPR, and served the expected JavaScript hash.
 
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
