@@ -888,6 +888,16 @@ two worker-kill cases timed out starting the peer. The isolated kill selection
 passed 8/8 with the same timeout (4.8–33.9 s per case). No stack was
 captured explaining the original timeouts.
 
+`c8ce84f6` combines four SQLite reads on a fresh claim: the run, its
+activation sequence and live job lease, the pre-claim eligibility time,
+and the waits that caused the wake. `EXPLAIN QUERY PLAN` on the migrated
+schema showed primary-key searches for both the run and job. Group and
+resolution tests passed 15/15 each. The new case rejects the wrong
+sequence and attempt, reports the original eligibility time, then refuses
+a retake after lease expiry without advancing the revision. The first
+lifecycle runner was terminated by a 120 s process timeout. This change
+postdates the `3c805468` integrated snapshot and has no paired result yet.
+
 ### SQLite D: parked-run statistics
 
 The B8 failure stack stops in `CountRunsAsync` before sampling. In isolated

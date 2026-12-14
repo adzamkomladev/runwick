@@ -3227,5 +3227,23 @@
       "Passed": 36
     },
     "failures": []
+  },
+  "sqlite-claim/SqliteWorkflowGroupTests.trx": {
+    "start": "2026-12-14T16:57:27.8983820+01:00",
+    "finish": "2026-12-14T16:57:57.8362761+01:00",
+    "sha256": "de3f21cd0d0b53cfd275f2a985ba97d5940d1d1fffe7ca0c3a54df4be1a98e33",
+    "outcomes": {
+      "Passed": 15
+    },
+    "failures": []
+  },
+  "sqlite-claim/WorkflowResolutionTests.trx": {
+    "start": "2026-12-14T16:58:16.8649528+01:00",
+    "finish": "2026-12-14T16:59:35.1079564+01:00",
+    "sha256": "5a512eb519186d8898c3aae0a1d687c38b708a886d741112469a4d3e9a2f029d",
+    "outcomes": {
+      "Passed": 15
+    },
+    "failures": []
   }
 }
