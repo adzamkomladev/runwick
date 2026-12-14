@@ -83,6 +83,9 @@ def valid_steady(r, j):
     # Saturation samples can be safe after drain without meeting the sustained
     # target. Keep their evidence but never use them in paired rate ratios.
     arm = r["arm"]
+    calls = meta.get("producerCalls")
+    if type(calls) is not int or calls <= 0 or value(j, "producerCalls", "") != calls:
+        return False
     if (arm not in ("job", "wf", "mixed") or j.get("arm") != arm or j.get("drained") is not True
             or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics)
             or any(value(j, "reconcile." + key, "") != 0 for key in
@@ -222,6 +225,9 @@ if meta.get("sustained"):
 profile = "quick smoke, not a result" if meta["quick"] else "sustained windows" if meta.get("sustained") else "screen"
 md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({profile})", "",
       f"Commit {meta['commit'][:10]}, host {meta['host']} ({meta['cores']} cores), SDK {meta['sdk']}, {meta['pairs']} rounds, started {meta['startedUtc']}.", ""]
+if meta["scenario"] == "c":
+    calls = meta.get("producerCalls")
+    md += [f"Producer concurrency: {calls} ({'public default' if calls == 8 else 'non-default'}).", ""]
 if bad:
     md += ["**Failed samples excluded from performance metrics and ratios:** " + ", ".join(r["file"] for r in bad), ""]
 for test, arms in rows.items():

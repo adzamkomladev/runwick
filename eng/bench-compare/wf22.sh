@@ -17,6 +17,8 @@
 # activations, lost committed effects, double resolutions); a failed check fails the run and shows in the summary.
 #
 # --sustained: C only, at least three fresh-store windows per arm, each with a 5 min warm-up and 15 min measurement.
+# WF22_PRODUCER_CALLS: C only. Sustained uses the public producer default (8);
+# short screens retain the historical workload setting (2). Keep tuned runs separate.
 # --quick: smoke sizes (seconds, not a screen). Stores: PostgreSQL in container runwick-wf22-pg (postgres:18, 127.0.0.1:56496, password
 # pg), Redis in runwick-wf22-redis (AOF always profile, 127.0.0.1:56395); either is started when missing and removed at the end if this
 # script started it. SQLite uses a fresh file per run under WF22_SQLITE_DIR (default $TMPDIR).
@@ -42,6 +44,16 @@ if ((sustained)) && [[ $scenario != c || $quick != 0 || $pairs -lt 3 ]]; then
   echo "--sustained requires scenario c, at least three rounds and no --quick" >&2
   exit 2
 fi
+read -ra extra <<< "${WF22_EXTRA:-}"
+producer_calls=null
+if [[ $scenario == c ]]; then
+  producer_calls=${WF22_PRODUCER_CALLS:-2}
+  if ((sustained)); then producer_calls=${WF22_PRODUCER_CALLS:-8}; fi
+  if [[ ! $producer_calls =~ ^[1-9][0-9]*$ || " ${extra[*]} " == *" --producer-calls "* ]]; then
+    echo "set WF22_PRODUCER_CALLS to a positive integer instead of passing --producer-calls in WF22_EXTRA" >&2
+    exit 2
+  fi
+fi
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
 export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_NOLOGO=1 DOTNET_gcServer=1
 commit=$(git -C "$root" rev-parse --short HEAD)
@@ -57,7 +69,6 @@ if [[ -z ${WF22_DLL:-} ]]; then
 fi
 [[ -f $dll ]] || { echo "missing candidate: $dll" >&2; exit 2; }
 rate=${WF22_RATE:-200}; slots=${WF22_SLOTS:-16}
-read -ra extra <<< "${WF22_EXTRA:-}"
 
 # ---- store
 started=""
@@ -120,7 +131,7 @@ case $scenario in
     secs=$(q 8 300); warm=$(q 2 60); crate=$(q 30 "$rate")
     if ((sustained)); then secs=1200; warm=300; fi
     for body in 0 10; do
-      c="wf --scenario c --slots $slots --rate $crate --seconds $secs --warmup-s $warm --body-ms $body --drain-s $(q 30 120)"
+      c="wf --scenario c --slots $slots --producer-calls $producer_calls --rate $crate --seconds $secs --warmup-s $warm --body-ms $body --drain-s $(q 30 120)"
       tests+=("steady-r$crate-body$body|job|job=cand:$c --arm job wf=cand:$c --arm wf --steps 1 mixed=cand:$c --arm mixed --steps 1")
     done ;;
   d)
@@ -167,7 +178,7 @@ PY
 cat > "$evidence/meta.json" <<EOF
 {"store": "$store", "scenario": "$scenario", "pairs": $pairs, "quick": $quick, "commit": "$(git -C "$root" rev-parse HEAD)",
  "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",
- "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained}
+ "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained, "producerCalls": $producer_calls}
 EOF
 exec 9>/tmp/runwick-bench.lock
 failed=0
