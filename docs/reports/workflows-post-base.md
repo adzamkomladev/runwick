@@ -79,6 +79,7 @@ include both series, their input TRX hashes and failed case names.
 
 | Case / commit | Evidence |
 |---|---|
+| WF02 `1f53d831` | After a worker restart and a change to the routing source, 0, 1 and 18 saved items replayed in reverse key order with one body per original key. A renamed step or changed result type parked before publication. Including concurrent identical starts, 6/6 passed per store. PostgreSQL and Redis each had six initial fixture connection failures before fresh-container retries. |
 | WF03 `cd4a0537` | Start proof after ordinary receipt cleanup, including changed intent from a fresh host, plus a Redis revision rewind observed through workflow calls: PostgreSQL 4/4, SQLite 4/4, Redis 5/5, Contract 3/3. Start receipts live as long as bindings and do not have the ordinary command TTL. |
 | WF06 `91f8631b` | At 255 buffered messages two senders raced for one slot. One stored its message; the other got `InboxFull` and later reused the same ID. A duplicate and a direct wake still worked when full. Core harness 32/32; SQLite query-plan test 1/1 after 10,000 consumed and 256 pending messages. |
 | WF07 `cab29289` | Default, claim-ahead 1, buffered finish and one activation per 5 s: 12/12 on three stores. Each kills the first owner after the charge, verifies one unrelated job while parked, then checks the exact stored history. The rated arm also requires a real deferral. |
@@ -272,6 +273,19 @@ revision-4 SQLite fixture and executes the job once after migration. Both
 audit-sequence variants passed. The fixture copies unchanged job tables
 from a current producer; the package rehearsal exercises the actual legacy
 producer.
+
+### WF43 isolated package drill
+
+[Packed consumer checks](evidence/workflows-post-base/wf43-packed.json)
+passed 30/30 on each store using `b0cd3942` with the product patches from
+`7cbdc8bc` and `c48a7693` and the script from `120186d9`. The CLI resent
+pause and resume at their original revisions. Each returned the saved
+receipt and left one history row. The webhook approval reached a paused
+order, which stayed ready until resume; the retry after completion was
+`Duplicate`. All three local receivers recorded metrics and traces.
+Across 59 trace files, none of 116 observed network calls targeted DNS
+or a non-loopback address. Full isolated operator drills and WF32–41
+coverage are still outstanding.
 
 ## CI and browser checks
 

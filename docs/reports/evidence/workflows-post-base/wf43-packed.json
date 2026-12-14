@@ -1,0 +1,78 @@
+{
+  "base": "b0cd3942",
+  "patches": {
+    "admit-code.patch": "ad53df51c2e84915acf457d32d5a45ddd7de662699d1dc696bf1ca23fe22e6fc",
+    "signal-code.patch": "00b0c965be7befe1bb94cdb95ad526a0a29b3a2d922518bed632a1bb624349ee",
+    "packed.patch": "197a08923eaa3cced636aeccaf6d0de398e4ac263abd32a66bb8e1e7d549013c"
+  },
+  "stores": {
+    "postgres": {
+      "summarySha256": "2c9a499a7d6d72f1833e568148b3c7e4766e3b4f6c2ad5efa884117ec5ed2382",
+      "logSha256": "138a63b378ae5dbbca7d1ea0057057d38c5685845fda0c1686e608079d7e3153",
+      "passed": 30,
+      "traceFiles": 20,
+      "inetCalls": 39,
+      "externalOrDns": 0,
+      "otlp": {
+        "/v1/metrics": 11,
+        "/v1/traces": 2
+      }
+    },
+    "sqlite": {
+      "summarySha256": "821268884ad3251c5baa0a5cd830d49e54ccc7e14da988adaec2b9313b6f9013",
+      "logSha256": "63d4bd807e6abaa3170476e197f3d025461737a6c35e518be8e183f80116e50b",
+      "passed": 30,
+      "traceFiles": 20,
+      "inetCalls": 38,
+      "externalOrDns": 0,
+      "otlp": {
+        "/v1/metrics": 14,
+        "/v1/traces": 4
+      }
+    },
+    "redis": {
+      "summarySha256": "37fcf19028ea39483f0af0f5bc7c6918196595b24b30203f54743713af28f6c6",
+      "logSha256": "7e7c5e70d85c847816e10d9fffd140d82afd0b6af6f7d500e291b30c9c9b5d07",
+      "passed": 30,
+      "traceFiles": 19,
+      "inetCalls": 39,
+      "externalOrDns": 0,
+      "otlp": {
+        "/v1/metrics": 10,
+        "/v1/traces": 3
+      }
+    }
+  },
+  "checks": [
+    "no package graph drift (eng/check-package-graph.sh)",
+    "every package packs with no warning and passes its inspection (eng/check-release.sh)",
+    "a clean consumer restores from the local feed and builds (PackageReference only, empty NuGet cache)",
+    "the single-file CLI publishes and passes its smoke (eng/smoke-cli-publish.sh)",
+    "the host's network namespace has only loopback: no route, a public address is unreachable",
+    "the packed consumer starts: order parked for approval, 3 ordinary jobs handled beside it",
+    "the application's webhook refuses a wrong secret (401)",
+    "CLI pause replays the receipt and leaves one history row",
+    "a signal delivered through the application's webhook is Accepted",
+    "the paused order consumed the approval but has not resumed",
+    "CLI resume replays the receipt and leaves one history row",
+    "the run completes after the signal (CLI workflows get)",
+    "the webhook retry after completion is Duplicate",
+    "CLI workflows list shows the run",
+    "CLI workflows get: completed, version 1, attribute tenant=acme",
+    "CLI workflows stats counts it",
+    "CLI workflows compare answers",
+    "CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none",
+    "CLI workflows analyze answers",
+    "a viewer without workflow grants is refused (exit 5)",
+    "dashboard: local cookie sign-in",
+    "dashboard: the workflows page HTML is served by the host",
+    "dashboard: scripts and styles are the package's prebuilt assets; no Node",
+    "dashboard: workflows list",
+    "dashboard: compare page",
+    "dashboard: run page",
+    "dashboard: run analysis (deferred prop)",
+    "telemetry export reaches the local OTLP receiver (traces and metrics)",
+    "no outbound attempt to a non-loopback address or DNS (strace of the host and every CLI run)",
+    "no Cloud setting, enrollment, entitlement or billing in the config, environment, output or logs"
+  ]
+}
