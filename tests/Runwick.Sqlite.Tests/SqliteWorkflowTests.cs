@@ -604,9 +604,27 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.Equal(4, baseline.SchemaRevision);
         Assert.Equal(0L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE name LIKE 'runwick_wf%'"));
 
-        // Rows written at revision 4 stay as they were (0005 adds tables and rebuilds only the audit table): an application and a
-        // decided command receipt.
+        // The current producer refuses revision 4. Copy a real pending dispatch
+        // into its unchanged job tables, including the payload and policy snapshot.
+        Guid pending;
+        await using (var producer = WorkerHost.Create(f.ClientConnectionString("producer"), "legacy", f.Faults))
+        {
+            pending = (await producer.DispatchAsync("before-workflows")).JobId.Value;
+        }
+
         SqliteSnapshotReader.Exec(path, "INSERT INTO runwick_application_controls (application, created_at, updated_at) VALUES ('legacy', 1, 1)");
+        SqliteSnapshotReader.Exec(path, """
+            ATTACH DATABASE @source AS seed;
+            BEGIN;
+            INSERT INTO main.runwick_jobs SELECT * FROM seed.runwick_jobs WHERE job_id = @job;
+            INSERT INTO main.runwick_job_generations SELECT * FROM seed.runwick_job_generations WHERE job_id = @job;
+            INSERT INTO main.runwick_job_payloads SELECT * FROM seed.runwick_job_payloads WHERE job_id = @job;
+            COMMIT;
+            DETACH DATABASE seed;
+            """, ("source", f.SqlitePath), ("job", pending));
+        long JobsIn(string state) => SqliteSnapshotReader.Count(path,
+            "SELECT count(*) FROM runwick_jobs WHERE application = 'legacy' AND job_id = @job AND state = @state", ("job", pending), ("state", state));
+        Assert.Equal(1, JobsIn("pending"));
         SqliteSnapshotReader.Exec(path, """
             INSERT INTO runwick_storage_commands (application, retention_class, command_id, operation, operation_version, protocol_epoch, fingerprint,
                 fingerprint_version, not_after, receipt_codec_version, retain_until, status, result, decided_at)
@@ -631,6 +649,11 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.Equal(3L, SqliteSnapshotReader.Count(path, "SELECT seq FROM sqlite_sequence WHERE name = 'runwick_management_audit'"));
         Assert.Equal(12L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name LIKE 'runwick_wf%'"));
         Assert.Empty((await RunwickSqliteMigrations.MigrateAsync(cs, Ct)).AppliedPhases);
+        Assert.Equal(1, JobsIn("pending"));
+        await using var worker = WorkerHost.Create(cs, "legacy", f.Faults);
+        await worker.StartAsync();
+        await WorkerHost.WaitUntil(() => JobsIn("succeeded") == 1, Long, "upgraded pending job");
+        Assert.Equal(1, worker.Services.GetRequiredService<HandlerScript>().InvocationsOf("before-workflows"));
     }
 }
 
