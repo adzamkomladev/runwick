@@ -3272,5 +3272,38 @@
       "Passed": 161
     },
     "failures": []
+  },
+  "rerun-redirect-red/rerun-redirect-red.trx": {
+    "start": "2026-12-14T17:11:36.3076025+01:00",
+    "finish": "2026-12-14T17:11:46.1702628+01:00",
+    "sha256": "15b0a6d85c1693d908c18b4b4b71eef8e75ddebb6dcc81dc74129eca6c8ce8b3",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Many_generations_show_one_generation_per_list_and_a_step_page_keeps_the_older_ones_apart(kind: Sqlite)"
+    ]
+  },
+  "rerun-redirect/rerun-redirect-rerun.trx": {
+    "start": "2026-12-14T17:14:41.6053743+01:00",
+    "finish": "2026-12-14T17:15:42.1321561+01:00",
+    "sha256": "28a93fe49e14ffa7edc125407c233029d3c761567086ae28244418a4f209ee26",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "rerun-redirect/rerun-redirect.trx": {
+    "start": "2026-12-14T17:13:26.8683970+01:00",
+    "finish": "2026-12-14T17:14:15.8021784+01:00",
+    "sha256": "53f7e600e1cfccc1582bffa621d406540e65c70205bd0b9a612580f51efb5d55",
+    "outcomes": {
+      "Passed": 4,
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.An_expired_session_and_a_stale_tab_change_nothing_and_a_retry_wins_over_a_supply_sent_from_an_older_tab(kind: Redis)",
+      "Runwick.Dashboard.Tests.WorkflowDashboardCoverageTests.Many_generations_show_one_generation_per_list_and_a_step_page_keeps_the_older_ones_apart(kind: Redis)"
+    ]
   }
 }

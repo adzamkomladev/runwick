@@ -600,6 +600,13 @@ response and blocked external requests. This is rendering evidence, not
 three days of timer operation. The build and permissions suite passed
 8/11 initially (three Redis connection failures), then 11/11 on retry.
 
+The SQLite rerun regression returned a 303 to `/steps/{stepId}` even
+though the command had just removed that step. `2bc534ed` redirects to
+the run, which remains readable while the worker recreates the step.
+The four-rerun and stale-tab cases passed on PostgreSQL and SQLite.
+Redis initially refused the fixture's `aof-load-truncated=yes`; after
+correcting the profile, the full selection passed 6/6.
+
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
 locked restore and Debug solution build passed. The separate SQLite Chromium
