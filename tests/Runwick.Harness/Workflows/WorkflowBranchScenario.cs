@@ -9,12 +9,15 @@ namespace Runwick.Harness.Workflows;
 [WorkflowName("test.repair")]
 public sealed record RepairWorkflow(string Script) : IWorkflow<string>;
 
-internal sealed class RepairHandler : IWorkflowHandler<RepairWorkflow, string>
+[Compensates("charge")]
+internal sealed class RepairHandler : IWorkflowHandler<RepairWorkflow, string>, IWorkflowCompensation<RepairWorkflow>
 {
-    public Task<string> RunAsync(RepairWorkflow input, IWorkflowContext wf, CancellationToken cancellationToken) => RepairAsync(wf);
+    public Task CompensateAsync(RepairWorkflow input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken) =>
+        wf.StepAsync("refund", () => Task.CompletedTask);
 
-    internal static async Task<string> RepairAsync(IWorkflowContext wf)
+    public async Task<string> RunAsync(RepairWorkflow input, IWorkflowContext wf, CancellationToken cancellationToken)
     {
+        await wf.StepAsync("charge", () => Task.FromResult("ch-1"));
         var quote = await wf.StepAsync<int>("quote", () => throw new PermanentJobFailureException("pricing_down", "No quote."));
         await wf.StepAsync("notify", () => Task.FromException(new PermanentJobFailureException("offline", "Offline.")));
         await wf.SleepAsync("later", TimeSpan.FromDays(1));
@@ -22,17 +25,17 @@ internal sealed class RepairHandler : IWorkflowHandler<RepairWorkflow, string>
     }
 }
 
-/// <summary>WF16/32/33: run the same branch commands through the session and a transport, including a lost reply.</summary>
+/// <summary>WF16/28/32–34: drive the same commands through the session and a transport, including lost replies.</summary>
 internal static class WorkflowBranchScenario
 {
-    public static async Task RepairAsync(DriverFixture f, IManagementSession session, ManagementCaller caller, string workflow,
+    public static async Task RepairAsync(DriverFixture f, IManagementSession session, ManagementCaller caller,
         Func<Guid, string, WorkflowControlRequest, bool, Task> send)
     {
         var ct = TestContext.Current.CancellationToken;
         foreach (var transport in new[] { false, true })
         {
             var run = (await session.StartWorkflowAsync(caller,
-                new WorkflowStartRequest(Guid.CreateVersion7(), workflow, JsonNode.Parse("""{"script":"repair"}""")), ct)).RunId;
+                new WorkflowStartRequest(Guid.CreateVersion7(), "test.repair", JsonNode.Parse("""{"script":"repair"}""")), ct)).RunId;
             Task<WorkflowDetail> Read() => session.GetWorkflowAsync(caller, run, ct);
             async Task<WorkflowDetail> After(string state, long revision)
             {
@@ -91,10 +94,31 @@ internal static class WorkflowBranchScenario
             Assert.Equal(2, current.Run.Generation);
             await Submit("supply-result", supplied, true);
             Assert.Equal(quote, await Failed("quote"));
+
+            // The charge before the cut still belongs to this run. Compensate
+            // it exactly once, preserving generation 2's failed quote.
+            Task<WorkflowPreview> Preview() => session.PreviewWorkflowAsync(caller, new WorkflowPreviewRequest("compensate", run), ct);
+            var charge = Assert.Single((await Preview()).Compensation!);
+            var undo = new WorkflowControlRequest(Guid.CreateVersion7(), current.Run.Revision, current.Run.Generation, "refund")
+            {
+                Steps = [charge], Acknowledge = true,
+            };
+            commands.Add(undo.CommandId);
+            await Submit("compensate", undo, false);
+            await WorkerHost.WaitUntil(() => Read().GetAwaiter().GetResult().Run.CompensationState == "completed",
+                TimeSpan.FromSeconds(120), "refund completed");
+            await Submit("compensate", undo, true);
+            Assert.Empty((await Preview()).Compensation!);
+            Assert.Equal("needs_attention", (await Read()).Run.State);
+            Assert.Equal(quote, await Failed("quote"));
+            var steps = (await session.ListWorkflowStepsAsync(caller, run, cancellationToken: ct)).Items;
+            Assert.Single(steps, s => s.Kind == "undo" && s.Name == "refund" && s.Attempts == 1);
+            Assert.Single(steps, s => s.Kind == "undone" && s.Name == charge);
             var history = (await session.ListWorkflowHistoryAsync(caller, run, cancellationToken: ct)).Items.OrderBy(h => h.ResultingRevision).ToList();
             Assert.Equal(commands, history.Select(h => h.CommandId));
-            Assert.Equal(["retrying", "result_supplied", "result_supplied", "woken", "rerun"], history.Select(h => h.Effect));
-            foreach (var (operation, expected) in new[] { ("WorkflowRetryStep", 1), ("WorkflowSupplyResult", 2), ("WorkflowWake", 1), ("WorkflowRerun", 1) })
+            Assert.Equal(["retrying", "result_supplied", "result_supplied", "woken", "rerun", "compensation_requested"], history.Select(h => h.Effect));
+            foreach (var (operation, expected) in new[] { ("WorkflowRetryStep", 1), ("WorkflowSupplyResult", 2), ("WorkflowWake", 1),
+                ("WorkflowRerun", 1), ("WorkflowCompensate", 1) })
             {
                 Assert.Equal(expected, await f.CountAsync("""
                     SELECT count(*) FROM runwick.management_audit WHERE operation = @o AND target_kind = 'workflow' AND target_id = @t

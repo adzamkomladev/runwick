@@ -33,13 +33,14 @@ public sealed class CliWorkflowTests
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF16")]
     [Trait("Case", "WF28")]
+    [Trait("Case", "WF34")]
     public async Task Workflow_repair_replays_and_audits_each_action_over_cli(StoreKind kind)
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfrepair"), kind);
         await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<RepairWorkflow, RepairHandler>()
             .AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1))));
         var caller = new ManagementCaller(new ManagementActor("seed", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
-        await WorkflowBranchScenario.RepairAsync(f, h.App.Services.GetRequiredService<IManagementSession>(), caller, "test.repair",
+        await WorkflowBranchScenario.RepairAsync(f, h.App.Services.GetRequiredService<IManagementSession>(), caller,
             async (run, action, cmd, replay) =>
             {
                 string[] target = action switch
@@ -47,6 +48,7 @@ public sealed class CliWorkflowTests
                     "wake" => ["--wait", cmd.WaitId!],
                     "supply-result" => [cmd.StepId!, "--value", "-"],
                     "rerun" => [cmd.StepId!, "--confirm"],
+                    "compensate" => ["--steps", Assert.Single(cmd.Steps!), "--confirm"],
                     _ => [cmd.StepId!],
                 };
                 var answer = await h.RunAsync(["--agent", "workflows", action, run.ToString(), .. target,

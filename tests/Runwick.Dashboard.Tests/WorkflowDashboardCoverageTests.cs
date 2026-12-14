@@ -97,15 +97,16 @@ public sealed class WorkflowDashboardCoverageTests
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF16")]
     [Trait("Case", "WF28")]
+    [Trait("Case", "WF34")]
     public async Task Workflow_repair_replays_and_audits_each_action_over_dashboard(StoreKind kind)
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfrepair"), kind);
-        await using var h = await DashHost.StartAsync(f, workflows: true);
-        h.Scripts.Scripts["repair"] = (_, wf, _) => RepairHandler.RepairAsync(wf);
-        await using var w = WorkflowSuite.Host(f, h.Scripts);
+        static void Register(RunwickBuilder r) => r.AddWorkflow<RepairWorkflow, RepairHandler>();
+        await using var h = await DashHost.StartAsync(f, register: Register);
+        await using var w = WorkflowSuite.Host(f, h.Scripts, more: Register);
         await w.StartAsync();
         var admin = h.Browser(Users.Admin);
-        await WorkflowBranchScenario.RepairAsync(f, Session(h), Admin, "test.suite", async (run, action, cmd, _) =>
+        await WorkflowBranchScenario.RepairAsync(f, Session(h), Admin, async (run, action, cmd, _) =>
         {
             var path = $"/runwick/workflows/{run}";
             await admin.LoadAsync(path);
@@ -116,7 +117,7 @@ public sealed class WorkflowDashboardCoverageTests
 
             var response = await admin.PostAsync($"{path}/{action}", new
             {
-                cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Reason, cmd.WaitId, cmd.Value, cmd.Acknowledge,
+                cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Reason, cmd.WaitId, cmd.Value, cmd.Steps, cmd.Acknowledge,
             }, cmd.CommandId);
             var answer = await Answer(response);
             Assert.True(answer.Ok, answer.Code);
