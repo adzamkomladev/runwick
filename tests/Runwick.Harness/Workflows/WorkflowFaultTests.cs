@@ -278,6 +278,41 @@ public abstract class WorkflowFaultTestsBase
         Assert.Single(FakeService.Invocations(dir), s => s.StartsWith("charge|", StringComparison.Ordinal));
     }
 
+    [Fact]
+    [Trait("Case", "WF34")]
+    public async Task A_kill_after_external_refund_before_its_checkpoint_retries_with_the_same_undo_key()
+    {
+        await using var f = await Start("wf_refund");
+        var dir = Directory.CreateTempSubdirectory("runwick-wf34-").FullName;
+        await using var reader = Reader(f, dir);
+        var first = await PeerWorker(f, "peer-a", dir, DrillOptions.AfterRefund);
+        var run = (await Client(reader).StartAsync(new RefundOrder("o-1"), ct: Ct)).RunId;
+        var original = await Client(reader).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct);
+        Assert.Equal(WorkflowOutcomeStatus.Completed, original.Status);
+        var charge = Assert.Single((await Read(reader, run)).Steps);
+        var command = await Cmd(reader, run);
+        var reply = await Control(reader).CompensateAsync(command, [charge.StepId], Ct);
+        Assert.Equal(StoreStatus.Applied, reply.Status);
+        await first.WaitForEventAsync("atBarrier", e => e.Body["point"]?.GetValue<string>() == DrillOptions.AfterRefund, Long);
+        first.Kill();
+        var refund = Assert.Single(FakeService.Effects(dir), line => line.StartsWith("refund|", StringComparison.Ordinal));
+        Assert.DoesNotContain((await Read(reader, run)).Steps, s => s.Kind is "undo" or "undone");
+
+        _ = await PeerWorker(f, "peer-b", dir);
+        await WorkerHost.WaitUntil(() => Read(reader, run).GetAwaiter().GetResult().Head.CompensationState == "completed", Long, "recovered refund");
+        var saved = await Read(reader, run);
+        Assert.Equal("completed", saved.Head.State);
+        Assert.Equal(original.Value, (await Client(reader).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        Assert.Single(saved.Steps, s => s.Kind == "undone" && s.Name == charge.StepId);
+        Assert.Single(saved.Steps, s => s.Kind == "undo" && s.Name == "refund" && s.State == "succeeded");
+        Assert.True((await Control(reader).CompensateAsync(command, [charge.StepId], Ct)).Replayed);
+        var calls = FakeService.Invocations(dir);
+        var key = refund.Split('|')[1];
+        Assert.NotEqual(Assert.Single(calls, line => line.StartsWith("charge|", StringComparison.Ordinal)).Split('|')[1], key);
+        Assert.Equal(["refund|" + key, "refund|" + key], calls.Where(line => line.StartsWith("refund|", StringComparison.Ordinal)));
+        Assert.Equal(refund, Assert.Single(FakeService.Effects(dir), line => line.StartsWith("refund|", StringComparison.Ordinal)));
+    }
+
     // ------------------------------------------------------------------ WF11: reply lost after commit, then the same command
 
     static WorkerHost Host(DriverFixture f, SuiteScripts scripts, string identity = "worker") =>

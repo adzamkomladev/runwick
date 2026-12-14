@@ -27,6 +27,7 @@ public sealed class DrillOptions
     public Action<string>? Report { get; init; }
 
     public const string BeforeBody = "before-body", AfterEffectBeforeCheckpoint = "after-effect-before-checkpoint", BeforeNextStep = "before-next-step";
+    public const string AfterRefund = "after-refund-before-checkpoint";
 }
 
 /// <summary>
@@ -121,6 +122,31 @@ internal sealed class DrillOrderHandler(DrillOptions options) : IWorkflowHandler
     }
 }
 
+[WorkflowName("drill.refund")]
+public sealed record RefundOrder(string OrderId) : IWorkflow<string>;
+
+[Compensates("charge")]
+internal sealed class RefundOrderHandler(DrillOptions options) : IWorkflowHandler<RefundOrder, string>, IWorkflowCompensation<RefundOrder>
+{
+    public Task<string> RunAsync(RefundOrder input, IWorkflowContext wf, CancellationToken cancellationToken) =>
+        wf.StepAsync("charge", s => Task.FromResult(FakeService.Call(options.Directory, "charge", s.IdempotencyKey, false)));
+
+    public async Task CompensateAsync(RefundOrder input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        await wf.StepAsync("refund", async () =>
+        {
+            var refund = FakeService.Call(options.Directory, "refund", target.IdempotencyKey, false);
+            if (options.KillAt == DrillOptions.AfterRefund)
+            {
+                options.Report?.Invoke(DrillOptions.AfterRefund);
+                await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return refund;
+        }).ConfigureAwait(false);
+    }
+}
+
 /// <summary>Hosts of the drill workflow: one execution slot, the workflow store behind the fault injector (test code only).</summary>
 internal static class DrillHosts
 {
@@ -132,7 +158,7 @@ internal static class DrillHosts
                 Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(s, options);
                 services?.Invoke(s);
             },
-            configure: r => r.AddWorkflow<DrillOrder, DrillOrderHandler>().ConfigureJob<WorkflowActivation>()
+            configure: r => r.AddWorkflow<DrillOrder, DrillOrderHandler>().AddWorkflow<RefundOrder, RefundOrderHandler>().ConfigureJob<WorkflowActivation>()
                 .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(maxExecutions),
             overrides: Faults.WorkflowStoreFaults.Install);
 }
