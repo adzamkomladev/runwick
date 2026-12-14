@@ -833,6 +833,14 @@ decision matched every field except `replayed`; history and both
 audit reads showed one supply by the controller. Worker-driven
 expiry subsequently closed disclosure on every store.
 
+The matched `drop-before` control reused the same 13 packages and
+harness patch. Package hashes matched before and after the drill.
+It passed 45/45 checks per store with two same-key charge calls,
+**one external effect** and one saved charge. The stopped spans,
+held approval, settlement snapshots, physical history, lost supply
+reply and both audit reads matched the non-idempotent drill. All
+388 network calls across 365 traces were loopback, with no DNS.
+
 The SQLite reader now disposes a deadline registration before ending
 the snapshot or returning the handle. Unlike stopping a `Timer`, this
 also waits for an interrupt already running. The [SQLite selection](evidence/workflows-post-base/selected-runs.json)

@@ -449,5 +449,168 @@
     "cut": "nonidempotent",
     "exporter": "off",
     "usage": "off"
+  },
+  "drop-before": {
+    "patchSha256": "31600a742348792068ab8d63503a7e8563275a57a17c2cb6b171abef84e8f0d7",
+    "stores": {
+      "postgres": {
+        "hashes": {
+          "summary.md": "36694ab95332fc8c1d2dd94359b082add66cb320ac0ba5547f010a1668ee529d",
+          "host.txt": "64bee7024126975f286b28898dea11e5f1414d3a02945715fff57a032e57b1b7",
+          "log.txt": "b95c9477d13ecf759f59d8f825fa6d487d93f693c0ca37c98b6a23f6c1029592",
+          "strace-first-host.txt": "a74ed34ef833e0ceaf37a763412febc31ca96d4586c721c71cf70107f6c93f94",
+          "strace-host.txt": "bb472fb8699a3a8705a14ae02033c5e418e1e579a9ddd134d841f7311c949ce2"
+        },
+        "passed": 45,
+        "failures": [],
+        "barrier": [
+          "runwick.workflow.signal: True {run} Duplicate",
+          "runwick.workflow.wake: True {run} stale"
+        ],
+        "charge": [
+          "charge before cut: calls=1 distinctKeys=1 effects=1",
+          "charge before resumed: calls=2 distinctKeys=1 effects=1"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|1|2"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|1|5|1"
+          ]
+        },
+        "disposedInterrupt": false,
+        "traceFiles": 119,
+        "inetCalls": 130,
+        "externalOrDns": 0,
+        "completedSteps": 3,
+        "approvalDue": "2026-12-14T19:17:54.995+00:00",
+        "pausedReadyUpdated": "2026-12-14T19:17:25.606005+00:00",
+        "heldApproval": true,
+        "droppedSupplyReceipts": 1,
+        "replayHashes": [
+          "ae3067655f3c77323244b8cfc8a4943441f6ae09b666f194f67a17ed31ac2ed4"
+        ],
+        "auditPageHashes": [
+          "032e444e7171931333ae547bd54674e52b235143323a656fb1102a2059e981de",
+          "6013a5a1986dcc2314265773b2271623f8a9a1be84ef09adc1012f3e5b2d8c36"
+        ]
+      },
+      "sqlite": {
+        "hashes": {
+          "summary.md": "688110b27a85e368ac7cc0c36e098700fad4b1ec7b4685d3730c4a491cf70dff",
+          "host.txt": "0aa3ea12af2967328a1f37809c7d46923b1b8e25c493d61606decf55dcd2f137",
+          "log.txt": "41e3e39d69b3bc7c101adaf3276ad4b6f688a0d2a3f7da325416105f59175c1f",
+          "strace-first-host.txt": "75f8fd0e622e2d390b160884a07c011855682e6df80f603431b5276d90861ca4",
+          "strace-host.txt": "850ef1c1a1ef62640cddaa451c7647f25b7a6bcb29002855cb29f62fba8f0434"
+        },
+        "passed": 45,
+        "failures": [],
+        "barrier": [
+          "runwick.workflow.signal: True {run} Duplicate",
+          "runwick.workflow.wake: True {run} stale"
+        ],
+        "charge": [
+          "charge before cut: calls=1 distinctKeys=1 effects=1",
+          "charge before resumed: calls=2 distinctKeys=1 effects=1"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|1|2"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1",
+            "0|1|0|1|3|0|1|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|1|5|1"
+          ]
+        },
+        "disposedInterrupt": false,
+        "traceFiles": 129,
+        "inetCalls": 127,
+        "externalOrDns": 0,
+        "completedSteps": 3,
+        "approvalDue": "2026-12-14T19:22:19.172+00:00",
+        "pausedReadyUpdated": "2026-12-14T19:21:43.191+00:00",
+        "heldApproval": true,
+        "droppedSupplyReceipts": 1,
+        "replayHashes": [
+          "42913f250e40131e54b2a27a142effa938f300c71702c4ad97f67a458504bf2d"
+        ],
+        "auditPageHashes": [
+          "4d5012207cede7f58330913b6efe8217958953f7eeee6500d7b912989201db28",
+          "6511593fd50b85f4c02e5e4e47e21bf705d3d1ad67fa995428a39166c8a1c1f5"
+        ]
+      },
+      "redis": {
+        "hashes": {
+          "summary.md": "9f0ebcaae7ac4f9cc797bd2b214ad029e6ee7ed86fa74f6c59e8500713295176",
+          "host.txt": "6e7f0e501718c7a9a99c6bcc8e43a825901e47e4ac493f7fa40a73b3144865f6",
+          "log.txt": "fab5184608979f04516175badbb14fe90fa7ba91ea01877832d3dfaa520c17e3",
+          "strace-first-host.txt": "940e1fc90002484a82492b7b07d0cfa53c5dca4575c3a61f71aa2ee7d0893a6f",
+          "strace-host.txt": "b8fb8b921761ee240988d95f9c2322953b19d120cba2544dfb4180bb1a374ac3"
+        },
+        "passed": 45,
+        "failures": [],
+        "barrier": [
+          "runwick.workflow.signal: True {run} Duplicate",
+          "runwick.workflow.wake: True {run} stale"
+        ],
+        "charge": [
+          "charge before cut: calls=1 distinctKeys=1 effects=1",
+          "charge before resumed: calls=2 distinctKeys=1 effects=1"
+        ],
+        "snapshots": {
+          "parked": [
+            "0|0|0|0|3|0|1|2"
+          ],
+          "raced": [
+            "0|0|0|0|3|0|2|1"
+          ],
+          "completed": [
+            "0|0|0|0|3|1|5|1"
+          ]
+        },
+        "disposedInterrupt": false,
+        "traceFiles": 117,
+        "inetCalls": 131,
+        "externalOrDns": 0,
+        "completedSteps": 3,
+        "pausedReadyUpdated": "2026-12-14T19:26:56.085336+00:00",
+        "approvalDue": "2026-12-14T19:27:35.451+00:00",
+        "heldApproval": true,
+        "droppedSupplyReceipts": 1,
+        "replayHashes": [
+          "eadcd1afd82741ca7b3c10d6a085af1ba7d0249bce584aaf9b6b043477556721"
+        ],
+        "auditPageHashes": [
+          "c9b29cb9bfa638261aa1ef430a1d7ec9f30f223c18db2c67ef641a8bd4d0c83a",
+          "f91afc83a97c9efa2f8a88462f4a404fdc7dc6c7e6db26b81276907e5fc77a15"
+        ]
+      }
+    },
+    "base": "cf8224f027d3b12064ee2606616c821d6e4fb14e",
+    "usage": "off",
+    "exporter": "off",
+    "packages": {
+      "Runwick.0.3.0.nupkg": "5d651a991edbc12cae6e68b0afdcbc1dc50377fbf1993471ff10311cf001d6ad",
+      "Runwick.AspNetCore.0.3.0.nupkg": "97d070d7f76e9084516decb9748530d316c2e2f884040ddcf26a4fa907046a41",
+      "Runwick.Cli.0.3.0.nupkg": "8b9b5fa2cc8a7bcbc6c576dfcb86742d14252688818e153c239c2a06a6a0f47a",
+      "Runwick.Contracts.0.3.0.nupkg": "21ebd9f21c97f0bf83a7f3cbffe888360146ef4aeb3212551c2483b7ea9f45b6",
+      "Runwick.Dashboard.0.3.0.nupkg": "52ec75884c5585813ef3c6b7c822ac0612ea32594e651f3808348422d2596acf",
+      "Runwick.OpenTelemetry.0.3.0.nupkg": "f7b4bf2707e955c6307084aca1705f8e3ad3289da81ed312868ef7306bcc7ae8",
+      "Runwick.Outbox.0.3.0.nupkg": "34c9145f5c69e9d2c82e3398ba0968fe530156d82ddd94199babc17813806021",
+      "Runwick.Outbox.Postgres.0.3.0.nupkg": "4b5036acf13f262d21471169f458fd94e90a4ec5bfdd154a674b6eb88f7b30ce",
+      "Runwick.Outbox.Sqlite.0.3.0.nupkg": "921f2854335342347627dbb911de710db546da8556024527f087df6669eebe56",
+      "Runwick.Postgres.0.3.0.nupkg": "359a22c94af3709e27d09cd41881a6c5c2d1dc97378b10728fe2287c5c7c5960",
+      "Runwick.Redis.0.3.0.nupkg": "ee940673f39b69ce26c417aaa0373e79eb9806da2c4ef38a60255f234e911d31",
+      "Runwick.Sqlite.0.3.0.nupkg": "1260239a58fbeb89a8d35fef2948568501ce50a17f6cef47ba0e67c4f37107e8",
+      "Runwick.Testing.0.3.0.nupkg": "004e6fcef3f35da76e565779e695be03a924b0f8d96b8442437b6a10a1f555d4"
+    },
+    "cut": "before"
   }
 }
