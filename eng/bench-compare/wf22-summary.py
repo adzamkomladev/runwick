@@ -55,6 +55,8 @@ METRICS = {
           ("offer->done p99", "reconcile.offerToCompletionMs.p99", False), ("oldest ready age max s", "oldestReadyAgeMaxS", False)],
 }
 metrics = METRICS[meta["scenario"]]
+if meta["scenario"] == "a" and meta.get("traced"):
+    metrics.append(("pickup p99 ms", "pickupMs.p99", False))
 
 
 def value(j, path, label):
@@ -82,6 +84,17 @@ def sustained_backlog(j):
 def valid_ordinary(r, j):
     # The released job-only binary reports outcomes, not workflow safety.
     # A refused offer can still give exit 0 and a high rate for the rest.
+    slots = int(r["test"].rsplit("-s", 1)[1])
+    if (value(j, "workers", "") != slots or value(j, "settings.workerSlots", "") != slots
+            or value(j, "settings.producerSlots", "") != 8 or value(j, "settings.callers", "") != 8
+            or value(j, "settings.jobMs", "") != 0 or value(j, "settings.slowEvery", "") != 0):
+        return False
+    if meta["traced"]:
+        if ((p99 := value(j, "pickupMs.p99", "")) is None or p99 < 0
+                or value(j, "trace.stage:due->handlerInvoked.p99Ms", "") != p99):
+            return False
+    elif "trace" in j or "pickupMs" in j:
+        return False
     if r["arm"] == "control":
         if "workflowsRegistered" in j:
             return False  # the tagged control predates workflow registration
@@ -92,7 +105,7 @@ def valid_ordinary(r, j):
         return False
     if r["test"].startswith("drain-s"):
         n = 1000 if meta["quick"] else 20000
-        if (j.get("mode") != "drain" or value(j, "workers", "") != int(r["test"][7:])
+        if (j.get("mode") != "drain"
                 or value(j, "insertCalls", "") != 8 or j.get("drained") is not True
                 or any(value(j, key, "") != n for key in ("jobs", "accepted", "finished"))):
             return False
@@ -100,12 +113,14 @@ def valid_ordinary(r, j):
         rate, seconds = (50, 10) if meta["quick"] else (meta["rate"], 60)
         n = j.get("offered")
         # The old offer clock stops by elapsed time, not exact offer count.
-        if (j.get("mode") != "steady" or value(j, "workers", "") != 16 or value(j, "dispatchCalls", "") != 8
+        if (j.get("mode") != "steady" or value(j, "dispatchCalls", "") != 8
                 or value(j, "offeredPerSec", "") != rate or value(j, "seconds", "") != seconds
                 or type(n) is not int or n <= 0 or abs(n - rate * seconds) > max(1, rate * seconds * 0.01)
                 or any(value(j, key, "") != n for key in ("inserted", "completed", "latencySamples"))
                 or (p99 := value(j, "latencyMs.p99", "")) is None or p99 < 0):
             return False
+    if meta["traced"] and value(j, "trace.stage:due->handlerInvoked.count", "") != n:
+        return False
     return (value(j, "invocations", "") == n and value(j, "outcome.succeeded", "") == n
             and all(value(j, "outcome." + state, "") == 0 for state in
                     ("pending", "reserved", "running", "retrying", "failed", "cancelled")))
@@ -275,6 +290,24 @@ def valid_operators(r, j):
     return True
 
 
+def paired(valid, base_by_round, path, baseline_path):
+    ratios = []
+    for r, j in valid:
+        control = base_by_round.get(r["round"])
+        v = value(j, path, "")
+        bv = value(control, baseline_path, "")
+        if v is not None and bv:
+            ratios.append(v / bv)
+    return {"metric": path, "median": statistics.median(ratios) if ratios else None,
+            "min": min(ratios) if ratios else None, "max": max(ratios) if ratios else None, "pairs": len(ratios)}
+
+
+def spread(p):
+    if not p["pairs"]:
+        return "—"
+    return f"{p['median']:.3f} ({p['min']:.3f}..{p['max']:.3f}, n={p['pairs']})"
+
+
 rows = {}
 bad = []
 plan_path = os.path.join(d, "plan.json")
@@ -290,7 +323,8 @@ if (type(meta["pairs"]) is not int or meta["pairs"] < 1 or type(quick) is not in
         or (value(meta, "rate", "") or 0) <= 0):
     sys.exit("invalid WF22 run profile")
 plans = {
-    "a": {test: ["control", "unreg", "idle"] for test in ("drain-s16", "drain-s64", f"steady-r{50 if quick else meta['rate']}")},
+    "a": {f"{test}-s{slots}": ["control", "unreg", "idle"] for slots in (16, 64)
+          for test in ("drain", f"steady-r{50 if quick else meta['rate']}")},
     "b": {"drain": ["job", "wf1", "wf10", "wf100"]},
     "c": {f"steady-r{30 if quick else meta['rate']}-body{body}": ["job", "wf", "mixed"] for body in (0, 10)},
     "d": {"parked": ["p200", "p2000"] if quick else ["p1000", "p100000"]},
@@ -298,6 +332,8 @@ plans = {
     "f": {f"viewers-s{steps}": ["alone", "viewers"] for steps in (1, 3)},
     "g": {"overload": ["g"]},
 }
+if meta["scenario"] == "a" and (type(meta.get("traced")) is not int or meta["traced"] not in (0, 1)):
+    sys.exit("missing or invalid WF22 A trace profile")
 if plan != plans[meta["scenario"]]:
     sys.exit(f"incomplete or mismatched WF22 {meta['scenario'].upper()} plan")
 expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for arm in arms
@@ -330,6 +366,8 @@ if meta.get("sustained"):
 profile = "quick smoke, not a result" if meta["quick"] else "sustained windows" if meta.get("sustained") else "screen"
 md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({profile})", "",
       f"Commit {meta['commit'][:10]}, host {meta['host']} ({meta['cores']} cores), SDK {meta['sdk']}, {meta['pairs']} rounds, started {meta['startedUtc']}.", ""]
+if meta["scenario"] == "a":
+    md += ["Stage tracing enabled (pickup measured)." if meta["traced"] else "Stage tracing disabled (pickup not measured).", ""]
 if meta["scenario"] == "c":
     calls = meta.get("producerCalls")
     md += [f"Producer concurrency: {calls} ({'public default' if calls == 8 else 'non-default'}).", ""]
@@ -357,17 +395,16 @@ for test, arms in rows.items():
         label, path, _ = metrics[0]
         # B: a workflow arm's newly committed steps/s against the job arm's jobs/s (for one step that is workflows/s)
         arm_path = "committedStepsPerSec" if meta["scenario"] == "b" and arm.startswith("wf") else path
-        ratios = []
-        if arm != base:
-            for r, j in valid:
-                b = base_by_round.get(r["round"])
-                v, bv = value(j, arm_path, label), value(b, path, label) if b else None
-                if v is not None and bv:
-                    ratios.append(v / bv)
-        a["pairedRatio"] = {"metric": arm_path, "median": statistics.median(ratios) if ratios else None,
-                            "min": min(ratios) if ratios else None, "max": max(ratios) if ratios else None, "pairs": len(ratios)}
-        ratio = "baseline" if arm == base else ("—" if not ratios else
-                f"{statistics.median(ratios):.3f} ({min(ratios):.3f}..{max(ratios):.3f}, n={len(ratios)})")
+        a["pairedRatio"] = paired(valid if arm != base else [], base_by_round, arm_path, path)
+        ratio = "baseline" if arm == base else spread(a["pairedRatio"])
+        if meta["scenario"] == "a" and arm != base:
+            # Compare tails within each round: a ratio of independently
+            # pooled medians can include rounds whose control was refused.
+            for name, field in (("finish", "latencyMs.p99"), ("pickup", "pickupMs.p99")):
+                if (name == "finish" and test.startswith("steady-")) or (name == "pickup" and meta["traced"]):
+                    latency = paired(valid, base_by_round, field, field)
+                    a[name + "P99Ratio"] = latency
+                    ratio += f"<br>{name} p99: {spread(latency)}"
         safety = "n/a" if meta["scenario"] == "a" else f"{a['safetyPass']}/{a['runs']}"
         md.append(f"| {arm} | {a['runs']} | {a['ok']} | {safety} | {statistics.median(a['load1']):.2f} | "
                   + " | ".join(cells) + f" | {ratio} |")

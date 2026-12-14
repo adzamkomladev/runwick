@@ -5,7 +5,7 @@
 # usage: eng/bench-compare/wf22.sh <postgres|sqlite|redis> <a|b|c|d|e|f|g> <pairs> [--quick|--sustained] [--evidence DIR]
 #
 #   a  ordinary jobs: control (v0.3.0 tag build) vs candidate with workflows unregistered vs registered but idle;
-#      20,000 x 1 KiB drain at 16 and 64 slots, plus the steady (live) profile          metric: completionsPerSec, steady p99
+#      20,000 x 1 KiB drain and steady traffic, each at 16 and 64 slots. Repeat separately with WF22_EXTRA=--trace for pickup p99.
 #   b  1 no-op inline step vs 1 no-op job, then 10 and 100 steps with 128-byte results     metric: jobs or workflows/s, committed steps/s
 #   c  fixed-rate jobs, workflows and alternating mixed offers, no-op and 10 ms bodies      metric: completions/s, offer->completion p99
 #   d  1,000 vs 100,000 parked runs, the same 100 due at once, random early signals        metric: wake-to-ready p99 (store times)
@@ -45,6 +45,8 @@ if ((sustained)) && [[ $scenario != c || $quick != 0 || $pairs -lt 3 ]]; then
   exit 2
 fi
 read -ra extra <<< "${WF22_EXTRA:-}"
+traced=0
+if [[ " ${extra[*]} " == *" --trace "* ]]; then traced=1; fi
 if [[ $scenario == a && ( " ${extra[*]} " == *" --wf-registered "* || " ${extra[*]} " == *" --producer-calls "* ) ]]; then
   echo "scenario A fixes workflow registration by arm and uses 8 producer calls" >&2
   exit 2
@@ -139,9 +141,9 @@ case $scenario in
     for s in 16 64; do
       d="bench --mode drain --n $n --workers $s --calls 8"
       tests+=("drain-s$s|control|control=ctrl:$d unreg=cand:$d idle=cand:$d --wf-registered")
-    done
-    st="bench --mode steady --rate $srate --seconds $secs --workers 16 --calls 8"
-    tests+=("steady-r$srate|control|control=ctrl:$st unreg=cand:$st idle=cand:$st --wf-registered") ;;
+      st="bench --mode steady --rate $srate --seconds $secs --workers $s --calls 8"
+      tests+=("steady-r$srate-s$s|control|control=ctrl:$st unreg=cand:$st idle=cand:$st --wf-registered")
+    done ;;
   b)
     n=$(q 300 20000)
     b="wf --scenario b --slots $slots --result-bytes 128"
@@ -197,7 +199,7 @@ PY
 cat > "$evidence/meta.json" <<EOF
 {"store": "$store", "scenario": "$scenario", "pairs": $pairs, "quick": $quick, "commit": "$(git -C "$root" rev-parse HEAD)",
  "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",
- "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained, "producerCalls": $producer_calls}
+ "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained, "producerCalls": $producer_calls, "traced": $traced}
 EOF
 exec 9>/tmp/runwick-bench.lock || exit 2
 failed=0
