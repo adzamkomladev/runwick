@@ -1,6 +1,7 @@
 // Usage: Runwick.Dashboard.Host [--build v2]
 //   RUNWICK_DASH_PG | RUNWICK_DASH_SQLITE | RUNWICK_DASH_REDIS  the store's connection string (exactly one); the schema is migrated at start
 //   RUNWICK_DASH_PORT  port on 127.0.0.1 (default 5791)
+//   RUNWICK_DASH_USAGE  "0" disables worker resource measurements for the operator drill
 //   RUNWICK_DASH_WORKFLOWS  "1" registers the demo.order workflow (charge, approval wait, parallel ship, sleep) and demo.refund (a quote that
 //                      always fails, so an operator retries or supplies it; a confirmation wait; a long cool-off sleep to wake); RUNWICK_DASH_DEMO also starts orders
 //   RUNWICK_DASH_DEMO  "1" adds a steady stream of mixed jobs (imports, emails, thumbnails; some slow, some failing) so the
@@ -86,6 +87,11 @@ builder.Services.AddRunwick(r =>
     r.AddWorker(w =>
     {
         w.Pool("main", p => p.Queue("default", 1).FixedConcurrency(2)); // "reports" has no worker: its jobs stay pending
+        if (Environment.GetEnvironmentVariable("RUNWICK_DASH_USAGE") == "0")
+        {
+            w.Configure(o => o.RecordResourceUsage = false);
+        }
+
         if (demo)
         {
             w.Pool("demo", p => p.Queue("imports", 1).Queue("emails", 1).Queue("media", 1).FixedConcurrency(3));

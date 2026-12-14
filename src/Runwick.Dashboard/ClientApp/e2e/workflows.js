@@ -97,6 +97,14 @@ async page => {
     await rows.nth(1).waitFor()
     check(await rows.count() === 2, 'wrong merged step count')
   })
+  await step('step attempts show measured process usage and explain overlapping work', async () => {
+    await page.getByTestId('step-row').first().getByRole('link', { name: 'charge', exact: true }).click()
+    const usage = page.getByTestId('attempt-usage').first()
+    await usage.waitFor()
+    const reading = await usage.innerText()
+    check(/^CPU .+ · alloc .+ · peak .+/.test(reading) && !/NaN|undefined/.test(reading), `process usage: ${reading}`)
+    check((await page.locator('main').innerText()).includes('other work overlapping it counts too'), 'missing process-wide attribution')
+  })
   await step('list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row', async () => {
     await page.goto(`${base}/ops/runwick/workflows`)
     await page.getByTestId('lookup-business').fill('e2e-order-1')

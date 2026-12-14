@@ -81,6 +81,11 @@ async page => {
     await page.getByTestId('action-supply-result').waitFor()
     quote = page.url()
   })
+  await step('recording off: failed attempts show no fabricated process usage', async () => {
+    const usage = page.getByTestId('attempt-usage')
+    await usage.first().waitFor()
+    check((await usage.allInnerTexts()).every(value => value === '—'), 'expected unavailable usage on every try')
+  })
   let tabB = null
   await step('operator, two tabs at one revision: the retry wins and the supplied result from the other tab is refused as stale', async () => {
     await signIn('operator', new URL(quote).pathname)

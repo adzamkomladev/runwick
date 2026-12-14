@@ -94,7 +94,7 @@ for browser in "${browsers[@]}"; do
     RUNWICK_DASH_WORKFLOWS=1 start_host # the demo.order workflow is registered only when asked for
     run chromium workflows.js
     stop_host
-    RUNWICK_DASH_WORKFLOWS=1 start_host # fresh runs for the operator drill and the polling, keyboard and layout checks
+    RUNWICK_DASH_WORKFLOWS=1 RUNWICK_DASH_USAGE=0 start_host # operator drill without resource measurements
     run chromium drill.js
     stop_host
     start_host --build v2 # stands in for a deploy
