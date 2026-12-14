@@ -3452,5 +3452,14 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "pg-ci-proof/postgres.trx": {
+    "start": "2026-12-14T18:05:36.7012849+01:00",
+    "finish": "2026-12-14T18:07:34.9984302+01:00",
+    "sha256": "f7488d55834259b19db97feb8d8635573ee462158f0bea7c207f7e62ac35084a",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
   }
 }

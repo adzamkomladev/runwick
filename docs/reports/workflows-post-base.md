@@ -700,6 +700,15 @@ AOF-always. This samples the direct wake's prefix, not every write.
 
 ## CI and browser checks
 
+`ea615b06` makes the provider gate require operator and compensation
+reply recovery as well as all four first-proof profiles. Redis must
+also exercise both interrupted signal paths. The scheduled SQLite
+portability lane explicitly requests first-proof only. SQLite and Redis
+gate checks used assembled passing TRX rows and rejected individual
+omissions. An initial PostgreSQL checker exercise used substitute
+profile rows. A subsequent [single PostgreSQL 18.7 run](evidence/workflows-post-base/selected-runs.json)
+passed all six real cases and the gate rejected each omission.
+
 `4358685a` requires the expiry retry as well as the lost-acknowledgment
 proof for both SQL outbox sources. The checker accepted the 14-case
 run for each destination. It rejected all 12 individual omissions, each
@@ -1402,7 +1411,7 @@ None of these is a pass on a single release build.
 | WF23 | Added | Added | Added | Cold install on the WF21 feed, 26 checks each at `3c805468`; final candidate still needed |
 | WF24 | Base | Base | Base | Pump item replaces the 1 ms handover delay, `56cf2ff5`; submillisecond checks, `1a2a5207` |
 | WF25 | Added | Added | Added | Approval before wait, then peer death, `22a8f283` |
-| WF26 | Base | Base | Base | Wake recovery |
+| WF26 | Added | Added | Added | Wake recovery and a lost approval reply retried against the timer claim, `62da1f40` |
 | WF27 | Added | Added | Added | Trace-only change, `22a8f283` |
 | WF28 | Added | Added | Added | Correlated cut and endpoint rerun replay, `8988e5b4`, `79c875f9` |
 | WF29–30 | Base | Base | Base | Cancellation/refund and provider-specific transaction contracts |
