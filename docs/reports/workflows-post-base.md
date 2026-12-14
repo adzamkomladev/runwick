@@ -2,8 +2,10 @@
 
 **Decision: no-go.** The [B8 handoff](workflows-base.md) is frozen at
 `750d38a1d7ec1bc5d60e6e0bd3e508fb3ae3ea92`. The B and C performance gates failed on
-every store. The ordinary-job control also needs confirmation. No reference-host confirmation, extended mixed soak or single
-qualified candidate exists yet. The evidence below covers development builds.
+every store. Both one-hour mixed rounds failed admission, and all three
+[24-hour soak attempts](#mixed-fault-soak) stopped early. Ordinary-job
+controls, reference-host confirmation and a single qualified candidate
+are still outstanding. The evidence below covers development builds.
 
 ## Independent reproduction (P0)
 
@@ -1593,14 +1595,14 @@ None of these is a pass on a single release build.
 | WF13 | Added | Added | Added | Rerun and relay retry through expiry, `b2c58c68`, `3150768c`; physical detail counts |
 | WF14 | Partial | Partial | Partial | Unregistered host and scoped history reads, `5187f409`, `0fecf7d8`; timing equivalence unproven |
 | WF15 | Base | Base | Base | Command safety |
-| WF16 | Partial | Partial | Partial | Four surfaces, matched repair and branch audit, browser two-run cancellation and compensation; remaining commands need equivalent audit comparison |
+| WF16 | Partial | Partial | Partial | Matched repair, branch, bulk and disclosure audits; changed-value signal replay, `547d08b6`; browser two-run cancellation and compensation |
 | WF17 | Added | Added | Added | Workerless versus mounted, `5187f409` |
 | WF18 | Partial | Partial | Partial | Three-day rendering and cursor recovery; 1,000 steps and 100 keyed siblings in all three engines on development builds; see browser paging evidence |
 | WF19 | Added | Added | Added | Recording toggles, overlap and fresh listener, `c4b08fa1`, `1552ae7d`; earlier Redis timeout retained |
 | WF20 | Base | Base | Base | Telemetry safety |
 | WF21 | Added | Added | Added | Legacy rollback and enabled backup rehearsal, `9e32bae5` |
 | WF22 | **Fail** | **Fail** | **Fail** | B/C budgets and mixed admission failed; A controls inadequate |
-| WF23 | Added | Added | Added | Cold install on the WF21 feed, 26 checks each at `3c805468`; final candidate still needed |
+| WF23 | Added | Added | Added | Cold install on the WF21 feed, 26 checks each at `3c805468`, 27 each at `26bbde78`; final candidate still needed |
 | WF24 | Base | Base | Base | Pump item replaces the 1 ms handover delay, `56cf2ff5`; submillisecond checks, `1a2a5207` |
 | WF25 | Added | Added | Added | Approval before wait, then peer death, `22a8f283` |
 | WF26 | Added | Added | Added | Wake recovery and a lost approval reply retried against the timer claim, `62da1f40` |
