@@ -1,0 +1,416 @@
+{
+  "2246a365": {
+    "b-job.json": {
+      "scenario": "b",
+      "store": "sqlite",
+      "arm": "job",
+      "n": 5,
+      "steps": 0,
+      "drained": true,
+      "completed": 5,
+      "committedSteps": 0,
+      "exitCode": 0,
+      "safety": {
+        "settleSeconds": 0.5,
+        "runStates": {},
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 0,
+        "observedCompleted": 0,
+        "storeCompleted": 0,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 0,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "ordinaryBodiesReturned": 5,
+        "ordinaryJobsFinished": 5,
+        "seededJobIdsMatched": true
+      },
+      "sha256": "2d3ee32e3db562d10eeecbdff0dba5397a026cf7fe2e1ca0352608843e40c55f"
+    },
+    "b-wf.json": {
+      "scenario": "b",
+      "store": "sqlite",
+      "arm": "wf",
+      "n": 5,
+      "steps": 2,
+      "drained": true,
+      "completed": 5,
+      "committedSteps": 10,
+      "exitCode": 0,
+      "safety": {
+        "settleSeconds": 0.2,
+        "runStates": {
+          "completed": 5
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 5,
+        "observedCompleted": 5,
+        "storeCompleted": 5,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 5,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "sha256": "055a8919c565da7c6c98d60ef700a46793ec70a059246ee6e7ab2a107297a7f4"
+    },
+    "b-zero-sample-retry.json": {
+      "scenario": "b",
+      "store": "sqlite",
+      "arm": "wf",
+      "n": 5,
+      "steps": 2,
+      "drained": true,
+      "completed": 5,
+      "committedSteps": 10,
+      "exitCode": 3,
+      "safety": {
+        "settleSeconds": 0.5,
+        "runStates": {
+          "completed": 5
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 5,
+        "observedCompleted": 5,
+        "storeCompleted": 5,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 0,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": false,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "sha256": "7c9f52ffec299d278b977cb9d4462fcf9b0f76956cb0f789238dd5147f0d7640"
+    },
+    "b-zero-sample.json": {
+      "scenario": "b",
+      "store": "sqlite",
+      "arm": "wf",
+      "exitCode": 1,
+      "sha256": "7196c7d4bb9088d38610c7a47085fce01f7cba63e4b57f8c05d83d1dbadc55e5"
+    },
+    "f-alone.json": {
+      "scenario": "f",
+      "store": "sqlite",
+      "arm": "wf",
+      "n": 4,
+      "steps": 1,
+      "drained": true,
+      "completed": 4,
+      "committedSteps": 4,
+      "exitCode": 0,
+      "safety": {
+        "settleSeconds": 0.8,
+        "runStates": {
+          "completed": 4
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 4,
+        "observedCompleted": 4,
+        "storeCompleted": 4,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 4,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "sha256": "120baded7db85a2f26b541fcb41ae18b2631d7f967c5901dcff3fd92045387b1"
+    }
+  },
+  "6d88bcf7": {
+    "b-job.json": {
+      "scenario": "b",
+      "store": "sqlite",
+      "arm": "job",
+      "producerCalls": 1,
+      "seedCallers": 1,
+      "n": 5,
+      "steps": 0,
+      "drained": true,
+      "completed": 5,
+      "committedSteps": 0,
+      "exitCode": 0,
+      "safety": {
+        "settleSeconds": 0.7,
+        "runStates": {},
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 0,
+        "observedCompleted": 0,
+        "storeCompleted": 0,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 0,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "ordinaryBodiesReturned": 5,
+        "ordinaryJobsFinished": 5,
+        "seededJobIdsMatched": true
+      },
+      "sha256": "cecf979f90c8641bb51487732b17a01ee7b104917097a5ff7cec183c96af2144"
+    },
+    "b-wf.json": {
+      "scenario": "b",
+      "store": "sqlite",
+      "arm": "wf",
+      "producerCalls": 1,
+      "seedCallers": 1,
+      "n": 5,
+      "steps": 2,
+      "drained": true,
+      "completed": 5,
+      "committedSteps": 10,
+      "exitCode": 0,
+      "safety": {
+        "settleSeconds": 1.3,
+        "runStates": {
+          "completed": 5
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 5,
+        "observedCompleted": 5,
+        "storeCompleted": 5,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 5,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "sha256": "b7efd9e23d28a91831cc5dff4b4380e576bdc1eebeb4efc4368bbaffdf33e6e2"
+    },
+    "b-zero.json": {
+      "scenario": "b",
+      "store": "sqlite",
+      "arm": "wf",
+      "producerCalls": 2,
+      "seedCallers": 2,
+      "n": 5,
+      "steps": 2,
+      "drained": true,
+      "completed": 5,
+      "committedSteps": 10,
+      "exitCode": 3,
+      "safety": {
+        "settleSeconds": 0.2,
+        "runStates": {
+          "completed": 5
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 5,
+        "observedCompleted": 5,
+        "storeCompleted": 5,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 0,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": false,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "sha256": "dcd751bd88eab62b562a9e3c24d9c1a128838210231bf2d6ad22f42c59d2b35d"
+    },
+    "d-parked.json": {
+      "scenario": "d",
+      "store": "sqlite",
+      "arm": "wf",
+      "producerCalls": 1,
+      "seedCallers": 1,
+      "parked": 6,
+      "due": 2,
+      "earlySignals": 1,
+      "woke": true,
+      "exitCode": 0,
+      "safety": {
+        "settleSeconds": 0.4,
+        "runStates": {
+          "completed": 3,
+          "waiting": 5
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 6,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 3,
+        "observedCompleted": 3,
+        "storeCompleted": 3,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 0,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true
+      },
+      "sha256": "e90bf1251dac2a101bd104a1e0840f703e43007fcb8056a6a1297331c6dce309"
+    },
+    "e-resume.json": {
+      "scenario": "e",
+      "store": "sqlite",
+      "arm": "wf",
+      "producerCalls": 1,
+      "seedCallers": 1,
+      "checkpoints": 3,
+      "runs": 2,
+      "exitCode": 0,
+      "safety": {
+        "settleSeconds": 0.2,
+        "runStates": {
+          "completed": 2
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 2,
+        "observedCompleted": 2,
+        "storeCompleted": 2,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 2,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true
+      },
+      "sha256": "006a4f2ca61da1c927c29c657cc6e00e7803f5a5d32355a26573f45126a771c5"
+    },
+    "f-alone.json": {
+      "scenario": "f",
+      "store": "sqlite",
+      "arm": "wf",
+      "producerCalls": 1,
+      "seedCallers": 1,
+      "n": 4,
+      "steps": 1,
+      "drained": true,
+      "completed": 4,
+      "committedSteps": 4,
+      "exitCode": 0,
+      "safety": {
+        "settleSeconds": 0.2,
+        "runStates": {
+          "completed": 4
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 4,
+        "observedCompleted": 4,
+        "storeCompleted": 4,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 4,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "authorityLost": 0,
+        "renewed": 0,
+        "seededWorkflowIdsMatched": true
+      },
+      "sha256": "ce62f08615f10c9ee9b55348fb93cd228dbc6f5cb55360cc85c712b73ae087ff"
+    }
+  }
+}

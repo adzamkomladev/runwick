@@ -194,6 +194,22 @@ final joins. Redis still reads step and wait hashes for a step page.
 
 ### Redis recovery and retention
 
+`625c7c65` waits for the armed call and checks Redis's injected error at
+each write prefix, or the simulated connection loss after publication.
+The stronger check passed five transitions but exposed that the charge
+checkpoint had already finished by cut 8. The corrected `wf.SaveStep` case
+passed at writes 1–5 plus lost reply. Start, park, finish, pause and
+continuation exercised writes 1, 2, 3, 5 and 8 plus lost reply. This is
+selected-prefix coverage, not an exhaustive cut at every possible write.
+
+`fb94abc0` exercised Cluster and Sentinel with a replacement host, and
+every-second AOF with a Redis process kill and restart. All three kept
+the business binding, reused the charge and rejected a duplicate signal
+after completion. The first run failed before any case reached its topology:
+the assembly fixture needed an AOF-always instance. With that fixture
+supplied, unchanged binaries passed 3/3 on separate profile stores. This
+does not test machine power loss, promotion or slot movement.
+
 The first timer fixture suspended on one sleep. The corrected fixture parks
 three waits under one real lease with equal due times and loses the second
 and third jobs. With a page size of one the old scanner repaired both jobs
@@ -318,6 +334,10 @@ Testcontainers selecting each additional major, the correlated-request cut
 and rerun telemetry cases passed 2/2 on each. These are targeted checks;
 the complete scheduled lanes have not yet been verified.
 
+`b6e992ca` schedules the same four SQLite admission proofs on Windows
+and macOS. Their command and shared TRX checker passed locally on Linux
+(4/4 cases; four omissions rejected). Neither hosted OS has a result yet.
+
 On frozen B8 the nine browser/store combinations produced 251 pass lines
 (including three notes) and one failure. SQLite Chromium timed out waiting
 for `main [data-skeleton]`. Firefox and WebKit each passed 11 checks on each
@@ -344,6 +364,11 @@ the dashboard cannot append another generation to the current page. On
 build/permissions selection passed 12/12; Chromium passed 11/11 including
 cursor removal and loading the next page.
 
+`7f8689d1` adds Chromium checks for measured CPU, allocations, peak working
+set and the process overlap explanation. A second host with recording
+disabled showed an em dash on failed attempts. SQLite Chromium produced
+65 pass lines, including one back-navigation note, and no failures.
+
 ## WF22 measurement integrity
 
 `8885bdb8` gives each wrapper invocation a private PostgreSQL or Redis
@@ -352,6 +377,18 @@ PostgreSQL 18 and Redis 8.2 started, passed readiness, supplied the mapped
 ports and were removed by container ID. Simulated readiness failures exited
 2 before launch and removed both fixtures. Explicit `WF22_PG` and `WF22_REDIS`
 targets bypassed Docker. These checks measured setup only.
+
+`2246a365` reconciles seeded jobs and workflows with observed finish IDs
+in B and F, and takes the latest observed timestamp across concurrent
+callbacks. The B summary checks all four arms, counts, checkpoint samples,
+rates and safety. Quick and full synthetic ledgers passed 48 checks.
+The [SQLite canaries](evidence/workflows-post-base/drain-canaries.json)
+include a failed setup: five starts competed for two producer permits and
+one was refused. The zero-sample retry drained but correctly failed safety.
+`6d88bcf7` caps fixture callers at the configured permit count. At one permit,
+B jobs, B workflows, F alone, D and E passed. At two, the negative control
+completed 5/5 then exited 3 for missing samples. These small fixtures do
+not resolve open-loop admission failures.
 
 The frozen PostgreSQL C example `r2-steady-r200-body0-wf.json` recorded 34,279
 accepted, 4,815 completed in storage, 29,456 ready and 8 running. The final
