@@ -2,7 +2,9 @@
 
 **Decision: no-go.** The [B8 handoff](workflows-base.md) is frozen at
 `750d38a1d7ec1bc5d60e6e0bd3e508fb3ae3ea92`. The B and C performance gates failed on
-every store. Both one-hour mixed rounds failed admission, and all three
+every store. Both original one-hour mixed rounds failed admission.
+On the default-admission follow-up PostgreSQL and Redis drained every
+offer, but SQLite failed admission and ordinary-job safety. All three
 [24-hour soak attempts](#mixed-fault-soak) stopped early. Ordinary-job
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
@@ -1493,7 +1495,23 @@ records two distinct `completion_unresolved` authority losses after
 so the counts cannot identify which bodies repeated. PostgreSQL failed
 setup with `3D000` in both preflight and measurement. Redis passed
 preflight but the restart interrupted measurement. Neither is an hour
-result. The two earlier rounds below used different builds.
+result.
+
+The resumed hours reused the same `26bbde78` Release binaries. PostgreSQL
+used a lowercase database name after the original setup failure. Both
+stores accepted and completed 14,400/14,400 offers with no refusals,
+unknowns or skips. Each matched 7,200 workflow IDs and counted 7,200
+ordinary jobs finished and 7,200 body returns. The 102-file resume
+manifest verified. These are development results on an older harness,
+without the later ordinary-job ID and execution checks.
+
+| Store | Completed in window after warm-up | Offer → completion p99 | Hour verdict |
+|---|---:|---:|---|
+| PostgreSQL | 14,279 / 14,280 | 766 ms | Passed this screen |
+| Redis | 14,280 / 14,280 | 2,065 ms | Passed this screen |
+| SQLite | 11,541 / 14,280 | 51,273 ms | Failed admission and safety |
+
+The two earlier rounds below used different builds.
 
 **All three failed.** [Snapshot and counts](evidence/workflows-post-base/mixed-hour.json)
 are from tree `bfbe88f3`, before `39d9016b` and identity-level C reconciliation.
