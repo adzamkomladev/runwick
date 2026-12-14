@@ -121,6 +121,21 @@ ordering check and the 1-, 3- and 16-day cases passed 4/4. The
 original finding was a script policy violation, not evidence that
 numeric days had been sorted as locale-dependent strings.
 
+The locked restore and Debug analyzer build passed with zero warnings
+or errors. The three outage tests passed separately on a harness-owned
+PostgreSQL container. On unchanged `3c805468`, the renewal-pressure
+test and both Redis timeout cases passed individually. The Redis `SCAN`
+timeout was during fixture disposal. These isolated results do not
+resolve the original timing failures or the unknown commit outcome.
+
+On `237f1f88`, running all four `Host_token_in_each_phase` rows
+before the two usage rows in one process reproduced both failures:
+0 expected versus 4 observed and 1 versus 5. Each shutdown case
+left one intentionally unresponsive handler alive, including its
+process usage meter. Releasing those handlers **after** the shutdown
+and lease-recovery assertions and joining their runners passed 6/6
+in the same order. No overlap allowance was added to the tests.
+
 ## Findings and regression evidence (P1)
 
 Counts refer to separate runs, not a combined pass count. Each name below is a

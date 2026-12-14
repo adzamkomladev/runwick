@@ -4841,5 +4841,74 @@
       "Passed": 28
     },
     "failures": []
+  },
+  "integrated-3c805468/evidence/trx/Postgres-outage.trx": {
+    "start": "2026-12-14T20:11:52.3572038+01:00",
+    "finish": "2026-12-14T20:15:15.3502026+01:00",
+    "sha256": "f4975aa109655227fee141404a48cac352dc84801eff7e8961ccc6b461c04e34",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "redis-open-red/redis-open.trx": {
+    "start": "2026-12-14T20:19:17.5140118+01:00",
+    "finish": "2026-12-14T20:19:23.9800519+01:00",
+    "sha256": "526f91b89ba294b21f84f68a8bd77136c9a37ad1605643b2123fddf00f776b8f",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Cancellation_reads_only_the_open_retry_and_preserves_closed_wait_history"
+    ]
+  },
+  "integrated-pressure-isolated/Postgres.trx": {
+    "start": "2026-12-14T20:17:17.8415187+01:00",
+    "finish": "2026-12-14T20:18:59.2336692+01:00",
+    "sha256": "6ff1d504a6c018396f76f45f66f98c8019641a348fcbf53a8da55c1cc0184076",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "shutdown-meter/red/red.trx": {
+    "start": "2026-12-14T20:15:58.3092237+01:00",
+    "finish": "2026-12-14T20:17:26.7199050+01:00",
+    "sha256": "2c72e1d23443e3cf3839a6bac77af1f11dc4d7b458d413787d0f918fd2d04f76",
+    "outcomes": {
+      "Passed": 4,
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowTelemetrySafetyTests.Parallel_tries_keep_their_process_overlap_across_a_restart_with_recording_toggled(record: True)",
+      "Runwick.Postgres.Tests.WorkflowTelemetrySafetyTests.Parallel_tries_keep_their_process_overlap_across_a_restart_with_recording_toggled(record: False)"
+    ]
+  },
+  "shutdown-meter/green/green.trx": {
+    "start": "2026-12-14T20:17:53.4510385+01:00",
+    "finish": "2026-12-14T20:19:24.1764034+01:00",
+    "sha256": "58953377ac5bf8fd5bed5b70ac466d014af1a88351262a1540e704abbe6471c1",
+    "outcomes": {
+      "Passed": 6
+    },
+    "failures": []
+  },
+  "integrated-redis-isolated/timeout.trx": {
+    "start": "2026-12-14T20:17:35.1621986+01:00",
+    "finish": "2026-12-14T20:17:45.0799773+01:00",
+    "sha256": "752c23665d485e3b69aa5d0d2192de321d8facb57a3b59571b12754f89db44fd",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "integrated-redis-isolated/twenty-thousand.trx": {
+    "start": "2026-12-14T20:17:47.1073486+01:00",
+    "finish": "2026-12-14T20:19:07.0675456+01:00",
+    "sha256": "fd18dbc792f622749cbdb42dd3e4f6f21eaeec9c32e45f8af16929d51cd6f836",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }

@@ -351,16 +351,36 @@ public sealed class WorkerFaultTests
     {
         await using var f = await DriverFixture.StartAsync(Ns("time11" + phase[..3]));
         await using var w = Host(f, concurrency: 3);
-        var o = w.Engine.Options;
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        w.Script.On("block", (_, _, _) => Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None));
+        w.Script.On("block", (_, _, _) => blocked.Task);
         w.Script.On("fin", (_, _, _) => held.Task);
+        var runners = new List<Task>();
+        try
+        {
+            await CheckShutdownAsync(f, w, phase, held, runners);
+        }
+        finally
+        {
+            // Ignore cancellation through lease recovery, not for the lifetime
+            // of the test process. Runner cleanup closes the process usage meter.
+            blocked.TrySetResult();
+            held.TrySetResult();
+            await Task.WhenAll(runners).WaitAsync(Wait);
+        }
+    }
+
+    static async Task CheckShutdownAsync(DriverFixture f, WorkerHost w, string phase, TaskCompletionSource held, List<Task> runners)
+    {
+        var o = w.Engine.Options;
 
         // A begun attempt that ignores cancellation, and a finishing attempt whose Finish waits in the store.
         var block = await Dispatch(w, "block");
         var fin = await Dispatch(w, "fin");
         await w.StartAsync();
         await WorkerHost.WaitUntil(() => w.Script.InvocationsOf("block") == 1 && w.Script.InvocationsOf("fin") == 1, Wait, "two running");
+        runners.AddRange(w.Engine.Entries.Select(e => e.RunnerTask).OfType<Task>());
+        Assert.Equal(2, runners.Count);
         f.ArmFault(FaultPoint.BeforeGateLock, FaultSpec.Sleep(TimeSpan.FromSeconds(60)), FaultTarget.Op(Operations.Finish), times: 1_000);
         held.SetResult();
         await WorkerHost.WaitUntil(() => w.Engine.Entries.Any(e => e.Phase == AttemptPhase.Finishing), Wait, "finishing");
