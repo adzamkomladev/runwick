@@ -261,10 +261,15 @@ async page => {
     }
   })
   await step('skeletons: each page draws its own skeleton, and the loaded page replaces it within 2 px and under 0.02 layout shift', async () => {
-    // Every page has loaded once above, so each skeleton is the page's own layout with its last props (21 §4.5).
-    let slow = false
+    // Drop earlier hover prefetches, then visit each target twice using the
+    // keyboard. A cached visit never reaches the network gate below.
+    await page.mouse.move(0, 0)
+    await page.reload()
+    await page.getByTestId('nav-settings').waitFor()
+    const visit = (link) => link.press('Enter')
+    let pending
     await page.route('**/*', async (route) => {
-      if (slow && route.request().headers()['x-inertia']) await new Promise((r) => setTimeout(r, 1200)) // page visits and deferred props
+      if (pending && route.request().headers()['x-inertia']) await pending
       await route.continue()
     })
     await page.evaluate(() => {
@@ -284,33 +289,45 @@ async page => {
       for (const [name, ready] of pages) {
         const detail = details[name]
         const [from, fromReady] = detail ?? (name === 'settings' ? ['audit', 'audit'] : ['settings', 'settings'])
-        const go = () => (name === 'run' ? page.getByTestId('run-link').filter({ hasText: 'sample.flaky' }).first().click()
-          : detail ? page.getByTestId(detail[2]).first().click() : page.getByTestId(`nav-${name}`).click())
-        if (detail) { await page.getByTestId(`nav-${from}`).click(); await page.getByTestId(fromReady).first().waitFor() }
+        const go = () => visit(name === 'run' ? page.getByTestId('run-link').filter({ hasText: 'sample.flaky' }).first()
+          : detail ? page.getByTestId(detail[2]).first() : page.getByTestId(`nav-${name}`))
+        if (detail) { await visit(page.getByTestId(`nav-${from}`)); await page.getByTestId(fromReady).first().waitFor() }
         await go() // a fresh visit first, so the skeleton compares layout rather than data that changed since the page was last seen
         await page.getByTestId(ready).first().waitFor()
         await page.waitForFunction(() => !document.querySelector('main [data-skeleton]'), null, { timeout: 15_000 })
-        await page.getByTestId(`nav-${from}`).click()
+        await visit(page.getByTestId(`nav-${from}`))
         await page.getByTestId(fromReady).first().waitFor()
         await page.waitForTimeout(300)
-        slow = true
-        await go()
-        await page.locator('main [data-skeleton]').first().waitFor()
-        const before = await boxes()
-        await page.evaluate(() => { window.__cls = 0 })
+        let release, before
+        pending = new Promise((resolve) => { release = resolve })
+        try {
+          await go()
+          await page.locator('main [data-skeleton]').first().waitFor({ timeout: 5000 })
+          // A concurrent partial reload finishing must not dismiss the pending navigation.
+          await page.evaluate(() => {
+            document.dispatchEvent(new CustomEvent('inertia:finish', { detail: { visit: { method: 'get', async: true, only: ['jobs'] } } }))
+            return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+          })
+          check(await page.locator('main [data-skeleton]').first().isVisible(), `${name}: partial finish dismissed the skeleton`)
+          before = await boxes()
+          await page.evaluate(() => { window.__cls = 0 })
+        } catch (e) {
+          throw new Error(`${name}: ${e.message}`)
+        } finally {
+          pending = null
+          release()
+        }
         await page.waitForFunction(() => !document.querySelector('main [data-skeleton]'), null, { timeout: 15_000 })
         await page.getByTestId(ready).first().waitFor()
         await page.waitForTimeout(400) // past the 150 ms fade
         const after = await boxes()
         const cls = await page.evaluate(() => window.__cls)
-        slow = false
         if (cls >= 0.02) problems.push(`${name}: layout shift ${cls.toFixed(3)}`)
         if (before.length !== after.length) problems.push(`${name}: ${before.length} sections in the skeleton, ${after.length} loaded`)
         else before.forEach((b, i) => { if (b.some((v, k) => Math.abs(v - after[i][k]) > 2)) problems.push(`${name}: section ${i} ${b} -> ${after[i]}`) })
       }
     } finally {
-      slow = false
-      await page.unroute('**/*')
+      await page.unrouteAll({ behavior: 'wait' })
     }
     check(problems.length === 0, problems.join('; '))
   })

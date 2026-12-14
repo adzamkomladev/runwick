@@ -32,7 +32,11 @@ for f in "$here"/*.js; do sed "s/127\.0\.0\.1:5791/127.0.0.1:$port/g" "$f" > "$w
 start_host() {
   RUNWICK_DASH_PORT=$port "${DOTNET:-dotnet}" "$dll" "$@" > "$work/host.log" 2>&1 &
   host=$!
-  for _ in $(seq 1200); do grep -q '^ready' "$work/host.log" 2>/dev/null && return; sleep 0.1; done
+  for _ in $(seq 1200); do
+    kill -0 "$host" 2>/dev/null || break
+    grep -q '^ready' "$work/host.log" 2>/dev/null && return
+    sleep 0.1
+  done
   echo "host did not start:" >&2
   cat "$work/host.log" >&2
   exit 2
@@ -48,10 +52,19 @@ open_session() { # session browserName
   sessions+=("$1")
   (cd "$work" && playwright-cli -s="$1" open --config="$work/$1.json" > "$work/$1.out" 2>&1) && ! grep -q '^### Error' "$work/$1.out"
 }
+check_host() {
+  if ! kill -0 "$host" 2>/dev/null; then
+    echo "host exited $1:" >&2
+    tail -n 40 "$work/host.log" >&2
+    exit 2
+  fi
+}
 run() { # session file
   local out
   local -a lines=()
+  check_host "before $2"
   out=$(cd "$work" && playwright-cli -s="$1" --raw run-code --filename="$work/$2" 2>&1)
+  check_host "during $2"
   if [[ $out == \[* ]]; then
     if ! out=$(node -e 'const rows = JSON.parse(process.argv[1]); if (!Array.isArray(rows) || !rows.length || rows.some(l => typeof l !== "string" || !/^(pass|FAIL)  /.test(l))) process.exit(1); for (const l of rows) console.log(l)' "$out"); then
       results+=("FAIL  $1 $2: missing or malformed browser results")
@@ -61,6 +74,9 @@ run() { # session file
     results+=("${lines[@]}")
   else
     results+=("FAIL  $1 $2: ${out%%$'\n'*}")
+    if [[ $out == '### Error'* ]]; then
+      head -n 6 <<< "$out" >&2
+    fi
   fi
 }
 

@@ -587,15 +587,22 @@ function useNavigatingTo(base) {
   const [target, setTarget] = useState(null)
   useEffect(() => {
     let timer = 0
+    const navigation = (v) => v.method === 'get' && !v.async && !v.only?.length
     const off = [
       router.on('start', (e) => {
         const v = e.detail.visit
-        if (v.method !== 'get' || v.async || v.only?.length) return
+        if (!navigation(v)) return
+        clearTimeout(timer)
         const path = v.url.pathname.startsWith(base) ? v.url.pathname.slice(base.length) : null
         const name = path != null && ROUTES.find(([re]) => re.test(path))?.[1]
         if (name) timer = setTimeout(() => setTarget(name), 150)
       }),
-      router.on('finish', () => { clearTimeout(timer); setTarget(null) }),
+      // A poll or deferred prop can finish while the full visit is still pending.
+      router.on('finish', (e) => {
+        if (!navigation(e.detail.visit)) return
+        clearTimeout(timer)
+        setTarget(null)
+      }),
     ]
     return () => { clearTimeout(timer); off.forEach((f) => f()) }
   }, [base])
