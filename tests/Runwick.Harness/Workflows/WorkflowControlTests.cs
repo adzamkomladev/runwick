@@ -64,6 +64,79 @@ public abstract class WorkflowControlTestsBase
 
     static Task<WorkflowOutcome<string>> Result(WorkerHost w, WorkflowRunId run) => Client(w).WaitForResultAsync<string>(run).WaitAsync(Long);
 
+    [Theory]
+    [Trait("Case", "WF09")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_child_can_outlive_cancellation_but_cannot_answer_a_replacement_wait(bool cancel)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfchildcut"), Kind);
+        var scripts = new CtlScripts();
+        scripts.Scripts["parent"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("prepare", () => Task.FromResult(1));
+            var answer = await wf.RunWorkflowAsync("request", new CtlWorkflow("child"));
+            return await wf.StepAsync("apply", () =>
+            {
+                scripts.Hit("apply");
+                return Task.FromResult(answer);
+            });
+        };
+        scripts.Scripts["child"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("start", () => Task.FromResult(1));
+            return (await wf.WaitForEventAsync<string>("reply")).Value!;
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var client = Client(w);
+        var control = Control(w);
+        var parent = (await client.StartAsync(new CtlWorkflow("parent"), ct: ct)).RunId;
+        async Task<WorkflowRunId> WaitingChild()
+        {
+            await WaitState(f, parent, "waiting");
+            var read = (await Store(w).ReadRunAsync(parent.Value, ct))!;
+            var child = new WorkflowRunId(Assert.Single(read.Waits, x => x.Kind == "workflow" && x.State == "open").ChildId!.Value);
+            await WaitState(f, child, "waiting");
+            return child;
+        }
+
+        var first = await WaitingChild();
+        var cut = await StepId(f, parent, "prepare");
+        Assert.Contains("live_child", (await control.PreviewRerunAsync(parent.Value, cut))!.Blockers);
+        Refused(await control.RerunAsync(await Cmd(w, parent), cut), StoreStatus.InvalidState, "workflow_rerun_blocked");
+        if (cancel)
+        {
+            Assert.True(await client.CancelAsync(parent, ct));
+            await WaitState(f, parent, "cancelled");
+        }
+
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(first, "reply", "old", "one", ct: ct)).Disposition);
+        Assert.Equal("old", (await Result(w, first)).Value);
+        if (cancel)
+        {
+            Assert.Equal("cancelled", await State(f, parent));
+            Assert.Equal(0, scripts.Count("apply"));
+            return;
+        }
+
+        Assert.Equal("old", (await Result(w, parent)).Value);
+        Applied(await control.RerunAsync(await Cmd(w, parent), cut), "rerun");
+        var replacement = await WaitingChild();
+        Assert.NotEqual(first, replacement);
+        var before = await Cmd(w, parent);
+        var childCut = await StepId(f, first, "start");
+        Assert.Contains("result_delivered_to_parent", (await control.PreviewRerunAsync(first.Value, childCut))!.Blockers);
+        Refused(await control.RerunAsync(await Cmd(w, first), childCut), StoreStatus.InvalidState, "workflow_rerun_blocked");
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(first, "reply", "old", "one", ct: ct)).Disposition);
+        Assert.Equal(before.ExpectedRevision, (await Cmd(w, parent)).ExpectedRevision);
+        Assert.Equal("waiting", await State(f, parent));
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(replacement, "reply", "new", "two", ct: ct)).Disposition);
+        Assert.Equal("new", (await Result(w, parent)).Value);
+        Assert.Equal(2, scripts.Count("apply"));
+    }
+
     [Fact]
     public async Task An_unsupported_claim_cannot_consume_a_paused_activation()
     {
