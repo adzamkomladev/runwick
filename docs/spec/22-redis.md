@@ -178,7 +178,7 @@ Every application key is `rw:{<hex>}:<suffix>`. The records are those of Postgre
 | `outbox_deliveries` | `outbox`, `outbox:exp` | hash, sorted set | field = delivery identity |
 | `retention_policies`, `cleanup_progress` | `retention` | hash | |
 | management projections (§7.2) | `idx:created`, `idx:created:q:<queue>`, `idx:created:s:<state>` | sorted set | score `created_at` ms |
-| `wf_runs` (layout 4) | `wf:<run>` | hash | `doc` = the run row as JSON, `input` = input bytes, `cas` = decimal change counter, `owner` = owning attempt ID (the fence), `queue` = the run's queue (immutable; what a queue-scoped audit read checks without decoding `doc`) |
+| `wf_runs` (layout 4) | `wf:<run>` | hash | `doc` = run metadata including the optional `ResultBytes` length, `input` = input bytes, `result` = final result bytes when present, `cas` = decimal change counter, `owner` = owning attempt ID (the fence), `queue` = the run's queue (immutable; what a queue-scoped audit read checks without decoding `doc`) |
 | `wf_steps`, `wf_step_attempts`, `wf_waits`, `wf_inbox`, `wf_attributes`, `wf_superseded`, `wf_history` | `wf:<run>:s`, `:t`, `:w`, `:i`, `:a`, `:x`, `:h` | hash | field = step ID, `<step>\|<attempt>`, wait ID, inbox sequence (pending messages only), attribute name, `<command>\|<kind>\|<record>`, command ID; value JSON |
 | `wf_bindings` | `wf:bind` | hash | field = `<utf8 length of name>:<name><business ID>`, value JSON {run, input digest, created} |
 | `wf_start_commands` | `wf:startcmd` | hash | field = command ID (hex), value JSON {name, business ID, start fingerprint, created} (24 §14.1) |

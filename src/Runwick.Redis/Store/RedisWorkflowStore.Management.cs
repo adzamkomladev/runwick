@@ -680,7 +680,7 @@ internal sealed partial class RedisWorkflowStore
         }).OrderBy(x => x.SupersededAt).ThenBy(x => x.Kind, StringComparer.Ordinal).ThenBy(x => x.RecordId, StringComparer.Ordinal).ToList();
         var history = Records('h').Select(kv => HistoryRow(kv.Key, kv.Value)).OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId).ToList();
         return new WorkflowRunRead(HeadOf(runId, d), head.TryGetValue("input", out var input) ? (byte[])input! : [],
-            values || d.Result is null ? d.Result : [], d.ErrorMessage, d.CleanupError,
+            values ? d.ReadResult(head.GetValueOrDefault("result")) : d.ResultBytes is null && d.Result is null ? null : [], d.ErrorMessage, d.CleanupError,
             d.CompensationError, attributes, steps, attempts, waits, inbox, superseded, history, wx.Now)
         {
             Activations = [.. Records('v').Values.Select(v => Dec<WorkflowActivationRow>(v)).OrderBy(x => x.Seq)],
@@ -806,13 +806,14 @@ internal sealed partial class RedisWorkflowStore
 
                         // Marked here (values cleared, detail refused from now on, 24 §17.6); its records are deleted in chunks by
                         // PurgeMarkedAsync, which counts their bytes. This commit counts the input and result it clears.
-                        var size = run.Input.Length + (d.Result?.Length ?? 0) + 1L;
+                        var size = run.Input.Length + (d.ResultBytes ?? d.Result?.Length ?? 0) + 1L;
                         if (!first && size > left)
                         {
                             return -1L; // over the detail budget: this batch ends here, nothing written
                         }
 
-                        (d.Result, d.ErrorMessage, d.CleanupError, d.CompensationError, d.CompensationSteps, d.DetailExpiredAt) = (null, null, null, null, null, t.Now);
+                        SetRunResult(t, run, null);
+                        (d.ErrorMessage, d.CleanupError, d.CompensationError, d.CompensationSteps, d.DetailExpiredAt) = (null, null, null, null, t.Now);
                         Touch(run);
                         t.HSet(RunKey(id), "input", Array.Empty<byte>());
                         t.ZAdd(PurgeSet, Hex(id));

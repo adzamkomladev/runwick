@@ -1,7 +1,7 @@
 -- WorkflowRead (24 §15, 22 §4.6) on the read path, no receipt. ARGS: 1 n, then n commands of 4 values (kind, key, a, b), keys
 -- under the application's prefix and only wf:* or job:*:
 --   H key       → HGETALL key
---   B key       → run header with CAS and owner, without input
+--   B key field → run header with CAS and owner, optionally input or result
 --   M key       → management head; suppress subsequent record hashes except attributes if expired
 --   D key       → HLEN key (pending signal count without payloads)
 --   K key       → HKEYS key (continuation deduplication without consumed payloads)
@@ -42,8 +42,11 @@ while i <= n do
     expired = not doc or (string.find(doc, '"DetailExpiredAt"', 1, true) and U.nn(cjson.decode(doc).DetailExpiredAt))
     out[#out + 1] = doc
   elseif kind == 'B' then
-    local head = redis.call('HMGET', k, 'doc', 'cas', 'owner')
-    out[#out + 1] = head[1] and { 'doc', head[1], 'cas', head[2], 'owner', head[3] } or {}
+    local field = a == 'input' or a == 'result'
+    local head = field and redis.call('HMGET', k, 'doc', 'cas', 'owner', a) or redis.call('HMGET', k, 'doc', 'cas', 'owner')
+    local row = head[1] and { 'doc', head[1], 'cas', head[2], 'owner', head[3] } or {}
+    if head[1] and head[4] then row[7], row[8] = a, head[4] end
+    out[#out + 1] = row
   elseif kind == 'H' then
     out[#out + 1] = expired and string.sub(k, -2) ~= ':a' and {} or redis.call('HGETALL', k)
   elseif kind == 'D' then

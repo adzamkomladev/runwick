@@ -244,7 +244,7 @@ internal sealed partial class RedisWorkflowStore
 
                 details["fromGeneration"] = d.Generation;
                 d.Generation++;
-                d.Result = null;
+                SetRunResult(wx, run, null);
                 d.ErrorCode = null;
                 d.ErrorMessage = null;
                 d.CompletedAt = null;

@@ -97,7 +97,8 @@ internal static class RedisWorkflowRows
                 ("activation_job", Uuid(d["ActivationJob"])), ("cleanup_state", Text(d["CleanupState"])), ("cleanup_error", Text(d["CleanupError"])),
                 ("abandon_reason", Text(d["AbandonReason"])), ("paused_at", Ms(d["PausedAt"])), ("source_run_id", Uuid(d["SourceRun"])),
                 ("source_kind", Text(d["SourceKind"])), ("source_step_id", Text(d["SourceStep"])), ("generation", (int)d["Generation"]!),
-                ("result", Bytes(d["Result"])), ("compensation_state", Text(d["CompensationState"])), ("compensation_error", Text(d["CompensationError"])),
+                ("result", head.TryGetValue("result", out var output) ? (byte[])output! : Bytes(d["Result"])),
+                ("compensation_state", Text(d["CompensationState"])), ("compensation_error", Text(d["CompensationError"])),
                 ("prior_state", Text(d["PriorState"])), ("business_id", Text(d["BusinessId"])));
 
             var results = await Hash(key + ":r").ConfigureAwait(false);

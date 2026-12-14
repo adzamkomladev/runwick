@@ -62,7 +62,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     /// </summary>
     [Flags]
     internal enum Parts { None = 0, Steps = 1, Attempts = 2, Waits = 4, Inbox = 8, Attrs = 16, Superseded = 32, Results = 64, Consumed = 128,
-        PendingCount = 256, MessageIds = 512, Input = 1024, Meta = Steps | Attempts | Waits | Inbox | Attrs | Superseded | Input }
+        PendingCount = 256, MessageIds = 512, Input = 1024, RunResult = 2048, Meta = Steps | Attempts | Waits | Inbox | Attrs | Superseded | Input }
 
     /// <summary>What one transition read and will write. Writes to a run's keys mark the run, whose <c>cas</c> then moves by one.</summary>
     internal sealed class Wx(CancellationToken ct)
@@ -387,7 +387,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         // Checkpoints and signals need the ownership and CAS fields, not another
         // copy of the input. Claims, forks and expiry explicitly request it.
-        var commands = new List<(string, string, string, string)> { (parts.HasFlag(Parts.Input) ? "H" : "B", RunKey(id), "", "") };
+        var fieldName = parts.HasFlag(Parts.Input) ? "input" : parts.HasFlag(Parts.RunResult) ? "result" : "";
+        var commands = new List<(string, string, string, string)> { ("B", RunKey(id), fieldName, "") };
         var order = new List<char>();
         foreach (var (flag, part) in new[]
         {
@@ -431,6 +432,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
 
         var run = new WfRun(id, Dec<WfRunDoc>(doc), long.Parse((string)head["cas"]!, CultureInfo.InvariantCulture),
             head.TryGetValue("input", out var input) ? (byte[])input! : null, head.TryGetValue("owner", out var owner) ? (string?)owner : null);
+        if (parts.HasFlag(Parts.RunResult))
+        {
+            run.Result = run.Doc.ReadResult(head.GetValueOrDefault("result"));
+        }
         if (parts.HasFlag(Parts.MessageIds))
         {
             foreach (var field in (RedisResult[])a[order.Count + 1 + fields.Length]!)
@@ -1189,7 +1194,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         }
 
         d.State = state;
-        d.Result = result;
+        SetRunResult(wx, run, result);
         d.ErrorCode = errorCode;
         d.ErrorMessage = errorMessage;
         d.OwnerAttempt = null;
@@ -1615,13 +1620,29 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         return repaired;
     }
 
+    static void SetRunResult(Wx wx, WfRun run, byte[]? result)
+    {
+        var d = run.Doc;
+        if (result is not null)
+        {
+            wx.HSet(RunKey(run.Id), "result", result);
+        }
+        else if (d.ResultBytes is not null)
+        {
+            wx.HDel(RunKey(run.Id), "result");
+        }
+
+        d.Result = null;
+        d.ResultBytes = result?.Length;
+    }
+
     public Task<RunRow?> GetAsync(Guid runId, CancellationToken ct) => Do<RunRow?>("WorkflowGet", async wx =>
-        await ReadRunAsync(wx, runId, Parts.None).ConfigureAwait(false) is { } run && run.Doc.Application == App ? Row(run) : null, ct);
+        await ReadRunAsync(wx, runId, Parts.RunResult).ConfigureAwait(false) is { } run && run.Doc.Application == App ? Row(run) : null, ct);
 
     static RunRow Row(WfRun run)
     {
         var d = run.Doc;
-        return new RunRow(run.Id, d.Name, d.Version, d.BusinessId, d.PriorState ?? d.State, d.Result, d.ErrorCode, d.ErrorMessage, d.CreatedAt, d.UpdatedAt,
+        return new RunRow(run.Id, d.Name, d.Version, d.BusinessId, d.PriorState ?? d.State, run.Result, d.ErrorCode, d.ErrorMessage, d.CreatedAt, d.UpdatedAt,
             d.CompletedAt, d.CleanupState, d.SuccessorRun)
         {
             Revision = d.Revision, Generation = d.Generation, Paused = d.PausedAt is not null, CompensationState = d.CompensationState,
@@ -1644,6 +1665,8 @@ internal sealed class WfRun(Guid id, WfRunDoc doc, long cas, byte[]? input, stri
     public long Cas { get; } = cas;
 
     public byte[] Input => input ?? throw new InvalidOperationException("The workflow input was not loaded.");
+
+    public byte[]? Result { get; set; }
 
     /// <summary>The stored owner field (the fence the commit script checks).</summary>
     public string? Owner { get; } = owner;
@@ -1695,7 +1718,21 @@ internal sealed class WfRunDoc
 
     public Guid? ActivationJob { get; set; }
 
+    // Older development stores embedded the result in every list and metadata read.
     public byte[]? Result { get; set; }
+
+    public int? ResultBytes { get; set; }
+
+    public byte[]? ReadResult(RedisValue field)
+    {
+        if (ResultBytes is not { } length)
+        {
+            return Result;
+        }
+
+        return (byte[]?)field is { } bytes && bytes.Length == length
+            ? bytes : throw new InvalidOperationException("The stored workflow result is missing or incomplete.");
+    }
 
     public string? ErrorCode { get; set; }
 

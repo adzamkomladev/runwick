@@ -905,6 +905,7 @@ public sealed class RedisWorkflowTests
         var doc = JsonNode.Parse((string)(await db.HashGetAsync(RedisServer.Key(f.Application, key), "doc"))!)!;
         Assert.NotNull(doc["DetailExpiredAt"]);
         Assert.Null(doc["Result"]);
+        Assert.False(await db.HashExistsAsync(RedisServer.Key(f.Application, key), "result"));
         Assert.Equal(0L, await db.SortedSetLengthAsync(RedisServer.Key(f.Application, "wf:ix:purge")));
         var attributes = RedisServer.Key(f.Application, key + ":a");
         Assert.Equal("kept", (string?)await db.HashGetAsync(attributes, "tenant"));
@@ -1094,6 +1095,45 @@ public sealed class RedisWorkflowTests
             && c.Contains($"wf:{run:N}:w\"", StringComparison.Ordinal)).ToArray();
         Assert.DoesNotContain(reads, c => c.Contains("\"HGETALL\"", StringComparison.OrdinalIgnoreCase));
         Assert.InRange(reads.Count(c => c.Contains("\"HGET\"", StringComparison.OrdinalIgnoreCase)), 1, 2);
+    }
+
+    [Fact]
+    [Trait("Case", "WF22")]
+    public async Task Completed_run_metadata_omits_result_bytes_but_full_reads_and_the_client_keep_them()
+    {
+        await using var f = await Start("wf_result");
+        var scripts = new SuiteScripts();
+        var value = new string('z', 96 * 1024);
+        scripts.Scripts["large"] = (_, _, _) => Task.FromResult(value);
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("large"), ct: Ct)).RunId;
+        Assert.Equal(value, (await Result(w, run)).Value);
+        await w.StopAsync();
+
+        await using var reader = Host(f, scripts, "reader");
+        var store = reader.Services.GetRequiredService<IWorkflowStore>();
+        var client = reader.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var sizes = new List<int>();
+        client.Traced = (script, args, reply) =>
+        {
+            if (script.Name == "wf_read" && args.Contains((StackExchange.Redis.RedisValue)$"wf:{run.Value:N}"))
+            {
+                sizes.Add(((byte[])reply[3]!).Length);
+            }
+        };
+        var metadata = await store.ReadRunMetadataAsync(run.Value, Ct);
+        client.Traced = null;
+        Assert.Empty(metadata!.Result!);
+        Assert.InRange(Assert.Single(sizes), 1, 4096);
+        var full = await store.ReadRunAsync(run.Value, Ct);
+        Assert.Equal(value, WorkflowValues.Deserialize<string>(full!.Result!));
+        Assert.Equal(value, (await Result(reader, run)).Value);
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var key = RedisServer.Key(f.Application, $"wf:{run.Value:N}");
+        Assert.Equal(full.Result, (byte[]?)await db.HashGetAsync(key, "result"));
+        await db.HashDeleteAsync(key, "result");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.GetAsync(run.Value, Ct));
     }
 
     [Fact]
