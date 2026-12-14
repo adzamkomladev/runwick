@@ -8,7 +8,7 @@
 #      20,000 x 1 KiB drain and steady traffic, each at 16 and 64 slots. Repeat separately with WF22_EXTRA=--trace for pickup p99.
 #   b  1 no-op inline step vs 1 no-op job, then 10 and 100 steps with 128-byte results     metric: jobs or workflows/s, committed steps/s
 #   c  fixed-rate jobs, workflows and alternating mixed offers, no-op and 10 ms bodies      metric: completions/s, offer->completion p99
-#   d  1,000 vs 100,000 parked runs, the same 100 due at once, random early signals        metric: wake-to-ready p99 (store times)
+#   d  1,000 vs 100,000 parked runs, the same 100 due at once, random early signals        metric: timer due-to-claim p99 (store times)
 #   e  resume after 1/10/100/1,000 checkpoints, plus keyed waves of 32 and 100              metric: signal->resume p99, bytes decoded
 #   f  1 and 3 steps, two versions, alone vs 20 viewers + compare + collector              metric: throughput ratio, viewer p95/p99
 #   g  150% of WF22_RATE, then 100%, one of two worker processes SIGKILLed and replaced      metric: recovery seconds, reconcile

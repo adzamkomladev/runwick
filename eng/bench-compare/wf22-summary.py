@@ -32,7 +32,7 @@ METRICS = {
           ("offer->done p50", "reconcile.offerToCompletionMs.p50", False),
           ("offer->done p95", "reconcile.offerToCompletionMs.p95", False), ("offer->done p99", "reconcile.offerToCompletionMs.p99", False),
           ("refused", "reconcile.refused", False), ("unknown", "reconcile.unknown", False), ("done in window %", "reconcile.measuredCompletedInWindowPct", True)],
-    "d": [("wake->ready p99 ms", "wakeToReadyMs.p99", False), ("wake->ready p50", "wakeToReadyMs.p50", False), ("wake->ready p95", "wakeToReadyMs.p95", False),
+    "d": [("due->claim p99 ms", "wakeToReadyMs.p99", False), ("due->claim p50", "wakeToReadyMs.p50", False), ("due->claim p95", "wakeToReadyMs.p95", False),
           ("due->resume p99", "dueToResumeMs.p99", False), ("signal->resume p99", "signalToResumeMs.p99", False), ("seed s", "seedSeconds", False)],
     "e": [("cold resume p99 ms", "cold.signalToResumeMs.p99", False), ("cold p50", "cold.signalToResumeMs.p50", False),
           ("warm resume p99 ms", "warm.signalToResumeMs.p99", False), ("warm p50", "warm.signalToResumeMs.p50", False),

@@ -278,7 +278,7 @@ internal sealed class WfProbe : IDisposable
 /// <item><c>--scenario c --arm job|wf|mixed --rate r --seconds s [--warmup-s w] [--body-ms 0|10]</c>: open-loop offers on a fixed schedule;
 /// latency is from the scheduled offer to the confirmed completion; offers are reconciled by identity.</item>
 /// <item><c>--scenario d --parked N [--due 100] [--lead-s 20] [--early-signals k]</c>: N parked runs (event wait with a 24 h timeout),
-/// then the same number of runs due at one instant; wake-to-ready from the engine's wake delay (store times).</item>
+/// then the same number of runs due at one instant; timer due to activation claim (store times).</item>
 /// <item><c>--scenario e --checkpoints k --runs m [--fan-out width]</c>: m runs park after k steps; a fresh host resumes them (cold),
 /// then they park again and resume in the same host (warm).</item>
 /// <item><c>--scenario g --rate r [--overload 1.5] [--overload-s 60] [--recover-s 120] [--kill-at-s 30]</c>: two worker child
@@ -953,7 +953,9 @@ internal static partial class WorkflowBench
         var callers = SeedCallers(a, result, 32);
         await ParallelAsync(parked, callers, async i => parkedRuns[i] = (await client.StartAsync(
             new WfBenchRun(i, 0, 0, 0, pad, Waits: 1, TimeoutSeconds: 86400)).ConfigureAwait(false)).RunId.Value).ConfigureAwait(false);
+        result["submissionSeconds"] = Math.Round(seed.Elapsed.TotalSeconds, 2);
         var seedBudget = a.Double("seed-timeout-s", Math.Max(120, parked / 50.0));
+        result["postSubmissionWaitBudgetSeconds"] = seedBudget;
         var seeded = await WaitUntilAsync(() => probe.Counts.Counter("parked:single") >= parked, TimeSpan.FromSeconds(seedBudget)).ConfigureAwait(false);
         result["seedSeconds"] = Math.Round(seed.Elapsed.TotalSeconds, 2);
         result["seeded"] = seeded;
@@ -1011,6 +1013,7 @@ internal static partial class WorkflowBench
 
         result["sleepsParkedBeforeDue"] = sleepsParked;
         result["woke"] = woke;
+        // Keep the historical ledger field. The store records timer eligibility to claim, not a separate ready transition.
         result["wakeToReadyMs"] = probe.Latencies.TryGetValue("due:wake.delay:timer", out var w) ? WfProbe.Summary(w) : null;
         result["dueToResumeMs"] = WfProbe.Summary(dueToResume);
         result["signalToResumeMs"] = WfProbe.Summary(signalToResume);
