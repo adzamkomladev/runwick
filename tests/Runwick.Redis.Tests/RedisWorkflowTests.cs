@@ -1141,6 +1141,49 @@ public sealed class RedisWorkflowIndexTests
     static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    [Trait("Case", "WF22")]
+    public async Task The_first_operator_page_reads_once_and_keeps_descending_ID_order_across_a_split_tick()
+    {
+        await using var f = await DriverFixture.StartAsync("wfpage_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        await using var w = Host(f, new SuiteScripts());
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var all = new WorkflowRunFilter(null);
+        Assert.Empty(await store.ListRunsAsync(all, null, 2, Ct));
+        var ids = new List<Guid>();
+        var at = DateTimeOffset.UtcNow.AddDays(-1);
+        for (var i = 0; i < 4; i++)
+        {
+            var id = (await Client(w).StartAsync(new SuiteWorkflow("hold"), ct: Ct)).RunId.Value;
+            ids.Add(id);
+            await AnalysisPlant.SetTimesAsync(f, id, at.AddMinutes(i), null);
+        }
+
+        var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var reads = 0;
+        client.Traced = (script, _, _) =>
+        {
+            if (script.Name == "wf_read")
+            {
+                Interlocked.Increment(ref reads);
+            }
+        };
+        var first = await store.ListRunsAsync(all, null, 2, Ct);
+        client.Traced = null;
+        Assert.Equal([ids[3], ids[2]], first.Select(h => h.RunId));
+        Assert.Equal(1, reads);
+
+        foreach (var id in ids)
+        {
+            await AnalysisPlant.SetTimesAsync(f, id, at, null);
+        }
+
+        first = await store.ListRunsAsync(all, null, 2, Ct);
+        var next = await store.ListRunsAsync(all, (at, first[^1].RunId), 2, Ct);
+        Assert.Equal(ids.OrderDescending(), first.Concat(next).Select(h => h.RunId));
+        Assert.Empty(await store.ListRunsAsync(new WorkflowRunFilter(["hidden"]), null, 2, Ct));
+    }
+
+    [Fact]
     [Trait("Case", "WF-TEL-REDIS-INDEX")]
     public async Task Lists_counts_and_samples_stay_exact_past_twenty_thousand_runs()
     {

@@ -4,6 +4,7 @@
 --   D key       → HLEN key (pending signal count without payloads)
 --   K key       → HKEYS key (continuation deduplication without consumed payloads)
 --   G key field → HGET key field (nil when absent)
+--   P wf:ix:c limit → first unfiltered page of ID/doc pairs; nil when the boundary splits a creation tick or a doc is absent
 --   L key from limit → the members after from (exclusive, '' = first) of a lexical sorted set, ascending, at most limit
 --   R key prefix limit → the members starting with prefix, descending, at most limit
 --   S key cursor count → HSCAN key cursor COUNT count
@@ -50,6 +51,25 @@ while i <= n do
       for j = 1, #fields do out[#out + 1] = values[j] end
       i = last
     end
+  elseif kind == 'P' then
+    local limit = tonumber(a)
+    if key ~= 'wf:ix:c' or not limit or limit < 1 or limit > 200 then return { 'NONE', 'invalid_request' } end
+    local members = redis.call('ZRANGE', k, 0, limit)
+    local page = {}
+    -- For equal timestamps the index yields ascending IDs, the API descending.
+    -- Let the bounded merge scan the whole tick when a page would split it.
+    if #members > limit and string.sub(members[limit], 1, 19) == string.sub(members[limit + 1], 1, 19) then
+      page = false
+    else
+      for j = 1, math.min(limit, #members) do
+        local id = string.sub(members[j], 21)
+        local doc = redis.call('HGET', P .. 'wf:' .. id, 'doc')
+        if not doc then page = false; break end
+        page[#page + 1] = id
+        page[#page + 1] = doc
+      end
+    end
+    out[#out + 1] = page
   elseif kind == 'L' then
     out[#out + 1] = redis.call('ZRANGE', k, a == '' and '-' or '(' .. a, '+', 'BYLEX', 'LIMIT', 0, tonumber(c))
   elseif kind == 'R' then

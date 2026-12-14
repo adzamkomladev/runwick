@@ -367,11 +367,38 @@ internal sealed partial class RedisWorkflowStore
         && (f.DueBefore is null || (h.State == "waiting" && h.DueAt <= f.DueBefore))
         && (after is not { } a || h.CreatedAt < a.CreatedAt || (h.CreatedAt == a.CreatedAt && h.RunId.CompareTo(a.RunId) < 0));
 
+    static readonly WorkflowRunFilter Unfiltered = new(null);
+
     public async Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,
         CancellationToken ct)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
-        return await MatchAsync(new Wx(ct), filter, after, limit).ConfigureAwait(false);
+        var wx = new Wx(ct);
+        if (after is null && filter == Unfiltered && limit is > 0 and <= ScanPage)
+        {
+            // The common operator poll reads the index and just the requested
+            // documents at the same revision, without a second network trip.
+            var result = (await ReadAsync(wx, [("P", IxCreated, limit.ToString(CultureInfo.InvariantCulture), "")]).ConfigureAwait(false))[0];
+            if (!result.IsNull)
+            {
+                var pairs = (RedisResult[])result!;
+                var heads = new List<WorkflowRunHead>(pairs.Length / 2);
+                for (var i = 0; i < pairs.Length; i += 2)
+                {
+                    var doc = Dec<WfRunDoc>((RedisValue)pairs[i + 1]);
+                    if (doc.Application != App)
+                    {
+                        return await MatchAsync(wx, filter, after, limit).ConfigureAwait(false);
+                    }
+
+                    heads.Add(HeadOf(Guid.ParseExact((string)pairs[i]!, "N"), doc));
+                }
+
+                return [.. heads.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.RunId)];
+            }
+        }
+
+        return await MatchAsync(wx, filter, after, limit).ConfigureAwait(false);
     }
 
     /// <summary>
