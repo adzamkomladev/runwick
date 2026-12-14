@@ -5,6 +5,7 @@
 // an application-owned webhook POST /hooks/approval that signals a run. It starts one order (attribute tenant=acme), waits until it
 // is parked for approval, runs 3 ordinary jobs, prints "RUN <id>" and "READY <url>", then serves until SIGTERM.
 // RW_PLAIN=1: production defaults with no exporters and no workflow registration: 5 ordinary jobs, prints "5 handled", exits.
+using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
@@ -22,6 +23,8 @@ var store = Environment.GetEnvironmentVariable("RW_STORE") ?? throw new InvalidO
 var conn = Environment.GetEnvironmentVariable("RW_CONN") ?? throw new InvalidOperationException("RW_CONN is not set");
 var port = Environment.GetEnvironmentVariable("RW_PORT") ?? "5800";
 var otlp = Environment.GetEnvironmentVariable("RW_OTLP");
+var ledger = Environment.GetEnvironmentVariable("RW_LEDGER");
+var cut = Environment.GetEnvironmentVariable("RW_CUT") == "checkpoint";
 var hookSecret = Environment.GetEnvironmentVariable("RW_HOOK_SECRET") ?? "local-hook-secret";
 await (store switch
 {
@@ -54,7 +57,7 @@ if (Environment.GetEnvironmentVariable("RW_PLAIN") == "1")
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
-builder.Services.AddSingleton<IPayments, FakePayments>();
+builder.Services.AddSingleton<IPayments>(ledger is null ? new FakePayments() : new RecordedPayments(ledger));
 builder.Services.AddSingleton<IWarehouse, FakeWarehouse>();
 builder.Services.AddScoped<CheckRelease>();
 builder.Services.AddRunwick(r =>
@@ -68,7 +71,7 @@ builder.Services.AddRunwick(r =>
     r.AddHandler<SendReceipt, SendReceiptHandler>();
     r.AddJob<Ping>();
     r.AddHandler<Ping, PingHandler>();
-    r.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(4)));
+    r.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1)));
 });
 if (otlp is not null)
 {
@@ -140,15 +143,52 @@ app.MapPost("/hooks/approval", async (HttpRequest request, IWorkflowClient clien
     return Results.Ok(new { disposition = receipt.Disposition.ToString() });
 });
 
+// The first peer runs no other workflow. Hold the very first checkpoint's
+// synchronous stop callback until both start receipts are available, then
+// die before the handler receives the result or can publish its wait.
+using var startsRecorded = new ManualResetEventSlim();
+using var listener = new ActivityListener
+{
+    ShouldListenTo = source => source.Name == "Runwick",
+    Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+    ActivityStopped = activity =>
+    {
+        if (activity.OperationName == "runwick.workflow.checkpoint" && startsRecorded.Wait(TimeSpan.FromSeconds(60)))
+        {
+            Console.WriteLine("CUT charge checkpoint");
+            Console.Out.Flush();
+            Process.GetCurrentProcess().Kill();
+        }
+    },
+};
+if (cut)
+{
+    ActivitySource.AddActivityListener(listener);
+}
+
 await app.StartAsync();
 var workflows = app.Services.GetRequiredService<IWorkflowClient>();
-var order = new FulfilOrder(Guid.NewGuid(), 42.50m, [new("book", 1), new("pen", 3)], CoolOff: TimeSpan.FromSeconds(1));
-var start = await workflows.StartAsync(order, new WorkflowStartOptions
+var orderId = Environment.GetEnvironmentVariable("RW_ORDER_ID") is { } id ? Guid.Parse(id) : Guid.NewGuid();
+var order = new FulfilOrder(orderId, 42.50m, [new("book", 1), new("pen", 3)], CoolOff: TimeSpan.FromSeconds(1));
+var options = new WorkflowStartOptions
 {
     BusinessId = $"order-{order.OrderId}",
     Attributes = new Dictionary<string, string> { ["tenant"] = "acme" },
-});
-for (var i = 0; i < 600 && (await workflows.GetAsync(start.RunId))?.State != "waiting"; i++)
+};
+var start = await workflows.StartAsync(order, options);
+if (ledger is not null)
+{
+    var duplicate = await workflows.StartAsync(order, options);
+    if (start.Created != cut || duplicate.Created || duplicate.RunId != start.RunId)
+    {
+        throw new InvalidOperationException("The business binding did not survive a repeated start.");
+    }
+
+    Console.WriteLine($"BOUND {start.RunId.Value}");
+    startsRecorded.Set();
+}
+
+for (var i = 0; i < (ledger is null ? 600 : 1800) && (await workflows.GetAsync(start.RunId))?.State != "waiting"; i++)
 {
     await Task.Delay(100);
 }
@@ -204,6 +244,26 @@ public sealed class PingHandler : IJobHandler<Ping>
 }
 
 public sealed record ApprovalHook(Guid RunId, bool Approved, string By, string MessageId);
+
+// Two sequential processes share the fake provider. A call is always logged;
+// only the first call for a key creates an effect.
+public sealed class RecordedPayments(string directory) : IPayments
+{
+    public Task<string> ChargeAsync(Guid orderId, decimal amount, string idempotencyKey, CancellationToken ct)
+    {
+        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(idempotencyKey)));
+        File.AppendAllText(Path.Combine(directory, "calls"), $"{orderId:D} {digest}\n");
+        var effect = Path.Combine(directory, digest);
+        if (!File.Exists(effect))
+        {
+            File.WriteAllText(effect, orderId.ToString("D"));
+        }
+
+        return Task.FromResult("ch_" + digest);
+    }
+
+    public Task RefundAsync(string chargeId, string idempotencyKey, CancellationToken ct) => Task.CompletedTask;
+}
 
 [WorkflowName("consumer.quote", Version = 1)]
 public sealed record QuoteV1(int Units) : IWorkflow<int>;

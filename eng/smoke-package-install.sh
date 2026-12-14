@@ -416,6 +416,30 @@ stop_host() { # SIGTERM to the dotnet process (under strace it is strace's child
   hostpid=""
 }
 
+charge_once() {
+  local digest
+  [ "$(wc -l <"$ledger/calls")" = 1 ] || return 1
+  digest=$(awk -v id="$order" '$1 == id {print $2}' "$ledger/calls") || return 1
+  [[ $digest =~ ^[0-9a-f]{64}$ ]] && [ "$(cat "$ledger/$digest")" = "$order" ] && [ "$(find "$ledger" -type f | wc -l)" = 2 ]
+}
+cut_first_peer() {
+  local rc=0
+  # strace follows the consumer through the checkpoint kill. Append the
+  # replacement peer's calls to the same trace so both are inspected.
+  timeout -k 10 150 "${NS[@]}" env -i "${envs[@]}" RW_CUT=checkpoint "${tracer[@]}" \
+    dotnet "$work/consumer/out/Consumer.dll" >"$dir/first-host.txt" 2>&1 || rc=$?
+  [ "$rc" = 137 ] && grep -qx 'CUT charge checkpoint' "$dir/first-host.txt" && charge_once
+}
+recovered_charge() {
+  grep -qx "BOUND $run" "$dir/first-host.txt" && grep -qx "BOUND $run" "$dir/host.txt" && charge_once || return 1
+  cli admin workflows steps "$run" | jq -e '[.result.items[] | select(.name == "charge") | [.state,.attempts]] == [["succeeded",1]]'
+}
+completed_order() {
+  charge_once && [ "$(grep -Fc "Receipt sent for order $order." "$dir/host.txt")" = 1 ] || return 1
+  cli admin workflows steps "$run" | jq -e '
+    [.result.items[] | select(.name == "ship") | [.keyed,.state,.attempts]] == [[true,"succeeded",1],[true,"succeeded",1]]'
+}
+
 run_store() {
   store=$1 dir="$evid/$1"
   mkdir -p "$dir"
@@ -447,10 +471,17 @@ run_store() {
   check "the host's network namespace has only loopback: no route, a public address is unreachable" no_route
 
   local envs=(PATH="$clean_path" HOME="$work/home" RW_STORE="$store" RW_CONN="$conn" RW_PORT=5800)
+  local order ledger
   tracer=()
   if [ "$mode" = wf43 ]; then
-    envs+=(RW_OTLP=http://127.0.0.1:4318)
+    order=$(cat /proc/sys/kernel/random/uuid)
+    ledger="$work/charges-$store"
+    mkdir "$ledger" || return 1
+    envs+=(RW_ORDER_ID="$order" RW_LEDGER="$ledger")
     tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg -o "$dir/strace-host.txt")
+    check "first one-slot peer deduplicates the start and dies at the charge checkpoint" cut_first_peer
+    tracer+=(-A)
+    envs+=(RW_OTLP=http://127.0.0.1:4318)
     # Check the literal fixture marker in uncompressed OTLP bytes without retaining payloads or decoding spans.
     inns python3 -c 'import http.server, json, os, sys
 counts = {}
@@ -481,6 +512,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
   if has_order_id; then
     check "the application's webhook refuses a wrong secret (401)" hook_refused
     if [ "$mode" = wf43 ]; then
+      check "replacement peer resumes the same order with one invocation, effect and saved charge" recovered_charge
       check "CLI pause replays the receipt and leaves one history row" cli_control pause
     fi
     check "a signal delivered through the application's webhook is Accepted" hook_signal
@@ -489,6 +521,9 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "CLI resume replays the receipt and leaves one history row" cli_control resume
     fi
     check "the run completes after the signal (CLI workflows get)" run_completes
+    if [ "$mode" = wf43 ]; then
+      check "one-slot order finished without repeating the charge and sent the receipt once" completed_order
+    fi
     check "the webhook retry after completion is Duplicate" hook_duplicate
     check "CLI workflows list shows the run" cli_list
     check "CLI workflows get: completed, version 1, attribute tenant=acme" cli_get
