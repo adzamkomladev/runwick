@@ -1508,5 +1508,14 @@
     "failures": [
       "Runwick.Sqlite.Tests.SqliteWorkflowTelemetryTests.A_fan_out_and_join_records_its_dependency_edges_and_the_critical_path_follows_them"
     ]
+  },
+  "wf-group-progress/Dashboard-corrected.trx": {
+    "start": "2026-12-14T14:07:16.3018648+01:00",
+    "finish": "2026-12-14T14:07:34.0384340+01:00",
+    "sha256": "5cb95fc7309c4bd5e867902e2994d25ee0c7bec5abc5da2ee85be136101fbcb1",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
   }
 }

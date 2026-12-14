@@ -88,6 +88,7 @@ include both series, their input TRX hashes and failed case names.
 | WF16/28/34 `79c875f9`, `6e5bdb52` | The session and each of HTTP, CLI and dashboard POST endpoints exercised retry, typed supply, void skip, early wake and rerun. A generation-one receipt replay preserved generation two's failed quote. All nine store/transport cases passed, then 9/9 passed with compensation added: one refund, one undo marker, no eligible repeat, exact command history and audit counts. |
 | WF19 `5b305c4c` | Management type rejection increments the rejected signal counter. The initial Redis selection passed 22/23: the process-wide `later` counter saw 3 instead of 2. A concurrent management fixture uses that name too. Isolated listener collection with exact body and metric counts: Redis 23/23, PostgreSQL and SQLite 6/6 each. |
 | WF32/33 `381309b5` | Session versus HTTP, CLI and dashboard POST endpoints: fork and edit-and-rerun returned the same branch ID on resend, one audit and one history row per operation, and the expected original and replacement charge results. Including adjacent pause/resume/cancel cases, 18/18 passed. Nine initial CLI/dashboard host starts hit the inotify limit; both suites were rerun with the polling file watcher. These are endpoint tests, not browser coverage. |
+| WF38 `198548fb` | The session delivered a typed approval, its duplicate, a rejected webhook and a corrected webhook using the same message ID. HTTP and CLI reads passed 6/6 across the three stores. The dashboard fixture initially issued a versionless Inertia request (409 on all three); loading the full page passed 3/3. Each view showed 0/2, then 1/2 through the invalid payload, then no open waits, without exposing the approval. Only the corrected dashboard TRX survived the host restart. |
 
 ### PostgreSQL snapshot and write fence
 
@@ -144,6 +145,15 @@ recreating purged history. Both cases failed before and passed after on all
 three providers. Broader management/control results were SQLite 34/34,
 PostgreSQL 33/34 (the paid run missed completion before its deadline), Redis
 32/33 (the timer claimed before pause, returning `pause_requested`).
+
+`68f0b625` skips partially purged records in management projections and
+pages, retaining the head and requested attributes. The internal full read
+still inspects purge progress. The new regression failed on leftover steps
+and then passed on all three providers. Before the reveal-race fixture
+change, management and analysis passed SQLite 31/31, Redis 30/30 and
+PostgreSQL 30/31. A PostgreSQL reader failed to see expiry within a fixed
+100 ms delay. The revised test requires a prior audited value, races reads
+with cleanup until it observes expiry, and checks the audit count.
 
 `000bb552` holds the queue before the sleep parks, then releases it after
 the run is paused. The compensation case now sets the completed run's former
