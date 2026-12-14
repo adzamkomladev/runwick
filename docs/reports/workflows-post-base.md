@@ -1540,6 +1540,24 @@ closed-loop checks do not qualify open-loop admission.
 The extended run snapshot `12e98b76` predates the comparison query,
 signal index and shared producer gate; it cannot qualify those changes.
 
+**All three full attempts failed.** The [frozen results](evidence/workflows-post-base/failed-soak.json)
+match the original 513-file manifest. On each store the independent
+epoch ledger matched every finished epoch and the current `wf-soak.jq`
+rejected the result. Pair counts below exclude the interrupted epoch.
+
+| Store | Runtime | Finished epochs | Pairs in finished epochs | Failure in next epoch |
+|---|---:|---:|---:|---|
+| PostgreSQL | 3,948 s | 4 | 3,474 | Cleanup returned a status other than `done` |
+| SQLite | 6,133 s | 6 | 5,289 | `transient_conflict_exhausted` at workflow start; `SQLITE_BUSY` opening the write transaction |
+| Redis | 6,879 s | 7 | 6,094 | `store_unavailable` polling canary state; read `EVALSHA` timed out at 5,093 ms |
+
+The PostgreSQL harness did not distinguish `skipped_locked` from
+`failed` or retain the error code. SQLite dispatched the ordinary job
+before the failed workflow start. Redis stopped before confirming
+epoch eight's prefix. Available memory fell to about 1 GiB late in the
+run; the Redis server also logged an AOF rewrite. Neither establishes
+causation. No store reached final identity, activation or pruning checks.
+
 `11de5b45` reconciles the final JSON against every independently appended
 epoch, including unique canaries, increasing timestamps, exact body,
 checkpoint, intervention and signal counts, and cleanup frequency.
