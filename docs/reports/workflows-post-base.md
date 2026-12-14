@@ -628,6 +628,27 @@ each store. The list linked to the completed order. The run, empty
 operator history and all three step pages matched the CLI and expected
 charge → two shipments. These were HTTP visits to dashboard routes.
 
+The fresh `pages` checkpoint drill (`5055fb82` plus the `5c0312b8`
+harness) passed 44/44 per store, including setup. It combined the
+one-slot restart, settlement snapshots, dashboard route walk, stale tab
+and publication cancellation in one installation. Each store recorded
+one charge call, one key and one effect. The [package and trace ledger](evidence/workflows-post-base/wf43-operators.json)
+records the 13 packages, 361 traces, 770 loopback calls and zero DNS
+or external calls. The local collector received 75 trace and 313 metric
+exports. This feed used `app-0DkEzKCv.js`, before the editor change.
+
+### Operator receipts after sender replacement
+
+On each store `Every_operator_control_whose_reply_was_lost` now
+interrupts nine requests before store entry, verifies the source revision
+and history are unchanged, then drops the answer after commit. A fresh
+service provider replays the original command and expected revision.
+Retry, typed supply, pause, resume, fork, cancel, edit and rerun, wake
+and in-place rerun each left one command row. The three
+[provider cases](evidence/workflows-post-base/selected-runs.json)
+passed. The pre-dispatch interruption does not exercise a rollback
+inside a database transaction.
+
 ### Redis signal publication across producer replacement
 
 The [WF11 signal checks](evidence/workflows-post-base/selected-runs.json)

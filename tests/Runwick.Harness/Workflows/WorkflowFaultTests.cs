@@ -503,9 +503,8 @@ public abstract class WorkflowFaultTestsBase
     }
 
     /// <summary>
-    /// WF11 for the operator controls: retry, supply result, pause, resume, fork and cancel each lose their answer after the store
-    /// committed; the same command (same ID, same expected revision) returns the original result as a replay, and the history holds
-    /// one entry per command. The retried step ran one more budget, not two.
+    /// WF11: interrupt before entering the store, then lose the committed answer. Replay from a new service provider with
+    /// the original ID and revision. The first interruption tests pre-dispatch failure, not rollback inside a transaction.
     /// </summary>
     [Fact]
     [Trait("Case", "WF11")]
@@ -531,30 +530,46 @@ public abstract class WorkflowFaultTestsBase
         var flakyId = (await Read(w, run)).Steps.Single(s => s.Name == "flaky").StepId;
         var tries = scripts.Count("flaky");
 
-        async Task<WorkflowControlResult> LoseThenReplay(WorkflowCommand cmd, Func<WorkflowCommand, Task<StoreReply<WorkflowControlResult>>> send, string effect)
+        async Task<WorkflowControlResult> LoseThenReplay(WorkflowCommand cmd,
+            Func<IWorkflowControl, WorkflowCommand, Task<StoreReply<WorkflowControlResult>>> send, string effect)
         {
-            var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, FaultTarget.Op(WorkflowStoreFaults.Control));
-            await Assert.ThrowsAnyAsync<Exception>(() => send(cmd));
-            Assert.Equal(1, lost.Fired);
-            var replay = await send(cmd);
+            var target = FaultTarget.Op(WorkflowStoreFaults.Control);
+            await using (var sender = Host(f, scripts, "sender"))
+            {
+                var control = Control(sender);
+                var interrupted = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Throw(), target);
+                await Assert.ThrowsAnyAsync<Exception>(() => send(control, cmd));
+                Assert.Equal(1, interrupted.Fired);
+                var unchanged = (await Store(w).ReadRunAsync(cmd.RunId, Ct))!;
+                Assert.Equal(cmd.ExpectedRevision, unchanged.Head.Revision);
+                Assert.DoesNotContain(unchanged.History, h => h.CommandId == cmd.CommandId);
+
+                var lost = f.ArmFault(FaultPoint.AfterCommitBeforeReply, FaultSpec.DropReply, target);
+                await Assert.ThrowsAnyAsync<Exception>(() => send(control, cmd));
+                Assert.Equal(1, lost.Fired);
+            }
+
+            await using var replacement = Host(f, scripts, "replacement");
+            var replay = await send(Control(replacement), cmd);
             Assert.True(replay is { Status: StoreStatus.Applied, Replayed: true }, replay.ToString());
             Assert.Equal(effect, replay.Value!.Effect);
+            Assert.Single((await Store(w).ReadRunAsync(cmd.RunId, Ct))!.History, h => h.CommandId == cmd.CommandId);
             return replay.Value;
         }
 
-        var retried = await LoseThenReplay(await Cmd(w, run), c => Control(w).RetryStepAsync(c, flakyId, Ct), "retrying");
+        var retried = await LoseThenReplay(await Cmd(w, run), (o, c) => o.RetryStepAsync(c, flakyId, Ct), "retrying");
         await WaitState(w, run, "needs_attention");
         Assert.Equal(2 * tries, scripts.Count("flaky")); // one fresh budget, not two
         Assert.True((await Store(w).GetAsync(run.Value, Ct))!.Revision > retried.Revision);
 
-        await LoseThenReplay(await Cmd(w, run), c => Control(w).SupplyResultAsync(c, flakyId, "\"supplied\"", Ct), "result_supplied");
+        await LoseThenReplay(await Cmd(w, run), (o, c) => o.SupplyResultAsync(c, flakyId, "\"supplied\"", Ct), "result_supplied");
         await WaitState(w, run, "waiting");
-        await LoseThenReplay(await Cmd(w, run), c => Control(w).PauseAsync(c, Ct), "paused");
-        await LoseThenReplay(await Cmd(w, run), c => Control(w).ResumeAsync(c, Ct), "resumed");
+        await LoseThenReplay(await Cmd(w, run), (o, c) => o.PauseAsync(c, Ct), "paused");
+        await LoseThenReplay(await Cmd(w, run), (o, c) => o.ResumeAsync(c, Ct), "resumed");
         await WaitState(w, run, "waiting");
-        var fork = await LoseThenReplay(await Cmd(w, run), c => Control(w).ForkAsync(c, flakyId, ct: Ct), "forked");
+        var fork = await LoseThenReplay(await Cmd(w, run), (o, c) => o.ForkAsync(c, flakyId, ct: Ct), "forked");
         Assert.NotNull(fork.NewRunId);
-        await LoseThenReplay(await Cmd(w, run), c => Control(w).CancelAsync(c, Ct), "cancelled");
+        await LoseThenReplay(await Cmd(w, run), (o, c) => o.CancelAsync(c, Ct), "cancelled");
         await WaitState(w, run, "cancelled");
 
         var history = (await Read(w, run)).History;
@@ -565,5 +580,30 @@ public abstract class WorkflowFaultTestsBase
         var forks = await Session(w).ListWorkflowsAsync(Admin, new WorkflowListQuery(Name: "test.suite", Limit: 100), Ct);
         Assert.Equal(2, forks.Items.Count);
         Assert.Contains(forks.Items, r => r.RunId == fork.NewRunId);
+
+        scripts.Scripts["publish"] = async (_, wf, _) =>
+        {
+            await wf.SleepAsync("hold", TimeSpan.FromHours(1));
+            return await wf.StepAsync("publish", () =>
+            {
+                scripts.Hit("publish");
+                return Task.FromResult("published");
+            });
+        };
+        var edit = await LoseThenReplay(await Cmd(w, run), (o, c) => o.EditAndRerunAsync(c, new SuiteWorkflow("publish"), "edited", Ct), "edited");
+        var copy = new WorkflowRunId(edit.NewRunId!.Value);
+        await WaitState(w, copy, "waiting");
+        var sleep = Assert.Single((await Read(w, copy)).Waits);
+        await LoseThenReplay(await Cmd(w, copy), (o, c) => o.WakeAsync(c, sleep.WaitId, Ct), "woken");
+        await WaitState(w, copy, "completed");
+        var publish = Assert.Single((await Read(w, copy)).Steps);
+        await LoseThenReplay(await Cmd(w, copy), (o, c) => o.RerunAsync(c, publish.StepId, Ct), "rerun");
+        await WaitState(w, copy, "completed");
+        var final = await Read(w, copy);
+        Assert.Equal(2, final.Head.Generation);
+        Assert.Equal(2, final.History.Count);
+        Assert.Equal(2, scripts.Count("publish"));
+        Assert.Equal(7, (await Read(w, run)).History.Count);
+        Assert.Equal(3, (await Session(w).ListWorkflowsAsync(Admin, new WorkflowListQuery(Name: "test.suite"), Ct)).Items.Count);
     }
 }
