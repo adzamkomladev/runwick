@@ -650,6 +650,80 @@ public sealed class WorkflowHarnessTests
         Assert.Equal("ready", State(f, starts[0].RunId));
     }
 
+    sealed class Price<T>(SuiteScripts scripts) : IWorkflowStep<T, int>
+    {
+        public Task<StepResult<int>> RunAsync(T input, IStepContext context)
+        {
+            scripts.Hit("price");
+            return Task.FromResult(scripts.Count("busy") > 0
+                ? StepResult<int>.Retry("busy", TimeSpan.Zero)
+                : StepResult<int>.Succeeded(42));
+        }
+    }
+
+    [Fact]
+    [Trait("Case", "WF04")]
+    [Trait("Case", "WF27")]
+    public async Task Reusable_input_is_bounded_before_admission_and_equal_JSON_cannot_change_contract()
+    {
+        await using var f = Start();
+        var scripts = f.Scripts;
+        scripts.Scripts["price"] = async (_, wf, _) =>
+        {
+            try
+            {
+                await wf.StepAsync("price", new Price<string>(scripts), new string('x', 256 * 1024 - 1));
+            }
+            catch (WorkflowException e) when (e.Code == RunwickErrorCodes.WorkflowLimitExceeded)
+            {
+                scripts.Hit("oversize");
+            }
+
+            try
+            {
+                await wf.TryStepAsync("price", new Price<Type>(scripts), typeof(int));
+            }
+            catch (NotSupportedException)
+            {
+                scripts.Hit("unsupported");
+            }
+
+            var price = scripts.Count("changed") == 0
+                ? await wf.StepAsync("price", new Price<int>(scripts), 7)
+                : await wf.StepAsync("price", new Price<long>(scripts), 7L);
+            await wf.WaitForEventAsync<string>("go");
+            return $"{price}";
+        };
+        var run = (await f.H.StartAsync(new SuiteWorkflow("price"))).RunId;
+        await WaitState(f, run, "waiting");
+        Assert.Equal((1, 1, 1), (scripts.Count("oversize"), scripts.Count("unsupported"), scripts.Count("price")));
+        Assert.Equal(0, Assert.Single((await Read(f, run)).Steps).Occurrence);
+        scripts.Hit("changed");
+        await f.Client.SignalAsync(run, "go", "go", "m1");
+        await WaitState(f, run, "needs_attention");
+        Assert.Equal(RunwickErrorCodes.WorkflowReplayMismatch, (await Read(f, run)).Head.ErrorCode);
+        Assert.Equal(1, scripts.Count("price"));
+    }
+
+    [Fact]
+    [Trait("Case", "WF04")]
+    public async Task Exhausting_a_reusable_step_parks_without_spending_another_invocation()
+    {
+        await using var f = Start(maxExecutions: 2);
+        var scripts = f.Scripts;
+        scripts.Hit("busy");
+        scripts.Scripts["order"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("price", new Price<int>(scripts), 7);
+            return "unreachable";
+        };
+        var run = (await f.H.StartAsync(new SuiteWorkflow("order"))).RunId;
+        await WaitState(f, run, "needs_attention");
+        Assert.Equal(RunwickErrorCodes.WorkflowStepRetriesExhausted, (await Read(f, run)).Head.ErrorCode);
+        Assert.Equal((3, 1), (scripts.Count("price"), scripts.Count("invoke:order")));
+        Assert.Equal(3, Assert.Single((await Read(f, run)).Steps).Attempts);
+    }
+
     sealed class DelayedQuote(SuiteScripts scripts) : IWorkflowStep<Dictionary<string, int>, int>
     {
         public Task<StepResult<int>> RunAsync(Dictionary<string, int> input, IStepContext context)
