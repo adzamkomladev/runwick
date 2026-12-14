@@ -53,6 +53,7 @@ internal sealed class WorkflowContext : IWorkflowContext
     readonly Dictionary<string, bool> _decisions = new(StringComparer.Ordinal);
     readonly List<SavedStep> _markers = [];
     readonly List<string> _frontier = []; // results the handler has been given that no later result already depended on (24 §19.8)
+    readonly HashSet<string> _replacedBeforeDelivery = new(StringComparer.Ordinal);
     readonly HandlerPump _pump;
     readonly Dictionary<string, byte[]?> _values = new(StringComparer.Ordinal); // step results read ahead, dropped once handed over
     readonly Dictionary<string, Task<IReadOnlyDictionary<string, byte[]>?>> _reading = new(StringComparer.Ordinal); // values a read is fetching
@@ -201,15 +202,37 @@ internal sealed class WorkflowContext : IWorkflowContext
             if (reset)
             {
                 _frontier.Clear();
+                _replacedBeforeDelivery.Clear();
             }
             else if (dependsOn is { Count: > 0 })
             {
-                var replaced = dependsOn.ToHashSet(StringComparer.Ordinal);
-                _frontier.RemoveAll(replaced.Contains);
+                // Replay may deliver a descendant before its recorded prerequisites.
+                // Retire its incoming edges even when the descendant itself was
+                // already replaced, so a reversed chain still has a single tip.
+                foreach (var dependency in dependsOn)
+                {
+                    if (!_delivered.Contains(dependency))
+                    {
+                        _replacedBeforeDelivery.Add(dependency);
+                    }
+                }
+
+                if (dependsOn.Count == 1)
+                {
+                    _frontier.Remove(dependsOn[0]);
+                }
+                else
+                {
+                    var replaced = dependsOn.ToHashSet(StringComparer.Ordinal);
+                    _frontier.RemoveAll(replaced.Contains);
+                }
             }
 
-            _frontier.Remove(id);
-            _frontier.Add(id);
+            if (!_replacedBeforeDelivery.Remove(id))
+            {
+                _frontier.Remove(id);
+                _frontier.Add(id);
+            }
         }
     }
 

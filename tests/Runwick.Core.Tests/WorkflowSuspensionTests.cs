@@ -476,6 +476,39 @@ public sealed class WorkflowSuspensionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reordered_recovery_does_not_restore_replaced_ancestors_or_cut_a_single_dependency(bool deferred)
+    {
+        var chain = Ids[..(WorkflowValues.MaxDependencies + 2)];
+        var live = new MemoryStore();
+        Assert.Equal(InvocationKind.Completed, (await Invoke(Snapshot(), live, async wf =>
+        {
+            foreach (var key in chain)
+            {
+                await wf.StepAsync("part", () => Task.FromResult(1), key: key);
+            }
+
+            return "done";
+        })).Kind);
+
+        // The latest result already represents every earlier link. Handing
+        // those links over afterwards must not turn a sequence into a wide join.
+        var recovered = new MemoryStore { OnRead = From(live) };
+        var outcome = await Invoke(deferred ? Deferred(live) : Saved(live), recovered, async wf =>
+        {
+            foreach (var key in chain.Reverse())
+            {
+                await wf.StepAsync<int>("part", () => throw new InvalidOperationException("repeated body"), key: key);
+            }
+
+            return await wf.StepAsync("publish", () => Task.FromResult("done"));
+        });
+        Assert.Equal(InvocationKind.Completed, outcome.Kind);
+        Assert.Equal([live.Saved[^1].StepId], Assert.Single(recovered.Saved).Step!.DependsOn!);
+    }
+
     [Fact]
     public async Task A_removed_saved_step_or_wait_is_a_replay_mismatch_and_no_new_effect_starts()
     {
