@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -397,6 +398,34 @@ public abstract class WorkflowContractTestsBase
         }
 
         Assert.Equal(0, scripts.Count("after")); // parked before the effect after the wait
+    }
+
+    [Fact]
+    [Trait("Case", "WF27")]
+    public async Task Changing_only_the_trace_context_reuses_the_checkpoint_and_child()
+    {
+        await using var f = await Start("wf_trace");
+        var scripts = new SuiteScripts();
+        var traces = new System.Collections.Concurrent.ConcurrentQueue<ActivityTraceId>();
+        scripts.Scripts["trace"] = async (_, wf, _) =>
+        {
+            using var scope = new Activity("test.replay").SetIdFormat(ActivityIdFormat.W3C)
+                .SetParentId(ActivityTraceId.CreateRandom(), ActivitySpanId.CreateRandom(), ActivityTraceFlags.Recorded).Start();
+            traces.Enqueue(scope.TraceId);
+            var value = await wf.StepAsync("key", () => Task.FromResult(scripts.Hit("key")));
+            await wf.RunJobAsync("receipt", new WorkJob("receipt"));
+            return $"saved:{value}";
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("trace"))).RunId;
+        Assert.Equal("saved:1", (await Result(w, run)).Value);
+        Assert.Equal(2, traces.Distinct().Count());
+        Assert.Equal(1, scripts.Count("key"));
+        Assert.Equal(1, w.Script.InvocationsOf("receipt"));
+        var saved = await Read(w, run);
+        Assert.Single(saved.Attempts);
+        Assert.Single(saved.Waits, wait => wait.Kind == "job" && wait.State == "resolved");
     }
 
     [Fact]

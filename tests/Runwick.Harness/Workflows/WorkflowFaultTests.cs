@@ -246,6 +246,38 @@ public abstract class WorkflowFaultTestsBase
         Assert.Equal(2 + 3, jobs.Items.Count); // unrelated-7, receipt-o-7 and the three activations
     }
 
+    [Fact]
+    [Trait("Case", "WF25")]
+    public async Task An_approval_after_the_charge_but_before_the_wait_is_consumed_once_after_a_process_kill()
+    {
+        await using var f = await Start("wf_early");
+        var dir = Directory.CreateTempSubdirectory("runwick-wf25-").FullName;
+        await using var reader = Reader(f, dir);
+        var client = Client(reader);
+        var a = await PeerWorker(f, "peer-a", dir, DrillOptions.BeforeNextStep);
+        var run = (await client.StartAsync(new DrillOrder("early", Full: true, CorrelateApproval: true), ct: Ct)).RunId;
+        await a.WaitForEventAsync("atBarrier", e => e.Body["action"]?.GetValue<string>() == "KillProcess", Long);
+        var before = await Read(reader, run);
+        Assert.Equal(["charge|succeeded|1"], Steps(before));
+        Assert.Empty(before.Waits);
+        // The service has issued the charge ID, but the workflow has not yet
+        // declared its one-shot wait. Persist the approval in that interval.
+        var address = Assert.Single(FakeService.Effects(dir)).Split('|')[^1];
+        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "approval", "yes", "early-1", address, Ct)).Disposition);
+        Assert.Null(Assert.Single((await Read(reader, run)).Inbox).ConsumedByWait);
+        a.Kill();
+        Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(run, "approval", "no", "early-1", address, Ct)).Disposition);
+        _ = await PeerWorker(f, "peer-b", dir);
+        var outcome = await client.WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct);
+        Assert.Equal(WorkflowOutcomeStatus.Completed, outcome.Status);
+        Assert.StartsWith(address + ":yes+shipment-", outcome.Value, StringComparison.Ordinal);
+        var saved = await Read(reader, run);
+        var wait = Assert.Single(saved.Waits, w => w.Kind == "event");
+        Assert.Equal("resolved", wait.State);
+        Assert.Equal(wait.WaitId, Assert.Single(saved.Inbox).ConsumedByWait);
+        Assert.Single(FakeService.Invocations(dir), s => s.StartsWith("charge|", StringComparison.Ordinal));
+    }
+
     // ------------------------------------------------------------------ WF11: reply lost after commit, then the same command
 
     static WorkerHost Host(DriverFixture f, SuiteScripts scripts, string identity = "worker") =>

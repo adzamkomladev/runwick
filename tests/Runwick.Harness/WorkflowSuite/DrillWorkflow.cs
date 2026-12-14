@@ -11,7 +11,7 @@ namespace Runwick.Harness.Workflows;
 /// <see cref="Probe"/> sends the calls to the non-idempotent probe instead of the idempotent service.
 /// </summary>
 [WorkflowName("drill.order")]
-public sealed record DrillOrder(string OrderId, bool Probe = false, bool Full = false) : IWorkflow<string>;
+public sealed record DrillOrder(string OrderId, bool Probe = false, bool Full = false, bool CorrelateApproval = false) : IWorkflow<string>;
 
 /// <summary>
 /// Per-process drill settings. <see cref="KillAt"/> names the handler point where this process stops for good (it reports the point
@@ -105,7 +105,7 @@ internal sealed class DrillOrderHandler(DrillOptions options) : IWorkflowHandler
         var approval = "none";
         if (input.Full)
         {
-            approval = (await wf.WaitForEventAsync<string>("approval").ConfigureAwait(false)).Value!;
+            approval = (await wf.WaitForEventAsync<string>("approval", correlationId: input.CorrelateApproval ? charge : null).ConfigureAwait(false)).Value!;
             var shipments = await Task.WhenAll(
                 wf.StepAsync("shipment", s => Task.FromResult(FakeService.Call(options.Directory, "shipment", s.IdempotencyKey, input.Probe)), key: "a"),
                 wf.StepAsync("shipment", s => s.Attempt == 1
