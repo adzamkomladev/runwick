@@ -978,7 +978,10 @@ public sealed class RedisWorkflowTests
     {
         await using var f = await Start("wf_retday");
         await using var w = Host(f, new SuiteScripts());
-        await w.StartAsync();
+        // Register without starting the background cleanup loop. A concurrent
+        // batch between backdating progress and planting the interrupted
+        // expiry fields would close the same synthetic day twice.
+        Assert.Null(await Client(w).GetAsync(new WorkflowRunId(Guid.CreateVersion7())));
         var retention = (IRetentionStore)w.Services.GetRequiredService<IRunwickStore>();
         var limits = new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10));
         Assert.Equal("done", (await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, limits, Ct)).Status);
