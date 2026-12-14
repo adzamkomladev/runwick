@@ -66,15 +66,7 @@ dotnet "$dll" wf --scenario soak --store "$store" "${args[@]}" --seconds "$secon
 uptime > "$out/load-end"
 echo "$rc" > "$out/exit-code"
 if ((rc)); then tail -40 "$out/run.log" >&2; exit "$rc"; fi
-jq -e --arg store "$store" --argjson seconds "$seconds" '
-  .store == $store and .scenario == "soak" and .exitCode == 0 and .safety.pass == true
-  and .elapsedSeconds >= $seconds and .safety.liveActivations == 0
-  and (.epochs | length) > 0 and .completedPairs == ([.epochs[].pairs] | add)
-  and .safety.storeCompleted == .completedPairs + (.epochs | length)
-  and (.checkpoints as $k | all(.epochs[]; .staleRefused == true and .attempts == $k + 3
-    and .prefixBodies == $k and .disconnectedCheckpointSpans == 0 and .replayedPrefixBodies == 0
-    and .pairs > 0 and .ordinaryBodies == .pairs and .workflowBodies == 2 * .pairs and .reexecuted == 0
-    and .cleanupBatches > 0 and .checkpointSpans > 0))
-  and (if $seconds == 86400 then .fullProfile == true and .firstDetailExpired == true
-    and .firstRemainingRecords == 0 and .checkpoints == 1000 and (.epochs | length) >= 2 else .fullProfile == false end)
-' "$out/result.json"
+ledgers=("$out"/result.json.workers-*/epochs.jsonl)
+[[ ${#ledgers[@]} == 1 && -s ${ledgers[0]} ]] || { echo "missing or ambiguous epoch ledger" >&2; exit 1; }
+jq -e --arg store "$store" --argjson seconds "$seconds" --slurpfile ledger "${ledgers[0]}" \
+  -f "$root/eng/bench-compare/wf-soak.jq" "$out/result.json"

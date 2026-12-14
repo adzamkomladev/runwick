@@ -1,0 +1,28 @@
+# Validate the frozen worker ledger independently of the final safety flag.
+def positive: type == "number" and isfinite and . > 0;
+def count: positive and floor == .;
+def utc: sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601;
+($seconds == 86400) as $full |
+(if $full then 1000 else 12 end) as $k |
+($ledger | length) as $n |
+($full or $seconds == 60)
+and .store == $store and .scenario == "soak" and .exitCode == 0 and .safety.pass == true
+and .requestedSeconds == $seconds and .slots == 4 and .checkpoints == $k
+and (.elapsedSeconds | positive) and .elapsedSeconds >= $seconds and .safety.liveActivations == 0
+and .epochs == $ledger and $n >= (if $full then 2 else 1 end)
+and ($ledger | map(.canary) | unique | length) == $n
+and all(range($n); . as $i | $ledger[$i] |
+  .epoch == $i + 1 and (.canary | type == "string" and test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"))
+  and (.startedUtc | utc) > (if $i == 0 then 0 else ($ledger[$i-1].startedUtc | utc) end)
+  and (.elapsedSeconds | positive) and ($i == 0 or .elapsedSeconds > $ledger[$i-1].elapsedSeconds)
+  and .staleRefused == true and .attempts == $k + 3
+  and .prefixBodies == $k and .disconnectedCheckpointSpans == 0 and .replayedPrefixBodies == 0
+  and (.pairs | count) and .ordinaryBodies == .pairs and .workflowBodies == 2 * .pairs and .reexecuted == 0
+  and (.workerRssMiB | positive) and (.cleanupRows == 0 or (.cleanupRows | count))
+  and .cleanupBatches == ((.pairs / 20 | floor) + 1) and .checkpointSpans == .workflowBodies + 1)
+and .completedPairs == ([$ledger[].pairs] | add)
+and .safety.storeCompleted == .completedPairs + $n and .counters.started == .safety.storeCompleted
+and .counters["signals:accepted"] == $n and .counters["signals:duplicate"] == $n
+and .counters["interventions:applied"] == 2 * $n and .counters["interventions:refused"] == $n
+and $ledger[-1].elapsedSeconds >= $seconds and $ledger[-1].elapsedSeconds <= .elapsedSeconds
+and .fullProfile == $full and ($full == false or (.firstDetailExpired == true and .firstRemainingRecords == 0))
