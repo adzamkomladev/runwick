@@ -446,6 +446,17 @@ disabled showed an em dash on failed attempts. SQLite Chromium produced
 
 ## WF22 measurement integrity
 
+`a19a1c83` checks each A–G plan against the wrapper, including the
+baseline and arms, before comparing it with the ledger. Synthetic quick,
+full and sustained C checks caught omissions even when a plan and its
+ledger lost the same arm. B and F now share exact finish checks. E checks
+the number of resumes in both phases against the checkpoint and fan-out
+profile. G validates both offer phases, the interruption window and the
+restart delay. An explicit provider refusal counts toward offered demand;
+an offer skipped at the harness concurrency cap does not. Quick and full
+G fixtures accepted reconciled refusals and rejected skips, invalid rates,
+counts and timings. These are harness checks, not recovery measurements.
+
 `8885bdb8` gives each wrapper invocation a private PostgreSQL or Redis
 container on a dynamic loopback port by default. With a stub workload, real
 PostgreSQL 18 and Redis 8.2 started, passed readiness, supplied the mapped
@@ -669,6 +680,32 @@ claim trace showed a full hash read; the new trace showed a keys-only read,
 with maxima 12 and 3 for `one|two` and `one`. The management read still
 returned all 15 attempts. Reclaim, resolution and safety passed 26/26.
 The number of fields read still grows with the number of attempts.
+
+### A: ordinary-job controls
+
+The [frozen report](workflows-base.md#12-wf22-performance) marked A as
+passing. Its [PostgreSQL](evidence/wf22/postgres-a/),
+[SQLite](evidence/wf22/sqlite-a/) and [Redis](evidence/wf22/redis-a/)
+raw files are from `63a98ca7`. At 200 offers/s, all three control builds
+refused work in rounds two and three. The table shows `failedDispatch` by
+round; every recorded refusal was `local_capacity_exceeded`.
+
+| Store | v0.3.0 control | Unregistered | Registered, idle |
+|---|---|---|---|
+| PostgreSQL | 0 / 104 / 34 | 0 / 0 / 0 | 0 / 0 / 0 |
+| SQLite | 0 / 104 / 214 | 0 / 0 / 0 | 0 / 0 / 9 |
+| Redis | 0 / 103 / 37 | 35 / 0 / 13 | 0 / 404 / 588 |
+
+Independent reconciliation of the 81 raw samples agreed with the updated
+summary on every rejection and eligible pair. All 54 drains were complete.
+Eleven of 27 live arms refused at least one offer. Only round one can
+support any matched comparisons. Redis has no refusal-free unregistered
+pair. Its registered-idle arm had 404 refusals against **103** in round
+two and 588 against **37** in round three. Comparing 404 with 37 mixes
+rounds. The 64-slot SQLite drain medians (0.874 and 0.782) also fall below
+the proposed 0.95 threshold, as do the PostgreSQL 16-slot idle and 64-slot
+unregistered medians. **A remains unqualified**: three noisy pairs and
+an unsustained live control cannot establish the overhead budget.
 
 ### SQL B: short drain comparison
 
