@@ -19,9 +19,9 @@
 # --sustained: C only, at least three fresh-store windows per arm, each with a 5 min warm-up and 15 min measurement.
 # WF22_PRODUCER_CALLS: C only. Sustained uses the public producer default (8);
 # short screens retain the historical workload setting (2). Keep tuned runs separate.
-# --quick: smoke sizes (seconds, not a screen). Stores: PostgreSQL in container runwick-wf22-pg (postgres:18, 127.0.0.1:56496, password
-# pg), Redis in runwick-wf22-redis (AOF always profile, 127.0.0.1:56395); either is started when missing and removed at the end if this
-# script started it. SQLite uses a fresh file per run under WF22_SQLITE_DIR (default $TMPDIR).
+# --quick: smoke sizes (seconds, not a screen). Each invocation owns a private PostgreSQL 18 or Redis 8.2 AOF-always
+# container unless WF22_PG or WF22_REDIS points to a dedicated benchmark server. SQLite uses a fresh file per run
+# under WF22_SQLITE_DIR (default $TMPDIR).
 #
 # Environment: WF22_DLL (candidate Runwick.Workloads.dll, default this checkout's Release build), WF22_CONTROL_DLL (scenario a; default:
 # build tag v0.3.0 in a detached git worktree at WF22_CONTROL_DIR, default ~/.cache/runwick-wf22/control-v0.3.0), WF22_RATE (c, g; default 200),
@@ -72,30 +72,45 @@ rate=${WF22_RATE:-200}; slots=${WF22_SLOTS:-16}
 
 # ---- store
 started=""
+cleanup() {
+  if [[ -n $started ]]; then
+    docker logs --tail 200 "$started" > "$evidence/server.log" 2>&1 || true
+    docker rm -fv "$started" >/dev/null || true
+  fi
+}
+trap cleanup EXIT
 store_args=()
 case $store in
   postgres)
-    pg=${WF22_PG:-"Host=127.0.0.1;Port=56496;Username=postgres;Password=pg;Database=postgres;Timeout=30;Command Timeout=300"}
-    if ! docker ps --format '{{.Names}}' | grep -qx runwick-wf22-pg; then
-      docker rm -fv runwick-wf22-pg >/dev/null 2>&1
-      docker run -d --name runwick-wf22-pg -e POSTGRES_PASSWORD=pg -p 127.0.0.1:56496:5432 postgres:18 -c max_connections=400 >/dev/null
-      started=runwick-wf22-pg
-      for _ in $(seq 120); do docker exec runwick-wf22-pg pg_isready -U postgres -q && break; sleep .5; done; sleep 2
+    pg=${WF22_PG:-}
+    if [[ -z $pg ]]; then
+      started=$(docker run -d -e POSTGRES_PASSWORD=pg -p 127.0.0.1::5432 postgres:18 -c max_connections=400) || exit 2
+      port=$(docker port "$started" 5432/tcp | cut -d: -f2) || exit 2
+      pg="Host=127.0.0.1;Port=$port;Username=postgres;Password=pg;Database=postgres;Timeout=30;Command Timeout=300"
+      ready=(pg_isready -q -h 127.0.0.1 -U postgres)
     fi
     store_args=(--conn "$pg") ;;
   redis)
-    if ! docker ps --format '{{.Names}}' | grep -qx runwick-wf22-redis; then
-      docker rm -fv runwick-wf22-redis >/dev/null 2>&1
-      docker run -d --name runwick-wf22-redis -p 127.0.0.1:56395:6379 redis:8.2-alpine redis-server --appendonly yes --appendfsync always \
-        --no-appendfsync-on-rewrite no --maxmemory-policy noeviction --aof-load-truncated no --save "" >/dev/null
-      started=runwick-wf22-redis
-      for _ in $(seq 60); do docker exec runwick-wf22-redis redis-cli ping 2>/dev/null | grep -q PONG && break; sleep .5; done
+    redis=${WF22_REDIS:-}
+    if [[ -z $redis ]]; then
+      started=$(docker run -d -p 127.0.0.1::6379 redis:8.2-alpine redis-server --appendonly yes --appendfsync always \
+        --no-appendfsync-on-rewrite no --maxmemory-policy noeviction --aof-load-truncated no --save "") || exit 2
+      port=$(docker port "$started" 6379/tcp | cut -d: -f2) || exit 2
+      redis="127.0.0.1:$port"
+      ready=(redis-cli -e ping)
     fi
-    store_args=(--redis "${WF22_REDIS:-127.0.0.1:56395}") ;;
+    store_args=(--redis "$redis") ;;
   sqlite) store_args=(--sqlite-dir "${WF22_SQLITE_DIR:-${TMPDIR:-/tmp}}") ;;
 esac
-cleanup() { [[ -n $started ]] && docker rm -fv "$started" >/dev/null 2>&1; }
-trap cleanup EXIT
+if [[ -n $started ]]; then
+  [[ $port =~ ^[1-9][0-9]*$ ]] || exit 2
+  docker inspect --format '{{.Image}} {{json .Args}}' "$started" > "$evidence/server" || exit 2
+  for _ in {1..120}; do
+    docker exec "$started" "${ready[@]}" >/dev/null 2>&1 && break
+    sleep .5
+  done
+  docker exec "$started" "${ready[@]}" >/dev/null || exit 2
+fi
 
 # ---- scenario a control: the v0.3.0 tag, built once in its own detached worktree
 control_dll() {
