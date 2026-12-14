@@ -268,11 +268,11 @@ internal sealed class WfProbe : IDisposable
 /// <list type="bullet">
 /// <item><c>--scenario b --arm job|wf [--steps k] --n N [--viewers v --poll-s 5]</c>: drain N preloaded jobs or N preloaded runs of k
 /// steps with 128-byte results. Viewers (scenario F) poll the workflow list and a run detail while the drain runs.</item>
-/// <item><c>--scenario c --arm job|wf --rate r --seconds s [--warmup-s w] [--body-ms 0|10]</c>: open-loop offers on a fixed schedule;
+/// <item><c>--scenario c --arm job|wf|mixed --rate r --seconds s [--warmup-s w] [--body-ms 0|10]</c>: open-loop offers on a fixed schedule;
 /// latency is from the scheduled offer to the confirmed completion; offers are reconciled by identity.</item>
-/// <item><c>--scenario d --parked N [--due 100] [--lead-s 20] [--early-signals k]</c>: N parked runs (event wait with a 1 h timeout),
+/// <item><c>--scenario d --parked N [--due 100] [--lead-s 20] [--early-signals k]</c>: N parked runs (event wait with a 24 h timeout),
 /// then the same number of runs due at one instant; wake-to-ready from the engine's wake delay (store times).</item>
-/// <item><c>--scenario e --checkpoints k --runs m</c>: m runs park after k steps; a fresh host on the same store resumes them (cold),
+/// <item><c>--scenario e --checkpoints k --runs m [--fan-out width]</c>: m runs park after k steps; a fresh host resumes them (cold),
 /// then they park again and resume in the same host (warm).</item>
 /// <item><c>--scenario g --rate r [--overload 1.5] [--overload-s 60] [--recover-s 120] [--kill-at-s 30]</c>: two worker child
 /// processes; offers at 150% then 100% of r; one worker is killed (SIGKILL) and replaced; drain and reconcile.</item>
@@ -683,6 +683,12 @@ internal static class WorkflowBench
         var rate = a.Double("rate", 100);
         var seconds = a.Double("seconds", 60);
         var warmup = a.Double("warmup-s", Math.Min(10, seconds / 5));
+        if (arm is not ("job" or "wf" or "mixed") || !double.IsFinite(rate * seconds) || rate <= 0 || seconds <= 0
+            || !double.IsFinite(warmup) || warmup < 0 || warmup >= seconds || rate * seconds < 1)
+        {
+            throw new ArgumentException("C needs a job, wf or mixed arm, at least one offer and a positive measurement window.");
+        }
+
         var payload = a.Int("payload", 1024);
         await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
         var sp = setup.Provider;
@@ -732,17 +738,49 @@ internal static class WorkflowBench
         result["latencies"] = probe.LatenciesJson();
         var safety = await SafetyAsync(sp, probe, accepted - jobs.Count, arm == "job" ? 0 : a.Int("steps", 1), a).ConfigureAwait(false);
         result["safety"] = safety;
-        if (arm == "mixed")
+        var workflows = offers.Accepted.Where(o => !IsJob(o.Key)).Select(o => o.Value).ToHashSet();
+        var accounted = drained && accepted > 0 && accepted == jobs.Count + workflows.Count && !jobs.Overlaps(workflows)
+            && offers.Unknown.IsEmpty && Num(rec, "remaining") == 0 && Num(rec, "measuredOffers") > 0;
+        if (arm != "job" && drained)
         {
-            result["rssMiBPerSecond"] = rss;
+            // A matching count can hide a missing ID and an unexpected completion.
+            // Page only after drain: the completed set is then stable, and the scan
+            // cannot affect measured throughput or claim loss from a moving cursor.
+            var session = sp.GetRequiredService<IManagementSession>();
+            var missing = new HashSet<Guid>(workflows);
+            long unexpected = 0;
+            string? cursor = null;
+            do
+            {
+                var query = new WorkflowListQuery(State: "completed", Limit: 200, Cursor: cursor);
+                var page = await BenchMode.RetryBudgetAsync(() => session.ListWorkflowsAsync(Reader, query)).ConfigureAwait(false);
+                unexpected += page.Items.Count(run => !missing.Remove(run.RunId));
+                cursor = page.Next;
+            }
+            while (cursor is not null);
+
+            safety["acceptedWorkflowIdsMissing"] = missing.Count;
+            safety["unexpectedOrRepeatedWorkflowIds"] = unexpected;
+            accounted &= missing.Count == 0 && unexpected == 0 && workflows.SetEquals(probe.CompletedAt.Keys)
+                && Num(safety, "storeCompleted") == workflows.Count;
+        }
+
+        if (arm != "wf")
+        {
             var finished = jobs.Count(probe.JobFinishedAt.ContainsKey);
             safety["ordinaryJobsAccepted"] = jobs.Count;
             safety["ordinaryJobsFinished"] = finished;
-            safety["pass"] = safety["pass"]!.GetValue<bool>() && jobs.Count > 0 && jobs.Count < accepted
-                && finished == jobs.Count && accepted == offers.Scheduled.Count && Num(rec, "remaining") == 0
-                && Num(safety, "storeCompleted") == accepted - jobs.Count && LoadHandler.Returned == jobs.Count;
+            accounted &= jobs.Count > 0 && finished == jobs.Count && LoadHandler.Returned == jobs.Count;
             safety["ordinaryBodiesReturned"] = LoadHandler.Returned;
         }
+
+        if (arm == "mixed")
+        {
+            result["rssMiBPerSecond"] = rss;
+            accounted &= workflows.Count > 0 && accepted == offers.Scheduled.Count;
+        }
+
+        safety["pass"] = safety["pass"]!.GetValue<bool>() && accounted;
         await StopAsync(hosted).ConfigureAwait(false);
         return drained ? 0 : 1;
     }

@@ -65,13 +65,16 @@ def value(j, path, label):
 rows = {}
 bad = []
 plan_path = os.path.join(d, "plan.json")
-if os.path.exists(plan_path):
-    plan = json.load(open(plan_path))
-    expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for arm in arms
-                       for i in range(1, meta["pairs"] + 1))
-    actual = Counter((r["round"], r["test"], r["arm"], r["baseline"]) for r in runs)
-    if actual != expected or len({r["file"] for r in runs}) != len(runs):
-        sys.exit(f"incomplete or duplicated WF22 ledger: missing {expected - actual}, extra {actual - expected}")
+if not os.path.exists(plan_path):
+    sys.exit("missing WF22 plan.json; use the matching harness revision for historical evidence")
+plan = json.load(open(plan_path))
+if not plan or any(not arms or len(set(arms)) != len(arms) for arms in plan.values()):
+    sys.exit("empty or duplicated WF22 plan")
+expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for arm in arms
+                   for i in range(1, meta["pairs"] + 1))
+actual = Counter((r["round"], r["test"], r["arm"], r["baseline"]) for r in runs)
+if actual != expected or len({r["file"] for r in runs}) != len(runs):
+    sys.exit(f"incomplete or duplicated WF22 ledger: missing {expected - actual}, extra {actual - expected}")
 for r in runs:
     path = os.path.join(d, r["file"])
     j = json.load(open(path)) if os.path.exists(path) else {}
@@ -82,7 +85,15 @@ for r in runs:
     replay_missing = meta["scenario"] == "e" and (
         j.get("seeded") is not True or j.get("parkedBeforeWarm") is not True
         or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics[:4] + metrics[8:]))
-    if r["rc"] != 0 or not j or recovery_missing or replay_missing or (meta["scenario"] != "a" and get(j, "safety.pass") is not True):
+    steady_missing = meta["scenario"] == "c" and (
+        j.get("arm") != r["arm"] or j.get("drained") is not True
+        or any(value(j, key, "") != 0 for key in ("reconcile.remaining", "reconcile.unknown"))
+        or (r["arm"] != "job" and any(value(j, "safety." + key, "") != 0 for key in
+                                      ("acceptedWorkflowIdsMissing", "unexpectedOrRepeatedWorkflowIds"))))
+    setup_missing = meta["scenario"] == "d" and any(
+        j.get(key) is not True for key in ("seeded", "sleepsParkedBeforeDue", "woke"))
+    if (r["rc"] != 0 or not j or recovery_missing or replay_missing or steady_missing or setup_missing
+            or (meta["scenario"] != "a" and get(j, "safety.pass") is not True)):
         bad.append(r)
     rows.setdefault(r["test"], {}).setdefault(r["arm"], []).append((r, j))
 

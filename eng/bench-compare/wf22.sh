@@ -7,9 +7,9 @@
 #   a  ordinary jobs: control (v0.3.0 tag build) vs candidate with workflows unregistered vs registered but idle;
 #      20,000 x 1 KiB drain at 16 and 64 slots, plus the steady (live) profile          metric: completionsPerSec, steady p99
 #   b  1 no-op inline step vs 1 no-op job, then 10 and 100 steps with 128-byte results     metric: jobs or workflows/s, committed steps/s
-#   c  fixed-schedule starts (open loop) vs jobs at WF22_RATE, no-op and 10 ms bodies       metric: completions/s, offer->completion p99
+#   c  fixed-rate jobs, workflows and alternating mixed offers, no-op and 10 ms bodies      metric: completions/s, offer->completion p99
 #   d  1,000 vs 100,000 parked runs, the same 100 due at once, random early signals        metric: wake-to-ready p99 (store times)
-#   e  resume after 1/10/100/1,000 checkpoints, cold (new host) and warm                     metric: signal->resume p99, bytes decoded
+#   e  resume after 1/10/100/1,000 checkpoints, plus keyed waves of 32 and 100              metric: signal->resume p99, bytes decoded
 #   f  1-step workflow drain alone vs with 20 viewers polling list + detail every 5 s        metric: throughput ratio, viewer p95/p99
 #   g  150% of WF22_RATE, then 100%, one of two worker processes SIGKILLed and replaced      metric: recovery seconds, reconcile
 #
@@ -35,12 +35,13 @@ while (($#)); do
   shift
 done
 case $store in postgres|sqlite|redis) ;; *) echo "store must be postgres, sqlite or redis" >&2; exit 2 ;; esac
+[[ $pairs =~ ^[1-9][0-9]*$ ]] || { echo "pairs must be a positive integer" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
 export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_NOLOGO=1 DOTNET_gcServer=1
 commit=$(git -C "$root" rev-parse --short HEAD)
 evidence=${evidence:-$root/docs/reports/evidence/wf22/$commit/$store-$scenario-$(date -u +%Y%m%dT%H%M%SZ)}
 mkdir -p "$evidence" || exit 2
-if [[ -e $evidence/meta.json || -e $evidence/runs.jsonl ]]; then
+if [[ -e $evidence/meta.json || -e $evidence/runs.jsonl || -e $evidence/plan.json ]]; then
   echo "evidence already exists: $evidence" >&2
   exit 2
 fi
@@ -113,7 +114,7 @@ case $scenario in
     secs=$(q 8 300); warm=$(q 2 60); crate=$(q 30 "$rate")
     for body in 0 10; do
       c="wf --scenario c --slots $slots --rate $crate --seconds $secs --warmup-s $warm --body-ms $body --drain-s $(q 30 120)"
-      tests+=("steady-r$crate-body$body|job|job=cand:$c --arm job wf=cand:$c --arm wf --steps 1")
+      tests+=("steady-r$crate-body$body|job|job=cand:$c --arm job wf=cand:$c --arm wf --steps 1 mixed=cand:$c --arm mixed --steps 1")
     done ;;
   d)
     small=$(q 200 1000); big=$(q 2000 100000)
