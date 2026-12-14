@@ -154,6 +154,7 @@ change, management and analysis passed SQLite 31/31, Redis 30/30 and
 PostgreSQL 30/31. A PostgreSQL reader failed to see expiry within a fixed
 100 ms delay. The revised test requires a prior audited value, races reads
 with cleanup until it observes expiry, and checks the audit count.
+The corrected case passed once on each store.
 
 `000bb552` holds the queue before the sleep parks, then releases it after
 the run is paused. The compensation case now sets the completed run's former
@@ -440,8 +441,11 @@ and provider tests passed 29/29. The separate WF44 pass used one million
 attribute-index entries and three real runs.
 The revised fixture also writes completed documents, attribute hashes and
 management indexes. A reduced 10,000-document check passed list, stats and
-Compare, including the 10 → 5 intersection. The full fixture requires a
-dedicated server; the reduced run does not establish WF44 at one million.
+Compare, including the 10 → 5 intersection. The full synthetic fixture
+(`3f93a5fe` over `85f10980`) passed 1/1 in 4m 51s on an isolated
+2,400 MiB Redis container with AOF always, snapshots and automatic rewrite
+disabled. The container exited without an OOM kill. This measures indexed
+queries over one million documents, not execution of one million workflows.
 The separate sparse replay check in `24d5a806` passed with 35 requested
 fields, five present across batch boundaries, and a rejected non-owner.
 
@@ -537,6 +541,28 @@ passed 19/19, including the split-tick ordering, scoped queue exclusion and
 20,050-run cases. The change in request count does not establish a latency
 improvement.
 
+[Follow-up diagnostics](evidence/workflows-post-base/f-projected.json) on
+`85f10980` used the same three-step profile. Both stores drained all 120
+runs with 360 committed steps, 20 active viewers and no read errors or
+authority losses. List/detail p95 was 788/815 ms on PostgreSQL and
+460/364 ms on Redis, above both targets. Compare p95 was 20,378 ms
+(7 calls) and 3,035 ms (9 calls) respectively. With so few calls these
+percentiles are maxima. Host load averages of 58–71 rule out attributing
+the differences to a particular change.
+
+`b126249e` added Redis current-step and history indexes. On the prior
+product, two traces found full-hash reads and a dependency assertion saw
+unrelated IDs. The updated matrix passed 83/83 including interrupted
+purges. An undo marker has ordinal −1, so index and cursor both encode
+ordinal plus one. Resuming after the marker also passed on both SQL stores.
+
+`12e98b76` skips input on Redis checkpoint, signal and status reads.
+With a 32 KiB input the old headers were 33,387 / 33,440 / 33,440 bytes.
+The new reads each fit 4 KiB and reclaim returned the original input.
+The wider selection passed 46/48; two synthetic midnight cases saw
+duplicate summary dates. `48a2e111` registers the application without a
+background cleaner during backdating. All three day counts then passed.
+
 ### G: overload and recovery
 
 `7a4a626d` samples saved steps by reconciled ID. The producer's worker
@@ -551,12 +577,28 @@ overload and 1 s after the kill. The latter precedes replacement readiness;
 this measures queue depth, not restoration of worker capacity. Two invalid
 profiles failed before spawning and the summary rejected 32 mutated cases.
 
+### Mixed fault soak
+
+`0606b3b5` adds `bash eng/bench-compare/wf-soak.sh STORE NEW_DIR [--quick]`.
+The 60-second checks each completed two restart epochs: SQLite 50 pairs,
+PostgreSQL 42 and Redis 48. A separate SQLite canary committed 1,000 prefix
+bodies with the listener disconnected, recorded zero checkpoint spans
+during that interval and repeated zero prefix bodies after restart. Both
+workflows completed and no live activation remained.
+
+The final physical-pruning assertion was present on the Redis quick run
+and SQLite canary only. They retained 37 and 2,013 records respectively,
+as expected before the one-hour retention horizon. Only a full 24-hour
+run can pass the extended profile, which requires the first completed
+canary to be marked expired with zero remaining detail records. These
+closed-loop checks do not qualify open-loop admission.
+
 ## Remaining gates
 
 Follow [handoff §18](workflows-base.md#18-known-gaps-and-residual-risks) and the
 [qualification plan](../plans/durable-workflows-test-plan.md). Outstanding
 work includes the complete same-build matrix, management surfaces and audit
-coverage, the Redis million-run case, retention and restore, telemetry cost,
+coverage, retention and restore, telemetry cost,
 provider-specific B–F bottlenecks, mixed-load and fault soaks, reference-host
 pairs, packaging, upgrade and rollback. A passing subset or a retry does not
 clear these gates.

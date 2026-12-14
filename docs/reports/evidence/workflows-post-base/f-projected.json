@@ -1,0 +1,198 @@
+{
+  "commit": "85f10980e92ea2b237c31a86fcffb6c31235574d",
+  "profile": "120 workflows, 3 steps, 10 ms bodies, 4 slots, 20 viewers polling every second",
+  "postgres": {
+    "startedUtc": "2026-12-14T13:07:41.7572899+00:00",
+    "slots": 4,
+    "n": 120,
+    "steps": 3,
+    "versions": 2,
+    "completed": 120,
+    "committedSteps": 360,
+    "completionsPerSec": 1.9,
+    "drained": true,
+    "exitCode": 0,
+    "viewers": {
+      "viewers": 20,
+      "active": 20,
+      "readErrors": 0,
+      "complete": true,
+      "calls": {
+        "compare": {
+          "count": 7,
+          "p50": 11069.725,
+          "p95": 20378.174,
+          "p99": 20378.174,
+          "max": 20378.174,
+          "mean": 9290.05
+        },
+        "nextPage": {
+          "count": 880,
+          "p50": 326.372,
+          "p95": 837.54,
+          "p99": 1217.837,
+          "max": 1361.768,
+          "mean": 388.593
+        },
+        "timeline": {
+          "count": 440,
+          "p50": 322.685,
+          "p95": 770.253,
+          "p99": 1255.097,
+          "max": 1512.621,
+          "mean": 378.943
+        },
+        "stats": {
+          "count": 62,
+          "p50": 657.635,
+          "p95": 1565.724,
+          "p99": 2173.216,
+          "max": 2173.216,
+          "mean": 771.529
+        },
+        "detail": {
+          "count": 890,
+          "p50": 294.644,
+          "p95": 814.776,
+          "p99": 1197.577,
+          "max": 1707.985,
+          "mean": 351.496
+        },
+        "list": {
+          "count": 890,
+          "p50": 305.129,
+          "p95": 787.66,
+          "p99": 1154.094,
+          "max": 1726.269,
+          "mean": 358.81
+        }
+      },
+      "errors": {}
+    },
+    "safety": {
+      "settleSeconds": 0.3,
+      "runStates": {
+        "completed": 120
+      },
+      "activationJobsLive": {
+        "pending": 0,
+        "scheduled": 0,
+        "reserved": 0,
+        "running": 0
+      },
+      "expectedCompleted": 120,
+      "observedCompleted": 120,
+      "storeCompleted": 120,
+      "stuckEligibleRuns": 0,
+      "orphanActivations": 0,
+      "lostCommittedEffects": 0,
+      "sampledRuns": 20,
+      "sampledRunsShort": 0,
+      "acceptedNeverCompleted": 0,
+      "doubleResolutions": 0,
+      "stepBodiesReexecuted": 0,
+      "completionSeenTwice": 0,
+      "pass": true,
+      "authorityLost": 0,
+      "renewed": 0
+    },
+    "rawSha256": "79a1efba442dae86a3285749e244741254e02914358cdc9200985065d1e1692b"
+  },
+  "redis": {
+    "startedUtc": "2026-12-14T13:08:56.4627887+00:00",
+    "slots": 4,
+    "n": 120,
+    "steps": 3,
+    "versions": 2,
+    "completed": 120,
+    "committedSteps": 360,
+    "completionsPerSec": 7.6,
+    "drained": true,
+    "exitCode": 0,
+    "viewers": {
+      "viewers": 20,
+      "active": 20,
+      "readErrors": 0,
+      "complete": true,
+      "calls": {
+        "compare": {
+          "count": 9,
+          "p50": 1630.114,
+          "p95": 3034.936,
+          "p99": 3034.936,
+          "max": 3034.936,
+          "mean": 1714.031
+        },
+        "nextPage": {
+          "count": 230,
+          "p50": 40.341,
+          "p95": 127.402,
+          "p99": 184.233,
+          "max": 257.492,
+          "mean": 53.164
+        },
+        "timeline": {
+          "count": 115,
+          "p50": 42.958,
+          "p95": 165.378,
+          "p99": 200.636,
+          "max": 386.588,
+          "mean": 59.566
+        },
+        "stats": {
+          "count": 16,
+          "p50": 360.66,
+          "p95": 1676.983,
+          "p99": 1676.983,
+          "max": 1676.983,
+          "mean": 462.386
+        },
+        "detail": {
+          "count": 305,
+          "p50": 65.95,
+          "p95": 363.589,
+          "p99": 530.565,
+          "max": 553.504,
+          "mean": 107.97
+        },
+        "list": {
+          "count": 305,
+          "p50": 74.388,
+          "p95": 459.734,
+          "p99": 572.269,
+          "max": 580.812,
+          "mean": 131.535
+        }
+      },
+      "errors": {}
+    },
+    "safety": {
+      "settleSeconds": 0.5,
+      "runStates": {
+        "completed": 120
+      },
+      "activationJobsLive": {
+        "pending": 0,
+        "scheduled": 0,
+        "reserved": 0,
+        "running": 0
+      },
+      "expectedCompleted": 120,
+      "observedCompleted": 120,
+      "storeCompleted": 120,
+      "stuckEligibleRuns": 0,
+      "orphanActivations": 0,
+      "lostCommittedEffects": 0,
+      "sampledRuns": 20,
+      "sampledRunsShort": 0,
+      "acceptedNeverCompleted": 0,
+      "doubleResolutions": 0,
+      "stepBodiesReexecuted": 0,
+      "completionSeenTwice": 0,
+      "pass": true,
+      "authorityLost": 0,
+      "renewed": 0
+    },
+    "rawSha256": "84edfd7325fa222c55f3ac68bf8c314c0320099464ae750a0d6b491d544fb98e"
+  }
+}

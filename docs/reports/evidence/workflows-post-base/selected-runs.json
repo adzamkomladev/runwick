@@ -1517,5 +1517,126 @@
       "Passed": 3
     },
     "failures": []
+  },
+  "retention/Sqlite.trx": {
+    "start": "2026-12-14T14:08:21.7215797+01:00",
+    "finish": "2026-12-14T14:08:35.7725408+01:00",
+    "sha256": "1479db7580c2378c03df24dae979f4b57301ddf4f64ca54e5fa1c3e876b045ad",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "retention/Redis.trx": {
+    "start": "2026-12-14T14:09:14.9397536+01:00",
+    "finish": "2026-12-14T14:09:27.2321110+01:00",
+    "sha256": "cc989f6b2d1c2a8bbd1172faa70bead19b7458b1ba47d805b82ed8a1212fe43d",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "retention/Postgres.trx": {
+    "start": "2026-12-14T14:07:34.7816190+01:00",
+    "finish": "2026-12-14T14:07:46.1217987+01:00",
+    "sha256": "a1f0b2645abfe37de6d517bf430a5dea916701864870d2cfd55cf374aad88908",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "million/attempt5/wf44-million.trx": {
+    "start": "2026-12-14T14:07:38.1981866+01:00",
+    "finish": "2026-12-14T14:12:36.1743087+01:00",
+    "sha256": "9eb93090a1cee70de9bb149410705c1f0165434a0e01848f703899c5a10f6bab",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "retention/undo-Postgres.trx": {
+    "start": "2026-12-14T14:10:26.7736627+01:00",
+    "finish": "2026-12-14T14:10:45.0889248+01:00",
+    "sha256": "2e74a9ec58184fd8692f0d4dc295b9c5ebf9438bd3cb8aac47f01543b8d87287",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "retention/undo-Sqlite.trx": {
+    "start": "2026-12-14T14:11:13.1582959+01:00",
+    "finish": "2026-12-14T14:11:26.4464252+01:00",
+    "sha256": "76e88272246e9f5089f89d17f6b9bdd714a84513ecbfab6f358c29f137a99e95",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "input/red.trx": {
+    "start": "2026-12-14T14:07:47.2733281+01:00",
+    "finish": "2026-12-14T14:08:00.5118155+01:00",
+    "sha256": "4a654a5f955d32f30c833280071c38940e68c1fc08253553edeab0a7a4c972ea",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Checkpoint_signal_and_status_reads_leave_the_workflow_input_on_the_server"
+    ]
+  },
+  "input/green.trx": {
+    "start": "2026-12-14T14:09:43.4800214+01:00",
+    "finish": "2026-12-14T14:11:24.1954963+01:00",
+    "sha256": "ff2d67c308563b3390f249f20d826d69beaa075b2457c0731e12ef98027642b3",
+    "outcomes": {
+      "Failed": 2,
+      "Passed": 46
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.A_workflow_expiry_left_over_midnight_counts_in_the_summary_of_its_own_day(days: 1)",
+      "Runwick.Redis.Tests.RedisWorkflowTests.A_workflow_expiry_left_over_midnight_counts_in_the_summary_of_its_own_day(days: 16)"
+    ]
+  },
+  "pages/green-matrix.trx": {
+    "start": "2026-12-14T14:10:59.0521853+01:00",
+    "finish": "2026-12-14T14:13:41.8620961+01:00",
+    "sha256": "aa2fe5d58e614ef0e04beb666cc6ca64b8167faadf0cb9d700be2dd7d479c836",
+    "outcomes": {
+      "Passed": 83
+    },
+    "failures": []
+  },
+  "pages/combined-red.trx": {
+    "start": "2026-12-14T14:08:39.8950471+01:00",
+    "finish": "2026-12-14T14:09:04.0835102+01:00",
+    "sha256": "1a22229dfb382a16342565bed494976f60b26ed79100f9a6ffaf112e1a8ce87d",
+    "outcomes": {
+      "Failed": 3,
+      "Passed": 4
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowIndexTests.A_steps_or_history_page_reads_its_head_and_records_in_one_script_call",
+      "Runwick.Redis.Tests.RedisWorkflowTelemetryTests.A_fan_out_and_join_records_its_dependency_edges_and_the_critical_path_follows_them",
+      "Runwick.Redis.Tests.RedisWorkflowTests.Controls_pause_resume_retry_and_cancel_with_receipt_replay_and_revision_checks"
+    ]
+  },
+  "pages/control-red.trx": {
+    "start": "2026-12-14T14:06:34.8928882+01:00",
+    "finish": "2026-12-14T14:06:42.8852555+01:00",
+    "sha256": "6435805d8dccd311e83ef95f4d739a3c1cd2ad4b283ada2c332fde8b452d2234",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Controls_pause_resume_retry_and_cancel_with_receipt_replay_and_revision_checks"
+    ]
+  },
+  "input/day.trx": {
+    "start": "2026-12-14T14:13:35.6642307+01:00",
+    "finish": "2026-12-14T14:13:40.8613650+01:00",
+    "sha256": "70467511169158c9bf791730152f88551034a04c32c7b01c8c41a5b758d7d30c",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
   }
 }
