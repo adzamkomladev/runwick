@@ -126,10 +126,28 @@ internal sealed partial class SqliteWorkflowStore
             r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5), r.GetString(6), null, r.StrN(8),
                 r.StrN(9), r.GetInt32(10), r.GetInt32(11), r.Time(12), r.Time(13), r.StrN(14))
             { DependsOn = WorkflowValues.SplitDepends(r.StrN(15)), InheritedFrom = r.UuidN(16), HasResult = r.GetInt64(7) != 0 });
-        var ids = tx.Query(Q(tx, "SELECT step_id FROM runwick_wf_steps WHERE run_id = @run").P("run", runId), r => r.GetString(0));
-        var waits = tx.Query(Q(tx, "SELECT wait_id, depends_on FROM runwick_wf_waits WHERE run_id = @run").P("run", runId),
-            r => (r.GetString(0), WorkflowValues.SplitDepends(r.StrN(1))));
-        return (WorkflowStepPage?)new WorkflowStepPage(head, steps, ids, waits.ToDictionary(w => w.Item1, w => w.Item2, StringComparer.Ordinal), tx.Now);
+        var dependencies = new WorkflowStepPage.Dependencies(steps);
+        if (dependencies.Roots.Length != 0)
+        {
+            // JoinDepends stores comma-separated hex IDs. Drive point lookups
+            // from the frontier, not the run. UNION visits each ID only once.
+            var edges = tx.Query(Q(tx, """
+                WITH RECURSIVE edge(id) AS (
+                    SELECT value FROM json_each(@roots)
+                    UNION
+                    SELECT j.value FROM edge e CROSS JOIN runwick_wf_waits w
+                    CROSS JOIN json_each('["' || replace(w.depends_on, ',', '","') || '"]') j
+                    WHERE w.run_id = @run AND w.wait_id = e.id AND w.depends_on <> ''
+                )
+                SELECT e.id, s.step_id IS NOT NULL, w.depends_on FROM edge e
+                LEFT JOIN runwick_wf_steps s ON s.run_id = @run AND s.step_id = e.id
+                LEFT JOIN runwick_wf_waits w ON w.run_id = @run AND w.wait_id = e.id
+                WHERE s.step_id IS NOT NULL OR w.wait_id IS NOT NULL
+                """).P("run", runId).Arr("roots", dependencies.Roots), r => (Id: r.GetString(0), Step: r.Bool(1), Depends: r.StrN(2)));
+            dependencies.Add(edges);
+        }
+
+        return (WorkflowStepPage?)new WorkflowStepPage(head, steps, dependencies.Ids, dependencies.Waits, tx.Now);
     }, ct);
 
     /// <summary>A history page (24 §17.2) in SQL.</summary>

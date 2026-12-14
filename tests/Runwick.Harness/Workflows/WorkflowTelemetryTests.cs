@@ -228,6 +228,20 @@ public abstract class WorkflowTelemetryTestsBase
         Assert.Equal(packs, Set(approvalWait.DependsOn));
         Assert.Equal([approvalWait.WaitId], read.Steps.Single(s => s.Name == "ship").DependsOn!);
 
+        if (Kind is StoreKind.Sqlite or StoreKind.Postgres)
+        {
+            // A one-row SQL page follows off-page edges through waits, but
+            // stops at steps: charge is an ancestor, not a direct dependency.
+            var first = (await store.ReadStepsAsync(run.Value, null, 1, Ct))!;
+            Assert.Empty(first.StepIds);
+            Assert.Empty(first.WaitDependencies);
+            var lastPack = read.Steps.Where(s => s.Name == "pack").MaxBy(s => s.Ordinal)!;
+            var last = (await store.ReadStepsAsync(run.Value, (lastPack.Ordinal, lastPack.StepId), 1, Ct))!;
+            Assert.Equal("ship", Assert.Single(last.Steps).Name);
+            Assert.Equal(packs, last.StepIds.Order(StringComparer.Ordinal));
+            Assert.Equal(packs, Set(Assert.Single(last.WaitDependencies).Value));
+        }
+
         // The steps read follows the wait through to the steps before it; the analysis uses the edges (no timing-only flag).
         var steps = (await session.ListWorkflowStepsAsync(Admin, run.Value, cancellationToken: Ct)).Items;
         Assert.Equal(packs, Set(steps.Single(s => s.Name == "ship").DependsOn));

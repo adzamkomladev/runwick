@@ -477,10 +477,43 @@ internal sealed record WorkflowStepRow(string StepId, int Ordinal, string Kind, 
 
 /// <summary>
 /// A steps page (24 §17.2): the run's head, the page's steps without results, and for mapping recorded dependencies to steps the IDs of
-/// every step and every wait's recorded dependencies (identities only, no values).
+/// reachable steps and intervening waits' recorded dependencies (identities only, no values).
 /// </summary>
 internal sealed record WorkflowStepPage(WorkflowRunHead Head, IReadOnlyList<WorkflowStepRow> Steps, IReadOnlyCollection<string> StepIds,
-    IReadOnlyDictionary<string, IReadOnlyList<string>?> WaitDependencies, DateTimeOffset ObservedAt);
+    IReadOnlyDictionary<string, IReadOnlyList<string>?> WaitDependencies, DateTimeOffset ObservedAt)
+{
+    // A chain entirely on this page needs no second query. Other edges
+    // must be checked against the snapshot: a replaced ID may no longer exist.
+    public sealed class Dependencies
+    {
+        public HashSet<string> Ids { get; }
+        public Dictionary<string, IReadOnlyList<string>?> Waits { get; } = new(StringComparer.Ordinal);
+        public string[] Roots { get; }
+
+        public Dependencies(IReadOnlyList<WorkflowStepRow> steps)
+        {
+            var roots = steps.SelectMany(s => s.DependsOn ?? []).ToHashSet(StringComparer.Ordinal);
+            Ids = steps.Select(s => s.StepId).Where(roots.Contains).ToHashSet(StringComparer.Ordinal);
+            roots.ExceptWith(Ids);
+            Roots = [.. roots];
+        }
+
+        public void Add(IEnumerable<(string Id, bool Step, string? Depends)> edges)
+        {
+            foreach (var edge in edges)
+            {
+                if (edge.Step)
+                {
+                    Ids.Add(edge.Id);
+                }
+                else
+                {
+                    Waits.Add(edge.Id, WorkflowValues.SplitDepends(edge.Depends));
+                }
+            }
+        }
+    }
+}
 
 /// <summary>A history page (24 §17.2): the run's head and the page's operator commands.</summary>
 internal sealed record WorkflowHistoryPage(WorkflowRunHead Head, IReadOnlyList<WorkflowHistoryRow> History, DateTimeOffset ObservedAt);

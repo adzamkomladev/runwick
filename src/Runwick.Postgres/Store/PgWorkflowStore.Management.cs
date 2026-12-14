@@ -256,10 +256,25 @@ internal sealed partial class PgWorkflowStore
                 {
                     DependsOn = WorkflowValues.SplitDepends(Text(r, 15)), InheritedFrom = Id(r, 16), HasResult = r.GetBoolean(7),
                 }, ct, p, ("after_ordinal", after?.Ordinal ?? 0), ("after_id", after?.StepId), ("limit", limit)).ConfigureAwait(false);
-            var ids = await Rows(conn, tx, "SELECT step_id FROM runwick.wf_steps WHERE run_id = @run", r => r.GetString(0), ct, p).ConfigureAwait(false);
-            var waits = await Rows(conn, tx, "SELECT wait_id, depends_on FROM runwick.wf_waits WHERE run_id = @run",
-                r => (r.GetString(0), WorkflowValues.SplitDepends(Text(r, 1))), ct, p).ConfigureAwait(false);
-            return new WorkflowStepPage(head.Head, steps, ids, waits.ToDictionary(w => w.Item1, w => w.Item2, StringComparer.Ordinal), head.Now);
+            var dependencies = new WorkflowStepPage.Dependencies(steps);
+            if (dependencies.Roots.Length != 0)
+            {
+                var edges = await Rows(conn, tx, """
+                    WITH RECURSIVE edge(id) AS (
+                        SELECT unnest(@roots::text[])
+                        UNION
+                        SELECT unnest(string_to_array(w.depends_on, ',')) FROM edge e
+                        JOIN runwick.wf_waits w ON w.run_id = @run AND w.wait_id = e.id
+                    )
+                    SELECT e.id, s.step_id IS NOT NULL, w.depends_on FROM edge e
+                    LEFT JOIN runwick.wf_steps s ON s.run_id = @run AND s.step_id = e.id
+                    LEFT JOIN runwick.wf_waits w ON w.run_id = @run AND w.wait_id = e.id
+                    WHERE s.step_id IS NOT NULL OR w.wait_id IS NOT NULL
+                    """, r => (Id: r.GetString(0), Step: r.GetBoolean(1), Depends: Text(r, 2)), ct, p, ("roots", dependencies.Roots)).ConfigureAwait(false);
+                dependencies.Add(edges);
+            }
+
+            return new WorkflowStepPage(head.Head, steps, dependencies.Ids, dependencies.Waits, head.Now);
         }, ct);
 
     /// <summary>A history page (24 §17.2) in SQL.</summary>
