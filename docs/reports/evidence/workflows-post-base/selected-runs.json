@@ -5100,5 +5100,47 @@
       "NotExecuted": 1
     },
     "failures": []
+  },
+  "release-7990cf4b/resume1/trx/Core.trx": {
+    "start": "2026-12-14T21:40:38.0653625+01:00",
+    "finish": "2026-12-14T21:48:18.0680948+01:00",
+    "sha256": "629ba6512afd7f6babb469720c67510b384b6cd33ab2be1a1764a1d63f6cf9c2",
+    "outcomes": {
+      "Passed": 617
+    },
+    "failures": []
+  },
+  "release-7990cf4b/resume1/trx/Contract.trx": {
+    "start": "2026-12-14T21:48:20.6680873+01:00",
+    "finish": "2026-12-14T22:38:23.2699807+01:00",
+    "sha256": "8819d1697fa82d3677a07249441598695b08c06583c782deed11d60bc57bdf3e",
+    "outcomes": {
+      "Passed": 567,
+      "NotExecuted": 3
+    },
+    "failures": []
+  },
+  "release-7990cf4b/resume1/trx/Postgres.trx": {
+    "start": "2026-12-14T22:38:25.0978525+01:00",
+    "finish": "2026-12-14T23:10:10.2241701+01:00",
+    "sha256": "4b6ad96c7358fc3e14259912b380bb13b4a247348746b5a1fb49faa4587739ba",
+    "outcomes": {
+      "Passed": 561,
+      "NotExecuted": 2
+    },
+    "failures": []
+  },
+  "release-7990cf4b/resume1/trx/Sqlite.trx": {
+    "start": "2026-12-14T23:10:12.4176649+01:00",
+    "finish": "2026-12-14T23:19:50.8889925+01:00",
+    "sha256": "768cca4acbbe9d5ccce474fa8dcb39761ac49c9bf70fed9289035158316c79fb",
+    "outcomes": {
+      "Passed": 303,
+      "NotExecuted": 1,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowContractTests.A_run_holds_exactly_its_step_limit_and_the_next_step_call_is_refused_before_any_effect"
+    ]
   }
 }

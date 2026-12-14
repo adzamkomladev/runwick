@@ -9,6 +9,41 @@ offer, but SQLite failed admission and ordinary-job safety. All three
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
+## Candidate `7990cf4b`: Release and soak checkpoint
+
+At 22:35 UTC on 14 December the resumed, unfiltered Release matrix
+had four completed assemblies. The runner verified 73/73 existing
+build files. All four [TRX hashes](evidence/workflows-post-base/selected-runs.json)
+matched the progress log. These are **partial** counts:
+
+| Assembly | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| Core | 617 | 0 | 0 |
+| Contract | 567 | 0 | 3 |
+| PostgreSQL (harness-owned) | 561 | 0 | 2 |
+| SQLite | 303 | 1 | 1 |
+| Total | 2,048 | 1 | 6 |
+
+Skips were the three telemetry overhead profiles, two million-run
+fixtures and PostgreSQL pool desynchronization. Redis was running;
+ASP.NET Core, CLI, Outbox and Dashboard had no result yet.
+
+SQLite's WF01 step-limit test reached `WorkflowContractTests.cs:402`.
+The limit error and exactly 10,000 body calls had already been asserted.
+The final persisted-count check failed while reading metadata: SQLite
+interrupted a query under the one-second management budget and
+`SqRunner.ReadAsync` reported `statement_timeout`. The failed read
+neither verifies the stored count nor shows an extra body execution.
+
+The candidate soak acquired the benchmark lock at 22:29:35 UTC.
+All three prebuilds exited zero and the drivers launched at 22:31:59 UTC
+on 14 December. The frozen wrapper, jq checker, `WorkflowSoak.cs`
+and `WorkflowBench.cs` matched Git objects at `7990cf4b` byte for byte.
+All three workload processes were live at inspection. The requested
+86,400 seconds, 900-second epochs and 1,000-checkpoint canary are
+launch settings only. Final ledger, cleanup and pruning results are
+still required.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
