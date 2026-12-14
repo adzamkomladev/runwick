@@ -519,6 +519,7 @@ public sealed class WorkflowTransactionStepTests
 
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B7")]
+[Collection(nameof(WorkflowTelemetryIsolation))]
 public sealed class WorkflowTelemetryTests : WorkflowTelemetryTestsBase
 {
     protected override StoreKind Kind => StoreKind.Postgres;

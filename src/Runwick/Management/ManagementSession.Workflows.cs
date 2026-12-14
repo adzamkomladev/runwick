@@ -145,6 +145,21 @@ internal sealed partial class ManagementSession
         return head;
     }
 
+    // For a scoped reader, make both a missing ID and a hidden ID stop at
+    // the filtered head lookup. Never load a hidden run's variable-size
+    // history just to discard it. Still check the returned snapshot below.
+    async Task PrepareHistoryReadAsync(ManagementCaller caller, IReadOnlyList<string>? queues, Guid runId, CancellationToken ct)
+    {
+        if (queues is null)
+        {
+            await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await HeadAsync(caller, runId, ct).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>A management read of a run's history (whole run or a page), measured as a history read (24 §19).</summary>
     async Task<T?> HistoryRead<T>(Func<Task<T?>> read, Func<T, long> bytes, CancellationToken ct) where T : class
     {
@@ -171,7 +186,7 @@ internal sealed partial class ManagementSession
         WorkflowProjection projection = WorkflowProjection.Metadata)
     {
         var queues = Require(caller, P.WorkflowsRead);
-        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        await PrepareHistoryReadAsync(caller, queues, runId, ct).ConfigureAwait(false);
         var run = await HistoryRead(() => Wf.ReadRunAsync(runId, projection, ct), WorkflowTelemetry.Bytes, ct)
             .ConfigureAwait(false);
         if (run is null || (queues is not null && !queues.Contains(run.Head.Queue, StringComparer.Ordinal)))
@@ -500,7 +515,7 @@ internal sealed partial class ManagementSession
             (after, generation) = ((int.Parse(k[0], CultureInfo.InvariantCulture), k[1]), k.Count > 2 ? k[2] : null);
         }
 
-        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        await PrepareHistoryReadAsync(caller, queues, runId, cancellationToken).ConfigureAwait(false);
         // Paged in the store (24 §17.2): the page's steps without results, never the whole run.
         var page = Visible(await HistoryRead(() => Wf.ReadStepsAsync(runId, after, size + 1, cancellationToken), _ => 0, cancellationToken).ConfigureAwait(false),
             p => p.Head, queues, runId);
@@ -557,7 +572,7 @@ internal sealed partial class ManagementSession
             after = (long.Parse(k[0], CultureInfo.InvariantCulture), Guid.Parse(k[1]));
         }
 
-        await runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        await PrepareHistoryReadAsync(caller, queues, runId, cancellationToken).ConfigureAwait(false);
         var read = Visible(await HistoryRead(() => Wf.ReadHistoryAsync(runId, after, size + 1, cancellationToken), p => p.History.Sum(h => (long)h.Details.Length), cancellationToken)
             .ConfigureAwait(false),
             p => p.Head, queues, runId);

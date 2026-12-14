@@ -85,6 +85,41 @@ public abstract class WorkflowTelemetryTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF14")]
+    public async Task Hidden_and_missing_runs_stop_before_loading_any_history_for_a_queue_scoped_reader()
+    {
+        await using var f = await Start("wftel_scope");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["private"] = async (_, wf, _) => await wf.StepAsync("ticket", () => Task.FromResult("issued"));
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var client = Client(w);
+        var run = (await client.StartAsync(new SuiteWorkflow("private"), ct: Ct)).RunId;
+        Assert.Equal("issued", (await client.WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        var session = w.Services.GetRequiredService<IManagementSession>();
+        var head = (await session.GetWorkflowAsync(Admin, run.Value, Ct)).Run;
+        var step = Assert.Single((await session.ListWorkflowStepsAsync(Admin, run.Value, cancellationToken: Ct)).Items);
+        static ManagementCaller Reader(string queue) =>
+            new(Admin.Actor, [new ManagementGrant(ManagementPermissions.WorkflowsRead, new HashSet<string> { queue })]);
+        var restricted = Reader("unrelated");
+        using var capture = new Capture();
+        foreach (var id in new[] { run.Value, Guid.NewGuid() })
+        {
+            await Assert.ThrowsAsync<ManagementNotFoundException>(() => session.GetWorkflowAsync(restricted, id, Ct));
+            await Assert.ThrowsAsync<ManagementNotFoundException>(() => session.GetWorkflowStepAsync(restricted, id, step.StepId, Ct));
+            await Assert.ThrowsAsync<ManagementNotFoundException>(() => session.ListWorkflowStepsAsync(restricted, id, cancellationToken: Ct));
+            await Assert.ThrowsAsync<ManagementNotFoundException>(() => session.ListWorkflowHistoryAsync(restricted, id, cancellationToken: Ct));
+            await Assert.ThrowsAsync<ManagementNotFoundException>(() => session.AnalyzeWorkflowAsync(restricted, id, cancellationToken: Ct));
+        }
+
+        // Verify work performed, not noisy wall-clock differences between 404s.
+        const string Duration = "runwick.workflow.history.read.duration";
+        Assert.False(capture.Has(Duration, ("runwick.workflow.reader", "management")));
+        Assert.Equal(head.Revision, (await session.GetWorkflowAsync(Reader(head.Queue), run.Value, Ct)).Run.Revision);
+        Assert.True(capture.Has(Duration, ("runwick.workflow.reader", "management"), ("runwick.result", "ok")));
+    }
+
+    [Fact]
     [Trait("Case", "WF-TEL-01")]
     public async Task A_run_emits_bounded_metrics_linked_spans_and_stored_timings()
     {

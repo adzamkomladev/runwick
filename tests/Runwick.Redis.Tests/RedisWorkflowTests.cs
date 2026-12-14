@@ -1373,6 +1373,7 @@ public sealed class RedisWorkflowContractTests : WorkflowContractTestsBase
 
 [Trait("Category", "Fault")]
 [Trait("Item", "WF-B7")]
+[Collection(nameof(WorkflowTelemetryIsolation))]
 public sealed class RedisWorkflowTelemetryTests : WorkflowTelemetryTestsBase
 {
     protected override StoreKind Kind => StoreKind.Redis;
