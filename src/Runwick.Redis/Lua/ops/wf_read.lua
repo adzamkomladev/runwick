@@ -7,7 +7,7 @@
 --   P wf:ix:c limit → first unfiltered page of ID/doc pairs; nil when the boundary splits a creation tick or a doc is absent
 --   L key from limit → the members after from (exclusive, '' = first) of a lexical sorted set, ascending, at most limit
 --   R key prefix limit → the members starting with prefix, descending, at most limit
---   S key cursor count → HSCAN key cursor COUNT count
+--   S key cursor count → purge page: next cursor, alternating fields and byte lengths, truncated flag
 --   Y key bounds limit → ZRANGE key min max BYLEX LIMIT 0 limit, ascending (BYLEX bounds: '-', '+', '[x', '(x'); bounds is
 --     '<byte length of min>\n' .. min .. max, so either bound may hold any byte, a newline included
 --   W key bounds limit → the same range descending (ZRANGE key max min BYLEX REV)
@@ -94,7 +94,18 @@ while i <= n do
   elseif kind == 'E' then
     out[#out + 1] = redis.call('EXISTS', k)
   elseif kind == 'S' then
-    out[#out + 1] = redis.call('HSCAN', k, a, 'COUNT', tonumber(c))
+    -- COUNT is a hint, especially for listpacks. Read no payloads and
+    -- return at most the requested number of fields. After deletion the
+    -- caller repeats this cursor if the page did not fit.
+    local limit = math.min(200, tonumber(c))
+    local page = redis.call('HSCAN', k, a, 'COUNT', limit, 'NOVALUES')
+    local sizes = {}
+    for j = 1, math.min(limit, #page[2]) do
+      local field = page[2][j]
+      sizes[#sizes + 1] = field
+      sizes[#sizes + 1] = redis.call('HSTRLEN', k, field)
+    end
+    out[#out + 1] = { page[1], sizes, #page[2] > limit and 1 or 0 }
   else
     return { 'NONE', 'invalid_request' }
   end

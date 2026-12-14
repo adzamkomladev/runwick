@@ -795,9 +795,8 @@ internal sealed partial class RedisWorkflowStore
 
                         // Marked here (values cleared, detail refused from now on, 24 §17.6); its records are deleted in chunks by
                         // PurgeMarkedAsync, which counts their bytes. This commit counts the input and result it clears.
-                        // A run after the first is taken only if all its records fit in what is left, as the SQL stores decide.
                         var size = run.Input.Length + (d.Result?.Length ?? 0) + 1L;
-                        if (!first && (size > left || !await FitsAsync(t, id, left - size).ConfigureAwait(false)))
+                        if (!first && size > left)
                         {
                             return -1L; // over the detail budget: this batch ends here, nothing written
                         }
@@ -893,35 +892,6 @@ internal sealed partial class RedisWorkflowStore
         }
     }
 
-    /// <summary>Whether a run's record hashes hold at most <paramref name="bytes"/> of values, read a page at a time and no further.</summary>
-    async Task<bool> FitsAsync(Wx wx, Guid id, long bytes)
-    {
-        foreach (var part in DetailParts)
-        {
-            var cursor = "0";
-            do
-            {
-                var page = (RedisResult[])(await ReadAsync(wx, [("S", Sub(id, part), cursor, ScanPage.ToString(CultureInfo.InvariantCulture))])
-                    .ConfigureAwait(false))[0]!;
-                var items = (RedisResult[])page[1]!;
-                for (var i = 1; i < items.Length; i += 2)
-                {
-                    bytes -= ((byte[])items[i]!).Length;
-                }
-
-                if (bytes < 0)
-                {
-                    return false;
-                }
-
-                cursor = (string)page[0]!;
-            }
-            while (cursor != "0");
-        }
-
-        return true;
-    }
-
     /// <summary>
     /// Deletes the records of marked runs in chunks (an HSCAN page at a time, cut at the bytes left), each chunk its own commit under the
     /// cleanup gate, and unmarks a run once its hashes are empty: no command ever handles a whole oversized history. True when no
@@ -945,6 +915,7 @@ internal sealed partial class RedisWorkflowStore
                 // One HSCAN pass to cursor 0, deleting each page's fields before the next: a page may be empty while the cursor is not, so
                 // only the end of the pass says the hash is done (every field present throughout a pass is returned by it).
                 var cursor = "0";
+                bool truncated;
                 do
                 {
                     if (budget.Rows <= 0 && !budget.First)
@@ -954,7 +925,12 @@ internal sealed partial class RedisWorkflowStore
 
                     var page = (RedisResult[])(await ReadAsync(wx, [("S", Sub(id, part), cursor, Math.Clamp(budget.Rows, 1, ScanPage).ToString(CultureInfo.InvariantCulture))])
                         .ConfigureAwait(false))[0]!;
-                    cursor = (string)page[0]!;
+                    truncated = (long)page[2] != 0;
+                    if (!truncated)
+                    {
+                        cursor = (string)page[0]!;
+                    }
+
                     var items = (RedisResult[])page[1]!;
                     if (items.Length == 0)
                     {
@@ -965,7 +941,7 @@ internal sealed partial class RedisWorkflowStore
                     long used = 0;
                     for (var i = 0; i < items.Length && taken.Count < Math.Max(budget.Rows, 1); i += 2)
                     {
-                        var size = ((byte[])items[i + 1]!).Length;
+                        var size = (long)items[i + 1];
                         if (!(taken.Count == 0 && budget.First) && used + size > budget.Bytes)
                         {
                             break;
@@ -996,7 +972,7 @@ internal sealed partial class RedisWorkflowStore
                         return false; // the budget ran out inside this page
                     }
                 }
-                while (cursor != "0");
+                while (truncated || cursor != "0");
             }
 
             // The marker goes only once every record hash is gone; otherwise this run's purge starts over.

@@ -689,7 +689,7 @@ public sealed class RedisWorkflowTests
         await using var w = Host(f, scripts);
         await w.StartAsync();
         var runs = new List<Guid>();
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 4; i++)
         {
             var run = (await Client(w).StartAsync(new SuiteWorkflow("big", i))).RunId;
             Assert.Equal("ok", (await Result(w, run)).Value);
@@ -712,18 +712,61 @@ public sealed class RedisWorkflowTests
             return n;
         }
 
-        // A 64 KiB budget: the first run's 40 KiB step result goes, the second would pass the budget and waits for the next batch.
+        // The second head fits, but its 40 KiB step result must wait for another batch.
         var first = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10)), Ct);
-        Assert.Equal(("done", 1), (first.Status, first.Rows));
-        Assert.Equal(1, await Expired());
+        Assert.Equal(("done", 2), (first.Status, first.Rows));
+        Assert.Equal(2, await Expired());
+        Assert.Equal(0L, await db.HashLengthAsync(RedisServer.Key(f.Application, $"wf:{runs[0]:N}:r")));
+        Assert.Equal(1L, await db.HashLengthAsync(RedisServer.Key(f.Application, $"wf:{runs[1]:N}:r")));
 
         // The workflow phase commits and the process dies before the cleanup script: the next batch still counts that run.
         var lost = await workflows.ExpireDetailAsync(true, 500, 64 * 1024, true, Ct);
         Assert.Equal(1, lost.Expired);
-        Assert.Equal(2, await Expired());
+        Assert.Equal(3, await Expired());
         var next = await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10)), Ct);
         Assert.Equal(2, next.Rows); // the interrupted run's expiry and this batch's own
-        Assert.Equal(3, await Expired());
+        Assert.Equal(4, await Expired());
+        await retention.RunCleanupBatchAsync(f.Application, RecordClasses.JobDetailCompleted, new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10)), Ct);
+        foreach (var run in runs)
+        {
+            Assert.Equal(0, await WorkflowManagementTestsBase.RecordsLeftAsync(f, run));
+        }
+    }
+
+    [Fact]
+    [Trait("Case", "WF44")]
+    public async Task Purge_reads_only_field_names_and_lengths_even_when_a_page_exceeds_the_byte_budget()
+    {
+        await using var f = await Start("wf_purgesizes");
+        await using var w = Host(f, new SuiteScripts());
+        // The internal cleanup entry assumes a registered application.
+        Assert.Null(await Client(w).GetAsync(new WorkflowRunId(Guid.CreateVersion7())));
+        var workflows = (RedisWorkflowStore)w.Services.GetRequiredService<IWorkflowStore>();
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var id = Guid.CreateVersion7().ToString("N");
+        var part = "wf:" + id + ":r";
+        var key = RedisServer.Key(f.Application, part);
+        var payload = new byte[32 * 1024];
+        await db.HashSetAsync(key, [.. Enumerable.Range(0, 201).Select(i => new StackExchange.Redis.HashEntry("step" +
+            i.ToString(System.Globalization.CultureInfo.InvariantCulture), payload))]);
+        await db.SortedSetAddAsync(RedisServer.Key(f.Application, "wf:ix:purge"), id, 0);
+        var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var sizes = new List<StackExchange.Redis.RedisResult>();
+        client.Traced = (script, args, reply) =>
+        {
+            if (script.Name == "wf_read" && args.Contains((StackExchange.Redis.RedisValue)part) && args.Contains((StackExchange.Redis.RedisValue)"S"))
+            {
+                var page = (StackExchange.Redis.RedisResult[])reply[^1]!;
+                var items = (StackExchange.Redis.RedisResult[])page[1]!;
+                sizes.AddRange(items.Where((_, i) => i % 2 == 1));
+            }
+        };
+        var batch = await workflows.ExpireDetailAsync(true, 500, 64 * 1024, true, Ct);
+        client.Traced = null;
+        Assert.Equal((2, 64L * 1024, false), (batch.Rows, batch.Bytes, batch.Complete));
+        Assert.Equal(199L, await db.HashLengthAsync(key));
+        Assert.InRange(sizes.Count, 2, 200);
+        Assert.True(sizes.All(size => (string?)size == "32768"), "A purge page transferred values instead of lengths.");
     }
 
     [Theory]
