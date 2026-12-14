@@ -57,6 +57,7 @@ public sealed class RedisWorkflowFaultTests
             // The target's write script (its operation is ARGV 3) ran to the end and published; its reply is then lost on the wire.
             if (args.Length > 2 && (string?)args[2] == RedisOperation(seam.Target) && Interlocked.Exchange(ref lose, 0) == 1)
             {
+                Interlocked.Increment(ref seam.RepliesLost);
                 throw new RedisConnectionException(ConnectionFailureType.SocketClosed, CommandFlags.None, "reply lost (injected)", null, CommandStatus.Sent);
             }
         };
@@ -70,6 +71,7 @@ public sealed class RedisWorkflowFaultTests
         WorkflowStoreFaults.SaveStep => "WorkflowSaveStep",
         WorkflowStoreFaults.Park => "WorkflowPark",
         WorkflowStoreFaults.Finish => "WorkflowFinish",
+        WorkflowStoreFaults.Continue => "WorkflowContinue",
         WorkflowStoreFaults.Control => WorkflowAction.Pause,
         _ => null,
     };
@@ -138,6 +140,57 @@ public sealed class RedisWorkflowFaultTests
 
     public static TheoryData<string> Transitions =>
         [WorkflowStoreFaults.Start, WorkflowStoreFaults.SaveStep, WorkflowStoreFaults.Park, WorkflowStoreFaults.Finish, WorkflowStoreFaults.Control];
+
+    [Fact]
+    [Trait("Case", "WF10")]
+    [Trait("Case", "WF11")]
+    public async Task Interrupted_continuation_moves_the_binding_and_unconsumed_message_once()
+    {
+        await using var f = await DriverFixture.StartAsync("wf_rdchain_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["before"] = async (input, wf, _) =>
+        {
+            await wf.WaitForEventAsync<string>("go");
+            await wf.ContinueAsNewAsync(new SuiteWorkflow("after", input.N));
+            return "unreachable";
+        };
+        scripts.Scripts["after"] = async (input, wf, _) =>
+        {
+            var value = await wf.WaitForEventAsync<string>("carry");
+            return await wf.StepAsync("apply", () =>
+            {
+                scripts.Hit("apply-" + input.N);
+                return Task.FromResult(value.Value!);
+            });
+        };
+        var seam = new RedisInterrupt();
+        await using var w = Host(f.ClientConnectionString("worker"), f.Application, scripts, seam);
+        await w.StartAsync();
+        var client = Client(w);
+        int[] cuts = [1, 2, 3, 5, 8, 0];
+        foreach (var cut in cuts)
+        {
+            var business = "chain-" + cut;
+            var first = (await client.StartAsync(new SuiteWorkflow("before", cut), new WorkflowStartOptions { BusinessId = business }, Ct)).RunId;
+            await WaitState(w, first, "waiting");
+            Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(first, "carry", business, "m1", ct: Ct)).Disposition);
+            seam.Arm(WorkflowStoreFaults.Continue, cut);
+            Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(first, "go", "go", "m2", ct: Ct)).Disposition);
+            await WaitState(w, first, "continued");
+            var next = (await client.GetAsync(first, Ct))!.SuccessorRunId!.Value;
+            await WaitState(w, next, "completed");
+            Assert.Equal(business, (await client.WaitForResultAsync<string>(next, Ct).WaitAsync(Long, Ct)).Value);
+            Assert.Equal(next.Value, await Store(w).FindByBusinessIdAsync("test.suite", business, Ct));
+            Assert.Single((await Store(w).ReadRunAsync(next.Value, Ct))!.Inbox);
+            Assert.Equal(1, scripts.Count("apply-" + cut));
+            Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(next, "go", "go", "m2", ct: Ct)).Disposition);
+            Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(first, "carry", business, "m1", ct: Ct)).Disposition);
+        }
+
+        Assert.True(seam.Interrupted > 0);
+        Assert.Equal(1, seam.RepliesLost);
+        Assert.Equal(2 * cuts.Length, (await Store(w).ListRunsAsync(new WorkflowRunFilter(null), null, 100, Ct)).Count);
+    }
 
     /// <summary>
     /// WF11 on Redis: one transition is interrupted after write 1, 2, 3, 5 and 8 of its script (a count past the script's writes runs it

@@ -16,7 +16,7 @@ namespace Runwick.Harness.Faults;
 internal static class WorkflowStoreFaults
 {
     public const string Start = "wf.Start", SaveStep = "wf.SaveStep", Park = "wf.Park", Finish = "wf.Finish", Signal = "wf.Signal",
-        Control = "wf.Control", Claim = "wf.Claim";
+        Control = "wf.Control", Claim = "wf.Claim", Continue = "wf.Continue";
 
     /// <summary>Call after AddRunwick (WorkerHost <c>overrides</c>): replaces the workflow store registration with the faulting wrapper.</summary>
     public static void Install(IServiceCollection services)
@@ -58,6 +58,8 @@ internal sealed class RedisInterrupt
 
     /// <summary>Calls that threw while armed.</summary>
     public int Interrupted;
+
+    public int RepliesLost;
 
     /// <summary>The store call (<c>wf.SaveStep</c>...) the seams are armed for while it runs; the host aims them at its scripts only.</summary>
     public string? Target { get; private set; }
