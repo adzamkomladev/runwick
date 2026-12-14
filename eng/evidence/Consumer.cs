@@ -79,6 +79,7 @@ builder.Services.AddRunwick(r =>
     UseStore(r.Application("consumer"));
     r.AddWorkflow<FulfilOrder, FulfilOrderWorkflow>();
     r.AddWorkflow<ReleaseRequest, ReleaseHandler>();
+    r.AddWorkflow<Publication, PublicationHandler>();
     r.AddWorkflow<QuoteV1, QuoteV1Handler>();
     r.AddWorkflow<QuoteV2, QuoteV2Handler>();
     r.AddJob<SendReceipt>();
@@ -318,6 +319,53 @@ public sealed class RecordedPayments(string directory, bool ignoreKey, Action? a
     }
 
     public Task RefundAsync(string chargeId, string idempotencyKey, CancellationToken ct) => Task.CompletedTask;
+}
+
+[WorkflowName("consumer.publication")]
+public sealed record Publication : IWorkflow<string>;
+
+// One publication per fresh WF43 fixture. Hold the repeated effect until the
+// operator's cancellation is durable, even if its token is already cancelled.
+public sealed class PublicationHandler : IWorkflowHandler<Publication, string>, IWorkflowCleanup<Publication>
+{
+    public async Task<string> RunAsync(Publication input, IWorkflowContext wf, CancellationToken cancellationToken)
+    {
+        await wf.StepAsync("prepare", () =>
+        {
+            Console.WriteLine("Publication prepared");
+            return Task.CompletedTask;
+        });
+        await wf.StepAsync("publish", async step =>
+        {
+            var file = Environment.GetEnvironmentVariable("RW_PUBLICATION") ?? throw new InvalidOperationException("No publication ledger.");
+            var repeat = File.Exists(file);
+            var digest = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(step.IdempotencyKey));
+            File.AppendAllText(file, Convert.ToHexStringLower(digest) + "\n");
+            if (repeat)
+            {
+                Console.WriteLine("Publication held");
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                while (!File.Exists(file + ".release"))
+                {
+                    await Task.Delay(100, timeout.Token);
+                }
+
+                Console.WriteLine("Publication drained");
+            }
+        });
+        return await wf.StepAsync("notify", () =>
+        {
+            Console.WriteLine("Publication notification");
+            return Task.FromResult("sent");
+        });
+    }
+
+    public Task OnAbandonedAsync(Publication input, IWorkflowContext wf, AbandonReason reason, CancellationToken cancellationToken) =>
+        wf.StepAsync("withdraw", () =>
+        {
+            Console.WriteLine($"Publication cleanup {reason}");
+            return Task.CompletedTask;
+        });
 }
 
 [WorkflowName("consumer.quote", Version = 1)]

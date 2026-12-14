@@ -25,6 +25,7 @@ if [[ ${1:-} == wf23 || ${1:-} == wf43 ]]; then
 # Writes <evidence-dir>/<store>/log.txt and summary.md (and setup-log.txt). Exit code 0 only if every check passed. ~3-6 min to
 # pack, then ~2-4 min per store.
 mode=$1
+source eng/evidence/wf43-settled.sh
 profile=${WF43_CUT:-checkpoint}
 case "$profile" in checkpoint|before|nonidempotent) ;; *) echo "unknown WF43_CUT: $profile" >&2; exit 2 ;; esac
 stores=${2:?usage: eng/smoke-package-install.sh $1 <postgres|sqlite|redis|all> [evidence-dir]}
@@ -184,6 +185,39 @@ EOF
     .ok and ([.result.items[] | select(.name == "ship") | [.state, .inherited]] == [["succeeded", false]])
   ' || return 1
   cli admin workflows get "$source" | jq -e '.ok and .result.run.state == "completed" and .result.run.generation == 1'
+}
+cli_publication() {
+  local run steps publish
+  run=$(cli admin workflows start consumer.publication --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
+    <<< '{}' | jq -er '.result.runId') || return 1
+  run_completes || return 1
+  steps=$(cli admin workflows steps "$run" | jq -ec '[.result.items[] | {name,stepId}] |
+    select(map(.name) == ["prepare","publish","notify"])') || return 1
+  publish=$(jq -er '.[1].stepId' <<<"$steps") || return 1
+  cli admin workflows rerun-preview "$run" "$publish" | jq -e --argjson steps "$steps" '
+    .ok and .result.generation == 1 and .result.blockers == [] and .result.inherited == [$steps[0].stepId]
+    and (.result.invalidated | sort) == ([$steps[1,2].stepId] | sort)' || return 1
+  cli_control rerun "$publish" --confirm || return 1
+  for _ in {1..300}; do grep -qx 'Publication held' "$dir/host.txt" && break; sleep 0.1; done
+  grep -qx 'Publication held' "$dir/host.txt" && [ "$(sort -u "$dir/publication.keys" | wc -l)" = 2 ] || return 1
+  cli_control cancel --confirm || return 1
+  cli admin workflows get "$run" | jq -e '.ok and .result.run.generation == 2 and .result.run.state == "running"' || return 1
+  touch "$dir/publication.keys.release" || return 1
+  wait_for_state "$run" cancelled || return 1
+  cli admin workflows get "$run" | jq -e '.ok and .result.run.cleanupState == "completed"' || return 1
+  cli admin workflows steps "$run" --step "$publish" | jq -e '
+    .ok and .result.step.generation == 2 and .result.step.state == "succeeded" and (.result.attempts | length) == 1
+    and [.result.superseded[] | [.generation,.state,.attempts]] == [[1,"succeeded",1]]' || return 1
+  cli admin workflows steps "$run" | jq -e '
+    .ok and ([.result.items[] | [.name,.kind,.state]] | sort) ==
+    [["prepare","step","succeeded"],["publish","step","succeeded"],["withdraw","cleanup","succeeded"]]' || return 1
+  [ "$(wc -l <"$dir/publication.keys")" = 2 ] && diff -u <(grep '^Publication ' "$dir/host.txt") - <<'EOF'
+Publication prepared
+Publication notification
+Publication held
+Publication drained
+Publication cleanup Cancelled
+EOF
 }
 cli_held() {
   cli admin workflows get "$run" | jq -e '.ok and .result.run.paused and .result.run.state == "ready" and (.result.openWaits | length) == 0'
@@ -407,6 +441,37 @@ dash_json() { # dash_json <path> <jq test> [component data]: an Inertia visit (o
   [ -n "${4:-}" ] && h+=(-H "X-Inertia-Partial-Component: $3" -H "X-Inertia-Partial-Data: $4")
   inns curl -sS -f -b "$(jar)" -c "$(jar)" "${h[@]}" "$base$1" | jq -e "$2"
 }
+order_pages() {
+  # Before any fork/edit: model the original run only. WF23 has no exporter
+  # or control commands; WF43 holds the webhook during pause and retries pen.
+  local url="/runwick/workflows/$run" steps history step expected attempt_model i
+  steps=$(cli admin workflows steps "$run" | jq -ec 'select(.ok) | .result.items |
+    select(map(.name) == ["charge","ship","ship"] and all(.[]; .generation == 1 and .state == "succeeded")) |
+    map([.stepId,.name,.attempts,.dependsOn])') || return 1
+  history=$(cli admin workflows history "$run" | jq -ec 'select(.ok) | [.result.items[] |
+    [.commandId,.operation,.effect,.generation,.resultingRevision]]') || return 1
+  expected='[]'
+  attempt_model='[1,1,1]'
+  if [ "$mode" = wf43 ]; then
+    expected='[["WorkflowPause","paused",1],["WorkflowResume","resumed",1]]'
+    attempt_model='[1,1,2]'
+  fi
+  jq -e --argjson expected "$expected" 'map(.[1:4]) == $expected' <<<"$history" || return 1
+  jq -e --argjson attempts "$attempt_model" '
+    (map(.[2]) | sort) == $attempts and (map(.[0]) | unique | length) == 3
+    and .[0][3] == [] and .[1][3] == [.[0][0]] and .[2][3] == [.[0][0]]' <<<"$steps" || return 1
+  dash_json /runwick/workflows "any(.props.workflows.items[]; .runId == \"$run\" and .state == \"completed\")" || return 1
+  dash_json "$url" ".props.run.run.runId == \"$run\" and [.props.steps.items[] | [.stepId,.name,.attempts,.dependsOn]] == $steps" || return 1
+  dash_json "$url" "[.props.history.items[] | [.commandId,.operation,.effect,.generation,.resultingRevision]] == $history" WorkflowRun history || return 1
+  for i in 0 1 2; do
+    step=$(jq -er ".[$i][0]" <<<"$steps") || return 1
+    [[ $step =~ ^[0-9a-f]{64}$ ]] || return 1
+    expected=$(jq -ec --arg id "$step" '.[] | select(.[0] == $id) |
+      if .[2] == 2 then ["exception","succeeded"] else ["succeeded"] end' <<<"$steps") || return 1
+    dash_json "$url/steps/$step" ".component == \"WorkflowStep\" and .props.run.run.runId == \"$run\"
+      and .props.step.step.stepId == \"$step\" and [.props.step.attempts[].outcome] == $expected" || return 1
+  done
+}
 dash_assets() { # every script and style the HTML names is served by the host and equals the prebuilt dist inside Runwick.Dashboard
   local n=0 f parents
   for f in $(grep -oE '/runwick/assets/[^"]+' "$dir/page.html" | sort -u); do
@@ -576,7 +641,7 @@ run_store() {
     order=$(cat /proc/sys/kernel/random/uuid)
     ledger="$work/charges-$store"
     mkdir "$ledger" || return 1
-    envs+=(RW_ORDER_ID="$order" RW_LEDGER="$ledger")
+    envs+=(RW_ORDER_ID="$order" RW_LEDGER="$ledger" RW_PUBLICATION="$(realpath "$dir")/publication.keys")
     if [ "$profile" = nonidempotent ]; then envs+=(RW_IGNORE_KEY=1); fi
     tracer=(strace -f -qq --seccomp-bpf -e trace=connect,sendto,sendmsg,bind)
     check "first one-slot peer deduplicates the start and dies at the charge cut ($profile)" cut_first_peer
@@ -615,6 +680,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     check "the application's webhook refuses a wrong secret (401)" hook_refused
     if [ "$mode" = wf43 ]; then
       check "replacement resumes the same order with expected calls and effects but one saved charge ($profile)" recovered_charge
+      check "parked order released ownership and all three ordinary jobs settled" order_settled parked 0
       check "CLI pause replays the receipt and leaves one history row" cli_control pause
     fi
     if [ "$mode" = wf43 ]; then
@@ -629,6 +695,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     check "the run completes after the signal (CLI workflows get)" run_completes
     if [ "$mode" = wf43 ]; then
       check "one-slot order finished with expected charge counts and sent the receipt once ($profile)" completed_order
+      check "receipt settled with no child link, eligible activation, lease or permit left" order_settled completed 1
     fi
     check "the webhook retry after completion is Duplicate" hook_duplicate
     check "CLI workflows list shows the run" cli_list
@@ -645,9 +712,11 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     check "dashboard: compare page" dash_json "/runwick/workflows/compare?name=order.fulfil" '.component == "WorkflowCompare" and (.props | has("comparison"))'
     check "dashboard: run page" dash_json "/runwick/workflows/$run" '.component == "WorkflowRun" and .props.run != null'
     check "dashboard: run analysis (deferred prop)" dash_json "/runwick/workflows/$run" '.props.analysis != null' WorkflowRun analysis
+    check "dashboard list, run, history and all three step pages match the order model and CLI" order_pages
     if [ "$mode" = wf43 ]; then
       check "CLI fork replays once, inherits the charge and requires fresh approval" cli_branch fork
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
+      check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
       check "dashboard start and interrupted bulk replay; API and CLI find the failure; support reveals and controller repairs" cli_repair
       check "two pinned versions align across CLI and dashboard; the path links to both measured rate attempts" compare_versions

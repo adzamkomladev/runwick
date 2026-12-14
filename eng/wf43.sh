@@ -13,6 +13,7 @@
 #   retry the approval, and hold one shipment through its sibling's retry. Check dashboard workflows, compare and run pages, analysis,
 #   CLI list, stats, compare, analyze, attribute filter, replayed pause/resume, fork and edit with fresh approval, group progress,
 #   dashboard start replay, interrupted bulk retry/cancel, stale controller tab, scoped disclosure, typed repair and version comparison.
+#   Reconcile the parked and completed job records, walk each original step link, and cancel a held publication during suffix rerun.
 #   A local OTLP/HTTP receiver counts trace and metric requests and checks the raw bodies for a private fixture marker.
 # - Capture: strace (seccomp-bpf) records each peer's bind and every connect, sendto and sendmsg of both peers and the CLI.
 #   The first peer must bind its HTTP listener even on SQLite, where it may never connect out. Any non-loopback destination
