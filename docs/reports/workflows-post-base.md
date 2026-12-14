@@ -769,6 +769,23 @@ for the same order, and the final model matched. SQLite passed only
 11/45: its replacement host also crashed in `sqlite3_interrupt`, this
 time before the approval race. All 423 captured calls were loopback.
 
+The [fresh `cf8224f0` package run](evidence/workflows-post-base/packed-timer.json)
+with the SQLite interrupt fix passed 47/47 checks per store, including
+setup. All 13 package repository revisions and hashes were verified.
+With exporters and usage recording off, all 382 calls were loopback.
+Each non-idempotent charge was invoked twice with the same key and
+produced two external effects but one saved charge. The original
+approval was consumed before resume. The competing retry and timer
+reported `Duplicate` and `stale`; five activation jobs settled, four
+ran the workflow, and one receipt was sent. SQLite did not crash.
+
+The test host buffered the successful controller supply response,
+logged the serialized decision and closed the connection without
+sending it. A fresh CLI process submitted the same command. Its
+decision matched every field except `replayed`; history and both
+audit reads showed one supply by the controller. Worker-driven
+expiry subsequently closed disclosure on every store.
+
 The SQLite reader now disposes a deadline registration before ending
 the snapshot or returning the handle. Unlike stopping a `Timer`, this
 also waits for an interrupt already running. The [SQLite selection](evidence/workflows-post-base/selected-runs.json)
@@ -1344,6 +1361,17 @@ capacity refusals and finished the other 17 during drain. All four
 recorded zero early calls. Quick, screen and sustained synthetic ledgers
 passed; the checker rejected all 36 mutations of counts, latency order,
 measured acceptance and early-call evidence.
+
+The [ordinary-job ledger](evidence/workflows-post-base/c-job-ledger.json)
+now pages persisted jobs after drain, excluding activation jobs, and
+requires every accepted ID exactly once, succeeded in one execution.
+C also checks authority losses and committed step counts. The small
+mixed cases on each store finished 12 jobs and 12 workflows with
+24 checkpoints. SQLite workflow-only finished 24 with 48 checkpoints.
+The SQLite paging case reconciled 504 jobs across the 500-row boundary
+but refused 96 of 600 offers; this fails admission. The summary accepted
+three synthetic controls and excluded all 72 missing or inconsistent
+counter mutations. These runs do not establish sustainable rates.
 
 The old checker also accepted three synthetic rounds made by copying
 the first round's six files twice under new names. The sustained check

@@ -942,6 +942,40 @@ internal static partial class WorkflowBench
             safety["ordinaryJobsFinished"] = finished;
             accounted &= jobs.Count > 0 && finished == jobs.Count && LoadHandler.Returned == jobs.Count;
             safety["ordinaryBodiesReturned"] = LoadHandler.Returned;
+            if (drained)
+            {
+                // Finish hooks include activation jobs. Independently enumerate
+                // only ordinary jobs and require one execution per accepted ID.
+                var session = sp.GetRequiredService<IManagementSession>();
+                var missing = new HashSet<Guid>(jobs);
+                long unexpected = 0, invalid = 0;
+                string? cursor = null;
+                do
+                {
+                    var query = new JobListQuery(Queue: LoadRegistration.Queue, Limit: 500, Cursor: cursor, HideActivations: true);
+                    var page = await BenchMode.RetryBudgetAsync(() => session.ListJobsAsync(Reader, query)).ConfigureAwait(false);
+                    foreach (var job in page.Items)
+                    {
+                        if (!missing.Remove(job.JobId))
+                        {
+                            unexpected++;
+                        }
+
+                        if (job is not { State: "succeeded", ExecutionCount: 1 })
+                        {
+                            invalid++;
+                        }
+                    }
+
+                    cursor = page.Next;
+                }
+                while (cursor is not null);
+
+                safety["acceptedJobIdsMissing"] = missing.Count;
+                safety["unexpectedOrRepeatedJobIds"] = unexpected;
+                safety["invalidJobExecutions"] = invalid;
+                accounted &= missing.Count == 0 && unexpected == 0 && invalid == 0;
+            }
         }
 
         if (arm == "mixed")
@@ -950,8 +984,13 @@ internal static partial class WorkflowBench
             accounted &= workflows.Count > 0 && accepted == offers.Scheduled.Count;
         }
 
-        safety["pass"] = safety["pass"]!.GetValue<bool>() && accounted;
         await StopAsync(hosted).ConfigureAwait(false);
+        var losses = probe.Counts.Counter("authorityLost");
+        var committed = probe.Counts.Counter("step.attempts:succeeded");
+        safety["authorityLost"] = losses;
+        safety["committedSteps"] = committed;
+        safety["pass"] = safety["pass"]!.GetValue<bool>() && accounted && losses == 0
+            && committed == (long)workflows.Count * a.Int("steps", 1);
         return drained ? 0 : 1;
     }
 

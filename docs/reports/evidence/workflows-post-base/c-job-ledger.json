@@ -1,0 +1,207 @@
+{
+  "base": "6bd81702",
+  "patchSha256": "e1fc8d5af96eff9f4a63d848f6db33c78e91259a798cdd377d5a393faad7cab1",
+  "checkerLogSha256": "521b3095f379621d489d938ee7f4b7e0cb2efc94658b7a7efa8cd559b4be1fb7",
+  "runs": {
+    "postgres-mixed": {
+      "sha256": "503a49cd8b9e8b47970115f726043053e39707c2a152f4660cb63508d1512f29",
+      "offers": 24,
+      "accepted": 24,
+      "refused": 0,
+      "completed": 24,
+      "safety": {
+        "settleSeconds": 0.8,
+        "runStates": {
+          "completed": 12
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 12,
+        "observedCompleted": 12,
+        "storeCompleted": 12,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 12,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "acceptedWorkflowIdsMissing": 0,
+        "unexpectedOrRepeatedWorkflowIds": 0,
+        "ordinaryJobsAccepted": 12,
+        "ordinaryJobsFinished": 12,
+        "ordinaryBodiesReturned": 12,
+        "acceptedJobIdsMissing": 0,
+        "unexpectedOrRepeatedJobIds": 0,
+        "invalidJobExecutions": 0,
+        "authorityLost": 0,
+        "committedSteps": 24
+      }
+    },
+    "redis-mixed": {
+      "sha256": "0309d304c6bbcaa50534c66032b0286df838de512edd8ea1b06fefdd52cdbce0",
+      "offers": 24,
+      "accepted": 24,
+      "refused": 0,
+      "completed": 24,
+      "safety": {
+        "settleSeconds": 0.3,
+        "runStates": {
+          "completed": 12
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 12,
+        "observedCompleted": 12,
+        "storeCompleted": 12,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 12,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "acceptedWorkflowIdsMissing": 0,
+        "unexpectedOrRepeatedWorkflowIds": 0,
+        "ordinaryJobsAccepted": 12,
+        "ordinaryJobsFinished": 12,
+        "ordinaryBodiesReturned": 12,
+        "acceptedJobIdsMissing": 0,
+        "unexpectedOrRepeatedJobIds": 0,
+        "invalidJobExecutions": 0,
+        "authorityLost": 0,
+        "committedSteps": 24
+      }
+    },
+    "sqlite-mixed": {
+      "sha256": "a94510119ca125418cab5c9360b1c5f0cb15e2df483d1855e8b2dc1c2e50c8e7",
+      "offers": 24,
+      "accepted": 24,
+      "refused": 0,
+      "completed": 24,
+      "safety": {
+        "settleSeconds": 0.2,
+        "runStates": {
+          "completed": 12
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 12,
+        "observedCompleted": 12,
+        "storeCompleted": 12,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 12,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "acceptedWorkflowIdsMissing": 0,
+        "unexpectedOrRepeatedWorkflowIds": 0,
+        "ordinaryJobsAccepted": 12,
+        "ordinaryJobsFinished": 12,
+        "ordinaryBodiesReturned": 12,
+        "acceptedJobIdsMissing": 0,
+        "unexpectedOrRepeatedJobIds": 0,
+        "invalidJobExecutions": 0,
+        "authorityLost": 0,
+        "committedSteps": 24
+      }
+    },
+    "sqlite-paging": {
+      "sha256": "bbcf60104e1ddbcec53f28ac5d8f7635822dd8f5bbad8a121783177637ac6aff",
+      "offers": 600,
+      "accepted": 504,
+      "refused": 96,
+      "completed": 504,
+      "safety": {
+        "settleSeconds": 0.2,
+        "runStates": {},
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 0,
+        "observedCompleted": 0,
+        "storeCompleted": 0,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 0,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "ordinaryJobsAccepted": 504,
+        "ordinaryJobsFinished": 504,
+        "ordinaryBodiesReturned": 504,
+        "acceptedJobIdsMissing": 0,
+        "unexpectedOrRepeatedJobIds": 0,
+        "invalidJobExecutions": 0,
+        "authorityLost": 0,
+        "committedSteps": 0
+      }
+    },
+    "sqlite-wf": {
+      "sha256": "a71c0c9168b6e7f1b090b9264935082237b34921e30196250abc5f7732423e53",
+      "offers": 24,
+      "accepted": 24,
+      "refused": 0,
+      "completed": 24,
+      "safety": {
+        "settleSeconds": 0.3,
+        "runStates": {
+          "completed": 24
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 24,
+        "observedCompleted": 24,
+        "storeCompleted": 24,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "acceptedWorkflowIdsMissing": 0,
+        "unexpectedOrRepeatedWorkflowIds": 0,
+        "authorityLost": 0,
+        "committedSteps": 48
+      }
+    }
+  }
+}

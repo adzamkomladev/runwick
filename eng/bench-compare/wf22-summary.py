@@ -211,10 +211,13 @@ def valid_steady(r, j):
         if (blocks is None or j["scheduledOutstandingPerSecond"][-1] != total - window
                 or blocks[0] < blocks[1] < blocks[2]):
             return False
-    if arm != "wf" and any(value(j, "safety." + key, "") != jobs for key in
-                           ("ordinaryJobsAccepted", "ordinaryJobsFinished", "ordinaryBodiesReturned")):
+    if arm != "wf" and (any(value(j, "safety." + key, "") != jobs for key in
+                            ("ordinaryJobsAccepted", "ordinaryJobsFinished", "ordinaryBodiesReturned"))
+                        or any(value(j, "safety." + key, "") != 0 for key in
+                               ("acceptedJobIdsMissing", "unexpectedOrRepeatedJobIds", "invalidJobExecutions"))):
         return False
-    return (all(value(j, "safety." + key, "") == total - jobs for key in ("storeCompleted", "observedCompleted"))
+    return (value(j, "safety.authorityLost", "") == 0
+            and all(value(j, "safety." + key, "") == total - jobs for key in ("storeCompleted", "observedCompleted", "committedSteps"))
             and (arm == "job" or all(value(j, "safety." + key, "") == 0 for key in
                                      ("acceptedWorkflowIdsMissing", "unexpectedOrRepeatedWorkflowIds"))))
 

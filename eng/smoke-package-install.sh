@@ -142,14 +142,25 @@ cli_control() {
   generation=$(jq -er '.result.run.generation' <<<"$position") || return 1
   command=$(cat /proc/sys/kernel/random/uuid) || return 1
   args=(workflows "$action" "$run" "$@" --expected-revision "$revision" --expected-generation "$generation" --command-id "$command" --reason "packed drill")
-  first=$(cli "$user" "${args[@]}") || return 1
+  if [ "$action" = supply-result ]; then
+    local body rc=0
+    body=$(jq -cn --arg id "$command" --argjson rev "$revision" --argjson gen "$generation" --slurpfile value "$work/ticket.json" \
+      '{commandId:$id,expectedRevision:$rev,expectedGeneration:$gen,value:$value[0],reason:"packed drill"}') || return 1
+    inns curl -sS -H 'Authorization: Bearer token-for-controller' -H 'X-Drop-Reply: 1' -H 'Content-Type: application/json' \
+      -d "$body" "$api/v1/workflows/$run/steps/$1/supply-result" -o "$work/dropped.json" || rc=$?
+    [[ $rc = 52 || $rc = 56 ]] && [ ! -s "$work/dropped.json" ] || return 1
+    first=$(sed -n 's/^Dropped supply receipt //p' "$dir/host.txt" | jq -se --arg run "$run" \
+      'select(length == 1 and .[0].runId == $run) | .[0]') || return 1
+  else
+    first=$(cli "$user" "${args[@]}" | jq -ce 'select(.ok) | .result') || return 1
+  fi
   replay=$(cli "$user" "${args[@]}") || return 1
   jq -e --arg id "$command" --argjson replay "$replay" '
-    .ok and .result.succeeded and .result.commandId == $id and .result.replayed == false
-    and $replay.ok and $replay.result.replayed == true and ($replay.result == (.result + {replayed:true}))
+    .succeeded and .commandId == $id and .replayed == false
+    and $replay.ok and $replay.result.replayed == true and ($replay.result == (. + {replayed:true}))
   ' <<<"$first" >/dev/null || return 1
   cli admin workflows history "$run" | jq -e --arg id "$command" '.ok and ([.result.items[] | select(.commandId == $id)] | length) == 1' >/dev/null || return 1
-  jq -er '.result.newRunId // .result.runId' <<<"$first"
+  jq -er '.newRunId // .runId' <<<"$first"
 }
 cli_branch() {
   local kind=$1 run=$run source branch ship detail inherited

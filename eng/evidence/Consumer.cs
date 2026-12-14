@@ -135,6 +135,44 @@ builder.Services.AddRunwickDashboard("default", d => d.AuthenticationSchemes(Coo
 
 var app = builder.Build();
 app.UseAuthentication();
+if (ledger is not null)
+{
+    // Drop only the packed drill's first successful supply response. Capture
+    // the real API receipt after serialization but before any bytes go out.
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Headers["X-Drop-Reply"] != "1"
+            || !context.Request.Path.StartsWithSegments("/api/runwick/v1/workflows")
+            || context.Request.Path.Value?.EndsWith("/supply-result", StringComparison.Ordinal) != true)
+        {
+            await next(context);
+            return;
+        }
+
+        var original = context.Response.Body;
+        using var buffer = new MemoryStream();
+        context.Response.Body = buffer;
+        try
+        {
+            await next(context);
+        }
+        finally
+        {
+            context.Response.Body = original;
+        }
+
+        buffer.Position = 0;
+        if (context.Response.StatusCode == 200 && !context.Response.HasStarted)
+        {
+            using var receipt = await System.Text.Json.JsonDocument.ParseAsync(buffer);
+            Console.WriteLine($"Dropped supply receipt {receipt.RootElement.GetRawText()}");
+            context.Abort();
+            return;
+        }
+
+        await buffer.CopyToAsync(original);
+    });
+}
 app.MapRunwickDashboard("/runwick");
 app.MapRunwickManagement("/api/runwick").ForMachineClients();
 app.MapGet("/login", () => "sign in at /login/admin");
