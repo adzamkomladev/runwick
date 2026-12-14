@@ -5,6 +5,8 @@
 --   D key       → HLEN key (pending signal count without payloads)
 --   K key       → HKEYS key (continuation deduplication without consumed payloads)
 --   G key field → HGET key field (nil when absent)
+--   J key after limit → ordered history field/value pairs after the exclusive cursor
+--   T key after limit → ordered step documents, dependent step IDs and intervening wait documents
 --   P wf:ix:c limit → first unfiltered page of ID/doc pairs; nil when the boundary splits a creation tick or a doc is absent
 --   L key from limit → the members after from (exclusive, '' = first) of a lexical sorted set, ascending, at most limit
 --   R key prefix limit → the members starting with prefix, descending, at most limit
@@ -59,6 +61,62 @@ while i <= n do
       for j = 1, #fields do out[#out + 1] = values[j] end
       i = last
     end
+  elseif kind == 'T' then
+    local limit = tonumber(c)
+    if not limit or limit < 1 or limit > 201 then return { 'NONE', 'invalid_request' } end
+    local page, steps, waits = {}, {}, {}
+    if not expired then
+      local fields = redis.call('ZRANGE', k .. ':ix', a == '' and '-' or '(' .. a, '+', 'BYLEX', 'LIMIT', 0, limit)
+      local pending, seen, present = {}, {}, {}
+      local function follow(doc)
+        local edges = U.nn(cjson.decode(doc).DependsOn)
+        if edges then
+          for _, id in ipairs(edges) do
+            if not seen[id] then
+              seen[id] = true
+              pending[#pending + 1] = id
+            end
+          end
+        end
+      end
+      for _, field in ipairs(fields) do
+        local id = string.sub(field, 12)
+        local doc = redis.call('HGET', k, id)
+        present[id] = true
+        page[#page + 1] = doc
+        follow(doc)
+      end
+      -- A step terminates a dependency path. Only visit waits reachable
+      -- from the page, once per ID, without recursion on the Lua stack.
+      local wk = string.sub(k, 1, -2) .. 'w'
+      local j = 1
+      while j <= #pending do
+        local id = pending[j]
+        if present[id] or redis.call('HEXISTS', k, id) == 1 then
+          steps[#steps + 1] = id
+        else
+          local wait = redis.call('HGET', wk, id)
+          if wait then
+            waits[#waits + 1] = wait
+            follow(wait)
+          end
+        end
+        j = j + 1
+      end
+    end
+    out[#out + 1] = { page, steps, waits }
+  elseif kind == 'J' then
+    local limit = tonumber(c)
+    if not limit or limit < 1 or limit > 201 then return { 'NONE', 'invalid_request' } end
+    local page = {}
+    if not expired then
+      local fields = redis.call('ZRANGE', k .. ':ix', a == '' and '-' or '(' .. a, '+', 'BYLEX', 'LIMIT', 0, limit)
+      for _, field in ipairs(fields) do
+        page[#page + 1] = field
+        page[#page + 1] = redis.call('HGET', k, field)
+      end
+    end
+    out[#out + 1] = page
   elseif kind == 'P' then
     local limit = tonumber(a)
     if key ~= 'wf:ix:c' or not limit or limit < 1 or limit > 200 then return { 'NONE', 'invalid_request' } end

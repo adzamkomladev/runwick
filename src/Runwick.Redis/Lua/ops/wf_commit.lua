@@ -102,6 +102,18 @@ function M.decide()
     if k == 'wf:kids' then
       if op == 'H' then U.zadd('wf:kids:ix', 0, x[3])
       elseif op == 'HD' then U.zrem('wf:kids:ix', x[3]) end
+    elseif #k == 37 and string.sub(k, -2) == ':s' and (op == 'H' or op == 'HD') then
+      -- Current steps only. Remove the old ordinal on replacement, retirement,
+      -- supersession and bounded purge, in the same recoverable write set.
+      local old = U.hget(k, x[3])
+      local prior = old and cjson.decode(old).Ordinal
+      local ordinal = op == 'H' and cjson.decode(x[4]).Ordinal
+      if prior ~= ordinal then
+        -- Undo markers have ordinal -1. Shift by one so every prefix is
+        -- ten digits, including the marker a cursor may resume after.
+        if prior then U.zrem(k .. ':ix', string.format('%010d|', prior + 1) .. x[3]) end
+        if ordinal then U.zadd(k .. ':ix', 0, string.format('%010d|', ordinal + 1) .. x[3]) end
+      end
     end
     if op == 'H' then U.hset(k, x[3], x[4])
     elseif op == 'HD' then U.hset(k, x[3], nil)

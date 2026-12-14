@@ -270,6 +270,17 @@ public sealed class RedisWorkflowTests
         Assert.Equal(StoreStatus.Applied, (await control.ResumeAsync(await Cmd(run))).Status);
         Assert.Equal("hi", (await Result(w, run)).Value);
         Assert.Equal(["WorkflowPause", "WorkflowResume"], await p.HistoryAsync(run));
+        var commands = await RedisWorkflowIndexTests.MonitorAsync(async () =>
+        {
+            var first = Assert.Single((await store.ReadHistoryAsync(run.Value, null, 1, Ct))!.History);
+            Assert.Equal(pause.CommandId, first.CommandId);
+            var second = Assert.Single((await store.ReadHistoryAsync(run.Value, (first.ResultingRevision, first.CommandId), 1, Ct))!.History);
+            Assert.Equal(WorkflowAction.Resume, second.Operation);
+            Assert.Empty((await store.ReadHistoryAsync(run.Value, (second.ResultingRevision, second.CommandId), 1, Ct))!.History);
+        });
+        var historyReads = commands.Where(c => c.Contains(" lua]", StringComparison.Ordinal) && c.Contains(prefix + ":h\"", StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(historyReads, c => c.Contains("HGETALL", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(2, historyReads.Count(c => c.Contains("HGET", StringComparison.OrdinalIgnoreCase)));
         var closed = await control.CancelAsync(await Cmd(run));
         Assert.Equal((StoreStatus.InvalidState, "workflow_run_closed"), (closed.Status, closed.Error!.Code));
 
@@ -845,11 +856,21 @@ public sealed class RedisWorkflowTests
         scripts.Scripts["purge"] = async (_, wf, _) =>
         {
             wf.SetAttribute("tenant", "kept");
+            await wf.WaitForEventAsync<string>("go");
             return await wf.StepAsync("load", () => Task.FromResult("saved"));
         };
         await using var w = Host(f, scripts);
         await w.StartAsync();
         var run = (await Client(w).StartAsync(new SuiteWorkflow("purge"), ct: Ct)).RunId;
+        await WaitRunState(Probe(f), run, "waiting");
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var control = w.Services.GetRequiredService<IWorkflowControl>();
+        var row = (await store.GetAsync(run.Value, Ct))!;
+        var pause = new WorkflowCommand(Guid.CreateVersion7(), run.Value, row.Revision, Operator, row.Generation);
+        var paused = await control.PauseAsync(pause, Ct);
+        Assert.Equal(StoreStatus.Applied, paused.Status);
+        Assert.Equal(StoreStatus.Applied, (await control.ResumeAsync(pause with { CommandId = Guid.CreateVersion7(), ExpectedRevision = paused.Value!.Revision }, Ct)).Status);
+        await Client(w).SignalAsync(run, "go", "ok", "go-1", ct: Ct);
         Assert.Equal("saved", (await Result(w, run)).Value);
         await w.StopAsync();
         await AgeAsync(f, [run.Value], TimeSpan.FromDays(30));
@@ -1420,10 +1441,11 @@ public sealed class RedisWorkflowIndexTests
         });
         // The client's calls only: MONITOR also lists the commands a script runs inside the server ("[0 lua]").
         Assert.Equal(2, commands.Count(c => c.Contains(hex, StringComparison.Ordinal) && !c.Contains(" lua]", StringComparison.Ordinal)));
+        Assert.DoesNotContain(commands, c => c.Contains(hex, StringComparison.Ordinal) && c.Contains("HGETALL", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The commands the server ran while <paramref name="action"/> ran, from a raw MONITOR connection.</summary>
-    static async Task<List<string>> MonitorAsync(Func<Task> action)
+    internal static async Task<List<string>> MonitorAsync(Func<Task> action)
     {
         var endpoint = RedisServer.Configuration.Split(',')[0].Split(':');
         using var tcp = new System.Net.Sockets.TcpClient();

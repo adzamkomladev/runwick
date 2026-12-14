@@ -586,6 +586,14 @@ public abstract class WorkflowManagementTestsBase
         var after = (await session.GetWorkflowAsync(Admin, paid, Ct)).Run;
         Assert.Equal(("completed", (string?)null), (after.State, after.AbandonReason));
         Assert.Equal(1, scripts.Count("refund:" + charge));
+        // The undo marker sorts before ordinal zero. The cursor must resume
+        // after that marker, not include it again or skip the original effect.
+        var marker = await session.ListWorkflowStepsAsync(Admin, paid, limit: 1, cancellationToken: Ct);
+        Assert.Equal("undone", Assert.Single(marker.Items).Kind);
+        Assert.NotNull(marker.Next);
+        var rest = await session.ListWorkflowStepsAsync(Admin, paid, cursor: marker.Next, cancellationToken: Ct);
+        Assert.DoesNotContain(rest.Items, s => s.Kind == "undone");
+        Assert.Contains(rest.Items, s => s.StepId == charge);
         Assert.DoesNotContain("active_cleanup", (await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("rerun", paid, charge), Ct)).Blockers);
 
         // 2. A needs-attention run cancelled while its compensation is parked: the compensation's waits still answer, it finishes,

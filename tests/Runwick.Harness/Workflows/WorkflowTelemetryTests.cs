@@ -228,9 +228,9 @@ public abstract class WorkflowTelemetryTestsBase
         Assert.Equal(packs, Set(approvalWait.DependsOn));
         Assert.Equal([approvalWait.WaitId], read.Steps.Single(s => s.Name == "ship").DependsOn!);
 
-        if (Kind is StoreKind.Sqlite or StoreKind.Postgres)
+        if (Kind is StoreKind.Sqlite or StoreKind.Postgres or StoreKind.Redis)
         {
-            // A one-row SQL page follows off-page edges through waits, but
+            // A one-row page follows off-page edges through waits, but
             // stops at steps: charge is an ancestor, not a direct dependency.
             var first = (await store.ReadStepsAsync(run.Value, null, 1, Ct))!;
             Assert.Empty(first.StepIds);

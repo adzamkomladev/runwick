@@ -372,7 +372,9 @@ internal sealed partial class RedisWorkflowStore
         // Never recreate history on an expired edit source (24 §17.6).
         if (d.DetailExpiredAt is null)
         {
-            wx.HSet(Sub(id, 'h'), c.CommandId.ToString("N"), RedisStore.Json(new JsonObject
+            var field = HistoryField(d.Revision, c.CommandId);
+            wx.ZAdd(Sub(id, 'h') + ":ix", field);
+            wx.HSet(Sub(id, 'h'), field, RedisStore.Json(new JsonObject
             {
                 ["operation"] = a.Kind, ["actorSubject"] = c.Actor.Subject, ["actorDisplay"] = c.Actor.Display, ["actorScheme"] = c.Actor.Scheme,
                 ["reason"] = c.Actor.Reason, ["expectedRevision"] = c.ExpectedRevision, ["resultingRevision"] = d.Revision, ["generation"] = d.Generation,

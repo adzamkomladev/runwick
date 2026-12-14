@@ -569,59 +569,57 @@ internal sealed partial class RedisWorkflowStore
         return new WorkflowSample([.. runs.Where(r => r.Value > 0).Select(r => (r.Key.Item1, r.Key.Item2, r.Value))], oldest, overdue, wx.Now);
     }
 
-    /// <summary>
-    /// The run's head (the doc field only, never the input), read time and the record hashes of a paged read, all in one read script so
-    /// at one revision: a rerun or expiry between head and records cannot mix generations (24 §17.2). Null when unknown here.
-    /// </summary>
-    async Task<(Wx Wx, WorkflowRunHead Head, RedisResult[] Records)?> PageAsync(Guid runId, CancellationToken ct, params char[] parts)
+    /// <summary>The head, ordered step page and reachable dependencies in one read script (24 §17.2).</summary>
+    public async Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        var a = await ReadAsync(wx, [("M", RunKey(runId), "", ""), .. parts.Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
-        return a[0].IsNull || Dec<WfRunDoc>((RedisValue)a[0]) is not { } d || d.Application != App ? null : (wx, HeadOf(runId, d), a[1..]);
-    }
-
-    /// <summary>
-    /// A steps page (24 §17.2): the step and wait records without their values (r is not read), ordered and cut here.
-    /// shortcut: the records of the whole run are read (no ordered index per run); add one if a run's record count outgrows a read.
-    /// </summary>
-    public async Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct)
-    {
-        if (await PageAsync(runId, ct, 's', 'w').ConfigureAwait(false) is not { } h)
+        var cursor = after is { } p ? (p.Ordinal + 1L).ToString("D10", CultureInfo.InvariantCulture) + "|" + p.StepId : "";
+        var a = await ReadAsync(wx, [("M", RunKey(runId), "", ""), ("T", Sub(runId, 's'), cursor, limit.ToString(CultureInfo.InvariantCulture))])
+            .ConfigureAwait(false);
+        if (a[0].IsNull || Dec<WfRunDoc>((RedisValue)a[0]) is not { } d || d.Application != App)
         {
             return null;
         }
 
-        var a = h.Records;
-        var all = Hash(a[0]).Values.Select(v => Dec<WfStep>(v)).ToList();
-        var page = all.Where(s => after is not { } x || s.Ordinal > x.Ordinal || (s.Ordinal == x.Ordinal && string.CompareOrdinal(s.StepId, x.StepId) > 0))
-            .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).Take(limit)
+        var parts = (RedisResult[])a[1]!;
+        var page = ((RedisResult[])parts[0]!).Select(v => Dec<WfStep>((RedisValue)v))
             .Select(s => new WorkflowStepRow(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence, s.State, null, s.ErrorCode, s.ErrorMessage, s.Attempts,
                 s.Generation, s.CreatedAt, s.CompletedAt, s.ResultType)
             { DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom, HasResult = s.HasResult || s.Result is not null }).ToList();
-        var waits = Hash(a[1]).Values.Select(v => Dec<WfWait>(v)).ToDictionary(w => w.WaitId, w => w.DependsOn, StringComparer.Ordinal);
-        return new WorkflowStepPage(h.Head, page, [.. all.Select(s => s.StepId)], waits, h.Wx.Now);
+        var waits = ((RedisResult[])parts[2]!).Select(v => Dec<WfWait>((RedisValue)v)).ToDictionary(w => w.WaitId, w => w.DependsOn, StringComparer.Ordinal);
+        return new WorkflowStepPage(HeadOf(runId, d), page, [.. ((RedisResult[])parts[1]!).Select(v => (string)v!)], waits, wx.Now);
     }
 
-    /// <summary>A history page (24 §17.2): only the history hash is read. shortcut: as <see cref="ReadStepsAsync"/>, ordered here.</summary>
+    static string HistoryField(long revision, Guid command) => revision.ToString("D19", CultureInfo.InvariantCulture) + "|" + command.ToString("N");
+
+    /// <summary>Read the head and the requested history slice at one revision (24 §17.2).</summary>
     public async Task<WorkflowHistoryPage?> ReadHistoryAsync(Guid runId, (long Revision, Guid CommandId)? after, int limit, CancellationToken ct)
     {
-        if (await PageAsync(runId, ct, 'h').ConfigureAwait(false) is not { } h)
+        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+        var wx = new Wx(ct);
+        var cursor = after is { } p ? HistoryField(p.Revision, p.CommandId) : "";
+        var a = await ReadAsync(wx, [("M", RunKey(runId), "", ""), ("J", Sub(runId, 'h'), cursor, limit.ToString(CultureInfo.InvariantCulture))])
+            .ConfigureAwait(false);
+        if (a[0].IsNull || Dec<WfRunDoc>((RedisValue)a[0]) is not { } d || d.Application != App)
         {
             return null;
         }
 
-        var a = h.Records;
-        var rows = Hash(a[0]).Select(kv => HistoryRow(kv.Key, kv.Value))
-            .Where(x => after is not { } p || x.ResultingRevision > p.Revision || (x.ResultingRevision == p.Revision && x.CommandId.CompareTo(p.CommandId) > 0))
-            .OrderBy(x => x.ResultingRevision).ThenBy(x => x.CommandId).Take(limit).ToList();
-        return new WorkflowHistoryPage(h.Head, rows, h.Wx.Now);
+        var items = (RedisResult[])a[1]!;
+        var rows = new List<WorkflowHistoryRow>(items.Length / 2);
+        for (var i = 0; i < items.Length; i += 2)
+        {
+            rows.Add(HistoryRow((string)items[i]!, (RedisValue)items[i + 1]));
+        }
+
+        return new WorkflowHistoryPage(HeadOf(runId, d), rows, wx.Now);
     }
 
     static WorkflowHistoryRow HistoryRow(string key, RedisValue value)
     {
         var o = JsonNode.Parse((string)value!)!.AsObject();
-        return new WorkflowHistoryRow(Guid.ParseExact(key, "N"), (string)o["operation"]!, (string)o["actorSubject"]!, (string?)o["actorDisplay"],
+        return new WorkflowHistoryRow(Guid.ParseExact(key.AsSpan(20), "N"), (string)o["operation"]!, (string)o["actorSubject"]!, (string?)o["actorDisplay"],
             (string)o["actorScheme"]!, (string?)o["reason"], (long)o["expectedRevision"]!, (long)o["resultingRevision"]!, (int)o["generation"]!,
             o["details"]?.ToJsonString() ?? "{}", DateTimeOffset.Parse((string)o["occurredAt"]!, CultureInfo.InvariantCulture));
     }
@@ -974,6 +972,10 @@ internal sealed partial class RedisWorkflowStore
                         foreach (var field in taken)
                         {
                             t.HDel(Sub(id, part), field);
+                            if (part == 'h')
+                            {
+                                t.ZRem(Sub(id, part) + ":ix", field);
+                            }
                         }
 
                         t.Gate = 'n';
