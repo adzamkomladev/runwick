@@ -1603,6 +1603,27 @@ validates detection, not the cause of the earlier SQLite failure.
 
 ### Mixed C: one-hour development screen
 
+For an identity-aware default-admission hour, check the raw workload
+JSON separately from the launcher's exit and build evidence:
+
+```sh
+jq -e --arg store sqlite -f eng/bench-compare/wf-mixed-hour.jq sqlite-hour.json
+```
+
+The four-offer/s profile must admit and drain 14,400 offers. After
+30 seconds of warm-up, at least 14,138 of 14,280 measured offers
+must finish in-window. The checker reconciles the final outstanding
+count with that window, charges drain time to throughput and requires
+7,200 ordinary jobs, 7,200 workflows and 14,400 committed steps.
+Earlier hours without per-job return evidence cannot qualify under
+this check. This development screen does not replace sustained windows.
+
+All 44 offline checker cases matched expectations. The synthetic
+14,138-completion case passed and 14,137 failed. All four historical
+raw files were rejected. Treat any nonzero jq exit as rejection,
+including parse and type errors. These checks do not count as a new
+mixed hour.
+
 The [default-admission follow-up](evidence/workflows-post-base/restart-screen.json)
 on `26bbde78` used eight producer calls. SQLite exited 3: 11,662 of
 14,400 offers accepted and completed, 2,738 `local_capacity_exceeded`
