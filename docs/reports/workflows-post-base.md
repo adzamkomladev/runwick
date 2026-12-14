@@ -64,6 +64,21 @@ final result existed yet. The Release runner was still executing Redis;
 the `DEFERRED` marker at 20:28:44 UTC preceded the successful 20:40:34
 launch and is not the final run status.
 
+The [first complete epoch](evidence/workflows-post-base/candidate-7990cf4b.json)
+matched the frozen per-epoch rules and both worker logs on each store.
+Each pair is one ordinary job and one two-step workflow.
+
+| Store | Elapsed seconds | Pairs | Checkpoint spans | Cleanup batches |
+|---|---:|---:|---:|---:|
+| PostgreSQL | 900.307 | 875 | 1,751 | 44 |
+| SQLite | 901.337 | 889 | 1,779 | 45 |
+| Redis | 900.124 | 884 | 1,769 | 45 |
+
+Each store refused the stale intervention. No prefix body ran again,
+no repeated body was reported and no cleanup batch skipped a lock.
+The 134 batches deleted zero rows before the one-hour retention horizon.
+This first epoch does not verify final counters, pruning or 24-hour duration.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
