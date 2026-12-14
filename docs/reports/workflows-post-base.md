@@ -49,8 +49,10 @@ failed 5/5. The subsequent Core `FullyQualifiedName~Workflow` run passed 118/118
 including the clock regression and `A_caller_transaction_result` (no second
 serialization after a committed transactional step). This run used an external
 artifact root populated with the repository assets needed by asset tests.
-Four selected ordinary worker tests passed; the broader worker-only attempt
-timed out and does not establish a pass.
+Four selected ordinary worker tests passed; the initial broader worker-only
+attempt timed out. On clean `8e86477b` the complete Core `WorkerEngineTests`
+selection passed 65/65 with normal Debug output. The longest test took
+64.5 seconds. The earlier timeout's cause is unknown.
 
 `56cf2ff5` contains the recovery, replay and receipt fixes. The next provider
 selection passed PostgreSQL 41/41, SQLite 40/40 and Redis 31/31. It included

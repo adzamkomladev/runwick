@@ -1683,5 +1683,14 @@
       "Passed": 4
     },
     "failures": []
+  },
+  "workers/workers.trx": {
+    "start": "2026-12-14T14:18:49.4745233+01:00",
+    "finish": "2026-12-14T14:23:41.1018443+01:00",
+    "sha256": "3ce06ec4870e6310ca8a2f6c16076ec0973fae53e920868f340e1bb12681bdab",
+    "outcomes": {
+      "Passed": 65
+    },
+    "failures": []
   }
 }
