@@ -190,13 +190,17 @@ wait_for_kind() {
   done
   return 1
 }
-cli_groups() {
-  local run wait
+start_release() {
+  local run
   run=$(cli admin workflows start consumer.release --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
     <<< '{"until":"2099-01-01T00:00:00+02:00"}' | jq -er '.result.runId') || return 1
-  wait_for_kind any || return 1
+  wait_for_kind any >/dev/null || return 1
   cli admin workflows signal --run "$run" --event manual --message-id route --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
-    <<< '7' | jq -e '.ok and .result.disposition == "accepted"' || return 1
+    <<< "$1" | jq -e '.ok and .result.disposition == "accepted"' >/dev/null || return 1
+  echo "$run"
+}
+finish_release() {
+  local wait
   wait_for_kind all || return 1
   hook_signal && hook_duplicate || return 1
   cli admin workflows get "$run" | jq -e '.ok and any(.result.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
@@ -204,8 +208,57 @@ cli_groups() {
   cli admin workflows signal --run "$run" --event stock --message-id inventory --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
     <<< '7' | jq -e '.ok and .result.disposition == "accepted"' || return 1
   wait=$(wait_for_kind sleep) || return 1
-  cli_control wake --wait "$wait" && run_completes || return 1
+  cli_control wake --wait "$wait" && run_completes
+}
+cli_groups() {
+  local run
+  run=$(start_release 7) && finish_release || return 1
   cli admin workflows steps "$run" | jq -e '.ok and [.result.items[] | select(.name == "ticket") | .attempts] == [1]'
+}
+wait_for_state() {
+  local detail
+  for _ in $(seq 30); do
+    detail=$(cli admin workflows get "$1") || return 1
+    if jq -e --arg state "$2" --argjson after "${3:-0}" \
+      '.ok and .result.run.state == $state and .result.run.revision > $after' <<<"$detail" >/dev/null; then
+      jq -er '.result.run.revision' <<<"$detail"
+      return
+    fi
+    sleep 1
+  done
+  return 1
+}
+refused_supply() {
+  local reply
+  reply=$(cli admin workflows supply-result "$run" "$step" --value - --reason "packed drill" \
+    --expected-revision "$1" --expected-generation 1 --command-id "$(cat /proc/sys/kernel/random/uuid)" <<<"$2") && return 1
+  jq -e --arg code "$3" '.ok == false and .error.code == $code' <<<"$reply"
+}
+cli_repair() {
+  local run other revision other_revision step retry cancel batch first replay current
+  run=$(start_release -1) && other=$(start_release -2) || return 1
+  revision=$(wait_for_state "$run" needs_attention) && other_revision=$(wait_for_state "$other" needs_attention) || return 1
+  step=$(cli admin workflows steps "$run" | jq -er '.result.items[] | select(.name == "ticket" and .errorCode == "ticket_missing") | .stepId') || return 1
+  retry=$(jq -cn --arg id "$run" --arg step "$step" --argjson rev "$revision" \
+    '{runId:$id,action:"retry",expectedRevision:$rev,expectedGeneration:1,stepId:$step}') || return 1
+  cancel=$(jq -cn --arg id "$other" --argjson rev "$other_revision" \
+    '{runId:$id,action:"cancel",expectedRevision:$rev,expectedGeneration:1}') || return 1
+  batch=$(cat /proc/sys/kernel/random/uuid) || return 1
+  local -a args=(workflows bulk --file - --confirm --command-id "$batch")
+  # Interrupt after item one. Replaying the whole file must not retry it again.
+  cli admin "${args[@]}" <<<"$retry" | jq -e '.ok and .result.items[0].result.replayed == false' || return 1
+  first=$(printf '%s\n' "$retry" "$cancel" | cli admin "${args[@]}") || return 1
+  replay=$(printf '%s\n' "$retry" "$cancel" | cli admin "${args[@]}") || return 1
+  jq -e --arg a "$run" --arg b "$other" --argjson replay "$replay" '
+    .ok and $replay.ok and [.result.items[].runId] == [$a,$b]
+    and [.result.items[].status] == ["applied","applied"] and [.result.items[].result.replayed] == [true,false]
+    and $replay.result == (.result | .items[].result.replayed = true)' <<<"$first" || return 1
+  wait_for_state "$other" cancelled || return 1
+  current=$(wait_for_state "$run" needs_attention "$revision") || return 1
+  refused_supply "$revision" 7 stale_revision && refused_supply "$current" '{}' workflow_result_type_mismatch || return 1
+  [ "$(wait_for_state "$run" needs_attention)" = "$current" ] || return 1
+  echo 7 >"$work/ticket.json"
+  cli_control supply-result "$step" --value "@$work/ticket.json" && finish_release
 }
 run_completes() {
   local s=""
@@ -393,6 +446,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "CLI fork replays once, inherits the charge and requires fresh approval" cli_branch fork
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
+      check "interrupted bulk retry/cancel replays in order; stale and mistyped supplies fail before typed recovery" cli_repair
       check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
     fi
   fi

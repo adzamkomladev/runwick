@@ -198,7 +198,9 @@ public sealed record ReleaseRequest(DateTimeOffset Until) : IWorkflow<string>;
 
 public sealed class CheckRelease : IWorkflowStep<int, int>
 {
-    public Task<StepResult<int>> RunAsync(int input, IStepContext context) => Task.FromResult(StepResult<int>.Succeeded(input));
+    public Task<StepResult<int>> RunAsync(int input, IStepContext context) => Task.FromResult(input < 0
+        ? StepResult<int>.Failed("ticket_missing", "Manual reconciliation required.")
+        : StepResult<int>.Succeeded(input));
 }
 
 public sealed class ReleaseHandler(CheckRelease check) : IWorkflowHandler<ReleaseRequest, string>
