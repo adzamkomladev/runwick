@@ -43,6 +43,11 @@ public sealed class CliWorkflowTests
             var response = await h.AgentAsync("workflows", "get", run.ToString());
             Ok(response);
             return response.Result!;
+        }, async (run, reason) =>
+        {
+            var response = await h.AgentAsync("workflows", "reveal", run.ToString(), "--target", "result", "--reason", reason);
+            Ok(response);
+            return response.Result!;
         });
     }
 

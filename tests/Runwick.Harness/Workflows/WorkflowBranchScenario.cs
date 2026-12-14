@@ -34,7 +34,8 @@ internal sealed class RepairHandler : IWorkflowHandler<RepairWorkflow, string>, 
 /// <summary>WF16/28/32–34: drive the same commands through the session and a transport, including lost replies.</summary>
 internal static class WorkflowBranchScenario
 {
-    public static async Task GroupAsync(IManagementSession session, ManagementCaller caller, Func<Guid, Task<JsonNode>> detail)
+    public static async Task GroupAsync(IManagementSession session, ManagementCaller caller, Func<Guid, Task<JsonNode>> detail,
+        Func<Guid, string, Task<JsonNode>> reveal)
     {
         var ct = TestContext.Current.CancellationToken;
         var run = (await session.StartWorkflowAsync(caller,
@@ -71,6 +72,28 @@ internal static class WorkflowBranchScenario
         var done = await detail(run);
         Assert.Empty(done["openWaits"]!.AsArray());
         Assert.DoesNotContain(Payload, done.ToJsonString(), StringComparison.Ordinal);
+
+        var original = (await session.GetWorkflowAsync(caller, run, ct)).Run;
+        var value = await session.RevealWorkflowAsync(caller, run, false, new WorkflowRevealRequest("result", Reason: "session check"), ct);
+        Assert.Equal(Payload + ":7", value.Value!.GetValue<string>());
+        var response = await reveal(run, "transport check");
+        Assert.Equal(value.RunId, Guid.Parse(response["runId"]!.GetValue<string>()));
+        Assert.Equal(value.Target, response["target"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(value.Value, response["value"]));
+        var rows = (await session.ListAuditAsync(caller, new AuditQuery("workflow", run.ToString("D")), ct)).Items
+            .Where(a => a.Operation == "RevealPayload").OrderBy(a => a.AuditId).ToArray();
+        Assert.Equal(["session check", "transport check"], rows.Select(a => a.Reason));
+        Assert.Equal([caller.Actor.Subject, "admin"], rows.Select(a => a.ActorSubject));
+        Assert.Equal(2, rows.Select(a => a.CommandId).Distinct().Count());
+        Assert.All(rows, a =>
+        {
+            Assert.NotEqual(Guid.Empty, a.CommandId);
+            Assert.Equal("result", a.Details["target"]!.GetValue<string>());
+            Assert.DoesNotContain(Payload, a.Details.ToJsonString(), StringComparison.Ordinal);
+        });
+        var after = (await session.GetWorkflowAsync(caller, run, ct)).Run;
+        Assert.Equal((original.Generation, original.Revision), (after.Generation, after.Revision));
+        Assert.DoesNotContain(Payload, (await detail(run)).ToJsonString(), StringComparison.Ordinal);
     }
 
     static void CheckDecision(IReadOnlyList<AuditEntry> audit, WorkflowHistoryEntry entry, WorkflowControlRequest request, string actor)
@@ -202,6 +225,20 @@ internal static class WorkflowBranchScenario
     public static async Task BulkAsync(DriverFixture f, IManagementSession session, ManagementCaller caller,
         Func<Guid, WorkflowBulkTarget[], Task<JsonArray>> send)
     {
+        await BulkScenarioAsync(f, session, caller, caller.Actor.Subject, async (_, items) =>
+        {
+            var results = await session.BulkWorkflowsAsync(caller, items, "bulk drill", TestContext.Current.CancellationToken);
+            return new JsonArray(results.Select(r => new JsonObject
+            {
+                ["runId"] = r.RunId.ToString("D"), ["status"] = r.Status, ["code"] = r.Code,
+            }).ToArray());
+        });
+        await BulkScenarioAsync(f, session, caller, "admin", send);
+    }
+
+    static async Task BulkScenarioAsync(DriverFixture f, IManagementSession session, ManagementCaller caller, string actor,
+        Func<Guid, WorkflowBulkTarget[], Task<JsonArray>> send)
+    {
         var ct = TestContext.Current.CancellationToken;
         Task<WorkflowDetail> Read(Guid id) => session.GetWorkflowAsync(caller, id, ct);
         async Task<WorkflowSummary> Start()
@@ -213,8 +250,16 @@ internal static class WorkflowBranchScenario
             return (await Read(id)).Run;
         }
 
-        static WorkflowBulkTarget Item(WorkflowSummary run, string action, string? step = null) =>
-            new(run.RunId, action, Guid.CreateVersion7(), run.Revision, run.Generation, step);
+        // Use the CLI's public item-ID contract (19 §5.4) on all four
+        // surfaces. In particular a retry must not depend on file position.
+        static WorkflowBulkTarget Item(Guid batch, WorkflowSummary run, string action, string? step = null)
+        {
+            byte[] input = [.. "runwick.cli.bulk.v1\0"u8, .. batch.ToByteArray(true), .. run.RunId.ToByteArray(true)];
+            var digest = System.Security.Cryptography.SHA256.HashData(input);
+            digest[6] = (byte)(0x80 | (digest[6] & 15));
+            digest[8] = (byte)(0x80 | (digest[8] & 63));
+            return new(run.RunId, action, new Guid(digest.AsSpan(0, 16), bigEndian: true), run.Revision, run.Generation, step);
+        }
 
         var pause = await Start();
         var cancel = await Start();
@@ -222,8 +267,9 @@ internal static class WorkflowBranchScenario
         var step = Assert.Single((await session.ListWorkflowStepsAsync(caller, retry.RunId, cancellationToken: ct)).Items,
             s => s.Name == "quote").StepId;
         var stale = await Start();
-        WorkflowBulkTarget[] targets = [Item(pause, "pause"), Item(stale, "cancel") with { ExpectedRevision = stale.Revision - 1 },
-            Item(retry, "retry", step), Item(cancel, "cancel")];
+        var batch = Guid.CreateVersion7();
+        WorkflowBulkTarget[] targets = [Item(batch, pause, "pause"), Item(batch, stale, "cancel") with { ExpectedRevision = stale.Revision - 1 },
+            Item(batch, retry, "retry", step), Item(batch, cancel, "cancel")];
         var late = await Start();
         async Task Check(Guid id, WorkflowBulkTarget[] items, params string[] statuses)
         {
@@ -237,7 +283,6 @@ internal static class WorkflowBranchScenario
         }
 
         // Simulate interruption after the first command, then lose the full reply.
-        var batch = Guid.CreateVersion7();
         await Check(batch, [targets[0]], "applied");
         await Check(batch, targets, "applied", "rejected", "applied", "applied");
         await WorkerHost.WaitUntil(() => Read(cancel.RunId).GetAwaiter().GetResult().Run.State == "cancelled"
@@ -247,7 +292,7 @@ internal static class WorkflowBranchScenario
         var paused = (await Read(pause.RunId)).Run;
         Assert.True(paused.Paused);
         var resume = Guid.CreateVersion7();
-        WorkflowBulkTarget[] resumeItems = [Item(paused, "resume")];
+        WorkflowBulkTarget[] resumeItems = [Item(resume, paused, "resume")];
         await Check(resume, resumeItems, "applied");
         await Check(resume, resumeItems, "applied");
         Assert.False((await Read(pause.RunId)).Run.Paused);
@@ -257,8 +302,16 @@ internal static class WorkflowBranchScenario
             (cancel.RunId, ["WorkflowCancel"]), (stale.RunId, []), (late.RunId, []),
         })
         {
-            var history = (await session.ListWorkflowHistoryAsync(caller, run, cancellationToken: ct)).Items;
-            Assert.Equal(operations, history.OrderBy(h => h.ResultingRevision).Select(h => h.Operation));
+            var history = (await session.ListWorkflowHistoryAsync(caller, run, cancellationToken: ct)).Items.OrderBy(h => h.ResultingRevision).ToList();
+            Assert.Equal(operations, history.Select(h => h.Operation));
+            var audit = (await session.ListAuditAsync(caller, new AuditQuery("workflow", run.ToString("D")), ct)).Items;
+            var commands = targets.Concat(resumeItems).Where(i => i.RunId == run && run != stale.RunId).ToList();
+            Assert.Equal(commands.Select(i => i.CommandId), history.Select(h => h.CommandId));
+            foreach (var (item, entry) in commands.Zip(history))
+            {
+                Assert.Equal(item.ExpectedGeneration, entry.Generation);
+                CheckDecision(audit, entry, new WorkflowControlRequest(item.CommandId, item.ExpectedRevision, item.ExpectedGeneration, "bulk drill"), actor);
+            }
             Assert.Equal(operations.LongLength, await f.CountAsync("""
                 SELECT count(*) FROM runwick.management_audit WHERE target_kind = 'workflow' AND target_id = @t
                   AND operation IN ('WorkflowPause','WorkflowResume','WorkflowCancel','WorkflowRetryStep')

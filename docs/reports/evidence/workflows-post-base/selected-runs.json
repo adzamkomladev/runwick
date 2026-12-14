@@ -4334,5 +4334,59 @@
       "Passed": 16
     },
     "failures": []
+  },
+  "bulk-audit/AspNetCore.trx": {
+    "start": "2026-12-14T18:45:47.7244835+01:00",
+    "finish": "2026-12-14T18:46:23.8831134+01:00",
+    "sha256": "119387cb0cbde37e78ae5f736fdf00da96e7ed2cd09de232ec36b0aa8a23d754",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "bulk-audit/Cli.trx": {
+    "start": "2026-12-14T18:46:41.5309949+01:00",
+    "finish": "2026-12-14T18:47:37.0385636+01:00",
+    "sha256": "f7486d0d8d20bcf89cbf3521e5360da60dc8472309b2764b4a86d46df0bd2e18",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "bulk-audit/Dashboard.trx": {
+    "start": "2026-12-14T18:47:57.8299140+01:00",
+    "finish": "2026-12-14T18:48:28.9508057+01:00",
+    "sha256": "f4dcd50352215d58481218c98c1e8babe116110b7c49b649b06feea0afd36a66",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "disclosure-parity/AspNetCore.trx": {
+    "start": "2026-12-14T18:47:53.4926074+01:00",
+    "finish": "2026-12-14T18:48:16.1559136+01:00",
+    "sha256": "9de907390426bd84925ce6b544107a22481db9b02cf3aa1dcb52ee7883a2661f",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "disclosure-parity/Cli.trx": {
+    "start": "2026-12-14T18:48:32.6575102+01:00",
+    "finish": "2026-12-14T18:48:52.1247527+01:00",
+    "sha256": "708a2259ce1eb976326247335c27e39c93c56795d73a05c25e378d9b8e1b50b3",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
+  },
+  "disclosure-parity/Dashboard.trx": {
+    "start": "2026-12-14T18:49:17.2795535+01:00",
+    "finish": "2026-12-14T18:49:38.6773465+01:00",
+    "sha256": "f49d3e2c21eb7f93b0cf146b13f677364116ec342edb3452066bb040ada98d08",
+    "outcomes": {
+      "Passed": 3
+    },
+    "failures": []
   }
 }

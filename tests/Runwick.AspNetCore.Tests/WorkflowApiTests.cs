@@ -32,6 +32,13 @@ public sealed class WorkflowApiTests
             var response = await h.GetAsync($"workflows/{run}", Users.Admin);
             Assert.Equal(HttpStatusCode.OK, response.Status);
             return response.Body!;
+        }, async (run, reason) =>
+        {
+            var response = await h.PostAsync($"workflows/{run}/payload:reveal", Users.Admin, new { target = "result", reason });
+            Assert.Equal(HttpStatusCode.OK, response.Status);
+            Assert.True(response.Response.Headers.CacheControl?.NoStore);
+            Assert.True(response.Response.Headers.CacheControl?.Private);
+            return response.Body!;
         });
     }
 

@@ -803,6 +803,18 @@ match passed [18/18](evidence/workflows-post-base/selected-runs.json)
 across HTTP, CLI and dashboard on the three stores. These are endpoint
 checks; the browser drill is separate.
 
+The [bulk and disclosure selections](evidence/workflows-post-base/selected-runs.json)
+each passed nine cases across the same transports and stores.
+For bulk, the session and transport operated on fresh targets. The
+test independently derived the CLI's per-run command IDs, verified
+pause, resume, retry and cancellation against audit and history, and
+found no decisions for stale or unselected targets. For disclosure,
+each transport returned the same protected group result as the
+session. The two disclosures had distinct audit IDs and command IDs,
+the expected actors and reasons, and no private value in audit details
+or subsequent run reads. Neither changed generation or revision.
+HTTP and dashboard responses carried `private, no-store`.
+
 `ea615b06` makes the provider gate require operator and compensation
 reply recovery as well as all four first-proof profiles. Redis must
 also exercise both interrupted signal paths. The scheduled SQLite
