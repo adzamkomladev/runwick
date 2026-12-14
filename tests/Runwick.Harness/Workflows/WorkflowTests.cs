@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Harness.Engine;
 using Runwick.Harness.Store;
+using Runwick.Protocol;
 using Runwick.Workflows;
 using static Runwick.Harness.Store.WorkflowSql;
 
@@ -41,11 +42,30 @@ public abstract class WorkflowTestsBase
 
     static string Ns(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
 
-    static WorkerHost Host(DriverFixture f, WorkflowScripts scripts, string identity = "worker", int concurrency = 1, int maxExecutions = 3) =>
+    static WorkerHost Host(DriverFixture f, WorkflowScripts scripts, string identity = "worker", int concurrency = 1, int maxExecutions = 3,
+        string profile = "default") =>
         WorkerHost.Create(f.ClientConnectionString(identity), f.Application, f.Faults, concurrency,
             services: s => s.AddSingleton(scripts),
-            configure: r => r.AddWorkflow<ScriptedWorkflow, ScriptedWorkflowHandler>().ConfigureJob<WorkflowActivation>()
-                .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(maxExecutions));
+            options: o =>
+            {
+                if (profile == "ahead")
+                {
+                    o.ClaimAhead = 1;
+                }
+                else if (profile == "buffered")
+                {
+                    o.UseBufferedFinish(TimeSpan.FromMilliseconds(250));
+                }
+            },
+            configure: r =>
+            {
+                var activation = r.AddWorkflow<ScriptedWorkflow, ScriptedWorkflowHandler>().ConfigureJob<WorkflowActivation>()
+                    .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(maxExecutions);
+                if (profile == "rated")
+                {
+                    activation.RollingWindow(1, TimeSpan.FromSeconds(5));
+                }
+            });
 
     static IWorkflowClient Client(WorkerHost w) => w.Services.GetRequiredService<IWorkflowClient>();
 
@@ -63,11 +83,24 @@ public abstract class WorkflowTestsBase
 
     static Task<List<string>> Text(DriverFixture f, string sql, WorkflowRunId run) => TextAsync(f, sql, ("r", run.Value));
 
-    [Fact]
+    [Theory]
+    [InlineData("default")]
+    [InlineData("ahead")]
+    [InlineData("buffered")]
+    [InlineData("rated")]
     [Trait("Case", "WF-FIRST-PROOF")]
-    public async Task First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run()
+    [Trait("Case", "WF07")]
+    public async Task First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run(string profile)
     {
         await using var f = await DriverFixture.StartAsync(Ns("wf_first"), Kind);
+        if (profile == "rated")
+        {
+            var admin = await f.OpenClient();
+            var rates = admin.Services.GetRequiredService<IRateControlStore>();
+            var command = admin.Command(new ActivateCapabilitiesRequest(new Dictionary<string, int> { ["rate_admission"] = 1 },
+                new ControlActor("ops", null, "test", "workflow rate admission")));
+            Assert.Equal(StoreStatus.Applied, (await rates.ActivateCapabilitiesAsync(command, TestContext.Current.CancellationToken)).Status);
+        }
         var scripts = new WorkflowScripts();
         var block = new TaskCompletionSource();
         var killWorkerA = true;
@@ -93,7 +126,7 @@ public abstract class WorkflowTestsBase
             return charge + ":" + approval.Value;
         };
 
-        var a = Host(f, scripts, "worker-a");
+        var a = Host(f, scripts, "worker-a", profile: profile);
         var run = (await Client(a).StartAsync(new ScriptedWorkflow("order"), new WorkflowStartOptions { BusinessId = "order-42" })).RunId;
         await a.StartAsync();
         await WorkerHost.WaitUntil(() => scripts.Count("killed") == 1, Long, "worker A after the charge");
@@ -106,7 +139,7 @@ public abstract class WorkflowTestsBase
             await Record.ExceptionAsync(() => a.StopAsync(stop.Token));
         }
 
-        await using var b = Host(f, scripts, "worker-b");
+        await using var b = Host(f, scripts, "worker-b", profile: profile);
         await b.StartAsync();
         await WaitRunState(f, run, "waiting");
         Assert.Equal(1, scripts.Count("charge"));
@@ -123,6 +156,10 @@ public abstract class WorkflowTestsBase
         Assert.Equal((WorkflowOutcomeStatus.Completed, "ch-42:approved"), (outcome.Status, outcome.Value));
         Assert.Equal(1, scripts.Count("charge"));
         Assert.Equal(1, scripts.Count("ship"));
+        if (profile == "rated")
+        {
+            Assert.True(Interlocked.Read(ref b.Engine.RateDeferrals) > 0, "the activation was deferred by its rolling window");
+        }
 
         // The stored history explains every step.
         Assert.Equal(["charge|succeeded|1", "ship|succeeded|1"],
@@ -143,7 +180,8 @@ public abstract class WorkflowTestsBase
             SELECT a.outcome FROM runwick.job_attempts a JOIN runwick.jobs j USING (application, job_id)
             WHERE j.job_name = 'runwick.workflow.activation' AND a.outcome IS NOT NULL
             """));
-        Assert.Equal("succeeded", (await TextAsync(f, "SELECT state FROM runwick.jobs WHERE job_id = @j", ("j", other))).Single());
+        await WorkerHost.WaitUntil(() => TextAsync(f, "SELECT state FROM runwick.jobs WHERE job_id = @j", ("j", other))
+            .GetAwaiter().GetResult().Single() == "succeeded", Long, "the unrelated job's finish settled");
         block.SetResult();
         await a.DisposeAsync();
     }
