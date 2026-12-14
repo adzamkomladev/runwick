@@ -56,8 +56,7 @@ internal sealed class RedisInterrupt
     /// <summary>Turns on (or off) the loss of the next write script's reply after it ran.</summary>
     public Action<bool>? SetLoseReply { get; set; }
 
-    /// <summary>Calls that threw while armed.</summary>
-    public int Interrupted;
+    TaskCompletionSource<Exception?>? _observation;
 
     public int RepliesLost;
 
@@ -65,11 +64,18 @@ internal sealed class RedisInterrupt
     public string? Target { get; private set; }
 
     /// <summary>Arms the next call of <paramref name="operation"/>: stop after <paramref name="writes"/> writes, or, with 0, lose its final reply.</summary>
-    public void Arm(string operation, int writes)
+    public Task<Exception?> Arm(string operation, int writes)
     {
         lock (_gate)
         {
+            if (_observation is not null)
+            {
+                throw new InvalidOperationException("The previous Redis fault has not settled.");
+            }
+
             (_operation, _writes) = (operation, writes);
+            _observation = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _observation.Task;
         }
     }
 
@@ -97,11 +103,16 @@ internal sealed class RedisInterrupt
         }
     }
 
-    internal void Exit()
+    internal void Exit(Exception? failure)
     {
-        SetFailAfter?.Invoke(0);
-        SetLoseReply?.Invoke(false);
-        Target = null;
+        lock (_gate)
+        {
+            SetFailAfter?.Invoke(0);
+            SetLoseReply?.Invoke(false);
+            Target = null;
+            _observation!.SetResult(failure);
+            _observation = null;
+        }
     }
 }
 
@@ -147,18 +158,19 @@ public class FaultingWorkflowStore : DispatchProxy
     {
         await Before(operation).ConfigureAwait(false);
         var redis = _redis is RedisInterrupt r && r.TryEnter(operation) ? r : null;
+        Exception? failure = null;
         try
         {
             await ((Task)Call(method, args)!).ConfigureAwait(false);
         }
-        catch when (redis is not null)
+        catch (Exception ex) when (redis is not null)
         {
-            Interlocked.Increment(ref redis.Interrupted);
+            failure = ex;
             throw;
         }
         finally
         {
-            redis?.Exit();
+            redis?.Exit(failure);
         }
 
         await After(operation).ConfigureAwait(false);
@@ -168,19 +180,20 @@ public class FaultingWorkflowStore : DispatchProxy
     {
         await Before(operation).ConfigureAwait(false);
         var redis = _redis is RedisInterrupt r && r.TryEnter(operation) ? r : null;
+        Exception? failure = null;
         T result;
         try
         {
             result = await ((Task<T>)Call(method, args)!).ConfigureAwait(false);
         }
-        catch when (redis is not null)
+        catch (Exception ex) when (redis is not null)
         {
-            Interlocked.Increment(ref redis.Interrupted);
+            failure = ex;
             throw;
         }
         finally
         {
-            redis?.Exit();
+            redis?.Exit(failure);
         }
 
         await After(operation).ConfigureAwait(false);

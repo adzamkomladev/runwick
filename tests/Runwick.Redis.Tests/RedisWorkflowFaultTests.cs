@@ -12,7 +12,7 @@ using StackExchange.Redis;
 namespace Runwick.Redis.Tests;
 
 /// <summary>
-/// Redis faults on every workflow transition (WF11, 22 §12, B8 coverage batch 1): a write-prefix interruption after each write and a
+/// Redis faults on every workflow transition (WF11, 22 §12, B8 coverage batch 1): selected write-prefix interruptions and a
 /// genuine lost final reply (the script ran and published, the connection then fails) for start, step save, park, finish and an operator
 /// control; a script and function reload mid-run; a kill -9 and AOF restart with workflows parked. The signal transition's interruption
 /// is <c>RedisWorkflowTests.A_signal_commit_interrupted_after_each_write…</c>.
@@ -141,6 +141,24 @@ public sealed class RedisWorkflowFaultTests
     public static TheoryData<string> Transitions =>
         [WorkflowStoreFaults.Start, WorkflowStoreFaults.SaveStep, WorkflowStoreFaults.Park, WorkflowStoreFaults.Finish, WorkflowStoreFaults.Control];
 
+    // Reading the committed result can beat the proxy's catch block. Await the
+    // armed call itself and distinguish the intended fault from an unrelated outage.
+    static async Task AssertCut(Task<Exception?> observation, int writes)
+    {
+        var failure = await observation.WaitAsync(Long, Ct);
+        var unknown = Assert.IsType<StoreOutcomeUnknownException>(failure);
+        if (writes == 0)
+        {
+            var lost = Assert.IsType<RedisConnectionException>(unknown.InnerException);
+            Assert.Contains("reply lost (injected)", lost.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            var server = Assert.IsType<RedisServerException>(unknown.InnerException);
+            Assert.Contains($"INJECTED failure after write {writes}", server.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     [Trait("Case", "WF10")]
     [Trait("Case", "WF11")]
@@ -174,9 +192,10 @@ public sealed class RedisWorkflowFaultTests
             var first = (await client.StartAsync(new SuiteWorkflow("before", cut), new WorkflowStartOptions { BusinessId = business }, Ct)).RunId;
             await WaitState(w, first, "waiting");
             Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(first, "carry", business, "m1", ct: Ct)).Disposition);
-            seam.Arm(WorkflowStoreFaults.Continue, cut);
+            var observation = seam.Arm(WorkflowStoreFaults.Continue, cut);
             Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(first, "go", "go", "m2", ct: Ct)).Disposition);
             await WaitState(w, first, "continued");
+            await AssertCut(observation, cut);
             var next = (await client.GetAsync(first, Ct))!.SuccessorRunId!.Value;
             await WaitState(w, next, "completed");
             Assert.Equal(business, (await client.WaitForResultAsync<string>(next, Ct).WaitAsync(Long, Ct)).Value);
@@ -187,14 +206,13 @@ public sealed class RedisWorkflowFaultTests
             Assert.Equal(SignalDisposition.Duplicate, (await client.SignalAsync(first, "carry", business, "m1", ct: Ct)).Disposition);
         }
 
-        Assert.True(seam.Interrupted > 0);
         Assert.Equal(1, seam.RepliesLost);
         Assert.Equal(2 * cuts.Length, (await Store(w).ListRunsAsync(new WorkflowRunFilter(null), null, 100, Ct)).Count);
     }
 
     /// <summary>
-    /// WF11 on Redis: one transition is interrupted after write 1, 2, 3, 5 and 8 of its script (a count past the script's writes runs it
-    /// whole), and once more with its final reply lost after full publication. Every order still ends with one run and binding, one charge,
+    /// WF11 on Redis: interrupt five write prefixes of each transition and lose its final reply after full publication.
+    /// Every order still ends with one run and binding, one charge,
     /// one ship, one message and two finished activations: either no effect or the full published decision, never a partial one.
     /// </summary>
     [Theory]
@@ -207,7 +225,8 @@ public sealed class RedisWorkflowFaultTests
         var seam = new RedisInterrupt();
         await using var w = Host(f.ClientConnectionString("worker"), f.Application, scripts, seam);
         await w.StartAsync();
-        int[] cuts = [1, 2, 3, 5, 8, 0]; // 0: the final reply is lost
+        // The charge checkpoint finishes before write 8. Require a real interruption at each positive cut.
+        int[] cuts = transition == WorkflowStoreFaults.SaveStep ? [1, 2, 3, 4, 5, 0] : [1, 2, 3, 5, 8, 0];
         var n = 0;
         foreach (var writes in cuts)
         {
@@ -223,7 +242,7 @@ public sealed class RedisWorkflowFaultTests
             }
         }
 
-        Assert.True(seam.Interrupted > 0, "no call was interrupted");
+        Assert.Equal(1, seam.RepliesLost);
         Assert.Equal(cuts.Length, (await Store(w).ListRunsAsync(new WorkflowRunFilter(null), null, 100, Ct)).Count);
 
         async Task OneOrder(int n, int writes)
@@ -231,9 +250,10 @@ public sealed class RedisWorkflowFaultTests
             var input = new SuiteWorkflow("order", n);
             var options = new WorkflowStartOptions { BusinessId = "order-" + n };
             WorkflowRunId run;
+            Task<Exception?>? observation = null;
             if (transition == WorkflowStoreFaults.Start)
             {
-                seam.Arm(transition, writes);
+                observation = seam.Arm(transition, writes);
                 try
                 {
                     await Client(w).StartAsync(input, options, Ct);
@@ -249,7 +269,7 @@ public sealed class RedisWorkflowFaultTests
             {
                 if (transition != WorkflowStoreFaults.Control)
                 {
-                    seam.Arm(transition, writes); // the worker reaches it: charge save, park on the approval, or the finish
+                    observation = seam.Arm(transition, writes); // charge save, park on the approval, or the finish
                 }
 
                 run = (await Client(w).StartAsync(input, options, Ct)).RunId;
@@ -259,7 +279,7 @@ public sealed class RedisWorkflowFaultTests
             if (transition == WorkflowStoreFaults.Control)
             {
                 var pause = await Cmd(w, run);
-                seam.Arm(transition, writes);
+                observation = seam.Arm(transition, writes);
                 try
                 {
                     await Control(w).PauseAsync(pause, Ct);
@@ -279,6 +299,7 @@ public sealed class RedisWorkflowFaultTests
                 new[] { SignalDisposition.Accepted, SignalDisposition.Duplicate });
             var outcome = await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct);
             Assert.Equal((WorkflowOutcomeStatus.Completed, $"ch-{n}:yes"), (outcome.Status, outcome.Value));
+            await AssertCut(observation!, writes);
             // One idempotency key for every call of the step (one effect at an idempotent service); and with the cut aimed at the
             // transition's own script the body ran once: a cut or answerless save is finished by recovery, never lost.
             Assert.Single(scripts.Counters.Keys, k => k.StartsWith("charge-key-" + n + "|", StringComparison.Ordinal));
