@@ -145,6 +145,36 @@ three providers. Broader management/control results were SQLite 34/34,
 PostgreSQL 33/34 (the paid run missed completion before its deadline), Redis
 32/33 (the timer claimed before pause, returning `pause_requested`).
 
+`000bb552` holds the queue before the sleep parks, then releases it after
+the run is paused. The compensation case now sets the completed run's former
+deadline relative to its recorded completion and checks that store time has
+passed it. The five focused cases and two repeats passed on each provider.
+Combined management/control passed PostgreSQL 34/34 and Redis 33/33.
+
+`0d268adf` omits superseded records from polling but requests them for step
+detail. The SQLite baseline returned four archived records to polling. On the
+patched builds polling returned none, while step detail for generation three
+showed both older generations and only the current attempt. Rerun, management
+and analysis passed PostgreSQL 32/32, SQLite 32/32 and Redis 31/31, excluding
+million-run cases.
+
+### Redis recovery and retention
+
+The first timer fixture suspended on one sleep. The corrected fixture parks
+three waits under one real lease with equal due times and loses the second
+and third jobs. With a page size of one the old scanner repaired both jobs
+on its first call, even though the first timer was healthy. `6f08d80d`
+indexes `(due ticks, run ID, wait ID)` separately from the overdue run gauge.
+Successive pages repaired 0, 1 and 1 timers, then cancellation removed all
+three entries. The selection passed 19/20 before the pause barrier above
+and 20/20 with it. Recreate development Redis stores for this layout change.
+
+`0f435c04` attributes pending expiry counts to their original UTC days.
+The old script passed the midnight case but emitted a single summary for
+three closed days. The new script emits at most 14 summaries per batch and
+leaves excess fields for the next cleanup. The 1-, 3- and 16-day cases
+and adjacent expiry, purge, retention and cleanup tests passed 30/30.
+
 ### Workflow telemetry cost (OBS-11)
 
 With enforcement off, the first SQLite Release screen ran 30 warmup workflows

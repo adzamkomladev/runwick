@@ -1270,5 +1270,179 @@
     "failures": [
       "Runwick.Dashboard.Tests.WorkflowPageTests.Bulk_preview_keeps_the_dashboard_cap_and_a_signal_goes_only_to_the_wait_at_its_address(kind: Sqlite)"
     ]
+  },
+  "wf-barriers/combined-Postgres.trx": {
+    "start": "2026-12-14T13:07:42.6558879+01:00",
+    "finish": "2026-12-14T13:09:24.4414554+01:00",
+    "sha256": "0996563a41b99304f4341f4187b3a42f5e1a2219f30af3f527bde175f91c94b4",
+    "outcomes": {
+      "Passed": 34
+    },
+    "failures": []
+  },
+  "wf-barriers/combined-Redis.trx": {
+    "start": "2026-12-14T13:09:49.2364526+01:00",
+    "finish": "2026-12-14T13:11:34.2509221+01:00",
+    "sha256": "9a42329344fe40ec044fbae33dc07b3f7776c9cb2e4088aeb9bd9ca8984137db",
+    "outcomes": {
+      "Passed": 33
+    },
+    "failures": []
+  },
+  "wf-barriers/focused-Postgres.trx": {
+    "start": "2026-12-14T13:03:15.5977514+01:00",
+    "finish": "2026-12-14T13:03:51.5011675+01:00",
+    "sha256": "09d23a8d8357978b18d9f8ca8344334c1234da0be98f84bb79a83d94758c5a91",
+    "outcomes": {
+      "Passed": 5
+    },
+    "failures": []
+  },
+  "wf-barriers/focused-Redis.trx": {
+    "start": "2026-12-14T13:05:13.7615149+01:00",
+    "finish": "2026-12-14T13:05:36.4653324+01:00",
+    "sha256": "32f61c5deef391fbf00f6b88f94f44fb8b789139abfb32c52fd10e91990bf18f",
+    "outcomes": {
+      "Passed": 5
+    },
+    "failures": []
+  },
+  "wf-barriers/focused-Sqlite.trx": {
+    "start": "2026-12-14T13:04:22.9153842+01:00",
+    "finish": "2026-12-14T13:04:39.6011269+01:00",
+    "sha256": "7ac56db73e50cd58b9516510115315819574f23fdc25a7d96e24e019a86fc985",
+    "outcomes": {
+      "Passed": 5
+    },
+    "failures": []
+  },
+  "wf-barriers/repeat-Postgres.trx": {
+    "start": "2026-12-14T13:05:56.0718148+01:00",
+    "finish": "2026-12-14T13:06:19.1293693+01:00",
+    "sha256": "6a3eb2abab9940228d769f5c274ac8b19af7b9361015f42a79de5ee405778aa0",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "wf-barriers/repeat-Redis.trx": {
+    "start": "2026-12-14T13:07:05.0202671+01:00",
+    "finish": "2026-12-14T13:07:25.7972468+01:00",
+    "sha256": "3a4f884d355e1210e669a00e4cc5b9b57f27bc86f244a67203dd2f49e19210b4",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "wf-barriers/repeat-Sqlite.trx": {
+    "start": "2026-12-14T13:06:31.4345158+01:00",
+    "finish": "2026-12-14T13:06:47.4626102+01:00",
+    "sha256": "454339ffead974aaed7f8bcf07c85aafa005fbefa238ad4213bce2154d56252a",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "wf-timer-index/green2.trx": {
+    "start": "2026-12-14T13:07:56.3127068+01:00",
+    "finish": "2026-12-14T13:09:01.7423700+01:00",
+    "sha256": "9361ab53351b831d3a8ef242d44a3e7355737e74ae5675eb3508a93ca5db4aec",
+    "outcomes": {
+      "Passed": 19,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowControlTests.Pause_holds_a_signal_and_a_due_timer_and_resume_releases_each_once_with_receipt_replay"
+    ]
+  },
+  "wf-timer-index/green3.trx": {
+    "start": "2026-12-14T13:11:08.2297581+01:00",
+    "finish": "2026-12-14T13:13:07.2178830+01:00",
+    "sha256": "685744b5c3254e4e43ec348fd60e968ccbb42f474d7e598ff9241c98f938a195",
+    "outcomes": {
+      "Passed": 20
+    },
+    "failures": []
+  },
+  "wf-timer-index/red.trx": {
+    "start": "2026-12-14T13:03:46.0861547+01:00",
+    "finish": "2026-12-14T13:03:55.5263552+01:00",
+    "sha256": "8a0cd6f490f496c6253f93d3d062f30220ee1e55b286cd9c47790e5fac41aaed",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Recovery_pages_equal_due_waits_within_one_run_and_advances_past_healthy_timers"
+    ]
+  },
+  "wf-timer-index/red2.trx": {
+    "start": "2026-12-14T13:06:33.2364732+01:00",
+    "finish": "2026-12-14T13:06:45.2343595+01:00",
+    "sha256": "05ca0f336e8cd258fbe3b5236a941c7cdbbb5b2b865e65ae0553f1d117c42afb",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Recovery_pages_equal_due_waits_within_one_run_and_advances_past_healthy_timers"
+    ]
+  },
+  "wf-step-archive/green-Postgres.trx": {
+    "start": "2026-12-14T13:09:53.9365881+01:00",
+    "finish": "2026-12-14T13:13:35.4098556+01:00",
+    "sha256": "986cfb9b1672907446a04e3570c04e37bc861943c480391186868690c88828c6",
+    "outcomes": {
+      "Passed": 32
+    },
+    "failures": []
+  },
+  "wf-step-archive/green-Redis.trx": {
+    "start": "2026-12-14T13:13:40.7975009+01:00",
+    "finish": "2026-12-14T13:14:57.1978098+01:00",
+    "sha256": "2a835bcdff64ed0743c50ff46ea18c5f9ef1cd58ead7dcaf624f00c4a2a30205",
+    "outcomes": {
+      "Passed": 31
+    },
+    "failures": []
+  },
+  "wf-step-archive/green-Sqlite.trx": {
+    "start": "2026-12-14T13:08:29.8373326+01:00",
+    "finish": "2026-12-14T13:09:45.9694418+01:00",
+    "sha256": "33077ffcabcd20892f618d8a5c4f005f9d41a5d6f5ac4bc2c36ae8b5f539f090",
+    "outcomes": {
+      "Passed": 32
+    },
+    "failures": []
+  },
+  "wf-step-archive/red-sqlite.trx": {
+    "start": "2026-12-14T13:05:33.2246933+01:00",
+    "finish": "2026-12-14T13:05:42.2506003+01:00",
+    "sha256": "a4615f668cbce05909203b26157d4f666675e8806a303011d51a81c694526f03",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowControlTests.Rerun_previews_then_advances_the_generation_keeps_the_prefix_and_needs_fresh_input_after_the_cut"
+    ]
+  },
+  "wf-retday/baseline.trx": {
+    "start": "2026-12-14T13:13:39.9566507+01:00",
+    "finish": "2026-12-14T13:13:47.6208460+01:00",
+    "sha256": "9d0b214b09f1f9058872edac766bde836e4f01869bc56d8a92248df768663a5f",
+    "outcomes": {
+      "Passed": 1,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.A_workflow_expiry_left_over_midnight_counts_in_the_summary_of_its_own_day(days: 3)"
+    ]
+  },
+  "wf-retday/patched.trx": {
+    "start": "2026-12-14T13:14:24.8572212+01:00",
+    "finish": "2026-12-14T13:15:50.1115066+01:00",
+    "sha256": "c08954439e5bf5c65e926ea4c50819c10f802819ce12e017541e4147c126bb7f",
+    "outcomes": {
+      "Passed": 30
+    },
+    "failures": []
   }
 }
