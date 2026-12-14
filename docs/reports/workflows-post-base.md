@@ -44,6 +44,16 @@ had connection failures and their first runs cannot establish conformance.
 The [selected TRX ledger](evidence/workflows-post-base/selected-runs.json)
 keeps the three independent projects under `full-base/attempt1/trx`.
 
+The WF44 PostgreSQL fixture expanded a volatile `jsonb_populate_record`
+call in the select list, evaluating it once per column. `e5e085aa` uses
+one lateral function scan per generated run and isolates the scale test
+from other test collections. The test now checks the affected counts of
+1,000,000 runs and 2,000,000 attributes. It passed on PostgreSQL 18 with
+one CPU and 2 GiB, `fsync` and synchronous commit enabled, using the
+original 600 s setup timeout and 1 s management budget. The original
+failure occurred in the setup loop; the TRX doesn't identify which
+statement timed out. This is a functional result, not a paired timing.
+
 ## Findings and regression evidence (P1)
 
 Counts refer to separate runs, not a combined pass count. Each name below is a
@@ -463,6 +473,14 @@ the current revision unchanged. Supplying 7 then resumed the release.
 The three receivers recorded local traces and metrics; all 478 network
 calls across 270 trace files stayed on loopback with no DNS. This feed
 predates the scoped-read and separate Redis result changes.
+
+`2eec6285` reused the `supply` feed with fresh stores. All 33 checks
+passed per store, including the consumer and CLI builds. With one run
+per pinned version, the CLI and dashboard agreed on removed, new and
+changed-contract steps and withheld p95 for both sparse samples. The
+dashboard critical path included the new rate step. Its failed and
+successful tries both showed process usage and no overlapping attempt.
+All 534 observed network calls stayed on loopback with no DNS.
 
 ## CI and browser checks
 
@@ -1004,7 +1022,7 @@ None of these is a pass on a single release build.
 | WF41 | Added | Added | Added | Usage panel on/off, `9f51e68b`, `7f8689d1`; Chromium rendering on SQLite |
 | WF42 | Partial | Partial | Partial | Forced timeout and development OBS-11 measurements; reference lease margin and overhead open |
 | WF43 | Partial | Partial | Partial | See isolated package drill; full integrated drills outstanding |
-| WF44 | Partial | Base | Added | PostgreSQL setup timed out on reproduction; million-document Redis fixture, `3f93a5fe` |
+| WF44 | Added | Base | Added | PostgreSQL fixture passed after setup timeout, `e5e085aa`; million-document Redis fixture, `3f93a5fe` |
 
 ## Remaining gates
 

@@ -3119,5 +3119,14 @@
       "Runwick.Postgres.Tests.WorkerTests.Host_killed_in_each_shutdown_phase_leaves_recoverable_leases",
       "Runwick.Postgres.Tests.ReserveAndBeginTests.Each_job_gets_its_own_outcome_and_a_blocked_job_never_affects_the_others"
     ]
+  },
+  "pg-lateral/scale.trx": {
+    "start": "2026-12-14T16:37:47.0004907+01:00",
+    "finish": "2026-12-14T16:40:32.3630179+01:00",
+    "sha256": "688fdd2e01882b7d6be5fee48d54ebd0785b22261a35311d4b90fb0f56f6bb3e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }
