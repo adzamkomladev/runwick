@@ -34,12 +34,21 @@ public sealed class RedisWorkflowFaultTests
     static IWorkflowStore Store(WorkerHost w) => w.Services.GetRequiredService<IWorkflowStore>();
 
     /// <summary>A one-slot host whose workflow store goes through the fault injector and whose Redis client the seam can interrupt.</summary>
-    static WorkerHost Host(string connectionString, string application, SuiteScripts scripts, RedisInterrupt seam)
+    static WorkerHost Host(string connectionString, string application, SuiteScripts scripts, RedisInterrupt seam,
+        string control = WorkflowAction.Pause, CtlScripts? controls = null)
     {
         var w = WorkerHost.Create(connectionString, application, new HarnessFaultInjector(), 1,
-            services: s => s.AddSingleton(scripts).AddSingleton(seam),
-            configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>()
-                .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(10),
+            services: s => s.AddSingleton(scripts).AddSingleton(seam).AddSingleton(controls ?? new CtlScripts()),
+            configure: r =>
+            {
+                if (controls is not null)
+                {
+                    r.AddWorkflow<CtlWorkflow, CtlHandler>();
+                }
+
+                r.AddWorkflow<SuiteWorkflow, SuiteHandler>().ConfigureJob<WorkflowActivation>()
+                    .WithRetryDelay(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)).WithMaxExecutions(10);
+            },
             overrides: WorkflowStoreFaults.Install);
         var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
         var lose = 0;
@@ -47,14 +56,14 @@ public sealed class RedisWorkflowFaultTests
         // same moment in this process is never cut (a cut there could refuse the target call before it ran).
         seam.SetFailAfter = n =>
         {
-            client.FailAfterOperation = n > 0 ? RedisOperation(seam.Target) : null;
+            client.FailAfterOperation = n > 0 ? RedisOperation(seam.Target, control) : null;
             client.FailAfter = n;
         };
         seam.SetLoseReply = on => Volatile.Write(ref lose, on ? 1 : 0);
         client.Traced = (_, args, _) =>
         {
             // The target's write script (its operation is ARGV 3) ran to the end and published; its reply is then lost on the wire.
-            if (args.Length > 2 && (string?)args[2] == RedisOperation(seam.Target) && Interlocked.Exchange(ref lose, 0) == 1)
+            if (args.Length > 2 && (string?)args[2] == RedisOperation(seam.Target, control) && Interlocked.Exchange(ref lose, 0) == 1)
             {
                 Interlocked.Increment(ref seam.RepliesLost);
                 throw new RedisConnectionException(ConnectionFailureType.SocketClosed, CommandFlags.None, "reply lost (injected)", null, CommandStatus.Sent);
@@ -63,8 +72,8 @@ public sealed class RedisWorkflowFaultTests
         return w;
     }
 
-    /// <summary>The Redis store operation (script ARGV 3) of a workflow store call; the operator control here is a pause.</summary>
-    static string? RedisOperation(string? target) => target switch
+    /// <summary>The Redis store operation (script ARGV 3) of a workflow store call.</summary>
+    static string? RedisOperation(string? target, string control) => target switch
     {
         WorkflowStoreFaults.Start => "WorkflowStart",
         WorkflowStoreFaults.SaveStep => "WorkflowSaveStep",
@@ -72,7 +81,7 @@ public sealed class RedisWorkflowFaultTests
         WorkflowStoreFaults.Signal => "WorkflowSignal",
         WorkflowStoreFaults.Finish => "WorkflowFinish",
         WorkflowStoreFaults.Continue => "WorkflowContinue",
-        WorkflowStoreFaults.Control => WorkflowAction.Pause,
+        WorkflowStoreFaults.Control => control,
         _ => null,
     };
 
@@ -406,6 +415,196 @@ public sealed class RedisWorkflowFaultTests
     }
 
     static IWorkflowControl Control(WorkerHost w) => w.Services.GetRequiredService<IWorkflowControl>();
+
+    [Theory]
+    [InlineData(WorkflowAction.Resume, "resumed")]
+    [InlineData(WorkflowAction.Cancel, "cancelled")]
+    [InlineData(WorkflowAction.Wake, "woken")]
+    [InlineData(WorkflowAction.RetryStep, "retrying")]
+    [InlineData(WorkflowAction.SupplyResult, "result_supplied")]
+    [InlineData(WorkflowAction.Rerun, "rerun")]
+    [InlineData(WorkflowAction.Compensate, "compensation_requested")]
+    [Trait("Case", "WF11")]
+    public async Task Interrupted_control_replays_one_decision_after_each_write(string action, string effect)
+    {
+        await using var f = await DriverFixture.StartAsync("wf_rdctl_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        var scripts = new CtlScripts();
+        var repair = action is WorkflowAction.RetryStep or WorkflowAction.SupplyResult;
+        var sleep = action is WorkflowAction.Wake or WorkflowAction.Cancel or WorkflowAction.Resume;
+        scripts.Scripts["control"] = async (input, wf, _) =>
+        {
+            if (sleep)
+            {
+                await wf.SleepAsync("later", TimeSpan.FromHours(1));
+            }
+
+            return await wf.StepAsync("charge", () =>
+            {
+                if (scripts.Hit("charge-" + input.N) == 1 && repair)
+                {
+                    throw new PermanentJobFailureException("declined", "declined");
+                }
+
+                return Task.FromResult("paid");
+            });
+        };
+        scripts.Undo = (_, wf) => wf.StepAsync("refund", () => Task.FromResult(scripts.Hit("refund-" + wf.RunId.Value)));
+        var seam = new RedisInterrupt();
+        WorkerHost Open(string name, RedisInterrupt fault) => Host(f.ClientConnectionString(name), f.Application, new SuiteScripts(), fault, action, scripts);
+        await using var w = Open("worker", new RedisInterrupt());
+        await w.StartAsync();
+        bool published;
+        for (var cut = 1; ; cut = NextCut(cut, published))
+        {
+            var run = (await Client(w).StartAsync(new CtlWorkflow("control", cut), ct: Ct)).RunId;
+            await WaitState(w, run, sleep ? "waiting" : repair ? "needs_attention" : "completed");
+            var before = (await Store(w).ReadRunAsync(run.Value, Ct))!;
+            var id = sleep ? Assert.Single(before.Waits).WaitId : Assert.Single(before.Steps).StepId;
+            if (action == WorkflowAction.Resume)
+            {
+                Assert.Equal(StoreStatus.Applied, (await Control(w).PauseAsync(await Cmd(w, run), Ct)).Status);
+                Assert.Equal(StoreStatus.Applied, (await Control(w).WakeAsync(await Cmd(w, run), id, Ct)).Status);
+                await WaitState(w, run, "ready");
+            }
+
+            var cmd = await Cmd(w, run);
+            Task<StoreReply<WorkflowControlResult>> Send(IWorkflowControl c) => action switch
+            {
+                WorkflowAction.Resume => c.ResumeAsync(cmd, Ct),
+                WorkflowAction.Cancel => c.CancelAsync(cmd, Ct),
+                WorkflowAction.Wake => c.WakeAsync(cmd, id, Ct),
+                WorkflowAction.RetryStep => c.RetryStepAsync(cmd, id, Ct),
+                WorkflowAction.SupplyResult => c.SupplyResultAsync(cmd, id, "\"approved\"", Ct),
+                WorkflowAction.Rerun => c.RerunAsync(cmd, id, Ct),
+                WorkflowAction.Compensate => c.CompensateAsync(cmd, [id], Ct),
+                _ => throw new ArgumentOutOfRangeException(nameof(action)),
+            };
+            await using (var sender = Open("sender", seam))
+            {
+                var observation = seam.Arm(WorkflowStoreFaults.Control, cut);
+                await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => Send(Control(sender)));
+                published = await AssertCut(observation, cut);
+            }
+
+            var replay = await Settled(() => Send(Control(w)));
+            Assert.True(replay is { Status: StoreStatus.Applied, Replayed: true }, replay.ToString());
+            Assert.Equal(effect, replay.Value!.Effect);
+            if (action == WorkflowAction.Compensate)
+            {
+                await WorkerHost.WaitUntil(() => Store(w).ReadRunAsync(run.Value, Ct).GetAwaiter().GetResult()!.Head.CompensationState == "completed",
+                    Long, "undo settled");
+            }
+
+            await WaitState(w, run, action == WorkflowAction.Cancel ? "cancelled" : "completed");
+            var after = (await Store(w).ReadRunAsync(run.Value, Ct))!;
+            Assert.Equal(action, Assert.Single(after.History, h => h.CommandId == cmd.CommandId).Operation);
+            Assert.Equal(action == WorkflowAction.Rerun ? 2 : 1, after.Head.Generation);
+            var audits = await w.Services.GetRequiredService<IManagementSession>().ListAuditAsync(Admin, new AuditQuery("workflow", run.Value.ToString("D")), Ct);
+            Assert.Equal(action, Assert.Single(audits.Items, a => a.CommandId == cmd.CommandId).Operation);
+            Assert.Equal(action switch
+            {
+                WorkflowAction.Cancel => 0,
+                WorkflowAction.Rerun or WorkflowAction.RetryStep => 2,
+                _ => 1,
+            }, scripts.Count("charge-" + cut));
+            if (action == WorkflowAction.SupplyResult)
+            {
+                Assert.Equal("approved", (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+            }
+            else if (action == WorkflowAction.Compensate)
+            {
+                Assert.Equal(1, scripts.Count("refund-" + run.Value));
+                Assert.Single(after.Steps, s => s.Kind == "undone");
+            }
+
+            if (cut == 0)
+            {
+                break;
+            }
+        }
+
+        Assert.Equal(1, seam.RepliesLost);
+    }
+
+    [Theory]
+    [InlineData(WorkflowAction.Fork)]
+    [InlineData(WorkflowAction.EditAndRerun)]
+    [Trait("Case", "WF11")]
+    public async Task Interrupted_branch_publishes_one_binding_receipt_and_source_decision(string action)
+    {
+        await using var f = await DriverFixture.StartAsync("wf_rdbranch_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["branch"] = async (input, wf, _) =>
+        {
+            var value = await wf.StepAsync("prepare", () =>
+            {
+                scripts.Hit("prepare-" + input.N);
+                return Task.FromResult("value-" + input.N);
+            });
+            return await wf.StepAsync("publish", () =>
+            {
+                scripts.Hit("publish-" + input.N);
+                return Task.FromResult(value);
+            });
+        };
+        var fork = action == WorkflowAction.Fork;
+        var seam = new RedisInterrupt();
+        await using var w = Host(f.ClientConnectionString("worker"), f.Application, scripts, new RedisInterrupt());
+        await w.StartAsync();
+        var n = 0;
+        bool published;
+        for (var cut = 1; ; cut = NextCut(cut, published))
+        {
+            n++;
+            var source = (await Client(w).StartAsync(new SuiteWorkflow("branch", n), ct: Ct)).RunId;
+            await WaitState(w, source, "completed");
+            var step = (await Store(w).ReadRunAsync(source.Value, Ct))!.Steps.Single(s => s.Name == "publish").StepId;
+            var cmd = await Cmd(w, source);
+            var business = "copy-" + n;
+            Task<StoreReply<WorkflowControlResult>> Send(WorkerHost host) => fork
+                ? Control(host).ForkAsync(cmd, step, business, Ct)
+                : Control(host).EditAndRerunAsync(cmd, new SuiteWorkflow("branch", -n), business, Ct);
+
+            await using (var sender = Host(f.ClientConnectionString("sender"), f.Application, scripts, seam, action))
+            {
+                var observation = seam.Arm(WorkflowStoreFaults.Control, cut);
+                await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => Send(sender));
+                published = await AssertCut(observation, cut);
+            }
+
+            // Preparing a fresh proposal generates another ID. The receipt must
+            // name the original branch, including after a lost final reply.
+            var reply = await Settled(() => Send(w));
+            Assert.True(reply is { Status: StoreStatus.Applied, Replayed: true }, reply.ToString());
+            Assert.Equal(fork ? "forked" : "edited", reply.Value!.Effect);
+            var copy = new WorkflowRunId(reply.Value.NewRunId!.Value);
+            Assert.Equal(copy.Value, await Store(w).FindByBusinessIdAsync("test.suite", business, Ct));
+            await WaitState(w, copy, "completed");
+            var saved = (await Store(w).ReadRunAsync(copy.Value, Ct))!;
+            Assert.Equal(source.Value, saved.Head.SourceRunId);
+            Assert.Equal(fork ? source.Value : (Guid?)null, saved.Steps.Single(s => s.Name == "prepare").InheritedFrom);
+            Assert.Equal("value-" + (fork ? n : -n), (await Client(w).WaitForResultAsync<string>(copy, Ct).WaitAsync(Long, Ct)).Value);
+            Assert.Equal((1, fork ? 2 : 1), (scripts.Count("prepare-" + n), scripts.Count("publish-" + n)));
+            if (!fork)
+            {
+                Assert.Equal((1, 1), (scripts.Count("prepare-" + -n), scripts.Count("publish-" + -n)));
+            }
+
+            var session = w.Services.GetRequiredService<IManagementSession>();
+            var history = Assert.Single((await session.ListWorkflowHistoryAsync(Admin, source.Value, cancellationToken: Ct)).Items);
+            Assert.Equal((cmd.CommandId, copy.Value), (history.CommandId, history.NewRunId!.Value));
+            var audit = Assert.Single((await session.ListAuditAsync(Admin, new AuditQuery("workflow", source.Value.ToString("D")), Ct)).Items);
+            Assert.Equal(cmd.CommandId, audit.CommandId);
+            Assert.Equal(copy.Value.ToString("D"), (string?)audit.Details["newRunId"]);
+            if (cut == 0)
+            {
+                break;
+            }
+        }
+
+        Assert.Equal(1, seam.RepliesLost);
+        Assert.Equal(2 * n, (await Store(w).ListRunsAsync(new WorkflowRunFilter(null), null, 200, Ct)).Count);
+    }
 
     /// <summary>
     /// WF11 on Redis: the scripts and the function library vanish (SCRIPT FLUSH, FUNCTION FLUSH) while a step body runs; the step save,

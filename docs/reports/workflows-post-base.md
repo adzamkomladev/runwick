@@ -932,10 +932,10 @@ reached that injected exception, after the effect and history writes.
 Each rollback left the original revision and zero history, audit and
 receipt rows for that command. Removing the trigger allowed the same
 command to commit, lose its reply and replay. PostgreSQL 18 and SQLite
-each passed both cases (`operator-rollback` TRX). Redis has separate
-write-prefix tests, not equivalent coverage of all ten controls.
+each passed both cases (`operator-rollback` TRX). Redis uses separate
+write-prefix tests for all ten control actions.
 
-### Redis signal publication across producer replacement
+### Redis publication across producer replacement
 
 The extended `redis-all-prefixes` selection now advances the injected
 write number until Redis explicitly reports publication, then loses
@@ -943,7 +943,19 @@ the final connection reply separately. All eight fixtures passed:
 start 20, charge save 7, park 22, finish 21, pause 10, continuation 39,
 direct signal 23 and buffered signal 5. This covers 147 positive cuts
 and eight connection losses for these specific payloads and paths.
-Other control actions can have different write sequences.
+
+The [branch and control TRX](evidence/workflows-post-base/selected-runs.json)
+add **254 write cuts and nine final reply losses**. The first selection
+passed 7/7 (two branches and the previous five transition cases); the
+second passed all seven remaining actions. Publication occurred at write
+30 for fork, 27 for edit, 22 for resume, 29 each for cancel and wake,
+31 each for retry and supply, 32 for rerun and 23 for compensation.
+The interrupted sender was disposed before replay. Branches retained
+one business binding and the original branch ID in history and audit;
+only the fork inherited the first step. Other cases checked the receipt,
+one decision per command, body counts, generation and, where applicable,
+the supplied value or one refund and undo marker. These are specific
+fixture paths, not all state and payload combinations.
 
 The Redis CI gate now requires the five transition rows, continuation
 and both moving-cell cases alongside the two signal paths, admission
@@ -1852,7 +1864,7 @@ None of these is a pass on a single release build.
 | WF08 | Added | Added | Added | Pending retry, finish and manual resume races, `56cf2ff5`, `9c044c51` |
 | WF09 | Added | Added | Added | Cross-queue replies and child lifetime, `349b2c98`, `f0e6b447` |
 | WF10 | Added | Base | Added | Lost continuation reply and fresh client, `3472561f` |
-| WF11 | Partial | Partial | Partial | Ten controls with pre-dispatch failure and lost replies, SQL audit-trigger rollback, Redis signal cuts; not all transitions × faults |
+| WF11 | Partial | Partial | Partial | Ten controls with pre-dispatch failure and lost replies, SQL audit-trigger rollback, [Redis publication cuts](#redis-publication-across-producer-replacement); not all transitions × faults |
 | WF12 | Added | Added | Added | All misfire policies, materialization and manual trigger replay, `aa75d42a` |
 | WF13 | Added | Added | Added | Rerun and relay retry through expiry, `b2c58c68`, `3150768c`; physical detail counts |
 | WF14 | Partial | Partial | Partial | Unregistered host and scoped history reads, `5187f409`, `0fecf7d8`; timing equivalence unproven |
