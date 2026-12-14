@@ -44,5 +44,15 @@
     "timeoutMs": 30000,
     "elapsedMs": 30286.106,
     "traceSha256": "ae0353ce8ff1a6fe7eec21eb72321de189888d3dd1b74dd7dff879dd9e01d76e"
+  },
+  "isolatedRetry": {
+    "browser": "webkit",
+    "passed": 24,
+    "failed": [],
+    "shipmentLabelsPassed": true,
+    "tracing": false,
+    "timeoutMs": 30000,
+    "logSha256": "33745053ce0b5f7beb4eb2589995a37677213bc4c92e532cb3c391c2ef34071e",
+    "assetSha256": "40a60b108a728928ee580e54cfaa9abbf54e4a4db54d3ab81134fe7e8d513ed3"
   }
 }

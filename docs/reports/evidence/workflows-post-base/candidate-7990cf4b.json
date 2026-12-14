@@ -43,5 +43,43 @@
       "passed": 27,
       "sha256": "d6ed27074317671661501fc96183fc74888354908c4885d5b4a561871f7cac25"
     }
+  },
+  "checkpoint": {
+    "postgres": {
+      "passed": 44,
+      "sha256": "547773c132618942da68899e3855ea537ab1d638f7f256122351161cf2994631",
+      "logSha256": "e79ace5d6b54d76a4f1b8b956ce48bc60ed915866702a1ff17102d1fd80b4753",
+      "traceFiles": 117,
+      "loopbackCalls": 353,
+      "externalOrDns": 0,
+      "otlp": {
+        "/v1/metrics": 188,
+        "/v1/traces": 34
+      }
+    },
+    "sqlite": {
+      "passed": 44,
+      "sha256": "6d7a53bbf5aba08aad5c8f417c40b0456aec9b7b7c3623aab7415349dca6f554",
+      "logSha256": "4f5b65e55d06a395fe963143f5d222d37baa1b2c1dde6fb7ae3329df03fdba3a",
+      "traceFiles": 120,
+      "loopbackCalls": 407,
+      "externalOrDns": 0,
+      "otlp": {
+        "/v1/metrics": 246,
+        "/v1/traces": 43
+      }
+    },
+    "redis": {
+      "passed": 44,
+      "sha256": "9acb092184cc9beeb4ab3e18005b873c6d7ccd3472ddce175e141722ca44fce8",
+      "logSha256": "096d45a0da831a762d38fc8e0a83b888e0460488bcb5039feefbd226242ed42a",
+      "traceFiles": 118,
+      "loopbackCalls": 278,
+      "externalOrDns": 0,
+      "otlp": {
+        "/v1/metrics": 122,
+        "/v1/traces": 24
+      }
+    }
   }
 }

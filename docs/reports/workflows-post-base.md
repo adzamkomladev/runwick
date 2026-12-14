@@ -630,6 +630,15 @@ sample ran on SQLite. This feed predates the SQLite claim change.
 
 ### WF43 isolated package drill
 
+The [same `7990cf4b` packages](evidence/workflows-post-base/candidate-7990cf4b.json)
+passed the checkpoint drill 44/44 per store with usage and local export
+enabled. All 13 hashes matched before and after. Killing the first peer
+after the charge checkpoint left one call, one key and one effect per
+store. Settlement showed three pings, one receipt, four activations and
+no outstanding ownership or eligible work. Across 355 trace files all
+1,038 network calls were loopback, with no DNS. The receivers recorded
+101 trace and 556 metric requests; the private marker check passed.
+
 [Packed consumer checks](evidence/workflows-post-base/wf43-packed.json)
 passed 30/30 on each store using `b0cd3942` with the product patches from
 `7cbdc8bc` and `c48a7693` and the script from `120186d9`. The CLI resent
@@ -1274,6 +1283,9 @@ Chromium and Firefox passed 24/24 each. WebKit passed 13/24. Its first
 failure was the later Waterfall `Load more` click: trace `amwv@337`
 recorded 30,286 ms against a 30,000 ms timeout. Subsequent navigation
 and dependent checks failed, including the final page-error check.
+An isolated WebKit retry passed 24/24 with the same build and timeout,
+a fresh SQLite file and browser profile, and tracing disabled. The
+cause of the original timeout remains unresolved.
 
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
