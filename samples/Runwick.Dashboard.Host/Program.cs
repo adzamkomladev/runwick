@@ -203,8 +203,12 @@ await app.WaitForShutdownAsync();
 sealed record DemoOrder(string OrderId, int Amount) : IWorkflow<string>;
 
 /// <summary>An order: charge, wait for approval, ship two parcels in parallel, settle for a few seconds.</summary>
-sealed class DemoOrderHandler : IWorkflowHandler<DemoOrder, string>
+[Compensates("charge")]
+sealed class DemoOrderHandler : IWorkflowHandler<DemoOrder, string>, IWorkflowCompensation<DemoOrder>
 {
+    public Task CompensateAsync(DemoOrder input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken) =>
+        wf.StepAsync("refund", () => Task.FromResult($"refunded_{input.OrderId}"));
+
     public async Task<string> RunAsync(DemoOrder input, IWorkflowContext wf, CancellationToken cancellationToken)
     {
         var charge = await wf.StepAsync("charge", () => Task.FromResult($"ch_{input.OrderId}"));

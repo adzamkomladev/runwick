@@ -240,6 +240,7 @@ async page => {
       await page.unroute(run, expire)
     }
   })
+  const branches = []
   for (const action of ['fork', 'edit-and-rerun']) {
     await step(`${action}: verify the new input and follow the source link back to generation 2`, async () => {
       await page.goto(run)
@@ -258,6 +259,7 @@ async page => {
       await dialog.getByTestId('acknowledge').click()
       await dialog.getByTestId('submit').click()
       await page.waitForURL(url => url.href !== run && /\/workflows\/[0-9a-f-]{36}$/.test(url.pathname))
+      branches.push(page.url())
       await state('waiting')
       check(await text('generation') === '1' && /approval/.test(await text('next')), 'missing independent approval')
       check(!(await page.content()).includes('replacement-only'), 'input in run page')
@@ -275,6 +277,54 @@ async page => {
       check(await text('generation') === '2', 'source generation changed')
     })
   }
+  await step('bulk cancellation previews both branches and leaves one decision on each', async () => {
+    check(new Set(branches).size === 2, 'missing a branch')
+    await page.goto(`${base}/ops/runwick/workflows`)
+    for (const branch of branches) {
+      const link = page.locator(`a[href="${new URL(branch).pathname}"]`)
+      const row = page.getByTestId('workflow-row').filter({ has: link })
+      await row.getByRole('checkbox', { name: 'select', exact: true }).click()
+    }
+    await page.getByTestId('bulk-cancel').click()
+    const dialog = page.getByTestId('dialog-bulk')
+    check(await dialog.getByTestId('submit').isDisabled(), 'bulk enabled before preview')
+    await dialog.getByTestId('bulk-preview').click()
+    await dialog.getByTestId('bulk-items').waitFor()
+    check(await dialog.getByText('ready', { exact: true }).count() === 2, 'both branches must be ready')
+    await dialog.getByTestId('submit').click()
+    await dialog.waitFor({ state: 'detached' })
+    for (const branch of branches) {
+      await page.goto(branch)
+      await state('cancelled')
+      await page.getByRole('tab', { name: 'History' }).click()
+      const rows = page.getByTestId('history-row')
+      await rows.first().waitFor()
+      check(await rows.count() === 1 && (await rows.first().innerText()).includes('Cancel'), 'branch history')
+    }
+  })
+  await step('compensation requires a selected effect and checkpoints one refund without reopening the order', async () => {
+    await page.goto(run)
+    await page.getByTestId('action-compensate').click()
+    const dialog = page.getByTestId('dialog-compensate')
+    const target = dialog.getByRole('checkbox', { name: /^Include / })
+    await target.waitFor()
+    await dialog.getByTestId('reason').fill('return the cancelled charge')
+    await dialog.getByTestId('acknowledge').click()
+    await target.click()
+    check(await dialog.getByTestId('submit').isDisabled(), 'empty compensation enabled')
+    await target.click()
+    await dialog.getByTestId('submit').click()
+    await dialog.waitFor({ state: 'detached' })
+    const refund = page.getByTestId('step-row').filter({ has: page.getByRole('link', { name: 'refund', exact: true }) })
+    await refund.first().waitFor({ timeout: 60_000 })
+    check(await refund.count() === 1 && (await refund.innerText()).includes('succeeded'), 'expected one successful refund')
+    await state('cancelled')
+    await page.reload()
+    await page.getByRole('tab', { name: 'History' }).click()
+    const rows = page.getByTestId('history-row').filter({ has: page.getByRole('cell', { name: 'Compensate', exact: true }) })
+    await rows.first().waitFor()
+    check(await rows.count() === 1, 'compensation history')
+  })
   await step('definitions and compare pages load with the sample worker listed', async () => {
     await page.getByTestId('nav-workflowDefinitions').click()
     await page.getByTestId('definition-row').first().waitFor()
