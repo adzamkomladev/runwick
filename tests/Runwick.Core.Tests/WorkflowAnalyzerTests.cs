@@ -148,6 +148,45 @@ public sealed class WorkflowAnalyzerTests
         Assert.Contains("w-hidden", Assert.Single(a.Ties), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(-3000, -1000)]
+    [InlineData(8000, 9000)]
+    public void A_child_snapshot_outside_the_blocked_interval_cannot_extend_the_parent_path(int created, int completed)
+    {
+        var parent = Run(400, Ms(7000));
+        var id = Guid.NewGuid();
+        parent = parent with
+        {
+            Steps = [],
+            Attempts = [],
+            Activations = [new(1, T0, Ms(1000), "start", null)],
+            Waits = [new("child", "workflow", null, null, "resolved", id, null, null, null, Ms(1000), Ms(7000), null)],
+        };
+        var child = parent with
+        {
+            Head = parent.Head with { RunId = id, CreatedAt = Ms(created), CompletedAt = Ms(completed) },
+            Activations = [new(1, Ms(created), Ms(completed), "start", null)],
+            Waits = [],
+        };
+        var a = WorkflowAnalyzer.Analyze(parent, _ => child, (_, _) => true);
+        Assert.Equal(a.ElapsedMs, a.CriticalPath.Sum(d => d.Ms));
+        Assert.Equal([6000d, 1000d], a.CriticalPath.Select(d => d.Ms));
+        Assert.Equal((Ms(1000), Ms(7000)), (a.CriticalPath[0].From, a.CriticalPath[0].To));
+        Assert.Contains("child_interval_mismatch", a.Gaps);
+        Assert.Empty(a.Delays);
+
+        // A wider snapshot still explains just the six seconds inside the wait.
+        var wider = child with
+        {
+            Head = child.Head with { CreatedAt = T0, CompletedAt = Ms(9000) },
+            Activations = [new(1, T0, Ms(9000), "start", null)],
+        };
+        var clipped = WorkflowAnalyzer.Analyze(parent, _ => wider, (_, _) => true);
+        Assert.DoesNotContain("child_interval_mismatch", clipped.Gaps);
+        Assert.Equal(("child:start", 6000d), (clipped.Delays[0].Label, clipped.Delays[0].Ms));
+        Assert.Equal(clipped.ElapsedMs, clipped.CriticalPath.Sum(d => d.Ms));
+    }
+
     [Fact]
     public void Percentiles_use_the_raw_sample_and_need_five_values()
     {

@@ -60,7 +60,7 @@ internal static class WorkflowAnalyzer
 
         var ties = new List<string>();
         var path = CriticalPath(intervals, h.CreatedAt, end, ties, gaps, run, child, visible, 0, Edges(run, gaps));
-        var complete = !gaps.Contains("activation_latency_not_recorded") && !gaps.Contains("unexplained_interval");
+        var complete = !gaps.Any(g => g is "activation_latency_not_recorded" or "unexplained_interval" or "child_interval_mismatch");
         var delays = complete
             ? path.Where(d => !Intended(d.Kind)).OrderByDescending(d => d.Ms).ThenBy(d => d.From).Take(10).ToList()
             : [];
@@ -193,7 +193,16 @@ internal static class WorkflowAnalyzer
             }
 
             used.Add(pick);
-            if (pick.Kind == "child" && depth < MaxChildDepth && pick.Child is { } childId && child(childId) is { } sub)
+            var sub = depth < MaxChildDepth && pick.Child is { } childId ? child(childId) : null;
+            if (sub is not null && Max(sub.Head.CreatedAt, pick.From) > Min(sub.Head.CompletedAt ?? sub.ObservedAt, pick.To))
+            {
+                // Parent and child are read separately. Never manufacture a start
+                // or delivery delay outside the parent's recorded wait.
+                gaps.Add("child_interval_mismatch");
+                sub = null;
+            }
+
+            if (sub is not null)
             {
                 // The child's own path inside its blocked interval; the part of the interval outside the child's lifetime stays "child".
                 var subGaps = new List<string>();

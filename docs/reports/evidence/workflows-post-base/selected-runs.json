@@ -4652,5 +4652,39 @@
       "Passed": 3
     },
     "failures": []
+  },
+  "child-window-red/workflow-analyzer.trx": {
+    "start": "2026-12-14T20:05:45.0716705+01:00",
+    "finish": "2026-12-14T20:05:49.6513178+01:00",
+    "sha256": "fc4e4d35d1d12f48048bc4d382e491c75322413af5c06bd7cd1787e6aa82b143",
+    "outcomes": {
+      "Passed": 8,
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Core.Tests.WorkflowAnalyzerTests.A_child_snapshot_outside_the_blocked_interval_cannot_extend_the_parent_path(created: 8000, completed: 9000)",
+      "Runwick.Core.Tests.WorkflowAnalyzerTests.A_child_snapshot_outside_the_blocked_interval_cannot_extend_the_parent_path(created: -3000, completed: -1000)"
+    ]
+  },
+  "child-window-final/workflow-analyzer.trx": {
+    "start": "2026-12-14T20:07:00.5703312+01:00",
+    "finish": "2026-12-14T20:07:08.9258948+01:00",
+    "sha256": "582e256e866f942595f03c47e81830491ad5d512aadcebd85f8a8b22fe9058b1",
+    "outcomes": {
+      "Passed": 14
+    },
+    "failures": []
+  },
+  "child-window-frozen/child-window-frozen.trx": {
+    "start": "2026-12-14T20:07:22.7323692+01:00",
+    "finish": "2026-12-14T20:07:27.7787476+01:00",
+    "sha256": "9ffd9aaa1ea78ccbcf838c4c8d2b81d17bed4af2cbde0d11d5d0ee52eac42cb3",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Core.Tests.WorkflowAnalyzerTests.A_child_snapshot_outside_the_blocked_interval_cannot_extend_the_parent_path(created: 8000, completed: 9000)",
+      "Runwick.Core.Tests.WorkflowAnalyzerTests.A_child_snapshot_outside_the_blocked_interval_cannot_extend_the_parent_path(created: -3000, completed: -1000)"
+    ]
   }
 }

@@ -819,6 +819,19 @@ attempt intervals. The baseline excluded the target, a waiting peer and
 another version. Four completed peers withheld the median; adding the
 fifth gave 3,000 ms for durations of one through five seconds.
 
+### Critical paths across child snapshots
+
+The [fixed-history tests](evidence/workflows-post-base/selected-runs.json)
+on both `750d38a1` and `6bd81702` produced 9,000 and 8,000 ms of path
+for a 7,000 ms parent. The child's lifetime ended before the wait or
+started after it. Expansion attributed time outside the wait to result
+delivery or child startup. The analyzer now keeps the six-second wait,
+reports `child_interval_mismatch` and withholds rankings. A child
+spanning both boundaries still contributes exactly six seconds.
+The corrected analyzer and hand-calculated fixtures passed 14/14.
+These synthetic snapshots test arithmetic, not the frequency of
+inconsistent child clocks on any provider.
+
 ### Operator receipts after sender replacement
 
 On each store `Every_operator_control_whose_reply_was_lost` now
@@ -1744,7 +1757,7 @@ None of these is a pass on a single release build.
 | WF37 | Added | Added | Added | One duration per resolved group, `2cd1266e`; earlier Redis race failure retained |
 | WF38 | Added | Added | Added | Absolute sleep and group progress, `1a2a5207`, `198548fb` |
 | WF39 | Added | Added | Added | Period and version transport parity, filtered alignment and coverage race; see [comparison evidence](#comparison-regressions-and-transport-setup) |
-| WF40 | Base | Base | Base | Critical-path fixtures |
+| WF40 | Added | Added | Added | Shared analyzer: [child snapshot bounds](#critical-paths-across-child-snapshots) |
 | WF41 | Added | Added | Added | Usage panel on/off, `9f51e68b`, `7f8689d1`; Chromium rendering on all stores at `3c805468` |
 | WF42 | Partial | Partial | Partial | Forced timeout and development OBS-11 measurements; reference lease margin and overhead open |
 | WF43 | Partial | Partial | Partial | See isolated package drill; full integrated drills outstanding |
