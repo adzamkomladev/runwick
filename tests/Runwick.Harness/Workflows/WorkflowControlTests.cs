@@ -422,6 +422,13 @@ public abstract class WorkflowControlTestsBase
         Assert.Equal(["3"], await Text(f, "SELECT generation::text FROM runwick.wf_runs WHERE run_id = @r", run));
         Assert.Equal(3L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_superseded WHERE run_id = @r AND record_kind = 'step'", ("r", run.Value)));
         Assert.Equal(1L, await CountAsync(f, "SELECT count(*) FROM runwick.wf_superseded WHERE run_id = @r AND record_kind = 'wait'", ("r", run.Value)));
+        // Run polling never needs the archived records. Step detail still
+        // needs them to split the attempt stream at the generation boundary.
+        Assert.Empty((await Store(w).ReadRunMetadataAsync(run.Value, TestContext.Current.CancellationToken))!.Superseded);
+        var detail = await Session(w).GetWorkflowStepAsync(Admin, run.Value, ship, TestContext.Current.CancellationToken);
+        Assert.Equal([1, 2], detail.Superseded.Select(s => s.Generation).Order());
+        Assert.Single(detail.Attempts);
+        Assert.Equal(3, detail.Step.Generation);
         Assert.Equal(["a-1|0", "a-2|0"], await Text(f,
             "SELECT message_id || '|' || (consumed_by_wait IS NULL)::int FROM runwick.wf_inbox WHERE run_id = @r ORDER BY seq", run));
 

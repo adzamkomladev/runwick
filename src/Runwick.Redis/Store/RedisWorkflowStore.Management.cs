@@ -639,7 +639,8 @@ internal sealed partial class RedisWorkflowStore
         {
             WorkflowProjection.Comparison => "st",
             WorkflowProjection.CriticalPath => "stwv",
-            WorkflowProjection.Metadata => "stwax",
+            WorkflowProjection.Metadata => "stwa",
+            WorkflowProjection.StepDetail => "stwax",
             _ => "stwiaxhvrc",
         };
         var a = await ReadAsync(wx, [values ? ("H", RunKey(runId), "", "") : ("G", RunKey(runId), "doc", ""),

@@ -402,14 +402,14 @@ internal interface IWorkflowStore
 
     /// <summary>
     /// <see cref="ReadRunAsync(Guid, CancellationToken)"/> without values (24 §17.2): what summaries, counts, open waits, signal contracts and allowed actions need.
-    /// No input (empty), step or wait result (null; <see cref="WorkflowStepRow.HasResult"/> set), inbox, history or activation is read;
+    /// No input (empty), step or wait result (null; <see cref="WorkflowStepRow.HasResult"/> set), inbox, superseded record, history or activation is read;
     /// a stored run result reads as empty bytes. The default strips a full read (the test helper).
     /// </summary>
     async Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) =>
         await ReadRunAsync(runId, ct).ConfigureAwait(false) is not { } run ? null : run with
         {
             Input = [], Result = run.Result is null ? null : [], Steps = [.. run.Steps.Select(s => s with { Result = null, HasResult = s.Result is not null })],
-            Waits = [.. run.Waits.Select(w => w with { Result = null })], Inbox = [], History = [], Activations = [],
+            Waits = [.. run.Waits.Select(w => w with { Result = null })], Inbox = [], Superseded = [], History = [], Activations = [],
         };
 
     /// <summary>
@@ -520,8 +520,8 @@ internal sealed record WorkflowSupersededRow(Guid CommandId, string Kind, string
 internal sealed record WorkflowHistoryRow(Guid CommandId, string Operation, string ActorSubject, string? ActorDisplay, string ActorScheme, string? Reason,
     long ExpectedRevision, long ResultingRevision, int Generation, string Details, DateTimeOffset OccurredAt);
 
-/// <summary>Comparison reads active steps and attempts; critical path adds waits and activation intervals.</summary>
-internal enum WorkflowProjection { Full, Metadata, Comparison, CriticalPath }
+/// <summary>Step detail adds superseded records to metadata. Comparison reads current steps and attempts; critical path adds waits and activations.</summary>
+internal enum WorkflowProjection { Full, Metadata, StepDetail, Comparison, CriticalPath }
 
 /// <summary>One run, read at one point in time.</summary>
 internal sealed record WorkflowRunRead(WorkflowRunHead Head, byte[] Input, byte[]? Result, string? ErrorMessage, string? CleanupError, string? CompensationError,

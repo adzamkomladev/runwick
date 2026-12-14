@@ -199,7 +199,7 @@ internal sealed partial class SqliteWorkflowStore
         var inbox = !values ? [] : tx.Query(Q(tx, """
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick_wf_inbox WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.Time(4), r.StrN(5)));
-        var superseded = analysis ? [] : tx.Query(Q(tx, """
+        var superseded = !values && projection != WorkflowProjection.StepDetail ? [] : tx.Query(Q(tx, """
             SELECT command_id, record_kind, record_id, generation, json_extract(data, '$.name'), json_extract(data, '$.state'),
                    json_extract(data, '$.attempts'), superseded_at
             FROM runwick_wf_superseded WHERE run_id = @run ORDER BY superseded_at, record_kind, record_id

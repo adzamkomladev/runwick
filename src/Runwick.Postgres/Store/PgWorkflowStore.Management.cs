@@ -198,7 +198,7 @@ internal sealed partial class PgWorkflowStore
         var inbox = !values ? [] : Collect("""
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
             """, r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.GetFieldValue<DateTimeOffset>(4), Text(r, 5)));
-        var superseded = analysis ? [] : Collect("""
+        var superseded = !values && projection != WorkflowProjection.StepDetail ? [] : Collect("""
             SELECT command_id, record_kind, record_id, generation, data->>'name', data->>'state', (data->>'attempts')::integer, superseded_at
             FROM runwick.wf_superseded WHERE run_id = @run ORDER BY superseded_at, record_kind, record_id
             """, r => new WorkflowSupersededRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), Text(r, 4), Text(r, 5),

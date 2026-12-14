@@ -521,7 +521,7 @@ internal sealed partial class ManagementSession
 
     public async Task<WorkflowStepDetail> GetWorkflowStepAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default)
     {
-        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken, WorkflowProjection.StepDetail).ConfigureAwait(false);
         var step = run.Steps.FirstOrDefault(s => s.StepId == stepId) ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
         // Only the step's own generation's tries (24 §18): try numbers carry on across generations, so a record an earlier generation
         // replaced marks where they end; its tries stay counted on that record.
