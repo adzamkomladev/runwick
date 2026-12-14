@@ -1077,5 +1077,198 @@
       "Passed": 2
     },
     "failures": []
+  },
+  "wf-purge-page/baseline-fixed-fixture.trx": {
+    "start": "2026-12-14T12:51:19.2902955+01:00",
+    "finish": "2026-12-14T12:51:39.2836412+01:00",
+    "sha256": "bfe3289434fd1b32254505fcfc1716ddffe4509c3f27f3d8ddeeb5b90e2471ff",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Purge_reads_only_field_names_and_lengths_even_when_a_page_exceeds_the_byte_budget"
+    ]
+  },
+  "wf-purge-page/baseline.trx": {
+    "start": "2026-12-14T12:46:28.3426144+01:00",
+    "finish": "2026-12-14T12:46:42.3289830+01:00",
+    "sha256": "06575acfa8b2dbc659c9c62e9e94aefffe8842af38df946ac8aa062423107f94",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Purge_reads_only_field_names_and_lengths_even_when_a_page_exceeds_the_byte_budget",
+      "Runwick.Redis.Tests.RedisWorkflowTests.Workflow_detail_expiry_counts_every_record_byte_and_an_interrupted_batch_keeps_its_count"
+    ]
+  },
+  "wf-purge-page/patched-fixed-fixture.trx": {
+    "start": "2026-12-14T12:53:08.8435846+01:00",
+    "finish": "2026-12-14T12:53:55.1548184+01:00",
+    "sha256": "399dc6246e363187a5edbc0bc1567eae415d786e5b0e24ee91d02e3c9b47dfb9",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
+  },
+  "wf-purge-page/patched.trx": {
+    "start": "2026-12-14T12:48:07.3217319+01:00",
+    "finish": "2026-12-14T12:48:53.8821853+01:00",
+    "sha256": "b8c4158d246a8a4bd45a77adcd917abffdaa4631c48d3ef9da7fa735d110f71c",
+    "outcomes": {
+      "Passed": 14,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Purge_reads_only_field_names_and_lengths_even_when_a_page_exceeds_the_byte_budget"
+    ]
+  },
+  "wf-expired/baseline-Postgres.trx": {
+    "start": "2026-12-14T12:41:54.4425910+01:00",
+    "finish": "2026-12-14T12:42:48.1246561+01:00",
+    "sha256": "77ecd45d38ae2290cc731eeaad9b713337e2d28faa671cabb7e30a2c6cbfb2b4",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowManagementTests.Edit_after_purge_keeps_the_receipt_and_audit_without_recreating_inaccessible_history",
+      "Runwick.Postgres.Tests.WorkflowManagementTests.A_run_marked_expired_refuses_rerun_fork_and_compensation_keeps_its_attributes_and_is_purged_even_once_kept_forever"
+    ]
+  },
+  "wf-expired/baseline-Redis.trx": {
+    "start": "2026-12-14T12:47:26.3107559+01:00",
+    "finish": "2026-12-14T12:47:44.5195836+01:00",
+    "sha256": "4ae0dca90fb36c82676e9614a1102da39e310f5465e41acc5a02695e3b6d60b1",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowManagementTests.Edit_after_purge_keeps_the_receipt_and_audit_without_recreating_inaccessible_history",
+      "Runwick.Redis.Tests.RedisWorkflowManagementTests.A_run_marked_expired_refuses_rerun_fork_and_compensation_keeps_its_attributes_and_is_purged_even_once_kept_forever"
+    ]
+  },
+  "wf-expired/baseline-Sqlite.trx": {
+    "start": "2026-12-14T12:46:17.5203549+01:00",
+    "finish": "2026-12-14T12:46:30.0331721+01:00",
+    "sha256": "29f0020b9e06ac3d41ab63a74e5d1cb3fa3242a0e2e120361132dc8a45703fab",
+    "outcomes": {
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowManagementTests.A_run_marked_expired_refuses_rerun_fork_and_compensation_keeps_its_attributes_and_is_purged_even_once_kept_forever",
+      "Runwick.Sqlite.Tests.SqliteWorkflowManagementTests.Edit_after_purge_keeps_the_receipt_and_audit_without_recreating_inaccessible_history"
+    ]
+  },
+  "wf-expired/green-Postgres.trx": {
+    "start": "2026-12-14T12:49:27.1328475+01:00",
+    "finish": "2026-12-14T12:54:36.8397472+01:00",
+    "sha256": "8f798b21833c7c4d533853dc9ad7715ebd248230058f550f953477b391277dd3",
+    "outcomes": {
+      "Passed": 33,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowManagementTests.A_compensation_keeps_its_waits_across_a_former_deadline_and_a_cancel_and_ends_before_the_cleanup"
+    ]
+  },
+  "wf-expired/green-Redis.trx": {
+    "start": "2026-12-14T12:57:03.7428828+01:00",
+    "finish": "2026-12-14T12:59:07.8387987+01:00",
+    "sha256": "958f7360eebb1376790e9f5737e286c75c26270fc339a9e80ad8a34e2b60b235",
+    "outcomes": {
+      "Passed": 32,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowControlTests.Pause_holds_a_signal_and_a_due_timer_and_resume_releases_each_once_with_receipt_replay"
+    ]
+  },
+  "wf-expired/green-Sqlite.trx": {
+    "start": "2026-12-14T12:55:00.9666987+01:00",
+    "finish": "2026-12-14T12:56:32.6029521+01:00",
+    "sha256": "e552c6bdd6518730e19c6bb06a44e019518de080e638e2d6a74745339069e35c",
+    "outcomes": {
+      "Passed": 34
+    },
+    "failures": []
+  },
+  "wf-attempt-keys/baseline.trx": {
+    "start": "2026-12-14T12:58:50.1127462+01:00",
+    "finish": "2026-12-14T12:59:02.2838047+01:00",
+    "sha256": "c8a0cb2066f217a22f2b7c28f3723c0743263d9db0f62aa7191afc4128aebdc3",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowTests.Reclaim_recovers_attempt_maxima_without_reading_attempt_documents"
+    ]
+  },
+  "wf-attempt-keys/patched.trx": {
+    "start": "2026-12-14T12:59:38.6216398+01:00",
+    "finish": "2026-12-14T13:02:00.4788863+01:00",
+    "sha256": "ecab78c6f2a31ce7b63851bb43eb26eb3e3ef84477df3144936a692840411684",
+    "outcomes": {
+      "Passed": 26
+    },
+    "failures": []
+  },
+  "wf-pg-batch/postgres-serial.trx": {
+    "start": "2026-12-14T12:49:39.1854643+01:00",
+    "finish": "2026-12-14T12:58:36.6651944+01:00",
+    "sha256": "a40efbe30548b5efd4380df381644776e9a0dbc8eb73ca2affad6a805e31a000",
+    "outcomes": {
+      "Passed": 47
+    },
+    "failures": []
+  },
+  "wf-pg-batch/postgres.trx": {
+    "start": "2026-12-14T12:35:24.7417835+01:00",
+    "finish": "2026-12-14T12:45:51.5113631+01:00",
+    "sha256": "63d9e6e5adbeafc538ce80ef1e3357a5ac86bbbbc08d5d8e73a89043fb0caf75",
+    "outcomes": {
+      "Passed": 45,
+      "Failed": 2
+    },
+    "failures": [
+      "Runwick.Postgres.Tests.WorkflowResolutionTests.Thirty_two_starts_through_separate_clients_make_one_run_one_binding_and_one_activation",
+      "Runwick.Postgres.Tests.WorkflowManagementTests.A_compensation_keeps_its_waits_across_a_former_deadline_and_a_cancel_and_ends_before_the_cleanup"
+    ]
+  },
+  "wf-pg-batch/rerun-A_compensation_keeps_its_waits_across_a_former_deadline_and_a_cancel_and_ends_before_the_cleanup.trx": {
+    "start": "2026-12-14T12:47:41.6815745+01:00",
+    "finish": "2026-12-14T12:48:25.4622582+01:00",
+    "sha256": "658aff02004c93eb8d0612e3ae90727f25e37aa38b35d988017934cdb948c9f5",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "wf-pg-batch/rerun-Thirty_two_starts_through_separate_clients_make_one_run_one_binding_and_one_activation.trx": {
+    "start": "2026-12-14T12:48:33.4134846+01:00",
+    "finish": "2026-12-14T12:49:20.3208321+01:00",
+    "sha256": "0816aff017f1f39e178143833d8f0ae2ba94bb3d769dae7cc75f9d4f9a0f0f5a",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "wf-cursor/green-root.trx": {
+    "start": "2026-12-14T12:58:32.8965404+01:00",
+    "finish": "2026-12-14T12:59:34.6073538+01:00",
+    "sha256": "4e4e53055bc1ff36e27aae9a233450f6dc939b0d5f9f4e64c6b8c0d79d75f342",
+    "outcomes": {
+      "Passed": 12
+    },
+    "failures": []
+  },
+  "wf-cursor/red.trx": {
+    "start": "2026-12-14T12:54:29.1506818+01:00",
+    "finish": "2026-12-14T12:54:43.5419772+01:00",
+    "sha256": "428590de6247f6d5205c17d891f3016d73d9016de22b697dff1cf39a7bc1e3f0",
+    "outcomes": {
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Dashboard.Tests.WorkflowPageTests.Bulk_preview_keeps_the_dashboard_cap_and_a_signal_goes_only_to_the_wait_at_its_address(kind: Sqlite)"
+    ]
   }
 }

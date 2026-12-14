@@ -117,12 +117,33 @@ store and application controls. The original held-gate case exceeded the
 the whole snapshot and returned the expected ID. Management and query-budget
 tests passed 19/19.
 
+`a089e8ca` batches the record sets requested after the application-scoped
+head read on the same repeatable-read snapshot. The first run passed 45/47:
+the compensation fixture exhausted its management query budget and concurrent
+starts hit SQLSTATE 57014 at the gate. Each passed alone, then 47/47 passed
+with collection parallelism disabled on fresh PostgreSQL 18 containers.
+The one-second budget is unchanged. The serial pass does not explain the
+timeouts or establish a viewer latency improvement.
+
 `dccc9b55` fixes superseded JSON byte accounting. A pair of compressible
 36 KiB documents fit in a single 64 KiB cleanup on both old SQL builds:
 PostgreSQL counted compressed storage and SQLite counted characters.
 Both now charge decoded bytes, inspecting at most eight such documents at
 a time. Each deleted one document per batch and passed the adjacent large
 run cleanup case (4/4).
+
+`36757d8d` removes Redis history sizing before marking heads expired. The
+old build marked one of two eligible heads. A corrected fixture with 201
+32 KiB values also exceeded the purge page limit on the old build. Both
+cases passed after switching to field names and lengths with a 200-field
+cap. The initial wider run passed 14/15 before correcting fixture registration.
+
+`5422e51b` hides partial counts and preview targets after detail expiry.
+Editing with replacement input preserves the source audit and receipt without
+recreating purged history. Both cases failed before and passed after on all
+three providers. Broader management/control results were SQLite 34/34,
+PostgreSQL 33/34 (the paid run missed completion before its deadline), Redis
+32/33 (the timer claimed before pause, returning `pause_requested`).
 
 ### Workflow telemetry cost (OBS-11)
 
@@ -226,6 +247,13 @@ finish dismissed the overview skeleton. The old host later aborted; seven
 subsequent failures are inconclusive. Two fresh SQLite Chromium runs with
 the new assets each produced 62 pass lines including one informational note,
 zero failures. The harness now reports host exit and tails its log.
+
+`93eb20c8` resets stale full-page workflow links to page one and removes
+the cursor. A partial response returns no rows pending a client reset so
+the dashboard cannot append another generation to the current page. On
+`9e32bae5` the stale link omitted `charge`. The corrected SQLite page and
+build/permissions selection passed 12/12; Chromium passed 11/11 including
+cursor removal and loading the next page.
 
 ## WF22 measurement integrity
 
@@ -333,6 +361,12 @@ IDs across a continuation. A pause/resume reads the header without any run
 record hashes. The operator trace, continuation, control and resolution
 selection passed 33/33. Enumerating message IDs still scales with chain
 history, and rerun still reads consumed records to relink them.
+
+`15e70348` derives attempt maxima from Redis hash field names. The old
+claim trace showed a full hash read; the new trace showed a keys-only read,
+with maxima 12 and 3 for `one|two` and `one`. The management read still
+returned all 15 attempts. Reclaim, resolution and safety passed 26/26.
+The number of fields read still grows with the number of attempts.
 
 ### SQL B: short drain comparison
 
