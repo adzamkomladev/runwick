@@ -314,6 +314,71 @@
           }
         }
       }
+    },
+    "roles": {
+      "base": "1a2a5207",
+      "patches": {
+        "repair-only.patch": "cfb0416530dce97d962f5ba0d68ea7553659d31a4995b4c17038789928fe9a85",
+        "supply-input-fix.patch": "efec67f75adac85b346335ef43b7c1f73ded7aac62c0e6cf0ef5dc3ba5fa67e6",
+        "wf43-versions.patch": "8de245e2a396ed0ca1cbee745698c5cba29b234504d5a17e00461f8c08a1633b",
+        "wf43-roles.patch": "f5c5e6c43c9910f28c1a8d8ade96409f1e101a29b6f0665ba0c7068d88475ab9"
+      },
+      "packages": {
+        "Runwick.0.3.0.nupkg": "7909163ec790159c88205a76284fe6a9ba70fb5bba23f51a0d0cc1e068b0b490",
+        "Runwick.AspNetCore.0.3.0.nupkg": "f7129ee132daf0dcd6c056a58177dae3acb48a9f8439f30a26cf842f5c7e2065",
+        "Runwick.Cli.0.3.0.nupkg": "04cd7e3ccab06de7004d48ceb67b1fa4b6c3c5ca1342601dff0fc56d3bbe1530",
+        "Runwick.Contracts.0.3.0.nupkg": "12682a000c46805eac23ddf673c35dea1c52fd6d49efa1ef59709e66d53cc1b6",
+        "Runwick.Dashboard.0.3.0.nupkg": "5d6d35778197a75c7a217fe8fd9d1ec84126aa24676df64221f2680031cfbc0f",
+        "Runwick.OpenTelemetry.0.3.0.nupkg": "4bb32e0c5cc6d22e83ce760dad07785e49106549eefca4b9a225e640a9db82ae",
+        "Runwick.Outbox.0.3.0.nupkg": "dfa8b88c38a0afc6337a2fa4d7043837bb98a6aa3b9662477b522e579dab8243",
+        "Runwick.Outbox.Postgres.0.3.0.nupkg": "8223402515d1bd2d76853138b0f3ab2d8cc366fc02b726defb8560a56787fc41",
+        "Runwick.Outbox.Sqlite.0.3.0.nupkg": "09410328bdbe276c3012b4c8d88d77632773401b74d06dc541cafb773e77e0a9",
+        "Runwick.Postgres.0.3.0.nupkg": "35cff8ccc93a7bce8279d5de854c0bbb3e2746992a202eb005488ec7196afb5c",
+        "Runwick.Redis.0.3.0.nupkg": "b99c08efa6632b263182e84f13a56db41905e9e7f2f1223d32f589a807592b47",
+        "Runwick.Sqlite.0.3.0.nupkg": "c8ffe4290f828ac2fd9705eb5e44a5bb33131cc0bd085ad3cad5d84e10ef545f",
+        "Runwick.Testing.0.3.0.nupkg": "015b4ce3ca7c3eec49792d92cd4ba7ad9b41a1f7118ee19e5d22b957bc01f245"
+      },
+      "stores": {
+        "postgres": {
+          "summarySha256": "67b121149ed494a7c09bbb29625969b5958c1b928647661fc62cb69dd176187b",
+          "logSha256": "4d122e9820a14b56439f7866012108139b9b16f21becadcb2897af9d6eedfddb",
+          "passed": 33,
+          "failed": [],
+          "traceFiles": 96,
+          "inetCalls": 174,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 56,
+            "/v1/traces": 16
+          }
+        },
+        "sqlite": {
+          "summarySha256": "a17a575cf5c15e96677dd4daf63adc463ced3dde06438e16544967523849419e",
+          "logSha256": "0171dd88233f7072b831def797cd59ce52ed056e7ec2df41ef218503e9cbdc99",
+          "passed": 33,
+          "failed": [],
+          "traceFiles": 104,
+          "inetCalls": 195,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 68,
+            "/v1/traces": 24
+          }
+        },
+        "redis": {
+          "summarySha256": "da3eeee5c75de74b057e4f113af815fcf675f70fd137feded2c084cfca9181eb",
+          "logSha256": "b1b1453cd2df6089c3cd9f2c114a6dad11bdc9b6cce44278255c12c386e8e8d8",
+          "passed": 33,
+          "failed": [],
+          "traceFiles": 95,
+          "inetCalls": 167,
+          "externalOrDns": 0,
+          "otlp": {
+            "/v1/metrics": 49,
+            "/v1/traces": 16
+          }
+        }
+      }
     }
   }
 }

@@ -3128,5 +3128,104 @@
       "Passed": 1
     },
     "failures": []
+  },
+  "frozen-pg-isolated/01.trx": {
+    "start": "2026-12-14T16:36:40.7513144+01:00",
+    "finish": "2026-12-14T16:37:33.1509348+01:00",
+    "sha256": "421b6a95ad5339e36d0735a7922ce8fb514cf18f94fce178c316a31cfaf73547",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-pg-isolated/02.trx": {
+    "start": "2026-12-14T16:37:50.1799215+01:00",
+    "finish": "2026-12-14T16:38:08.0053184+01:00",
+    "sha256": "151611e1b252148277108c5f5b20d8f24ad2476e80094b5beeed0c8875580b8f",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-pg-isolated/03.trx": {
+    "start": "2026-12-14T16:38:26.1395229+01:00",
+    "finish": "2026-12-14T16:39:53.6160803+01:00",
+    "sha256": "4d4ab4274b202218b7972260deeef7552ca905a07ac50b244adc874e9bca803c",
+    "outcomes": {
+      "Passed": 4
+    },
+    "failures": []
+  },
+  "frozen-pg-isolated/04.trx": {
+    "start": "2026-12-14T16:40:07.8466332+01:00",
+    "finish": "2026-12-14T16:41:28.4413864+01:00",
+    "sha256": "526e4dd475f0bd72f74ef054fb8c944483784f957492e81dfeaa3fb69e1a7eee",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-pg-isolated/05.trx": {
+    "start": "2026-12-14T16:41:37.6490687+01:00",
+    "finish": "2026-12-14T16:41:55.0158220+01:00",
+    "sha256": "b17c9149a65d60bb85c4e7bcd8e30f36660028be238c32a5822174e8fee85622",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-pg-isolated/06.trx": {
+    "start": "2026-12-14T16:42:09.1373548+01:00",
+    "finish": "2026-12-14T16:43:27.2393610+01:00",
+    "sha256": "fdc56e9f32795cab381a652994a370017c49f0721091602c1d5c090689582f6f",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "frozen-pg-isolated/07.trx": {
+    "start": "2026-12-14T16:43:40.8855886+01:00",
+    "finish": "2026-12-14T16:43:50.7888911+01:00",
+    "sha256": "929f28ff2aedfec07012fd7befca5b977a300fd851df71099320942a29658104",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "signal-binding/Postgres.trx": {
+    "start": "2026-12-14T16:36:35.9461847+01:00",
+    "finish": "2026-12-14T16:39:22.7358998+01:00",
+    "sha256": "6169ed1441454a9f8fb02f94c2321facb415f9525f791a2ec5a097f64e58eaef",
+    "outcomes": {
+      "Passed": 49
+    },
+    "failures": []
+  },
+  "signal-binding/Redis.trx": {
+    "start": "2026-12-14T16:41:59.1359746+01:00",
+    "finish": "2026-12-14T16:43:47.6371611+01:00",
+    "sha256": "1ce545b83dd6539508a2469ba9ea8a3598085a270b5160a0cd6482d079cfac9a",
+    "outcomes": {
+      "Passed": 48
+    },
+    "failures": []
+  },
+  "signal-binding/Sqlite.trx": {
+    "start": "2026-12-14T16:39:40.3358294+01:00",
+    "finish": "2026-12-14T16:41:36.7215307+01:00",
+    "sha256": "399db4fbf19cf4129acc601cf6735935ec97b6bafcbac601c33933f0a0b49164",
+    "outcomes": {
+      "Passed": 50
+    },
+    "failures": []
+  },
+  "signal-binding/core.trx": {
+    "start": "2026-12-14T16:35:37.5075100+01:00",
+    "finish": "2026-12-14T16:35:47.0696113+01:00",
+    "sha256": "7e8d78e362be747d68857a0c8bd2da93790ceec9d80fe8468a53a5a4d8278a98",
+    "outcomes": {
+      "Passed": 36
+    },
+    "failures": []
   }
 }

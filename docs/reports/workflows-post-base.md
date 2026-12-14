@@ -38,6 +38,9 @@ Five ordinary-job cases failed: Begin recovery invoked a body twice,
 shutdown took 6.7 s against 0.5 s, the late Finish receipt and killed-host
 checks timed out, and a batch expected to be blocked was applied. These
 are failures on the frozen tree; the cause is not established.
+All seven non-scale methods passed individually on the unchanged frozen
+commit and a private PostgreSQL 18 instance (10/10 including all four
+shutdown phases). The isolated passes do not clear the original failures.
 
 The Redis fixture stopped during Core. The six projects using that fixture
 had connection failures and their first runs cannot establish conformance.
@@ -189,6 +192,14 @@ sleeps still round up for storage. Sleep checks passed Core 97/97 and
 62/62 and resolution tests passed 15/15 per store. The partial all-group
 and empty read timed out in the first invocation. A later message resumed
 the next stream read once, with the original partial match preserved.
+
+`c0e6507b` validates a management signal against the exact eligible wait
+selected for delivery on all four stores. The SQL stores no longer make
+a second eligibility query or scan retired addresses for a direct wake.
+Duplicate detection still precedes binding, a stale binding still wins
+over retirement, and an unbound buffered message still checks capacity.
+Harness, management, resolution and lifecycle selections passed Core
+36/36, PostgreSQL 49/49, SQLite 50/50 and Redis 48/48.
 
 `b2c58c68` ran prune-first, rerun-first and concurrent WF13 cases on each
 store (9/9). Expiry won with no steps remaining or the next generation
@@ -481,6 +492,24 @@ changed-contract steps and withheld p95 for both sparse samples. The
 dashboard critical path included the new rate step. Its failed and
 successful tries both showed process usage and no overlapping attempt.
 All 534 observed network calls stayed on loopback with no DNS.
+
+The `roles` run also passed 33 checks on each store using that feed. A
+default-queue reader saw the failed run; a reader scoped elsewhere got
+404. Reader and controller got 403 on direct disclosure. Support alone
+retrieved the private fixture value, with one `RevealPayload` audit row
+for its identity and reason. The controller had only read and supply
+permissions on the default queue. It handled both expected refusals and
+the successful supply and replay. No private marker appeared in the
+checked dashboard response, host log or CLI responses. All 536 recorded
+calls stayed on loopback with no DNS.
+
+`a1e03a64` also checks that the operator run ID is present exactly once
+and that each CLI response has a trace with parsed network calls. All
+three `supply` captures passed. Missing, empty or unmatched traces,
+unparseable addresses, DNS, external addresses and missing, malformed
+or repeated IDs failed. Synthetic trace and metric exports passed; an
+empty, encoded or marker-containing body failed the new receiver check.
+That check searches raw uncompressed bytes, not decoded telemetry fields.
 
 ## CI and browser checks
 
@@ -822,6 +851,16 @@ rounds. The 64-slot SQLite drain medians (0.874 and 0.782) also fall below
 the proposed 0.95 threshold, as do the PostgreSQL 16-slot idle and 64-slot
 unregistered medians. **A remains unqualified**: three noisy pairs and
 an unsustained live control cannot establish the overhead budget.
+
+`b4d276ed` makes the candidate report whether workflows were registered
+and how many producer calls were allowed. The checker now requires the
+matching flag and eight calls, and rejects a candidate in the control
+position. Older A samples lack these fields: use the `a19a1c83` checker
+for the historical reconciliation above. Two eight-job SQLite drains
+verified the flags. A synthetic profile based on the first PostgreSQL
+round passed; missing or swapped flags, a wrong producer count, a candidate
+as control and zero rounds failed. The wrapper rejected both profile
+overrides and aborted before execution on a failed lock acquisition.
 
 ### SQL B: short drain comparison
 
