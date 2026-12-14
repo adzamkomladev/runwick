@@ -3332,5 +3332,26 @@
       "Passed": 135
     },
     "failures": []
+  },
+  "signal-cuts/signal-cuts.trx": {
+    "start": "2026-12-14T17:48:22.8479675+01:00",
+    "finish": "2026-12-14T17:48:35.0548492+01:00",
+    "sha256": "68b473589103cf9231865af593f72ba67b4cc9f04250a9149675b5f0ecb91f8f",
+    "outcomes": {
+      "Passed": 1,
+      "Failed": 1
+    },
+    "failures": [
+      "Runwick.Redis.Tests.RedisWorkflowFaultTests.Interrupted_signal_recovers_the_original_value_and_consumption_after_producer_restart(early: True)"
+    ]
+  },
+  "signal-cuts-final/signal-cuts-final.trx": {
+    "start": "2026-12-14T17:50:39.3424035+01:00",
+    "finish": "2026-12-14T17:50:53.7111638+01:00",
+    "sha256": "cf8f27f3be44c9bcf58b4ddc7cb7bf5d1aba099fa7cd42b807c683d30eeaad17",
+    "outcomes": {
+      "Passed": 2
+    },
+    "failures": []
   }
 }

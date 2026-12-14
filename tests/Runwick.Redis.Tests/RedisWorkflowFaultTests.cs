@@ -70,6 +70,7 @@ public sealed class RedisWorkflowFaultTests
         WorkflowStoreFaults.Start => "WorkflowStart",
         WorkflowStoreFaults.SaveStep => "WorkflowSaveStep",
         WorkflowStoreFaults.Park => "WorkflowPark",
+        WorkflowStoreFaults.Signal => "WorkflowSignal",
         WorkflowStoreFaults.Finish => "WorkflowFinish",
         WorkflowStoreFaults.Continue => "WorkflowContinue",
         WorkflowStoreFaults.Control => WorkflowAction.Pause,
@@ -143,7 +144,7 @@ public sealed class RedisWorkflowFaultTests
 
     // Reading the committed result can beat the proxy's catch block. Await the
     // armed call itself and distinguish the intended fault from an unrelated outage.
-    static async Task AssertCut(Task<Exception?> observation, int writes)
+    static async Task AssertCut(Task<Exception?> observation, int writes, bool published = false)
     {
         var failure = await observation.WaitAsync(Long, Ct);
         var unknown = Assert.IsType<StoreOutcomeUnknownException>(failure);
@@ -155,7 +156,65 @@ public sealed class RedisWorkflowFaultTests
         else
         {
             var server = Assert.IsType<RedisServerException>(unknown.InnerException);
-            Assert.Contains($"INJECTED failure after write {writes}", server.Message, StringComparison.Ordinal);
+            var fault = published ? "reply lost" : "failure";
+            Assert.Contains($"INJECTED {fault} after write {writes}", server.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Case", "WF11")]
+    [Trait("Case", "WF06")]
+    public async Task Interrupted_signal_recovers_the_original_value_and_consumption_after_producer_restart(bool early)
+    {
+        await using var f = await DriverFixture.StartAsync("wf_rdsig_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
+        var scripts = new SuiteScripts();
+        scripts.Scripts["receive"] = async (input, wf, _) =>
+        {
+            if (early)
+            {
+                await wf.WaitForEventAsync<string>("release");
+            }
+
+            var message = await wf.WaitForEventAsync<string>("item");
+            return await wf.StepAsync("apply", () =>
+            {
+                scripts.Hit("apply-" + input.N);
+                return Task.FromResult(message.Value!);
+            });
+        };
+        await using var worker = Host(f.ClientConnectionString("worker"), f.Application, scripts, new RedisInterrupt());
+        await worker.StartAsync();
+        foreach (var cut in new[] { 1, 2, 3, 4, 5, 0 })
+        {
+            var run = (await Client(worker).StartAsync(new SuiteWorkflow("receive", cut), ct: Ct)).RunId;
+            await WaitState(worker, run, "waiting");
+            var seam = new RedisInterrupt();
+            await using (var producer = Host(f.ClientConnectionString("sender"), f.Application, scripts, seam))
+            {
+                var observation = seam.Arm(WorkflowStoreFaults.Signal, cut);
+                await Assert.ThrowsAnyAsync<Exception>(() => Client(producer).SignalAsync(run, "item", "original", "item-1", ct: Ct));
+                // The buffered path finishes on write five; the direct wake still has work to publish.
+                await AssertCut(observation, cut, published: early && cut == 5);
+            }
+
+            await using var next = Host(f.ClientConnectionString("replacement"), f.Application, scripts, new RedisInterrupt());
+            var client = Client(next);
+            var replay = await Settled(() => client.SignalAsync(run, "item", "changed", "item-1", ct: Ct));
+            Assert.Equal(SignalDisposition.Duplicate, replay.Disposition);
+            if (early)
+            {
+                Assert.Equal("waiting", await State(worker, run));
+                Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "release", "go", "go-1", ct: Ct)).Disposition);
+            }
+
+            Assert.Equal("original", (await client.WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+            var history = (await Store(next).ReadRunAsync(run.Value, Ct))!;
+            var item = Assert.Single(history.Inbox, m => m.MessageId == "item-1");
+            Assert.Equal(Assert.Single(history.Waits, w => w.EventName == "item").WaitId, item.ConsumedByWait);
+            Assert.Equal(early ? 2 : 1, history.Inbox.Count);
+            Assert.Equal(1, scripts.Count("apply-" + cut));
         }
     }
 

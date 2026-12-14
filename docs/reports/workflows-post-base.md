@@ -628,6 +628,22 @@ each store. The list linked to the completed order. The run, empty
 operator history and all three step pages matched the CLI and expected
 charge → two shipments. These were HTTP visits to dashboard routes.
 
+### Redis signal publication across producer replacement
+
+The [WF11 signal checks](evidence/workflows-post-base/selected-runs.json)
+interrupt both delivery to an open wait and early inbox delivery at
+writes 1–5, then separately lose the final connection reply. Each
+replacement producer resends the ID with a different value. On both
+paths it received `Duplicate`; the original value reached the handler
+and one matching inbox row named the consuming wait. The application
+step ran once per case.
+
+The initial early-delivery test expected a partial publication at write
+5. That is the **last** write on that path: the Lua script reports
+`INJECTED reply lost after write 5` instead. The corrected test requires
+that exact distinction. Both rows passed (12 cuts total) with Redis
+AOF-always. This samples the direct wake's prefix, not every write.
+
 ## CI and browser checks
 
 `4358685a` requires the expiry retry as well as the lost-acknowledgment
