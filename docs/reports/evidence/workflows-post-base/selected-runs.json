@@ -2022,5 +2022,86 @@
       "Passed": 2
     },
     "failures": []
+  },
+  "edit-refusal/AspNetCore-Postgres.trx": {
+    "start": "2026-12-14T14:42:51.8332885+01:00",
+    "finish": "2026-12-14T14:43:10.8586007+01:00",
+    "sha256": "a1d4903b35160049840d1f539dfb5dbc3de873eb016eb9f40b6b51762661c286",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "edit-refusal/AspNetCore-Redis.trx": {
+    "start": "2026-12-14T14:43:53.8643055+01:00",
+    "finish": "2026-12-14T14:44:09.5122553+01:00",
+    "sha256": "4b4dcbfc0ac8deb395de343c6e0058d9fbbb5d0063d3fabc98c7dae90948269a",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "edit-refusal/AspNetCore-Sqlite.trx": {
+    "start": "2026-12-14T14:43:26.7020139+01:00",
+    "finish": "2026-12-14T14:43:38.9061900+01:00",
+    "sha256": "80d53c6bb7c0156449dd711ad47aed0cae9fe50f0e637d32f384c6c273537a19",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "edit-refusal/Cli-Postgres.trx": {
+    "start": "2026-12-14T14:44:49.2055607+01:00",
+    "finish": "2026-12-14T14:45:20.3932365+01:00",
+    "sha256": "db0d41bdd52d94e18cea2f675a0c58a2e0d5e59cc8a1fd980739396a5abaf8c2",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "edit-refusal/Cli-Redis.trx": {
+    "start": "2026-12-14T14:46:21.1633603+01:00",
+    "finish": "2026-12-14T14:46:36.5510224+01:00",
+    "sha256": "ea3ad803f92ba76337d2fc8a8507d8dbee461dba8ce710e1db3cf85d23ef5899",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "edit-refusal/Cli-Sqlite.trx": {
+    "start": "2026-12-14T14:45:47.1079272+01:00",
+    "finish": "2026-12-14T14:46:05.9683299+01:00",
+    "sha256": "b790baa5b5130e0827d854e65ee8e43471c4eb5cfea36f6e80855bb96969c3e4",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "edit-refusal/Dashboard-Postgres.trx": {
+    "start": "2026-12-14T14:47:33.8381176+01:00",
+    "finish": "2026-12-14T14:49:12.6851053+01:00",
+    "sha256": "b735cfe76e9db472aa1efcd3eec121b0466cce50569e31175bff0aa650085c7e",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "edit-refusal/Dashboard-Redis.trx": {
+    "start": "2026-12-14T14:51:16.2400435+01:00",
+    "finish": "2026-12-14T14:52:19.9732174+01:00",
+    "sha256": "295d161c0dcad53bbdba8bba97aeecbca3925b86460ddaf018b17e9f69dbf504",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
+  },
+  "edit-refusal/Dashboard-Sqlite.trx": {
+    "start": "2026-12-14T14:50:06.9615697+01:00",
+    "finish": "2026-12-14T14:50:42.6589282+01:00",
+    "sha256": "7bdef9a8f4bf7e487b369692b45bff3185b1864c9ecaad980e27790ad73ea308",
+    "outcomes": {
+      "Passed": 1
+    },
+    "failures": []
   }
 }

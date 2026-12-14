@@ -96,6 +96,7 @@ include both series, their input TRX hashes and failed case names.
 | WF16/28/34 `79c875f9`, `6e5bdb52` | The session and each of HTTP, CLI and dashboard POST endpoints exercised retry, typed supply, void skip, early wake and rerun. A generation-one receipt replay preserved generation two's failed quote. All nine store/transport cases passed, then 9/9 passed with compensation added: one refund, one undo marker, no eligible repeat, exact command history and audit counts. |
 | WF19 `5b305c4c` | Management type rejection increments the rejected signal counter. The initial Redis selection passed 22/23: the process-wide `later` counter saw 3 instead of 2. A concurrent management fixture uses that name too. Isolated listener collection with exact body and metric counts: Redis 23/23, PostgreSQL and SQLite 6/6 each. |
 | WF32/33 `381309b5` | Session versus HTTP, CLI and dashboard POST endpoints: fork and edit-and-rerun returned the same branch ID on resend, one audit and one history row per operation, and the expected original and replacement charge results. Including adjacent pause/resume/cancel cases, 18/18 passed. Nine initial CLI/dashboard host starts hit the inotify limit; both suites were rerun with the polling file watcher. These are endpoint tests, not browser coverage. |
+| WF33 `c2266546` | Invalid replacement input and a conflicting business ID left the source revision and history intact. Correcting the input with the original command ID created one branch, and replay returned it with one audit. All nine session/transport comparisons passed across the three stores. |
 | WF38 `198548fb` | The session delivered a typed approval, its duplicate, a rejected webhook and a corrected webhook using the same message ID. HTTP and CLI reads passed 6/6 across the three stores. The dashboard fixture initially issued a versionless Inertia request (409 on all three); loading the full page passed 3/3. Each view showed 0/2, then 1/2 through the invalid payload, then no open waits, without exposing the approval. Only the corrected dashboard TRX survived the host restart. |
 
 ### PostgreSQL snapshot and write fence
@@ -460,6 +461,14 @@ five-minute measurement blocks. A flat median alone cannot establish
 queue stability. The [functional check and synthetic ledgers](evidence/workflows-post-base/cd-ledgers.json)
 include a SQLite run with 7 of 8 complete at cutoff, one outstanding and all
 8 drained. The synthetic rising series failed even with a final zero.
+
+`7eb8f242` pins the producer concurrency in C plans and checks each sample
+against it. The sustained wrapper uses the public `MaxConcurrentCalls`
+default of 8. Quick and standard screens keep the workload default of 2.
+Set `WF22_PRODUCER_CALLS` for a separate tuned run. Stubbed plans checked
+2, 8 and 12 slots across every arm; the synthetic summary rejected missing
+or mismatched concurrency and excluded a mismatched baseline. These checks
+did not measure throughput at the new setting.
 
 ### SQLite E: keyed fan-out
 
