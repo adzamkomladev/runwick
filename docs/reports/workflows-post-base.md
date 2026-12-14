@@ -382,6 +382,18 @@ and minute 29 for all 120 of its offers. The longest gap covers 167
 consecutive ordinary offers. These are scheduled times, not measurements
 of when admission ran. They show bursts but do not establish their cause.
 
+`0123ed0f` separates scheduling lag from producer call duration and records
+peak concurrency by offer type. In [SQLite diagnostics](evidence/workflows-post-base/c-producer-timing.json)
+the 4/s mixed arm completed 32/32 with two producer calls configured. A
+deliberate 200/s burst with one producer call completed 102/200 and refused
+98 ordinary jobs. Median scheduling lag for refused jobs was 3.714 ms;
+median time in the call was 1,000.999 ms. The latter is consistent with the
+one-second local admission timeout. This short burst cannot explain the
+hour runs. The gate failed as required. A zero in-flight limit failed before
+offering. A separate injected check classified `store_unavailable` as a
+refusal and `StoreOutcomeUnknownException` as unknown, alongside one real
+local capacity refusal; it exited 3. No timing inference uses that check.
+
 ### SQLite E: keyed fan-out
 
 `9919ba66` keeps handler continuations on the workflow pump. Two runs per

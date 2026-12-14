@@ -1,0 +1,314 @@
+{
+  "steady": {
+    "store": "sqlite",
+    "scenario": "c",
+    "arm": "mixed",
+    "slots": 4,
+    "startedUtc": "2026-12-14T12:18:03.8456809+00:00",
+    "producerCalls": 2,
+    "rate": 4,
+    "seconds": 8,
+    "warmupSeconds": 1,
+    "producerTiming": {
+      "job": {
+        "peakConcurrentCalls": 1,
+        "scheduleLagMs": {
+          "count": 16,
+          "p50": 3.139,
+          "p95": 55.305,
+          "p99": 55.305,
+          "max": 55.305,
+          "mean": 6.892
+        },
+        "acceptedCallMs": {
+          "count": 16,
+          "p50": 13.378,
+          "p95": 184.292,
+          "p99": 184.292,
+          "max": 184.292,
+          "mean": 37.501
+        },
+        "refusedCallMs": {
+          "count": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0
+        },
+        "refusedScheduleLagMs": {
+          "count": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0
+        }
+      },
+      "wf": {
+        "peakConcurrentCalls": 1,
+        "scheduleLagMs": {
+          "count": 16,
+          "p50": 1.262,
+          "p95": 85.734,
+          "p99": 85.734,
+          "max": 85.734,
+          "mean": 8.799
+        },
+        "acceptedCallMs": {
+          "count": 16,
+          "p50": 17.848,
+          "p95": 205.783,
+          "p99": 205.783,
+          "max": 205.783,
+          "mean": 38.545
+        },
+        "refusedCallMs": {
+          "count": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0
+        },
+        "refusedScheduleLagMs": {
+          "count": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0
+        }
+      }
+    },
+    "exitCode": 0,
+    "rawSha256": "e22e094c92f66d8840da185e08481cf9de4b857cad9f2c95c21b565a395edfdc",
+    "args": "--scenario c --store sqlite --arm mixed --rate 4 --seconds 8 --warmup-s 1 --steps 2 --slots 4 --body-ms 10 --drain-s 120",
+    "injected": false,
+    "reconcile": {
+      "offered": 32,
+      "accepted": 32,
+      "completed": 32,
+      "refused": 0,
+      "refusedByCode": {},
+      "unknown": 0,
+      "unknownByType": {},
+      "skippedInFlightCap": 0
+    },
+    "pass": true
+  },
+  "burst": {
+    "store": "sqlite",
+    "scenario": "c",
+    "arm": "mixed",
+    "slots": 4,
+    "startedUtc": "2026-12-14T12:18:13.8215673+00:00",
+    "producerCalls": 1,
+    "rate": 200,
+    "seconds": 1,
+    "warmupSeconds": 0,
+    "producerTiming": {
+      "job": {
+        "peakConcurrentCalls": 66,
+        "scheduleLagMs": {
+          "count": 100,
+          "p50": 3.714,
+          "p95": 129.374,
+          "p99": 169.912,
+          "max": 179.988,
+          "mean": 23.688
+        },
+        "acceptedCallMs": {
+          "count": 2,
+          "p50": 417.809,
+          "p95": 2526.746,
+          "p99": 2526.746,
+          "max": 2526.746,
+          "mean": 1472.277
+        },
+        "refusedCallMs": {
+          "count": 98,
+          "p50": 1000.999,
+          "p95": 1009.516,
+          "p99": 1024.516,
+          "max": 1024.516,
+          "mean": 655.248
+        },
+        "refusedScheduleLagMs": {
+          "count": 98,
+          "p50": 3.714,
+          "p95": 139.517,
+          "p99": 179.988,
+          "max": 179.988,
+          "mean": 24.052
+        }
+      },
+      "wf": {
+        "peakConcurrentCalls": 92,
+        "scheduleLagMs": {
+          "count": 100,
+          "p50": 3.729,
+          "p95": 134.388,
+          "p99": 174.925,
+          "max": 184.991,
+          "mean": 23.777
+        },
+        "acceptedCallMs": {
+          "count": 100,
+          "p50": 2285.385,
+          "p95": 3133.527,
+          "p99": 3396.645,
+          "max": 3502.203,
+          "mean": 2133.102
+        },
+        "refusedCallMs": {
+          "count": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0
+        },
+        "refusedScheduleLagMs": {
+          "count": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0
+        }
+      }
+    },
+    "exitCode": 3,
+    "rawSha256": "ac705c31076ff3ab5c3ec0178d5caf2185fecc21c285e2a826731e2988916d4f",
+    "args": "--scenario c --store sqlite --arm mixed --rate 200 --seconds 1 --warmup-s 0 --steps 2 --slots 4 --body-ms 10 --drain-s 120 --producer-calls 1",
+    "injected": false,
+    "reconcile": {
+      "offered": 200,
+      "accepted": 102,
+      "completed": 102,
+      "refused": 98,
+      "refusedByCode": {
+        "local_capacity_exceeded": 98
+      },
+      "unknown": 0,
+      "unknownByType": {},
+      "skippedInFlightCap": 0
+    },
+    "pass": false
+  },
+  "functional-classification": {
+    "store": "sqlite",
+    "scenario": "c",
+    "arm": "mixed",
+    "slots": 4,
+    "startedUtc": "2026-12-14T12:35:47.1040921+00:00",
+    "producerCalls": 2,
+    "rate": 4,
+    "seconds": 3,
+    "warmupSeconds": 0,
+    "producerTiming": {
+      "job": {
+        "peakConcurrentCalls": 4,
+        "scheduleLagMs": {
+          "count": 6,
+          "p50": 54.282,
+          "p95": 474.548,
+          "p99": 474.548,
+          "max": 474.548,
+          "mean": 128.107
+        },
+        "acceptedCallMs": {
+          "count": 5,
+          "p50": 1942.318,
+          "p95": 2070.445,
+          "p99": 2070.445,
+          "max": 2070.445,
+          "mean": 1730.156
+        },
+        "refusedCallMs": {
+          "count": 1,
+          "p50": 1197.553,
+          "p95": 1197.553,
+          "p99": 1197.553,
+          "max": 1197.553,
+          "mean": 1197.553
+        },
+        "refusedScheduleLagMs": {
+          "count": 1,
+          "p50": 54.282,
+          "p95": 54.282,
+          "p99": 54.282,
+          "max": 54.282,
+          "mean": 54.282
+        }
+      },
+      "wf": {
+        "peakConcurrentCalls": 4,
+        "scheduleLagMs": {
+          "count": 6,
+          "p50": 27.173,
+          "p95": 138.949,
+          "p99": 138.949,
+          "max": 138.949,
+          "mean": 53.259
+        },
+        "acceptedCallMs": {
+          "count": 4,
+          "p50": 1310.774,
+          "p95": 1656.371,
+          "p99": 1656.371,
+          "max": 1656.371,
+          "mean": 1287.763
+        },
+        "refusedCallMs": {
+          "count": 1,
+          "p50": 58.635,
+          "p95": 58.635,
+          "p99": 58.635,
+          "max": 58.635,
+          "mean": 58.635
+        },
+        "refusedScheduleLagMs": {
+          "count": 1,
+          "p50": 85.118,
+          "p95": 85.118,
+          "p99": 85.118,
+          "max": 85.118,
+          "mean": 85.118
+        }
+      }
+    },
+    "exitCode": 3,
+    "rawSha256": "2f8a3734e5cc4c6a81f4dac14766a3c84b54cd016603d667cd3596a827a2d32f",
+    "args": "--scenario c --store sqlite --arm mixed --rate 4 --seconds 3 --warmup-s 0 --steps 2 --slots 4 --body-ms 10 --drain-s 120",
+    "injected": true,
+    "reconcile": {
+      "offered": 12,
+      "accepted": 9,
+      "completed": 9,
+      "refused": 2,
+      "refusedByCode": {
+        "store_unavailable": 1,
+        "local_capacity_exceeded": 1
+      },
+      "unknown": 1,
+      "unknownByType": {
+        "StoreOutcomeUnknownException": 1
+      },
+      "skippedInFlightCap": 0
+    },
+    "pass": false
+  },
+  "invalid": {
+    "store": "sqlite",
+    "scenario": "c",
+    "arm": "mixed",
+    "slots": 16,
+    "startedUtc": "2026-12-14T12:16:52.0500062+00:00",
+    "exitCode": 1,
+    "rawSha256": "6377cd6b47a8e5e74448a616fe5040c4765d81ae95ffbe4e3e510c14ab5da0fb",
+    "args": "--scenario c --store sqlite --arm mixed --rate 4 --seconds 8 --warmup-s 1 --max-inflight 0",
+    "injected": false
+  }
+}
