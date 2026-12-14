@@ -303,6 +303,43 @@ public sealed class WorkflowTransactionStepTests
     }
 
     [Fact]
+    [Trait("Case", "WF-FENCE-LEASE")]
+    public async Task Checkpoint_checks_the_live_job_after_locking_and_keeps_the_newest_attribute_snapshot()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = await Start("wffence");
+        await using var w = Host(f, new WorkflowScripts());
+        var id = (await w.Services.GetRequiredService<IWorkflowClient>().StartAsync(new ScriptedWorkflow("never"))).RunId.Value;
+        var store = w.Services.GetRequiredService<PgWorkflowStore>();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        var (job, attempt) = (taken.Handle.JobId, taken.Handle.AttemptId);
+        Assert.NotNull(await store.ClaimAsync(id, 1, null, job, attempt, (_, _) => true, ct));
+        Task Save(string step, int seq) => store.SaveStepAsync(id, attempt, step,
+            new SavedStep(step, seq, "step", step, null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1),
+            [], new Dictionary<string, string> { ["status"] = step }, ct, attributeSeq: seq);
+        await Save("newer", 2);
+        await Save("older", 1);
+        var revision = (await store.GetAsync(id, ct))!.Revision;
+
+        await using var conn = new NpgsqlConnection(f.AdminConnectionString);
+        await conn.OpenAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using var hold = new NpgsqlCommand("SELECT run_id FROM runwick.wf_runs WHERE run_id = @id FOR UPDATE", conn, tx);
+        hold.Parameters.AddWithValue("id", id);
+        Assert.Equal(id, await hold.ExecuteScalarAsync(ct));
+        var blocked = Save("expired", 3);
+        await WorkerHost.WaitUntil(() => f.CountAsync("""
+            SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND @pid = ANY(pg_blocking_pids(pid))
+            """, ("pid", conn.ProcessID)).GetAwaiter().GetResult() > 0, TimeSpan.FromSeconds(15), "checkpoint waiting for the run lock");
+        await f.ExecAsync("UPDATE runwick.jobs SET lease_expires_at = runwick.ms_floor(now() - interval '1 second') WHERE job_id = @j", ("j", job));
+        await tx.CommitAsync(ct);
+        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, (await Assert.ThrowsAsync<WorkflowException>(() => blocked)).Code);
+        Assert.Equal(revision, (await store.GetAsync(id, ct))!.Revision);
+        Assert.Equal(["newer"], await WorkflowSql.TextAsync(f, "SELECT value FROM runwick.wf_attributes WHERE run_id = @id", ("id", id)));
+        Assert.Equal(2, await f.CountAsync("SELECT count(*) FROM runwick.wf_steps WHERE run_id = @id", ("id", id)));
+    }
+
+    [Fact]
     [Trait("Case", "WF12")]
     public async Task An_unknown_commit_is_not_verified_once_the_lease_expired_before_any_takeover()
     {
