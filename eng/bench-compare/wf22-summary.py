@@ -243,6 +243,54 @@ def valid_parked(r, j):
     return all(value(j, key, "") == count for key, count in expected.items())
 
 
+def recovery_samples_match(j, accepted, overload_s, killed, restarted):
+    # A queue can briefly recover before the replacement is ready. Derive
+    # those timings separately from confirmation of drain with both workers.
+    samples = j.get("samples")
+    if not isinstance(samples, list) or not samples or j.get("drainConfirmed") is not True:
+        return False
+    last_t, last_accepted, oldest = -1, 0, 0
+    after_drain = False
+    stable = confirmed = 0
+    starts, recovered = [], []
+    for row in samples:
+        t, count = value(row, "t", ""), value(row, "accepted", "")
+        if (t is None or t <= last_t or type(count) is not int or not last_accepted <= count <= accepted
+                or type(row.get("afterDrain")) is not bool or (after_drain and not row["afterDrain"])):
+            return False
+        last_t, last_accepted, after_drain = t, count, row["afterDrain"]
+        if after_drain and (t < restarted or count != accepted):
+            return False
+        if "statsError" in row:
+            starts.clear()
+            stable = 0
+            continue
+        age = value(row, "oldestReadyAgeS", "")
+        if age is None or age < 0 or any(type(row.get(k, 0)) is not int or row.get(k, 0) < 0
+                                        for k in ("ready", "waiting", "running", "completed")):
+            return False
+        oldest = max(oldest, age)
+        if row.get("ready", 0) <= 2 * meta["slots"]:
+            starts.append(t)
+        else:
+            starts.clear()
+        if len(starts) >= 5:
+            recovered.append(starts[-5])
+        rss = row.get("childRssMb")
+        empty = all(row.get(k, 0) == 0 for k in ("ready", "running", "waiting"))
+        if (after_drain and empty and row.get("completed") == accepted and isinstance(rss, list) and len(rss) == 2
+                and all(type(mb) in (float, int) and math.isfinite(mb) and mb > 0 for mb in rss)):
+            stable += 1
+            confirmed = max(confirmed, stable)
+        else:
+            stable = 0
+    for start, key in ((overload_s, "recoveryAfterOverloadS"), (killed, "recoveryAfterKillS")):
+        first = next((t for t in recovered if t >= start), None)
+        if first is None or value(j, key, "") != round(first - start, 1):
+            return False
+    return confirmed >= 5 and value(j, "oldestReadyAgeMaxS", "") == oldest
+
+
 def valid_recovery(j):
     rate, overload_s, recover_s, kill_s, restart_s = (20, 6, 12, 9, 2) if meta["quick"] else (meta["rate"], 120, 240, 180, 5)
     if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0:
@@ -273,7 +321,7 @@ def valid_recovery(j):
         count = value(j, prefix + "bodies", "")
         if count is None or count < 0 or value(j, prefix + "reexecuted", "") != 0:
             return False
-    return True
+    return recovery_samples_match(j, accepted, overload_s, killed, restarted)
 
 
 def valid_safety(j):

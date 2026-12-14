@@ -1819,6 +1819,17 @@ overload and 1 s after the kill. The latter precedes replacement readiness;
 this measures queue depth, not restoration of worker capacity. Two invalid
 profiles failed before spawning and the summary rejected 32 mutated cases.
 
+The [post-drain SQLite check](evidence/workflows-post-base/g-confirmed-sqlite.json)
+offered 420, completed all 358 accepted runs and recorded 62
+`local_capacity_exceeded` refusals. No offer was skipped or unknown.
+The queue first met the recovery threshold at 10 s, before the
+replacement was ready at 12.8 s. Separately, five consecutive
+observations at 75–79 s confirmed 358 completed runs, no open work
+and positive RSS for both workers. Both survivors reported zero local
+repeats. The checker recomputed both recovery times and maximum ready
+age from the samples and rejected 14 altered ledgers. This confirms
+the drain check, not sustainable admission or a long-term memory bound.
+
 ### Mixed fault soak
 
 `0606b3b5` adds `bash eng/bench-compare/wf-soak.sh STORE NEW_DIR [--quick]`.

@@ -1428,6 +1428,7 @@ internal static partial class WorkflowBench
                 {
                     var afterDrain = Volatile.Read(ref drained);
                     var row = new JsonObject { ["t"] = Math.Round(Ms(Stopwatch.GetTimestamp() - t0) / 1000, 1), ["accepted"] = offers.Accepted.Count };
+                    row["afterDrain"] = afterDrain;
                     try
                     {
                         var stats = await session.GetWorkflowStatsAsync(Reader, new WorkflowStatsQuery(), sampling.Token).ConfigureAwait(false);
@@ -1449,9 +1450,11 @@ internal static partial class WorkflowBench
                         live = [.. children.Where(c => !c.HasExited)];
                     }
 
-                    row["childRssMb"] = new JsonArray([.. live.Select(c => (JsonNode?)RssMb(c.Id))]);
+                    var rss = live.Select(c => RssMb(c.Id)).ToArray();
+                    row["childRssMb"] = new JsonArray([.. rss.Select(mb => (JsonNode?)mb)]);
                     samples.Add(row);
-                    stable = afterDrain && IsRecovered(row, 2.0 * slots) ? stable + 1 : 0;
+                    stable = afterDrain && IsRecovered(row, 0) && Num(row, "running") == 0 && Num(row, "waiting") == 0
+                        && Num(row, "completed") == offers.Accepted.Count && rss.Length == 2 && rss.All(mb => mb > 0) ? stable + 1 : 0;
                     if (stable >= RecoverySamples)
                     {
                         drainedSamples.TrySetResult();
@@ -1524,6 +1527,7 @@ internal static partial class WorkflowBench
             result["overloadRate"] = rate * overload;
             result["reconcile"] = rec;
             result["samples"] = samples;
+            result["drainConfirmed"] = drainedSamples.Task.IsCompletedSuccessfully;
             result["recoveryAfterOverloadS"] = RecoverySeconds(samples, overloadS, 2.0 * slots);
             result["recoveryAfterKillS"] = result["killedAtS"] is JsonValue k ? RecoverySeconds(samples, k.GetValue<double>(), 2.0 * slots) : null;
             result["oldestReadyAgeMaxS"] = samples.Select(s => Num(s as JsonObject, "oldestReadyAgeS")).DefaultIfEmpty(0).Max();
@@ -1568,7 +1572,8 @@ internal static partial class WorkflowBench
             safety["pass"] = safety["pass"]!.GetValue<bool>() && reports.Count == 2 && Num(safety, "survivorReexecutions") == 0
                 && accepted.Length > 0 && Num(safety, "storeCompleted") == accepted.Length && offers.Unknown.IsEmpty;
 
-            return open == 0 && result["recoveryAfterOverloadS"] is not null && result["recoveryAfterKillS"] is not null ? 0 : 1;
+            return open == 0 && drainedSamples.Task.IsCompletedSuccessfully
+                && result["recoveryAfterOverloadS"] is not null && result["recoveryAfterKillS"] is not null ? 0 : 1;
         }
         finally
         {
