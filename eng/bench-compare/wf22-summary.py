@@ -29,6 +29,9 @@ METRICS = {
           ("checkpoint p99 ms", "latencies.checkpointMs.p99", False), ("PG tx/step", "storeCalls.transactionsPerStep", False),
           ("Redis cmds/step", "storeCalls.commandCallsPerStep", False), ("checkpoints/step", None, False)],
     "c": [("end-to-end completions/s", "completionsPerSec", True), ("window completions/s", "windowCompletionsPerSec", True),
+          ("offer->accept p50", "reconcile.measuredOfferToAcceptMs.p50", False),
+          ("offer->accept p95", "reconcile.measuredOfferToAcceptMs.p95", False),
+          ("offer->accept p99", "reconcile.measuredOfferToAcceptMs.p99", False),
           ("offer->done p50", "reconcile.offerToCompletionMs.p50", False),
           ("offer->done p95", "reconcile.offerToCompletionMs.p95", False), ("offer->done p99", "reconcile.offerToCompletionMs.p99", False),
           ("refused", "reconcile.refused", False), ("unknown", "reconcile.unknown", False), ("done in window %", "reconcile.measuredCompletedInWindowPct", True)],
@@ -169,7 +172,7 @@ def valid_steady(r, j):
     if (arm not in ("job", "wf", "mixed") or j.get("arm") != arm or j.get("drained") is not True
             or any((v := value(j, key, label)) is None or v < 0 for label, key, _ in metrics)
             or any(value(j, "reconcile." + key, "") != 0 for key in
-                   ("remaining", "unknown", "refused", "skippedInFlightCap"))):
+                   ("remaining", "unknown", "refused", "skippedInFlightCap", "earlyCalls"))):
         return False
     rate, seconds, warm, elapsed = (value(j, key, "") for key in ("rate", "seconds", "warmupSeconds", "elapsedSeconds"))
     profile = (30, 8, 2) if meta["quick"] else (meta["rate"], 300, 60)
@@ -184,6 +187,12 @@ def valid_steady(r, j):
         return False
     total = int(rate * seconds)
     measured = total - math.ceil(rate * warm)
+    for field, count in (("offerToAcceptMs", total), ("measuredOfferToAcceptMs", measured), ("offerToCompletionMs", measured)):
+        prefix = "reconcile." + field + "."
+        percentiles = [value(j, prefix + q, "") for q in ("p50", "p95", "p99", "max")]
+        if (value(j, prefix + "count", "") != count or None in percentiles
+                or percentiles[0] < 0 or percentiles != sorted(percentiles)):
+            return False
     done = get(j, "reconcile.measuredCompletedInWindow")
     window = get(j, "reconcile.completedInWindow")
     if (measured <= 0 or type(done) is not int or type(window) is not int

@@ -662,14 +662,18 @@ internal static partial class WorkflowBench
 
         public LatencyReservoir AcceptMs { get; } = new();
 
+        public LatencyReservoir MeasuredAcceptMs { get; } = new();
+
         public long SkippedInflightCap;
+
+        public long EarlyCalls;
 
         public long InFlight;
     }
 
     /// <summary>Offers on a fixed schedule (one phase after another), never waiting for replies; in-flight calls are capped.</summary>
     static async Task OfferAsync(Offers offers, IReadOnlyList<(double Rate, double Seconds)> phases, Func<long, Task<Guid>> offer, int maxInFlight,
-        long t0, Func<long, ProducerTiming>? timing = null)
+        long t0, Func<long, ProducerTiming>? timing = null, double warmupS = 0)
     {
         long id = 0;
         var phaseStart = t0;
@@ -679,10 +683,12 @@ internal static partial class WorkflowBench
             for (long i = 0; i < count; i++)
             {
                 var due = phaseStart + (long)(i * Stopwatch.Frequency / rate);
-                var wait = Ms(due - Stopwatch.GetTimestamp());
-                if (wait > 1)
+                // A fractional delay can be rounded down by Task.Delay. Never
+                // dispatch before the scheduled offer, even at sub-ms spacing.
+                double wait;
+                while ((wait = Ms(due - Stopwatch.GetTimestamp())) > 0)
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(wait)).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(wait))).ConfigureAwait(false);
                 }
 
                 var my = id++;
@@ -697,7 +703,11 @@ internal static partial class WorkflowBench
                 _ = Task.Run(async () =>
                 {
                     var producer = timing?.Invoke(my);
-                    var start = producer?.Begin() ?? 0;
+                    var start = producer?.Begin() ?? Stopwatch.GetTimestamp();
+                    if (start < due)
+                    {
+                        Interlocked.Increment(ref offers.EarlyCalls);
+                    }
                     try
                     {
                         var key = await offer(my).ConfigureAwait(false);
@@ -705,6 +715,10 @@ internal static partial class WorkflowBench
                         producer?.End(due, start, end, true);
                         offers.Accepted[my] = key;
                         offers.AcceptMs.Add(Ms(end - due));
+                        if (Ms(due - t0) / 1000 >= warmupS)
+                        {
+                            offers.MeasuredAcceptMs.Add(Ms(end - due));
+                        }
                     }
                     catch (Exception ex) when (ex is WorkflowException or StoreNotAppliedException or IRunwickError { Disposition: ErrorDisposition.KnownNotApplied })
                     {
@@ -808,7 +822,7 @@ internal static partial class WorkflowBench
 
         return new JsonObject
         {
-            ["offered"] = offers.Scheduled.Count, ["accepted"] = offers.Accepted.Count,
+            ["offered"] = offers.Scheduled.Count, ["accepted"] = offers.Accepted.Count, ["earlyCalls"] = offers.EarlyCalls,
             ["refused"] = offers.Refused.Values.Sum(), ["refusedByCode"] = new JsonObject([.. offers.Refused.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
             ["unknown"] = offers.Unknown.Values.Sum(), ["unknownByType"] = new JsonObject([.. offers.Unknown.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
             ["skippedInFlightCap"] = offers.SkippedInflightCap, ["completed"] = completed, ["completedInWindow"] = completedInWindow,
@@ -816,6 +830,7 @@ internal static partial class WorkflowBench
             ["measuredCompletedInWindow"] = measuredInWindow,
             ["measuredCompletedInWindowPct"] = measured == 0 ? 0 : Math.Round(100.0 * measuredInWindow / measured, 3),
             ["offerToCompletionMs"] = WfProbe.Summary(latency), ["offerToAcceptMs"] = WfProbe.Summary(offers.AcceptMs),
+            ["measuredOfferToAcceptMs"] = WfProbe.Summary(offers.MeasuredAcceptMs),
         };
     }
 
@@ -864,7 +879,8 @@ internal static partial class WorkflowBench
         });
         var jobTiming = new ProducerTiming();
         var workflowTiming = new ProducerTiming();
-        await OfferAsync(offers, [(rate, seconds)], Offer, a.Int("max-inflight", 2000), t0, i => IsJob(i) ? jobTiming : workflowTiming).ConfigureAwait(false);
+        await OfferAsync(offers, [(rate, seconds)], Offer, a.Int("max-inflight", 2000), t0,
+            i => IsJob(i) ? jobTiming : workflowTiming, warmup).ConfigureAwait(false);
         var accepted = offers.Accepted.Count;
         var drained = await WaitUntilAsync(() => probe.Completed >= accepted, TimeSpan.FromSeconds(a.Double("drain-s", 60))).ConfigureAwait(false);
         var elapsed = Ms(Stopwatch.GetTimestamp() - t0) / 1000;
@@ -893,7 +909,7 @@ internal static partial class WorkflowBench
         var safety = await SafetyAsync(sp, probe, accepted - jobs.Count, arm == "job" ? 0 : a.Int("steps", 1), a).ConfigureAwait(false);
         result["safety"] = safety;
         var workflows = offers.Accepted.Where(o => !IsJob(o.Key)).Select(o => o.Value).ToHashSet();
-        var accounted = drained && accepted > 0 && accepted == jobs.Count + workflows.Count && !jobs.Overlaps(workflows)
+        var accounted = drained && accepted > 0 && offers.EarlyCalls == 0 && accepted == jobs.Count + workflows.Count && !jobs.Overlaps(workflows)
             && offers.Unknown.IsEmpty && Num(rec, "remaining") == 0 && Num(rec, "measuredOffers") > 0;
         if (arm != "job" && drained)
         {

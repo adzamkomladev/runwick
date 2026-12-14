@@ -1,0 +1,211 @@
+{
+  "base": "5b46e1d3",
+  "patchSha256": "2415647ea636b130156b7f2877cce9b9f9754ffdb15c08909627a874f96d8985",
+  "store": "sqlite",
+  "functionalOnly": true,
+  "synthetic": {
+    "accepted": 3,
+    "mutationsRejected": 36,
+    "logSha256": "70113dfe8d8b6c2c45d5df5775da4797d5fcdedbe4b1d064f2131feeebf86171"
+  },
+  "samples": {
+    "job": {
+      "sha256": "41a1faf2cda193eb7c52ea17a7441da71d02774d40663524b66db38211cea157",
+      "rate": 4,
+      "seconds": 6,
+      "warmupSeconds": 2,
+      "arm": "job",
+      "drained": true,
+      "producerCalls": 2,
+      "reconcile": {
+        "offered": 24,
+        "accepted": 24,
+        "earlyCalls": 0,
+        "refused": 0,
+        "refusedByCode": {},
+        "unknown": 0,
+        "unknownByType": {},
+        "skippedInFlightCap": 0,
+        "completed": 24,
+        "completedInWindow": 24,
+        "remaining": 0,
+        "measuredOffers": 16,
+        "measuredCompletedInWindow": 16,
+        "measuredCompletedInWindowPct": 100,
+        "offerToCompletionMs": {
+          "count": 16,
+          "p50": 134.577,
+          "p95": 373.471,
+          "p99": 373.471,
+          "max": 373.471,
+          "mean": 165.029
+        },
+        "offerToAcceptMs": {
+          "count": 24,
+          "p50": 40.265,
+          "p95": 746.697,
+          "p99": 957.024,
+          "max": 957.024,
+          "mean": 173.559
+        },
+        "measuredOfferToAcceptMs": {
+          "count": 16,
+          "p50": 32.876,
+          "p95": 221.49,
+          "p99": 221.49,
+          "max": 221.49,
+          "mean": 55.52
+        }
+      }
+    },
+    "wf": {
+      "sha256": "f962db367fc70ab96e5ea0bf0d5deb359f2c2a33a2dfb24bda0972cd0e17b36a",
+      "rate": 4,
+      "seconds": 6,
+      "warmupSeconds": 2,
+      "arm": "wf",
+      "drained": true,
+      "producerCalls": 2,
+      "reconcile": {
+        "offered": 24,
+        "accepted": 24,
+        "earlyCalls": 0,
+        "refused": 0,
+        "refusedByCode": {},
+        "unknown": 0,
+        "unknownByType": {},
+        "skippedInFlightCap": 0,
+        "completed": 24,
+        "completedInWindow": 23,
+        "remaining": 0,
+        "measuredOffers": 16,
+        "measuredCompletedInWindow": 15,
+        "measuredCompletedInWindowPct": 93.75,
+        "offerToCompletionMs": {
+          "count": 16,
+          "p50": 296.917,
+          "p95": 950.561,
+          "p99": 950.561,
+          "max": 950.561,
+          "mean": 341.657
+        },
+        "offerToAcceptMs": {
+          "count": 24,
+          "p50": 136.742,
+          "p95": 543.276,
+          "p99": 765.608,
+          "max": 765.608,
+          "mean": 188.655
+        },
+        "measuredOfferToAcceptMs": {
+          "count": 16,
+          "p50": 83.089,
+          "p95": 245.214,
+          "p99": 245.214,
+          "max": 245.214,
+          "mean": 108.053
+        }
+      }
+    },
+    "mixed": {
+      "sha256": "b3e085ed682af4c51bec66823b3f296413260354435b7112cc135fb2700f5c8f",
+      "rate": 4,
+      "seconds": 6,
+      "warmupSeconds": 2,
+      "arm": "mixed",
+      "drained": true,
+      "producerCalls": 2,
+      "reconcile": {
+        "offered": 24,
+        "accepted": 24,
+        "earlyCalls": 0,
+        "refused": 0,
+        "refusedByCode": {},
+        "unknown": 0,
+        "unknownByType": {},
+        "skippedInFlightCap": 0,
+        "completed": 24,
+        "completedInWindow": 24,
+        "remaining": 0,
+        "measuredOffers": 16,
+        "measuredCompletedInWindow": 16,
+        "measuredCompletedInWindowPct": 100,
+        "offerToCompletionMs": {
+          "count": 16,
+          "p50": 184.358,
+          "p95": 500.205,
+          "p99": 500.205,
+          "max": 500.205,
+          "mean": 245.023
+        },
+        "offerToAcceptMs": {
+          "count": 24,
+          "p50": 45.042,
+          "p95": 549.182,
+          "p99": 605.146,
+          "max": 605.146,
+          "mean": 127.82
+        },
+        "measuredOfferToAcceptMs": {
+          "count": 16,
+          "p50": 34.613,
+          "p95": 167.323,
+          "p99": 167.323,
+          "max": 167.323,
+          "mean": 59.167
+        }
+      }
+    },
+    "burst": {
+      "sha256": "b2d7ab82814bbcd898ec40c61e9142b2e380a02d3a5288bb5861b950e560cc42",
+      "rate": 1100,
+      "seconds": 0.1,
+      "warmupSeconds": 0,
+      "arm": "job",
+      "drained": true,
+      "producerCalls": 2,
+      "reconcile": {
+        "offered": 110,
+        "accepted": 17,
+        "earlyCalls": 0,
+        "refused": 93,
+        "refusedByCode": {
+          "local_capacity_exceeded": 93
+        },
+        "unknown": 0,
+        "unknownByType": {},
+        "skippedInFlightCap": 0,
+        "completed": 17,
+        "completedInWindow": 0,
+        "remaining": 0,
+        "measuredOffers": 110,
+        "measuredCompletedInWindow": 0,
+        "measuredCompletedInWindowPct": 0,
+        "offerToCompletionMs": {
+          "count": 17,
+          "p50": 1306.534,
+          "p95": 1514.875,
+          "p99": 1514.875,
+          "max": 1514.875,
+          "mean": 1340.96
+        },
+        "offerToAcceptMs": {
+          "count": 17,
+          "p50": 732.926,
+          "p95": 1109.453,
+          "p99": 1109.453,
+          "max": 1109.453,
+          "mean": 815.813
+        },
+        "measuredOfferToAcceptMs": {
+          "count": 17,
+          "p50": 732.926,
+          "p95": 1109.453,
+          "p99": 1109.453,
+          "max": 1109.453,
+          "mean": 815.813
+        }
+      }
+    }
+  }
+}

@@ -1195,6 +1195,17 @@ Set `WF22_PRODUCER_CALLS` for a separate tuned run. Stubbed plans checked
 or mismatched concurrency and excluded a mismatched baseline. These checks
 did not measure throughput at the new setting.
 
+The [offer-clock checks](evidence/workflows-post-base/c-measured-clock.json)
+separate post-warm-up acceptance latency from the full run. Dispatch
+now waits through fractional milliseconds and counts early calls. The
+three SQLite functional arms accepted and finished 24/24 each, with
+16 measured acceptance and completion samples each. Only 15/16 workflow
+offers finished in-window. A 110-offer burst at 1,100/s had 93 local
+capacity refusals and finished the other 17 during drain. All four
+recorded zero early calls. Quick, screen and sustained synthetic ledgers
+passed; the checker rejected all 36 mutations of counts, latency order,
+measured acceptance and early-call evidence.
+
 ### SQLite E: keyed fan-out
 
 `9919ba66` keeps handler continuations on the workflow pump. Two runs per
