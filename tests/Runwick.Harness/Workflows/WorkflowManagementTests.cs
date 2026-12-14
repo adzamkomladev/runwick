@@ -528,6 +528,54 @@ public abstract class WorkflowManagementTestsBase
     }
 
     [Fact]
+    [Trait("Case", "WF28")]
+    public async Task A_cut_cannot_inherit_a_request_and_discard_its_correlated_reply()
+    {
+        await using var f = await Start("wf_cutreply");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["request"] = async (_, wf, _) =>
+        {
+            var address = await wf.StepAsync("send", () => Task.FromResult($"request-{scripts.Hit("sent")}"));
+            await wf.StepAsync("record", () => Task.FromResult(scripts.Hit("recorded")));
+            var answer = await wf.WaitForEventAsync<string>("reply", correlationId: address);
+            return await wf.StepAsync("publish", () => Task.FromResult(answer.Value!));
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var run = (await Client(w).StartAsync(new SuiteWorkflow("request"), ct: Ct)).RunId;
+        await WaitState(w, run.Value, "waiting");
+        var send = await StepOf(session, run.Value, "send");
+        var record = await StepOf(session, run.Value, "record");
+        var initial = await session.GetWorkflowAsync(Admin, run.Value, Ct);
+        foreach (var action in new[] { "rerun", "fork" })
+        {
+            var preview = await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest(action, run.Value, record), Ct);
+            Assert.Contains("correlated_request_before_cut", preview.Blockers);
+            var command = Command(initial, "check cut") with { Acknowledge = true, StepId = record };
+            var result = await session.ControlWorkflowAsync(Admin, run.Value, action, command, Ct);
+            Assert.Equal((false, $"workflow_{action}_blocked"), (result.Succeeded, result.Code));
+            Assert.Empty((await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest(action, run.Value, send), Ct)).Blockers);
+        }
+        Assert.Equal(initial.Run.Revision, (await session.GetWorkflowAsync(Admin, run.Value, Ct)).Run.Revision);
+        Assert.Single((await session.ListWorkflowsAsync(Admin, new WorkflowListQuery(), Ct)).Items);
+        await Client(w).SignalAsync(run, "reply", "original", "m1", "request-1", Ct);
+        Assert.Equal("original", (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        // An in-place cut after the reply keeps it. A fork would drop it even here.
+        var publish = await StepOf(session, run.Value, "publish");
+        var safe = await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("rerun", run.Value, publish), Ct);
+        Assert.Empty(safe.Blockers);
+        Assert.Empty(safe.Cut!.FreshInput);
+        var fork = await session.PreviewWorkflowAsync(Admin, new WorkflowPreviewRequest("fork", run.Value, publish), Ct);
+        Assert.Contains("correlated_request_before_cut", fork.Blockers);
+        Assert.Equal(["reply"], fork.Cut!.FreshInput);
+        var rerun = Command(await session.GetWorkflowAsync(Admin, run.Value, Ct), "publish again") with { Acknowledge = true, StepId = publish };
+        Assert.True((await session.ControlWorkflowAsync(Admin, run.Value, "rerun", rerun, Ct)).Succeeded);
+        Assert.Equal("original", (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
+        Assert.Equal((1, 1), (scripts.Count("sent"), scripts.Count("recorded")));
+    }
+
+    [Fact]
     [Trait("Case", "WF32")]
     public async Task A_fork_cut_after_a_pending_compensatable_effect_is_blocked_in_the_preview_and_the_command()
     {

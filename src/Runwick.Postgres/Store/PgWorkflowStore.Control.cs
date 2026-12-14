@@ -404,9 +404,9 @@ internal sealed partial class PgWorkflowStore
             return null;
         }
 
-        var waits = await Rows(conn, tx, "SELECT wait_id, kind, event_name, state, child_id, created_at FROM runwick.wf_waits WHERE run_id = @run",
+        var waits = await Rows(conn, tx, "SELECT wait_id, kind, event_name, state, child_id, created_at, correlation_id IS NOT NULL FROM runwick.wf_waits WHERE run_id = @run",
             r => (Id: r.GetString(0), Kind: r.GetString(1), Event: Text(r, 2), State: r.GetString(3), Child: r.IsDBNull(4) ? (Guid?)null : r.GetGuid(4),
-                Created: r.GetFieldValue<DateTimeOffset>(5)), ct, ("run", runId)).ConfigureAwait(false);
+                Created: r.GetFieldValue<DateTimeOffset>(5), Correlated: r.GetBoolean(6)), ct, ("run", runId)).ConfigureAwait(false);
         var blockers = new List<string>();
         if (rerun)
         {
@@ -459,6 +459,13 @@ internal sealed partial class PgWorkflowStore
 
         // A fork copies no wait (24 §13.5): it meets every wait of the run again, those before the cut included.
         var later = rerun ? waits.Where(w => w.Created >= sel.Completed).ToList() : waits;
+        // The workflow cannot prove which earlier step sent the request.
+        // Do not reopen its reply address while retaining a potential sender.
+        if (steps.Any(s => s.Ordinal < sel.Ordinal) && later.Any(w => w.Correlated))
+        {
+            blockers.Add("correlated_request_before_cut");
+        }
+
         return new CutPlan(sel.Ordinal, sel.Completed,
             [.. steps.Where(s => s.Ordinal < sel.Ordinal).Select(s => s.Id)],
             [.. steps.Where(s => s.Ordinal >= sel.Ordinal).Select(s => s.Id)],

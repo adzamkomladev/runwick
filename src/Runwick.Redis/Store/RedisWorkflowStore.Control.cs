@@ -473,6 +473,11 @@ internal sealed partial class RedisWorkflowStore
 
         // A fork copies no wait (24 §13.5): it meets every wait of the run again, those before the cut included.
         var later = rerun ? waits.Where(w => w.CreatedAt >= sel.CompletedAt).ToList() : waits;
+        if (steps.Any(s => s.Ordinal < sel.Ordinal) && later.Any(w => w.CorrelationId is not null))
+        {
+            blockers.Add("correlated_request_before_cut");
+        }
+
         return new CutPlan(sel.Ordinal, sel.CompletedAt,
             [.. steps.Where(s => s.Ordinal < sel.Ordinal).Select(s => s.StepId)],
             [.. steps.Where(s => s.Ordinal >= sel.Ordinal).Select(s => s.StepId)],

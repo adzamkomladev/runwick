@@ -393,8 +393,9 @@ internal sealed partial class SqliteWorkflowStore
             return null;
         }
 
-        var waits = tx.Query(Q(tx, "SELECT wait_id, kind, event_name, state, child_id, created_at FROM runwick_wf_waits WHERE run_id = @run").P("run", runId),
-            r => (Id: r.GetString(0), Kind: r.GetString(1), Event: r.StrN(2), State: r.GetString(3), Child: r.UuidN(4), Created: r.Time(5)));
+        var waits = tx.Query(Q(tx, "SELECT wait_id, kind, event_name, state, child_id, created_at, correlation_id IS NOT NULL FROM runwick_wf_waits WHERE run_id = @run").P("run", runId),
+            r => (Id: r.GetString(0), Kind: r.GetString(1), Event: r.StrN(2), State: r.GetString(3), Child: r.UuidN(4), Created: r.Time(5),
+                Correlated: r.Bool(6)));
         var blockers = new List<string>();
         if (rerun)
         {
@@ -445,6 +446,11 @@ internal sealed partial class SqliteWorkflowStore
 
         // A fork copies no wait (24 §13.5): it meets every wait of the run again, those before the cut included.
         var later = rerun ? waits.Where(w => w.Created >= sel.Completed).ToList() : waits;
+        if (steps.Any(s => s.Ordinal < sel.Ordinal) && later.Any(w => w.Correlated))
+        {
+            blockers.Add("correlated_request_before_cut");
+        }
+
         return new CutPlan(sel.Ordinal, sel.Completed,
             [.. steps.Where(s => s.Ordinal < sel.Ordinal).Select(s => s.Id)],
             [.. steps.Where(s => s.Ordinal >= sel.Ordinal).Select(s => s.Id)],

@@ -26,6 +26,20 @@ Check the result code before retrying. These cases need different responses:
 An unknown commit outcome is different: reconcile the original run, message
 or command ID before repeating any external effect.
 
+## A restart preview reports `correlated_request_before_cut`
+
+The proposed restart keeps earlier steps but discards a wait for a specific
+reply. The history cannot tell which earlier step sent the request. Check
+the external request and its response before choosing another step.
+
+- If the reply is still outstanding, finish the existing wait on the original
+  run using its correlation ID.
+- If the reply was consumed, preview an in-place rerun **after** the response
+  and verify it is absent from the fresh-input list. A fork drops every wait.
+- If the request itself must be issued again, reconcile its original effect
+  first. The new request needs a fresh correlation ID so late replies cannot
+  satisfy it.
+
 <a id="overdue"></a>
 ## RunwickWorkflowOverdue
 
