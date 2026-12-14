@@ -1168,6 +1168,15 @@ verify each engine and the served JavaScript hash against `babf2602`.
 These 115 passes cover both pagers and both widths; they do not
 establish why the earlier browsers timed out or crashed.
 
+At [200% Chromium zoom](evidence/workflows-post-base/browser-zoom.json)
+the original SQLite flow passed 18/23. Five checks expected a desktop
+sidebar at a width where navigation opens in a sheet. Opening the
+sheet before checking links and grants passed 23/23 at both 100% and
+200% on the same served asset. The tab zoom API confirmed the setting
+before and after the flow; 1280 × 800 at DPR 1 became 640 × 400 at
+DPR 2. At 200% the runner doubled the requested viewport dimensions
+for the label checks and verified actual widths of 390 and 640 CSS pixels.
+
 `fc6d04fa` adds the store matrix and checks for an executed first proof. The
 SQLite lane passed 217 tests, skipped one and failed none across six projects;
 locked restore and Debug solution build passed. The separate SQLite Chromium

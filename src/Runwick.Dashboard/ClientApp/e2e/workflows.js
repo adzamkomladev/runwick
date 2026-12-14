@@ -9,6 +9,20 @@ async page => {
   }
   const check = (ok, what) => { if (!ok) throw new Error(what) }
   const text = (id) => page.getByTestId(id).first().textContent()
+  // At narrow widths (including browser zoom) the navigation lives
+  // in a sheet. Wait for it before checking which grants expose links.
+  const openNav = async () => {
+    const trigger = page.getByRole('button', { name: 'Open navigation', exact: true })
+    const nav = page.getByTestId('nav')
+    await nav.or(trigger).first().waitFor()
+    if (!await nav.isVisible()) await trigger.click()
+    await nav.waitFor()
+  }
+  const navigate = async name => {
+    await openNav()
+    await page.getByTestId(`nav-${name}`).click()
+    await page.getByRole('dialog').filter({ has: page.getByTestId('nav') }).waitFor({ state: 'hidden' })
+  }
   const state = (s) => page.waitForFunction((want) => document.querySelector('[data-testid="run-state"]')?.textContent === want, s, { timeout: 60_000 })
   // The previous flow's page is still open and polling a host that browser.sh restarts between flows; its failed polls are not this flow's.
   await page.goto('about:blank')
@@ -23,7 +37,12 @@ async page => {
   await step('admin: the Workflows nav, the list and its start action', async () => {
     await page.goto(`${base}/ops/login/admin?returnUrl=/ops/runwick/workflows`)
     await page.getByTestId('start').waitFor()
+    await openNav()
     for (const nav of ['workflows', 'workflowDefinitions', 'workflowCompare']) check(await page.getByTestId(`nav-${nav}`).count() === 1, `nav-${nav}`)
+    if (await page.getByRole('dialog').filter({ has: page.getByTestId('nav') }).isVisible()) {
+      await page.keyboard.press('Escape')
+      await page.getByTestId('nav').waitFor({ state: 'hidden' })
+    }
   })
   await step('start a demo.order: the page goes to the new run and it waits for approval', async () => {
     await page.getByTestId('start').click()
@@ -57,7 +76,7 @@ async page => {
     check(await approval.count() === 1, 'open approval missing or duplicated after analysis')
   })
   await step('a three-day approval has a duration label without a trace backend (synthetic elapsed time)', async () => {
-    await page.getByTestId('nav-workflows').click()
+    await navigate('workflows')
     await page.getByTestId('workflow-link').first().waitFor()
     const synthetic = async (route) => {
       const request = route.request()
@@ -287,7 +306,7 @@ async page => {
     try {
       for (const visit of ['poll', 'fresh']) {
         if (visit === 'fresh') {
-          await page.getByTestId('nav-workflows').click()
+          await navigate('workflows')
           await page.getByTestId('workflow-link').first().click()
         }
         await page.getByTestId('detail-expired').waitFor({ timeout: 30_000 })
@@ -394,14 +413,15 @@ async page => {
     check(await rows.count() === 1, 'compensation history')
   })
   await step('definitions and compare pages load with the sample worker listed', async () => {
-    await page.getByTestId('nav-workflowDefinitions').click()
+    await navigate('workflowDefinitions')
     await page.getByTestId('definition-row').first().waitFor()
-    await page.getByTestId('nav-workflowCompare').click()
+    await navigate('workflowCompare')
     await page.getByTestId('compare-go').waitFor()
   })
   await step('viewer: no Workflows nav and the page is a 403 in the shell', async () => {
     await page.context().clearCookies()
     await page.goto(`${base}/ops/login/viewer?returnUrl=/ops/runwick/queues`)
+    await openNav()
     await page.getByTestId('nav-queues').waitFor()
     check(await page.getByTestId('nav-workflows').count() === 0, 'viewer sees nav-workflows')
     const visit = await page.goto(`${base}/ops/runwick/workflows`)
