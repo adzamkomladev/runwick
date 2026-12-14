@@ -151,13 +151,14 @@ internal sealed partial class SqliteWorkflowStore
         return (WorkflowHistoryPage?)new WorkflowHistoryPage(head, history, tx.Now);
     }, ct);
 
-    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: true, ct);
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Full, ct);
 
-    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: false, ct);
+    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Metadata, ct);
 
-    /// <summary>The run's records; without <paramref name="values"/> no value column, inbox, history or activation is read (24 §17.2).</summary>
-    Task<WorkflowRunRead?> ReadRunAsync(Guid runId, bool values, CancellationToken ct) => Budgeted(tx =>
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, WorkflowProjection projection, CancellationToken ct) => Budgeted(tx =>
     {
+        var values = projection == WorkflowProjection.Full;
+        var analysis = projection is WorkflowProjection.Comparison or WorkflowProjection.CriticalPath;
         // Without values a stored input or result reads as empty bytes (present, not read) and step and wait results as null.
         var (input, result, stepResult, waitResult) = values ? ("r.input", "r.result", "result", "result")
             : ("x''", "CASE WHEN r.result IS NULL THEN NULL ELSE x'' END", "NULL", "NULL");
@@ -171,7 +172,7 @@ internal sealed partial class SqliteWorkflowStore
             return null;
         }
 
-        var attributes = tx.Query(Q(tx, "SELECT name, value FROM runwick_wf_attributes WHERE run_id = @run").P("run", runId), r => (r.GetString(0), r.GetString(1)))
+        var attributes = analysis ? [] : tx.Query(Q(tx, "SELECT name, value FROM runwick_wf_attributes WHERE run_id = @run").P("run", runId), r => (r.GetString(0), r.GetString(1)))
             .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
         var steps = tx.Query(Q(tx, $"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
@@ -185,10 +186,10 @@ internal sealed partial class SqliteWorkflowStore
             ORDER BY started_at, step_id, attempt
             """).P("run", runId), r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.Time(2), r.Time(3), r.GetString(4), r.StrN(5),
             Worker.ResourceUsageJson.Read(r.StrN(6))));
-        var activations = !values ? [] : tx.Query(Q(tx, """
+        var activations = !values && projection != WorkflowProjection.CriticalPath ? [] : tx.Query(Q(tx, """
             SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick_wf_activations WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowActivationRow(r.GetInt64(0), r.Time(1), r.Time(2), r.GetString(3), r.StrN(4)));
-        var waits = tx.Query(Q(tx, $"""
+        var waits = projection == WorkflowProjection.Comparison ? [] : tx.Query(Q(tx, $"""
             SELECT wait_id, kind, event_name, due_at, state, child_id, {waitResult}, error_code, error_message, created_at, resolved_at, group_id, event_type,
                    depends_on, correlation_id
             FROM runwick_wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
@@ -198,7 +199,7 @@ internal sealed partial class SqliteWorkflowStore
         var inbox = !values ? [] : tx.Query(Q(tx, """
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick_wf_inbox WHERE run_id = @run ORDER BY seq
             """).P("run", runId), r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.Time(4), r.StrN(5)));
-        var superseded = tx.Query(Q(tx, """
+        var superseded = analysis ? [] : tx.Query(Q(tx, """
             SELECT command_id, record_kind, record_id, generation, json_extract(data, '$.name'), json_extract(data, '$.state'),
                    json_extract(data, '$.attempts'), superseded_at
             FROM runwick_wf_superseded WHERE run_id = @run ORDER BY superseded_at, record_kind, record_id

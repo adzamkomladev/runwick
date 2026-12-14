@@ -441,6 +441,18 @@ public abstract class WorkflowAnalysisTestsBase
         var read = (await Store(w).ReadRunAsync(run, Ct))!;
         Assert.Equal(25, read.Attempts.Count);
         Assert.Equal(read.Attempts.Sum(a => (a.EndedAt - a.StartedAt).TotalMilliseconds), final.ActiveMs, 3);
+        Assert.NotEmpty(read.Activations);
+        Assert.All(read.Steps, step => Assert.NotNull(step.Result));
+        foreach (var projection in new[] { WorkflowProjection.Comparison, WorkflowProjection.CriticalPath })
+        {
+            var sample = (await Store(w).ReadRunAsync(run, projection, Ct))!;
+            Assert.Empty(sample.Input);
+            Assert.Empty(sample.Result!);
+            Assert.Equal(read.Steps.Select(s => s.StepId), sample.Steps.Select(s => s.StepId));
+            Assert.All(sample.Steps, step => Assert.Null(step.Result));
+            Assert.Equal(read.Attempts.Select(a => a.StepId), sample.Attempts.Select(a => a.StepId));
+            Assert.Equal(projection == WorkflowProjection.CriticalPath ? read.Activations.Count : 0, sample.Activations.Count);
+        }
     }
 
     /// <summary>

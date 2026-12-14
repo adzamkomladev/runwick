@@ -161,14 +161,14 @@ internal sealed partial class ManagementSession
     }
 
     /// <summary>
-    /// Everything stored for a visible run; <paramref name="detail"/> refuses a run whose detail retention removed (410). Without
-    /// <paramref name="values"/> the metadata read (<see cref="IWorkflowStore.ReadRunMetadataAsync"/>): no values, inbox or history.
+    /// Read a visible run; <paramref name="detail"/> refuses a run whose detail retention removed (410).
     /// </summary>
-    async Task<WorkflowRunRead> RunAsync(ManagementCaller caller, Guid runId, bool detail, CancellationToken ct, bool values = true)
+    async Task<WorkflowRunRead> RunAsync(ManagementCaller caller, Guid runId, bool detail, CancellationToken ct,
+        WorkflowProjection projection = WorkflowProjection.Metadata)
     {
         var queues = Require(caller, P.WorkflowsRead);
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
-        var run = await HistoryRead(() => values ? Wf.ReadRunAsync(runId, ct) : Wf.ReadRunMetadataAsync(runId, ct), WorkflowTelemetry.Bytes, ct)
+        var run = await HistoryRead(() => Wf.ReadRunAsync(runId, projection, ct), WorkflowTelemetry.Bytes, ct)
             .ConfigureAwait(false);
         if (run is null || (queues is not null && !queues.Contains(run.Head.Queue, StringComparer.Ordinal)))
         {
@@ -299,7 +299,7 @@ internal sealed partial class ManagementSession
             steps);
     }
 
-    /// <summary>Completed runs per side whose steps a comparison reads to align them (24 §18.4): each is one full run read.</summary>
+    /// <summary>Completed runs per side whose steps and attempts a comparison reads to align them (24 §18.4).</summary>
     public const int MaxAlignRuns = 20;
 
     /// <summary>The steps of the side's newest completed runs that still keep their detail, at most <see cref="MaxAlignRuns"/>.</summary>
@@ -312,7 +312,8 @@ internal sealed partial class ManagementSession
         var runs = new List<WorkflowRunRead>();
         foreach (var h in heads.Where(h => h.DetailExpiredAt is null))
         {
-            if (await Read(() => Wf.ReadRunAsync(h.RunId, ct), ct).ConfigureAwait(false) is { Head.DetailExpiredAt: null } run)
+            if (await HistoryRead(() => Wf.ReadRunAsync(h.RunId, WorkflowProjection.Comparison, ct), WorkflowTelemetry.Bytes, ct).ConfigureAwait(false)
+                is { Head.DetailExpiredAt: null } run)
             {
                 runs.Add(run);
             }
@@ -370,7 +371,7 @@ internal sealed partial class ManagementSession
     public async Task<WorkflowDetail> GetWorkflowAsync(ManagementCaller caller, Guid runId, CancellationToken cancellationToken = default)
     {
         // The run view polls this: the metadata read, never the run's values (24 §17.2).
-        var run = await RunAsync(caller, runId, detail: false, cancellationToken, values: false).ConfigureAwait(false);
+        var run = await RunAsync(caller, runId, detail: false, cancellationToken).ConfigureAwait(false);
         var h = run.Head;
         var linked = new[] { h.ParentRunId, h.PredecessorRunId, h.SuccessorRunId, h.SourceRunId }.OfType<Guid>().Distinct().ToArray();
         var visible = await VisibleRunsAsync(Require(caller, P.WorkflowsRead), linked, cancellationToken).ConfigureAwait(false);
@@ -512,7 +513,7 @@ internal sealed partial class ManagementSession
 
     public async Task<WorkflowStepDetail> GetWorkflowStepAsync(ManagementCaller caller, Guid runId, string stepId, CancellationToken cancellationToken = default)
     {
-        var run = await RunAsync(caller, runId, detail: true, cancellationToken, values: false).ConfigureAwait(false);
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
         var step = run.Steps.FirstOrDefault(s => s.StepId == stepId) ?? throw new ManagementNotFoundException("workflow_step_not_found", "Not found.");
         // Only the step's own generation's tries (24 §18): try numbers carry on across generations, so a record an earlier generation
         // replaced marks where they end; its tries stay counted on that record.
@@ -606,7 +607,7 @@ internal sealed partial class ManagementSession
     public async Task<WorkflowAnalysis> AnalyzeWorkflowAsync(ManagementCaller caller, Guid runId, bool baseline = false,
         CancellationToken cancellationToken = default)
     {
-        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken, WorkflowProjection.CriticalPath).ConfigureAwait(false);
         var h = run.Head;
 
         // Child workflows the caller may read, with their detail kept, breadth first: their own paths replace their blocked intervals.
@@ -644,7 +645,8 @@ internal sealed partial class ManagementSession
                 visible.UnionWith(heads.Select(x => x.RunId));
                 foreach (var head in heads.Where(x => x.DetailExpiredAt is null))
                 {
-                    if (await Read(() => Wf.ReadRunAsync(head.RunId, cancellationToken), cancellationToken).ConfigureAwait(false) is { Head.DetailExpiredAt: null } sub)
+                    if (await HistoryRead(() => Wf.ReadRunAsync(head.RunId, WorkflowProjection.CriticalPath, cancellationToken), WorkflowTelemetry.Bytes, cancellationToken)
+                        .ConfigureAwait(false) is { Head.DetailExpiredAt: null } sub)
                     {
                         children[head.RunId] = sub;
                         next.Add((sub, depth + 1));
@@ -762,7 +764,7 @@ internal sealed partial class ManagementSession
 
             case "compensate":
             {
-                var run = await RunAsync(caller, runId, detail: true, cancellationToken, values: false).ConfigureAwait(false);
+                var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
                 var undoable = Registered.Find(head.Name, head.Version)?.Undoable ?? [];
                 // The store's target rules (24 §13.6): a succeeded or pending (its effect may have happened) registered step of this run,
                 // not one a fork inherited (the source's effect) and not one already undone in this generation (an undo marker names
@@ -1257,7 +1259,7 @@ internal sealed partial class ManagementSession
         }
 
         Telemetry.RunwickLog.ManagementDisclosure(runtime.Logger, operation, "workflow", runId, Guid.Empty);
-        var run = await RunAsync(caller, runId, detail: true, cancellationToken).ConfigureAwait(false);
+        var run = await RunAsync(caller, runId, detail: true, cancellationToken, WorkflowProjection.Full).ConfigureAwait(false);
         byte[]? bytes = null;
         string? text = null;
         var found = true;

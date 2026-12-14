@@ -164,6 +164,9 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
 
     public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => C(inner.ReadRunMetadataAsync(runId, ct));
 
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, WorkflowProjection projection, CancellationToken ct) =>
+        C(inner.ReadRunAsync(runId, projection, ct));
+
     public Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct) =>
         C(inner.ReadStepsAsync(runId, after, limit, ct));
 

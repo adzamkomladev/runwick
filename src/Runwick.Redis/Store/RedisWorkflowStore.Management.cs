@@ -587,56 +587,65 @@ internal sealed partial class RedisWorkflowStore
             o["details"]?.ToJsonString() ?? "{}", DateTimeOffset.Parse((string)o["occurredAt"]!, CultureInfo.InvariantCulture));
     }
 
-    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: true, ct);
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Full, ct);
 
-    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: false, ct);
+    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Metadata, ct);
 
-    /// <summary>
-    /// The run's records; without <paramref name="values"/> only the doc and the step, attempt, wait, attribute and superseded hashes are
-    /// read (no input, results, inbox, history or activations, 24 §17.2): a stored run result reads as empty bytes, step results as null.
-    /// </summary>
-    async Task<WorkflowRunRead?> ReadRunAsync(Guid runId, bool values, CancellationToken ct)
+    public async Task<WorkflowRunRead?> ReadRunAsync(Guid runId, WorkflowProjection projection, CancellationToken ct)
     {
         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
         var wx = new Wx(ct);
-        // Without values the skipped hashes are read as a key that never exists (an empty hash), so the positions below stay the same.
+        var values = projection == WorkflowProjection.Full;
+        var hashes = projection switch
+        {
+            WorkflowProjection.Comparison => "st",
+            WorkflowProjection.CriticalPath => "stwv",
+            WorkflowProjection.Metadata => "stwax",
+            _ => "stwiaxhvrc",
+        };
         var a = await ReadAsync(wx, [values ? ("H", RunKey(runId), "", "") : ("G", RunKey(runId), "doc", ""),
-            .. "stwiaxhvrc".Select(p => ("H", Sub(runId, values || p is 's' or 't' or 'w' or 'a' or 'x' ? p : '-'), "", ""))]).ConfigureAwait(false);
+            .. hashes.Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
         var head = values ? Hash(a[0]) : a[0].IsNull ? [] : new Dictionary<string, RedisValue>(StringComparer.Ordinal) { ["doc"] = (RedisValue)a[0] };
         if (!head.TryGetValue("doc", out var docValue) || Dec<WfRunDoc>(docValue) is not { } d || d.Application != App)
         {
             return null;
         }
 
-        var results = Hash(a[9]);
-        var steps = Hash(a[1]).Values.Select(v => Dec<WfStep>(v)).Select(s => new WorkflowStepRow(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence,
+        Dictionary<string, RedisValue> Records(char key)
+        {
+            var index = hashes.IndexOf(key, StringComparison.Ordinal);
+            return index < 0 ? [] : Hash(a[index + 1]);
+        }
+
+        var results = Records('r');
+        var steps = Records('s').Values.Select(v => Dec<WfStep>(v)).Select(s => new WorkflowStepRow(s.StepId, s.Ordinal, s.Kind, s.Name, s.Key, s.Occurrence,
             s.State, !values ? null : s.Result ?? (results.TryGetValue(s.StepId, out var r) ? (byte[])r! : null), s.ErrorCode, s.ErrorMessage, s.Attempts, s.Generation,
             s.CreatedAt, s.CompletedAt, s.ResultType)
         { DependsOn = s.DependsOn, InheritedFrom = s.InheritedFrom, HasResult = s.HasResult || s.Result is not null || results.ContainsKey(s.StepId) })
             .OrderBy(s => s.Ordinal).ThenBy(s => s.StepId, StringComparer.Ordinal).ToList();
-        var attempts = Hash(a[2]).Select(kv => (Step: kv.Key[..kv.Key.LastIndexOf('|')], Attempt: Dec<StepAttempt>(kv.Value)))
+        var attempts = Records('t').Select(kv => (Step: kv.Key[..kv.Key.LastIndexOf('|')], Attempt: Dec<StepAttempt>(kv.Value)))
             .Select(x => new WorkflowAttemptRow(x.Step, x.Attempt.Attempt, x.Attempt.StartedAt, x.Attempt.EndedAt, x.Attempt.Outcome, x.Attempt.ErrorCode,
                 x.Attempt.Usage))
             .OrderBy(x => x.StartedAt).ThenBy(x => x.StepId, StringComparer.Ordinal).ThenBy(x => x.Attempt).ToList();
-        var waits = Hash(a[3]).Values.Select(v => Dec<WfWait>(v)).Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId,
+        var waits = Records('w').Values.Select(v => Dec<WfWait>(v)).Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId,
             results.TryGetValue("w:" + w.WaitId, out var r) ? (byte[])r! : null, w.ErrorCode, w.ErrorMessage, w.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType, DependsOn = w.DependsOn, CorrelationId = w.CorrelationId }).OrderBy(w => w.CreatedAt).ThenBy(w => w.WaitId, StringComparer.Ordinal)
             .ToList();
-        var inbox = Hash(a[4]).Concat(Hash(a[10])).Where(kv => !kv.Key.StartsWith("m:", StringComparison.Ordinal)).Select(kv => Dec<WfMessage>(kv.Value))
+        var inbox = Records('i').Concat(Records('c')).Where(kv => !kv.Key.StartsWith("m:", StringComparison.Ordinal)).Select(kv => Dec<WfMessage>(kv.Value))
             .Select(m => new WorkflowInboxRow(m.Seq, m.EventName, m.MessageId, m.Payload, m.AcceptedAt, m.ConsumedBy)).OrderBy(m => m.Seq).ToList();
-        var attributes = Hash(a[5]).ToDictionary(kv => kv.Key, kv => (string)kv.Value!, StringComparer.Ordinal);
-        var superseded = Hash(a[6]).Select(kv =>
+        var attributes = Records('a').ToDictionary(kv => kv.Key, kv => (string)kv.Value!, StringComparer.Ordinal);
+        var superseded = Records('x').Select(kv =>
         {
             var x = Dec<WfSuperseded>(kv.Value);
             var data = JsonNode.Parse(x.Data);
             return new WorkflowSupersededRow(Guid.ParseExact(kv.Key[..32], "N"), x.Kind, x.RecordId, x.Generation, (string?)data?["Name"], (string?)data?["State"],
                 x.Attempts, x.SupersededAt);
         }).OrderBy(x => x.SupersededAt).ThenBy(x => x.Kind, StringComparer.Ordinal).ThenBy(x => x.RecordId, StringComparer.Ordinal).ToList();
-        var history = Hash(a[7]).Select(kv => HistoryRow(kv.Key, kv.Value)).OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId).ToList();
+        var history = Records('h').Select(kv => HistoryRow(kv.Key, kv.Value)).OrderBy(h => h.ResultingRevision).ThenBy(h => h.CommandId).ToList();
         return new WorkflowRunRead(HeadOf(runId, d), head.TryGetValue("input", out var input) ? (byte[])input! : [],
             values || d.Result is null ? d.Result : [], d.ErrorMessage, d.CleanupError,
             d.CompensationError, attributes, steps, attempts, waits, inbox, superseded, history, wx.Now)
         {
-            Activations = [.. Hash(a[8]).Values.Select(v => Dec<WorkflowActivationRow>(v)).OrderBy(x => x.Seq)],
+            Activations = [.. Records('v').Values.Select(v => Dec<WorkflowActivationRow>(v)).OrderBy(x => x.Seq)],
         };
     }
 

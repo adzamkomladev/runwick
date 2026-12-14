@@ -110,13 +110,14 @@ internal sealed partial class PgWorkflowStore
             """, r => (r.GetInt32(0), r.GetString(1), r.GetInt64(2)), ct, [.. p, ("step", (long)bucket.TotalMilliseconds)]).ConfigureAwait(false), ct);
     }
 
-    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: true, ct);
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Full, ct);
 
-    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, values: false, ct);
+    public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Metadata, ct);
 
-    /// <summary>The run's records; without <paramref name="values"/> no value column, inbox, history or activation is read (24 §17.2).</summary>
-    Task<WorkflowRunRead?> ReadRunAsync(Guid runId, bool values, CancellationToken ct) => Budgeted<WorkflowRunRead?>(async (conn, tx) =>
+    public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, WorkflowProjection projection, CancellationToken ct) => Budgeted<WorkflowRunRead?>(async (conn, tx) =>
     {
+        var values = projection == WorkflowProjection.Full;
+        var analysis = projection is WorkflowProjection.Comparison or WorkflowProjection.CriticalPath;
         // Without values a stored input or result reads as empty bytes (present, not read) and step and wait results as null.
         var (input, result, stepResult, waitResult) = values ? ("input", "result", "result", "result")
             : ("''::bytea", "CASE WHEN result IS NULL THEN NULL ELSE ''::bytea END", "NULL::bytea", "NULL::bytea");
@@ -131,7 +132,7 @@ internal sealed partial class PgWorkflowStore
         }
 
         var p = ("run", (object?)runId);
-        var attributes = (await Rows(conn, tx, "SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run", r => (r.GetString(0), r.GetString(1)), ct, p)
+        var attributes = analysis ? [] : (await Rows(conn, tx, "SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run", r => (r.GetString(0), r.GetString(1)), ct, p)
             .ConfigureAwait(false)).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
         var steps = await Rows(conn, tx, $"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
@@ -146,11 +147,11 @@ internal sealed partial class PgWorkflowStore
             ORDER BY started_at, step_id, attempt
             """, r => new WorkflowAttemptRow(r.GetString(0), r.GetInt32(1), r.GetFieldValue<DateTimeOffset>(2), r.GetFieldValue<DateTimeOffset>(3), r.GetString(4),
             Text(r, 5), Worker.ResourceUsageJson.Read(Text(r, 6))), ct, p).ConfigureAwait(false);
-        var activations = !values ? [] : await Rows(conn, tx, """
+        var activations = !values && projection != WorkflowProjection.CriticalPath ? [] : await Rows(conn, tx, """
             SELECT seq, eligible_at, claimed_at, reason, wait_id FROM runwick.wf_activations WHERE run_id = @run ORDER BY seq
             """, r => new WorkflowActivationRow(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetString(3), Text(r, 4)),
             ct, p).ConfigureAwait(false);
-        var waits = await Rows(conn, tx, $"""
+        var waits = projection == WorkflowProjection.Comparison ? [] : await Rows(conn, tx, $"""
             SELECT wait_id, kind, event_name, due_at, state, child_id, {waitResult}, error_code, error_message, created_at, resolved_at, group_id, event_type,
                    depends_on, correlation_id
             FROM runwick.wf_waits WHERE run_id = @run ORDER BY created_at, wait_id
@@ -161,7 +162,7 @@ internal sealed partial class PgWorkflowStore
             SELECT seq, event_name, message_id, payload, accepted_at, consumed_by_wait FROM runwick.wf_inbox WHERE run_id = @run ORDER BY seq
             """, r => new WorkflowInboxRow(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.GetFieldValue<DateTimeOffset>(4), Text(r, 5)), ct, p)
             .ConfigureAwait(false);
-        var superseded = await Rows(conn, tx, """
+        var superseded = analysis ? [] : await Rows(conn, tx, """
             SELECT command_id, record_kind, record_id, generation, data->>'name', data->>'state', (data->>'attempts')::integer, superseded_at
             FROM runwick.wf_superseded WHERE run_id = @run ORDER BY superseded_at, record_kind, record_id
             """, r => new WorkflowSupersededRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), Text(r, 4), Text(r, 5),

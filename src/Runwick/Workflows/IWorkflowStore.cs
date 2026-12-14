@@ -396,8 +396,12 @@ internal interface IWorkflowStore
     /// <summary>One run with its records (steps, attempts, waits, inbox, superseded, history); null when unknown here.</summary>
     Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct);
 
+    /// <summary>Project the snapshot in the store. Test helpers may fall back to reading the full snapshot.</summary>
+    Task<WorkflowRunRead?> ReadRunAsync(Guid runId, WorkflowProjection projection, CancellationToken ct) =>
+        projection == WorkflowProjection.Metadata ? ReadRunMetadataAsync(runId, ct) : ReadRunAsync(runId, ct);
+
     /// <summary>
-    /// <see cref="ReadRunAsync"/> without values (24 §17.2): what summaries, counts, open waits, signal contracts and allowed actions need.
+    /// <see cref="ReadRunAsync(Guid, CancellationToken)"/> without values (24 §17.2): what summaries, counts, open waits, signal contracts and allowed actions need.
     /// No input (empty), step or wait result (null; <see cref="WorkflowStepRow.HasResult"/> set), inbox, history or activation is read;
     /// a stored run result reads as empty bytes. The default strips a full read (the test helper).
     /// </summary>
@@ -410,7 +414,7 @@ internal interface IWorkflowStore
 
     /// <summary>
     /// One page of a run's steps (24 §17.2) in <c>(ordinal, step_id)</c> order after <paramref name="after"/>, paged in the store and
-    /// without results; null when the run is unknown here. The default cuts the page from <see cref="ReadRunAsync"/> (the test helper).
+    /// without results; null when the run is unknown here. The default cuts the page from <see cref="ReadRunAsync(Guid, CancellationToken)"/> (the test helper).
     /// </summary>
     async Task<WorkflowStepPage?> ReadStepsAsync(Guid runId, (int Ordinal, string StepId)? after, int limit, CancellationToken ct)
     {
@@ -516,7 +520,10 @@ internal sealed record WorkflowSupersededRow(Guid CommandId, string Kind, string
 internal sealed record WorkflowHistoryRow(Guid CommandId, string Operation, string ActorSubject, string? ActorDisplay, string ActorScheme, string? Reason,
     long ExpectedRevision, long ResultingRevision, int Generation, string Details, DateTimeOffset OccurredAt);
 
-/// <summary>Everything stored for one run, read at one point in time.</summary>
+/// <summary>Comparison reads active steps and attempts; critical path adds waits and activation intervals.</summary>
+internal enum WorkflowProjection { Full, Metadata, Comparison, CriticalPath }
+
+/// <summary>One run, read at one point in time.</summary>
 internal sealed record WorkflowRunRead(WorkflowRunHead Head, byte[] Input, byte[]? Result, string? ErrorMessage, string? CleanupError, string? CompensationError,
     IReadOnlyDictionary<string, string> Attributes, IReadOnlyList<WorkflowStepRow> Steps, IReadOnlyList<WorkflowAttemptRow> Attempts,
     IReadOnlyList<WorkflowWaitRow> Waits, IReadOnlyList<WorkflowInboxRow> Inbox, IReadOnlyList<WorkflowSupersededRow> Superseded,
