@@ -800,6 +800,14 @@ one PostgreSQL, 19 SQLite and three Redis. The 480-entry manifest in
 the same relative filename order hashes to
 `868e4db1319b268f2ad9847bb99d3d5b585f9762165613a682144cfc63283f12`.
 
+At 20h15, epoch 81 added 2,665 pairs without new worker warnings.
+PostgreSQL reached 70,985 pairs, SQLite 71,979 and Redis 71,498.
+The [verified prefixes](evidence/workflows-post-base/candidate-7990cf4b.json)
+total 214,462 pairs, 429,167 checkpoint spans, 10,856 cleanup batches
+and 140 PostgreSQL locked skips. All 243 canaries were distinct, with
+zero reexecutions and prefix replays. All three epoch 82 replacement
+workers reached readiness; their partial work is excluded.
+
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
 entries reproduced the epoch-64 digest above. The full 420-entry
