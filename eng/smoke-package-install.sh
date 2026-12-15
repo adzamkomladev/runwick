@@ -404,10 +404,44 @@ check_disclosure() {
   dash_json "/runwick/workflows/$run" '.props.run.run.state == "needs_attention" and (tostring | contains("packed-note-71f4") | not)' || return 1
   ! grep -q 'packed-note-71f4' "$dir/host.txt" "$dir"/cli-*.json
 }
+bulk_pause_resume() {
+  local target=$1 rev=$2 stale=$3 stale_rev=$4 action batch items first replay paused
+  for action in pause resume; do
+    batch=$(cat /proc/sys/kernel/random/uuid) || return 1
+    items=$(jq -cn --arg id "$target" --arg action "$action" --argjson rev "$rev" \
+      --arg stale "$stale" --argjson old "$stale_rev" '
+      {runId:$stale,action:"cancel",expectedRevision:($old-1),expectedGeneration:1},
+      {runId:$id,action:$action,expectedRevision:$rev,expectedGeneration:1}') || return 1
+    # The stale first item must neither stop the batch nor acquire a fresh
+    # revision on replay. The second item changes state exactly once.
+    local -a args=(workflows bulk --file - --confirm --command-id "$batch" --reason "packed bulk")
+    first=$(cli admin "${args[@]}" <<<"$items") || return 1
+    replay=$(cli admin "${args[@]}" <<<"$items") || return 1
+    jq -e --arg id "$target" --arg stale "$stale" --argjson replay "$replay" '
+      def ordered: .ok and [.result.items[].runId] == [$stale,$id]
+        and [.result.items[].status] == ["rejected","applied"]
+        and .result.items[0].code == "stale_revision";
+      ordered and ($replay | ordered) and .result.items[1].result.replayed == false
+      and $replay.result.items[1].result == (.result.items[1].result + {replayed:true})' <<<"$first" || return 1
+    paused=false
+    if [ "$action" = pause ]; then paused=true; fi
+    rev=$(cli admin workflows get "$target" | jq -er --argjson paused "$paused" --argjson rev "$rev" '
+      select(.ok and .result.run.paused == $paused and .result.run.revision > $rev) | .result.run.revision') || return 1
+    [ "$(wait_for_state "$stale" needs_attention)" = "$stale_rev" ] || return 1
+  done
+  cli admin audit list --target-kind workflow --target-id "$target" | jq -e '
+    [.result.items[] | select(.operation == "WorkflowPause" or .operation == "WorkflowResume") |
+      [.operation,.actorSubject,.reason]] | sort ==
+      [["WorkflowPause","admin","packed bulk"],["WorkflowResume","admin","packed bulk"]]' || return 1
+  cli admin audit list --target-kind workflow --target-id "$stale" | jq -e '
+    .ok and all(.result.items[]; .operation != "WorkflowCancel")'
+}
 cli_repair() {
   local run other revision other_revision step step_path retry cancel batch first replay current
   run=$(start_release -1 dashboard) && other=$(start_release -2) || return 1
   revision=$(wait_for_state "$run" needs_attention) && other_revision=$(wait_for_state "$other" needs_attention) || return 1
+  bulk_pause_resume "$other" "$other_revision" "$run" "$revision" || return 1
+  other_revision=$(wait_for_state "$other" needs_attention "$other_revision") || return 1
   step=$(cli admin workflows steps "$run" | jq -er '.result.items[] | select(.name == "ticket" and .errorCode == "ticket_missing") | .stepId') || return 1
   step_path="/runwick/workflows/$run/steps/$step"
   controller_tab || return 1
@@ -878,7 +912,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
-      check "dashboard start and interrupted bulk replay; API and CLI find the failure; support reveals and controller repairs" cli_repair
+      check "dashboard start, stale-first bulk pause/resume and interrupted retry/cancel replay; support reveals and controller repairs" cli_repair
       check "CLI, HTTP and dashboard compare by queue; both readers see path and rate attempts (usage $usage)" compare_versions
       check "worker retention closes repaired input disclosure and preserves only the original reveal audit" expired_disclosure
       if [ "$exporter" = local ]; then
