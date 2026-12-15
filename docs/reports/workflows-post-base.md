@@ -1246,6 +1246,17 @@ link while keeping the audit and history consistent with each other.
 These are offline fixtures, not a live four-decision drill. Results
 SHA-256: `82e72f27119201ab15a183b7c8aa7561e3381c2b5c05981fc4b47c741d373b76`.
 
+The PostgreSQL checkpoint drill on `aab2032d` with harness `90862f20`
+passed 44/44 gates. Its seven bulk responses reconciled four derived
+command IDs, five replays and three audited decisions in legacy mode.
+The pause and resume audits recorded revisions 7→8→9. Cancellation
+returned revision 12 and a later read showed `cancelled` at 14. The
+later read cannot substitute for the missing cancellation audit.
+Of 322 network calls in 130 trace files, none targeted a non-loopback
+address or DNS. The local receiver counted 151 metric and 30 trace
+requests. PostgreSQL summary SHA-256:
+`f47126cd61d7b4ad27976f2538b5d043192d377ec1c179a3158ae6d7bb9623c5`.
+
 The [extended consumer](evidence/workflows-post-base/wf43-operators.json)
 used packages built from `c4b08fa1` with the dashboard update in `dab20b35`.
 First, PostgreSQL rejected the fork twice across two runs, while SQLite and
