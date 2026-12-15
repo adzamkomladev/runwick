@@ -10,6 +10,31 @@ soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
+## SQLite snapshot deadlines `5cd61989`
+
+On detached `aab2032d`, cancelling the snapshot deadline between
+`SELECT 1` and a 10,000-row recursive query returned a result instead
+of throwing `SQLITE_INTERRUPT`. The original timer fired while no
+statement was running. `5cd61989` adds a snapshot-scoped progress
+handler and checks the deadline again after mapping. The management
+budget remains one second.
+
+The Release regression failed before the patch. Afterward all four
+deadline and WAL cases passed, including stopping the recursive query
+early, reusing the connection and rejecting a late mapped result.
+The isolated 10,000-step test passed in 43.580 s on the same build.
+All 11 source, log, exit and TRX hashes matched. The workflow CI
+selection checker rejected each of three synthetic deadline-test
+omissions. TRX SHA-256, in execution order:
+
+- Baseline failure: `f1d76ecb18059a9a2ef51272fc60c204b6ebff91a7f772dde80a05ce1f72c7d5`
+- Deadline/WAL: `975e5f3ccf6382b4071b1ad9f275e35f545eccedea01bae7e0b943870614e70e`
+- Step limit: `d87b47aed4685b004be4ee15135a3f7049a67b9182f361b6b6cb2479687580c8`
+
+This fixes a missed interrupt. The original `7990cf4b` failure was
+an interrupt **inside** a query and remains unexplained. The earlier
+queued builds and packed drills predate this change.
+
 ## Attempt usage reader `aab2032d`
 
 On detached `313d5418`, duplicate `cpuUs` fields threw `ArgumentException`
