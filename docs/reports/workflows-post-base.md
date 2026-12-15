@@ -1,11 +1,12 @@
-# Workflows post-base review — 14 December 2026
+# Workflows post-base review — 15 December 2026
 
 **Decision: no-go.** The [B8 handoff](workflows-base.md) is frozen at
 `750d38a1d7ec1bc5d60e6e0bd3e508fb3ae3ea92`. The B and C performance gates failed on
 every store. Both original one-hour mixed rounds failed admission.
 On the default-admission follow-up PostgreSQL and Redis drained every
-offer, but SQLite failed admission and ordinary-job safety. All three
-[24-hour soak attempts](#mixed-fault-soak) stopped early. Ordinary-job
+offer, but SQLite failed admission and ordinary-job safety. The three
+[original soaks](#mixed-fault-soak) stopped early. The [candidate
+soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-job
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
@@ -2310,6 +2311,17 @@ None of these is a pass on a single release build.
 | WF44 | Added | Base | Added | PostgreSQL fixture passed after setup timeout, `e5e085aa`; million-document Redis fixture, `3f93a5fe` |
 
 ## Remaining gates
+
+**Reference-host prerequisite.** The handoff reports no frozen B0
+per-store scorecard, and this review found none in the repository.
+The proposed A–G ratios remain the comparison targets. Before measuring
+the candidate on a quiet disk-backed host, record the control commit,
+machine, runtime, durability, workload and the rationale for each live
+profile's minimum starts/s and maximum p99 start, pickup and settlement
+times. Derive those limits from the control and expected workload,
+separately for each store and default or tuned configuration. The
+shared-host candidate observations cannot supply those limits. Retain
+five alternating screen pairs and seven confirmation pairs separately.
 
 Follow [handoff §18](workflows-base.md#18-known-gaps-and-residual-risks) and the
 [qualification plan](../plans/durable-workflows-test-plan.md). Outstanding
