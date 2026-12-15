@@ -243,6 +243,19 @@ For the 22:13 UTC diagnostic, all seven pre-launch hashes and ten
 observer-plan entries verified. Plan SHA-256:
 `85308d16369c981ebaaff09f16f2ee09fe92e637d6ab55b113634c1bf3e38bf9`.
 
+The [combined-layout diagnostic](evidence/workflows-post-base/sqlite-dual-offcpu-926fdc41.json)
+passed both 10,000-step reads. The repeat started 469.369 ms after
+the 22:17:04.341323 UTC kernel entry. Callback wall time went from
+130.548 to 780.249 ms; the repeat spent 663.494 ms reading steps
+and 110.064 ms on attempts. The full repeat marker interval was
+785.629 ms. The same reader TID 2746894 and independently witnessed
+completed run matched both reads. Of 128 in-callback samples, 74 still
+showed `D`, a file-page wait and a database `pread64` together. The
+test, launcher and observers exited 0; all 33 manifest files verified.
+This one instrumented pass under natural maintenance does not establish
+a reliable upper bound, invalidate the earlier failures or address
+the SQLite soak's separate writer contention.
+
 ## SQLite snapshot deadlines `5cd61989`
 
 On detached `aab2032d`, cancelling the snapshot deadline between
@@ -1070,8 +1083,11 @@ reexecutions or prefix replays. Epoch 93 added 883 PostgreSQL pairs
 reexecutions or prefix replays. At 23h30, epoch 94 added 880 PostgreSQL
 pairs (82,426 total) and 888 Redis pairs (83,000 total), also without
 new warnings, reexecutions or prefix replays. All 270 closed canaries
-were distinct. Both epoch 95 replacement workers reached readiness
-after the disconnected prefixes.
+were distinct. Epoch 95 added 886 PostgreSQL pairs (83,312 total)
+and 890 Redis pairs (83,890 total), again without new warnings,
+reexecutions or prefix replays. All 272 closed canaries were distinct.
+The final epoch 96 replacement workers reached readiness after the
+disconnected prefixes. Final pruning and duration checks remain pending.
 The SQLite identity hour remains queued behind their benchmark lock.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,

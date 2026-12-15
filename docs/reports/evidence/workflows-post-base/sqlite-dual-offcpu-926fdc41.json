@@ -1,0 +1,97 @@
+{
+  "testExit": 0,
+  "trxSha256": "a42f3c352f867409270aa0fc7c9dc0765ebb34896b4713870c517588fb14fcae",
+  "timingSha256": "8cf05af52c90f9e7b057957c1ce4cdd59d9aa0fbab8b15d0728c5d101bc95bdf",
+  "markerSha256": "ba89b2cef76495ec070225c716ca6c2690213624bd0b8b8f7b467fdd1cee022a",
+  "journalToRepeatNs": 469369140,
+  "initial": {
+    "run": "01a27bc4-39cb-7d68-9ad4-5f96c4808d91",
+    "projection": "Metadata",
+    "start": 93686487342096,
+    "end": 93686617889878,
+    "nativeTid": 2746894,
+    "procDelta": {
+      "runtimeNs": 130979601,
+      "runnableNs": 21673,
+      "slices": 1,
+      "readBytes": 0,
+      "syscr": 1360,
+      "rchar": 5533423
+    },
+    "outerSlackNs": 658040,
+    "outcome": "ok",
+    "failurePhase": "none",
+    "statementTimeout": false,
+    "callbackNs": 130547782,
+    "threadCpuNs": 129694342,
+    "phasesNs": {
+      "head": 2402464,
+      "attributes": 123045,
+      "steps": 41799495,
+      "attempts": 83939623,
+      "waits": 178209
+    },
+    "otherCallbackNs": 2104946,
+    "markerIntervalNs": 139726788,
+    "outsideCallbackNs": 9179006
+  },
+  "repeat": {
+    "run": "01a27bc4-39cb-7d68-9ad4-5f96c4808d91",
+    "projection": "Metadata",
+    "start": 93887615098608,
+    "end": 93888395347155,
+    "nativeTid": 2746894,
+    "procDelta": {
+      "runtimeNs": 233859075,
+      "runnableNs": 31382214,
+      "slices": 263,
+      "readBytes": 7577600,
+      "syscr": 1359,
+      "rchar": 5536222
+    },
+    "outerSlackNs": 335075,
+    "outcome": "ok",
+    "failurePhase": "none",
+    "statementTimeout": false,
+    "callbackNs": 780248547,
+    "threadCpuNs": 233770091,
+    "phasesNs": {
+      "head": 4520810,
+      "attributes": 1804605,
+      "steps": 663494000,
+      "attempts": 110064274,
+      "waits": 347132
+    },
+    "otherCallbackNs": 17726,
+    "markerIntervalNs": 785628541,
+    "outsideCallbackNs": 5379994
+  },
+  "witnessSha256": "f9d9cdd3c18357638b1e814b3ccdb5a695eed5448d33f659ee4aadb8b6622b0e",
+  "repeatSamples": {
+    "count": 128,
+    "states": {
+      "D": 80,
+      "R": 48
+    },
+    "waitChannels": {
+      "folio_wait_bit_common": 82,
+      "0": 46
+    },
+    "databasePreads": 85,
+    "sampleSha256": "6c01dce9d777d26665f8da0da0a31d23dd375695b25a56cdf7db74f59cd1b29d",
+    "totalCaptured": 130,
+    "blockedFolioDatabasePreads": 74,
+    "blockedFolioDatabasePreadsByPhase": {
+      "head": 1,
+      "attributes": 0,
+      "steps": 72,
+      "attempts": 1,
+      "waits": 0
+    },
+    "largestBetweenSampleGapNs": 49231787
+  },
+  "journalUtc": "2026-12-15T22:17:04.341323+00:00",
+  "manifestSha256": "bad178bfbb88a727575a5841ca65996d25adea1ceb6ad23d6f9609920f0dfd86",
+  "manifestFiles": 33,
+  "trialSha256": "9c80d60fbe1572c17ec92b7762a78752aa2a0727261f06c2094bc5d494265b78"
+}
