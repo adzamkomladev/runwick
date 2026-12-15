@@ -167,6 +167,22 @@ also preserves SQLite presence failures (31, 39), control-wait pressure
 stops on SQLite (42) and Redis (39), and producer health cancellations
 on PostgreSQL (42) and Redis (26). Final pruning remains unverified.
 
+The candidate's [SQLite cleanup implementation](../../src/Runwick.Sqlite/Store/SqliteStore.Retention.cs)
+normally converts `StoreNotAppliedException` to a failed result with
+the store code, but its catch filter excludes a cancelled call token.
+The [worker loop](../../src/Runwick/Worker/RetentionLoop.cs) records
+the exception type if an exception escapes while control is still
+running. The default 500 ms batch target gives a 2 s statement limit
+and a 12 s worker call deadline. Event 1501 alone cannot identify
+the underlying code or how long the batch waited.
+
+The original [Release Contract TRX](evidence/workflows-post-base/selected-runs.json)
+(`8819d169…57bdf3e`) records SQLite CLN-03 passing in 1.024 s and
+CLN-04 in 1.773 s. CLN-03 injected a failure before commit and
+verified rollback, error recording and subsequent cleanup without
+double counting. CLN-04 checked worker drain. Neither injected
+cancellation while waiting for the writer.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
