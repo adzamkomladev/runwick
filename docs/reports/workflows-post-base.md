@@ -727,6 +727,14 @@ cleanup batches and 128 locked skips. All 216 canaries were distinct.
 There were no new warnings, reexecutions or prefix replays. All three
 epoch 73 replacement workers reached readiness.
 
+At 18h15, epoch 73 added 2,660 pairs without new worker warnings.
+PostgreSQL reached 63,918 pairs, SQLite 64,841 and Redis 64,396.
+The [closed prefixes](evidence/workflows-post-base/candidate-7990cf4b.json)
+total 193,155 pairs, 386,529 checkpoint spans, 9,776 cleanup batches
+and 134 PostgreSQL locked skips. All 219 canaries were distinct, with
+zero reexecutions and prefix replays. The three epoch 74 replacements
+reached readiness; the totals exclude their work.
+
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
 entries reproduced the epoch-64 digest above. The full 420-entry
