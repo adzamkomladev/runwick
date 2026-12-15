@@ -68,13 +68,28 @@ overlapping results, including the original timeout, so it is only a
 checker fixture. All 19 artifacts matched manifest SHA-256
 `a92da088b8bd483740f1fb2a7555249f7d44f16c6ae9143e4f11b96ff38c2d7d`.
 
-The separate instrumented `926fdc41` diagnostic is scheduled for
-17:13 UTC on 15 December, with a 17:21 cutoff. The independent
+The [instrumented `926fdc41` diagnostic](evidence/workflows-post-base/sqlite-phases-926fdc41.json)
+**failed in the steps query** on 15 December. The independent
 observer bound to the launcher, and its exit watcher held the matching
 process descriptor. The measured steps phase includes the managed sort.
 All 20 launch manifest entries verified; manifest SHA-256
 `b448a718eaf708dd8ad75b380c89a0c1f0a6a3ad13f4981820c49c5d5a484286`.
-The prebuild and observer receipts are pinned before execution.
+The test, launcher and callback all recorded exit 1. No retry ran.
+The read-only witness matched the same completed run on both reads.
+The initial read passed in 165.025 ms including the assertion. The
+repeat began 377.570 ms after the 17:17:05.171336 UTC kernel journal
+entry and failed with `statement_timeout` / SQLite error 9 inside
+`SqliteDataRecord.Read`, before the managed sort, attempts or waits.
+
+| Measured interval (ms) | Initial | Repeat |
+|---|---:|---:|
+| Steps | 48.371 | 1,015.254 (interrupted) |
+| Callback wall | 153.426 | 1,018.389 |
+| Reader-thread CPU | 152.390 | 151.340 |
+
+The change reduced repeated reads in the offline fixture but did not
+prevent this timeout. The 867.049 ms gap between wall and CPU time
+cannot be attributed to I/O or scheduling from this capture alone.
 
 ## SQLite snapshot deadlines `5cd61989`
 
@@ -734,6 +749,20 @@ total 193,155 pairs, 386,529 checkpoint spans, 9,776 cleanup batches
 and 134 PostgreSQL locked skips. All 219 canaries were distinct, with
 zero reexecutions and prefix replays. The three epoch 74 replacements
 reached readiness; the totals exclude their work.
+
+At 18h30, epoch 74 added 2,659 pairs without warnings. PostgreSQL
+reached 64,799 pairs, SQLite 65,733 and Redis 65,282. The totals
+were 195,814 pairs, 391,850 checkpoint spans, 9,911 cleanup batches
+and 135 locked skips. All 222 canaries were distinct.
+
+At 18h45, epoch 75 added 2,662 pairs, bringing PostgreSQL to 65,682,
+SQLite to 66,625 and Redis to 66,169. The 198,476 pairs produced
+397,177 checkpoint spans with 10,046 cleanup batches, 135 locked
+skips and zero reexecutions or prefix replays. The only new warning
+was SQLite presence `store_unavailable`, received 15.783 seconds after
+the 17:17 kernel entry. The inode, prefix, line and closed log hashes
+matched. This was the `7990cf4b` soak, separate from the `926fdc41`
+diagnostic.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384

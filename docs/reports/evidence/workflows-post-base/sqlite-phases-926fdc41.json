@@ -1,0 +1,59 @@
+{
+  "testExit": 1,
+  "trxSha256": "ecbdb2a9dfa892f8f5ba4e0938aceb1243a555db0067a1acbbe1286ca5e21fc3",
+  "timingSha256": "c444d9e5373f731a9b736b2829ec0145ba9d8a1fa540951d089916fe7b7e2eba",
+  "markerSha256": "09a1e33e7a804c7c3fceb2a69b23ef762591c26954f53fdf5fb135eacaeb117d",
+  "journalToRepeatNs": 377569869,
+  "initial": {
+    "run": "01a27ab1-898d-7e3c-97b6-1d8bf2ce5900",
+    "projection": "Metadata",
+    "start": 75686459545022,
+    "end": 75686612971369,
+    "outcome": "ok",
+    "failurePhase": "none",
+    "statementTimeout": false,
+    "callbackNs": 153426347,
+    "threadCpuNs": 152389991,
+    "phasesNs": {
+      "head": 3612415,
+      "attributes": 122393,
+      "steps": 48370654,
+      "attempts": 99093765,
+      "waits": 178017
+    },
+    "otherCallbackNs": 2049103,
+    "markerIntervalNs": 165024545,
+    "outsideCallbackNs": 11598198
+  },
+  "repeat": {
+    "run": "01a27ab1-898d-7e3c-97b6-1d8bf2ce5900",
+    "projection": "Metadata",
+    "start": 75888356147615,
+    "end": 75889374537050,
+    "outcome": "error",
+    "failurePhase": "steps",
+    "statementTimeout": true,
+    "callbackNs": 1018389435,
+    "threadCpuNs": 151340013,
+    "phasesNs": {
+      "head": 2391513,
+      "attributes": 732280,
+      "steps": 1015254085
+    },
+    "otherCallbackNs": 11557,
+    "markerIntervalNs": 1043852517,
+    "outsideCallbackNs": 25463082
+  },
+  "witnessSha256": "ccb9fc3a02256d0091ef8ba19180da8db3194d9e0c34016f1899552e4df247b1",
+  "candidate": "926fdc4188aeb4fcdfc70940c9f5486fcf77e271",
+  "launcherExit": 1,
+  "callbackSha256": "6838e4865b5d3f39a30a238ac05a261a63ce7d840045175ee681d05cbc9661bd",
+  "manifestSha256": "9270f5b6075fc968f360fb49d4844de9f27416ec626acf868f75beb95572b5b9",
+  "journalRealtimeUs": 1797355025171336,
+  "journalMonotonicUs": 75887975106,
+  "journalObservedUtc": "2026-12-15T17:17:05.5400445+00:00",
+  "repeatReadStartUtc": "2026-12-15T17:17:05.5488928+00:00",
+  "repeatReadEndUtc": "2026-12-15T17:17:06.5927453+00:00",
+  "witnessMonotonicNs": 75686661483516,
+  "witnessKind": "apphost"
+}

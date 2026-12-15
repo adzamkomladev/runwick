@@ -2137,5 +2137,107 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs73To73": {}
     }
+  },
+  "soak1110Minutes": {
+    "postgres": {
+      "epochs": 74,
+      "elapsedSeconds": 66629.7905512,
+      "prefixSha256": "8300b35114d6203c9437eaadd42133f77b1d2dade7fd2cf17a92964ad0edfca3",
+      "pairs": 64799,
+      "checkpointSpans": 129672,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 78218,
+      "cleanupBatches": 3266,
+      "cleanupSkippedLocked": 135,
+      "workerWarningsEpochs74To74": {}
+    },
+    "sqlite": {
+      "epochs": 74,
+      "elapsedSeconds": 66641.2845377,
+      "prefixSha256": "1c91c51c9fea0f6aa3a4ad53822e623a94a03cd168682dd3b25aaf84f1ddb022",
+      "pairs": 65733,
+      "checkpointSpans": 131540,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 121810,
+      "cleanupBatches": 3329,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs74To74": {}
+    },
+    "redis": {
+      "epochs": 74,
+      "elapsedSeconds": 66624.5841532,
+      "prefixSha256": "3877461e0e1505cb1488fecdd89f7c960ae333fea812b7cc4aba1fb53c4a2a88",
+      "pairs": 65282,
+      "checkpointSpans": 130638,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 8418,
+      "cleanupBatches": 3316,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs74To74": {}
+    }
+  },
+  "soak1125Minutes": {
+    "postgres": {
+      "epochs": 75,
+      "elapsedSeconds": 67529.8912368,
+      "prefixSha256": "dc0bcf609bc31fe0dbb474fd2b60ac4178a9ac753dea159f0abe3d14c77f6c87",
+      "pairs": 65682,
+      "checkpointSpans": 131439,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 79092,
+      "cleanupBatches": 3311,
+      "cleanupSkippedLocked": 135,
+      "workerWarningsEpochs75To75": {}
+    },
+    "sqlite": {
+      "epochs": 75,
+      "elapsedSeconds": 67541.4115545,
+      "prefixSha256": "c8164f4e50fee4429afef98ea45594bcb32f7253cbe3212a8d7f62ee7c3e9679",
+      "pairs": 66625,
+      "checkpointSpans": 133325,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 123583,
+      "cleanupBatches": 3374,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs75To75": {
+        "75": {
+          "messages": [
+            "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+          ],
+          "logs": {
+            "before-75.log": "1ee64a3cf069c7c620840453112dc2b2ff190eafc6741aa20e614ddba10759aa",
+            "after-75.log": "40a586c6fd8731ed597e3aa3d4d0dd2131a7b8ac164decfee1af4fc6a549ddd1"
+          },
+          "observations": [
+            {
+              "offset": 8,
+              "reception_utc": "2026-12-15T17:17:20.954264162Z",
+              "reception_monotonic_ns": 75903758035927,
+              "log_mtime_utc": "2026-12-15T17:17:20.951013814Z",
+              "line_sha256": "2dd884514d4caf5fcab0bd3ba9645d0f22baaad1b028f7ff70270eb92a0fdc8e",
+              "prefix_sha256": "54c011a761634a51a3a12c98f5731293875d3a941e55d3ef4952aa418e1a6cbc"
+            }
+          ]
+        }
+      }
+    },
+    "redis": {
+      "epochs": 75,
+      "elapsedSeconds": 67524.7394292,
+      "prefixSha256": "d4679ff366ef92f829f575243e46538aee0f741ef32d60e7ca340cee64a1c68f",
+      "pairs": 66169,
+      "checkpointSpans": 132413,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 8507,
+      "cleanupBatches": 3361,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs75To75": {}
+    }
   }
 }
