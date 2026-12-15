@@ -46,6 +46,17 @@ Release assemblies and 21 selection checks before starting the three
 24-hour soaks on that revision. No results yet. Queue receipt SHA-256:
 `09aaf828c968583af4cad00c6a40c130f21ac5c3d0389c4972db8b98ee3c2e2b`.
 
+Before execution, the external soak verifier was corrected to account
+for `WorkflowBench` redacting connection arguments and `Stage2Mode`
+deleting the SQLite directory at disposal. It requires a live workload
+observation after the first epoch starts, matching the redacted arguments
+and either the container's loopback port or the open SQLite file.
+Six valid synthetic observations passed (including equivalent timestamp
+offsets) and 49 invalid cases failed. Offline results SHA-256:
+`97acb272eb71fb8c48cbca0e2bf74e1cc8c0849af7b5e3b2092591fd675a1d75`.
+These checks do not prove live capture. A copied observation alone
+is insufficient: each final verifier must exit zero.
+
 ## Integrated retention candidate `313d5418`
 
 The [integrated Release checks](evidence/workflows-post-base/integrated-313d5418.json)
