@@ -968,5 +968,55 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs49To50": {}
     }
+  },
+  "soak780Minutes": {
+    "postgres": {
+      "epochs": 52,
+      "elapsedSeconds": 46819.633036,
+      "prefixSha256": "9d56db406cdc8cf752cf53aeb1c7d54b09abf0784001dad8e176d55e52fd4f6d",
+      "pairs": 45511,
+      "checkpointSpans": 91074,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 52850,
+      "cleanupBatches": 2291,
+      "cleanupSkippedLocked": 93,
+      "workerWarningsEpochs51To52": {}
+    },
+    "sqlite": {
+      "epochs": 52,
+      "elapsedSeconds": 46829.2249166,
+      "prefixSha256": "0f64b80a4d41fb746fffa4d14fc5e38db92ecd6d35eb0a09c42b3fea85fcaec4",
+      "pairs": 46172,
+      "checkpointSpans": 92396,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 83705,
+      "cleanupBatches": 2339,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs51To52": {
+        "51": [
+          "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+          "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException."
+        ]
+      },
+      "epoch51LogSha256": {
+        "after-51.log": "73d3c65430c2e6bd0debadad718cd4e9f21427b4f2d5af035c5a078425ba412e",
+        "before-51.log": "1ee64a3cf069c7c620840453112dc2b2ff190eafc6741aa20e614ddba10759aa"
+      }
+    },
+    "redis": {
+      "epochs": 52,
+      "elapsedSeconds": 46814.4734643,
+      "prefixSha256": "30ea6dc63e0c04922ff98c59a2e55373431f8ec708b90415838209dbec33571e",
+      "pairs": 45863,
+      "checkpointSpans": 91778,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 5984,
+      "cleanupBatches": 2330,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs51To52": {}
+    }
   }
 }

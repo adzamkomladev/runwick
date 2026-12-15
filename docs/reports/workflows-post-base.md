@@ -10,6 +10,24 @@ soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
+## Integrated retention candidate `313d5418`
+
+The [integrated Release checks](evidence/workflows-post-base/integrated-313d5418.json)
+used an unmodified checkout with all three cleanup fixes. The first
+contract invocation exited 1: SQLite passed 12, PostgreSQL passed 10,
+and Redis rejected the server profile (`aof-load-truncated=yes`) in
+all ten Redis cases. With that setting corrected to `no`, the exact
+ten rejected cases passed against the unchanged contract DLL. The
+Redis workflow expiry rollover regression also passed with analyzers
+enabled. This covers 32 distinct contract cases across two invocations.
+
+The fresh WF43 checkpoint drill passed 130 gates (four shared and
+42 per store). All 13 packages and 13 symbol packages matched the
+retained feed and full source revision. CLI, HTTP and dashboard
+comparison checks passed for all three identities on every store.
+The traces recorded 934 network calls, all loopback, with no DNS.
+The full matrix and soak below belong to the earlier candidate.
+
 ## Candidate `7990cf4b`: Release and soak checkpoint
 
 The resumed, unfiltered Release matrix finished at 23:04 UTC on
@@ -214,6 +232,16 @@ completed cleanup batches and 91 locked skips. PostgreSQL recorded ten
 skips in epoch 50; this is an epoch total, not a consecutive retry count.
 The [retry limit](../../tests/Runwick.Workloads/WorkflowSoak.cs) applies
 separately to each cleanup call.
+
+At 13 hours, all 52 epochs per store reconciled against the epoch-50
+prefixes. The totals reached 137,546 pairs, 275,248 checkpoint spans,
+6,960 cleanup batches and 93 locked skips without repeated bodies or
+prefix replay. SQLite's replacement worker in epoch 51 reported the
+same presence and retention warnings as epoch 31 (events 1006 and
+1501). The harness recorded 45 cleanup batches and 1,642 rows in
+epoch 51. Epoch 52 had no warnings; its new worker cannot establish
+whether the previous worker retried. The raw epoch-51 log hashes are
+in `soak780Minutes.sqlite` in the candidate evidence.
 
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,

@@ -1,0 +1,108 @@
+{
+  "commit": "313d5418e4b47d5df8ff31b55ac8b45110c2ba7c",
+  "packages": {
+    "Runwick.0.3.0.nupkg": "d634b6e78fb823b70fc3e66fa3cecae76ad1843039ebbeafc60d25637a861370",
+    "Runwick.0.3.0.snupkg": "582a45f0e730e83a9e2b7ac4d37b87c607c38e8fcfc31caf311583015d5144b8",
+    "Runwick.AspNetCore.0.3.0.nupkg": "9c30acdb974642d173e0e07c548a140d1d398a0e9b572b13ca84b6389ca9e089",
+    "Runwick.AspNetCore.0.3.0.snupkg": "a64070c021078e0ce99ec356c04acb9b51b131f6a6dab740f4f3fb61b7b7539c",
+    "Runwick.Cli.0.3.0.nupkg": "bec8be5a3717e90d661754606ced4c5cb17bdca86b8c04c0c70603e86606ad39",
+    "Runwick.Cli.0.3.0.snupkg": "d72b1dfdeae53d2b8bb657bad777d17db1eb1c17d19be346471d46ae97304c57",
+    "Runwick.Contracts.0.3.0.nupkg": "e28957c8f3ff7c268d63abfacc315eaab8d1094f88e6b5f85be7d0f3001c0a28",
+    "Runwick.Contracts.0.3.0.snupkg": "eb565d48dd253f555b2112b6382983660a3a995b3aa18f89c8ae16bc569441b2",
+    "Runwick.Dashboard.0.3.0.nupkg": "97a462a5afc3ae98708f78f9bc053af18013768450ee154b681ff36bc8f53aa7",
+    "Runwick.Dashboard.0.3.0.snupkg": "8224db9d745090565f090e8ce69e6730e5a9c8de326a8a516b610ce2277c1981",
+    "Runwick.OpenTelemetry.0.3.0.nupkg": "502534f7e3efe488ed95497efb268ee802284c1703b4408da1e773a7ebe7ebe6",
+    "Runwick.OpenTelemetry.0.3.0.snupkg": "f830fb0cf74fedf912120733ff97875dd7eae7e6b6cfbfbff389badabcdb5603",
+    "Runwick.Outbox.0.3.0.nupkg": "b0535d73c3afc592ed404478f1fe15a39754e59ed4a6baf2d91bf710ef65f01c",
+    "Runwick.Outbox.0.3.0.snupkg": "a9616fb925ef10878ddf1df50fde7d50e6061650893396155d89493c4d264c9b",
+    "Runwick.Outbox.Postgres.0.3.0.nupkg": "234bb0a1b87bf9f5b97de9d3883d0d7da5e97c5a10263340137956ca5a78b74b",
+    "Runwick.Outbox.Postgres.0.3.0.snupkg": "b86921394ad670a1b7961a01b560304cc0418fab6c38adeb7b1abffcc061d4d9",
+    "Runwick.Outbox.Sqlite.0.3.0.nupkg": "5985d468dd3d90ebcfe0439f8ca5f6ef2f4c5ccc7e191553597a2b7b5824db81",
+    "Runwick.Outbox.Sqlite.0.3.0.snupkg": "8c9c9d165fb13f7296228994fd504de3b942cb693fad5e2740bfb12a7b1dcc49",
+    "Runwick.Postgres.0.3.0.nupkg": "398e457e54695f744165ef999af75093e9eaec684904d9e707490904b9964ad5",
+    "Runwick.Postgres.0.3.0.snupkg": "6d365da08c0d7c931c8f2226f803b3ea65f0c0d2a6433049038358817b7951e3",
+    "Runwick.Redis.0.3.0.nupkg": "9c39132648192bab330cbede02835b38d673dc4a386e19fbb8dca73fd313c647",
+    "Runwick.Redis.0.3.0.snupkg": "8b99c95846ee4741d223af4e078ea4a727e58ad135dca94a1e3f558834f9989d",
+    "Runwick.Sqlite.0.3.0.nupkg": "1a77c962d0fc56433e81b5c7953a9c591a06447b38cf898359a8fc223dcfdf1e",
+    "Runwick.Sqlite.0.3.0.snupkg": "b62e5c50bdea3a04dd7d10d22f95c82b740cf38f8e76708f324503d490c4c765",
+    "Runwick.Testing.0.3.0.nupkg": "8a54dc598039e84276fd3e493bc38b45fd317516fd5aafdc477481a496b6040e",
+    "Runwick.Testing.0.3.0.snupkg": "167fb83dd1d547c4c1732134cdfdbe7ded16a56bd584f6aa5b2e6e7fc8ccbadb"
+  },
+  "contractAssemblySha256": "84effe194a1c057662b0ec4bf7577e6cf948dbe742b26f038065a69d79f5747d",
+  "contract": {
+    "trxSha256": "73dd00c8ae8ad8e522afeaad11485115388db8939deec167dcf344bfacc2ecb9",
+    "passed": 22,
+    "failed": 10,
+    "exit": 1,
+    "profileRejected": [
+      "Runwick.Contract.Tests.RetentionCleanupContractTests.Cln01_two_processes_share_a_class_and_their_batches_add_up(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionCleanupContractTests.Cln03_a_failed_batch_records_its_error_and_the_next_resumes_without_double_counting(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionCleanupContractTests.Cln04_no_batch_starts_once_the_worker_drains(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionContractTests.Cln02_a_closed_day_writes_one_summary_per_class(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionContractTests.EditRetentionPolicy_is_revisioned_audited_and_replayed(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionContractTests.Ret01a_a_live_job_is_never_selected_and_its_lease_and_finish_are_unaffected(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionContractTests.Ret01d_a_receipt_still_inside_retain_until_survives_and_replays(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionContractTests.Ret01e_expired_window_keys_race_dispatch_without_a_duplicate_job(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionContractTests.Ret01f_a_terminal_job_with_a_live_window_binding_or_a_permit_is_never_purged(kind: Redis)",
+      "Runwick.Contract.Tests.RetentionContractTests.Ret01g_fences_and_scope_rows_are_unchanged_after_a_full_pass_of_every_class(kind: Redis)"
+    ]
+  },
+  "redis": {
+    "trxSha256": "e47bb9a2fdd29cf3533a1b2eb7af15946f1f095ada3eb9195f880cb38648944f",
+    "passed": 1,
+    "failed": 0,
+    "exit": 0,
+    "profileRejected": []
+  },
+  "wf43": {
+    "passed": 130,
+    "exit": 0,
+    "logSha256": "0dc47ed6bd0fe9d905ead81e0e14243e4869189e1e3fb0fd843232b4899550d0",
+    "stores": {
+      "postgres": {
+        "summarySha256": "2b1cb92aae40b2f60f78fb8d22b89309a2931ee970337a04012e6315d0bbb37d",
+        "logSha256": "a21d9adcba73a716a7690e6cd9506884490d0d70568617898892aeee420a7b63",
+        "traces": 119,
+        "inetCalls": 309,
+        "externalOrDns": 0,
+        "comparisonIdentities": [
+          "admin",
+          "reader",
+          "elsewhere"
+        ]
+      },
+      "sqlite": {
+        "summarySha256": "1cf7077aa13d79a40be2424f5c98b975328fa27bb502f62b4d9797cad1b2b339",
+        "logSha256": "47cd0e182851ef8aa2dbbc33b95a7f65fd1b8a4cc1fed411e02efc5ac258df13",
+        "traces": 127,
+        "inetCalls": 311,
+        "externalOrDns": 0,
+        "comparisonIdentities": [
+          "admin",
+          "reader",
+          "elsewhere"
+        ]
+      },
+      "redis": {
+        "summarySha256": "f2317b924034ef0b7842e609cf108d223c820c9e3d3e28a5d77e08f45ddb774e",
+        "logSha256": "ea1d9508ab8afda974839796e76dd71392dacd8ea290c872ad7a47a93019d90f",
+        "traces": 119,
+        "inetCalls": 314,
+        "externalOrDns": 0,
+        "comparisonIdentities": [
+          "admin",
+          "reader",
+          "elsewhere"
+        ]
+      }
+    }
+  },
+  "redisCorrected": {
+    "trxSha256": "a2d342e2969d27d358025a775c908885e7bfe68c2847d93c9e8eb0ed04946e9d",
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "exactRejectedNames": true,
+    "assemblySha256": "84effe194a1c057662b0ec4bf7577e6cf948dbe742b26f038065a69d79f5747d"
+  }
+}
