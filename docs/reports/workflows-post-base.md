@@ -287,6 +287,18 @@ These are log reception times, not store call durations. Both line
 and prefix hashes matched the closed log (`soak825Minutes.sqlite`).
 SQLite completed 889 pairs and 45 harness cleanup batches that epoch.
 
+The first code does not prove that all three retries ran. SQLite's
+[retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
+transaction only while the call token is live. A busy exception after
+token cancellation but before the store deadline also maps to
+`transient_conflict_exhausted`. A cancelled submission can instead
+produce `store_unavailable`. The [worker deadline](../../src/Runwick/Worker/WorkerEngine.cs)
+starts before background-slot acquisition. Presence uses the default
+five-second control timeout, while the SQLite presence command has a
+ten-second deadline. The heartbeat delay of 4.5–5.5 seconds starts
+after the previous call returns. Neither the warning codes nor their
+spacing identify which operation held a lock.
+
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
 event 1501). The worker's `RetentionLoop` schedules backoff independently
