@@ -1257,6 +1257,25 @@ producer.
 
 ### WF23 cold installation
 
+The `5cd61989` cold installation exited zero on 15 December at
+14:42:13 UTC. The 13 consumer packages matched the WF21 feed before
+and after installation, and all 26 package and symbol hashes matched
+the [pinned manifest](evidence/workflows-post-base/packages-5cd61989.sha256).
+Each store passed 27 checks including four shared setup checks. The
+consumer restored with an empty NuGet cache and used the embedded
+dashboard and single-file CLI. The unmodified SQLite sample ran, the
+packaged Grafana and Prometheus assets matched `ops/`, and ordinary
+jobs ran without workflow registration or telemetry exporters.
+
+| Store | Checks | Retained CLI responses | Summary SHA-256 |
+|---|---:|---:|---|
+| PostgreSQL | 27/27 | 12 | `c2f702955c64030f5cfcf5f263ca41a0a441ff0ef2159a991a6f0b4f61be5eb8` |
+| SQLite | 27/27 | 14 | `ff3cbdd3720c38fc09c0a5cdf67e0841b13fdfc2ab57db9d30342314149cfc9b` |
+| Redis | 27/27 | 12 | `a5e85961ad7c49cc1ed7611c96fc9760c5db70e5bb894d543525c3a7f5c560ae` |
+
+All 41 files matched the independent summary and CLI inventory,
+SHA-256 `d6537fbdf2535405857c4af821da4ac9cd0f018a74846dffd7b31f3e18a58b24`.
+
 The [retained `7990cf4b` feed](evidence/workflows-post-base/candidate-7990cf4b.json)
 passed 27/27 checks on each store, including setup and the dashboard
 step-link walk. All 13 hashes matched the WF21 manifest after installation.
@@ -2989,9 +3008,9 @@ None of these is a pass on a single release build.
 | WF18 | Partial | Partial | Partial | Three-day rendering and cursor recovery; 1,000 steps and 100 keyed siblings in all three engines on development builds; see browser paging evidence |
 | WF19 | Added | Added | Added | Recording toggles, overlap and fresh listener, `c4b08fa1`, `1552ae7d`; earlier Redis timeout retained |
 | WF20 | Base | Base | Base | Telemetry safety |
-| WF21 | Added | Added | Added | Legacy rollback and enabled backup rehearsal, `9e32bae5` |
+| WF21 | Added | Added | Added | [Both restores](#wf21-package-upgrade-restore-and-rollback) passed on `5cd61989`; later fixture guards tested separately on SQLite |
 | WF22 | **Fail** | **Fail** | **Fail** | B/C budgets and mixed admission failed; A controls inadequate |
-| WF23 | Added | Added | Added | Cold install on the WF21 feed, 26 checks each at `3c805468`, 27 each at `26bbde78`; final candidate still needed |
+| WF23 | Added | Added | Added | [Cold install](#wf23-cold-installation) passed 27 checks per store on the `5cd61989` WF21 feed; integrated suite pending |
 | WF24 | Base | Base | Base | Pump item replaces the 1 ms handover delay, `56cf2ff5`; submillisecond checks, `1a2a5207` |
 | WF25 | Added | Added | Added | Approval before wait, then peer death, `22a8f283` |
 | WF26 | Added | Added | Added | Wake recovery and a lost approval reply retried against the timer claim, `62da1f40` |
