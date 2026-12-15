@@ -773,6 +773,20 @@ and 136 PostgreSQL locked skips. All 234 canaries were distinct.
 Reexecutions and prefix replays remained at zero. All three epoch 79
 replacement workers reached readiness; their partial work is excluded.
 
+At 19h45, epoch 79 added 2,663 pairs. PostgreSQL reached 69,218,
+SQLite 70,195 and Redis 69,722: 209,135 pairs, 418,507 checkpoint
+spans, 10,586 cleanup batches and 136 locked skips. All 237 canaries
+were distinct, with zero reexecutions and prefix replays.
+
+The only new worker warning was SQLite `command_expired` for
+`job_detail_completed` retention. The observer received it at
+18:17:25.799067046 UTC, 23.112 seconds after the same-boot kernel
+journal entry at 18:17:02.687309 UTC. The inode, prefix, line and
+closed log hashes matched. The separate SQLite harness completed
+45 cleanup batches covering 1,764 rows with no locked skips in this
+epoch. That does not establish a successful worker retry or the cause
+of the warning. All three epoch 80 replacement workers reached readiness.
+
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
 entries reproduced the epoch-64 digest above. The full 420-entry

@@ -2362,5 +2362,66 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs78To78": {}
     }
+  },
+  "soak1185Minutes": {
+    "postgres": {
+      "epochs": 79,
+      "elapsedSeconds": 71131.6201576,
+      "prefixSha256": "a45b1aef18b1c938f5f05f9bbd2de37ae065ebb791ffeb22529079cb8fa1d745",
+      "pairs": 69218,
+      "checkpointSpans": 138515,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 83615,
+      "cleanupBatches": 3491,
+      "cleanupSkippedLocked": 136,
+      "workerWarningsEpochs79To79": {}
+    },
+    "sqlite": {
+      "epochs": 79,
+      "elapsedSeconds": 71144.3284161,
+      "prefixSha256": "2bbfff4323a9e3349878dd3a2516e9461b7768912b88a84767f2e9c5c2c642cf",
+      "pairs": 70195,
+      "checkpointSpans": 140469,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 130610,
+      "cleanupBatches": 3554,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs79To79": {
+        "79": {
+          "messages": [
+            "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: command_expired."
+          ],
+          "logs": {
+            "after-79.log": "d893aeb0e6503c24c05c0c3f958046201e244aa7bc4710dd75a21d56d5f9a0a1",
+            "before-79.log": "1ee64a3cf069c7c620840453112dc2b2ff190eafc6741aa20e614ddba10759aa"
+          },
+          "observations": [
+            {
+              "offset": 8,
+              "reception_utc": "2026-12-15T18:17:25.799067046Z",
+              "reception_monotonic_ns": 79508602838551,
+              "log_mtime_utc": "2026-12-15T18:17:25.796646018Z",
+              "line_sha256": "0ff3ab2fcd514813087e1c95527c776e06e4f0bd34a4ec9df5937567af0946dc",
+              "prefix_sha256": "54c011a761634a51a3a12c98f5731293875d3a941e55d3ef4952aa418e1a6cbc"
+            }
+          ]
+        }
+      }
+    },
+    "redis": {
+      "epochs": 79,
+      "elapsedSeconds": 71125.455135,
+      "prefixSha256": "2d0e41c2d162e5ce282bf4d991ee69aa59226e635f42ac45bd8c2c31736ad62f",
+      "pairs": 69722,
+      "checkpointSpans": 139523,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 9030,
+      "cleanupBatches": 3541,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs79To79": {}
+    }
   }
 }
