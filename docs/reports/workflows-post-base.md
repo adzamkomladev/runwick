@@ -390,6 +390,11 @@ accounted for 317,582 checkpoint spans including the canaries. The
 harness recorded 8,031 cleanup batches and 112 locked skips. No
 reexecutions or prefix replays were recorded.
 
+At 15 hours 15 minutes the epoch-60 prefixes matched. Epoch 61
+added 2,653 pairs with no new warnings. The cumulative totals were
+161,354 pairs, 322,891 checkpoint spans, 8,165 cleanup batches and
+113 locked skips with zero reexecutions or prefix replays.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
@@ -1210,13 +1215,20 @@ or a non-loopback address. Full isolated operator drills and WF32–41
 coverage are still outstanding.
 
 The `90862f20` drill adds a stale cancellation before each bulk pause
-and resume. To check the retained CLI envelopes independently, run
-`python3 eng/evidence/wf43-bulk.py <evidence-dir>/<store>`. The check
-derives each item command ID from the batch and run UUIDs, compares
-the interrupted retry/cancel responses with both full submissions,
-and matches pause, resume and retry receipts to audit IDs and revisions.
-The cancelled target's audit is read before cancellation, so it cannot
-establish the final cancellation audit.
+and resume. Its audit snapshot predates cancellation. Use
+`python3 eng/evidence/wf43-bulk.py <evidence-dir>/<store> --legacy-90862f20`
+only for that partial evidence: four derived command IDs, five replays
+and three audited decisions.
+
+New drills capture both histories and audits after cancellation and
+before supply. They run `python3 eng/evidence/wf43-bulk.py <evidence-dir>/<store>`
+without the legacy flag. It derives each item command ID from the
+batch and run UUIDs, compares interrupted and complete submissions,
+and requires matching history and audit entries for all four actions.
+The actor, operation, effect and both revisions must agree; the receipt
+must identify the same command, generation and resulting revision.
+The paused target stays at `needs_attention` until cancellation, so
+resume and cancel must each use the preceding decision's revision.
 
 Offline, all three retained retry/cancel fixtures passed after adding
 synthetic pause/resume records. The initial checker missed an extra
@@ -1225,6 +1237,14 @@ count on the two targets rejected all 27 mutations while allowing
 the recorded `RevealPayload` entries. The fixture hashes were unchanged.
 Offline results SHA-256:
 `00c68a7308690162dc6f385c8e60c77aa1df751213c38d8d8f2363b96535060c`.
+
+The four-decision checker initially accepted synthetic pause/resume
+revisions later than cancellation. After enforcing continuity, it
+rejected all three inconsistent baselines, accepted the three corrected
+chains (7→8→9→10) and rejected 33 mutations. Six broke a revision
+link while keeping the audit and history consistent with each other.
+These are offline fixtures, not a live four-decision drill. Results
+SHA-256: `82e72f27119201ab15a183b7c8aa7561e3381c2b5c05981fc4b47c741d373b76`.
 
 The [extended consumer](evidence/workflows-post-base/wf43-operators.json)
 used packages built from `c4b08fa1` with the dashboard update in `dab20b35`.

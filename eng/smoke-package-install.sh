@@ -461,6 +461,14 @@ cli_repair() {
     and $replay.result == (.result | .items[].result.replayed = true)' <<<"$first" || return 1
   wait_for_state "$other" cancelled || return 1
   current=$(wait_for_state "$run" needs_attention "$revision") || return 1
+  # Capture both histories before the next repair, including the settled
+  # cancellation which was not present in the earlier pause/resume audit.
+  local target
+  for target in "$run" "$other"; do
+    cli admin workflows history "$target" | jq -e '.ok' || return 1
+    cli admin audit list --target-kind workflow --target-id "$target" | jq -e '.ok' || return 1
+  done
+  python3 eng/evidence/wf43-bulk.py "$dir" || return 1
   stale_tab && check_disclosure || return 1
   refused_supply "$revision" 7 stale_revision && refused_supply "$current" '{}' workflow_result_type_mismatch || return 1
   [ "$(wait_for_state "$run" needs_attention)" = "$current" ] || return 1
