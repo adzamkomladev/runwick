@@ -196,6 +196,15 @@ All three worker log pairs matched 878 PostgreSQL, 890 SQLite and
 reexecution. PostgreSQL recorded three more locked skips. SQLite
 reported one presence publication failure (`store_unavailable`).
 
+At [12 hours](evidence/workflows-post-base/candidate-7990cf4b.json),
+all three epoch-43 prefixes still matched. Epochs 44–48 added 13,166
+pairs, bringing PostgreSQL to 42,004, SQLite to 42,611 and Redis to
+42,336. Across 144 epochs, 126,951 pairs and 254,046 checkpoint spans
+reconciled without repeated bodies or prefix replay. The harness
+completed 6,424 cleanup batches with 79 locked skips on PostgreSQL.
+The only new worker warning was a SQLite presence publication failure
+in epoch 47. Halfway progress does not establish final pruning.
+
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
 event 1501). The worker's `RetentionLoop` schedules backoff independently

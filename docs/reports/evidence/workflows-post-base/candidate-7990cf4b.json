@@ -750,5 +750,50 @@
       "cleanupBatches": 1930,
       "cleanupSkippedLocked": 0
     }
+  },
+  "soak720Minutes": {
+    "postgres": {
+      "epochs": 48,
+      "elapsedSeconds": 43217.6047578,
+      "prefixSha256": "db2d9d1a33a8f4ccc862c9f5055cd689e5a8e918af8e77de15a022f88d43e598",
+      "pairs": 42004,
+      "checkpointSpans": 84056,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 48287,
+      "cleanupBatches": 2115,
+      "cleanupSkippedLocked": 79,
+      "workerWarningsEpochs44To48": {}
+    },
+    "sqlite": {
+      "epochs": 48,
+      "elapsedSeconds": 43226.253371,
+      "prefixSha256": "4787a996e6b3becde80072d80e9a3c76eb554a12de118d4683d435e93ff55151",
+      "pairs": 42611,
+      "checkpointSpans": 85270,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 76896,
+      "cleanupBatches": 2159,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs44To48": {
+        "47": [
+          "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+        ]
+      }
+    },
+    "redis": {
+      "epochs": 48,
+      "elapsedSeconds": 43212.6789321,
+      "prefixSha256": "bd044cffa6f4e8eaa04a0c70562276a978bad516fdcfbf3977d4442aef65f09d",
+      "pairs": 42336,
+      "checkpointSpans": 84720,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 5550,
+      "cleanupBatches": 2150,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs44To48": {}
+    }
   }
 }
