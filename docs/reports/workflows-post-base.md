@@ -140,6 +140,15 @@ and 884 Redis pairs. PostgreSQL recorded one more locked cleanup skip.
 All 18,472 pairs through epoch seven reconciled without reexecution.
 Crossing the earlier failure time does not establish a locking fix.
 
+At [two hours](evidence/workflows-post-base/candidate-7990cf4b.json),
+Redis reached 7,201.78 seconds, 322.78 seconds past its earlier timeout.
+All three stores had now passed their previous stopping points. Eight
+epochs per store accounted for 6,984 PostgreSQL, 7,096 SQLite and 7,051
+Redis pairs. The 42,286 checkpoint spans include one canary per epoch.
+No bodies reexecuted or replayed the disconnected prefix. PostgreSQL
+recorded three more locked cleanup skips, ten in total. The 24-hour
+duration, final pruning checks and manifest remain outstanding.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
