@@ -670,6 +670,32 @@ public sealed class SqliteWorkflowTelemetryTests : WorkflowTelemetryTestsBase
 public sealed class SqliteWorkflowStoreDataTests : WorkflowStoreDataTestsBase
 {
     protected override StoreKind Kind => StoreKind.Sqlite;
+
+    [Fact]
+    public async Task Whole_run_projections_order_steps_by_ordinal_then_id_even_when_storage_order_differs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = await DriverFixture.StartAsync("sq_step_order", Kind);
+        await using var w = WorkflowSuite.Host(f, new SuiteScripts());
+        var run = (await WorkflowSuite.Client(w).StartAsync(new SuiteWorkflow("never"))).RunId;
+        var store = w.Services.GetRequiredService<IWorkflowStore>();
+        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
+        var attempt = taken.Handle.AttemptId;
+        Assert.NotNull(await store.ClaimAsync(run.Value, 1, null, taken.Handle.JobId, attempt, (_, _) => true, ct));
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (id, ordinal) in new[] { ("z", 0), ("b", 1), ("a", 1), ("c", 2) })
+        {
+            var step = new SavedStep(id, ordinal, "step", id, null, 0, new byte[32], "succeeded", "1"u8.ToArray(), null, null, 1);
+            await store.SaveStepAsync(run.Value, attempt, id, step, [new(1, now, now, "succeeded", null)], new Dictionary<string, string>(), ct);
+        }
+
+        foreach (var projection in Enum.GetValues<WorkflowProjection>())
+        {
+            var read = await store.ReadRunAsync(run.Value, projection, ct);
+            Assert.NotNull(read);
+            Assert.Equal(["z", "a", "b", "c"], read.Steps.Select(s => s.StepId));
+        }
+    }
 }
 
 [Trait("Category", "Fault")]

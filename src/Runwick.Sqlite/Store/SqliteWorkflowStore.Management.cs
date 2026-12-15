@@ -207,16 +207,24 @@ internal sealed partial class SqliteWorkflowStore
             return new WorkflowRunRead(head.Head, [], null, null, null, null, attributes, [], [], [], [], [], [], tx.Now);
         }
 
+        // Unlike a page, this projection needs every step. Read the WITHOUT ROWID
+        // table in primary-key order instead of looking up hashed IDs in ordinal
+        // order, then sort the already materialized list (at most 10,000 rows).
         var steps = tx.Query(Q(tx, $"""
             SELECT step_id, ordinal, kind, name, key, occurrence, state, {stepResult}, error_code, error_message, attempts, generation, created_at, completed_at,
                    result_type, depends_on, inherited_from, result IS NOT NULL, CASE WHEN state = 'failed' THEN digest END
-            FROM runwick_wf_steps WHERE run_id = @run ORDER BY ordinal, step_id
+            FROM runwick_wf_steps WHERE run_id = @run ORDER BY step_id
             """).P("run", runId), r => new WorkflowStepRow(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5),
             r.GetString(6), r.IsDBNull(7) ? null : r.Blob(7), r.StrN(8), r.StrN(9), r.GetInt32(10), r.GetInt32(11), r.Time(12), r.Time(13), r.StrN(14))
             {
                 DependsOn = WorkflowValues.SplitDepends(r.StrN(15)), InheritedFrom = r.UuidN(16), HasResult = r.GetInt64(17) != 0,
                 FailedDigest = r.IsDBNull(18) ? null : r.Blob(18),
             });
+        steps.Sort(static (a, b) =>
+        {
+            var order = a.Ordinal.CompareTo(b.Ordinal);
+            return order != 0 ? order : string.CompareOrdinal(a.StepId, b.StepId);
+        });
         var attempts = tx.Query(Q(tx, """
             SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick_wf_step_attempts WHERE run_id = @run
             ORDER BY started_at, step_id, attempt

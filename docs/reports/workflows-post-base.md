@@ -10,6 +10,32 @@ soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
+## SQLite whole-run step retrieval
+
+The [failed phase capture](evidence/workflows-post-base/sqlite-phases-5cd61989.json)
+on `5cd61989` stopped while reading steps. SQLite stores this table by
+`(run_id, step_id)` without a rowid. Step IDs are hashes, so reading
+the ordinal index and looking up the rest of each row can repeatedly
+visit the same table pages in scattered order. The earlier synthetic
+fixture used sequential IDs and did not model that access pattern.
+
+A separate fixture inserted 10,000 hashed IDs in ordinal order, with
+5,000 tied ordinal pairs and 100 rows for another run. On SQLite
+3.45.1 with 4 KiB pages and `cache_size=-2000`, the original metadata
+query made 4,279 database `pread64` calls (974 distinct full pages).
+`ORDER BY +ordinal, step_id` used a primary-key range and temporary
+sort, making 724 calls (723 distinct full pages). `NOT INDEXED` still
+used the ordinal index. All three ordered full-row digests matched.
+The 13-file experiment manifest SHA-256 is
+`6c4f8f45977e3a389f3432635b9b22b101f77151d1c20861886b09ec7989e4c6`.
+
+The implementation instead requests `ORDER BY step_id` and sorts the
+existing list in place by ordinal and then step ID. The one-second
+snapshot budget includes the sort. Paged reads still use the ordinal
+index and limit. Database read calls do not measure physical cache
+misses or establish the cause of the timeout. All previously queued
+Release matrices predate this change.
+
 ## SQLite snapshot deadlines `5cd61989`
 
 On detached `aab2032d`, cancelling the snapshot deadline between
