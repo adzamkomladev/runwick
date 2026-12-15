@@ -194,6 +194,21 @@ preserved the original ordinal. Point reads now need the secondary
 index. This experiment measures file layout, not physical device
 seeks, write throughput or the one-second deadline.
 
+On the detached trial, the uninstrumented Release selection passed
+**6/6**, exit 0: all-projection ordering, keyset page plans, both
+revision-4 upgrade variants, pending-checkpoint rollback and the
+10,000-step limit (52.525 s overall). All five artifact hashes verified.
+TRX SHA-256 `5de0a1357105590fbb36a0c7b9d39829a9643ed85e7766081e18440d390e2420`.
+
+The separate instrumented Release build for the 21:13 UTC diagnostic
+verified all seven pre-launch hashes, including the migration. The
+detached trial patch matches the hash in the locality record. A
+ten-file manifest pins the launcher, independent observer, sampler,
+analyzer, patch files and receipts (SHA-256
+`611373465e23fcced3734fdf2be05b29ec7df90ce8f3332fb6a8bb37a804f2a4`).
+The diagnostic retains the one-second snapshot deadline and requires
+the same completed workflow ID in both reads and the independent witness.
+
 ## SQLite snapshot deadlines `5cd61989`
 
 On detached `aab2032d`, cancelling the snapshot deadline between
