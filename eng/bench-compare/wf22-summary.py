@@ -201,6 +201,7 @@ def valid_steady(r, j):
             or type(done) is not int or type(window) is not int
             or not measured * 99 <= done * 100 <= measured * 100 or not done <= window <= done + total - measured
             or value(j, "reconcile.measuredOffers", "") != measured
+            or j["reconcile"].get("refusalSamples", []) != []
             or any(value(j, "reconcile." + key, "") != total for key in ("offered", "accepted", "completed"))
             or not math.isclose(j["reconcile"]["measuredCompletedInWindowPct"], 100 * done / measured, abs_tol=0.00051)
             or not math.isclose(j["completionsPerSec"], total / max(seconds, elapsed))

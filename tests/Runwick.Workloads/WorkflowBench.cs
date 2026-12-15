@@ -714,6 +714,11 @@ internal static partial class WorkflowBench
 
         public ConcurrentDictionary<string, long> Refused { get; } = new(StringComparer.Ordinal);
 
+        // Keep only the first 20 observed refusals, even during sustained overload.
+        public ConcurrentQueue<(long Sequence, string Code, long Start, long End)> RefusalSamples { get; } = new();
+
+        public long RefusalCount;
+
         public ConcurrentDictionary<string, long> Unknown { get; } = new(StringComparer.Ordinal);
 
         public LatencyReservoir AcceptMs { get; } = new();
@@ -778,7 +783,8 @@ internal static partial class WorkflowBench
                     }
                     catch (Exception ex) when (ex is WorkflowException or StoreNotAppliedException or IRunwickError { Disposition: ErrorDisposition.KnownNotApplied })
                     {
-                        producer?.End(due, start, Stopwatch.GetTimestamp(), false);
+                        var refusedAt = Stopwatch.GetTimestamp();
+                        producer?.End(due, start, refusedAt, false);
                         // Workflow starts can surface the store protocol directly.
                         // Only the explicit not-applied type proves no commit (§03.9).
                         var code = ex switch
@@ -788,6 +794,10 @@ internal static partial class WorkflowBench
                             _ => ((IRunwickError)ex).Code,
                         };
                         offers.Refused.AddOrUpdate(code, 1, (_, v) => v + 1);
+                        if (producer is not null && Interlocked.Increment(ref offers.RefusalCount) <= 20)
+                        {
+                            offers.RefusalSamples.Enqueue((my, code, start, refusedAt));
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -948,6 +958,13 @@ internal static partial class WorkflowBench
         var jobs = offers.Accepted.Where(o => IsJob(o.Key)).Select(o => o.Value).ToHashSet();
         long? At(Guid id) => (jobs.Contains(id) ? probe.JobFinishedAt : probe.CompletedAt).TryGetValue(id, out var t) ? t : null;
         var rec = Reconcile(offers, At, t0, warmup, seconds);
+        // Use the same monotonic origin as scheduledOutstandingPerSecond.
+        // A refusal never acquires an accepted job or workflow ID.
+        rec["refusalSamples"] = new JsonArray([.. offers.RefusalSamples.OrderBy(x => x.Sequence).Select(x => new JsonObject
+        {
+            ["sequence"] = x.Sequence, ["kind"] = IsJob(x.Sequence) ? "job" : "wf", ["code"] = x.Code,
+            ["dueMs"] = Ms(offers.Scheduled[x.Sequence] - t0), ["startMs"] = Ms(x.Start - t0), ["endMs"] = Ms(x.End - t0),
+        })]);
         result["rate"] = rate;
         result["seconds"] = seconds;
         result["warmupSeconds"] = warmup;

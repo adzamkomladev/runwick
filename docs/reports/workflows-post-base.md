@@ -36,6 +36,12 @@ The nine Release assemblies and 21 selection checks must pass before
 the three fresh 24-hour soaks start. Queue verification establishes
 neither a test result nor a live store binding.
 
+The [private package manifest](evidence/workflows-post-base/packages-67d6b2e4.sha256)
+contains 13 consumer packages and 13 symbol packages. Both feed modes
+produced identical manifests from the detached build and retained copy.
+The 26-file manifest SHA-256 is
+`251e92368a183a91202f1205a085cf43da1cfd47c71befe98d351e74faec414a`.
+
 ## Dashboard adapter `6a77bbb8`
 
 The dashboard, sample host, tests and docs site moved to Inertia.Net
@@ -3283,6 +3289,26 @@ evidence:
 ```sh
 jq -e --arg store sqlite -f eng/bench-compare/wf-mixed-hour.jq sqlite-hour.json
 ```
+
+New C results retain up to 20 known refusals in `reconcile.refusalSamples`,
+sorted by zero-based offer sequence. In a mixed arm, even sequences are
+jobs and odd sequences are workflows. `dueMs`, `startMs` and `endMs`
+are offsets from the monotonic offer clock, not UTC timestamps. These
+distinguish scheduling lag from call duration. The `a4ffbf87` hour only
+has aggregate refusal timing. Its outstanding series peaked at 25 and
+includes refused offers permanently; that peak does not locate the
+seven refusals. Older captures without samples remain subject to all
+existing checks. A nonempty sample list contradicts full admission.
+
+Detached SQLite probes injected 24 and six refusals; they recorded
+20 and six samples respectively and both exited 3. The four-offer
+control recorded none and exited 0. Sequence, kind, code and clock
+ordering verified. Both the hour gate and the extracted summary
+functions accepted absent and empty sample lists and rejected five
+contradictory or malformed variants each. The fixture labelled
+`real-failed-a4ffbf87.json` in the offline checks was the compact
+report, so the updated hour gate was also run directly on the original
+raw result (`84941aa1…9603`); it returned false, exit 1.
 
 For a failed hour, correlate sampled returns with the worker log:
 

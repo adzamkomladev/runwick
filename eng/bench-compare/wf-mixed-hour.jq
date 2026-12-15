@@ -19,6 +19,7 @@ and .seconds == 3600 and .warmupSeconds == 30 and .bodyMs == 10
 and .exitCode == 0 and .drained == true and $s.pass == true
 and ($r | zeros(["earlyCalls", "refused", "unknown", "skippedInFlightCap", "remaining"]))
 and $r.refusedByCode == {} and $r.unknownByType == {}
+and ($r | (has("refusalSamples") | not) or .refusalSamples == [])
 and $r.offered == 14400 and $r.accepted == 14400 and $r.completed == 14400
 and $r.measuredOffers == 14280 and ($done | integer) and ($window | integer)
 and ($r.offerToAcceptMs | latency(14400))
