@@ -1431,6 +1431,14 @@ Legacy log and initial strict results SHA-256:
 `6952e07e0f5e3117b8c1973dc2980bdd8fc53e76ba86409292fe6f11889f4846`,
 `4837e0a4c6a790a4e4cd22909c87e6018131fb0964bfbc48ea7dc8ed5cf928db`.
 
+The `ff44606e` correction passed all 42 targeted offline checks.
+The three synthetic-audit baselines passed and all 39 mutations failed,
+including the three previously accepted `sku` injections. On each store
+both branches rejected swapped `book`/`map` step IDs, an exposed `key`,
+false `keyed` and incorrect ordinal, occurrence or kind. The tested
+checker matched the committed file byte for byte. Results SHA-256:
+`359fa8d6cd79feb950241bb0240e443320b1810b055dfddaf1008c7143e2a6f2`.
+
 The `90862f20` drill adds a stale cancellation before each bulk pause
 and resume. Its audit snapshot predates cancellation. Use
 `python3 eng/evidence/wf43-bulk.py <evidence-dir>/<store> --legacy-90862f20`
