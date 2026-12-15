@@ -297,8 +297,9 @@ stock_refusals() {
   # partial group nor reserve the ID needed for the corrected delivery.
   local url="$api/v1/workflows/$run" before after body attempt who expected code status file
   before=$(inns curl -fsS -H 'Authorization: Bearer token-for-admin' "$url") || return 1
-  body=$(jq -cer --arg run "$run" '
-    [.openWaits[] | select(.kind == "member" and .eventName == "stock")] as $stock
+  body=$(jq -cse --arg run "$run" '
+    select(length == 1) | .[0]
+    | [.openWaits[] | select(.kind == "member" and .eventName == "stock")] as $stock
     | select(.run.runId == $run and .run.state == "waiting" and .run.revision > 0
       and (.openWaits | length) == 2 and ($stock | length) == 1
       and any(.openWaits[]; .kind == "all" and .received == 1 and .members == 2))

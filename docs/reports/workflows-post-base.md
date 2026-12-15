@@ -1508,6 +1508,16 @@ open waits with the original snapshot. The CLI must then deliver the
 correct integer with that same ID and receive `accepted`, not `duplicate`.
 Earlier packed passes did not exercise this sequence.
 
+Offline review of harness `1f6e403d` confirmed **54/57** checks: six
+valid paths and 48 rejected mutations using retained fixtures and a
+mock HTTP endpoint. The remaining three `multi_before` cases returned
+nonzero only because the mock raised `JSONDecodeError` on a POST with
+two bodies. Each recorded two calls instead of one. The harness now
+requires exactly one initial JSON document before constructing a
+request. The original results file (SHA-256
+`5a277c36ed3ba0c87d35a7aafb41f74b7c46848a30dd7b4d14ad519ba56d5317`)
+counts exits only; those three rows are excluded.
+
 The original shell checks accepted a missing wait list, a different
 paused run, an extra step at recovery and duplicate shipping step IDs
 in all nine tested WF43 store/profile combinations. The revised
