@@ -10,7 +10,7 @@ soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
-## Attempt usage reader after `313d5418`
+## Attempt usage reader `aab2032d`
 
 On detached `313d5418`, duplicate `cpuUs` fields threw `ArgumentException`
 instead of returning absent usage. The [regression tests](../../tests/Runwick.Core.Tests/ResourceUsageJsonTests.cs)
@@ -318,6 +318,12 @@ prefixes. Epoch 56 added 2,625 pairs without worker warnings. The
 cumulative totals were 148,106 pairs, 296,380 checkpoint spans,
 7,495 cleanup batches and 105 locked skips, with no reexecutions or
 prefix replays.
+
+At 14 hours 15 minutes, all three epoch-56 prefixes still matched.
+The six epoch-57 worker logs showed no warnings. PostgreSQL added
+877 pairs, SQLite 891 and Redis 882. The 171 closed epochs accounted
+for 150,756 pairs, 301,683 checkpoint spans, 7,629 cleanup batches
+and 105 locked skips, with zero reexecutions or prefix replays.
 
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
