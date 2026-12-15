@@ -239,6 +239,9 @@ on the disposable copies. This does not measure normal commit latency.
 The next detached diagnostic changes only the attempt keys relative
 to the step-only layout. Its uninstrumented trial patch SHA-256 is
 `9c80d60fbe1572c17ec92b7762a78752aa2a0727261f06c2094bc5d494265b78`.
+For the 22:13 UTC diagnostic, all seven pre-launch hashes and ten
+observer-plan entries verified. Plan SHA-256:
+`85308d16369c981ebaaff09f16f2ee09fe92e637d6ab55b113634c1bf3e38bf9`.
 
 ## SQLite snapshot deadlines `5cd61989`
 
@@ -1060,7 +1063,10 @@ total) and 888 Redis pairs (79,454 total) without new warnings,
 reexecutions or prefix replays. All 262 closed canaries were distinct.
 Epoch 91 added 880 PostgreSQL pairs (79,781 total) and 883 Redis
 pairs (80,337 total) without new warnings, reexecutions or prefix
-replays. All 264 closed canaries were distinct. Both epoch 92 replacement
+replays. At 23 hours, epoch 92 added 882 PostgreSQL pairs (80,663
+total) and 887 Redis pairs (81,224 total), again without new warnings,
+reexecutions or prefix replays. All 266 closed canaries were distinct.
+Both epoch 93 replacement
 workers reached readiness after the disconnected prefixes.
 The SQLite identity hour remains queued behind their benchmark lock.
 
