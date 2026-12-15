@@ -1140,5 +1140,64 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs53To54": {}
     }
+  },
+  "soak825Minutes": {
+    "postgres": {
+      "epochs": 55,
+      "elapsedSeconds": 49520.8892327,
+      "prefixSha256": "d417d4bc510cc7fe08de48ac2cda7e6b0b5d8951399d621c8139cf516533ab5f",
+      "pairs": 48135,
+      "checkpointSpans": 96325,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 56360,
+      "cleanupBatches": 2424,
+      "cleanupSkippedLocked": 102
+    },
+    "sqlite": {
+      "epochs": 55,
+      "elapsedSeconds": 49530.1274233,
+      "prefixSha256": "1057b56c44aab393c840512debba271b16c28b725ff0d788c4e6ad96428e1022",
+      "pairs": 48842,
+      "checkpointSpans": 97739,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 88861,
+      "cleanupBatches": 2474,
+      "cleanupSkippedLocked": 0,
+      "replacementLogSha256": "3660d8b639af84348e4ddafd0ea71b95033037684571f499e7270a13397f63f7",
+      "observations": [
+        {
+          "offset": 8,
+          "reception_utc": "2026-12-15T12:17:14.229062438Z",
+          "reception_monotonic_ns": 57897032834113,
+          "log_mtime_utc": "2026-12-15T12:17:14.224786283Z",
+          "text": "  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: transient_conflict_exhausted (1 in a row).",
+          "line_sha256": "ea1fc7c2511c8930eb482ab3ff1b99f2721ee7d9dad0ec2afa512ec10560a395",
+          "prefix_sha256": "54c011a761634a51a3a12c98f5731293875d3a941e55d3ef4952aa418e1a6cbc"
+        },
+        {
+          "offset": 123,
+          "reception_utc": "2026-12-15T12:17:25.749872179Z",
+          "reception_monotonic_ns": 57908553643925,
+          "log_mtime_utc": "2026-12-15T12:17:25.747809181Z",
+          "text": "  warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row).",
+          "line_sha256": "d087fe09e53cf37380d61598c94d82066595b204101dc179d6166a96d7098890",
+          "prefix_sha256": "c4c0db8ab2909da64b764e51dd3a6af4dcc5f35fe73f189159ddef1220bcbf54"
+        }
+      ]
+    },
+    "redis": {
+      "epochs": 55,
+      "elapsedSeconds": 49518.2209161,
+      "prefixSha256": "b6b33df7ffd917765a30203c4f4c3ee35c07bbe0e6baa555a4053cd6de2ed225",
+      "pairs": 48504,
+      "checkpointSpans": 97063,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 6444,
+      "cleanupBatches": 2464,
+      "cleanupSkippedLocked": 0
+    }
   }
 }

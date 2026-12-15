@@ -37,6 +37,11 @@ It was superseded at 12:12:36 UTC while waiting for dependencies.
 Exit 4 was a queue setup failure: restore and build had no exit codes,
 the test map was empty and no TRX was produced.
 
+The replacement queue started waiting at 12:24:50 UTC. Both test
+branches use absolute paths under the detached checkout and the SDK
+check runs under `global.json`. Queue receipt SHA-256:
+`0d8068e341d0503a042f3a6dc42c84eb77331630e81c59985c176941539ba8c0`.
+
 The SQLite identity-hour plan (`5986b2e70db711194bc1f2d61faa427dc19acebe5940d218877293e2f329504e`)
 matches all ten pinned source hashes at `a4ffbf87`. Its workload tree
 (`2719313c`) matches `313d5418`, but its SQLite tree (`8f9d1958`)
@@ -273,6 +278,14 @@ At 13 hours 30 minutes the epoch-52 prefixes still matched. Epochs
 recorded 142,837 pairs, 285,836 checkpoint spans, 7,228 completed
 cleanup batches and 98 locked skips, with no repeated bodies or
 prefix replays.
+
+Epoch 55 brought the total to 145,481 pairs. The SQLite replacement
+reported two consecutive presence failures: `transient_conflict_exhausted`
+then `store_unavailable`. The file observer received them at 12:17:14.229
+and 12:17:25.750 UTC, 11.521 seconds apart on its monotonic clock.
+These are log reception times, not store call durations. Both line
+and prefix hashes matched the closed log (`soak825Minutes.sqlite`).
+SQLite completed 889 pairs and 45 harness cleanup batches that epoch.
 
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
