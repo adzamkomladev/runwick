@@ -2686,5 +2686,33 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs87To87": {}
     }
+  },
+  "survivors88": {
+    "postgres": {
+      "epochs": 88,
+      "elapsedSeconds": 79237.6891605,
+      "prefixSha256": "b1b27b01178c858ec30211b01b00f8f3bb6eaffc18a0aa8ce7713a4ae1999697",
+      "pairs": 77143,
+      "checkpointSpans": 154374,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 94234,
+      "cleanupBatches": 3894,
+      "cleanupSkippedLocked": 154,
+      "workerWarningsEpochs88To88": {}
+    },
+    "redis": {
+      "epochs": 88,
+      "elapsedSeconds": 79227.9746512,
+      "prefixSha256": "2ccab185b8dcf445b72c3112a5579abd657d11e1d0875689adf5e5d1624f6360",
+      "pairs": 77683,
+      "checkpointSpans": 155454,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 10049,
+      "cleanupBatches": 3945,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs88To88": {}
+    }
   }
 }
