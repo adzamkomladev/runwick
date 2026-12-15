@@ -616,6 +616,35 @@ and 125 PostgreSQL locked skips. Reexecutions and prefix replays
 remained at zero. All three epoch 71 replacement workers reached
 readiness; their partial work is excluded.
 
+The 420 closed worker logs through epoch 70 contain one PostgreSQL,
+15 SQLite and three Redis warnings. Reconstructing the first 384
+entries reproduced the epoch-64 digest above. The full 420-entry
+manifest, sorted by relative filename in the same format, hashes to
+`04301add1b78402cbf16b75d0b46af78803b0aa28024e2ad629854f2190b6961`.
+
+To check canary identity across stores against recorded ledger prefixes:
+
+```sh
+python3 eng/bench-compare/wf-soak-canaries.py "$soak_root" \
+  docs/reports/evidence/workflows-post-base/candidate-7990cf4b.json --epochs 70
+```
+
+The workload records `startedUtc` before launching the first worker.
+After that worker disconnects from the collector, `StartAsync` allocates
+the canary ID with `Guid.CreateVersion7()`. The checker compares its
+millisecond timestamp with that epoch's start and, when available, the
+next start. The interval includes worker setup; it does not measure
+store latency. The check rejects a reused canary even when each store
+ledger is internally consistent. It does not prove which physical
+database served a worker or whether the final pruning checks passed.
+
+As a separate check on the original host, all 210 `before-N.log`
+modification times followed their canary ID timestamps. For epoch 70,
+which has no subsequent start in this prefix, the differences were
+19,931 ms on PostgreSQL, 8,059 ms on SQLite and 14,630 ms on Redis.
+File copies may change modification times, so the portable checker
+does not depend on them.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
