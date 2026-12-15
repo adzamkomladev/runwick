@@ -535,6 +535,37 @@ public sealed class SqliteStoreTests
 
     [Fact]
     [Trait("Case", "SQL-02")]
+    public async Task Exhausted_dispatch_lock_retries_leave_no_job_or_receipt_and_allow_same_operation_retry()
+    {
+        var (f, c) = await OpenAsync("sql02busy");
+        await using var _ = f;
+        var runner = c.Services.GetRequiredService<SqRunner>();
+        var prepared = c.Prepared.Prepare(new PingJob("busy"));
+        var before = runner.BusyConflicts;
+
+        // Keep the lock until the public dispatch has returned, independent of scheduler delays.
+        using (var holder = Raw(f))
+        using (var transaction = holder.BeginTransaction(deferred: false))
+        {
+            var failure = await Assert.ThrowsAsync<StoreUnavailableException>(() => c.Prepared.DispatchAsync(prepared, Ct));
+            var refusal = Assert.IsType<StoreNotAppliedException>(failure.InnerException);
+            Assert.Equal("transient_conflict_exhausted", refusal.Code);
+            Assert.Equal(5, Assert.IsType<SqliteException>(refusal.InnerException).SqliteErrorCode);
+            Assert.Equal(4L, runner.BusyConflicts - before);
+        }
+
+        Assert.Empty((await f.ReadCommittedSnapshot()).Model.Jobs);
+        Assert.Equal(DispatchResolutionStatus.NotObserved, (await c.Prepared.ResolveAsync(prepared.OperationId, Ct)).Status);
+        var receipt = await c.Prepared.DispatchAsync(prepared, Ct);
+        Assert.Equal(DispatchDisposition.Created, receipt.Disposition);
+        Assert.Equal(prepared.OperationId, receipt.OperationId);
+        Assert.Equal(receipt, await c.Prepared.DispatchAsync(prepared, Ct));
+        Assert.Equal(receipt, (await c.Prepared.ResolveAsync(prepared.OperationId, Ct)).Receipt);
+        Assert.Single((await f.ReadCommittedSnapshot()).Model.Jobs);
+    }
+
+    [Fact]
+    [Trait("Case", "SQL-02")]
     public async Task A_held_write_lock_delays_the_command_which_applies_once_after_release_or_expires()
     {
         var (f, c) = await OpenAsync("sql02");

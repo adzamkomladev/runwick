@@ -860,7 +860,37 @@ returned error 5, `database is locked`, on `BEGIN IMMEDIATE` in
 `SqRunner.BeginWrite`. The dispatch surfaced `transient_conflict_exhausted`
 before the harness recorded a pending job ID or started its paired
 workflow. The worker did not report final body or checkpoint counts.
-The partial row is excluded from all closed totals. No retry ran.
+The partial row is excluded from all closed totals. The harness did
+not retry or restart the failed workload.
+
+The counters locate the refusal at ordinary offer **73,682**:
+72,869 closed pairs + 812 partial pairs + one failed send matches
+`spans:send`. The paired workflows plus 83 canaries account for all
+73,764 workflow start spans. The earlier `12e98b76` failure occurred
+one operation later in the loop, at workflow start.
+
+The frozen source implies **four provider attempts** for this send.
+`JobDispatcher.SendAsync` passed the epoch token directly to the store
+(line 188). `SqRunner.WithRetriesCoreAsync` retries a busy write up to
+three times; expiry instead returns `command_expired`. Cancellation
+could also stop retries early, but the same cancelled token would map
+the refusal to `OperationCanceledException` in `JobDispatcher.Translate`,
+not the observed `StoreUnavailableException`. The four attempts are
+inferred from those branches, not individually timed. Only the final
+error identifies `BEGIN IMMEDIATE`; the trace cannot establish that
+one transaction held the lock continuously.
+
+The new SQL-02 test
+`Exhausted_dispatch_lock_retries_leave_no_job_or_receipt_and_allow_same_operation_retry`
+held an independent SQLite write transaction until the prepared dispatch
+returned. It observed four busy conflicts, error 5 and the same public
+refusal. After release the store contained no job and resolution returned
+`NotObserved`. Retrying the prepared operation created one job; replay
+and resolution returned its original receipt. Release passed 1/1 in
+9.846 s, exit 0, TRX SHA-256
+`557e0d8cf04d95dac201a1ab78c27468c0eaf5e4d24f3c5c4ac7345daa3ff865`.
+This verifies the refusal and recovery contract under a controlled
+lock. It does not resolve the soak's availability failure.
 
 The observer received two `store_unavailable` presence warnings and
 one intervening `StoreNotAppliedException` retention warning at
