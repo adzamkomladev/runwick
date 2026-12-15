@@ -638,6 +638,15 @@ store latency. The check rejects a reused canary even when each store
 ledger is internally consistent. It does not prove which physical
 database served a worker or whether the final pruning checks passed.
 
+All **210 canaries were distinct** through epoch 70. Start-to-ID
+intervals were 919–2,848 ms on PostgreSQL, 556–1,407 ms on SQLite
+and 724–2,291 ms on Redis. Ten mutated copies failed for the expected
+reasons, including a reused store ledger and a duplicate ID with
+recomputed prefix hashes. A partial 71st line did not change the
+70-epoch result. Output and offline results SHA-256, respectively:
+`668b81df1eb499655d249eb92fe929a4317ad391bd198b0033f9fc6f92d4a106`,
+`7eba38466f30ed88261ba9005a5df4f3642ba1f0af312d6bebdf37845ac8388c`.
+
 As a separate check on the original host, all 210 `before-N.log`
 modification times followed their canary ID timestamps. For epoch 70,
 which has no subsequent start in this prefix, the differences were
