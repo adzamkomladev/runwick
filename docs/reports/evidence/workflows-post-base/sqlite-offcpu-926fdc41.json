@@ -1,0 +1,90 @@
+{
+  "testExit": 1,
+  "trxSha256": "60357cfca9bb5279d93e075573c322f2a4dbef868f2a8c0b48dfb4c215d7c1a0",
+  "timingSha256": "6ecd6a141a7399187ef46fb77573c964e060c650ddb1ba59dfc69fd2253895c3",
+  "markerSha256": "4b447bc58d84d20b42520fe3b9472af036947a53ed189d835211582ba12b17d6",
+  "journalToRepeatNs": 521250736,
+  "initial": {
+    "run": "01a27b56-59d4-75b7-9906-f37c36c4104c",
+    "projection": "Metadata",
+    "start": 86496777302085,
+    "end": 86496916404029,
+    "nativeTid": 2453518,
+    "procDelta": {
+      "runtimeNs": 140333088,
+      "runnableNs": 62193,
+      "slices": 2,
+      "readBytes": 0,
+      "syscr": 1934,
+      "rchar": 7880192
+    },
+    "outerSlackNs": 865131,
+    "outcome": "ok",
+    "failurePhase": "none",
+    "statementTimeout": false,
+    "callbackNs": 139101944,
+    "threadCpuNs": 138161329,
+    "phasesNs": {
+      "head": 2578187,
+      "attributes": 151748,
+      "steps": 55017237,
+      "attempts": 79051125,
+      "waits": 196965
+    },
+    "otherCallbackNs": 2106682,
+    "markerIntervalNs": 149505241,
+    "outsideCallbackNs": 10403297
+  },
+  "repeat": {
+    "run": "01a27b56-59d4-75b7-9906-f37c36c4104c",
+    "projection": "Metadata",
+    "start": 86688304367226,
+    "end": 86689373355703,
+    "nativeTid": 2453518,
+    "procDelta": {
+      "runtimeNs": 256112738,
+      "runnableNs": 47247100,
+      "slices": 387,
+      "readBytes": 2220032,
+      "syscr": 411,
+      "rchar": 1659379
+    },
+    "outerSlackNs": 374482,
+    "outcome": "error",
+    "failurePhase": "steps",
+    "statementTimeout": true,
+    "callbackNs": 1068988477,
+    "threadCpuNs": 255841751,
+    "phasesNs": {
+      "head": 1595640,
+      "attributes": 7094690,
+      "steps": 1060289012
+    },
+    "otherCallbackNs": 9135,
+    "markerIntervalNs": 1108902359,
+    "outsideCallbackNs": 39913882
+  },
+  "witnessSha256": "a6ded24de16f2ace932670048dab59ca3d7aa68f3c26b9e8d95ec83cc885a686",
+  "repeatSamples": {
+    "count": 161,
+    "states": {
+      "D": 108,
+      "R": 50,
+      "S": 3
+    },
+    "waitChannels": {
+      "folio_wait_bit_common": 107,
+      "0": 51,
+      "futex_wait_queue": 3
+    },
+    "databasePreads": 111,
+    "sampleSha256": "27b0a6d97ebf0088fc1236d75536c1164c685f5decab851774c7faf9df6741b8",
+    "totalCaptured": 166,
+    "blockedFolioDatabasePreads": 90,
+    "blockedFolioDatabasePreadsWithinSteps": 89,
+    "largestBetweenSampleGapNs": 29938729
+  },
+  "journalUtc": "2026-12-15T20:17:04.978302+00:00",
+  "manifestSha256": "2f34f102118b48a5c718dfe40e2230785992dc51ffa6b5fbc471a6cbc343d6cc",
+  "manifestFiles": 32
+}

@@ -130,23 +130,38 @@ The change reduced repeated reads in the offline fixture but did not
 prevent this timeout. The 867.049 ms gap between wall and CPU time
 cannot be attributed to I/O or scheduling from this capture alone.
 
-The next detached `926fdc41` diagnostic adds Linux `/proc/thread-self`
+The [detached off-CPU diagnostic](evidence/workflows-post-base/sqlite-offcpu-926fdc41.json)
+on `926fdc41` added Linux `/proc/thread-self`
 `schedstat` and `io` snapshots immediately outside each callback and
 records the native thread ID. The six pre-launch file hashes verified
 against manifest SHA-256
 `e58ef6d78f07d6940810bd9d88503bd3199fda3383ca4817a3e7859d256772c9`.
-The 20:13 UTC launch targets the host's next natural journal event,
-without changing maintenance or the one-second deadline. An independent
-observer checks the completed run ID before that event. A separate
-sampler targets the initial reader TID during the repeat. Discard its
-samples if the repeat uses a different reader.
+The 20:13 UTC launch left maintenance and the one-second deadline
+unchanged. An independent observer verified the completed run ID before
+the 20:17:04.978302 UTC kernel event. Both reads used native TID 2453518.
+The repeat started 521.251 ms after the journal entry. It failed in
+`SqliteDataRecord.Read` during steps (`statement_timeout`, SQLite 9).
+Test and launcher exited 1, witness and sampler exited 0, and all 32
+manifest entries verified. No retry ran.
 
-Interpret `schedstat` field two as runnable queue delay. Report the
-extra time covered by the outer samples; I/O counters include the
-observer reads on that thread. `read_bytes` counts storage reads
-charged to the thread, not time blocked or bytes for one specific file.
-Sampled wait channels and database-inode `pread64` observations can
-locate blocking but cannot partition the full interval exactly.
+| Reader measurement | Initial | Repeat |
+|---|---:|---:|
+| Callback wall (ms) | 139.102 | 1,068.988 |
+| Thread CPU (ms) | 138.161 | 255.842 |
+| Runnable queue delay (ms) | 0.062 | 47.247 |
+| Extra time bracketed by outer samples (ms) | 0.865 | 0.374 |
+| Storage reads charged to thread (bytes) | 0 | 2,220,032 |
+
+Runnable queue delay accounts for only a small part of the 813.147 ms
+wall-minus-CPU gap. Of 166 samples, 161 fell wholly inside the repeat
+callback. In 90, the sampler observed uninterruptible sleep (`D`),
+`folio_wait_bit_common` and `pread64` on the witnessed database inode
+together; 89 fell wholly inside steps. This implicates file-page waits.
+The fields were read sequentially, with gaps up to 29.939 ms between
+samples. Counts are not time shares. Thread I/O counters include the
+instrumentation and are not file-specific. These measurements do not
+isolate device latency, prove the maintenance event caused the failure,
+or attribute the earlier uninstrumented timeout.
 
 ## SQLite snapshot deadlines `5cd61989`
 
