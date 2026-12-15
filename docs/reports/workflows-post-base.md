@@ -126,6 +126,14 @@ diagnostic hashes matched; TRX SHA-256
 `47383f4c04802b4922de831f49926c7ec9c62d1013bea38a120377324f2d59c0`,
 marker log `d2d94c8057f48e77bb1e92e10a41e8adecc07ba033886593135cd1020289e08f`.
 
+In a separate Release diagnostic on `7990cf4b`, a peer acquired
+`BEGIN IMMEDIATE` and held the SQLite writer for four seconds. After
+the peer confirmed acquisition, the original one-second metadata
+read returned 10,000 steps and 10,000 attempts in 163.892 ms. The peer
+replied at 4,005.042 ms. The test passed once and all four artifact
+hashes matched (TRX `05ed94d11d379ff4cf2244ba070de43b462e6a3d22ab7c33ca22f160cc0fa270`).
+The held writer alone did not reproduce the timeout on this WAL snapshot.
+
 A separate Debug fixture on `7990cf4b` expanded one real successful
 step and attempt to 10,000 of each, retaining usage JSON. All 12
 `ReadRunMetadataAsync` calls returned both counts under the original
@@ -287,7 +295,14 @@ These are log reception times, not store call durations. Both line
 and prefix hashes matched the closed log (`soak825Minutes.sqlite`).
 SQLite completed 889 pairs and 45 harness cleanup batches that epoch.
 
-The first code does not prove that all three retries ran. SQLite's
+At 14 hours all 56 epochs per store reconciled against the epoch-55
+prefixes. Epoch 56 added 2,625 pairs without worker warnings. The
+cumulative totals were 148,106 pairs, 296,380 checkpoint spans,
+7,495 cleanup batches and 105 locked skips, with no reexecutions or
+prefix replays.
+
+Epoch 55's `transient_conflict_exhausted` does not prove that all
+three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
 transaction only while the call token is live. A busy exception after
 token cancellation but before the store deadline also maps to
