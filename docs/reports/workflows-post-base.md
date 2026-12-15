@@ -149,6 +149,24 @@ No bodies reexecuted or replayed the disconnected prefix. PostgreSQL
 recorded three more locked cleanup skips, ten in total. The 24-hour
 duration, final pruning checks and manifest remain outstanding.
 
+At [10 hours 30 minutes](evidence/workflows-post-base/candidate-7990cf4b.json),
+all three two-hour ledger prefixes still matched. The next 102 epochs
+matched their worker logs and the frozen epoch rules. Through epoch 42,
+PostgreSQL completed 36,774 pairs, SQLite 37,290 and Redis 37,070.
+The 111,134 pairs and 126 canaries accounted for 222,394 checkpoint
+spans, with zero reexecutions or prefix replays. The harness completed
+5,625 cleanup batches and recorded 69 locked skips, all on PostgreSQL.
+
+**SQLite retention warning.** The replacement worker in epoch 31
+reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
+event 1501). The worker's `RetentionLoop` schedules backoff independently
+of `WorkflowSoak.CleanupAsync`. The latter completed 45 batches and
+1,670 rows that epoch. Those counts do not prove the worker retried
+successfully. The warning gives no underlying store code. The evidence
+also preserves SQLite presence failures (31, 39), control-wait pressure
+stops on SQLite (42) and Redis (39), and producer health cancellations
+on PostgreSQL (42) and Redis (26). Final pruning remains unverified.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete

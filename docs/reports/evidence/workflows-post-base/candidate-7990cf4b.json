@@ -623,5 +623,86 @@
       "cleanupBatches": 358,
       "cleanupSkippedLocked": 0
     }
+  },
+  "soak630Minutes": {
+    "postgres": {
+      "epochs": 42,
+      "elapsedSeconds": 37814.0191382,
+      "prefixSha256": "ade2785b82607f1d2097f9bc9abbbe1538385ed0f42606454c74dde8732f608f",
+      "pairs": 36774,
+      "checkpointSpans": 73590,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 40750,
+      "cleanupBatches": 1851,
+      "cleanupSkippedLocked": 69,
+      "workerWarningsEpochs9To42": {
+        "after-42.log": {
+          "sha256": "d4e16fca281603a9be07f1af635a0e523b4dad4e0f08798f643bf2392c967487",
+          "warnings": [
+            "warn: Runwick.RunwickHealthService[1701] Store unavailable for role producer: OperationCanceledException."
+          ]
+        }
+      }
+    },
+    "sqlite": {
+      "epochs": 42,
+      "elapsedSeconds": 37822.4689181,
+      "prefixSha256": "2930345028e74e3f56128b5320d025c1c5297d334e736cb0316b6c394efadd7b",
+      "pairs": 37290,
+      "checkpointSpans": 74622,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 66396,
+      "cleanupBatches": 1889,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs9To42": {
+        "after-31.log": {
+          "sha256": "affed8510f02253460c5711eec61a504fe9afaf02ecffcc69a982834f859eaee",
+          "warnings": [
+            "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+            "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException."
+          ]
+        },
+        "after-39.log": {
+          "sha256": "14301ba315dc2d504df8958d57720ba46eb779f53a8d639b436a9fa0e13b1011",
+          "warnings": [
+            "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+          ]
+        },
+        "after-42.log": {
+          "sha256": "5dd29f8560c089b3f49411688d001b5f1e0c5b1d7675c7acd17727e9332c1fdc",
+          "warnings": [
+            "warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1346 ms)."
+          ]
+        }
+      }
+    },
+    "redis": {
+      "epochs": 42,
+      "elapsedSeconds": 37809.8334741,
+      "prefixSha256": "68af8265871d388b2f85035da752e162a6ef9d8e0857045033527fa77d6506c9",
+      "pairs": 37070,
+      "checkpointSpans": 74182,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 4745,
+      "cleanupBatches": 1885,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs9To42": {
+        "after-26.log": {
+          "sha256": "61d616a417850d9df8468b32cb0883f53fc6bbf4564cc85c9de8b27f61964bb6",
+          "warnings": [
+            "warn: Runwick.RunwickHealthService[1701] Store unavailable for role producer: TaskCanceledException."
+          ]
+        },
+        "after-39.log": {
+          "sha256": "01d54a7ded7f4d0653efbc03156a44eacff4a3a19f6a7943edb907e24ac5567f",
+          "warnings": [
+            "warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1322 ms)."
+          ]
+        }
+      }
+    }
   }
 }
