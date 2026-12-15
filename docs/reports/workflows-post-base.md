@@ -54,6 +54,14 @@ the product and test diff in `926fdc41` byte for byte. TRX SHA-256:
 `8f5929b4e95857247eef705de6c2c6c3b8dcdf76b93b5251beec0a166f67e032`.
 This selection did not exercise the paired natural-maintenance read.
 
+The separate instrumented `926fdc41` diagnostic is scheduled for
+17:13 UTC on 15 December, with a 17:21 cutoff. The independent
+observer bound to the launcher, and its exit watcher held the matching
+process descriptor. The measured steps phase includes the managed sort.
+All 20 launch manifest entries verified; manifest SHA-256
+`b448a718eaf708dd8ad75b380c89a0c1f0a6a3ad13f4981820c49c5d5a484286`.
+The prebuild and observer receipts are pinned before execution.
+
 ## SQLite snapshot deadlines `5cd61989`
 
 On detached `aab2032d`, cancelling the snapshot deadline between
@@ -697,6 +705,13 @@ after the same kernel journal entry as the separate phase diagnostic.
 Both warning lines, prefixes, inode and closed log hashes matched.
 The soak ran `7990cf4b` against a different database. Reception times
 do not establish a common cause or a retry outcome.
+
+At 18 hours, all three stores closed epoch 72. PostgreSQL reached
+63,036 pairs, SQLite 63,950 and Redis 63,509. The 2,660 new pairs
+brought the total to 190,495 with 381,206 checkpoint spans, 9,641
+cleanup batches and 128 locked skips. All 216 canaries were distinct.
+There were no new warnings, reexecutions or prefix replays. All three
+epoch 73 replacement workers reached readiness.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
