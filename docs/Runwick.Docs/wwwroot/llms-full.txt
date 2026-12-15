@@ -2362,6 +2362,8 @@ A checkpoint is the step result committed to the Runwick store. Compare the two 
 
 **After the checkpoint**, replay reads the charge ID. **Before the checkpoint**, the step can call the provider again. Pass `step.IdempotencyKey` to a provider that remembers it across retries. The key alone cannot prevent a second charge.
 
+If you're investigating a possible double charge, check the provider's transaction IDs for the order. Two requests with the same key can return the same transaction ID. A single saved step tells you which result Runwick kept, not how many payments the provider processed.
+
 ## The one rule
 
 <Callout type="warning" title="Side effects go in steps">
@@ -4885,7 +4887,7 @@ Per-mount schemes are useful when the JSON API uses bearer tokens for machine cl
 
 ## Order with your own Inertia app
 
-The dashboard is built on Inertia.Net. Runwick tests it with Inertia.Net 1.13.5. If your app also uses Inertia, map the dashboard **before** your own `UseInertia()`:
+The dashboard is built on Inertia.Net. Runwick tests it with Inertia.Net 1.13.8. If your app also uses Inertia, map the dashboard **before** your own `UseInertia()`:
 
 ```csharp
 app.UsePathBase("/ops");

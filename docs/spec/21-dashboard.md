@@ -8,7 +8,7 @@ SP-024 ships `Runwick.Dashboard`: a web UI for people who run Runwick. It shows 
 
 - **No second backend.** Every page reads through `IManagementSession` (16), in the same process. The dashboard adds one read (scaling history, §6). Everything else already exists.
 - **Same login, same permissions.** The dashboard uses the authentication schemes, grant mapping and actor mapping of `AddRunwickManagement` (16 §5). A page or button is shown only when the caller's grants allow it, and the server checks again on every request.
-- **Built on the spike.** Each dashboard mount is an Inertia.Net 1.13.5 named mount. Runwick keeps the six pieces the spike had to add (sp-023, "Gaps Runwick still covers"). The React client is built ahead of time and embedded in the package. Users never need Node.
+- **Built on the spike.** Each dashboard mount is an Inertia.Net 1.13.8 named mount. Runwick keeps the six pieces the spike had to add (sp-023, "Gaps Runwick still covers"). The React client is built ahead of time and embedded in the package. Users never need Node.
 - **Embedded or standalone.** Embedded: mounted at a path inside an existing ASP.NET Core app. Standalone: an app that has only Runwick, management and the dashboard, with no worker or scheduler. The code is the same.
 - **Polling only.** Pages refresh by polling, at most every 5 s, paused when the tab is hidden. There is no live push channel in v1.
 
@@ -16,6 +16,7 @@ Not in SP-024: server-side rendering, a live push channel (SSE or WebSocket), qu
 
 ## Changes
 
+- (2026-12-15) **Inertia.Net 1.13.5 → 1.13.8** for the dashboard, sample host, tests and docs site. The [adapter release](https://github.com/adzamkomladev/Inertia.Net/releases/tag/v1.13.8) fixes handling of double-slash paths in page URLs and dotted error keys. The embedded React/core client stays at 3.11.0.
 - (2026-12-12, B8 coverage, browser flakes 3) A page drawn as a navigation skeleton (§4.3) sends no requests of its own: the workflow run page's one-time loads of `history` and `analysis` ran from its skeleton too, as partial reloads of the page still on screen (for example the Workflows list), which has no such prop; the server answered 403 as the partial-reload rule requires (§3, sp-023 gap 5), and Inertia covered the page with its error dialog. The rule and the server are unchanged. The client, `dist/` and `source.sha256` are rebuilt.
 - (2026-12-12, B8 coverage, browser flakes 2) An Inertia request that fails at the network level and has no handler of its own (deferred props, prefetches, page visits) is now handled once for the whole client and leaves the page as it was; before, a request aborted by the page unloading surfaced in WebKit as an unhandled `HttpNetworkError`. The client, `dist/` and `source.sha256` are rebuilt.
 - (2026-12-12, B8 coverage, browser flakes) A command waits for any poll already in flight before it posts (at most 3 s); before, Inertia aborted that poll when the command's visit started, and WebKit logs an aborted request as "XMLHttpRequest cannot load … due to access control checks", which Playwright reports as a page error. A dialog opened from page state returns focus on close to its opener, or, when a poll re-rendered the page and replaced the opener, to the element with the opener's test ID. The client, `dist/` and `source.sha256` are rebuilt.
@@ -81,7 +82,7 @@ Not in SP-024: server-side rendering, a live push channel (SSE or WebSocket), qu
 |---|---|
 | Project | `src/Runwick.Dashboard/Runwick.Dashboard.csproj`, packable, `net10.0` |
 | Runwick dependency | `Runwick.AspNetCore` only (00 §6) |
-| External dependency | Inertia.Net 1.13.5 (raised from 1.10.4 on 2026-12-12, from 1.9.4 on 2026-12-03, from 1.7.0 on 2026-11-17; contentHash pinned in `packages.lock.json`) |
+| External dependency | Inertia.Net 1.13.8 (raised from 1.13.5 on 2026-12-15, from 1.10.4 on 2026-12-12, from 1.9.4 on 2026-12-03, from 1.7.0 on 2026-11-17; contentHash pinned in `packages.lock.json`) |
 | Embedded resources | `dist/**`, logical name `runwick-dashboard/{path}` |
 | Client source | `src/Runwick.Dashboard/ClientApp/` (not packed) |
 | Namespaces | `Runwick.Dashboard` for types; extension methods in `Microsoft.Extensions.DependencyInjection` and `Microsoft.AspNetCore.Builder`, as `Runwick.AspNetCore` does |
@@ -294,7 +295,7 @@ Rules for every page:
 
 ### 4.3 Prop kinds
 
-Props use Inertia.Net 1.13.5's factories; the permission check of §3.6 runs first on every request.
+Props use Inertia.Net 1.13.8's factories; the permission check of §3.6 runs first on every request.
 
 | Page | Prop | Kind |
 |---|---|---|
