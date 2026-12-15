@@ -237,11 +237,7 @@ end
 function M.decide()
   local p = U.jget('retention', 'p:' .. CLASS) or {}
   local td = today()
-  if ARGS(2) == 'fail' then
-    p.err, p.erra, p.df = string.sub(ARGS(5), 1, 64), NOW, (p.df or 0) + 1
-    U.jset('retention', 'p:' .. CLASS, p)
-    return U.applied({ status = 'failed', rows = 0, complete = false, caughtUp = false })
-  end
+  local failed = ARGS(2) == 'fail'
   -- The workflow runs the detail class expired since the last batch (each expiry counted itself in wf:ix:sweep under its UTC day,
   -- 24 §17.6) join this batch's progress and are consumed here, so an interruption between the two loses no count; one from before
   -- today belongs to its encoded day, even across several interrupted batches.
@@ -249,7 +245,13 @@ function M.decide()
   local wfield = CLASS == 'job_detail_completed' and 'n:completed:' or CLASS == 'job_detail_failed' and 'n:failed:' or nil
   local extra, earlier, closed = 0, 0, {}
   if p.day and p.day < td then closed[p.day] = 0 end
-  if wfield then
+  if failed then
+    -- Close only the progress day. Include its committed workflow expiries
+    -- in the same audit, leaving every other field for the next sweep.
+    if wfield and p.day and p.day < td then
+      closed[p.day] = tonumber(U.hget('wf:ix:sweep', wfield .. U.S(p.day))) or 0
+    end
+  elseif wfield then
     local h = redis.call('HGETALL', P .. 'wf:ix:sweep')
     for i = 1, #h, 2 do
       if string.sub(h[i], 1, #wfield) == wfield then
@@ -282,6 +284,12 @@ function M.decide()
       details = { batches = current and p.db or 0, day = ymd(day), failures = current and p.df or 0, rows = (current and p.dr or 0) + rows } })
   end
   p.tr, p.pr = (p.tr or 0) + earlier, (p.pr or 0) + earlier
+  if failed then
+    if p.day ~= td then p.dr, p.db, p.df, p.day = 0, 0, 0, td end
+    p.err, p.erra, p.df = string.sub(ARGS(5), 1, 64), NOW, (p.df or 0) + 1
+    U.jset('retention', 'p:' .. CLASS, p)
+    return U.applied({ status = 'failed', rows = 0, complete = false, caughtUp = false })
+  end
   WF_WORKED = ARGS(8) == '1'
   local rows = math.min(tonumber(ARGS(3)), 100)
   local extraDone = (ARGS(7) or '1') ~= '0' and #days <= dayLimit

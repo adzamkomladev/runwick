@@ -243,6 +243,48 @@ the corrected invocation used the local package cache. All five artifact
 hashes matched, including the TRX SHA-256
 `b76ee6de61b21e863a4540a035de7dae0a7d64b3ac63b9bce3b62a5cee5575e6`.
 
+### Cleanup errors across a UTC day boundary
+
+A separate [worker retry test](../../tests/Runwick.Contract.Tests/RetentionCleanupContractTests.cs)
+injected a single pre-commit failure into the first cleanup batch.
+On detached `7990cf4b`, both SQLite and PostgreSQL recorded one
+worker failure and a later catch-up timestamp for the same class,
+but reported `TodayFailures = 0` instead of 1. No test code issued
+the retry. This proves automatic recovery for this injected fault,
+not the outcome of the cancelled-call hypothesis for epoch 31.
+
+The failure writer incremented a counter without setting its UTC
+summary date. With no prior success, the read hid the counter and
+the retry reset it. With an older summary date, the failure could
+instead enter the previous day's audit. The SQL fixes share the
+progress lock and day rollover with successful cleanup, then record
+the failure without advancing the cursor, batch timestamp or row count.
+The rollover fixture preserves yesterday's five rows, two batches
+and three failures in one audit record and credits only one failure
+to today. The ongoing `7990cf4b` soak predates these fixes.
+
+[Release results and TRX hashes](evidence/workflows-post-base/cleanup-day.json):
+SQLite passed 12/12 contract checks. PostgreSQL passed 14/14 provider
+checks and both new tests among ten contract passes. The PostgreSQL-only
+contract invocation exited nonzero: two SQLite/Redis theories reported
+`No data found`. Provider-specific cleanup theories now skip explicitly
+when the selected store is outside their scope. With `4662bd1e`'s changes
+the cleanup class passed 3 with 2 explicit skips on PostgreSQL alone
+and 8/8 on PostgreSQL and SQLite together.
+
+Redis reproduced the same zero-instead-of-one count on `7990cf4b`
+using the cleanup script's failure operation with a backdated summary.
+The [Redis fixture](../../tests/Runwick.Redis.Tests/RedisWorkflowTests.cs)
+includes pending workflow expiries for both days. The fix reads only
+the field for the day being closed, so its two expiries join the five
+existing rows in yesterday's audit. Today's four expiries remain
+pending for a successful sweep. The first build stopped on CA2026
+before running tests; the Redis probe used SDK 10.0.403 with analyzers
+disabled. The patched Release run passed 5/5 provider cases, including
+the failure operation, interrupted expiry counts spanning 1, 3 and 16
+days, and the existing cleanup write-prefix test. The Redis contract
+run passed 10 with two SQL-only skips.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete

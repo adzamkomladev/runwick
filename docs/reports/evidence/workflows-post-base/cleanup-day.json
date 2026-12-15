@@ -1,0 +1,89 @@
+{
+  "sqlite": {
+    "original": {
+      "trxSha256": "c109dae634f987701c130f31edb74f3cb8cb5110396a69961e22bad6a2682e50",
+      "passed": 0,
+      "failed": 1,
+      "probes": {
+        "Runwick.Sqlite.Tests.QueuedRetentionProbe.FirstCleanupFailureSurvivesAutomaticWorkerRetry": "Assert.Equal() Failure: Values differ\nExpected: 1\nActual:   0"
+      }
+    },
+    "patched": {
+      "trxSha256": "e4e9861a22e29ed1b498789d537f037abfb4002d00de9ac5417e614c2262d1b4",
+      "passed": 12,
+      "failed": 0,
+      "probes": {
+        "Runwick.Contract.Tests.RetentionCleanupContractTests.FirstCleanupFailureSurvivesAutomaticWorkerRetry(kind: Sqlite)": "Passed",
+        "Runwick.Contract.Tests.RetentionCleanupContractTests.FailureClosesPriorDayWithoutCreditingACompletedBatch(kind: Sqlite)": "Passed"
+      }
+    }
+  },
+  "postgres": {
+    "original": {
+      "trxSha256": "0c70f40b6b724e6528409717f6e66ab914f0104cca3553694006d99d13117547",
+      "passed": 0,
+      "failed": 2,
+      "probes": {
+        "Runwick.Contract.Tests.RetentionCleanupContractTests.FailureClosesPriorDayWithoutCreditingACompletedBatch(kind: Postgres)": "Assert.Equal() Failure: Values differ\nExpected: Tuple (0, 0, 1)\nActual:   Tuple (0, 0, 0)",
+        "Runwick.Contract.Tests.RetentionCleanupContractTests.FirstCleanupFailureSurvivesAutomaticWorkerRetry(kind: Postgres)": "Assert.Equal() Failure: Values differ\nExpected: 1\nActual:   0"
+      }
+    },
+    "postgresPatched": {
+      "trxSha256": "142ec8b28ea5f7bd41dcaea403bdfb5ed47973fbb812d0c7abe0b72ec1bc9029",
+      "passed": 14,
+      "failed": 0,
+      "discoveryFailures": [],
+      "probes": {}
+    },
+    "contractPatched": {
+      "trxSha256": "cb4f5b42c13d695e08fd30d18a66afdc14835686e18c7991329f9f6b09d47721",
+      "passed": 10,
+      "failed": 2,
+      "discoveryFailures": [
+        "Runwick.Contract.Tests.RetentionCleanupContractTests.Cln01_two_processes_share_a_class_and_their_batches_add_up",
+        "Runwick.Contract.Tests.RetentionCleanupContractTests.Cln03_a_failed_batch_records_its_error_and_the_next_resumes_without_double_counting"
+      ],
+      "probes": {
+        "Runwick.Contract.Tests.RetentionCleanupContractTests.FailureClosesPriorDayWithoutCreditingACompletedBatch(kind: Postgres)": "Passed",
+        "Runwick.Contract.Tests.RetentionCleanupContractTests.FirstCleanupFailureSurvivesAutomaticWorkerRetry(kind: Postgres)": "Passed"
+      }
+    }
+  },
+  "scopedCleanupTheories": {
+    "postgres": {
+      "trxSha256": "2b75af98f6a5c5efd4ea918a3bd941cab8ee6be0a81245a55086d45af86e6e4f",
+      "passed": 3,
+      "skipped": 2,
+      "failed": 0
+    },
+    "postgresAndSqlite": {
+      "trxSha256": "32f0573f2a77da08931820da7e222eda8dbc5127ef2085727461c152ece849c9",
+      "passed": 8,
+      "skipped": 0,
+      "failed": 0
+    }
+  },
+  "redis": {
+    "providerPatched": {
+      "trxSha256": "0ecf6797ce20817fbabe3461460be36066aceb7db6b1f7c13e71afd242ab6b68",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "contractPatched": {
+      "trxSha256": "17eff462e8587fbd83d1418408848d83f78391eba848ef3308b0ac9073b2d37e",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 2
+    },
+    "original": {
+      "trxSha256": "5976ade9c476d3933f3c7d419676e5a6a527749abc44cedd6b4842ace7cc8ad3",
+      "passed": 0,
+      "failed": 1,
+      "probes": {
+        "Runwick.Redis.Tests.RedisWorkflowTests.Failure_rolls_over_progress_without_losing_pending_workflow_expiries": "Expected: (0, 0, 1)\nActual:   (0, 0, 0)"
+      }
+    }
+  },
+  "base": "7990cf4b99174c78f2aa12bd3d4e2625ec808e4b"
+}

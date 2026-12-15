@@ -971,6 +971,43 @@ public sealed class RedisWorkflowTests
         Assert.Equal(0L, await db.HashLengthAsync(RedisServer.Key(f.Application, "wf:" + run.Value.ToString("N") + ":r")));
     }
 
+    [Fact]
+    [Trait("Case", "WF-REDIS-RETENTION")]
+    public async Task Failure_rolls_over_progress_without_losing_pending_workflow_expiries()
+    {
+        await using var f = await Start("wf_retfailed");
+        await using var w = Host(f, new SuiteScripts());
+        Assert.Null(await Client(w).GetAsync(new WorkflowRunId(Guid.CreateVersion7())));
+        var store = (RedisStore)w.Services.GetRequiredService<IRunwickStore>();
+        var db = (await RedisServer.AdminAsync()).GetDatabase();
+        var today = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 86_400_000;
+        var sweep = RedisServer.Key(f.Application, "wf:ix:sweep");
+        const string recordClass = RecordClasses.JobDetailCompleted;
+        await db.HashSetAsync(RedisServer.Key(f.Application, "retention"), "p:" + recordClass,
+            new JsonObject { ["day"] = today - 1, ["dr"] = 5, ["tr"] = 5, ["db"] = 2, ["df"] = 3 }.ToJsonString());
+        await db.HashSetAsync(sweep, $"n:completed:{today - 1}", 2);
+        await db.HashSetAsync(sweep, $"n:completed:{today}", 4);
+        var reply = await store.Runner.WriteAsync(
+            new RxOp(f.Application, Guid.CreateVersion7(), Operations.CleanupBatch, DateTimeOffset.UtcNow.AddSeconds(30), null, RxLane.Background, 'n'),
+            RxScript.Write("cleanup"), [recordClass, "fail", 0, 0, "store_unavailable", RedisStore.RetDefaultHours], Ct);
+        Assert.True(reply.HasValue);
+        async Task<RetentionClassProgress> Read() =>
+            (await store.GetRetentionAsync(f.Application, Ct)).Value.Classes.Single(p => p.RecordClass == recordClass);
+        var failed = await Read();
+        Assert.Equal((0L, 0, 1), (failed.TodayRows, failed.TodayBatches, failed.TodayFailures));
+        Assert.Null(failed.LastBatchAt);
+        var limits = new CleanupLimits(500, 64 * 1024, TimeSpan.FromSeconds(10));
+        Assert.Equal("done", (await store.RunCleanupBatchAsync(f.Application, recordClass, limits, Ct)).Status);
+        var recovered = await Read();
+        Assert.Equal((11L, 4L, 1, 1), (recovered.TotalRows, recovered.TodayRows, recovered.TodayBatches, recovered.TodayFailures));
+        var session = w.Services.GetRequiredService<IManagementSession>();
+        var admin = new ManagementCaller(new ManagementActor("ops@example.test", null, "test"), [.. ManagementPermissions.All.Select(p => new ManagementGrant(p))]);
+        var audit = await session.ListAuditAsync(admin, new AuditQuery("application", recordClass), Ct);
+        var summary = Assert.Single(audit.Items, e => e.Operation == "RetentionSummary");
+        Assert.Equal(7, (int)summary.Details["rows"]!);
+        Assert.Equal(3, (int)summary.Details["failures"]!);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
