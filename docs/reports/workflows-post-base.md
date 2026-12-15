@@ -1271,16 +1271,24 @@ link while keeping the audit and history consistent with each other.
 These are offline fixtures, not a live four-decision drill. Results
 SHA-256: `82e72f27119201ab15a183b7c8aa7561e3381c2b5c05981fc4b47c741d373b76`.
 
-The PostgreSQL checkpoint drill on `aab2032d` with harness `90862f20`
-passed 44/44 gates. Its seven bulk responses reconciled four derived
-command IDs, five replays and three audited decisions in legacy mode.
-The pause and resume audits recorded revisions 7→8→9. Cancellation
-returned revision 12 and a later read showed `cancelled` at 14. The
-later read cannot substitute for the missing cancellation audit.
-Of 322 network calls in 130 trace files, none targeted a non-loopback
-address or DNS. The local receiver counted 151 metric and 30 trace
-requests. PostgreSQL summary SHA-256:
-`f47126cd61d7b4ad27976f2538b5d043192d377ec1c179a3158ae6d7bb9623c5`.
+The checkpoint drill on `aab2032d` with harness `90862f20` exited
+zero, **132/132** gates. Rechecking all 399 trace files found 966
+network calls and no non-loopback or DNS attempts. Local OTLP counts
+are requests, not individual metrics or spans.
+
+| Store | Gates | Trace files | Calls | OTLP metrics / traces | Summary SHA-256 |
+|---|---:|---:|---:|---:|---|
+| PostgreSQL | 44/44 | 130 | 322 | 151 / 30 | `f47126cd61d7b4ad27976f2538b5d043192d377ec1c179a3158ae6d7bb9623c5` |
+| SQLite | 44/44 | 139 | 321 | 152 / 32 | `101a781920abdd22cdb37be92946533c189da913a0f598316baebdc19eb463ff` |
+| Redis | 44/44 | 130 | 323 | 151 / 28 | `6d8f6da6aad1c247024bfb3dd462fae4d955d81d63a1acfd91701e725e5629d3` |
+
+On each store, seven bulk responses reconciled four applied command
+IDs, five replays and three audited decisions in legacy mode. Separately,
+both stale command IDs matched their batch and run; both submissions
+of each returned identical `stale_revision` results. PostgreSQL pause
+and resume audits recorded revisions 7→8→9. Cancellation returned
+revision 12 and a later read showed `cancelled` at 14. The later
+read cannot substitute for the missing cancellation audit.
 
 The [extended consumer](evidence/workflows-post-base/wf43-operators.json)
 used packages built from `c4b08fa1` with the dashboard update in `dab20b35`.
