@@ -31,7 +31,11 @@ The full matrix and soak below belong to the earlier candidate.
 The nine-assembly Release matrix for `313d5418` (tree
 `9c89d6be3783ea4ddb572de80854b99b8b388df2`) was queued at 12:02:55 UTC
 on 15 December, after the `7990cf4b` soak and `a4ffbf87` SQLite
-identity hour in execution order. This records scheduling only.
+identity hour in execution order. The first runner used relative test
+paths from the queue directory rather than the detached checkout.
+It was superseded at 12:12:36 UTC while waiting for dependencies.
+Exit 4 was a queue setup failure: restore and build had no exit codes,
+the test map was empty and no TRX was produced.
 
 The SQLite identity-hour plan (`5986b2e70db711194bc1f2d61faa427dc19acebe5940d218877293e2f329504e`)
 matches all ten pinned source hashes at `a4ffbf87`. Its workload tree
