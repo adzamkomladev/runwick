@@ -28,6 +28,16 @@ hashes matched. Regression TRX SHA-256 before and after:
 `8da319e381e979a2afd687c03ca47b0ce121a0a02d13f43cc28d6d479c284538`.
 The queued `313d5418` matrix predates this change.
 
+On `aab2032d`, the isolated SQLite Release step-limit diagnostic passed
+once with a peer holding `BEGIN IMMEDIATE`. The one-second metadata
+read returned 10,000 steps and 10,000 attempts in 172.242 ms. All
+10,000 attempts had non-null usage. The peer was still holding the
+writer at assertion exit (178.482 ms) and replied at 4,002.579 ms.
+This confirms usage survived the reader change at the step limit.
+The original suite timeout remains unresolved. All six artifact hashes
+matched; TRX SHA-256
+`4e6ec898ed62c4debfa80ec9c13a481d53fb9add83e18f9580b6fc5430c987b6`.
+
 ## Integrated retention candidate `313d5418`
 
 The [integrated Release checks](evidence/workflows-post-base/integrated-313d5418.json)
