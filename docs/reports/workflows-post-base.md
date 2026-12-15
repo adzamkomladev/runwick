@@ -482,6 +482,12 @@ pairs, with no new worker warnings. The three verified prefixes total
 117 locked skips, with zero reexecutions or prefix replays. The
 24-hour result and final manifest are still pending.
 
+At 16h30, epoch 66 added 2,647 pairs and no worker warnings.
+PostgreSQL reached 57,769 pairs, SQLite 58,613 and Redis 58,208.
+The three ledger prefixes total 174,590 pairs, 349,378 checkpoint
+spans, 8,835 cleanup batches and 118 locked skips. Reexecutions
+and prefix replays remained at zero.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
