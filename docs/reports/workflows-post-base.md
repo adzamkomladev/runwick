@@ -466,6 +466,16 @@ logs establish only the epoch. The hourly schedule also selects the
 same phase of every fourth restart drill, so these observations cannot
 separate host maintenance from workload effects.
 
+At 16 hours, all three ledger prefixes matched through epoch 64.
+PostgreSQL completed 56,019 pairs, SQLite 56,838 and Redis 56,442:
+169,299 pairs, 338,790 checkpoint spans, 8,567 cleanup batches and
+116 locked skips. No body reexecutions or prefix replays were recorded.
+The worker checker verified 384 closed logs. Cumulative warnings were
+1 PostgreSQL, 14 SQLite and 3 Redis; none were new in epoch 64.
+SHA-256 of the filename-sorted `sha256sum` manifest using paths
+`<store>/<before|after>-<epoch>.log`:
+`9878b7c646b1c5e0a8eecfa8faa95c921f0ea36a1855a7498c4c537ac5f88714`.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
@@ -1145,6 +1155,17 @@ history, inbox and stored step results. The management/analysis selection
 passed 29/29 on each provider, excluding the opt-in million-run case.
 
 ### WF21 package upgrade, restore and rollback
+
+The earlier fixture ignored the result of its seed and post-backup
+job waits. Its workflow wait could also time out without throwing,
+and the shell accepted a forced kill after requesting a graceful stop.
+For the retained `7990cf4b` rehearsal, each store's `ids.txt` contained
+20 distinct IDs in the expected categories. The logs showed 5, 1, 15
+and 14 successful jobs at seed, smoke, upgrade and rollback respectively,
+with no failed-job or forced-shutdown markers. All eight completion
+records matched the original v1 IDs and the two distinct v2 IDs, with
+two accepted signals and two duplicate replies. These logs do not
+independently prove the timer was still parked at shutdown.
 
 The [fresh `7990cf4b` candidate](evidence/workflows-post-base/candidate-7990cf4b.json)
 passed both backup rehearsals: PostgreSQL 43/43, SQLite 43/43, Redis
