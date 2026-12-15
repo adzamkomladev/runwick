@@ -35,24 +35,30 @@ def verify(folder):
     require(group["kind"] == "all" and group["received"] == 1 and group["members"] == 2
             and stock["kind"] == "member" and stock["eventName"] == "stock"
             and stock["waitId"] and stock["waitId"] != group["waitId"], "expected only stock outstanding")
-    cases = [
+    lookup, = load(folder / "stock-lookup.json")["items"]
+    require(lookup["runId"] == run and lookup["name"] == "consumer.release"
+            and lookup["revision"] == revision and lookup["state"] == "waiting", "wrong business binding")
+    refusals = [
         ("reader", "reader", 403, "forbidden"),
         ("hidden", "elsewhere", 404, "workflow_not_found"),
         ("stale", "admin", 409, "stale_wait"),
         ("invalid", "admin", 400, "workflow_signal_type_mismatch"),
     ]
+    cases = [(route, *refusal) for route in ("run", "business") for refusal in refusals]
     require((folder / "stock-status.txt").read_text().splitlines() ==
-            [f"{case} {actor} {status}" for case, actor, status, _ in cases], "wrong refusal sequence")
-    for case, _, _, code in cases:
-        request = load(folder / f"stock-{case}.request.json")
+            [f"{route} {case} {actor} {status}" for route, case, actor, status, _ in cases], "wrong refusal sequence")
+    for route, case, _, _, code in cases:
+        prefix = f"stock-{route}-{case}"
+        request = load(folder / f"{prefix}.request.json")
+        address = dict(name="consumer.release", businessId="packed-stock") if route == "business" else {}
         payload = {"private": "invalid-stock-71f4"} if case == "invalid" else 7
         require(request == dict(eventName="stock", messageId="inventory", waitId=stock["waitId"],
-                                expectedRevision=revision - int(case == "stale"), payload=payload),
-                f"{case}: wrong signal binding")
-        response = load(folder / f"stock-{case}.response.json")
+                                expectedRevision=revision - int(case == "stale"), payload=payload, **address),
+                f"{prefix}: wrong signal binding")
+        response = load(folder / f"{prefix}.response.json")
         require(response["code"] == code and all(marker not in json.dumps(response)
-                for marker in ("invalid-stock-71f4", "packed-note-71f4")), f"{case}: wrong error or disclosure")
-        require(snapshot(load(folder / f"stock-{case}.after.json")) == initial, f"{case}: wait changed")
+                for marker in ("invalid-stock-71f4", "packed-note-71f4")), f"{prefix}: wrong error or disclosure")
+        require(snapshot(load(folder / f"{prefix}.after.json")) == initial, f"{prefix}: wait changed")
 
     def replies(action):
         target = f"--run_{run}_--event_stock" if action == "signal" else run
@@ -88,7 +94,7 @@ def verify(folder):
     ticket, = steps["items"]
     require(ticket["name"] == "ticket" and ticket["attempts"] == 1 and ticket["state"] == "succeeded",
             "ticket did not succeed once")
-    print(f"{folder.name}: {run} four refusals, inventory accepted, wake replayed, release completed")
+    print(f"{folder.name}: {run} eight refusals, inventory accepted, wake replayed, release completed")
 
 
 if __name__ == "__main__":

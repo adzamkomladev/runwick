@@ -284,7 +284,9 @@ start_release() {
   if [ "${2:-cli}" = dashboard ]; then
     run=$(dashboard_start "$input") || return 1
   else
-    run=$(cli admin workflows start consumer.release --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
+    local address=()
+    if [ "${2:-cli}" = stock ]; then address=(--business-id packed-stock); fi
+    run=$(cli admin workflows start consumer.release "${address[@]}" --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
       <<< "$input" | jq -er '.result.runId') || return 1
   fi
   wait_for_kind any >/dev/null || return 1
@@ -295,7 +297,7 @@ start_release() {
 stock_refusals() {
   # Reuse the CLI's eventual message ID. Refusals must neither advance the
   # partial group nor reserve the ID needed for the corrected delivery.
-  local url="$api/v1/workflows/$run" before after body attempt who expected code status file
+  local url="$api/v1/workflows/$run" before body
   before=$(inns curl -fsS -H 'Authorization: Bearer token-for-admin' "$url") || return 1
   body=$(jq -cse --arg run "$run" '
     select(length == 1) | .[0]
@@ -307,16 +309,30 @@ stock_refusals() {
        waitId:$stock[0].waitId, expectedRevision:.run.revision}
     | select((.waitId | type) == "string" and (.waitId | length) > 0)' <<<"$before") || return 1
   printf '%s\n' "$before" >"$dir/stock-before.json" || return 1
+  inns curl -fsS -H 'Authorization: Bearer token-for-admin' -H 'Content-Type: application/json' \
+    --data-binary '{"name":"consumer.release","businessId":"packed-stock"}' \
+    "$api/v1/workflows:lookup" >"$dir/stock-lookup.json" || return 1
+  jq -se --arg run "$run" 'length == 1 and (.[0].items | map(.runId)) == [$run]' \
+    "$dir/stock-lookup.json" || return 1
+  stock_route_refusals run "$url" "$body" && stock_route_refusals business "$url" "$body"
+}
+stock_route_refusals() {
+  local route=$1 url=$2 body=$3 after attempt who expected code status file target
+  target="$url/signal"
+  if [ "$route" = business ]; then
+    target="$api/v1/workflows:signal"
+    body=$(jq -ce '. + {name:"consumer.release",businessId:"packed-stock"}' <<<"$body") || return 1
+  fi
   while read -r attempt who expected code; do
-    file="$dir/stock-$attempt"
+    file="$dir/stock-$route-$attempt"
     jq -ce --arg attempt "$attempt" '
       if $attempt == "stale" then .expectedRevision -= 1
       elif $attempt == "invalid" then .payload = {"private":"invalid-stock-71f4"}
       else . end' <<<"$body" >"$file.request.json" || return 1
     if [ "$who" = admin ]; then sleep 2; fi
     status=$(inns curl -sS -H "Authorization: Bearer token-for-$who" -H 'Content-Type: application/json' \
-      --data-binary "@$file.request.json" -o "$file.response.json" -w '%{http_code}' "$url/signal") || return 1
-    echo "$attempt $who $status" >>"$dir/stock-status.txt" || return 1
+      --data-binary "@$file.request.json" -o "$file.response.json" -w '%{http_code}' "$target") || return 1
+    echo "$route $attempt $who $status" >>"$dir/stock-status.txt" || return 1
     [ "$status" = "$expected" ] && jq -se --arg code "$code" '
       length == 1 and .[0].code == $code and (tostring | test("packed-note-71f4|invalid-stock-71f4") | not)
     ' "$file.response.json" || return 1
@@ -347,7 +363,7 @@ finish_release() {
 }
 cli_groups() {
   local run
-  run=$(start_release 7) && finish_release refusals || return 1
+  run=$(start_release 7 stock) && finish_release refusals || return 1
   cli admin workflows steps "$run" | jq -e '.ok and [.result.items[] | select(.name == "ticket") | .attempts] == [1]'
 }
 wait_for_state() {

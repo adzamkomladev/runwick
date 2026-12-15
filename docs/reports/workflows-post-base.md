@@ -2118,8 +2118,8 @@ three fixture hashes matched the results record (SHA-256
 The live checkpoint drill launched with `1f6e403d`; it cannot verify
 this later guard.
 
-For a retained store directory, run `python3 eng/evidence/wf43-stock.py
-<store-dir>` to reconcile the four HTTP refusals with CLI evidence.
+For the earlier four-refusal captures, run the matching verifier with
+`git show 67d6b2e4:eng/evidence/wf43-stock.py | python3 - "$store_dir"`.
 The verifier uses the partial group's run ID and stock wait ID, checks
 the request bindings and subsequent wait snapshots, and follows that
 run through the accepted delivery, sleep, wake receipt and replay,
