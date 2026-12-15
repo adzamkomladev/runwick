@@ -133,6 +133,13 @@ had six locked skips across 264 completed batches, four skips in
 epoch six. Its elapsed time exceeded the original 3,948-second
 failure point. SQLite and Redis had not yet reached theirs.
 
+At [105 minutes](evidence/workflows-post-base/candidate-7990cf4b.json)
+SQLite reached 6,304 seconds, 171 seconds beyond the earlier write-lock
+failure. The seventh worker logs matched 875 PostgreSQL, 890 SQLite
+and 884 Redis pairs. PostgreSQL recorded one more locked cleanup skip.
+All 18,472 pairs through epoch seven reconciled without reexecution.
+Crossing the earlier failure time does not establish a locking fix.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
