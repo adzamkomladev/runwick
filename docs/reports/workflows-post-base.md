@@ -38,6 +38,14 @@ The original suite timeout remains unresolved. All six artifact hashes
 matched; TRX SHA-256
 `4e6ec898ed62c4debfa80ec9c13a481d53fb9add83e18f9580b6fc5430c987b6`.
 
+Qualification for `aab2032d9363f6a113ae511feabdd9602669efba` was
+queued on 15 December. All 11 process identities matched the waiter's
+open process descriptors for the earlier soak, SQLite identity hour
+and `313d5418` Release matrix. The new queue requires nine successful
+Release assemblies and 21 selection checks before starting the three
+24-hour soaks on that revision. No results yet. Queue receipt SHA-256:
+`09aaf828c968583af4cad00c6a40c130f21ac5c3d0389c4972db8b98ee3c2e2b`.
+
 ## Integrated retention candidate `313d5418`
 
 The [integrated Release checks](evidence/workflows-post-base/integrated-313d5418.json)
@@ -334,6 +342,11 @@ The six epoch-57 worker logs showed no warnings. PostgreSQL added
 877 pairs, SQLite 891 and Redis 882. The 171 closed epochs accounted
 for 150,756 pairs, 301,683 checkpoint spans, 7,629 cleanup batches
 and 105 locked skips, with zero reexecutions or prefix replays.
+
+At 14 hours 30 minutes the epoch-57 prefixes matched. Epoch 58
+added 2,636 pairs without worker warnings. Cumulative totals:
+153,392 pairs, 306,958 checkpoint spans, 7,762 cleanup batches,
+110 locked skips and no reexecutions or prefix replays.
 
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
