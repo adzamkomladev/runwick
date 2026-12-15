@@ -937,10 +937,23 @@ reader-only and between-writer samples returned null. Both writes
 committed. A missing WAL and a replaced WAL were rejected. Raw JSONL
 SHA-256 `83503e6dc1ed4c182875bf33dec4d4f8c8958da26ff933136c2db5c9bd4fab19`.
 
+A second exercise used `Runwick.Harness.Peer` with a 2,500 ms
+`holdWriter`. Its mapped Linux x64 `libe_sqlite3.so` byte-matched the
+`7990cf4b` soak library. The 233 samples showed 20 unlocked, 97 with
+the peer's PID and start ticks, then 116 unlocked. A third connection's
+zero-timeout `BEGIN IMMEDIATE` returned `SQLITE_BUSY` (5) between
+the first and last peer samples and succeeded after the peer replied.
+Both processes exited 0. Nine-file evidence manifest SHA-256:
+`abe5ac7b9949b8c93708696e506b0ce270bb52244a46eda2e551e7bd91707c82`.
+
 The common checkpoint remains 82 epochs. In `survivors83`, PostgreSQL
 reached 72,739 pairs and Redis 73,259 with no new warnings, reexecutions
-or prefix replays. Both advanced to epoch 84. The SQLite identity hour
-remains queued behind their benchmark lock.
+or prefix replays. At 21 hours, `survivors84` added 882 PostgreSQL
+pairs (73,621 total) and 884 Redis pairs (74,143 total), again with
+no new warnings, reexecutions or prefix replays. Across the two 84-row
+prefixes and SQLite's 82 rows, all 250 closed canaries were distinct.
+Both epoch 85 replacement workers reached readiness. The SQLite
+identity hour remains queued behind their benchmark lock.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
