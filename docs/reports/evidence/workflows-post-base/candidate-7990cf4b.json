@@ -795,5 +795,137 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs44To48": {}
     }
+  },
+  "packedComparisonAccess": {
+    "scriptSha256": "e0580ba22bbc9ee2e417945a71ba2cfa5a74b3fa8aa2a2ac546b21df7a5279e0",
+    "runLogSha256": "adecc64bf5c89d3101dc821563a8d88ea72b0060a9345e0a5d2f56e52b586348",
+    "passed": 128,
+    "failed": 0,
+    "shared": 2,
+    "stores": {
+      "postgres": {
+        "logSha256": "e35bdf52491052475a7cd2c57a013d892b4090b1fdb64c6965d987ff47a24544",
+        "summarySha256": "ba606a8da6a5ca6ed5e72bc4355eac6f1dac71fe7fb8c46a5f9e33cdc9db0e3f",
+        "traceFiles": 119,
+        "inetCalls": 315,
+        "externalOrDns": 0,
+        "comparisons": {
+          "admin": {
+            "runs": [
+              1,
+              1
+            ],
+            "stepChanges": [
+              "removed",
+              "contract_changed",
+              "new"
+            ],
+            "cliSha256": "7de30ed59bd09f1136918f0706d133e5e7ce7f3c1cb419915b8c07dc9b879109"
+          },
+          "reader": {
+            "runs": [
+              1,
+              1
+            ],
+            "stepChanges": [
+              "removed",
+              "contract_changed",
+              "new"
+            ],
+            "cliSha256": "4533b717c98d7b502192c71a80fc80a3799fb7a1190b39e448c67579144dd9cd"
+          },
+          "elsewhere": {
+            "runs": [
+              0,
+              0
+            ],
+            "stepChanges": [],
+            "cliSha256": "d6591ac8d26128e691e64fc48f2f4b7f9a54022f30bf18b7356a3f478f136485"
+          }
+        }
+      },
+      "sqlite": {
+        "logSha256": "302a669cc16061db4d749ae65070d569fec1bd938ab93b82c5cbf761b9a69c14",
+        "summarySha256": "e9b959e7236a8f3ee1bfeda51d6526c6ff205a43bbcbb71c874d543716b1ddd8",
+        "traceFiles": 131,
+        "inetCalls": 350,
+        "externalOrDns": 0,
+        "comparisons": {
+          "admin": {
+            "runs": [
+              1,
+              1
+            ],
+            "stepChanges": [
+              "removed",
+              "contract_changed",
+              "new"
+            ],
+            "cliSha256": "cf3b9175c3c07d52ce57bfaaab6fe54ca545ce58b775ba03d2ae621cd81b1006"
+          },
+          "reader": {
+            "runs": [
+              1,
+              1
+            ],
+            "stepChanges": [
+              "removed",
+              "contract_changed",
+              "new"
+            ],
+            "cliSha256": "a203cef52223d50393dfce2cf5c8b009486be2bd60131c92806c830808064403"
+          },
+          "elsewhere": {
+            "runs": [
+              0,
+              0
+            ],
+            "stepChanges": [],
+            "cliSha256": "98b2ce8cfffdabf32deea41e92c07686c26ca7ce5a7d7ab7d92ad4eb61c27534"
+          }
+        }
+      },
+      "redis": {
+        "logSha256": "9750b70effd81cd09192e3e71954bb63f38a23b67a5f9cd5fe45bcc69155a664",
+        "summarySha256": "7c4eb16a2275b760b3e911400dcdc93427d7a55d1a4f46adf69e4efab9a7cd44",
+        "traceFiles": 119,
+        "inetCalls": 310,
+        "externalOrDns": 0,
+        "comparisons": {
+          "admin": {
+            "runs": [
+              1,
+              1
+            ],
+            "stepChanges": [
+              "removed",
+              "contract_changed",
+              "new"
+            ],
+            "cliSha256": "07135f32994c40e61d8be43e977f9c4a061bb0cf61d478b21f3642614080d957"
+          },
+          "reader": {
+            "runs": [
+              1,
+              1
+            ],
+            "stepChanges": [
+              "removed",
+              "contract_changed",
+              "new"
+            ],
+            "cliSha256": "1157b56b26991a5f9a26c13569c8177f9ab8a37cca4e9bf06af1ea6268cf89c0"
+          },
+          "elsewhere": {
+            "runs": [
+              0,
+              0
+            ],
+            "stepChanges": [],
+            "cliSha256": "f048fc7505d1967fef050fde9eb0db8b2f3afcbdfc618e755ef56091f9546937"
+          }
+        }
+      }
+    }
   }
 }

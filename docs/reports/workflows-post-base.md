@@ -973,8 +973,18 @@ All 13 package hashes matched before and after. Redis passed 44/44
 with no rate-limit responses. Both direct URLs returned 200, 404
 and 403 for the same three identities as on PostgreSQL and SQLite.
 All 276 captured calls stayed on loopback; the local receiver counted
-121 metric and 23 trace requests. PostgreSQL and SQLite were not
-rerun with pacing.
+121 metric and 23 trace requests.
+
+The subsequent [packed comparison drill](evidence/workflows-post-base/candidate-7990cf4b.json)
+used pacing on all stores and the same 13 `7990cf4b` packages, verified
+before and after. All **128 gates passed** (two shared, 42 per store).
+For `consumer.quote` v1 versus v2, CLI, HTTP and dashboard agreed on
+each store: admin and reader saw one run per version, `legacy` removed,
+`quote` changed and `rate` added. The other queue saw zero runs on both
+sides, empty state and attention counts, and no aligned steps. All 27
+identity/transport/store assertions passed. The traces recorded 315
+PostgreSQL, 350 SQLite and 310 Redis network calls, none external or
+DNS. This drill predates the cleanup accounting fixes.
 
 [Packed consumer checks](evidence/workflows-post-base/wf43-packed.json)
 passed 30/30 on each store using `b0cd3942` with the product patches from

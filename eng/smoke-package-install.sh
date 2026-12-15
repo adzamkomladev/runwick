@@ -478,7 +478,7 @@ cli_get() { cli admin workflows get "$run" | jq -e '.result.run.state == "comple
 cli_stats() { cli admin workflows stats --name order.fulfil | jq -e '.ok and .result.total >= 1'; }
 cli_compare() { cli admin workflows compare --name order.fulfil | jq -e '.ok'; }
 compare_versions() {
-  local run v step figures
+  local run v step figures query='workflows/compare?name=consumer.quote&aVersion=1&bVersion=2'
   for v in 1 2; do
     run=$(cli admin workflows start consumer.quote --version "$v" --input - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
       <<< '{"units":3}' | jq -er '.result.runId') || return 1
@@ -488,16 +488,29 @@ compare_versions() {
   figures='.a.runs == 1 and .b.runs == 1 and .a.durations == 1 and .b.durations == 1
     and .a.durationP95Ms == null and .b.durationP95Ms == null
     and [.steps[] | [.name,.change,.aRuns,.bRuns]] == [["legacy","removed",1,0],["quote","contract_changed",1,1],["rate","new",0,1]]'
-  cli admin workflows compare --name consumer.quote --a-version 1 --b-version 2 | jq -e ".result | $figures" || return 1
+  local empty_side='all(.a,.b; .runs == 0 and .sampled == 0 and .durations == 0 and .live == 0
+    and .states == {} and .attentionCodes == {} and .completionRate == null) and .steps == []'
+  local expected identity dash_user
+  for identity in admin reader elsewhere; do
+    dash_user=$identity
+    expected=$figures
+    if [ "$identity" = elsewhere ]; then expected=$empty_side; fi
+    expected=".name == \"consumer.quote\" and .a.drillDown.version == 1 and .b.drillDown.version == 2 and ($expected)"
+    echo "comparison: $identity CLI, HTTP, dashboard"
+    cli "$identity" workflows compare --name consumer.quote --a-version 1 --b-version 2 |
+      jq -e ".result | $expected" || return 1
+    inns curl -fsS -H "Authorization: Bearer token-for-$identity" "$api/v1/$query" |
+      jq -e "$expected" || return 1
+    dash_login || return 1
+    dash_json "/runwick/$query" ".props.comparison | $expected" || return 1
+  done
   step=$(cli admin workflows steps "$run" | jq -er '.result.items[] | select(.name == "rate" and .attempts == 2) | .stepId') || return 1
-  local identity dash_user resources='.usage == null'
+  local resources='.usage == null'
   if [ "$usage" = on ]; then
     resources='(.usage.processCpuMicroseconds | type == "number" and . >= 0) and .usage.overlappingAttempts == 0'
   fi
   for identity in admin reader; do
     dash_user=$identity
-    dash_login || return 1
-    dash_json '/runwick/workflows/compare?name=consumer.quote&aVersion=1&bVersion=2' ".props.comparison | $figures" || return 1
     dash_json "/runwick/workflows/$run" ".props.analysis | .provisional == false and any(.criticalPath[]; .recordId == \"$step\")" \
       WorkflowRun analysis || return 1
     dash_json "/runwick/workflows/$run/steps/$step" ".props.step.attempts | length == 2 and .[0].outcome == \"retry\"
@@ -866,7 +879,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
       check "dashboard start and interrupted bulk replay; API and CLI find the failure; support reveals and controller repairs" cli_repair
-      check "CLI and both dashboard readers agree on pinned versions, path and rate attempts (usage $usage)" compare_versions
+      check "CLI, HTTP and dashboard compare by queue; both readers see path and rate attempts (usage $usage)" compare_versions
       check "worker retention closes repaired input disclosure and preserves only the original reveal audit" expired_disclosure
       if [ "$exporter" = local ]; then
         check "telemetry export reaches the local OTLP receiver (traces and metrics)" otlp_seen
