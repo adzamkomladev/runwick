@@ -585,6 +585,13 @@ The three verified prefixes total 179,876 pairs, 359,956 checkpoint
 spans, 9,102 cleanup batches and 123 locked skips. Reexecutions and
 prefix replays remained at zero.
 
+At 17h15, epoch 69 added 2,656 pairs without new worker warnings.
+PostgreSQL reached 60,399 pairs, SQLite 61,278 and Redis 60,855.
+The verified totals are 182,532 pairs, 365,271 checkpoint spans,
+9,237 cleanup batches and 123 locked skips, with zero reexecutions
+or prefix replays. All three replacement workers reached readiness
+for epoch 70. This is a partial result for `7990cf4b`.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
@@ -1667,6 +1674,24 @@ effect but still had two files. Offline results SHA-256:
 `0dfab6a7cc6da2eb9e8f82bf6b0f498061543109de43dc63635860678e118345`.
 
 #### Packed recovery results
+
+The ordinary `5cd61989` checkpoint drill (harness `1f6e403d`, usage
+and local export on, timer race off) closed its PostgreSQL summary at
+15:47:44 UTC on 15 December: **46/46**. The charge ledger showed one
+call and one effect. The bulk ledger matched four commands, five
+replays, four audits and four history decisions. Rechecking 137 trace
+files found 329 network calls, all loopback, none to DNS. This is a
+store result, not the combined launcher exit.
+
+The independent stock verifier matched the live run
+`01a27a61-8603-77aa-8368-8eb72ca03413` to its CLI start. The 403,
+404, 409 and 400 refusals preserved revision 7 and 1/2 progress.
+The corrected `inventory` delivery was accepted. The sleep at revision
+10 was woken once (10→12), replayed and followed by completion at 14.
+All 27 stock and run-specific CLI files matched the saved manifest.
+Summary and manifest SHA-256, respectively:
+`b2c97f23a4b4333c26fff4a7335136581e24eb728cbdab246aa3fba742e348aa`,
+`560694c0cdd9541778e985e56f76ad490f9dd6002a3674718641548dc3b37a85`.
 
 The `5cd61989` idempotent before-checkpoint drill passed **135/135**
 checks with harness `bfed061e`, exit zero. The first launcher stopped
