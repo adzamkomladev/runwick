@@ -101,7 +101,7 @@ Environment variables:
 | `ASPNETCORE_ENVIRONMENT` | `Production` | Set in the image |
 | `ASPNETCORE_HTTP_PORTS` | `8080` | Set in the image |
 | `INERTIA_SSR` | `1` | Set to `0` to disable the managed Bun SSR server |
-| `INERTIA_SSR_PORT` | `13715` | Internal Bun SSR port |
+| `INERTIA_SSR_PORT` | `13715` | Loopback port for Bun SSR. Set it at runtime; no rebuild is needed. |
 
 The image exposes `/health` and runs as the non-root `app` user. The site has no persistent data; docs content and built assets are baked into the image, so a redeploy is enough to publish content changes.
 

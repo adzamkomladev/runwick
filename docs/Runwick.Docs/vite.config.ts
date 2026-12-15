@@ -54,13 +54,7 @@ export default defineConfig(({ command, isSsrBuild }) => ({
     }),
     react(),
     tailwindcss(),
-    inertia({
-      ssr: {
-        entry: 'ClientApp/ssr.tsx',
-        host: '127.0.0.1',
-        port: Number(process.env.INERTIA_SSR_PORT ?? 13715),
-      },
-    }),
+    inertia({ ssr: { entry: 'ClientApp/ssr.tsx' } }),
     hotFile(),
   ],
   server: { port: 5170, strictPort: true, origin: 'http://localhost:5170' },
