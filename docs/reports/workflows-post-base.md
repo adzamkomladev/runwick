@@ -1538,6 +1538,17 @@ duplicate JSON fields and multiple documents. Its inputs are saved
 responses and the harness's actor/status log, not an independent
 capture of the HTTP authorization headers.
 
+For offline composites, intersect the run IDs in `consumer.release`
+CLI start receipts with the runs showing 1/2 progress. This identifies
+one ordinary group per store without selecting on its eventual outcome.
+The dashboard-started repair also reaches 1/2, but its history includes
+retry and supply-result decisions. The initial composite used that
+repair on SQLite and Redis. Only **37/45** outcomes matched expectations:
+both baselines failed on multiple history replies, masking the history,
+completion and ticket mutations on each. Retain the PostgreSQL 15/15;
+exclude both misidentified sets in full. Original results SHA-256:
+`1f56d821506fd65ba81313f897d8d3c8449688077cefabf513ebbfcf4f65a77c`.
+
 The original shell checks accepted a missing wait list, a different
 paused run, an extra step at recovery and duplicate shipping step IDs
 in all nine tested WF43 store/profile combinations. The revised
