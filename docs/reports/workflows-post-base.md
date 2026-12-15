@@ -35,6 +35,14 @@ This fixes a missed interrupt. The original `7990cf4b` failure was
 an interrupt **inside** a query and remains unexplained. The earlier
 queued builds and packed drills predate this change.
 
+The `5cd619897f3fdbf7b23ecc8241b87c8a2a50f0c3` qualification queued
+at 14:15:06 UTC on 15 December, behind the entire `aab2032d` run.
+All 15 recorded process start times and dependency descriptors matched.
+The frozen TRX checker matched the candidate byte for byte. Nine
+unfiltered Release assemblies and 21 selection checks must pass before
+its three-store soak starts. Queue receipt SHA-256:
+`3f021c29fb7838f2d43c9f964371b1df34a84ba48a602e2ea87778f1f45878cd`.
+
 ## Attempt usage reader `aab2032d`
 
 On detached `313d5418`, duplicate `cpuUs` fields threw `ArgumentException`
@@ -419,6 +427,11 @@ At 15 hours 15 minutes the epoch-60 prefixes matched. Epoch 61
 added 2,653 pairs with no new warnings. The cumulative totals were
 161,354 pairs, 322,891 checkpoint spans, 8,165 cleanup batches and
 113 locked skips with zero reexecutions or prefix replays.
+
+Epoch 62 added 2,643 pairs with no new warnings. At 15 hours 30
+minutes the three stores had 163,997 pairs, 328,180 checkpoint spans,
+8,299 cleanup batches, 113 locked skips and no reexecutions or prefix
+replays. The preceding ledger prefixes matched.
 
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
@@ -1289,6 +1302,21 @@ of each returned identical `stale_revision` results. PostgreSQL pause
 and resume audits recorded revisions 7→8→9. Cancellation returned
 revision 12 and a later read showed `cancelled` at 14. The later
 read cannot substitute for the missing cancellation audit.
+
+The separate `aab2032d` before-checkpoint drill with `63ef6c6c`
+passed **129/129** gates (43 per store), exit zero. With usage and
+export off, each store recorded two identical charge calls and one
+unchanged effect file across recovery. The strict checker reconciled
+four derived command IDs, five replays, four audits and four history
+decisions per store, including cancellation. Rechecking all 413 trace
+files found 437 calls, no OTLP connections and no external or DNS
+attempts.
+
+| Store | Trace files | Calls | Summary SHA-256 |
+|---|---:|---:|---|
+| PostgreSQL | 136 | 148 | `ce662d238cd571a5bb58ada80f4c3bab1cb08e9c7935d10f9a29dea973d99e12` |
+| SQLite | 143 | 141 | `681f5aa8b9274f25c8d6f75b3343e5e007730c23d7c8278a89a43443c34088b2` |
+| Redis | 134 | 148 | `bc7778bee1b7cd40d68eaf712c2509971155976016898ca746f3129cec526327` |
 
 The [extended consumer](evidence/workflows-post-base/wf43-operators.json)
 used packages built from `c4b08fa1` with the dashboard update in `dab20b35`.
