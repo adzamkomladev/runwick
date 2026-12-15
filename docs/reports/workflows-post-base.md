@@ -952,8 +952,11 @@ or prefix replays. At 21 hours, `survivors84` added 882 PostgreSQL
 pairs (73,621 total) and 884 Redis pairs (74,143 total), again with
 no new warnings, reexecutions or prefix replays. Across the two 84-row
 prefixes and SQLite's 82 rows, all 250 closed canaries were distinct.
-Both epoch 85 replacement workers reached readiness. The SQLite
-identity hour remains queued behind their benchmark lock.
+Epoch 85 added 883 PostgreSQL pairs (74,504 total) and 886 Redis
+pairs (75,029 total) without new warnings, reexecutions or prefix
+replays. The 252 closed canaries remained distinct. Both epoch 86
+replacement workers reached readiness after the disconnected prefixes.
+The SQLite identity hour remains queued behind their benchmark lock.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
