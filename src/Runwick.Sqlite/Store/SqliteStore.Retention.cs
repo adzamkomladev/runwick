@@ -52,27 +52,18 @@ internal sealed partial class SqliteStore : IRetentionStore
             };
         }
 
-        await RecordCleanupFailureAsync(application, recordClass, code, ct).ConfigureAwait(false);
+        await RecordCleanupFailureAsync(application, recordClass, limits, code, ct).ConfigureAwait(false);
         return new CleanupBatchResult("failed", 0, false, false, code);
     }
 
     /// <summary>A failed batch rolled back; its error is recorded in a separate small transaction, best effort.</summary>
-    async Task RecordCleanupFailureAsync(string application, string recordClass, string code, CancellationToken ct)
+    async Task RecordCleanupFailureAsync(string application, string recordClass, CleanupLimits limits, string code, CancellationToken ct)
     {
         try
         {
             var op = new SqOp(application, Guid.CreateVersion7(), Operations.CleanupBatch, SqTime.Floor(time.GetUtcNow() + TimeSpan.FromSeconds(5)), null,
                 SqLane.Background);
-            await runner.ExecuteAsync<CleanupBatchResult>(op, tx =>
-            {
-                tx.Exec(tx.Sql("""
-                    INSERT INTO runwick_cleanup_progress (application, record_class, last_error_code, last_error_at, day_failures)
-                    VALUES (@application, @class, substr(@code, 1, 64), @now, 1)
-                    ON CONFLICT (application, record_class) DO UPDATE
-                    SET last_error_code = excluded.last_error_code, last_error_at = excluded.last_error_at, day_failures = day_failures + 1
-                    """).P("class", recordClass).P("code", code).P("now", tx.Now), mutation: false);
-                return new SqOutcome<CleanupBatchResult>.Commit(StoreReply<CleanupBatchResult>.Applied(new CleanupBatchResult("failed", 0, false, false, code), tx.Now), null);
-            }, replay: null, ct).ConfigureAwait(false);
+            await runner.ExecuteAsync<CleanupBatchResult>(op, tx => Batch(tx, recordClass, limits, code), replay: null, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is StoreNotAppliedException or StoreOutcomeUnknownException or SqliteException or IOException)
         {
@@ -80,7 +71,7 @@ internal sealed partial class SqliteStore : IRetentionStore
         }
     }
 
-    static SqOutcome<CleanupBatchResult> Batch(SqTx tx, string recordClass, CleanupLimits limits)
+    static SqOutcome<CleanupBatchResult> Batch(SqTx tx, string recordClass, CleanupLimits limits, string? failure = null)
     {
         // The progress row is created on first use (17 §4.2); the write lock makes the seed and read one step.
         tx.Exec(tx.Sql("INSERT INTO runwick_cleanup_progress (application, record_class) VALUES (@application, @class) ON CONFLICT DO NOTHING")
@@ -102,6 +93,24 @@ internal sealed partial class SqliteStore : IRetentionStore
         if (row.Day is { } day && day < today)
         {
             Summary(tx, recordClass, day, row.Rows, row.Batches, row.Failures);
+        }
+
+        // A failure can be the first observation of a UTC day. Close the prior day above,
+        // then count only the failure without moving the sweep cursor or marking a successful batch.
+        var todayText = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (failure is not null)
+        {
+            tx.Exec(tx.Sql("""
+                UPDATE runwick_cleanup_progress
+                SET last_error_code = substr(@code, 1, 64), last_error_at = @now,
+                    day_rows = CASE WHEN summary_day = @today THEN day_rows ELSE 0 END,
+                    day_batches = CASE WHEN summary_day = @today THEN day_batches ELSE 0 END,
+                    day_failures = CASE WHEN summary_day = @today THEN day_failures ELSE 0 END + 1,
+                    summary_day = @today
+                WHERE application = @application AND record_class = @class
+                """).P("class", recordClass).P("code", failure).P("now", now).P("today", todayText), mutation: false);
+            var failed = new CleanupBatchResult("failed", 0, false, false, failure);
+            return new SqOutcome<CleanupBatchResult>.Commit(StoreReply<CleanupBatchResult>.Applied(failed, now), null);
         }
 
         var policy = ReadPolicy(tx).Policy;
@@ -145,7 +154,6 @@ internal sealed partial class SqliteStore : IRetentionStore
                 rows, now), rows),
         };
 
-        var todayText = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var n = tx.Exec(tx.Sql("""
             UPDATE runwick_cleanup_progress
             SET cursor_at = @cursor_at, cursor_key = @cursor_key,

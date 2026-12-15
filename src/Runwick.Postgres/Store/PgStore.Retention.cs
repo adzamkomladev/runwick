@@ -55,7 +55,7 @@ internal sealed partial class PgStore : IRetentionStore
             };
         }
 
-        await RecordFailureAsync(application, recordClass, code, ct).ConfigureAwait(false);
+        await RecordFailureAsync(application, recordClass, limits, code, ct).ConfigureAwait(false);
         return new CleanupBatchResult("failed", 0, false, false, code);
     }
 
@@ -80,30 +80,22 @@ internal sealed partial class PgStore : IRetentionStore
     }
 
     /// <summary>A failed batch rolled back; its error is recorded in a separate small transaction, best effort.</summary>
-    async Task RecordFailureAsync(string application, string recordClass, string code, CancellationToken ct)
+    async Task RecordFailureAsync(string application, string recordClass, CleanupLimits limits, string code, CancellationToken ct)
     {
         try
         {
-            var conn = await sources.For(PgLane.Background).OpenConnectionAsync(ct).ConfigureAwait(false);
-            await using (conn.ConfigureAwait(false))
-            {
-                using var cmd = new NpgsqlCommand("""
-                    UPDATE runwick.cleanup_progress
-                    SET last_error_code = left(@code, 64), last_error_at = runwick.ms_floor(clock_timestamp()), day_failures = day_failures + 1
-                    WHERE (application, record_class) IN (
-                        SELECT application, record_class FROM runwick.cleanup_progress
-                        WHERE application = @application AND record_class = @class FOR UPDATE SKIP LOCKED)
-                    """, conn).P("application", application).P("class", recordClass).P("code", code);
-                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            }
+            var op = new PgOp(application, Guid.CreateVersion7(), Operations.CleanupBatch,
+                PgTime.Floor(time.GetUtcNow() + TimeSpan.FromSeconds(5)), null, PgLane.Background, null);
+            await runner.ExecuteAsync<CleanupBatchResult>(op, tx => BatchAsync(tx, recordClass, limits, code), replay: null, ct)
+                .ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is NpgsqlException or TimeoutException or IOException)
+        catch (Exception ex) when (ex is StoreNotAppliedException or StoreOutcomeUnknownException or NpgsqlException or TimeoutException or IOException)
         {
             // Progress is observational; the next batch runs regardless.
         }
     }
 
-    async Task<PgOutcome<CleanupBatchResult>> BatchAsync(PgTx tx, string recordClass, CleanupLimits limits)
+    async Task<PgOutcome<CleanupBatchResult>> BatchAsync(PgTx tx, string recordClass, CleanupLimits limits, string? failure = null)
     {
         using (var timeouts = tx.Sql("SELECT set_config('lock_timeout', '100ms', true), set_config('statement_timeout', @stmt, true)")
             .P("stmt", ((long)limits.StatementTimeout.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture) + "ms"))
@@ -136,6 +128,23 @@ internal sealed partial class PgStore : IRetentionStore
         if (row.Day is { } day && day < today)
         {
             await SummaryAsync(tx, recordClass, day, row.Rows, row.Batches, row.Failures).ConfigureAwait(false);
+        }
+
+        // Share the progress lock and UTC rollover with successful batches, but leave the sweep untouched.
+        if (failure is not null)
+        {
+            using var update = tx.Sql("""
+                UPDATE runwick.cleanup_progress
+                SET last_error_code = left(@code, 64), last_error_at = @now,
+                    day_rows = CASE WHEN summary_day = @today THEN day_rows ELSE 0 END,
+                    day_batches = CASE WHEN summary_day = @today THEN day_batches ELSE 0 END,
+                    day_failures = CASE WHEN summary_day = @today THEN day_failures ELSE 0 END + 1,
+                    summary_day = @today
+                WHERE application = @application AND record_class = @class
+                """).P("class", recordClass).P("code", failure).P("now", now).P("today", today.ToDateTime(TimeOnly.MinValue), NpgsqlDbType.Date);
+            Expect(await tx.ExecAsync(update, mutation: false).ConfigureAwait(false), 1);
+            var failed = new CleanupBatchResult("failed", 0, false, false, failure);
+            return new PgOutcome<CleanupBatchResult>.Commit(StoreReply<CleanupBatchResult>.Applied(failed, now), null);
         }
 
         var policy = (await ReadPolicyAsync(tx).ConfigureAwait(false)).Policy;

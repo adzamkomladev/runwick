@@ -28,7 +28,57 @@ public sealed class RetentionCleanupContractTests
     static async Task<RetentionClassProgress> Progress(TestClient c) =>
         (await Retention(c).GetRetentionAsync(c.Application, Ct)).Value.Classes.Single(p => p.RecordClass == RecordClasses.JobDetailFailed);
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(UpgradeContractTests.SqlKinds), MemberType = typeof(UpgradeContractTests))]
+    [Trait("Case", "CLN-02")]
+    public async Task FailureClosesPriorDayWithoutCreditingACompletedBatch(StoreKind kind)
+    {
+        var (f, c) = await OpenAsync(kind, "failure_day");
+        await using var _ = f;
+        await BatchAsync(c, RecordClasses.JobDetailFailed);
+        await ExecAsync(f,
+            "UPDATE runwick.cleanup_progress SET summary_day = (now() AT TIME ZONE 'UTC')::date - 1, day_rows = 5, day_batches = 2, day_failures = 3",
+            "UPDATE runwick_cleanup_progress SET summary_day = date('now', '-1 day'), day_rows = 5, day_batches = 2, day_failures = 3");
+        var before = await Progress(c);
+        var fault = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Throw(), FaultTarget.Op(Operations.CleanupBatch));
+        Assert.Equal("failed", (await Batch(c, 3)).Status);
+        Assert.Equal(1, fault.Fired);
+        var failed = await Progress(c);
+        Assert.Equal((0L, 0, 1), (failed.TodayRows, failed.TodayBatches, failed.TodayFailures));
+        Assert.Equal((before.LastBatchAt, before.CaughtUpAt), (failed.LastBatchAt, failed.CaughtUpAt));
+        await BatchAsync(c, RecordClasses.JobDetailFailed);
+        var counters = kind == StoreKind.Sqlite
+            ? "json_extract(details, '$.failures') = 3 AND json_extract(details, '$.rows') = 5 AND json_extract(details, '$.batches') = 2"
+            : "details ->> 'failures' = '3' AND details ->> 'rows' = '5' AND details ->> 'batches' = '2'";
+        Assert.Equal(1, await CountAsync(f, $"SELECT count(*) FROM {T(f, "management_audit")} WHERE operation = 'RetentionSummary' AND target_id = 'job_detail_failed' AND {counters}"));
+    }
+
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(UpgradeContractTests.SqlKinds), MemberType = typeof(UpgradeContractTests))]
+    [Trait("Case", "CLN-03")]
+    public async Task FirstCleanupFailureSurvivesAutomaticWorkerRetry(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync("retry_" + Guid.NewGuid().ToString("N")[..8], kind);
+        await using var worker = WorkerHost.Create(f.ClientConnectionString("worker"), f.Application, f.Faults);
+        var fault = f.ArmFault(FaultPoint.BeforeCommit, FaultSpec.Throw(), FaultTarget.Op(Operations.CleanupBatch));
+        await worker.StartAsync();
+        // The worker alone issues cleanup commands. The first class must come back around after backoff.
+        await WorkerHost.WaitUntil(() => Interlocked.Read(ref worker.Engine.CleanupBatches) > RecordClasses.All.Count,
+            TimeSpan.FromSeconds(60), "retry after the initial cleanup sweep");
+        await worker.StopAsync();
+        Assert.Equal(1, fault.Fired);
+        Assert.Equal(1, Interlocked.Read(ref worker.Engine.CleanupFailures));
+        var client = await f.OpenClient(configure: r => TestJobs.Register(r));
+        var store = Retention(client);
+        var view = await store.GetRetentionAsync(f.Application, Ct);
+        var progress = view.Value.Classes.Single(p => p.RecordClass == RecordClasses.JobDetailCompleted);
+        Assert.NotNull(progress.LastErrorCode);
+        Assert.NotNull(progress.LastErrorAt);
+        Assert.True(progress.CaughtUpAt > progress.LastErrorAt);
+        Assert.Equal(progress.LastErrorAt.Value.UtcDateTime.Date == view.ObservedAt.UtcDateTime.Date ? 1 : 0, progress.TodayFailures);
+    }
+
+    [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(NonPostgres))]
     [Trait("Case", "CLN-01")]
     public async Task Cln01_two_processes_share_a_class_and_their_batches_add_up(StoreKind kind)
@@ -68,7 +118,7 @@ public sealed class RetentionCleanupContractTests
         Assert.Equal(60, (await Progress(first)).TotalRows);
     }
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(NonPostgres))]
     [Trait("Case", "CLN-03")]
     public async Task Cln03_a_failed_batch_records_its_error_and_the_next_resumes_without_double_counting(StoreKind kind)
