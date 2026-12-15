@@ -476,6 +476,12 @@ SHA-256 of the filename-sorted `sha256sum` manifest using paths
 `<store>/<before|after>-<epoch>.log`:
 `9878b7c646b1c5e0a8eecfa8faa95c921f0ea36a1855a7498c4c537ac5f88714`.
 
+At 16h15, epoch 65 added 875 PostgreSQL, 886 SQLite and 883 Redis
+pairs, with no new worker warnings. The three verified prefixes total
+171,943 pairs, 344,081 checkpoint spans, 8,701 cleanup batches and
+117 locked skips, with zero reexecutions or prefix replays. The
+24-hour result and final manifest are still pending.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
@@ -1437,6 +1443,22 @@ effect but still had two files. Offline results SHA-256:
 `0dfab6a7cc6da2eb9e8f82bf6b0f498061543109de43dc63635860678e118345`.
 
 #### Packed recovery results
+
+The `5cd61989` checkpoint timer race with harness `4b606a24` passed
+46/46 checks each on PostgreSQL and SQLite. Redis and the overall exit
+remain pending. Both closed captures showed `Duplicate` for the signal
+and `stale` for the wake on the original order. Five activation jobs
+produced four recorded activations (`start`, `wake`, `timer`, `wake`).
+SQLite initially showed one lease and one active job; both cleared
+before the settled race snapshot. Each store recorded one payment call
+and one effect, four matching audit/history decisions and five replays.
+All six order CLI checks passed offline per store. Usage was on and
+export off; no external or DNS calls were observed.
+
+| Store | Trace files | Calls | Summary SHA-256 |
+|---|---:|---:|---|
+| PostgreSQL | 137 | 148 | `3a9022305adbf63c513ac0baef8528cedb18899c7158c1e1477d755e8deab926` |
+| SQLite | 142 | 140 | `a2fcfbcc78ac93341c29127c83daf2a99042cfd7d426e631715434ad07adef47` |
 
 The `5cd61989` non-idempotent control passed **132/132** gates, exit
 zero. On each store an independent check with `4b606a24` matched both
