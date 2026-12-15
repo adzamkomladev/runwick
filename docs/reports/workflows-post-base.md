@@ -33,6 +33,13 @@ The nine-assembly Release matrix for `313d5418` (tree
 on 15 December, after the `7990cf4b` soak and `a4ffbf87` SQLite
 identity hour in execution order. This records scheduling only.
 
+The SQLite identity-hour plan (`5986b2e70db711194bc1f2d61faa427dc19acebe5940d218877293e2f329504e`)
+matches all ten pinned source hashes at `a4ffbf87`. Its workload tree
+(`2719313c`) matches `313d5418`, but its SQLite tree (`8f9d1958`)
+matches `7990cf4b`. The integrated SQLite tree (`0ad1911d`) includes
+the retention correction. The queued hour can diagnose handler returns
+on the earlier provider; it cannot qualify the integrated provider.
+
 ## Candidate `7990cf4b`: Release and soak checkpoint
 
 The resumed, unfiltered Release matrix finished at 23:04 UTC on
