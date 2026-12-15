@@ -1,0 +1,75 @@
+{
+  "product": "5cd619897f3fdbf7b23ecc8241b87c8a2a50f0c3",
+  "harness": "1f6e403d55dc303a40d589ddeb56e8abfd0bf417",
+  "profile": "checkpoint",
+  "scope": "Live partial group signal refusals and subsequent delivery only",
+  "verifierSha256": "d604840eead58340912e1c63c72c20bf1529eb6ad6f4d68fdc53b838147c20fd",
+  "feedManifestSha256": "1c6d1ae82ff923755778e86a90a5f43c2b30b3e8f7a0375e1be1ac2475da4d22",
+  "stores": {
+    "postgres": {
+      "runId": "01a27a61-8603-77aa-8368-8eb72ca03413",
+      "startCommand": "2b9514f6-6773-4abb-806b-aad8980028a9",
+      "partialRevision": 7,
+      "acceptedCommand": "5d3db91f-4fa7-4b0d-89ee-efc3ab80d588",
+      "wakeCommand": "4ba40fce-9db5-41d5-a41e-b119c4e7e830",
+      "wakeExpectedRevision": 10,
+      "wakeResultingRevision": 12,
+      "completedRevision": 14,
+      "fileCount": 27,
+      "manifestSha256": "560694c0cdd9541778e985e56f76ad490f9dd6002a3674718641548dc3b37a85"
+    },
+    "sqlite": {
+      "runId": "01a27a66-a164-7f47-b54d-23eda48e32e8",
+      "startCommand": "7abc1161-d366-412d-9112-26670037b624",
+      "partialRevision": 7,
+      "acceptedCommand": "17f5dac1-bbac-4013-a5da-9bf0b656bd39",
+      "wakeCommand": "643edf0f-b1fc-4cfe-92b2-7ea2255b4cc2",
+      "wakeExpectedRevision": 10,
+      "wakeResultingRevision": 12,
+      "completedRevision": 14,
+      "fileCount": 28,
+      "manifestSha256": "f6ecbca1d2fb9c19d6fe7207c5bd99e56049d73ff9ca5c03b661ac27bcc3fab3"
+    },
+    "redis": {
+      "runId": "01a27a6c-6da4-726d-9526-f8f767c0cbd1",
+      "startCommand": "a4fbd17b-3750-49e9-b767-e5dea3322a63",
+      "partialRevision": 7,
+      "acceptedCommand": "c1b1cfee-79a1-4084-8ee8-286bc65a8e17",
+      "wakeCommand": "0acda2c4-12ab-47e5-add4-68acd95b7624",
+      "wakeExpectedRevision": 10,
+      "wakeResultingRevision": 12,
+      "completedRevision": 14,
+      "fileCount": 27,
+      "manifestSha256": "2e567a6b4afe6a06dda7e0c095d9edfa1a5c5a2215ff9eea22c642d82d0d5fb0"
+    }
+  },
+  "refusals": [
+    {
+      "actor": "reader",
+      "status": 403,
+      "code": "forbidden",
+      "requestedRevision": 7
+    },
+    {
+      "actor": "elsewhere",
+      "status": 404,
+      "code": "workflow_not_found",
+      "requestedRevision": 7
+    },
+    {
+      "actor": "admin",
+      "status": 409,
+      "code": "stale_wait",
+      "requestedRevision": 6
+    },
+    {
+      "actor": "admin",
+      "status": 400,
+      "code": "workflow_signal_type_mismatch",
+      "requestedRevision": 7
+    }
+  ],
+  "memberId": "625556876775631710d4524976f859b03a5734a763a91cb7392a701c6d7fa759",
+  "groupId": "f01c4928f9947dff72a179b5119457a7e49ef87c95923a601cd071420a4a3603",
+  "messageId": "inventory"
+}

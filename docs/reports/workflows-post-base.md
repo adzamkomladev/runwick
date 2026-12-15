@@ -1513,7 +1513,7 @@ Use these distinctions when interpreting a passing store summary:
 |---|---|---|
 | WF32–33 | Fork and edit replay, inherited versus fresh charge, new approval | Older-generation fork through independent pruning; unsafe and expired cuts; invalid edits, business-ID conflict and separate source/destination denials |
 | WF34–35 | Cancellation cleanup and replayed bulk decisions with stale items | Kill after undo before acknowledgment, automatic cleanup race and unregistered refusal; hidden and settled targets under a changed filter |
-| WF36–38 | Any/all progress, duplicate webhook, early wake and obsolete single-event timer | Same-timestamp group ordering, exact cutoff, partial-group restart and final-member expiry race; denied, stale and invalid signal matrix |
+| WF36–38 | Any/all progress, duplicate webhook, early wake, obsolete single-event timer and [four run-addressed stock refusals](evidence/workflows-post-base/wf43-stock-5cd61989.json) | Same-timestamp group ordering, exact cutoff, partial-group restart, final-member expiry race and equivalent business-ID and dashboard refusals |
 | WF39–41 | Version alignment, queue visibility, stored critical path and retry detail | Period and retention comparisons, independent overlap and tie calculations, keyboard traversal from comparison to nested child and resource views |
 
 For WF32–35, reconcile every action across session, HTTP, CLI and
@@ -1521,7 +1521,7 @@ dashboard, including refusal, stale preview, lost reply and audit.
 The dashboard checks here read responses; they do not exercise browser
 focus or keyboard navigation.
 
-The next packed WF38 check targets the remaining `stock` member after
+The packed WF38 check targets the remaining `stock` member after
 approval has advanced the group to 1/2. It submits the same `inventory`
 message ID as a read-only caller (403), a caller restricted to another
 queue (404), and an administrator with a stale revision (409) and then
@@ -1721,6 +1721,16 @@ DNS attempts. All 28 stock and run-specific CLI files verified.
 SQLite summary and manifest SHA-256, respectively:
 `d51d89d6d4a274eae6f06bcd5edbed3d50e0fb3ceea010bc10540448d7d2bbb2`,
 `f6ecbca1d2fb9c19d6fe7207c5bd99e56049d73ff9ca5c03b661ac27bcc3fab3`.
+
+Redis completed the same signal sequence on
+`01a27a6c-6da4-726d-9526-f8f767c0cbd1`. The [three-store record](evidence/workflows-post-base/wf43-stock-5cd61989.json)
+binds each business ID to its CLI start command. All 12 refusals left
+the full run summary and open waits unchanged at revision 7. Each
+corrected delivery reused `inventory`, led to the sleep at revision 10
+and completed at 14 after the wake and its replay. The group and member
+IDs matched across stores; the three run IDs were distinct. All 82
+files in the three manifests verified. These checks cover one partial
+group per store, independently of the combined drill exit.
 
 The `5cd61989` idempotent before-checkpoint drill passed **135/135**
 checks with harness `bfed061e`, exit zero. The first launcher stopped
