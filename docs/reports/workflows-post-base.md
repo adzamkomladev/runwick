@@ -287,8 +287,10 @@ equivalence. The test DLL's corresponding region changed as expected.
 | Diagnostic launcher | `379b6bd59e41015b7cdee260dfeff0e6486cf1cbc989525a168e208ded6b93f7` |
 | Four-file pre-run manifest | `9bef91fa13cc3de66d8e95bb43ae9ded2283d42080dfe2a80fc67f7e59ecc5b6` |
 
-The follow-up on detached `5cd61989` is scheduled for 16:13 UTC on
-15 December. It uses the same test change except for the journal window.
+The [instrumented follow-up](evidence/workflows-post-base/sqlite-phases-5cd61989.json)
+on detached `5cd61989` **failed in the steps query** on 15 December.
+The test and launcher both exited 1. No retry was run. It used the
+same test change except for the journal window.
 The disposable provider records elapsed time for the head, attributes,
 steps, attempts and waits, and reader-thread CPU for the **whole**
 projection callback. It writes the timing log after the budgeted read
@@ -318,6 +320,32 @@ is interpretable, not that the underlying test passed. Analyzer and
 synthetic result SHA-256, respectively:
 `b0bce3bb5921bfa7668feac0c87db69b67f32df4086282ade58349708de691b4`,
 `e841c211721ad06dbcd000ccb6665a70a044049ba6d199f03f05baf8272bfe4d`.
+
+The independent read-only observer matched the apphost's open SQLite
+file and found one completed workflow between reads. Both metadata
+timings carried that UUID. The initial assertion returned 10,000 steps.
+The kernel journal entry was at 16:17:06.155545 UTC, observed by the
+test at 16:17:06.509837. The repeat started 356.460 ms after the
+journal entry, measured on the monotonic clock.
+
+| Measured interval (ms) | Initial | Repeat |
+|---|---:|---:|
+| Head | 2.938 | 0.508 |
+| Attributes | 0.133 | 1.371 |
+| Steps | 68.651 | 1,002.246 (interrupted) |
+| Attempts | 84.111 | Not reached |
+| Waits | 0.173 | Not reached |
+| Entire callback, wall | 158.102 | 1,004.133 |
+| Entire callback, reader-thread CPU | 156.042 | 130.277 |
+
+SQLite error 9 arose in `SqliteDataRecord.Read` during the step
+projection. The callback's wall time exceeded reader CPU by 873.856 ms.
+This narrows the next investigation to step retrieval and mapping,
+including off-CPU time. It does not distinguish scheduling from I/O
+or establish the query interrupted in the original Release run.
+The attempt-order index cannot address this particular interruption.
+The 33-file manifest covers the failure, timing records, patches,
+observer, independent witness and analyzer.
 
 The synchronized Release diagnostic on `7990cf4b` passed **2/2**.
 Only the test harness changed: step 9,500 released the `rated` test,
@@ -615,6 +643,16 @@ total 185,178 pairs, 370,566 checkpoint spans, 9,371 cleanup batches
 and 125 PostgreSQL locked skips. Reexecutions and prefix replays
 remained at zero. All three epoch 71 replacement workers reached
 readiness; their partial work is excluded.
+
+At 17h45, epoch 71 added 2,657 pairs. The totals reached 187,835 pairs,
+375,883 checkpoint spans, 9,506 cleanup batches and 125 locked skips,
+with zero reexecutions and prefix replays. The only new warnings were
+SQLite presence `store_unavailable` and `job_detail_completed` retention
+`command_expired`. The observer received them 15.253 and 17.708 seconds
+after the same kernel journal entry as the separate phase diagnostic.
+Both warning lines, prefixes, inode and closed log hashes matched.
+The soak ran `7990cf4b` against a different database. Reception times
+do not establish a common cause or a retry outcome.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384

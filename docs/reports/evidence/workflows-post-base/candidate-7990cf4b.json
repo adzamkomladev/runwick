@@ -1985,5 +1985,75 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs70To70": {}
     }
+  },
+  "soak1065Minutes": {
+    "postgres": {
+      "epochs": 71,
+      "elapsedSeconds": 63928.1700692,
+      "prefixSha256": "3ae17b4c9cc42ff87547a462ee377367b06697a921f40e573b871c304092ddd2",
+      "pairs": 62154,
+      "checkpointSpans": 124379,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 75013,
+      "cleanupBatches": 3131,
+      "cleanupSkippedLocked": 125,
+      "workerWarningsEpochs71To71": {}
+    },
+    "sqlite": {
+      "epochs": 71,
+      "elapsedSeconds": 63939.3822271,
+      "prefixSha256": "993dee7a266c3fa8ff844c56f657ff47bf4dcea3af9114555990948b1fe780c6",
+      "pairs": 63058,
+      "checkpointSpans": 126187,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 116591,
+      "cleanupBatches": 3194,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs71To71": {
+        "71": {
+          "messages": [
+            "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+            "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: command_expired."
+          ],
+          "logs": {
+            "after-71.log": "a64a2ff6183f0ca06e7d1c25498b5b120cae3d4e5a4b98e537b1339add5d33b2",
+            "before-71.log": "1ee64a3cf069c7c620840453112dc2b2ff190eafc6741aa20e614ddba10759aa"
+          },
+          "observations": [
+            {
+              "offset": 8,
+              "reception_utc": "2026-12-15T16:17:21.408748952Z",
+              "reception_monotonic_ns": 72304212521238,
+              "log_mtime_utc": "2026-12-15T16:17:21.404441954Z",
+              "line_sha256": "2dd884514d4caf5fcab0bd3ba9645d0f22baaad1b028f7ff70270eb92a0fdc8e",
+              "prefix_sha256": "54c011a761634a51a3a12c98f5731293875d3a941e55d3ef4952aa418e1a6cbc"
+            },
+            {
+              "offset": 112,
+              "reception_utc": "2026-12-15T16:17:23.863439511Z",
+              "reception_monotonic_ns": 72306667210695,
+              "log_mtime_utc": "2026-12-15T16:17:23.861463035Z",
+              "line_sha256": "0ff3ab2fcd514813087e1c95527c776e06e4f0bd34a4ec9df5937567af0946dc",
+              "prefix_sha256": "5923d66e465dfd7463d45708e3daae22addc62360fc3bcb35bf08d8829aa535c"
+            }
+          ]
+        }
+      }
+    },
+    "redis": {
+      "epochs": 71,
+      "elapsedSeconds": 63924.058078,
+      "prefixSha256": "5687729e2297b8d7300224a26313a4704a57d8aa4c4cd84fab1e58e62534d3db",
+      "pairs": 62623,
+      "checkpointSpans": 125317,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 8232,
+      "cleanupBatches": 3181,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs71To71": {}
+    }
   }
 }

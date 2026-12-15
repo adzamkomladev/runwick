@@ -1,0 +1,58 @@
+{
+  "testExit": 1,
+  "trxSha256": "9b21725759c7dbdedc4e2a780c4f77c14032b224180e689b94d25948f10f0215",
+  "timingSha256": "a6e22931c59ec59536a8731385276039cbcc75dbefb2a0f1c1cec1421c5fd862",
+  "markerSha256": "620c276f93f984f384ed18d1716df366c282ccd9a9d371f137f7f81f118504a4",
+  "journalToRepeatNs": 356459847,
+  "initial": {
+    "run": "01a27a7a-9efa-7dc5-ab28-ec38d969105a",
+    "projection": "Metadata",
+    "start": 72091516668765,
+    "end": 72091674771176,
+    "outcome": "ok",
+    "failurePhase": "none",
+    "statementTimeout": false,
+    "callbackNs": 158102411,
+    "threadCpuNs": 156041960,
+    "phasesNs": {
+      "head": 2938362,
+      "attributes": 132911,
+      "steps": 68651423,
+      "attempts": 84111065,
+      "waits": 172620
+    },
+    "otherCallbackNs": 2096030,
+    "markerIntervalNs": 170677401,
+    "outsideCallbackNs": 12574990
+  },
+  "repeat": {
+    "run": "01a27a7a-9efa-7dc5-ab28-ec38d969105a",
+    "projection": "Metadata",
+    "start": 72289317358678,
+    "end": 72290321491850,
+    "outcome": "error",
+    "failurePhase": "steps",
+    "statementTimeout": true,
+    "callbackNs": 1004133172,
+    "threadCpuNs": 130277197,
+    "phasesNs": {
+      "head": 507867,
+      "attributes": 1370900,
+      "steps": 1002245993
+    },
+    "otherCallbackNs": 8412,
+    "markerIntervalNs": 1008506244,
+    "outsideCallbackNs": 4373072
+  },
+  "witnessSha256": "ad764ac0a2c2e8baa85c2cd9670146ff872b6dc18f6fe66c3949aa6e76f0e795",
+  "candidate": "5cd619897f3fdbf7b23ecc8241b87c8a2a50f0c3",
+  "launcherExit": 1,
+  "manifestSha256": "32be25d21eb6076cb01546370673edce97668aa8d4cbeb9ca20f3e68176b8098",
+  "journalRealtimeUs": 1797351426155545,
+  "journalMonotonicUs": 72288959315,
+  "journalObservedUtc": "2026-12-15T16:17:06.5098372+00:00",
+  "repeatReadStartUtc": "2026-12-15T16:17:06.5119931+00:00",
+  "repeatReadEndUtc": "2026-12-15T16:17:07.5205013+00:00",
+  "witnessMonotonicNs": 72091711514362,
+  "witnessKind": "apphost"
+}
