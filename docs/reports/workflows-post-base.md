@@ -10,7 +10,7 @@ soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
-## SQLite whole-run step retrieval
+## SQLite whole-run step retrieval `926fdc41`
 
 The [failed phase capture](evidence/workflows-post-base/sqlite-phases-5cd61989.json)
 on `5cd61989` stopped while reading steps. SQLite stores this table by
@@ -35,6 +35,24 @@ snapshot budget includes the sort. Paged reads still use the ordinal
 index and limit. Database read calls do not measure physical cache
 misses or establish the cause of the timeout. All previously queued
 Release matrices predate this change.
+
+Using the bundled Linux SQLite 3.53.3 library on a copy of the same
+fixture, the revised query used the primary key without a temporary
+sort. Database `pread64` calls fell from 4,279 to 724 (83.1%). The
+traces contained 3,304 repeated full-page reads before and zero after.
+Both counts include one 16-byte header read. A Python sort of the
+ASCII IDs reproduced the original ordered full-row hash. The ten
+native experiment artifacts verified against manifest SHA-256
+`cc9fad0acac5d42c995f29061d359bf6903d85cfc72ddc99fd8d316820666870`.
+
+The separate .NET Release selection passed **28/28**: 21 management,
+three store-data, three deadline and one step-limit test. The new
+store-data test verified all five projections with tied ordinals and
+IDs whose storage order differs from display order. The 10,000-step
+test took 63.734 s overall. The tested patch on `642b6d86` matched
+the product and test diff in `926fdc41` byte for byte. TRX SHA-256:
+`8f5929b4e95857247eef705de6c2c6c3b8dcdf76b93b5251beec0a166f67e032`.
+This selection did not exercise the paired natural-maintenance read.
 
 ## SQLite snapshot deadlines `5cd61989`
 
