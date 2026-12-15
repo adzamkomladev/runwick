@@ -1167,6 +1167,42 @@ records matched the original v1 IDs and the two distinct v2 IDs, with
 two accepted signals and two duplicate replies. These logs do not
 independently prove the timer was still parked at shutdown.
 
+The revised fixture requires the exact ID population, successful
+job waits, two waiting v1 runs and one running v1 step before emitting
+its marker. The shell checks exit 137 for the killed seed and 0 for
+the workflow host after SIGTERM. In isolated SQLite checks, real
+seed kills and graceful workflow shutdown passed. A separate read
+confirmed both open waits and the running step. Malformed, truncated,
+duplicate and wrong-kind ledgers failed. Missing input initially
+aborted the fixture; the correction returned 1 on both package builds.
+
+The first queue and shell-stub injections failed during setup. In
+the corrected experiment a missing job lookup still let the baseline
+announce `SEEDED` and smoke success on both builds. The patch returned
+1 in all four cases. An impossible workflow state also returned 1
+without announcing readiness. Executable stubs verified rejection of
+exit 42 and an ignored SIGTERM; the unexpected seed exit used a signal
+substitution. These are targeted harness checks, not a new migration
+rehearsal. The `5cd61989` rehearsal used the earlier fixture.
+Diagnostic report SHA-256, initial and corrected:
+`9d556eb9e66555b85bc1e2692297b78ab90cad56ec28aa29c757744ea34cd59b`,
+`6c7659853dbbeab6f9c1c81bfbd5d8336ca03a246c5ae62a2d135f01c4aef217`.
+
+The `5cd61989` dual-backup rehearsal exited zero and both feeds
+matched before and after. `SKIP_PACK=1` omitted the shared packing
+check. Independent reconciliation on each store matched 20 unique
+IDs, the 5/1/15/14 job counts, eight exact workflow results, both
+accepted/duplicate signal pairs and one store ID across all six status
+snapshots. The first v2 run and the post-backup job were absent after
+their respective restores. The original fixture did not capture the
+SIGTERM exit code or independently confirm the timer's parked state.
+
+| Store | Revision path | Checks including setup | Summary SHA-256 |
+|---|---|---:|---|
+| PostgreSQL | 33→34→33 | 42/42 | `0de43489ac459265aa53e827e927b6b8302d60b51d8ecb511d86e693f4fac9c6` |
+| SQLite | 4→5→4 | 42/42 | `3030ba33a67517d68034e69001ce54e4cbdadada114d25c0a73f005b644255ad` |
+| Redis | 3→4→3 | 43/43 | `9a76666d9adb72b324c9b5e71649a00bd7baf5dd5176a8106ee97762fbaee827` |
+
 The [fresh `7990cf4b` candidate](evidence/workflows-post-base/candidate-7990cf4b.json)
 passed both backup rehearsals: PostgreSQL 43/43, SQLite 43/43, Redis
 44/44, including shared setup. All 13 packages identified the same

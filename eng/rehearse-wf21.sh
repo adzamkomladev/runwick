@@ -180,7 +180,10 @@ seed() {
   for _ in $(seq 180); do grep -q '^SEEDED' "$dir/seed.txt" && break; kill -0 "$pid" 2>/dev/null || break; sleep 1; done
   cat "$dir/seed.txt"
   grep -q '^SEEDED' "$dir/seed.txt" || { kill -9 "$pid" 2>/dev/null; return 1; }
-  kill -9 "$pid"; wait "$pid" 2>/dev/null || true
+  local rc=0
+  kill -9 "$pid" || return 1
+  wait "$pid" 2>/dev/null || rc=$?
+  [ "$rc" = 137 ] || { echo "unexpected seed exit $rc"; return 1; }
   echo "killed the v0.3.0 worker (pid $pid) while it held the running job's lease"
   cut -d' ' -f1 "$dir/ids.txt" | sort | uniq -c
 }
@@ -317,11 +320,19 @@ wf_start() {
   local pid=$!
   for _ in $(seq 180); do grep -q '^WF_STARTED' "$dir/wf-start.txt" && break; kill -0 "$pid" 2>/dev/null || break; sleep 1; done
   grep -q '^WF_STARTED' "$dir/wf-start.txt" || { cat "$dir/wf-start.txt"; kill -9 "$pid" 2>/dev/null; return 1; }
-  kill -TERM "$pid"
+  kill -TERM "$pid" || return 1
   for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-  kill -0 "$pid" 2>/dev/null && { echo "still running 40 s after SIGTERM: killed"; kill -9 "$pid"; }
-  wait "$pid" 2>/dev/null || true
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "still running 40 s after SIGTERM: killed"
+    kill -9 "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null || true
+    return 1
+  fi
+  local rc=0
+  wait "$pid" 2>/dev/null || rc=$?
   cat "$dir/wf-start.txt"
+  echo "workflow fixture exit after SIGTERM: $rc"
+  [ "$rc" = 0 ]
 }
 
 forward_noop() { local out; out=$(ncli migrate) || { echo "$out"; return 1; }; echo "$out"; jq -e '(.result.appliedPhases | length) == 0' <<<"$out"; }

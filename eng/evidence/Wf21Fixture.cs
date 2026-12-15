@@ -121,7 +121,10 @@ switch (mode)
             finished.Add(await DispatchAsync(new Ping(i), "finished"));
         }
 
-        await WaitSucceededAsync(finished, TimeSpan.FromSeconds(120));
+        if (!await WaitSucceededAsync(finished, TimeSpan.FromSeconds(120)))
+        {
+            return 1;
+        }
         for (var i = 0; i < 5; i++)
         {
             await DispatchAsync(new Held(i), "pending");
@@ -143,7 +146,10 @@ switch (mode)
     case "smoke":
     {
         var id = await DispatchAsync(new Ping(999), "after-backup");
-        await WaitSucceededAsync([id], TimeSpan.FromSeconds(120));
+        if (!await WaitSucceededAsync([id], TimeSpan.FromSeconds(120)))
+        {
+            return 1;
+        }
         Console.WriteLine($"smoke job {id} succeeded");
         await host.StopAsync();
         return 0;
@@ -151,8 +157,36 @@ switch (mode)
 
     case "verify":
     {
-        var all = File.ReadAllLines(idsFile).Select(l => l.Split(' ')).Where(f => f.Length == 2).ToList();
+        if (!File.Exists(idsFile))
+        {
+            Console.WriteLine("BAD missing job/workflow identity ledger");
+            return 1;
+        }
+
+        var all = File.ReadAllLines(idsFile).Select(l => l.Split(' ')).ToList();
         var absentKind = args.Skip(1).SkipWhile(a => a != "--absent").Skip(1).FirstOrDefault();
+        // A missing ID must not shrink the expected population on either side of restore.
+        var counts = new Dictionary<string, int>
+        {
+            ["finished"] = 5, ["pending"] = 5, ["scheduled"] = 3, ["running"] = 1, ["after-backup"] = 1,
+        };
+        if (absentKind == "after-backup")
+        {
+            foreach (var kind in new[] { "wf-signal", "wf-timer", "wf-active", "wf-v2", "wf-restored-v2" })
+            {
+                counts.Add(kind, 1);
+            }
+        }
+
+        if (absentKind is not (null or "after-backup") || all.Count != counts.Values.Sum() ||
+            all.Any(f => f.Length != 2 || !Guid.TryParseExact(f[1], "D", out var id) || id == Guid.Empty) ||
+            all.Select(f => Guid.Parse(f[1])).Distinct().Count() != all.Count ||
+            counts.Any(pair => all.Count(f => f[0] == pair.Key) != pair.Value))
+        {
+            Console.WriteLine("BAD job/workflow identity ledger");
+            return 1;
+        }
+
         var absent = all.Where(f => f[0] == absentKind).Select(f => Guid.Parse(f[1])).ToList();
         var required = all.Where(f => f[0] != absentKind && !f[0].StartsWith("wf-", StringComparison.Ordinal)).Select(f => Guid.Parse(f[1])).ToList();
         var ok = await WaitSucceededAsync(required, timeout);
@@ -182,9 +216,20 @@ switch (mode)
         var timer = (await client.StartAsync(new Wf21Order("timer"))).RunId;
         var active = (await client.StartAsync(new Wf21Order("active"))).RunId;
         await File.AppendAllLinesAsync(idsFile, [$"wf-signal {signal.Value}", $"wf-timer {timer.Value}", $"wf-active {active.Value}"]);
-        await WaitStateAsync(client, signal, "waiting");
-        await WaitStateAsync(client, timer, "waiting");
+        if (!await WaitStateAsync(client, signal, "waiting") || !await WaitStateAsync(client, timer, "waiting"))
+        {
+            return 1;
+        }
+
         await Wf21Handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(120));
+        if (await client.GetAsync(signal) is not { Version: 1, State: "waiting" } ||
+            await client.GetAsync(timer) is not { Version: 1, State: "waiting" } ||
+            await client.GetAsync(active) is not { Version: 1, State: "running" })
+        {
+            Console.WriteLine("BAD pre-backup workflow states");
+            return 1;
+        }
+
         Console.WriteLine($"WF_STARTED signal={signal.Value} timer={timer.Value} active={active.Value} (active is inside its step)");
         await Task.Delay(Timeout.Infinite, host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping).ContinueWith(_ => { });
         await host.StopAsync();
@@ -285,12 +330,20 @@ async Task<bool> WaitSucceededAsync(IReadOnlyList<Guid> ids, TimeSpan limit)
 }
 
 #if WORKFLOWS
-static async Task WaitStateAsync(IWorkflowClient client, WorkflowRunId run, string state)
+static async Task<bool> WaitStateAsync(IWorkflowClient client, WorkflowRunId run, string state)
 {
-    for (var i = 0; i < 600 && (await client.GetAsync(run))?.State != state; i++)
+    for (var i = 0; i < 600; i++)
     {
+        if ((await client.GetAsync(run))?.State == state)
+        {
+            return true;
+        }
+
         await Task.Delay(200);
     }
+
+    Console.WriteLine($"BAD run {run.Value} did not reach {state}.");
+    return false;
 }
 #endif
 
