@@ -348,6 +348,17 @@ added 2,636 pairs without worker warnings. Cumulative totals:
 153,392 pairs, 306,958 checkpoint spans, 7,762 cleanup batches,
 110 locked skips and no reexecutions or prefix replays.
 
+At 14 hours 45 minutes all three epoch-58 prefixes matched. Epoch 59
+brought the totals to 156,051 pairs, 312,279 checkpoint spans, 7,897
+cleanup batches and 111 locked skips with no repeated executions or
+prefix replays. The SQLite replacement reported `transient_conflict_exhausted`
+for presence, then `command_expired` for `receipts_ownership` retention.
+The observer received these at 13:17:36.668 and 13:17:37.269 UTC,
+600.3 ms apart. Both lines and prefixes matched the closed log.
+Unlike the earlier generic retention warnings, this one names an
+expired command. It does not identify a lock holder or prove a retry.
+The separate harness cleanup completed 45 batches and 1,754 rows.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
