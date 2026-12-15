@@ -75,6 +75,18 @@ one-second deadline starts on the reader thread, after dequeue, and
 covers the entire snapshot. Queue delay before that callback cannot
 by itself consume this budget.
 
+The synchronized Release diagnostic on `7990cf4b` passed **2/2**.
+Only the test harness changed: step 9,500 released the `rated` test,
+and the final count assertion waited for worker B to start. At
+09:31:06 UTC on 15 December, the read and assertion took 241.1 ms
+under the original one-second budget. Both markers fell after worker B
+started and before the test observed its run parked. This confirms
+overlap with the recovery phase, not the exact work in flight during
+the original timeout. The failure remains unexplained. All eight
+diagnostic hashes matched; TRX SHA-256
+`47383f4c04802b4922de831f49926c7ec9c62d1013bea38a120377324f2d59c0`,
+marker log `d2d94c8057f48e77bb1e92e10a41e8adecc07ba033886593135cd1020289e08f`.
+
 A separate Debug fixture on `7990cf4b` expanded one real successful
 step and attempt to 10,000 of each, retaining usage JSON. All 12
 `ReadRunMetadataAsync` calls returned both counts under the original
