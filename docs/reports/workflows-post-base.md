@@ -25,8 +25,16 @@ verified; the tested source and test diff matched the checkout. TRX
 SHA-256 `c6d468235a2330ca69829ebfb1c40c8d3bda2539dcf4132deecb28fbbb0e8bca`.
 
 Recreate development databases built with earlier unreleased revision 5.
-The existing queued matrices predate this change. A full same-candidate
-matrix, write-cost measurements and fresh soak are still required.
+At 22:40:06 UTC a separate integrated run was queued for this revision
+behind the SQLite identity hour and three earlier matrices. All 22
+source hashes matched the commit. The waiter held the 15 expected
+predecessor process descriptors, and both callback and binding observers
+held descriptors for the new driver. The frozen selection checker matches
+this revision, including the ordering and step-limit gates. Receipt
+SHA-256 `93445e93f668b1c0c1e0ff3f748082d6f4585d5835b5ad1bc424ea8e5a4dcb29`.
+The nine Release assemblies and 21 selection checks must pass before
+the three fresh 24-hour soaks start. Queue verification establishes
+neither a test result nor a live store binding.
 
 ## Dashboard adapter `6a77bbb8`
 
