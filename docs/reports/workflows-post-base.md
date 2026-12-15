@@ -243,6 +243,15 @@ epoch 51. Epoch 52 had no warnings; its new worker cannot establish
 whether the previous worker retried. The raw epoch-51 log hashes are
 in `soak780Minutes.sqlite` in the candidate evidence.
 
+Across the [first 104 SQLite worker logs](evidence/workflows-post-base/candidate-7990cf4b.json)
+(`sqliteWarningWindow52`), all five presence warnings were in replacement
+workers for epochs starting at minute 02 or 03 UTC: 31, 39, 43, 47 and
+51. That is five of 13 epochs in that quarter of the hour and zero of
+39 elsewhere. Both retention warnings followed a presence warning in
+the same log. The other two warning logs (epochs 3 and 42) reported
+control pressure. These are epoch start times, not event timestamps;
+the clustering suggests a window to inspect, not a cause.
+
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
 event 1501). The worker's `RetentionLoop` schedules backoff independently

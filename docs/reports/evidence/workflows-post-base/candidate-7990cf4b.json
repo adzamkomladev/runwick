@@ -1018,5 +1018,86 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs51To52": {}
     }
+  },
+  "sqliteWarningWindow52": {
+    "epochs": 52,
+    "workerLogs": 104,
+    "epochStartMinuteUtc": {
+      "2": 8,
+      "3": 5,
+      "17": 7,
+      "18": 6,
+      "32": 8,
+      "33": 5,
+      "47": 8,
+      "48": 5
+    },
+    "observations": [
+      {
+        "epoch": 3,
+        "startedUtc": "2026-12-14T23:02:47.3513002+00:00",
+        "log": "after-3.log",
+        "sha256": "644ec435367c714227aabf8c7262308c150f0381cf46c2813f28459536572328",
+        "warnings": [
+          "warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1151 ms)."
+        ]
+      },
+      {
+        "epoch": 31,
+        "startedUtc": "2026-12-15T06:02:59.8166055+00:00",
+        "log": "after-31.log",
+        "sha256": "affed8510f02253460c5711eec61a504fe9afaf02ecffcc69a982834f859eaee",
+        "warnings": [
+          "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+          "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException."
+        ]
+      },
+      {
+        "epoch": 39,
+        "startedUtc": "2026-12-15T08:03:05.1587949+00:00",
+        "log": "after-39.log",
+        "sha256": "14301ba315dc2d504df8958d57720ba46eb779f53a8d639b436a9fa0e13b1011",
+        "warnings": [
+          "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+        ]
+      },
+      {
+        "epoch": 42,
+        "startedUtc": "2026-12-15T08:48:07.7908066+00:00",
+        "log": "after-42.log",
+        "sha256": "5dd29f8560c089b3f49411688d001b5f1e0c5b1d7675c7acd17727e9332c1fdc",
+        "warnings": [
+          "warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1346 ms)."
+        ]
+      },
+      {
+        "epoch": 43,
+        "startedUtc": "2026-12-15T09:03:08.1477912+00:00",
+        "log": "after-43.log",
+        "sha256": "61a88f5367391bcd1607e448f3537ffcea54c904032847a0d59dc85d2182317f",
+        "warnings": [
+          "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+        ]
+      },
+      {
+        "epoch": 47,
+        "startedUtc": "2026-12-15T10:03:10.6624185+00:00",
+        "log": "after-47.log",
+        "sha256": "442589597ce75eb1eb784ff4b58c1489c0b2d82a45b2021fde68bde33ad76c52",
+        "warnings": [
+          "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+        ]
+      },
+      {
+        "epoch": 51,
+        "startedUtc": "2026-12-15T11:03:13.1516828+00:00",
+        "log": "after-51.log",
+        "sha256": "73d3c65430c2e6bd0debadad718cd4e9f21427b4f2d5af035c5a078425ba412e",
+        "warnings": [
+          "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+          "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException."
+        ]
+      }
+    ]
   }
 }
