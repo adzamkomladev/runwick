@@ -1801,5 +1801,66 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs66To66": {}
     }
+  },
+  "soak1005Minutes": {
+    "postgres": {
+      "epochs": 67,
+      "elapsedSeconds": 60326.6305614,
+      "prefixSha256": "b62df08df367b92de0639db7ea4d780d874cb2fa8c5c47849439ecefaa3b62d8",
+      "pairs": 58640,
+      "checkpointSpans": 117347,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 70030,
+      "cleanupBatches": 2953,
+      "cleanupSkippedLocked": 122,
+      "workerWarningsEpochs67To67": {}
+    },
+    "sqlite": {
+      "epochs": 67,
+      "elapsedSeconds": 60338.0382088,
+      "prefixSha256": "572b329104db24f1b559854f59c035b6232187f4985a3965393cbd58dffaa003",
+      "pairs": 59499,
+      "checkpointSpans": 119065,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 109628,
+      "cleanupBatches": 3014,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs67To67": {
+        "67": {
+          "messages": [
+            "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: transient_conflict_exhausted (1 in a row)."
+          ],
+          "logs": {
+            "after-67.log": "dfcb865b4e470f39aa240517db57a546db659c98bc8354111531b4a66a3b9a14",
+            "before-67.log": "1ee64a3cf069c7c620840453112dc2b2ff190eafc6741aa20e614ddba10759aa"
+          },
+          "observations": [
+            {
+              "offset": 8,
+              "reception_utc": "2026-12-15T15:17:25.169194146Z",
+              "reception_monotonic_ns": 68707972966202,
+              "log_mtime_utc": "2026-12-15T15:17:25.164489857Z",
+              "line_sha256": "ea1fc7c2511c8930eb482ab3ff1b99f2721ee7d9dad0ec2afa512ec10560a395",
+              "prefix_sha256": "54c011a761634a51a3a12c98f5731293875d3a941e55d3ef4952aa418e1a6cbc"
+            }
+          ]
+        }
+      }
+    },
+    "redis": {
+      "epochs": 67,
+      "elapsedSeconds": 60322.9919197,
+      "prefixSha256": "c85c31961f7b804d4b4dc58f5bc6f6a70af46437fd2080ec4d2b6f4ef587eeb9",
+      "pairs": 59084,
+      "checkpointSpans": 118235,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 7691,
+      "cleanupBatches": 3001,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs67To67": {}
+    }
   }
 }

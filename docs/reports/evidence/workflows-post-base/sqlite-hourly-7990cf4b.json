@@ -8,6 +8,25 @@
     "testEndUtc": "2026-12-14T22:17:03.509005+00:00",
     "testEndMinusDropUs": 818505
   },
+  "naturalDiagnostic": {
+    "testExit": 1,
+    "outcome": "Failed",
+    "budgetMs": 1000,
+    "initialReadStartUtc": "2026-12-15T15:14:42.7177907+00:00",
+    "initialStepCount": 10000,
+    "initialReadIntervalNs": 219939748,
+    "dropJournalUtc": "2026-12-15T15:17:05.367517+00:00",
+    "dropJournalMonotonicUs": 68688171287,
+    "journalObservedUtc": "2026-12-15T15:17:05.7389816+00:00",
+    "repeatReadStartUtc": "2026-12-15T15:17:05.7453375+00:00",
+    "repeatReadEndUtc": "2026-12-15T15:17:06.8661017+00:00",
+    "repeatStartMinusJournalNs": 377835395,
+    "repeatReadIntervalNs": 1120761660,
+    "repeatError": "StoreNotAppliedException: statement_timeout; SQLite Error 9: interrupted",
+    "trxSha256": "45efe464af177e239819d530e9e9e9bd1623fd1042921e5a17dd795c267f6bb9",
+    "markersSha256": "5c482577eee4556db5a756efe7c8e67e77e6d730e69fb6aefac86a12d16c6134",
+    "manifestSha256": "89c45796c37ccaac8edcde446e379649c0d872cc9d6a1538ff7ff08bb2b4308d"
+  },
   "soak": {
     "epochs": 63,
     "ledgerPrefixSha256": "7c7a321103f73b9ab623ef1ad5824c034edf5565956d979466d3e78c65981e4e",

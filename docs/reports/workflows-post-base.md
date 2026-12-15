@@ -251,13 +251,23 @@ times do not establish syscall boundaries, the duration of trim, or
 the start of the failed metadata read. This is a timing correlation,
 not proof that either operation caused the timeout.
 
-The natural-maintenance diagnostic was scheduled for 15:13 UTC on
-15 December on detached `7990cf4b`. The only tracked diff matched
-the test patch. It repeats the same 10,000-step count assertion after
-receiving a matching kernel journal entry since 15:16:55 UTC. It does
-not initiate maintenance. Compare the journal timestamp, observation
-and repeat-read start separately; the test's stopwatch interval also
-includes marker I/O and assertion overhead.
+The [natural-maintenance diagnostic](evidence/workflows-post-base/sqlite-hourly-7990cf4b.json)
+on detached `7990cf4b` **reproduced the timeout** on 15 December,
+exit 1, no retry. The initial read returned 10,000 steps in 219.940 ms.
+The kernel journal recorded a cache drop at 15:17:05.367517 UTC.
+The test observed it at 15:17:05.738982 and began the repeat read
+377.835 ms after the journal timestamp. That read failed after
+1,120.762 ms with the same `statement_timeout`, SQLite error 9 and
+`SqliteDataRecord.Read` → `SqTx.Query` frames as the original failure.
+The one-second snapshot budget was unchanged. These stopwatch intervals
+include marker and assertion overhead, not just SQL execution.
+
+The test observed scheduled maintenance without initiating it. One
+paired observation cannot isolate cache eviction from trim, scheduling
+or other host activity, or identify which projection query timed out.
+Both production diffs were empty, all four pre/post hashes matched
+and the 15-file diagnostic manifest verified. This failure is separate
+from the missed interrupt between statements fixed in `5cd61989`.
 
 This is a same-source diagnostic, **not** a rerun of the original
 Release binaries. The two SQLite test output trees had the same 235
@@ -544,6 +554,15 @@ PostgreSQL reached 57,769 pairs, SQLite 58,613 and Redis 58,208.
 The three ledger prefixes total 174,590 pairs, 349,378 checkpoint
 spans, 8,835 cleanup batches and 118 locked skips. Reexecutions
 and prefix replays remained at zero.
+
+At 16h45, epoch 67 added 2,633 pairs. Totals reached 177,223 pairs,
+354,647 checkpoint spans, 8,968 cleanup batches and 122 locked skips,
+with zero reexecutions and prefix replays. The only new warning was
+SQLite presence `transient_conflict_exhausted`. The observer received
+it at 15:17:25.169194146 UTC, 19.802 seconds after the same kernel
+journal entry seen by the separate SQLite diagnostic. The log inode,
+prefix, warning line and closed log hashes matched. Reception time
+does not identify when the conflict began or which writer held a lock.
 
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
