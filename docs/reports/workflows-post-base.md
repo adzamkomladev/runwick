@@ -43,6 +43,10 @@ unfiltered Release assemblies and 21 selection checks must pass before
 its three-store soak starts. Queue receipt SHA-256:
 `3f021c29fb7838f2d43c9f964371b1df34a84ba48a602e2ea87778f1f45878cd`.
 
+The separate clean pack exited zero. All 13 packages and 13 symbol
+packages carried the full candidate revision and matched the retained
+[feed hashes](evidence/workflows-post-base/packages-5cd61989.sha256).
+
 ## Attempt usage reader `aab2032d`
 
 On detached `313d5418`, duplicate `cpuUs` fields threw `ArgumentException`
@@ -206,6 +210,15 @@ points to the start of the projection, not a particular query. The
 one-second deadline starts on the reader thread, after dequeue, and
 covers the entire snapshot. Queue delay before that callback cannot
 by itself consume this budget.
+
+The [host journal timeline](evidence/workflows-post-base/sqlite-hourly-7990cf4b.json)
+places the original test end **818.505 ms after** the kernel's
+`drop_caches: 1` entry at 22:17:02.690500 UTC on 14 December. This
+host runs hourly maintenance at minute 17; the configured scripts
+drop the page cache and request filesystem trim. Journal receipt
+times do not establish syscall boundaries, the duration of trim, or
+the start of the failed metadata read. This is a timing correlation,
+not proof that either operation caused the timeout.
 
 The synchronized Release diagnostic on `7990cf4b` passed **2/2**.
 Only the test harness changed: step 9,500 released the `rated` test,
@@ -432,6 +445,21 @@ Epoch 62 added 2,643 pairs with no new warnings. At 15 hours 30
 minutes the three stores had 163,997 pairs, 328,180 checkpoint spans,
 8,299 cleanup batches, 113 locked skips and no reexecutions or prefix
 replays. The preceding ledger prefixes matched.
+
+At 15 hours 45 minutes, epoch 63 added 2,652 pairs. All prior
+prefixes matched. Totals: 166,649 pairs, 333,487 checkpoint spans,
+8,433 cleanup batches, 114 locked skips and no reexecutions or prefix
+replays. The SQLite replacement reported `store_unavailable` for
+presence at 14:17:17.643 UTC (observer reception). The line, prefix,
+inode and closed log hash matched.
+
+Across the first 63 SQLite epochs, eight of the 16 epochs containing a
+kernel page-cache drop had presence warnings; none of the other 47 did.
+The four timestamped warnings in epochs 55, 59 and 63 were received
+7.135–24.749 seconds after the corresponding journal entries. Earlier
+logs establish only the epoch. The hourly schedule also selects the
+same phase of every fourth restart drill, so these observations cannot
+separate host maintenance from workload effects.
 
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
@@ -2162,6 +2190,13 @@ four warnings resolved to two distinct job/attempt pairs, each with
 one 1003 and one 1004. The two logged losses matched the counter.
 Both return fields remained null. Diagnostic output SHA-256:
 `9efe0fe7114bfa3a52802651174eb0171297cc20391543a9654390a84e6a38e9`.
+
+Both attempt UUIDs encode 19:42:53.402 UTC on 14 December. In
+`26bbde78`, both SQLite claim paths use `Guid.CreateVersion7(tx.Now)`
+via the local `now`. That decision time is over 25 minutes after the
+hour's only kernel page-cache drop (19:17:05.843 UTC). The hourly
+coincidence seen in the later soak does not extend to these claims.
+The UUIDs do not timestamp handler returns or settlement failures.
 
 The four-offer/s profile must admit and drain 14,400 offers. After
 30 seconds of warm-up, at least 14,138 of 14,280 measured offers

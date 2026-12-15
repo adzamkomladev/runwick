@@ -1,0 +1,147 @@
+{
+  "candidate": "7990cf4b",
+  "source": "journalctl -o json __REALTIME_TIMESTAMP, same boot; CRON run-parts --report /etc/cron.hourly and kernel free (...) drop_caches: 1. UTC journal times are not syscall start times.",
+  "release": {
+    "trxSha256": "768cca4acbbe9d5ccce474fa8dcb39761ac49c9bf70fed9289035158316c79fb",
+    "cronUtc": "2026-12-14T22:17:01.272742+00:00",
+    "dropJournalUtc": "2026-12-14T22:17:02.690500+00:00",
+    "testEndUtc": "2026-12-14T22:17:03.509005+00:00",
+    "testEndMinusDropUs": 818505
+  },
+  "soak": {
+    "epochs": 63,
+    "ledgerPrefixSha256": "7c7a321103f73b9ab623ef1ad5824c034edf5565956d979466d3e78c65981e4e",
+    "workerLogManifestSha256": "e1a1b67f434f6115c878c97bd57af0e5590d10f8d22f510377ea168ef2f31b48",
+    "presenceWarningEpochs": [
+      31,
+      39,
+      43,
+      47,
+      51,
+      55,
+      59,
+      63
+    ],
+    "hourlyEvents": [
+      {
+        "epoch": 3,
+        "cronUtc": "2026-12-14T23:17:01.385095+00:00",
+        "dropJournalUtc": "2026-12-14T23:17:07.603297+00:00",
+        "presenceWarnings": 0,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 7,
+        "cronUtc": "2026-12-15T00:17:01.342292+00:00",
+        "dropJournalUtc": "2026-12-15T00:17:03.948376+00:00",
+        "presenceWarnings": 0,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 11,
+        "cronUtc": "2026-12-15T01:17:01.470602+00:00",
+        "dropJournalUtc": "2026-12-15T01:17:02.613617+00:00",
+        "presenceWarnings": 0,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 15,
+        "cronUtc": "2026-12-15T02:17:01.190685+00:00",
+        "dropJournalUtc": "2026-12-15T02:17:01.930888+00:00",
+        "presenceWarnings": 0,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 19,
+        "cronUtc": "2026-12-15T03:17:01.244969+00:00",
+        "dropJournalUtc": "2026-12-15T03:17:02.042539+00:00",
+        "presenceWarnings": 0,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 23,
+        "cronUtc": "2026-12-15T04:17:01.477436+00:00",
+        "dropJournalUtc": "2026-12-15T04:17:03.176340+00:00",
+        "presenceWarnings": 0,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 27,
+        "cronUtc": "2026-12-15T05:17:01.614323+00:00",
+        "dropJournalUtc": "2026-12-15T05:17:02.800322+00:00",
+        "presenceWarnings": 0,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 31,
+        "cronUtc": "2026-12-15T06:17:01.047711+00:00",
+        "dropJournalUtc": "2026-12-15T06:17:01.813476+00:00",
+        "presenceWarnings": 1,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 35,
+        "cronUtc": "2026-12-15T07:17:01.679072+00:00",
+        "dropJournalUtc": "2026-12-15T07:17:03.283333+00:00",
+        "presenceWarnings": 0,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 39,
+        "cronUtc": "2026-12-15T08:17:01.750102+00:00",
+        "dropJournalUtc": "2026-12-15T08:17:02.733441+00:00",
+        "presenceWarnings": 1,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 43,
+        "cronUtc": "2026-12-15T09:17:01.951554+00:00",
+        "dropJournalUtc": "2026-12-15T09:17:03.003721+00:00",
+        "presenceWarnings": 1,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 47,
+        "cronUtc": "2026-12-15T10:17:02.005568+00:00",
+        "dropJournalUtc": "2026-12-15T10:17:05.374695+00:00",
+        "presenceWarnings": 1,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 51,
+        "cronUtc": "2026-12-15T11:17:01.293880+00:00",
+        "dropJournalUtc": "2026-12-15T11:17:05.258040+00:00",
+        "presenceWarnings": 1,
+        "observedPresenceSecondsAfterDrop": []
+      },
+      {
+        "epoch": 55,
+        "cronUtc": "2026-12-15T12:17:01.343733+00:00",
+        "dropJournalUtc": "2026-12-15T12:17:07.094048+00:00",
+        "presenceWarnings": 2,
+        "observedPresenceSecondsAfterDrop": [
+          7.135014438,
+          18.655824179
+        ]
+      },
+      {
+        "epoch": 59,
+        "cronUtc": "2026-12-15T13:17:01.390710+00:00",
+        "dropJournalUtc": "2026-12-15T13:17:11.919625+00:00",
+        "presenceWarnings": 1,
+        "observedPresenceSecondsAfterDrop": [
+          24.748728233
+        ]
+      },
+      {
+        "epoch": 63,
+        "cronUtc": "2026-12-15T14:17:01.091583+00:00",
+        "dropJournalUtc": "2026-12-15T14:17:08.592780+00:00",
+        "presenceWarnings": 1,
+        "observedPresenceSecondsAfterDrop": [
+          9.04990689
+        ]
+      }
+    ]
+  }
+}
