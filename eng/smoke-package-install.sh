@@ -189,6 +189,7 @@ EOF
   fi
   source=$run
   [ "$branch" != "$source" ] || return 1
+  cli admin audit list --target-kind workflow --target-id "$source" | jq -e '.ok' || return 1
   # Scope the webhook, status polling and duplicate check to this independent run.
   run=$branch
   for _ in $(seq 30); do
@@ -916,6 +917,8 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     if [ "$mode" = wf43 ]; then
       check "CLI fork replays once, inherits the charge and requires fresh approval" cli_branch fork
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
+      check "branch receipts, audits, source revisions, approval and keyed shipments agree" \
+        python3 eng/evidence/wf43-branches.py "$dir"
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
       check "dashboard start, stale-first bulk pause/resume and interrupted retry/cancel replay; support reveals and controller repairs" cli_repair

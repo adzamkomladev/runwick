@@ -1404,6 +1404,33 @@ passed and all 207 mutations were rejected, including those 36.
 This was offline verification. Results SHA-256:
 `de065af2937cc11aea6077356a2f135de9e5c283a9817f1d6b6d75c5fc8272d9`.
 
+The [branch checker](../../eng/evidence/wf43-branches.py) derives the
+`ship` step IDs from the SKU and the canonical workflow identity
+format. Counting one successful shipment alone cannot distinguish
+the fork's `book` from the edit's replacement `map`. The checker also
+compares both command receipts with source history, checks the source
+revision before and after each command, and requires a fresh approval
+wait before each branch completes. Only the fork inherits its charge.
+
+New WF43 captures read the administrator's audit for both sources.
+The recorded target, command, actor, revisions, effect, generation
+and destination must agree with history and the receipt. For captures
+that predate these two audit reads, use `--legacy-no-audit` explicitly.
+Those captures cannot establish branch audit parity.
+
+The initial legacy check passed all 12 retained store/profile pairs
+on `aab2032d` and `5cd61989`. Its exact script hash was not retained.
+With audit rows synthesized from history, the strict checker accepted
+three baselines and rejected 33 altered fixtures. It also accepted
+three unexpected `sku` fields. The real `WorkflowStepSummary` exposes
+`keyed`, not the business key. Those injections tested an extra field,
+not a change to an existing SKU. The step IDs identify the declared
+keys; they cannot prove what a warehouse actually shipped.
+All 7,294 input, fixture and case manifest entries matched.
+Legacy log and initial strict results SHA-256:
+`6952e07e0f5e3117b8c1973dc2980bdd8fc53e76ba86409292fe6f11889f4846`,
+`4837e0a4c6a790a4e4cd22909c87e6018131fb0964bfbc48ea7dc8ed5cf928db`.
+
 The `90862f20` drill adds a stale cancellation before each bulk pause
 and resume. Its audit snapshot predates cancellation. Use
 `python3 eng/evidence/wf43-bulk.py <evidence-dir>/<store> --legacy-90862f20`
