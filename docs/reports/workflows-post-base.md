@@ -124,6 +124,14 @@ The first-hour ledger hashes still matched. All 13,170 pairs across
 five epochs per store reconciled without a repeated body or prefix.
 Final canary expiration and zero remaining records are still required.
 
+The [90-minute checkpoint](evidence/workflows-post-base/candidate-7990cf4b.json)
+records SHA-256 hashes of the first six ledger rows on each store.
+All 18 epochs reconciled: PostgreSQL 5,229 pairs, SQLite 5,314 and
+Redis 5,280, with no repeated bodies or prefix replays. PostgreSQL
+had six locked skips across 264 completed batches, four skips in
+epoch six. Its elapsed time exceeded the original 3,948-second
+failure point. SQLite and Redis had not yet reached theirs.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
