@@ -8,7 +8,8 @@ using Runwick.Sqlite.Migrations;
 // Usage: Runwick.Samples.Workflows [--db <path>]
 // Runs the whole order flow on a SQLite file: charge, wait for approval, ship in parallel, sleep, send the receipt.
 // No server and no account are needed. Exit code 0 means the order shipped.
-var path = ArgValue(args, "--db") ?? Path.Combine(Path.GetTempPath(), $"runwick-orders-{Guid.NewGuid():N}.db");
+var requestedPath = ArgValue(args, "--db");
+var path = requestedPath ?? Path.Combine(Path.GetTempPath(), $"runwick-orders-{Guid.NewGuid():N}.db");
 var connection = $"Data Source={path}";
 await RunwickSqliteMigrations.MigrateAsync(connection);
 
@@ -48,9 +49,12 @@ Console.WriteLine($"{outcome.Status}: {outcome.Value?.Outcome}, parcels [{string
 Console.WriteLine($"payment provider saw {payments.Charges} charge");
 
 await host.StopAsync();
-foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+if (requestedPath is null)
 {
-    File.Delete(file);
+    foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+    {
+        File.Delete(file);
+    }
 }
 
 return outcome.Status == WorkflowOutcomeStatus.Completed && outcome.Value?.Outcome == "shipped" && payments.Charges == 1 ? 0 : 1;

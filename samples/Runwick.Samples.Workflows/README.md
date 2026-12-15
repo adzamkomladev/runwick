@@ -1,10 +1,12 @@
 # Order-fulfilment workflow sample
 
-A runnable example of a Runwick workflow on SQLite. It needs no server, no account and no network.
+A runnable example of the **unreleased v0.4.0** workflow API. Use the .NET 10 SDK from the repository root. After package restore the sample runs locally on SQLite, without a server or a payment account.
+
+[Compare a crash before and after the charge checkpoint](https://runwick.temtem.dev/docs/workflows#what-survives-a-crash). The animation explores both failure paths; the console sample runs the approved order from start to finish.
 
 The workflow (`OrderFulfilment.cs`) does five things:
 
-1. **Charge** the card in a step. The payment provider gets the step's idempotency key, so a repeat cannot charge twice.
+1. **Charge** the card in a step. `FakePayments` remembers the step key in memory. A real provider must remember it across process restarts.
 2. **Wait for approval.** The run parks and holds no worker until an `approval` event arrives (or a day passes).
 3. **Ship** every order line in parallel, one keyed step per line.
 4. **Sleep** for a short cool-off.
@@ -30,8 +32,25 @@ Completed: shipped, parcels [parcel-bookx1, parcel-penx3]
 payment provider saw 1 charge
 ```
 
-The exit code is 0 when the order shipped and the provider saw exactly one charge. Pass `--db <path>` to keep the database file instead of a temporary one.
+The exit code is 0 when the order shipped and the provider saw exactly one charge. To inspect the stored run afterwards, choose a local sample database:
+
+```bash
+dotnet run --project samples/Runwick.Samples.Workflows -- --db orders-demo.db
+```
+
+By default the sample deletes its temporary database on normal exit. With `--db` the file stays on disk. Running again creates a **new order** with a new business ID.
+
+## Trace the decisions
+
+| Watch for | Where it happens |
+|---|---|
+| `waiting` | [The workflow](OrderFulfilment.cs) parks at `WaitForEventAsync`. No worker slot stays occupied. |
+| `Accepted` | [The host](Program.cs) sends `approval` with a message ID. A real app should authorize the approver first. |
+| Two parcel IDs | `Task.WhenAll` joins two `ship` steps keyed by SKU. The sample assumes one line per SKU. |
+| Receipt log | The timer wakes the workflow after two seconds. `RunJobAsync` waits for the receipt handler. |
+
+Try changing `new Approval(true, "alice")` to `new Approval(false, "alice")`. The workflow takes the refund branch and returns `rejected` without shipping. The fake refund is a no-op, and the sample exits 1 because its success check expects a shipped order.
 
 ## Use it as a template
 
-The sample uses only public types: `Runwick`, `Runwick.Sqlite` and the contracts. To try it against the packages instead of the source, copy `OrderFulfilment.cs` and `Program.cs` into a console project that references `Runwick.Sqlite`, `Microsoft.Extensions.Hosting` and `Microsoft.Extensions.Logging.Console`. The docs pages [Workflows](../../docs/Runwick.Docs/content/docs/workflows.mdx) and [Writing workflows](../../docs/Runwick.Docs/content/docs/writing-workflows.mdx) explain every call.
+Start from [the project file](Runwick.Samples.Workflows.csproj) and keep the source references until you have matching workflow-enabled packages. The docs pages [Workflows](../../docs/Runwick.Docs/content/docs/workflows.mdx) and [Writing workflows](../../docs/Runwick.Docs/content/docs/writing-workflows.mdx) explain every call.
