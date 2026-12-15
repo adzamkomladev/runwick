@@ -90,7 +90,10 @@ CREATE TABLE runwick_wf_steps (
     result_type   TEXT,
     depends_on    TEXT,
     inherited_from BLOB,
-    CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, step_id)
+    -- Store checkpoint rows in page order. A retry still targets the same
+    -- logical step even if its proposed ordinal differs.
+    CONSTRAINT wf_steps_pk PRIMARY KEY (run_id, ordinal, step_id),
+    CONSTRAINT wf_steps_identity UNIQUE (run_id, step_id)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE runwick_wf_step_attempts (
@@ -102,7 +105,8 @@ CREATE TABLE runwick_wf_step_attempts (
     outcome    TEXT    NOT NULL CHECK (outcome IN ('succeeded', 'failed', 'retry', 'exception')),
     error_code TEXT,
     usage      TEXT,
-    CONSTRAINT wf_step_attempts_pk PRIMARY KEY (run_id, step_id, attempt)
+    CONSTRAINT wf_step_attempts_pk PRIMARY KEY (run_id, started_at, step_id, attempt),
+    CONSTRAINT wf_step_attempts_identity UNIQUE (run_id, step_id, attempt)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE runwick_wf_waits (
@@ -225,8 +229,7 @@ CREATE INDEX runwick_wf_runs_business ON runwick_wf_runs (application, name, bus
 CREATE INDEX runwick_wf_inbox_consumed ON runwick_wf_inbox (run_id, consumed_by_wait) WHERE consumed_by_wait IS NOT NULL;
 CREATE INDEX runwick_wf_inbox_pending ON runwick_wf_inbox (run_id, seq) WHERE consumed_by_wait IS NULL;
 
--- Management pages (24 §17.2, PLAN-04): a run's steps and operator history in page order, so a page needs no sort.
-CREATE INDEX runwick_wf_steps_page ON runwick_wf_steps (run_id, ordinal, step_id);
+-- Management pages (24 §17.2, PLAN-04): steps use their primary key, history uses this index.
 CREATE INDEX runwick_wf_history_page ON runwick_wf_history (run_id, resulting_revision, command_id);
 
 -- Workflow commands and disclosures are management audit rows (24 §17.3). SQLite cannot alter a CHECK, so the table is rebuilt with

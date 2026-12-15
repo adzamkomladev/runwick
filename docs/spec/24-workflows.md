@@ -350,6 +350,8 @@ Limits, to revisit: fork is only from the current generation; superseded rows an
 
 ### 15.1 Storage
 
+SQLite stores steps in `(run_id, ordinal, step_id)` order and attempts in `(run_id, started_at, step_id, attempt)` order. Whole-run reads can walk both tables in display order. Unique constraints on `(run_id, step_id)` and `(run_id, step_id, attempt)` preserve the logical identities in §5, including when a repeated checkpoint proposes a different ordinal or timestamp. Retention chunks still use those logical keys. This changes unreleased revision 5 in place; recreate development databases made with earlier revision-5 builds.
+
 The `runwick_wf_runs_stats` index covers the statistics grouping by application, name, version, queue, visible state and error code. It includes creation time for the oldest run and both raw state columns so the reader need not visit the input payloads.
 
 Migration `0005_workflows.sql` (SQLite schema revision 5, 20 §11) creates `runwick_wf_runs`, `runwick_wf_bindings`, `runwick_wf_start_commands`, `runwick_wf_steps`, `runwick_wf_step_attempts`, `runwick_wf_waits`, `runwick_wf_inbox`, `runwick_wf_attributes` (index `runwick_wf_attributes_value (name, value, run_id)`), `runwick_wf_superseded`, `runwick_wf_history` and `runwick_wf_child_jobs`: the §5 tables column for column, in the SQLite encodings of 20 §3 (UUIDs as 16-byte big-endian BLOBs, instants as epoch milliseconds, `compensation_steps` and the superseded and history rows as JSON text). STRICT, WITHOUT ROWID, no foreign keys. It only adds tables, so a revision-4 store upgrades in place with `migrate`.

@@ -574,6 +574,9 @@ public sealed class SqliteWorkflowTransactionTests
         {
             "SELECT step_id FROM runwick_wf_steps WHERE run_id = x'00' ORDER BY ordinal, step_id LIMIT 51",
             "SELECT step_id FROM runwick_wf_steps WHERE run_id = x'00' AND (ordinal, step_id) > (3, 'a') ORDER BY ordinal, step_id LIMIT 51",
+            "SELECT step_id, state, attempts FROM runwick_wf_steps WHERE run_id = x'00' ORDER BY ordinal, step_id",
+            "SELECT step_id, attempt, outcome, usage FROM runwick_wf_step_attempts WHERE run_id = x'00' ORDER BY started_at, step_id, attempt",
+            "SELECT step_id, max(attempt) FROM runwick_wf_step_attempts WHERE run_id = x'00' GROUP BY step_id",
             "SELECT command_id FROM runwick_wf_history WHERE run_id = x'00' ORDER BY resulting_revision, command_id LIMIT 101",
             "SELECT command_id FROM runwick_wf_history WHERE run_id = x'00' AND (resulting_revision, command_id) > (3, x'00') ORDER BY resulting_revision, command_id LIMIT 101",
         })
@@ -689,11 +692,19 @@ public sealed class SqliteWorkflowStoreDataTests : WorkflowStoreDataTestsBase
             await store.SaveStepAsync(run.Value, attempt, id, step, [new(1, now, now, "succeeded", null)], new Dictionary<string, string>(), ct);
         }
 
+        // A different physical sort key must not turn a repeated identity into a new row.
+        var later = now.AddSeconds(1);
+        var duplicate = new SavedStep("z", 3, "step", "z", null, 0, new byte[32], "succeeded", "2"u8.ToArray(), null, null, 1);
+        await store.SaveStepAsync(run.Value, attempt, "z", duplicate, [new(1, later, later, "succeeded", null)], new Dictionary<string, string>(), ct);
+
         foreach (var projection in Enum.GetValues<WorkflowProjection>())
         {
             var read = await store.ReadRunAsync(run.Value, projection, ct);
             Assert.NotNull(read);
             Assert.Equal(["z", "a", "b", "c"], read.Steps.Select(s => s.StepId));
+            Assert.Equal(0, read.Steps[0].Ordinal);
+            Assert.Equal(["a", "b", "c", "z"], read.Attempts.Select(a => a.StepId));
+            Assert.Equal(now.ToUnixTimeMilliseconds(), read.Attempts[^1].StartedAt.ToUnixTimeMilliseconds());
         }
     }
 }

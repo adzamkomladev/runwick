@@ -276,7 +276,7 @@ internal sealed partial class SqliteStore : IRetentionStore
         }
     }
 
-    /// <summary>Each run's records by table: the primary key after run_id (the chunk order) and the value size counted (17 §4.1).</summary>
+    /// <summary>Each run's records by table: the unique key after run_id (the chunk order) and the value size counted (17 §4.1).</summary>
     static readonly (string Table, string Key, string Size)[] WorkflowDetail =
     [
         ("runwick_wf_steps", "step_id", "length(result)"), ("runwick_wf_inbox", "seq", "length(payload)"), ("runwick_wf_waits", "wait_id", "length(result)"),
