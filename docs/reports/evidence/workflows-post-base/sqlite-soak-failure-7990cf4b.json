@@ -1,0 +1,77 @@
+{
+  "candidate": "7990cf4b99174c78f2aa12bd3d4e2625ec808e4b",
+  "store": "sqlite",
+  "exit": 1,
+  "outerExit": 1,
+  "safetyPass": false,
+  "wrapperStartUtc": "2026-12-14T22:31:59Z",
+  "wrapperEndUtc": "2026-12-15T19:17:51Z",
+  "wrapperSeconds": 74752,
+  "closed": {
+    "epochs": 82,
+    "elapsedSeconds": 73846.9286969,
+    "prefixSha256": "f4256ad4b5eb0e71901c929ddaf7610e9a9aa716821eae03019f838548f470e9",
+    "pairs": 72869,
+    "checkpointSpans": 145820,
+    "reexecuted": 0,
+    "replayedPrefixBodies": 0,
+    "cleanupRows": 135747,
+    "cleanupBatches": 3689,
+    "cleanupSkippedLocked": 0,
+    "workerWarningsEpochs82To82": {}
+  },
+  "partialEpoch": {
+    "epoch": 83,
+    "startedUtc": "2026-12-15T19:03:32.6080229+00:00",
+    "cleanupSkippedLocked": 0,
+    "canary": "01a27b16-ac19-7239-959c-3aa45afc4442",
+    "prefixBodies": 1000,
+    "disconnectedCheckpointSpans": 0,
+    "staleRefused": true,
+    "attempts": 1003,
+    "pairs": 812,
+    "cleanupRows": 1568,
+    "cleanupBatches": 40
+  },
+  "counters": {
+    "interventions:applied": 166,
+    "interventions:refused": 83,
+    "signals:accepted": 83,
+    "signals:duplicate": 83,
+    "spans:runwick.management.command": 1,
+    "spans:runwick.workflow.signal": 166,
+    "spans:runwick.workflow.start": 73764,
+    "spans:send": 73682,
+    "spans:stage load": 73847,
+    "started": 73764
+  },
+  "failure": "transient_conflict_exhausted",
+  "sqliteError": 5,
+  "operation": "LoadJob dispatch / BEGIN IMMEDIATE",
+  "journalRealtimeUs": 1797362226564296,
+  "journalMonotonicUs": 83089368066,
+  "warnings": [
+    {
+      "message": "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+      "receivedUtc": "2026-12-15T19:17:12.547558256Z",
+      "journalToReceptionNs": 5983263791,
+      "lineSha256": "2dd884514d4caf5fcab0bd3ba9645d0f22baaad1b028f7ff70270eb92a0fdc8e"
+    },
+    {
+      "message": "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException.",
+      "receivedUtc": "2026-12-15T19:17:19.296672491Z",
+      "journalToReceptionNs": 12732377365,
+      "lineSha256": "8045c47a099ce5137462d4c72cac108996dbcb0796c911d3cb51bb651b9ae8e4"
+    },
+    {
+      "message": "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+      "receivedUtc": "2026-12-15T19:17:29.802345456Z",
+      "journalToReceptionNs": 23238051011,
+      "lineSha256": "2dd884514d4caf5fcab0bd3ba9645d0f22baaad1b028f7ff70270eb92a0fdc8e"
+    }
+  ],
+  "resultSha256": "910d7c99713fab1cd84082e2fb0295f452c75804ea8988466a76f93021ed83c2",
+  "workerLogSha256": "cf839070eea56624b9681a91f8578228a5b62ad2e7b751bd3523c849d5261a8b",
+  "manifestFiles": 186,
+  "manifestSha256": "57dda78f822f6e6b9b969ac06b4b3dc0789568f3a5df1b36d5fd9b682d997ae8"
+}

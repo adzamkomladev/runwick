@@ -6,7 +6,8 @@ every store. Both original one-hour mixed rounds failed admission.
 On the default-admission follow-up PostgreSQL and Redis drained every
 offer, but SQLite failed admission and ordinary-job safety. The three
 [original soaks](#mixed-fault-soak) stopped early. The [candidate
-soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-job
+soak](#candidate-7990cf4b-release-and-soak-checkpoint) failed on SQLite
+during epoch 83; PostgreSQL and Redis are still running. Ordinary-job
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
@@ -845,6 +846,33 @@ total 217,099 pairs, 434,444 checkpoint spans, 10,989 cleanup batches
 and 143 PostgreSQL locked skips. All 246 canaries were distinct, with
 zero reexecutions and prefix replays. All three epoch 83 replacement
 workers reached readiness; their partial work is excluded.
+
+**SQLite failed during epoch 83.** The [failure record](evidence/workflows-post-base/sqlite-soak-failure-7990cf4b.json)
+binds the raw result to the 82 closed ledger rows. Both the wrapper
+and workload exited 1, `safety.pass` was false, and both frozen and
+current jq validators rejected the result. The wrapper ended at
+19:17:51 UTC after 74,752 seconds. The failure manifest verified 186
+files and all 12 recorded binary hashes matched.
+
+The partial row records 812 pairs and 40 cleanup batches. During
+dispatch of the next ordinary job (`WorkflowSoak.cs:197`), SQLite
+returned error 5, `database is locked`, on `BEGIN IMMEDIATE` in
+`SqRunner.BeginWrite`. The dispatch surfaced `transient_conflict_exhausted`
+before the harness recorded a pending job ID or started its paired
+workflow. The worker did not report final body or checkpoint counts.
+The partial row is excluded from all closed totals. No retry ran.
+
+The observer received two `store_unavailable` presence warnings and
+one intervening `StoreNotAppliedException` retention warning at
+5.983, 12.732 and 23.238 seconds after the 19:17:06.564296 UTC kernel
+journal entry, respectively. All three line and prefix hashes matched
+the original worker log and inode. These observations do not identify
+the lock holder or establish the cause of the contention.
+
+The common checkpoint remains 82 epochs. In `survivors83`, PostgreSQL
+reached 72,739 pairs and Redis 73,259 with no new warnings, reexecutions
+or prefix replays. Both advanced to epoch 84. The SQLite identity hour
+remains queued behind their benchmark lock.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
