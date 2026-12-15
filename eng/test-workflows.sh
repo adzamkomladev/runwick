@@ -18,7 +18,7 @@ for project in "$RUNWICK_TEST_STORES" Contract Outbox AspNetCore Cli Dashboard; 
   rm -f "$trx"
   filter='FullyQualifiedName~Workflow'
   if [[ $project == Sqlite ]]; then
-    filter+='|FullyQualifiedName~Read_deadlines_interrupt_only_the_snapshot_that_registered_them'
+    filter+='|FullyQualifiedName~SqliteStoreTests.Read_deadline'
   fi
   dotnet test "tests/Runwick.$project.Tests" -c Debug --no-build \
     --filter "$filter" --results-directory "$out" \

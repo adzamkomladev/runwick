@@ -214,6 +214,10 @@ Management reads keep their 1 s budget (16 §2) and the other reads their operat
 
 Each interrupt belongs to one read. Before ending the snapshot, reusing the connection or closing it after an error, the reader unregisters the interrupt and waits for any running callback to finish. Disabling a timer alone does not cancel a queued callback.
 
+An interrupt issued between statements has no effect on the next statement. A snapshot-scoped [SQLite progress handler](https://www.sqlite.org/c3ref/progress_handler.html) checks the same deadline during later statements. The reader also checks it before returning the mapped result, including when a short statement never invokes the progress handler.
+
+SQLite allows one progress handler per connection. Only the owning reader thread installs and removes it, on a private reader connection, outside statement execution. Clear it with a null callback before ending the snapshot. The timer only calls `sqlite3_interrupt`; it never replaces the handler.
+
 ## 6. Describe and the store gate
 
 `runwick_store_metadata` has the PostgreSQL columns (store ID, schema revision, epoch, migration mode, manifest, manifest version, digest, revision) plus `driver TEXT NOT NULL CHECK (driver = 'sqlite')`. `Describe/1` returns them with the application gate as 03 §3.1 and adds to the store descriptor: `sqlite_version`, `sqlite_source_id`, `journal_mode`, `synchronous`, `topology` (`local` | `unverified`, §2.3). The binary's readable and writable SQLite schema revisions are `[1]`; the manifest is §9.3. A PostgreSQL-only binary path never meets this file: the driver key in the descriptor selects the revision set.

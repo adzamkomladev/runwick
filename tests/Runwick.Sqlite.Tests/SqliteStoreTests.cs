@@ -493,6 +493,44 @@ public sealed class SqliteStoreTests
         closed.Cancel();
     }
 
+    [Fact]
+    [Trait("Case", "SQL-05")]
+    public void Read_deadline_between_statements_still_stops_the_next_query()
+    {
+        using var conn = new SqliteConnection("Data Source=:memory:;Pooling=False");
+        conn.Open();
+        using var deadline = new CancellationTokenSource();
+        var calls = 0;
+        conn.CreateFunction("tick", (int i) => { calls++; return i; });
+        var error = Assert.Throws<SqliteException>(() => SqRunner.ReadSnapshot(conn, c =>
+        {
+            Assert.Equal("1", Scalar(c, "SELECT 1"));
+            deadline.Cancel(); // No statement is executing when sqlite3_interrupt runs.
+            return Scalar(c, "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000) SELECT sum(tick(i)) FROM n");
+        }, deadline.Token));
+        Assert.Equal(9, error.SqliteErrorCode);
+        Assert.True(calls < 10000);
+        Assert.False(SqExecutor.InTransaction(conn));
+        Assert.Equal("50005000", Scalar(conn, "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000) SELECT sum(i) FROM n"));
+    }
+
+    [Fact]
+    [Trait("Case", "SQL-05")]
+    public void Read_deadline_during_mapping_does_not_return_a_late_result()
+    {
+        using var conn = new SqliteConnection("Data Source=:memory:;Pooling=False");
+        conn.Open();
+        using var deadline = new CancellationTokenSource();
+        var error = Assert.Throws<SqliteException>(() => SqRunner.ReadSnapshot(conn, c =>
+        {
+            var value = Scalar(c, "SELECT 1");
+            deadline.Cancel();
+            return value;
+        }, deadline.Token));
+        Assert.Equal(9, error.SqliteErrorCode);
+        Assert.False(SqExecutor.InTransaction(conn));
+    }
+
     // ------------------------------------------------------------------ SQL-02 another writer holds the lock
 
     [Fact]

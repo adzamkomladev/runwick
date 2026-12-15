@@ -26,7 +26,9 @@ if project == store:
                     "Starting_a_run_before_the_comparison_sample_cannot_raise_coverage_above_one",
                     "Comparison_aligns_older_completions_outside_the_duration_sample"]
         if store == "Sqlite":
-            required.append("Read_deadlines_interrupt_only_the_snapshot_that_registered_them")
+            required.extend(["Read_deadlines_interrupt_only_the_snapshot_that_registered_them",
+                             "Read_deadline_between_statements_still_stops_the_next_query",
+                             "Read_deadline_during_mapping_does_not_return_a_late_result"])
         for case in required:
             if not any(case in name for name in passed):
                 sys.exit(f"{store}: missing {case}")

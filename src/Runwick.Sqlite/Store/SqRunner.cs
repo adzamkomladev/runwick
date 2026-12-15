@@ -123,7 +123,25 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
             using var interrupt = deadline.UnsafeRegister(static c => SQLitePCL.raw.sqlite3_interrupt(((SqliteConnection)c!).Handle), conn);
             SqFile.ExecCached(conn, "BEGIN");
             began = true;
-            return read(conn);
+            // sqlite3_interrupt is a no-op between statements. A later long
+            // statement must still observe the original snapshot deadline.
+            SQLitePCL.raw.sqlite3_progress_handler(conn.Handle, 1000,
+                static state => ((CancellationToken)state).IsCancellationRequested ? 1 : 0, deadline);
+            try
+            {
+                var result = read(conn);
+                // Short statements and managed mapping may never hit the hook.
+                if (deadline.IsCancellationRequested)
+                {
+                    throw new SqliteException("SQLite read budget expired.", SQLitePCL.raw.SQLITE_INTERRUPT);
+                }
+
+                return result;
+            }
+            finally
+            {
+                SQLitePCL.raw.sqlite3_progress_handler(conn.Handle, 0, null, null);
+            }
         }
         finally
         {
