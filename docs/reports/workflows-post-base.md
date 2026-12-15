@@ -47,6 +47,37 @@ The separate clean pack exited zero. All 13 packages and 13 symbol
 packages carried the full candidate revision and matched the retained
 [feed hashes](evidence/workflows-post-base/packages-5cd61989.sha256).
 
+For a complete isolated feed, verify both files for each package
+before and after the drill. Keep the output outside the feed:
+
+```bash
+revision=5cd619897f3fdbf7b23ecc8241b87c8a2a50f0c3
+python3 eng/evidence/workflow-feed.py --with-symbols "$revision" artifacts/packages > actual.sha256 &&
+  cmp docs/reports/evidence/workflows-post-base/packages-5cd61989.sha256 actual.sha256
+```
+
+The original before-checkpoint launcher counted `*.nupkg` and expected
+26 matches. That pattern selects only the 13 consumer archives. The
+other 13 end in `.snupkg`. `--with-symbols` checks each package name
+from the graph against both extensions, requires its DLL or PDB and
+rejects unrelated entries. The default consumer-only manifest remains
+appropriate for feeds without symbols.
+
+Offline, strict output matched the pinned 26 rows byte for byte.
+Both default-mode baselines emitted 13 rows. Nine altered feeds were
+rejected, including a consumer renamed as a symbol package, a missing
+PDB and a symbol archive from the wrong revision. Results SHA-256:
+`b5a64fdb477daf1e27923f502fad3137b7fb748f91991a4c1fa0abf0cf01deae`.
+
+The corrected before-checkpoint launcher queued at 15:07:11 UTC.
+Its verified pidfd chain was `1638308 → 1629402 → 1444704` (corrected
+launcher, original launcher, SQLite diagnostic). It requires the exact
+package-count abort, no previous checkout or drill artifacts and a
+diagnostic exit receipt. Neither launcher had run a drill at this
+checkpoint. Original and corrected launcher SHA-256:
+`034a0c7eaca18460b0c0ef5523e47a1d157fd72a2519e10c24c146ffc6a85e6d`,
+`a9585cab905376acdf145e2f2706d057c12347ce49ce7763731ecb8a433e0c6c`.
+
 ## Attempt usage reader `aab2032d`
 
 On detached `313d5418`, duplicate `cpuUs` fields threw `ArgumentException`
