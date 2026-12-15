@@ -299,6 +299,20 @@ ten-second deadline. The heartbeat delay of 4.5–5.5 seconds starts
 after the previous call returns. Neither the warning codes nor their
 spacing identify which operation held a lock.
 
+A [held-writer diagnostic](evidence/workflows-post-base/PresenceDeadlineProbe.cs)
+on detached `7990cf4b` reproduced `transient_conflict_exhausted`
+in one Release run. A separate process held the SQLite writer for
+8.5 seconds. The presence call used a five-second cancellation timer
+and returned after 6,663.766 ms with cancellation requested and a
+`SqliteException` inside `StoreNotAppliedException`. Three `BEGIN
+IMMEDIATE` attempts took 2,219.1175, 2,092.7161 and 2,081.412 ms.
+That is the initial attempt plus two retries, not the maximum three
+retries. Publication succeeded after the peer released the writer.
+The timer did not bound this synchronous lock wait. This reproduces
+the first warning code, not the second or the original metadata read
+timeout. All four hashes matched; TRX SHA-256
+`a3ffcbf327513a0cec2c75934c972cb884440210470bdbe7f0b201f2e42f83e5`.
+
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
 event 1501). The worker's `RetentionLoop` schedules backoff independently
