@@ -1518,6 +1518,16 @@ request. The original results file (SHA-256
 `5a277c36ed3ba0c87d35a7aafb41f74b7c46848a30dd7b4d14ad519ba56d5317`)
 counts exits only; those three rows are excluded.
 
+The corrected `2f22853e` guard passed **15/15** focused offline checks.
+Each store's valid fixture produced five GETs and four POSTs. Duplicate
+documents, invalid then valid, valid then invalid, and empty input each
+stopped after one GET with no request file or POST. All 15 stderr files
+were empty. The raw request logs, call counts, extracted function and
+three fixture hashes matched the results record (SHA-256
+`3ee8ae4212dbf1230b3c75bb182d327b324870e0823f8efed526ddaf719a40d0`).
+The live checkpoint drill launched with `1f6e403d`; it cannot verify
+this later guard.
+
 The original shell checks accepted a missing wait list, a different
 paused run, an extra step at recovery and duplicate shipping step IDs
 in all nine tested WF43 store/profile combinations. The revised
