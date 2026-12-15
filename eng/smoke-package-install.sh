@@ -292,20 +292,61 @@ start_release() {
     <<< "$1" | jq -e '.ok and .result.disposition == "accepted"' >/dev/null || return 1
   echo "$run"
 }
+stock_refusals() {
+  # Reuse the CLI's eventual message ID. Refusals must neither advance the
+  # partial group nor reserve the ID needed for the corrected delivery.
+  local url="$api/v1/workflows/$run" before after body attempt who expected code status file
+  before=$(inns curl -fsS -H 'Authorization: Bearer token-for-admin' "$url") || return 1
+  body=$(jq -cer --arg run "$run" '
+    [.openWaits[] | select(.kind == "member" and .eventName == "stock")] as $stock
+    | select(.run.runId == $run and .run.state == "waiting" and .run.revision > 0
+      and (.openWaits | length) == 2 and ($stock | length) == 1
+      and any(.openWaits[]; .kind == "all" and .received == 1 and .members == 2))
+    | {eventName:"stock", messageId:"inventory", payload:7,
+       waitId:$stock[0].waitId, expectedRevision:.run.revision}
+    | select((.waitId | type) == "string" and (.waitId | length) > 0)' <<<"$before") || return 1
+  printf '%s\n' "$before" >"$dir/stock-before.json" || return 1
+  while read -r attempt who expected code; do
+    file="$dir/stock-$attempt"
+    jq -ce --arg attempt "$attempt" '
+      if $attempt == "stale" then .expectedRevision -= 1
+      elif $attempt == "invalid" then .payload = {"private":"invalid-stock-71f4"}
+      else . end' <<<"$body" >"$file.request.json" || return 1
+    if [ "$who" = admin ]; then sleep 2; fi
+    status=$(inns curl -sS -H "Authorization: Bearer token-for-$who" -H 'Content-Type: application/json' \
+      --data-binary "@$file.request.json" -o "$file.response.json" -w '%{http_code}' "$url/signal") || return 1
+    echo "$attempt $who $status" >>"$dir/stock-status.txt" || return 1
+    [ "$status" = "$expected" ] && jq -se --arg code "$code" '
+      length == 1 and .[0].code == $code and (tostring | test("packed-note-71f4|invalid-stock-71f4") | not)
+    ' "$file.response.json" || return 1
+    after=$(inns curl -fsS -H 'Authorization: Bearer token-for-admin' "$url") || return 1
+    printf '%s\n' "$after" >"$file.after.json" || return 1
+    jq -se 'def snapshot: [.run.runId, .run.state, .run.revision, (.openWaits | sort_by(.waitId))];
+      length == 2 and (.[0] | snapshot) == (.[1] | snapshot)' \
+      "$dir/stock-before.json" "$file.after.json" || return 1
+  done <<'CASES'
+reader reader 403 forbidden
+hidden elsewhere 404 workflow_not_found
+stale admin 409 stale_wait
+invalid admin 400 workflow_signal_type_mismatch
+CASES
+}
 finish_release() {
   local wait
   wait_for_kind all || return 1
   hook_signal && hook_duplicate || return 1
   cli admin workflows get "$run" | jq -e '.ok and any(.result.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
   dash_json "/runwick/workflows/$run" 'any(.props.run.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
+  if [ "${1:-}" = refusals ]; then stock_refusals || return 1; fi
   cli admin workflows signal --run "$run" --event stock --message-id inventory --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
-    <<< '7' | jq -e '.ok and .result.disposition == "accepted"' || return 1
+    <<< '7' | jq -se --arg run "$run" 'length == 1 and (.[0] | .ok and .result.runId == $run
+      and .result.messageId == "inventory" and .result.disposition == "accepted")' || return 1
   wait=$(wait_for_kind sleep) || return 1
   cli_control wake --wait "$wait" && run_completes
 }
 cli_groups() {
   local run
-  run=$(start_release 7) && finish_release || return 1
+  run=$(start_release 7) && finish_release refusals || return 1
   cli admin workflows steps "$run" | jq -e '.ok and [.result.items[] | select(.name == "ticket") | .attempts] == [1]'
 }
 wait_for_state() {
@@ -920,7 +961,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "branch receipts, audits, source revisions, approval and keyed shipments agree" \
         python3 eng/evidence/wf43-branches.py "$dir"
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
-      check "any/all progress agrees across CLI and dashboard, webhook deduplicates, early wake replays and reusable ticket runs once" cli_groups
+      check "any/all progress survives denied, hidden, stale and invalid signals; corrected ID succeeds, webhook deduplicates, wake replays and ticket runs once" cli_groups
       check "dashboard start, stale-first bulk pause/resume and interrupted retry/cancel replay; support reveals and controller repairs" cli_repair
       check "CLI, HTTP and dashboard compare by queue; both readers see path and rate attempts (usage $usage)" compare_versions
       check "worker retention closes repaired input disclosure and preserves only the original reveal audit" expired_disclosure

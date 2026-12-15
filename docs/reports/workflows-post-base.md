@@ -1498,6 +1498,16 @@ dashboard, including refusal, stale preview, lost reply and audit.
 The dashboard checks here read responses; they do not exercise browser
 focus or keyboard navigation.
 
+The next packed WF38 check targets the remaining `stock` member after
+approval has advanced the group to 1/2. It submits the same `inventory`
+message ID as a read-only caller (403), a caller restricted to another
+queue (404), and an administrator with a stale revision (409) and then
+an invalid payload (400). For each refusal, retain the request, HTTP
+status and response, and compare the run ID, state, revision and complete
+open waits with the original snapshot. The CLI must then deliver the
+correct integer with that same ID and receive `accepted`, not `duplicate`.
+Earlier packed passes did not exercise this sequence.
+
 The original shell checks accepted a missing wait list, a different
 paused run, an extra step at recovery and duplicate shipping step IDs
 in all nine tested WF43 store/profile combinations. The revised
