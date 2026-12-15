@@ -1,0 +1,105 @@
+{
+  "sql": "SELECT step_id, attempt, started_at, ended_at, outcome, error_code, usage FROM runwick_wf_step_attempts WHERE run_id = ? ORDER BY started_at, step_id, attempt",
+  "runHex": "11111111111111111111111111111111",
+  "artifacts": {
+    "clustered-copy.sqlite": "fd89794c8c225aa2dd17a0acd1ac6fbf85371d0c3ef58227df99e56e8516ad70",
+    "diagnostic.py": "3a3f1dfc065b867afa26419a28226ce1e3f01568b57fec58ce7649e27c0b40f3",
+    "existing-copy.sqlite": "4bd5b91b40a317c395eb79cc51a916a38b1dae89743b409764afe0fbc21ac563",
+    "results.json": "d74fdbd0c553f6e807f41cc639cb788b18c1eeecf06dac623500f3f0d671385c",
+    "clustered-base.sqlite": "8b388052e4846fb2ef7401bdb40c57b747553feac4f1cfadd1489d8e574ece2f",
+    "existing-base.sqlite": "c3c89d7ea920373246c70ee6f720903fa8762a280a46a3afa188d9c5b30c9bed"
+  },
+  "existing": {
+    "attempt_table_index_pages": 689,
+    "total_table_index_pages": 1619,
+    "wal_bytes": 160428712,
+    "wal_frames": 38939,
+    "leaf_locality": {
+      "runwick_wf_steps": {
+        "pages": 632,
+        "transitions": 631,
+        "adjacent_forward_fraction": 0.21236133122028525,
+        "within_8_forward_fraction": 0.9984152139461173,
+        "within_32_forward_fraction": 1.0,
+        "median_absolute_jump": 2
+      },
+      "runwick_wf_step_attempts": {
+        "pages": 642,
+        "transitions": 641,
+        "adjacent_forward_fraction": 0.0031201248049922,
+        "within_8_forward_fraction": 0.0327613104524181,
+        "within_32_forward_fraction": 0.0748829953198128,
+        "median_absolute_jump": 405
+      }
+    },
+    "replay_plan": [
+      [
+        6,
+        0,
+        0,
+        "SEARCH runwick_wf_step_attempts USING PRIMARY KEY (run_id=?)"
+      ]
+    ],
+    "replay_sha256": "5f9a17ea5a53d0924af3989e4b9a9781db51b4f2883b6447d3458a637346e54e",
+    "duplicate": {
+      "changes": 0,
+      "count": 1,
+      "original_unchanged": true
+    },
+    "transactions": 1010,
+    "pairs": 10100,
+    "sqlite_version": "3.45.1",
+    "runPlan": [
+      "SEARCH runwick_wf_step_attempts USING PRIMARY KEY (run_id=?)",
+      "USE TEMP B-TREE FOR ORDER BY"
+    ],
+    "runRows": 10000,
+    "runSha256": "bba65c0f2b6d25cbfc630a08f90f5e2c407900b84a92bbc7ab59921cdd9af53a"
+  },
+  "clustered": {
+    "attempt_table_index_pages": 917,
+    "total_table_index_pages": 1847,
+    "wal_bytes": 158615912,
+    "wal_frames": 38499,
+    "leaf_locality": {
+      "runwick_wf_steps": {
+        "pages": 632,
+        "transitions": 631,
+        "adjacent_forward_fraction": 0.01901743264659271,
+        "within_8_forward_fraction": 1.0,
+        "within_32_forward_fraction": 1.0,
+        "median_absolute_jump": 3
+      },
+      "runwick_wf_step_attempts": {
+        "pages": 608,
+        "transitions": 607,
+        "adjacent_forward_fraction": 0.0016474464579901153,
+        "within_8_forward_fraction": 1.0,
+        "within_32_forward_fraction": 1.0,
+        "median_absolute_jump": 3
+      }
+    },
+    "replay_plan": [
+      [
+        6,
+        0,
+        0,
+        "SEARCH runwick_wf_step_attempts USING COVERING INDEX sqlite_autoindex_runwick_wf_step_attempts_2 (run_id=?)"
+      ]
+    ],
+    "replay_sha256": "5f9a17ea5a53d0924af3989e4b9a9781db51b4f2883b6447d3458a637346e54e",
+    "duplicate": {
+      "changes": 0,
+      "count": 1,
+      "original_unchanged": true
+    },
+    "transactions": 1010,
+    "pairs": 10100,
+    "sqlite_version": "3.45.1",
+    "runPlan": [
+      "SEARCH runwick_wf_step_attempts USING PRIMARY KEY (run_id=?)"
+    ],
+    "runRows": 10000,
+    "runSha256": "bba65c0f2b6d25cbfc630a08f90f5e2c407900b84a92bbc7ab59921cdd9af53a"
+  }
+}

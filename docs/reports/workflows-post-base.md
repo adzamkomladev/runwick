@@ -223,6 +223,23 @@ and a database-inode `pread64`: one in attributes, 43 in steps and
 Test and launcher exited 1, both observers exited 0, and 33 manifest
 files verified. The step-only trial remains detached.
 
+The [attempt-layout screen](evidence/workflows-post-base/sqlite-attempt-locality.json)
+kept steps clustered in both arms. Storing attempts in `(run_id,
+started_at, step_id, attempt)` order reduced the median absolute
+attempt leaf-page jump from 405 to three. Both global sorts needed
+a temporary B-tree, but the actual `WHERE run_id = ?` projection
+avoided that sort with the new key. The 10,000 ordered rows matched
+exactly by hash. A unique `(run_id, step_id, attempt)` index rejected
+a duplicate with a different timestamp and covered the replay query.
+
+The cost was 228 additional 4 KiB pages (1,619 → 1,847 total for
+both tables and their indexes). In 1,010 transactions of ten pairs,
+WAL frames were 38,939 → 38,499 with auto-checkpointing disabled
+on the disposable copies. This does not measure normal commit latency.
+The next detached diagnostic changes only the attempt keys relative
+to the step-only layout. Its uninstrumented trial patch SHA-256 is
+`9c80d60fbe1572c17ec92b7762a78752aa2a0727261f06c2094bc5d494265b78`.
+
 ## SQLite snapshot deadlines `5cd61989`
 
 On detached `aab2032d`, cancelling the snapshot deadline between
@@ -1041,7 +1058,9 @@ pairs (78,566 total), again with no new warnings, reexecutions or
 prefix replays. At 22h30, epoch 90 added 883 PostgreSQL pairs (78,901
 total) and 888 Redis pairs (79,454 total) without new warnings,
 reexecutions or prefix replays. All 262 closed canaries were distinct.
-Both epoch 91 replacement
+Epoch 91 added 880 PostgreSQL pairs (79,781 total) and 883 Redis
+pairs (80,337 total) without new warnings, reexecutions or prefix
+replays. All 264 closed canaries were distinct. Both epoch 92 replacement
 workers reached readiness after the disconnected prefixes.
 The SQLite identity hour remains queued behind their benchmark lock.
 
