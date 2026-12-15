@@ -564,6 +564,11 @@ journal entry seen by the separate SQLite diagnostic. The log inode,
 prefix, warning line and closed log hashes matched. Reception time
 does not identify when the conflict began or which writer held a lock.
 
+At 17 hours, epoch 68 added 2,653 pairs and no worker warnings.
+The three verified prefixes total 179,876 pairs, 359,956 checkpoint
+spans, 9,102 cleanup batches and 123 locked skips. Reexecutions and
+prefix replays remained at zero.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
@@ -1585,6 +1590,29 @@ effect but still had two files. Offline results SHA-256:
 `0dfab6a7cc6da2eb9e8f82bf6b0f498061543109de43dc63635860678e118345`.
 
 #### Packed recovery results
+
+The `5cd61989` idempotent before-checkpoint drill passed **135/135**
+checks with harness `bfed061e`, exit zero. The first launcher stopped
+at the package-count check before checkout. The corrected launcher
+ran one drill. Both source and copy matched all 26 hashes and the
+13-package consumer manifest before and after. Usage and export were
+off. All 442 observed network calls across 419 traces stayed on
+loopback, with no DNS attempts.
+
+On each store, two payment calls used one key and produced one effect.
+The [six live branch audits](evidence/workflows-post-base/wf43-before-5cd61989.json)
+agreed with source history and replay receipts, including the branch
+destination. Fork advanced source revision 13→14 and inherited the charge;
+edit advanced 18→19 and charged anew. Both required fresh approval.
+The shipment step IDs matched `book` and `map`, respectively. This
+establishes parity for these two successful actions, not the remaining
+denial, pruning and failure cases in WF32–33.
+
+| Store | Checks | Trace files | Calls |
+|---|---:|---:|---:|
+| PostgreSQL | 45/45 | 136 | 147 |
+| SQLite | 45/45 | 147 | 145 |
+| Redis | 45/45 | 136 | 150 |
 
 The `5cd61989` checkpoint timer race with harness `4b606a24` passed
 **138/138** checks, exit zero. The 26 package hashes still matched
