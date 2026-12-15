@@ -251,6 +251,32 @@ times do not establish syscall boundaries, the duration of trim, or
 the start of the failed metadata read. This is a timing correlation,
 not proof that either operation caused the timeout.
 
+The natural-maintenance diagnostic was scheduled for 15:13 UTC on
+15 December on detached `7990cf4b`. The only tracked diff matched
+the test patch. It repeats the same 10,000-step count assertion after
+receiving a matching kernel journal entry since 15:16:55 UTC. It does
+not initiate maintenance. Compare the journal timestamp, observation
+and repeat-read start separately; the test's stopwatch interval also
+includes marker I/O and assertion overhead.
+
+This is a same-source diagnostic, **not** a rerun of the original
+Release binaries. The two SQLite test output trees had the same 235
+paths and 216 byte matches. Nine DLLs, their PDBs and the coverage
+source mapping differed. The provider DLLs embed different CodeView
+paths. Their `.text` bytes from the end of the CLI header to the start
+of CLI metadata matched, as did those of the runtime and contracts.
+That comparison excludes metadata and does not establish full assembly
+equivalence. The test DLL's corresponding region changed as expected.
+
+| Pre-run evidence | SHA-256 |
+|---|---|
+| Original Release `Runwick.Sqlite.dll` | `1860c24f10ad69a5766c2d7e21edd578682631f669b0613726d49885dacb45a9` |
+| Rebuilt `Runwick.Sqlite.dll` | `bd32523ad4177a5510e7b329529d592aafc2f70d252e1b62c3f6fd3252975be8` |
+| Both provider byte ranges `[592, 230596)` | `f77a2a41e80f15def5b2ad1060f9227dd6341d4c65047882d9bc576f9baa6e02` |
+| Test-only diff | `7395032c549f1c073dfc1f62e0026680d4d46afce9378c15601b37c80aad42df` |
+| Diagnostic launcher | `379b6bd59e41015b7cdee260dfeff0e6486cf1cbc989525a168e208ded6b93f7` |
+| Four-file pre-run manifest | `9bef91fa13cc3de66d8e95bb43ae9ded2283d42080dfe2a80fc67f7e59ecc5b6` |
+
 The synchronized Release diagnostic on `7990cf4b` passed **2/2**.
 Only the test harness changed: step 9,500 released the `rated` test,
 and the final count assertion waited for worker B to start. At
