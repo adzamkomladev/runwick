@@ -287,6 +287,22 @@ equivalence. The test DLL's corresponding region changed as expected.
 | Diagnostic launcher | `379b6bd59e41015b7cdee260dfeff0e6486cf1cbc989525a168e208ded6b93f7` |
 | Four-file pre-run manifest | `9bef91fa13cc3de66d8e95bb43ae9ded2283d42080dfe2a80fc67f7e59ecc5b6` |
 
+The follow-up on detached `5cd61989` is scheduled for 16:13 UTC on
+15 December. It uses the same test change except for the journal window.
+The disposable provider records elapsed time for the head, attributes,
+steps, attempts and waits, and reader-thread CPU for the **whole**
+projection callback. It writes the timing log after the budgeted read
+unwinds. Removing the timing calls and indentation changes leaves the
+original projection and mapping logic. `SqRunner` is unchanged.
+
+Interpret the last failed phase as the point of interruption, not
+necessarily the largest contributor to the deadline. A failure before
+or after the callback cannot be assigned to a query. Callback wall time
+minus thread CPU does not distinguish disk waits from scheduling.
+All six pre-run hashes matched. Instrumentation patch and manifest:
+`77464251027d85b51d02e280ba60a5e8dbb87ec2f12d7e2292b9893741faad95`,
+`2a4b64b1c2b4461db362f22191e1315814ce5b5033e3e7944f002c1b1df733ce`.
+
 The synchronized Release diagnostic on `7990cf4b` passed **2/2**.
 Only the test harness changed: step 9,500 released the `rated` test,
 and the final count assertion waited for worker B to start. At
