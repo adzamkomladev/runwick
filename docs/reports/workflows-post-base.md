@@ -28,6 +28,11 @@ comparison checks passed for all three identities on every store.
 The traces recorded 934 network calls, all loopback, with no DNS.
 The full matrix and soak below belong to the earlier candidate.
 
+The nine-assembly Release matrix for `313d5418` (tree
+`9c89d6be3783ea4ddb572de80854b99b8b388df2`) was queued at 12:02:55 UTC
+on 15 December, after the `7990cf4b` soak and `a4ffbf87` SQLite
+identity hour in execution order. This records scheduling only.
+
 ## Candidate `7990cf4b`: Release and soak checkpoint
 
 The resumed, unfiltered Release matrix finished at 23:04 UTC on
@@ -251,6 +256,12 @@ workers for epochs starting at minute 02 or 03 UTC: 31, 39, 43, 47 and
 the same log. The other two warning logs (epochs 3 and 42) reported
 control pressure. These are epoch start times, not event timestamps;
 the clustering suggests a window to inspect, not a cause.
+
+At 13 hours 30 minutes the epoch-52 prefixes still matched. Epochs
+53 and 54 had no worker warnings. Across 162 epochs, the stores
+recorded 142,837 pairs, 285,836 checkpoint spans, 7,228 completed
+cleanup batches and 98 locked skips, with no repeated bodies or
+prefix replays.
 
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
