@@ -205,6 +205,16 @@ completed 6,424 cleanup batches with 79 locked skips on PostgreSQL.
 The only new worker warning was a SQLite presence publication failure
 in epoch 47. Halfway progress does not establish final pruning.
 
+At 12 hours 30 minutes the epoch-48 hashes still matched. The next
+two epochs added 5,301 pairs with no new worker warnings. PostgreSQL
+reached 43,759 pairs, SQLite 44,391 and Redis 44,102. Across the three
+stores, 132,252 pairs and 264,654 checkpoint spans reconciled with
+zero reexecutions and zero prefix replays. The harness counted 6,692
+completed cleanup batches and 91 locked skips. PostgreSQL recorded ten
+skips in epoch 50; this is an epoch total, not a consecutive retry count.
+The [retry limit](../../tests/Runwick.Workloads/WorkflowSoak.cs) applies
+separately to each cleanup call.
+
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
 event 1501). The worker's `RetentionLoop` schedules backoff independently
