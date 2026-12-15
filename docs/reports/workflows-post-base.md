@@ -130,6 +130,24 @@ The change reduced repeated reads in the offline fixture but did not
 prevent this timeout. The 867.049 ms gap between wall and CPU time
 cannot be attributed to I/O or scheduling from this capture alone.
 
+The next detached `926fdc41` diagnostic adds Linux `/proc/thread-self`
+`schedstat` and `io` snapshots immediately outside each callback and
+records the native thread ID. The six pre-launch file hashes verified
+against manifest SHA-256
+`e58ef6d78f07d6940810bd9d88503bd3199fda3383ca4817a3e7859d256772c9`.
+The 20:13 UTC launch targets the host's next natural journal event,
+without changing maintenance or the one-second deadline. An independent
+observer checks the completed run ID before that event. A separate
+sampler targets the initial reader TID during the repeat. Discard its
+samples if the repeat uses a different reader.
+
+Interpret `schedstat` field two as runnable queue delay. Report the
+extra time covered by the outer samples; I/O counters include the
+observer reads on that thread. `read_bytes` counts storage reads
+charged to the thread, not time blocked or bytes for one specific file.
+Sampled wait channels and database-inode `pread64` observations can
+locate blocking but cannot partition the full interval exactly.
+
 ## SQLite snapshot deadlines `5cd61989`
 
 On detached `aab2032d`, cancelling the snapshot deadline between
@@ -898,6 +916,26 @@ one intervening `StoreNotAppliedException` retention warning at
 journal entry, respectively. All three line and prefix hashes matched
 the original worker log and inode. These observations do not identify
 the lock holder or establish the cause of the contention.
+
+For a future **diagnostic** capture, run this from a separate process
+against the bound SQLite path while the worker is live:
+
+```sh
+python3 eng/bench-compare/wf-sqlite-writer.py "$db" --seconds 60 >writer.jsonl
+```
+
+On Linux x86-64 the observer asks `F_GETLK` about the default Unix
+WAL write byte (120 in `-shm`), without acquiring the lock. Match
+device/inode, boot ID, PID and start ticks to the parent or replacement
+worker. A null sample means no conflicting writer was seen at that
+instant. Samples cannot identify the SQL statement or prove continuous
+ownership. Discard a capture if the observer exits nonzero.
+
+An isolated WAL exercise passed 11 checks: each of two successive
+writers matched its PID and start ticks in 24 samples. All 90 idle,
+reader-only and between-writer samples returned null. Both writes
+committed. A missing WAL and a replaced WAL were rejected. Raw JSONL
+SHA-256 `83503e6dc1ed4c182875bf33dec4d4f8c8958da26ff933136c2db5c9bd4fab19`.
 
 The common checkpoint remains 82 epochs. In `survivors83`, PostgreSQL
 reached 72,739 pairs and Redis 73,259 with no new warnings, reexecutions
