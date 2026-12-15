@@ -21,6 +21,11 @@ project="$root/tests/Runwick.Workloads"
 dll="$out/bin/Runwick.Workloads.dll"
 git -C "$root" rev-parse HEAD > "$out/commit"
 git -C "$root" status --porcelain --untracked-files=normal > "$out/status"
+# Keep the checks used at completion reproducible even if the checkout moves.
+python3 --version > "$out/python-version"
+jq --version > "$out/jq-version"
+cp "$root/eng/bench-compare/"wf-soak{.jq,-workers.py} "$out/"
+(cd "$out" && sha256sum wf-soak.jq wf-soak-workers.py > validators.sha256)
 dotnet --info > "$out/sdk"
 # Child workers restart throughout the run. Freeze their binaries too.
 dotnet build "$project" -c Release -m:2 -o "$out/bin" > "$out/build.log" 2>&1 || { tail -50 "$out/build.log" >&2; exit 1; }
@@ -68,5 +73,7 @@ echo "$rc" > "$out/exit-code"
 if ((rc)); then tail -40 "$out/run.log" >&2; exit "$rc"; fi
 ledgers=("$out"/result.json.workers-*/epochs.jsonl)
 [[ ${#ledgers[@]} == 1 && -s ${ledgers[0]} ]] || { echo "missing or ambiguous epoch ledger" >&2; exit 1; }
+(cd "$out" && sha256sum -c validators.sha256)
 jq -e --arg store "$store" --argjson seconds "$seconds" --slurpfile ledger "${ledgers[0]}" \
-  -f "$root/eng/bench-compare/wf-soak.jq" "$out/result.json"
+  -f "$out/wf-soak.jq" "$out/result.json"
+python3 "$out/wf-soak-workers.py" "${ledgers[0]}"

@@ -2580,6 +2580,24 @@ The count-aware checker rejected it (exit 1). Both accepted the
 concatenated results. The evidence manifest verified (SHA-256
 `2049c11994796b93858aa24e9d3fd9673e4e8ac7ceca3d39463fdb8055ea75df`).
 
+For new runs `wf-soak.sh` copies both validators into the evidence
+directory at launch and checks their SHA-256 hashes before using them.
+After the result and ledger agree, `wf-soak-workers.py` requires one
+before/after log pair per epoch. It compares ordered stdout markers for
+collector disconnection, checkpoint recovery and body counts. Warnings
+are reported separately; stderr cannot substitute for a worker marker.
+For the already-running `7990cf4b` driver, run this check separately on
+each final `epochs.jsonl` alongside the count-aware jq check.
+
+Offline checks matched all 336 logs through epoch 56 and all 12 quick
+logs. The cumulative `soak840Minutes.*.workerWarningsByEpoch` fields
+record 15 warnings: PostgreSQL 1, SQLite 11 and Redis 3. The previously
+empty maps covered only epoch 56, which had no warnings. All 27
+corrupted copies were rejected and three injected warnings were reported
+without changing the verdict. The wrapper rejected a modified validator.
+Offline results SHA-256:
+`f5d840222c0632492bd8571fee2c58520f35bf0563baf9bedf8bdd73679e929b`.
+
 ## Handoff gap coverage by provider
 
 This table tracks the specific missing checks in [B8 §8](workflows-base.md#8-conformance-verdicts-per-store-wf01wf44).

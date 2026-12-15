@@ -1212,7 +1212,16 @@
       "cleanupRows": 57384,
       "cleanupBatches": 2468,
       "cleanupSkippedLocked": 105,
-      "workerWarningsByEpoch": {}
+      "workerWarningsByEpoch": {
+        "42": {
+          "after-42.log": {
+            "sha256": "d4e16fca281603a9be07f1af635a0e523b4dad4e0f08798f643bf2392c967487",
+            "messages": [
+              "warn: Runwick.RunwickHealthService[1701] Store unavailable for role producer: OperationCanceledException."
+            ]
+          }
+        }
+      }
     },
     "sqlite": {
       "epochs": 56,
@@ -1225,7 +1234,75 @@
       "cleanupRows": 90620,
       "cleanupBatches": 2519,
       "cleanupSkippedLocked": 0,
-      "workerWarningsByEpoch": {}
+      "workerWarningsByEpoch": {
+        "3": {
+          "after-3.log": {
+            "sha256": "644ec435367c714227aabf8c7262308c150f0381cf46c2813f28459536572328",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1151 ms)."
+            ]
+          }
+        },
+        "31": {
+          "after-31.log": {
+            "sha256": "affed8510f02253460c5711eec61a504fe9afaf02ecffcc69a982834f859eaee",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+              "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException."
+            ]
+          }
+        },
+        "39": {
+          "after-39.log": {
+            "sha256": "14301ba315dc2d504df8958d57720ba46eb779f53a8d639b436a9fa0e13b1011",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+            ]
+          }
+        },
+        "42": {
+          "after-42.log": {
+            "sha256": "5dd29f8560c089b3f49411688d001b5f1e0c5b1d7675c7acd17727e9332c1fdc",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1346 ms)."
+            ]
+          }
+        },
+        "43": {
+          "after-43.log": {
+            "sha256": "61a88f5367391bcd1607e448f3537ffcea54c904032847a0d59dc85d2182317f",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+            ]
+          }
+        },
+        "47": {
+          "after-47.log": {
+            "sha256": "442589597ce75eb1eb784ff4b58c1489c0b2d82a45b2021fde68bde33ad76c52",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row)."
+            ]
+          }
+        },
+        "51": {
+          "after-51.log": {
+            "sha256": "73d3c65430c2e6bd0debadad718cd4e9f21427b4f2d5af035c5a078425ba412e",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (1 in a row).",
+              "warn: Runwick.Worker.WorkerEngine[1501] Retention batch for job_detail_completed failed: StoreNotAppliedException."
+            ]
+          }
+        },
+        "55": {
+          "after-55.log": {
+            "sha256": "3660d8b639af84348e4ddafd0ea71b95033037684571f499e7270a13397f63f7",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: transient_conflict_exhausted (1 in a row).",
+              "warn: Runwick.Worker.WorkerEngine[1006] Presence publication failing: store_unavailable (2 in a row)."
+            ]
+          }
+        }
+      }
     },
     "redis": {
       "epochs": 56,
@@ -1238,7 +1315,32 @@
       "cleanupRows": 6499,
       "cleanupBatches": 2508,
       "cleanupSkippedLocked": 0,
-      "workerWarningsByEpoch": {}
+      "workerWarningsByEpoch": {
+        "3": {
+          "after-3.log": {
+            "sha256": "0846f50cfe081b507d9cc6641bbad060450f8b3a8ff8b14d3a582434ba914803",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1132 ms)."
+            ]
+          }
+        },
+        "26": {
+          "after-26.log": {
+            "sha256": "61d616a417850d9df8468b32cb0883f53fc6bbf4564cc85c9de8b27f61964bb6",
+            "messages": [
+              "warn: Runwick.RunwickHealthService[1701] Store unavailable for role producer: TaskCanceledException."
+            ]
+          }
+        },
+        "39": {
+          "after-39.log": {
+            "sha256": "01d54a7ded7f4d0653efbc03156a44eacff4a3a19f6a7943edb907e24ac5567f",
+            "messages": [
+              "warn: Runwick.Worker.WorkerEngine[1007] Worker pressure stop: control_wait (1322 ms)."
+            ]
+          }
+        }
+      }
     }
   }
 }
