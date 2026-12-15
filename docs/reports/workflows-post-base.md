@@ -1317,6 +1317,39 @@ link while keeping the audit and history consistent with each other.
 These are offline fixtures, not a live four-decision drill. Results
 SHA-256: `82e72f27119201ab15a183b7c8aa7561e3381c2b5c05981fc4b47c741d373b76`.
 
+#### Checking the original order's payment key
+
+Run `python3 eng/evidence/wf43-charge.py <evidence-dir>/<store> <profile>`
+on a saved drill. The external order UUID identifies the charge, while
+the workflow run UUID identifies the execution. The checker reads the
+run bound by both peers and the charge step ID in the parked and
+completed CLI snapshots. It independently encodes the effect key for
+application `consumer`, that run and step, and generation 1 using
+[spec 02 §§7–8](../spec/02-serialization-and-wire.md) and
+[spec 24 §13.5](../spec/24-workflows.md). It compares the hash of
+the hex key with every call, so two calls with the same **wrong** key
+cannot pass just because they agree.
+
+| Profile | Calls after recovery | External effects | Saved charges |
+|---|---:|---:|---:|
+| `checkpoint` | 1 | 1 | 1 |
+| `before` | 2 | 1 | 1 |
+| `nonidempotent` | 2 | 2 | 1 |
+
+These are the expected counts for the original order, before any
+branching. The effect file present at the cut must survive recovery,
+including when the fake payment service ignores the key.
+
+Offline verification passed on 12 retained store/profile captures:
+the `aab2032d` checkpoint and before drills and two historical
+non-idempotent controls across three stores. All eight corrupted
+copies were rejected, including a consistent replacement of the key
+in both ledgers and a non-idempotent control that lost the original
+effect but still had two files. Offline results SHA-256:
+`0dfab6a7cc6da2eb9e8f82bf6b0f498061543109de43dc63635860678e118345`.
+
+#### Packed recovery results
+
 The checkpoint drill on `aab2032d` with harness `90862f20` exited
 zero, **132/132** gates. Rechecking all 399 trace files found 966
 network calls and no non-loopback or DNS attempts. Local OTLP counts

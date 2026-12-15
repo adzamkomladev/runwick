@@ -9,6 +9,7 @@
 #   only, plus the store, port, drill fixture and OTLP settings, so no Cloud credential can be inherited.
 # - WF43_CUT=checkpoint (default): kill after saving the charge. Use before to kill after the effect but before saving it,
 #   or nonidempotent for the same cut with a fake that ignores the key. Use fresh evidence directories for each profile.
+#   Recheck retained payment evidence with python3 eng/evidence/wf43-charge.py <dir>/<store> <profile>.
 # - Inside: kill a one-slot peer, recover the same order, compare charge invocations and effects, drop the accepted webhook reply,
 #   retry the approval, and hold one shipment through its sibling's retry. Check dashboard workflows, compare and run pages, analysis,
 #   CLI list, stats, compare, analyze, attribute filter, replayed pause/resume, fork and edit with fresh approval, group progress,

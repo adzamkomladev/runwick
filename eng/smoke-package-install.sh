@@ -895,6 +895,8 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     check "the run completes after the signal (CLI workflows get)" run_completes
     if [ "$mode" = wf43 ]; then
       check "one-slot order finished with expected charge counts and sent the receipt once ($profile)" completed_order
+      check "both payment ledgers match the original run's charge key and preserve the first effect" \
+        python3 eng/evidence/wf43-charge.py "$dir" "$profile"
       check "receipt settled with no child link, eligible activation, lease or permit left" order_settled completed 1
       check "stored waits, consumed approval, attempts, dependencies and activations match the order model" \
         python3 eng/evidence/wf43-order.py "$store" "$holder" "$work/sqlite.db" "$run"
