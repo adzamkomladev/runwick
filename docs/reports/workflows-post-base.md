@@ -65,6 +65,16 @@ TRX timestamps describe test lifetimes, not query boundaries. The
 combined TRX SHA-256 is
 `63949de7fc0f860d7ce013544e15cc250bd56a4a625b65f1cdcbdf014dc53a7b`.
 
+The original test ended at 22:17:03.509 UTC. The surrounding Release
+host samples at 22:16:56 and 22:17:11 show one-minute loads of 5.21
+and 6.40 with over 17 GiB available memory at both points. Neither
+sample falls in the final five seconds. The inner trace shows
+`SqliteDataRecord.Read` inside `SqTx.Query`, but the optimized frame
+points to the start of the projection, not a particular query. The
+one-second deadline starts on the reader thread, after dequeue, and
+covers the entire snapshot. Queue delay before that callback cannot
+by itself consume this budget.
+
 A separate Debug fixture on `7990cf4b` expanded one real successful
 step and attempt to 10,000 of each, retaining usage JSON. All 12
 `ReadRunMetadataAsync` calls returned both counts under the original
