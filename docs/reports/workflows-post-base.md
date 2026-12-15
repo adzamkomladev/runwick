@@ -157,6 +157,12 @@ The 111,134 pairs and 126 canaries accounted for 222,394 checkpoint
 spans, with zero reexecutions or prefix replays. The harness completed
 5,625 cleanup batches and recorded 69 locked skips, all on PostgreSQL.
 
+Epoch 43 brought the verified duration to 10 hours 45 minutes.
+All three worker log pairs matched 878 PostgreSQL, 890 SQLite and
+883 Redis pairs. The cumulative total was 113,785 pairs without
+reexecution. PostgreSQL recorded three more locked skips. SQLite
+reported one presence publication failure (`store_unavailable`).
+
 **SQLite retention warning.** The replacement worker in epoch 31
 reported a failed `job_detail_completed` batch (`StoreNotAppliedException`,
 event 1501). The worker's `RetentionLoop` schedules backoff independently
