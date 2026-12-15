@@ -209,6 +209,20 @@ analyzer, patch files and receipts (SHA-256
 The diagnostic retains the one-second snapshot deadline and requires
 the same completed workflow ID in both reads and the independent witness.
 
+**The [clustered-step repeat](evidence/workflows-post-base/sqlite-cluster-offcpu-926fdc41.json)
+still timed out.** The initial callback passed in 142.663 ms. The
+repeat began 479.133 ms after the 21:17:04.993816 UTC kernel entry.
+Steps finished in 420.376 ms. Attempts ran for 592.900 ms before
+`SqliteDataRecord.Read` was interrupted (error 9, `statement_timeout`).
+Callback wall time was 1,019.591 ms, thread CPU 289.633 ms, runnable
+delay 48.005 ms and reads charged to the thread 8,830,976 bytes.
+Both reads used TID 2605833 and matched the completed run witness.
+Of 186 in-callback samples, 72 combined state `D`, a file-page wait
+and a database-inode `pread64`: one in attributes, 43 in steps and
+28 in attempts. Different hourly events do not establish a speedup.
+Test and launcher exited 1, both observers exited 0, and 33 manifest
+files verified. The step-only trial remains detached.
+
 ## SQLite snapshot deadlines `5cd61989`
 
 On detached `aab2032d`, cancelling the snapshot deadline between
