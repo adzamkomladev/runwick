@@ -183,6 +183,18 @@ verified rollback, error recording and subsequent cleanup without
 double counting. CLN-04 checked worker drain. Neither injected
 cancellation while waiting for the writer.
 
+The [queued cleanup probe](../../tests/Runwick.Sqlite.Tests/QueuedRetentionProbe.cs)
+passed on detached `7990cf4b` in Release (1/1, 904 ms). With the
+writer held, cancelling a queued cleanup raised `StoreNotAppliedException`
+with code `store_unavailable` and an inner `OperationCanceledException`.
+After releasing the writer, a new batch returned `done`. This reproduces
+one path to the logged exception type, not the cause of epoch 31 or a
+successful automatic retry. The probe cancels explicitly and calls the
+store directly. The first invocation rejected `--source` before testing;
+the corrected invocation used the local package cache. All five artifact
+hashes matched, including the TRX SHA-256
+`b76ee6de61b21e863a4540a035de7dae0a7d64b3ac63b9bce3b62a5cee5575e6`.
+
 ## Workflow-only Debug matrix and restart checkpoint
 
 The `6bd81702` workflow-only Debug matrix produced two complete
