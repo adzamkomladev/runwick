@@ -460,5 +460,48 @@
       "summarySha256": "bf583ae60950becdf0e53de75ae85abd5680088f7c1804aa7d777189b7a01c52",
       "logSha256": "38b9049f2401a751e102f7c71c8288228c49b37777367ce8dd7a28f8c84c020b"
     }
+  },
+  "directAccessPacedRedis": {
+    "passed": 44,
+    "failed": 0,
+    "directAccess": [
+      [
+        "reader",
+        "run",
+        200
+      ],
+      [
+        "reader",
+        "step",
+        200
+      ],
+      [
+        "elsewhere",
+        "run",
+        404
+      ],
+      [
+        "elsewhere",
+        "step",
+        404
+      ],
+      [
+        "viewer",
+        "run",
+        403
+      ],
+      [
+        "viewer",
+        "step",
+        403
+      ]
+    ],
+    "rateLimited": [],
+    "summarySha256": "2cda233ed7860a724ce68f64b50594cfe05fb4b218e89e64ae6afa76429df282",
+    "logSha256": "93176faee27d3fbe941f097d596dfb5c03c8a256f6f0c24df03db677075687e0",
+    "otlp": {
+      "/v1/metrics": 121,
+      "/v1/traces": 23
+    }
   }
 }

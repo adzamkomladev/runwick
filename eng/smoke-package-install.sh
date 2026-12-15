@@ -124,6 +124,12 @@ lost_approval() {
 cli() { # cli <user> <args...>: the single-file CLI as that user (Bearer token-for-<user>); the agent envelope on stdout, kept as cli-*.json
   local user=$1; shift
   local name t=()
+  # A fast local CLI can exhaust the admin's 30 mutations/minute during
+  # the operator drill. Pace writes, including receipt replays, without
+  # changing the host limits or retrying any refused command.
+  if [ "$mode" = wf43 ] && [ "$user" = admin ] && [[ " $* " == *" --command-id "* ]]; then
+    sleep 2
+  fi
   # Retain both calls of a replay, including the first call's network trace.
   name=$(mktemp "$dir/cli-$(tr -c 'a-zA-Z0-9=.-' '_' <<<"$user $*" | cut -c1-90)-XXXXXX.json") || return 1
   name=${name##*/}
@@ -344,8 +350,37 @@ stale_tab() {
       and .props.run.run.revision == $rev and .props.run.run.state == "needs_attention"
       and (tostring | contains("packed-note-71f4") | not)'
 }
+dashboard_direct_access() {
+  local dash_user path expected status response="$work/direct-access.json" version
+  version=$(page_field version) || return 1
+  # Use a known, existing run and step. A missing route must not count
+  # as proof that the other queue cannot see them.
+  for dash_user in reader elsewhere viewer; do
+    dash_login || return 1
+    case "$dash_user" in
+      reader) expected=200 ;;
+      elsewhere) expected=404 ;;
+      viewer) expected=403 ;;
+    esac
+    for path in "/runwick/workflows/$run" "$step_path"; do
+      status=$(inns curl -sS -b "$(jar)" -H 'X-Inertia: true' -H "X-Inertia-Version: $version" \
+        -o "$response" -w '%{http_code}' "$base$path") || return 1
+      echo "dashboard direct access: $dash_user $path $status"
+      [ "$status" = "$expected" ] && ! grep -q 'packed-note-71f4' "$response" || return 1
+      if [ "$dash_user" = reader ]; then
+        jq -e --arg run "$run" --argjson rev "$current" '
+          .props.run.run.runId == $run and .props.run.run.revision == $rev
+          and .props.run.run.attentionCode == "ticket_missing" and .props.run.allowedActions == []' "$response" || return 1
+      else
+        ! grep -q 'ticket_missing' "$response" || return 1
+      fi
+    done
+  done
+  rm -f "$response"
+}
 check_disclosure() {
   local who status response="$work/reveal.json" url="$api/v1/workflows/$run"
+  dashboard_direct_access || return 1
   cli reader workflows get "$run" | jq -e --arg run "$run" '
     .result.run.runId == $run and .result.run.state == "needs_attention" and .result.run.attentionCode == "ticket_missing"
     and .result.elapsedMs >= 0 and .result.allowedActions == []' || return 1

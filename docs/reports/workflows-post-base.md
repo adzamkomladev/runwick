@@ -806,6 +806,15 @@ start returned `rate_limited`. Expiry then lacked a repaired run.
 The three stores recorded 237, 234 and 177 loopback calls respectively
 and no external or DNS attempts. The original matrix exited 1.
 
+The Redis-only follow-up paced admin CLI mutations two seconds apart
+to respect the default 30/minute limit, including command replays.
+All 13 package hashes matched before and after. Redis passed 44/44
+with no rate-limit responses. Both direct URLs returned 200, 404
+and 403 for the same three identities as on PostgreSQL and SQLite.
+All 276 captured calls stayed on loopback; the local receiver counted
+121 metric and 23 trace requests. PostgreSQL and SQLite were not
+rerun with pacing.
+
 [Packed consumer checks](evidence/workflows-post-base/wf43-packed.json)
 passed 30/30 on each store using `b0cd3942` with the product patches from
 `7cbdc8bc` and `c48a7693` and the script from `120186d9`. The CLI resent
