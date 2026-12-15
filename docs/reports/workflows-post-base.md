@@ -1024,7 +1024,10 @@ PostgreSQL pairs (77,143 total) and 884 Redis pairs (77,683 total).
 Neither store reported new warnings, reexecutions or prefix replays.
 Epoch 89 added 875 PostgreSQL pairs (78,018 total) and 883 Redis
 pairs (78,566 total), again with no new warnings, reexecutions or
-prefix replays. All 260 closed canaries were distinct. Both epoch 90 replacement
+prefix replays. At 22h30, epoch 90 added 883 PostgreSQL pairs (78,901
+total) and 888 Redis pairs (79,454 total) without new warnings,
+reexecutions or prefix replays. All 262 closed canaries were distinct.
+Both epoch 91 replacement
 workers reached readiness after the disconnected prefixes.
 The SQLite identity hour remains queued behind their benchmark lock.
 
