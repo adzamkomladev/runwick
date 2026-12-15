@@ -7,6 +7,9 @@ def close_to($expected): type == "number" and isfinite and (. - $expected | fabs
 def latency($n):
     .count == $n and ([.p50, .p95, .p99, .max] |
         all(.[]; type == "number" and isfinite and . >= 0) and . == sort);
+# jq -e uses the last output. Consume the full stream so a later result
+# cannot mask an earlier failure, even if the first value has the wrong type.
+if (reduce inputs as $extra (true; false)) then . else error("expected one mixed-hour result") end |
 .reconcile as $r | .safety as $s | .elapsedSeconds as $elapsed |
 $r.measuredCompletedInWindow as $done | $r.completedInWindow as $window |
 ($store == "sqlite" or $store == "postgres" or $store == "redis")

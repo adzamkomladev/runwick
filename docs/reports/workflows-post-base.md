@@ -1660,8 +1660,9 @@ validates detection, not the cause of the earlier SQLite failure.
 
 ### Mixed C: one-hour development screen
 
-For an identity-aware default-admission hour, check the raw workload
-JSON separately from the launcher's exit and build evidence:
+For an identity-aware default-admission hour, check one raw workload
+JSON file per invocation, separately from the launcher's exit and build
+evidence:
 
 ```sh
 jq -e --arg store sqlite -f eng/bench-compare/wf-mixed-hour.jq sqlite-hour.json
@@ -1680,6 +1681,14 @@ All 44 offline checker cases matched expectations. The synthetic
 raw files were rejected. Treat any nonzero jq exit as rejection,
 including parse and type errors. These checks do not count as a new
 mixed hour.
+
+The original checker returned `false` then `true` and exited 0 when
+the failing 14,137 fixture was followed by a valid result in the same
+file. `jq -e` uses the last output. The revised checker consumes the
+input stream and rejects multiple results before evaluating the hour.
+All 51 offline cases matched expectations: the original 44 plus seven
+stream and whitespace cases. The checker SHA-256 is
+`ec247f7e9cf6bdd3c5d8b0e1615dd4db5192b97d779da6ebbbbb8b0e2252e08e`.
 
 The [default-admission follow-up](evidence/workflows-post-base/restart-screen.json)
 on `26bbde78` used eight producer calls. SQLite exited 3: 11,662 of
