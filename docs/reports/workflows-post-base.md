@@ -1693,6 +1693,19 @@ Summary and manifest SHA-256, respectively:
 `b2c97f23a4b4333c26fff4a7335136581e24eb728cbdab246aa3fba742e348aa`,
 `560694c0cdd9541778e985e56f76ad490f9dd6002a3674718641548dc3b37a85`.
 
+SQLite also passed **46/46** on this profile. Run
+`01a27a66-a164-7f47-b54d-23eda48e32e8` matched its CLI start and
+preserved the partial group through all four refusals at revision 7.
+The corrected delivery was accepted, wake advanced 10→12 with one
+history decision and an identical replay, and the run completed at 14.
+The payment key matched one call and one effect. The four bulk command
+IDs matched five replays, four audits and four history decisions.
+All 365 observed calls in 144 trace files stayed on loopback with no
+DNS attempts. All 28 stock and run-specific CLI files verified.
+SQLite summary and manifest SHA-256, respectively:
+`d51d89d6d4a274eae6f06bcd5edbed3d50e0fb3ceea010bc10540448d7d2bbb2`,
+`f6ecbca1d2fb9c19d6fe7207c5bd99e56049d73ff9ca5c03b661ac27bcc3fab3`.
+
 The `5cd61989` idempotent before-checkpoint drill passed **135/135**
 checks with harness `bfed061e`, exit zero. The first launcher stopped
 at the package-count check before checkout. The corrected launcher
