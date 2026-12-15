@@ -11,6 +11,23 @@ during epoch 83; PostgreSQL and Redis are still running. Ordinary-job
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
+## SQLite combined-layout candidate `67d6b2e4`
+
+The migration and management query diff in `67d6b2e4406121b8399a7bc3b721c10e2714515f`
+matches the [combined trial](evidence/workflows-post-base/sqlite-dual-offcpu-926fdc41.json)
+byte for byte. The uninstrumented Release selection passed **73/73**
+on its first invocation (exit 0, no skips): 21 management, 17 transaction,
+15 resolution, 13 lifecycle, three store-data, three deadline and the
+10,000-step limit (57.826 s overall). Coverage includes duplicate logical
+IDs with changed sort keys, ordering, both revision-4 upgrade variants,
+chunked retention and the replay grouping plan. Six artifact hashes
+verified; the tested source and test diff matched the checkout. TRX
+SHA-256 `c6d468235a2330ca69829ebfb1c40c8d3bda2539dcf4132deecb28fbbb0e8bca`.
+
+Recreate development databases built with earlier unreleased revision 5.
+The existing queued matrices predate this change. A full same-candidate
+matrix, write-cost measurements and fresh soak are still required.
+
 ## Dashboard adapter `6a77bbb8`
 
 The dashboard, sample host, tests and docs site moved to Inertia.Net
