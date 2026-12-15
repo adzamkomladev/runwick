@@ -51,6 +51,18 @@ By default the sample deletes its temporary database on normal exit. With `--db`
 
 Try changing `new Approval(true, "alice")` to `new Approval(false, "alice")`. The workflow takes the refund branch and returns `rejected` without shipping. The fake refund is a no-op, and the sample exits 1 because its success check expects a shipped order.
 
+## What if the worker dies after charging the card?
+
+Suppose the first payment succeeds, the worker stops, and a replacement finishes the order. The provider's request log and the workflow's saved step tell different parts of the story:
+
+| When the worker stops | Payment requests | Card charges | Saved `charge` results |
+|---|---:|---:|---:|
+| After Runwick saves the charge ID | 1 | 1 | 1 |
+| Before saving it, provider remembers the key | 2 | 1 | 1 |
+| Before saving it, provider ignores the key | 2 | 2 | 1 |
+
+To investigate a suspected double charge, compare the provider's transaction IDs for the order. One saved result alone can't tell you how many charges went through. Keeping the SQLite file with `--db` preserves workflow history, but `FakePayments` loses its memory when the process exits.
+
 ## Use it as a template
 
 Start from [the project file](Runwick.Samples.Workflows.csproj) and keep the source references until you have matching workflow-enabled packages. The docs pages [Workflows](../../docs/Runwick.Docs/content/docs/workflows.mdx) and [Writing workflows](../../docs/Runwick.Docs/content/docs/writing-workflows.mdx) explain every call.

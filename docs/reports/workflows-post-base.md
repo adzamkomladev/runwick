@@ -1350,6 +1350,15 @@ effect but still had two files. Offline results SHA-256:
 
 #### Packed recovery results
 
+The `5cd61989` PostgreSQL non-idempotent control passed 44/44 gates.
+An independent check with `4b606a24` matched both calls to the key
+derived from the original run and step. The first effect survived and
+the fake created a second effect, while all three CLI snapshots showed
+one saved charge with one attempt. Four control decisions matched their
+audit and history entries. The 134 trace files contained 329 network
+calls, none external or DNS. PostgreSQL summary SHA-256:
+`cbe4aaa595f21c1b6ea4d5b698ba82e51dc91f1d2d38549add9a580ed65d672d`.
+
 The checkpoint drill on `aab2032d` with harness `90862f20` exited
 zero, **132/132** gates. Rechecking all 399 trace files found 966
 network calls and no non-loopback or DNS attempts. Local OTLP counts
