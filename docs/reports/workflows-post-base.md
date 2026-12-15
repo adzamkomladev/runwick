@@ -1276,6 +1276,18 @@ jobs ran without workflow registration or telemetry exporters.
 All 41 files matched the independent summary and CLI inventory,
 SHA-256 `d6537fbdf2535405857c4af821da4ac9cd0f018a74846dffd7b31f3e18a58b24`.
 
+The [order CLI checker](../../eng/evidence/wf-order-cli.jq) validates
+one response per invocation before any branching. It checks the
+original run ID, the completed population, charge and ship alignment,
+final analysis and a `forbidden` viewer response without run data.
+Applied offline to WF23 and the non-idempotent, checkpoint and
+before-checkpoint WF43 captures, all 72 responses passed (six per
+store per profile). All 12 negative cases failed, including an extra
+JSON document, wrong coverage, duplicated steps and a leaked run ID.
+Positive and negative result SHA-256:
+`1b55ddf60e54287828cc64bc1fab4d73c77f7ba7049153fa5bc6e2bc385d199f`,
+`bb81a290a7b2d6522252330c71eba356624339bd0544f8747205a81c584a99bf`.
+
 The [retained `7990cf4b` feed](evidence/workflows-post-base/candidate-7990cf4b.json)
 passed 27/27 checks on each store, including setup and the dashboard
 step-link walk. All 13 hashes matched the WF21 manifest after installation.

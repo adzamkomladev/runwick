@@ -515,10 +515,11 @@ run_completes() {
   echo "last state: $s"; return 1
 }
 has_order_id() { [[ $run =~ ^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$ ]]; }
-cli_list() { cli admin workflows list | jq -e --arg r "$run" 'any(.result.items[]; .runId == $r)'; }
-cli_get() { cli admin workflows get "$run" | jq -e '.result.run.state == "completed" and .result.run.version == 1 and .result.attributes.tenant == "acme"'; }
-cli_stats() { cli admin workflows stats --name order.fulfil | jq -e '.ok and .result.total >= 1'; }
-cli_compare() { cli admin workflows compare --name order.fulfil | jq -e '.ok'; }
+order_reply() { jq -se --arg run "$run" --arg check "$1" -f eng/evidence/wf-order-cli.jq; }
+cli_list() { cli admin workflows list | order_reply list; }
+cli_get() { cli admin workflows get "$run" | order_reply get; }
+cli_stats() { cli admin workflows stats --name order.fulfil | order_reply stats; }
+cli_compare() { cli admin workflows compare --name order.fulfil | order_reply compare; }
 compare_versions() {
   local run v step figures query='workflows/compare?name=consumer.quote&aVersion=1&bVersion=2'
   for v in 1 2; do
@@ -567,8 +568,8 @@ cli_attr() { # both raw replies go to the log first, so a refusal (ok:false) sho
   jq -e --arg r "$run" '.ok and any(.result.items[]; .runId == $r)' <<<"$acme" \
     && jq -e '.ok and (.result.items | length) == 0' <<<"$nobody"
 }
-cli_analyze() { cli admin workflows analyze "$run" --baseline | jq -e '.ok and .result != null'; }
-cli_viewer() { local out rc=0; out=$(cli viewer workflows list) || rc=$?; echo "$out"; [ "$rc" = 5 ] && jq -e '.ok == false' <<<"$out"; }
+cli_analyze() { cli admin workflows analyze "$run" --baseline | order_reply analyze; }
+cli_viewer() { local out rc=0; out=$(cli viewer workflows list) || rc=$?; echo "$out"; [ "$rc" = 5 ] && order_reply viewer <<<"$out"; }
 
 dash_user=admin
 jar() { echo "$work/cookies-$store-$dash_user"; }
@@ -905,9 +906,9 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     check "CLI workflows list shows the run" cli_list
     check "CLI workflows get: completed, version 1, attribute tenant=acme" cli_get
     check "CLI workflows stats counts it" cli_stats
-    check "CLI workflows compare answers" cli_compare
+    check "CLI comparison aligns charge and ship for the one completed order on both sides" cli_compare
     check "CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none" cli_attr
-    check "CLI workflows analyze answers" cli_analyze
+    check "CLI analysis identifies the original order and returns a final critical path" cli_analyze
     check "a viewer without workflow grants is refused (exit 5)" cli_viewer
     check "dashboard: local cookie sign-in" dash_login
     check "dashboard: the workflows page HTML is served by the host" dash_html
