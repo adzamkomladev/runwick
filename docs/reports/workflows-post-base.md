@@ -453,8 +453,13 @@ replays. The SQLite replacement reported `store_unavailable` for
 presence at 14:17:17.643 UTC (observer reception). The line, prefix,
 inode and closed log hash matched.
 
-Across the first 63 SQLite epochs, eight of the 16 epochs containing a
-kernel page-cache drop had presence warnings; none of the other 47 did.
+Across the first 63 SQLite epochs, the 126 worker logs contained nine
+presence warnings, all from replacement workers. Eight of the 16 epochs
+containing a kernel page-cache drop had warnings; none of the other 47
+had presence warnings. Epoch 55 had two. Across the 34 same-boot cron
+and kernel journal entries for Release and soak, the difference between
+realtime and monotonic clocks varied by only 2 µs. This checks journal
+clock stability, not synchronization with the test process.
 The four timestamped warnings in epochs 55, 59 and 63 were received
 7.135–24.749 seconds after the corresponding journal entries. Earlier
 logs establish only the epoch. The hourly schedule also selects the
