@@ -2273,6 +2273,19 @@ within five seconds. All three quick captures and a synthetic
 clock disagreement and the wrong profile failed even with matching
 ledger copies. This does not substitute for a full soak.
 
+The soak checker now requires one JSON result per invocation. The
+separate `epochs.jsonl` ledger still contains one record per epoch.
+For `7990cf4b`, retain the frozen checker result and apply the new
+check independently to the same final files. Report any disagreement;
+the live driver uses the original checker.
+
+Offline, the frozen checker passed 12/15 cases. It accepted three
+concatenated streams: invalid then valid, two valid results, and
+valid then `false` then valid. The revised checker passed 15/15,
+including the three recorded quick results and synthetic 96-epoch
+fixture. Its SHA-256 is
+`977902a7bdc74b7493a85eec63f81a40991c2695f2def47740ba16c266a27d33`.
+
 ## Handoff gap coverage by provider
 
 This table tracks the specific missing checks in [B8 §8](workflows-base.md#8-conformance-verdicts-per-store-wf01wf44).

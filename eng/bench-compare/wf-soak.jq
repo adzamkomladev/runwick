@@ -2,6 +2,9 @@
 def positive: type == "number" and isfinite and . > 0;
 def count: positive and floor == .;
 def utc: sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601;
+# Only the separately slurped epoch ledger may contain multiple records.
+# Otherwise jq -e would let a later passing result mask an earlier failure.
+if (reduce inputs as $extra (true; false)) then . else error("expected one soak result") end |
 ($seconds == 86400) as $full |
 (if $full then 1000 else 12 end) as $k |
 (if $full then 900 else 30 end) as $period |
