@@ -1379,6 +1379,31 @@ Across 59 trace files, none of 116 observed network calls targeted DNS
 or a non-loopback address. Full isolated operator drills and WF32–41
 coverage are still outstanding.
 
+The [packed harness](../../eng/smoke-package-install.sh) covers only
+part of the [WF43 matrix](../plans/durable-workflows-test-plan.md#self-hosted-independence).
+Use these distinctions when interpreting a passing store summary:
+
+| Cases | What the isolated checks show | Evidence still needed on the isolated feed |
+|---|---|---|
+| WF32–33 | Fork and edit replay, inherited versus fresh charge, new approval | Older-generation fork through independent pruning; unsafe and expired cuts; invalid edits, business-ID conflict and separate source/destination denials |
+| WF34–35 | Cancellation cleanup and replayed bulk decisions with stale items | Kill after undo before acknowledgment, automatic cleanup race and unregistered refusal; hidden and settled targets under a changed filter |
+| WF36–38 | Any/all progress, duplicate webhook, early wake and obsolete single-event timer | Same-timestamp group ordering, exact cutoff, partial-group restart and final-member expiry race; denied, stale and invalid signal matrix |
+| WF39–41 | Version alignment, queue visibility, stored critical path and retry detail | Period and retention comparisons, independent overlap and tie calculations, keyboard traversal from comparison to nested child and resource views |
+
+For WF32–35, reconcile every action across session, HTTP, CLI and
+dashboard, including refusal, stale preview, lost reply and audit.
+The dashboard checks here read responses; they do not exercise browser
+focus or keyboard navigation.
+
+The original shell checks accepted a missing wait list, a different
+paused run, an extra step at recovery and duplicate shipping step IDs
+in all nine tested WF43 store/profile combinations. The revised
+[order checker](../../eng/evidence/wf-order-cli.jq) rejected those 36
+cases. Across the retained WF23 and WF43 fixtures, 99 saved replies
+passed and all 207 mutations were rejected, including those 36.
+This was offline verification. Results SHA-256:
+`de065af2937cc11aea6077356a2f135de9e5c283a9817f1d6b6d75c5fc8272d9`.
+
 The `90862f20` drill adds a stale cancellation before each bulk pause
 and resume. Its audit snapshot predates cancellation. Use
 `python3 eng/evidence/wf43-bulk.py <evidence-dir>/<store> --legacy-90862f20`
@@ -1445,20 +1470,22 @@ effect but still had two files. Offline results SHA-256:
 #### Packed recovery results
 
 The `5cd61989` checkpoint timer race with harness `4b606a24` passed
-46/46 checks each on PostgreSQL and SQLite. Redis and the overall exit
-remain pending. Both closed captures showed `Duplicate` for the signal
+**138/138** checks, exit zero. The 26 package hashes still matched
+after teardown. All three captures showed `Duplicate` for the signal
 and `stale` for the wake on the original order. Five activation jobs
 produced four recorded activations (`start`, `wake`, `timer`, `wake`).
 SQLite initially showed one lease and one active job; both cleared
 before the settled race snapshot. Each store recorded one payment call
 and one effect, four matching audit/history decisions and five replays.
-All six order CLI checks passed offline per store. Usage was on and
-export off; no external or DNS calls were observed.
+All nine order CLI predicates passed offline per store, including the
+recovered, held and completed step checks. Usage was on and export off.
+Across 413 trace files, none of 436 calls targeted external addresses or DNS.
 
 | Store | Trace files | Calls | Summary SHA-256 |
 |---|---:|---:|---|
 | PostgreSQL | 137 | 148 | `3a9022305adbf63c513ac0baef8528cedb18899c7158c1e1477d755e8deab926` |
 | SQLite | 142 | 140 | `a2fcfbcc78ac93341c29127c83daf2a99042cfd7d426e631715434ad07adef47` |
+| Redis | 134 | 148 | `7866f56487bd303bbd80750b4a463696aed4fdbae3ee37bddf9c9eb516b97fd8` |
 
 The `5cd61989` non-idempotent control passed **132/132** gates, exit
 zero. On each store an independent check with `4b606a24` matched both

@@ -243,7 +243,7 @@ Publication cleanup Cancelled
 EOF
 }
 cli_held() {
-  cli admin workflows get "$run" | jq -e '.ok and .result.run.paused and .result.run.state == "ready" and (.result.openWaits | length) == 0' || return 1
+  cli admin workflows get "$run" | order_reply held || return 1
   python3 eng/evidence/wf43-order.py "$store" "$holder" "$work/sqlite.db" "$run" --held
 }
 wait_for_kind() {
@@ -778,17 +778,12 @@ cut_first_peer() {
 }
 recovered_charge() {
   grep -qx "BOUND $run" "$dir/first-host.txt" && grep -qx "BOUND $run" "$dir/host.txt" && charge_counts resumed || return 1
-  cli admin workflows steps "$run" | jq -e '[.result.items[] | select(.name == "charge") | [.state,.attempts]] == [["succeeded",1]]'
+  cli admin workflows steps "$run" | order_reply recovered
 }
 completed_order() {
   charge_counts resumed && [ "$(grep -Fc "Receipt sent for order $order." "$dir/host.txt")" = 1 ] || return 1
   cp -r "$ledger" "$dir/charge-completed" || return 1
-  cli admin workflows steps "$run" | jq -e '
-    [.result.items[] | select(.name == "charge")] as $charges |
-    .ok and (.result.items | length) == 3 and ($charges | length) == 1 and
-    $charges[0].state == "succeeded" and $charges[0].attempts == 1 and
-    ([.result.items[] | select(.name == "ship") | [.keyed,.state,.attempts,.dependsOn]] | sort)
-      == [[true,"succeeded",1,[$charges[0].stepId]],[true,"succeeded",2,[$charges[0].stepId]]]'
+  cli admin workflows steps "$run" | order_reply steps
 }
 
 run_store() {
