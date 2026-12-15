@@ -2910,5 +2910,133 @@
       "cleanupSkippedLocked": 0,
       "workerWarningsEpochs95To95": {}
     }
+  },
+  "survivors96": {
+    "postgres": {
+      "epochs": 96,
+      "elapsedSeconds": 86400.1159938,
+      "prefixSha256": "20ad98f1605c14395c700c2a592f90850bc3f4be4f9ac76de35f0d35e7d81d88",
+      "pairs": 84154,
+      "checkpointSpans": 168404,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 103730,
+      "cleanupBatches": 4251,
+      "cleanupSkippedLocked": 170,
+      "workerWarningsEpochs96To96": {}
+    },
+    "redis": {
+      "epochs": 96,
+      "elapsedSeconds": 86400.2068926,
+      "prefixSha256": "5b8b0f637ab1766a098be238a9f72e431395c5c61a434202abc357487e3a7da5",
+      "pairs": 84748,
+      "checkpointSpans": 169592,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0,
+      "cleanupRows": 11109,
+      "cleanupBatches": 4303,
+      "cleanupSkippedLocked": 0,
+      "workerWarningsEpochs96To96": {}
+    }
+  },
+  "finalSoak": {
+    "done": "overall=1 reason=completed finished=2026-12-15T22:33:09Z",
+    "launcherExit": 1,
+    "manifestFiles": 1036,
+    "manifestSha256": "9d6a4f1c3e95f142ce1929eda64efc374012434e9debb56c4dc47311efccb534",
+    "independentManifestSha256": "932122dcb6020120f6bc10fc794ea6d6359427927061971d4505b50ca285e89a",
+    "checks": {
+      "postgres-binaries": 0,
+      "postgres-frozen": 0,
+      "postgres-current": 0,
+      "postgres-workers": 0,
+      "redis-binaries": 0,
+      "redis-frozen": 0,
+      "redis-current": 0,
+      "redis-workers": 0,
+      "sqlite-binaries": 0,
+      "sqlite-frozen": 1,
+      "sqlite-current": 1,
+      "sqlite-workers": 1,
+      "survivors": 0,
+      "manifestAtCreation": 0
+    },
+    "stores": {
+      "postgres": {
+        "resultSha256": "043ef6b5dcc61297274d9fc7f56d5570cf7768a9e2e63470da60dfb2ad9bf957",
+        "binaryHashes": 12,
+        "closedEpochs": 96,
+        "exitCode": 0,
+        "elapsedSeconds": 86400.3276514,
+        "safety": {
+          "pass": true,
+          "storeCompleted": 84250,
+          "liveActivations": 0
+        },
+        "completedPairs": 84154,
+        "firstDetailExpired": true,
+        "firstRemainingRecords": 0,
+        "counters": {
+          "interventions:applied": 192,
+          "interventions:refused": 96,
+          "signals:accepted": 96,
+          "signals:duplicate": 96,
+          "spans:runwick.management.command": 1,
+          "spans:runwick.workflow.signal": 192,
+          "spans:runwick.workflow.start": 84250,
+          "spans:send": 84154,
+          "spans:stage load": 84346,
+          "started": 84250
+        }
+      },
+      "redis": {
+        "resultSha256": "090728f44776338f3b8656f67991b2eaf453d403f40e4aa0594dd4b3c548face",
+        "binaryHashes": 12,
+        "closedEpochs": 96,
+        "exitCode": 0,
+        "elapsedSeconds": 86400.3919022,
+        "safety": {
+          "pass": true,
+          "storeCompleted": 84844,
+          "liveActivations": 0
+        },
+        "completedPairs": 84748,
+        "firstDetailExpired": true,
+        "firstRemainingRecords": 0,
+        "counters": {
+          "interventions:applied": 192,
+          "interventions:refused": 96,
+          "signals:accepted": 96,
+          "signals:duplicate": 96,
+          "spans:runwick.management.command": 1,
+          "spans:runwick.workflow.signal": 192,
+          "spans:runwick.workflow.start": 84844,
+          "spans:send": 84748,
+          "started": 84844
+        }
+      },
+      "sqlite": {
+        "resultSha256": "910d7c99713fab1cd84082e2fb0295f452c75804ea8988466a76f93021ed83c2",
+        "binaryHashes": 12,
+        "closedEpochs": 82,
+        "exitCode": 1,
+        "safety": {
+          "pass": false
+        }
+      }
+    },
+    "distinctClosedCanaries": 274,
+    "warningObserver": {
+      "completionSha256": "531a0b327b92b04891ace80e114c97c418f855de9d83e023aa2cea5994ca0906",
+      "warningsSha256": "f12f134b379f986f4f430e2997269b4a4e279f4668e1ff3d8c92e8b53eed7b5f",
+      "verifiedWarnings": 13
+    },
+    "launcherLog": {
+      "atManifestSha256": "8a53f2c230361e2dafd7bc75bfd03dd5073249486eff4541d706ede66681651c",
+      "finalSha256": "afd3bdae7d40f130d8c0e68e37115b0c7eb1b08240595416e98c0a403fff9352",
+      "appended": "[2026-12-15T22:33:11Z] launcher finished rc=1 elapsed=93785s",
+      "postExitManifestCheck": 1,
+      "otherFilesMatched": 1035
+    }
   }
 }

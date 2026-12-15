@@ -7,7 +7,7 @@ On the default-admission follow-up PostgreSQL and Redis drained every
 offer, but SQLite failed admission and ordinary-job safety. The three
 [original soaks](#mixed-fault-soak) stopped early. The [candidate
 soak](#candidate-7990cf4b-release-and-soak-checkpoint) failed on SQLite
-during epoch 83; PostgreSQL and Redis are still running. Ordinary-job
+during epoch 83; PostgreSQL and Redis passed all 96 epochs. Ordinary-job
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
@@ -1104,8 +1104,38 @@ were distinct. Epoch 95 added 886 PostgreSQL pairs (83,312 total)
 and 890 Redis pairs (83,890 total), again without new warnings,
 reexecutions or prefix replays. All 272 closed canaries were distinct.
 The final epoch 96 replacement workers reached readiness after the
-disconnected prefixes. Final pruning and duration checks remain pending.
-The SQLite identity hour remains queued behind their benchmark lock.
+disconnected prefixes.
+
+### Final 24-hour results for `7990cf4b`
+
+The [final ledger](evidence/workflows-post-base/candidate-7990cf4b.json)
+records **overall exit 1** at 22:33:09 UTC. Both frozen and current
+validators passed PostgreSQL and Redis and rejected SQLite. All 1,036
+manifest entries matched at creation. **After launcher exit, 1,035
+matched and `launcher.log` failed.** Its first line still matches the
+recorded digest exactly. The outer launcher appended its exit-1 line
+at 22:33:11 UTC. Both digests are recorded; the original manifest was
+preserved. All 12 binary hashes per store verified.
+
+| Store | Closed epochs | Completed pairs in closed epochs | Checkpoint spans | Final elapsed seconds |
+|---|---:|---:|---:|---:|
+| PostgreSQL | 96 | 84,154 | 168,404 | 86,400.328 |
+| Redis | 96 | 84,748 | 169,592 | 86,400.392 |
+| SQLite | 82 | 72,869 | 145,820 | Failed in epoch 83 |
+
+All 274 closed canaries were distinct UUIDv7s. Each surviving store
+had zero live activations, reexecutions and prefix replays, 96 accepted
+and 96 duplicate signals, 192 applied and 96 refused interventions.
+The first run's detail expired with zero records remaining on each.
+All 384 survivor worker logs verified, with one PostgreSQL and three
+Redis warnings. PostgreSQL recorded 170 locked cleanup skips; Redis
+recorded none.
+
+SQLite's result includes an incomplete 83rd row absent from its
+closed ledger. Its two extra worker logs correctly failed the log
+check. The observer reconciled 13 warnings from eight logs against
+their original file offsets and hashes. The separate SQLite identity
+hour acquired the benchmark lock at 22:33:28 UTC.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
@@ -1180,7 +1210,7 @@ of `WorkflowSoak.CleanupAsync`. The latter completed 45 batches and
 successfully. The warning gives no underlying store code. The evidence
 also preserves SQLite presence failures (31, 39), control-wait pressure
 stops on SQLite (42) and Redis (39), and producer health cancellations
-on PostgreSQL (42) and Redis (26). Final pruning remains unverified.
+on PostgreSQL (42) and Redis (26). SQLite did not reach final pruning.
 
 The candidate's [SQLite cleanup implementation](../../src/Runwick.Sqlite/Store/SqliteStore.Retention.cs)
 normally converts `StoreNotAppliedException` to a failed result with
