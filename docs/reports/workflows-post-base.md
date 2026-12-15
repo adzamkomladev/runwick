@@ -2116,7 +2116,7 @@ Use these distinctions when interpreting a passing store summary:
 |---|---|---|
 | WF32–33 | Fork and edit replay, inherited versus fresh charge, new approval | Older-generation fork through independent pruning; unsafe and expired cuts; invalid edits, business-ID conflict and separate source/destination denials |
 | WF34–35 | Cancellation cleanup and replayed bulk decisions with stale items | Kill after undo before acknowledgment, automatic cleanup race and unregistered refusal; hidden and settled targets under a changed filter |
-| WF36–38 | Any/all progress, duplicate webhook, early wake, obsolete single-event timer and [four run-addressed stock refusals](evidence/workflows-post-base/wf43-stock-5cd61989.json) | Same-timestamp group ordering, exact cutoff, partial-group restart, final-member expiry race and equivalent business-ID and dashboard refusals |
+| WF36–38 | Any/all progress, duplicate webhook, early wake, obsolete single-event timer and [stock refusal captures on three routes](evidence/workflows-post-base/wf43-stock-67d6b2e4.json) | Same-timestamp group ordering, exact cutoff, partial-group restart, final-member expiry race and a clean integrated verifier pass |
 | WF39–41 | Version alignment, queue visibility, stored critical path and retry detail | Period and retention comparisons, independent overlap and tie calculations, keyboard traversal from comparison to nested child and resource views |
 
 For WF32–35, reconcile every action across session, HTTP, CLI and
@@ -2185,8 +2185,30 @@ checker accepted three synthetic positives and rejected 36 mutations;
 the shell rejected eight injected faults. All 3,000 files in the
 durable copy verified against the source captures (manifest SHA-256
 `5e8ca896f64f0872cdeac4dafd195a86d2d3b9bda84113c3ced364d01e1214d8`).
-Real cookies, server-rendered outcomes and live authorization still
-require an isolated packed run.
+
+**The [live checkpoint drill](evidence/workflows-post-base/wf43-stock-67d6b2e4.json)
+exited 1** on packages `67d6b2e4` with harness `67614460`. Each store
+passed 46 of 47 checks. All three failed at `stock-dashboard-stale:
+wrong outcome or run`. The dashboard correctly returned `stale_wait`.
+Its wait objects included explicit nulls for optional `WorkflowOpenWait`
+properties that the API omitted. The same difference appears in all
+three invalid-payload outcomes. All 36 post-refusal API reads retained
+the initial wait list and revision.
+
+The verifier now omits only null `eventName`, `dueAt`, `members` and
+`received` on dashboard waits. API snapshots still compare exactly.
+All 104 package-hash comparisons passed across the original and copied
+feeds before and after the drill. Rechecking 420 trace files counted
+1,023 loopback calls and no external or DNS attempts. Both local
+telemetry endpoints received data on all three stores.
+
+Offline, the original checker reproduced all three failures. The
+corrected checker accepted all three unchanged captures, including
+the invalid-payload outcome, corrected `inventory` delivery, sleep,
+wake replay, history and single ticket attempt. It also accepted all
+three variants omitting the optional nulls and rejected 39 mutations,
+including an unexpected null key and a changed API snapshot. All 993
+capture hashes matched before and after. The live drill was not retried.
 
 For offline composites, intersect the run IDs in `consumer.release`
 CLI start receipts with the runs showing 1/2 progress. This identifies

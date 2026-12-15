@@ -1,0 +1,130 @@
+{
+  "harness": "67614460163a1a8d99b1d521d10b271bd6c882cb",
+  "candidate": "67d6b2e4406121b8399a7bc3b721c10e2714515f",
+  "profile": "checkpoint",
+  "drillExit": 1,
+  "otherExits": {
+    "copy-after-workflow-feed-with-symbols": 0,
+    "copy-before-workflow-feed-with-symbols": 0,
+    "source-after-sha256": 0,
+    "strict-branches-postgres": 0,
+    "source-before-sha256": 0,
+    "source-before-workflow-feed-with-symbols": 0,
+    "strict-branches-sqlite": 0,
+    "source-before-workflow-feed-default": 0,
+    "strict-branches-redis": 0,
+    "source-after-workflow-feed-with-symbols": 0,
+    "checkout": 0,
+    "copy-after-sha256": 0,
+    "checkout-status-after": 0,
+    "source-after-workflow-feed-default": 0,
+    "copy-before-workflow-feed-default": 0,
+    "copy-after-workflow-feed-default": 0,
+    "copy-before-sha256": 0
+  },
+  "feedSha256": "251e92368a183a91202f1205a085cf43da1cfd47c71befe98d351e74faec414a",
+  "stores": {
+    "postgres": {
+      "runId": "01a27c17-05ff-7663-a217-3e1cc70298aa",
+      "revision": 7,
+      "passed": 46,
+      "failed": 1,
+      "summarySha256": "2501b5f2dcacdd9dc8d9fcddcb8f5bd7445c2e41e70711c14ca11f830746eb2b",
+      "logSha256": "9e3a87dc5258f06286e88c238ca5b283dcc62af1c41ab1844e327ace75b2db6d",
+      "egress": "137 trace files, 329 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "stockFiles": 40,
+      "stockManifestSha256": "3374cc97298aeaf9f6a355c7776060b2d81258dec14cbdb9a5f8d257fc8d7fad",
+      "dashboardCommand": "6011ceb3-e29d-41ee-b93e-004f5db6d18e",
+      "otlp": {
+        "/v1/metrics": 152,
+        "/v1/traces": 27
+      }
+    },
+    "sqlite": {
+      "runId": "01a27c1b-e222-78ac-9bf6-ac902c25f621",
+      "revision": 7,
+      "passed": 46,
+      "failed": 1,
+      "summarySha256": "99657f124edba12e3898d4f0a24f3ec05cc7a4cfeb51bbb448035f23b12b3033",
+      "logSha256": "0c966a0da5a805b992825dd2dc65e1eb2400ccf3da3741feb2517bded1addf59",
+      "egress": "147 trace files, 334 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "stockFiles": 40,
+      "stockManifestSha256": "a646385a31b738766f00b136d99a8a9b6b5a06279c0dd161fea105f7771efef2",
+      "dashboardCommand": "f30b3b90-276d-46bb-80de-75b809001e86",
+      "otlp": {
+        "/v1/metrics": 153,
+        "/v1/traces": 36
+      }
+    },
+    "redis": {
+      "runId": "01a27c20-d070-76e0-a3b4-e8bebb52f4a2",
+      "revision": 7,
+      "passed": 46,
+      "failed": 1,
+      "summarySha256": "fe6480e06d8a71ba7cf27d5fad42adcbcec03ef86a83b6c22f4bf8ea6d774ec9",
+      "logSha256": "e9e1d9819c9bf33d302b319b4e572c3af5f5027cc1fba1ec78154175de024cea",
+      "egress": "136 trace files, 360 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "stockFiles": 40,
+      "stockManifestSha256": "907ae41a24517f48b362f2746229ba58d5a3d2b1ece80ae16a2f366226c6e3d7",
+      "dashboardCommand": "af785656-16d2-4f2d-afdd-7e2038f7e4ed",
+      "otlp": {
+        "/v1/metrics": 181,
+        "/v1/traces": 29
+      }
+    }
+  },
+  "offlineRecheck": {
+    "receiptSha256": "bbf759820bd934cf2ee9316b78d8327413f830646ba1aaac3662ddc9f8eb3884",
+    "verifierSha256": "b86def93e149b7e870b547c6cf46ff592dac1ccb60b5494c06da4331e6e59d2c",
+    "unchangedFiles": 993,
+    "captureManifestSha256": "51acc2119a5c40133f066d3ab5dc32da921dca99b2cfb55f65139be7d634a1ed",
+    "postgres": {
+      "dashboard_optional_absent": 0,
+      "unexpected_null_key": 1,
+      "non_null_dueAt": 1,
+      "group_eventName": 1,
+      "missing_stock_eventName": 1,
+      "changed_received": 1,
+      "altered_createdAt": 1,
+      "wrong_command": 1,
+      "changed_wait_id": 1,
+      "changed_admin_snapshot": 1,
+      "invalid_outcome": 1,
+      "rejected_delivery": 1,
+      "missing_wake_history": 1,
+      "api_null_not_normalized": 1
+    },
+    "sqlite": {
+      "dashboard_optional_absent": 0,
+      "unexpected_null_key": 1,
+      "non_null_dueAt": 1,
+      "group_eventName": 1,
+      "missing_stock_eventName": 1,
+      "changed_received": 1,
+      "altered_createdAt": 1,
+      "wrong_command": 1,
+      "changed_wait_id": 1,
+      "changed_admin_snapshot": 1,
+      "invalid_outcome": 1,
+      "rejected_delivery": 1,
+      "missing_wake_history": 1,
+      "api_null_not_normalized": 1
+    },
+    "redis": {
+      "dashboard_optional_absent": 0,
+      "unexpected_null_key": 1,
+      "non_null_dueAt": 1,
+      "group_eventName": 1,
+      "missing_stock_eventName": 1,
+      "changed_received": 1,
+      "altered_createdAt": 1,
+      "wrong_command": 1,
+      "changed_wait_id": 1,
+      "changed_admin_snapshot": 1,
+      "invalid_outcome": 1,
+      "rejected_delivery": 1,
+      "missing_wake_history": 1,
+      "api_null_not_normalized": 1
+    }
+  }
+}

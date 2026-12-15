@@ -20,11 +20,17 @@ def load(path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
 
 
-def snapshot(detail):
+def snapshot(detail, *, dashboard=False):
     run = detail["run"]
     require(run["name"] == "consumer.release" and run["state"] == "waiting"
             and run["generation"] == 1 and run["paused"] is False, "wrong release state")
-    return run["runId"], run["revision"], sorted(detail["openWaits"], key=lambda w: w["waitId"])
+    waits = detail["openWaits"]
+    if dashboard:
+        # Inertia includes null WorkflowOpenWait properties that the API omits.
+        # Keep unknown fields and every non-null value in the comparison.
+        optional = {"eventName", "dueAt", "members", "received"}
+        waits = [{k: v for k, v in wait.items() if v is not None or k not in optional} for wait in waits]
+    return run["runId"], run["revision"], sorted(waits, key=lambda w: w["waitId"])
 
 
 def verify(folder):
@@ -78,7 +84,7 @@ def verify(folder):
         if actor == "admin":
             props = response["props"]
             require(response["component"] == "WorkflowRun" and props["outcome"]["commandId"] == command
-                    and props["outcome"]["code"] == code and snapshot(props["run"]) == initial,
+                    and props["outcome"]["code"] == code and snapshot(props["run"], dashboard=True) == initial,
                     f"{prefix}: wrong outcome or run")
         else:
             require(response["code"] == code and "props" not in response, f"{prefix}: wrong denial")
