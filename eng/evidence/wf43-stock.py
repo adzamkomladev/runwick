@@ -1,0 +1,95 @@
+"""Reconcile WF43 partial-group HTTP refusals with CLI delivery and completion."""
+import json
+import sys
+import uuid
+from pathlib import Path
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate JSON field")
+    return result
+
+
+def load(path):
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
+
+
+def snapshot(detail):
+    run = detail["run"]
+    require(run["name"] == "consumer.release" and run["state"] == "waiting"
+            and run["generation"] == 1 and run["paused"] is False, "wrong release state")
+    return run["runId"], run["revision"], sorted(detail["openWaits"], key=lambda w: w["waitId"])
+
+
+def verify(folder):
+    initial = snapshot(load(folder / "stock-before.json"))
+    run, revision, waits = initial
+    require(str(uuid.UUID(run)) == run and type(revision) is int and revision > 0, "invalid run identity")
+    group, stock = sorted(waits, key=lambda w: w["kind"])
+    require(group["kind"] == "all" and group["received"] == 1 and group["members"] == 2
+            and stock["kind"] == "member" and stock["eventName"] == "stock"
+            and stock["waitId"] and stock["waitId"] != group["waitId"], "expected only stock outstanding")
+    cases = [
+        ("reader", "reader", 403, "forbidden"),
+        ("hidden", "elsewhere", 404, "workflow_not_found"),
+        ("stale", "admin", 409, "stale_wait"),
+        ("invalid", "admin", 400, "workflow_signal_type_mismatch"),
+    ]
+    require((folder / "stock-status.txt").read_text().splitlines() ==
+            [f"{case} {actor} {status}" for case, actor, status, _ in cases], "wrong refusal sequence")
+    for case, _, _, code in cases:
+        request = load(folder / f"stock-{case}.request.json")
+        payload = {"private": "invalid-stock-71f4"} if case == "invalid" else 7
+        require(request == dict(eventName="stock", messageId="inventory", waitId=stock["waitId"],
+                                expectedRevision=revision - int(case == "stale"), payload=payload),
+                f"{case}: wrong signal binding")
+        response = load(folder / f"stock-{case}.response.json")
+        require(response["code"] == code and all(marker not in json.dumps(response)
+                for marker in ("invalid-stock-71f4", "packed-note-71f4")), f"{case}: wrong error or disclosure")
+        require(snapshot(load(folder / f"stock-{case}.after.json")) == initial, f"{case}: wait changed")
+
+    def replies(action):
+        target = f"--run_{run}_--event_stock" if action == "signal" else run
+        for path in folder.glob(f"cli-admin_workflows_{action}_{target}_*.json"):
+            reply = load(path)
+            require(reply["ok"] is True and reply["command"] == f"workflows {action}", path.name)
+            result = reply["result"]
+            if action in ("signal", "wake"):
+                require(result["runId"] == run and result["commandId"] == reply["commandId"]
+                        and str(uuid.UUID(result["commandId"])) == result["commandId"], path.name)
+            yield result
+
+    signal, = replies("signal")
+    require(signal["messageId"] == "inventory" and signal["disposition"] == "accepted", "ID not reusable")
+    first, replay = sorted(replies("wake"), key=lambda r: r["replayed"])
+    require(first["replayed"] is False and replay["replayed"] is True and replay == dict(first, replayed=True)
+            and first["succeeded"] is True and first["effect"] == "woken"
+            and first["commandId"] != signal["commandId"], "wrong wake replay")
+    history, = replies("history")
+    row, = history["items"]
+    require(row["operation"] == "WorkflowWake" and row["actorSubject"] == "admin"
+            and row["commandId"] == first["commandId"] and row["resultingRevision"] == first["revision"]
+            and revision < row["expectedRevision"] < first["revision"], "wrong wake history")
+    details = list(replies("get"))
+    require(all(d["run"]["runId"] == run for d in details), "wrong CLI run")
+    require(any(snapshot(d) == initial for d in details if d["run"]["state"] == "waiting"),
+            "CLI lacks matching partial group")
+    require(any(d["run"]["revision"] == row["expectedRevision"] and d["run"]["state"] == "waiting"
+                and [w["kind"] for w in d["openWaits"]] == ["sleep"] for d in details), "missing hold")
+    require(any(d["run"]["revision"] > first["revision"] and d["run"]["state"] == "completed"
+                and d["openWaits"] == [] for d in details), "missing completion")
+    steps, = replies("steps")
+    ticket, = steps["items"]
+    require(ticket["name"] == "ticket" and ticket["attempts"] == 1 and ticket["state"] == "succeeded",
+            "ticket did not succeed once")
+    print(f"{folder.name}: {run} four refusals, inventory accepted, wake replayed, release completed")
+
+
+if __name__ == "__main__":
+    verify(Path(sys.argv[1]))

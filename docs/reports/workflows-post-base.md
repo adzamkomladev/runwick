@@ -1528,6 +1528,16 @@ three fixture hashes matched the results record (SHA-256
 The live checkpoint drill launched with `1f6e403d`; it cannot verify
 this later guard.
 
+For a retained store directory, run `python3 eng/evidence/wf43-stock.py
+<store-dir>` to reconcile the four HTTP refusals with CLI evidence.
+The verifier uses the partial group's run ID and stock wait ID, checks
+the request bindings and subsequent wait snapshots, and follows that
+run through the accepted delivery, sleep, wake receipt and replay,
+history decision, completion and single ticket attempt. It rejects
+duplicate JSON fields and multiple documents. Its inputs are saved
+responses and the harness's actor/status log, not an independent
+capture of the HTTP authorization headers.
+
 The original shell checks accepted a missing wait list, a different
 paused run, an extra step at recovery and duplicate shipping step IDs
 in all nine tested WF43 store/profile combinations. The revised

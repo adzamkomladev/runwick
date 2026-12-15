@@ -963,6 +963,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
         python3 eng/evidence/wf43-branches.py "$dir"
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress survives denied, hidden, stale and invalid signals; corrected ID succeeds, webhook deduplicates, wake replays and ticket runs once" cli_groups
+      check "partial group refusals agree with CLI delivery, wake history and completion" python3 eng/evidence/wf43-stock.py "$dir"
       check "dashboard start, stale-first bulk pause/resume and interrupted retry/cancel replay; support reveals and controller repairs" cli_repair
       check "CLI, HTTP and dashboard compare by queue; both readers see path and rate attempts (usage $usage)" compare_versions
       check "worker retention closes repaired input disclosure and preserves only the original reveal audit" expired_disclosure
