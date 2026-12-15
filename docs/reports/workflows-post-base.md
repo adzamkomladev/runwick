@@ -787,6 +787,19 @@ closed log hashes matched. The separate SQLite harness completed
 epoch. That does not establish a successful worker retry or the cause
 of the warning. All three epoch 80 replacement workers reached readiness.
 
+At 20 hours, epoch 80 added 2,662 pairs and no warnings. PostgreSQL
+reached 70,101 pairs, SQLite 71,086 and Redis 70,610. The totals were
+211,797 pairs, 423,834 checkpoint spans, 10,721 cleanup batches and
+139 PostgreSQL locked skips. All 240 canaries were distinct, with
+zero reexecutions and prefix replays. All three epoch 81 replacement
+workers reached readiness.
+
+All 480 closed worker logs verified, including a byte-for-byte match
+to the earlier 420-entry manifest through epoch 70. Cumulative warnings:
+one PostgreSQL, 19 SQLite and three Redis. The 480-entry manifest in
+the same relative filename order hashes to
+`868e4db1319b268f2ad9847bb99d3d5b585f9762165613a682144cfc63283f12`.
+
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
 15 SQLite and three Redis warnings. Reconstructing the first 384
 entries reproduced the epoch-64 digest above. The full 420-entry
