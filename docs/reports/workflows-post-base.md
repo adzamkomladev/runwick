@@ -10,6 +10,24 @@ soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
+## Attempt usage reader after `313d5418`
+
+On detached `313d5418`, duplicate `cpuUs` fields threw `ArgumentException`
+instead of returning absent usage. The [regression tests](../../tests/Runwick.Core.Tests/ResourceUsageJsonTests.cs)
+passed 6/7 before and 7/7 after switching to a read-only JSON document
+that rejects duplicates. SQLite attempt usage passed 2/2 and workflow
+telemetry safety passed 11/11 with the patch. The first disposable
+probe build failed on an xUnit import before any test ran.
+
+After 1,000 warm-up reads, 10,000 decodes of one usage record allocated
+22,400,000 bytes before and 2,080,000 after. Single-run times were
+80.033 and 60.783 ms. This isolates decoding, not the database read;
+it does not explain the SQLite timeout. All nine source and patch
+hashes matched. Regression TRX SHA-256 before and after:
+`f6568cabc8a1f1fdb31d9c8cb1b8cc7d7c7bc234c5fd95d5393a41fefda33ddd`,
+`8da319e381e979a2afd687c03ca47b0ce121a0a02d13f43cc28d6d479c284538`.
+The queued `313d5418` matrix predates this change.
+
 ## Integrated retention candidate `313d5418`
 
 The [integrated Release checks](evidence/workflows-post-base/integrated-313d5418.json)

@@ -138,16 +138,20 @@ internal static class ResourceUsageJson
 
         try
         {
-            var o = JsonNode.Parse(json) as JsonObject;
-            if (o is null || o["v"]?.GetValue<int>() != 1)
+            // A single metadata snapshot can contain 10,000 attempts. Read the
+            // counters directly without allocating a node tree per attempt.
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            var o = document.RootElement;
+            if (o.GetProperty("v"u8).GetInt32() != 1)
             {
                 return null;
             }
 
-            return new AttemptResourceUsage(o["cpuUs"]!.GetValue<long>(), o["allocBytes"]!.GetValue<long>(), o["wsStart"]!.GetValue<long>(),
-                o["wsEnd"]!.GetValue<long>(), o["wsPeak"]!.GetValue<long>(), o["overlap"]!.GetValue<int>());
+            return new AttemptResourceUsage(o.GetProperty("cpuUs"u8).GetInt64(), o.GetProperty("allocBytes"u8).GetInt64(),
+                o.GetProperty("wsStart"u8).GetInt64(), o.GetProperty("wsEnd"u8).GetInt64(), o.GetProperty("wsPeak"u8).GetInt64(),
+                o.GetProperty("overlap"u8).GetInt32());
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or NullReferenceException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or KeyNotFoundException)
         {
             return null;
         }
