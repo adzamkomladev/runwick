@@ -1371,14 +1371,19 @@ effect but still had two files. Offline results SHA-256:
 
 #### Packed recovery results
 
-The `5cd61989` PostgreSQL non-idempotent control passed 44/44 gates.
-An independent check with `4b606a24` matched both calls to the key
-derived from the original run and step. The first effect survived and
-the fake created a second effect, while all three CLI snapshots showed
-one saved charge with one attempt. Four control decisions matched their
-audit and history entries. The 134 trace files contained 329 network
-calls, none external or DNS. PostgreSQL summary SHA-256:
-`cbe4aaa595f21c1b6ea4d5b698ba82e51dc91f1d2d38549add9a580ed65d672d`.
+The `5cd61989` non-idempotent control passed **132/132** gates, exit
+zero. On each store an independent check with `4b606a24` matched both
+calls to the key derived from the original run and step. The first
+effect survived and the fake created a second effect, while the CLI
+showed one saved charge with one attempt. Four control decisions matched
+their audit and history entries. Across 407 trace files there were 980
+network calls, none external or DNS. Usage and local OTLP were on.
+
+| Store | Gates | Trace files | Calls | OTLP metrics / traces | Summary SHA-256 |
+|---|---:|---:|---:|---:|---|
+| PostgreSQL | 44/44 | 134 | 329 | 152 / 30 | `cbe4aaa595f21c1b6ea4d5b698ba82e51dc91f1d2d38549add9a580ed65d672d` |
+| SQLite | 44/44 | 139 | 322 | 153 / 32 | `2a0b0cd7fb13d788dd744ceab3bfd5238969026c233a79c91ab173280f784526` |
+| Redis | 44/44 | 134 | 329 | 151 / 30 | `a5fcdcf6758aa82c1cd88e41d65e16fecab1f2afe15647394c3bac4bd2d693dc` |
 
 The checkpoint drill on `aab2032d` with harness `90862f20` exited
 zero, **132/132** gates. Rechecking all 399 trace files found 966
