@@ -29,6 +29,14 @@ if project == store:
             required.extend(["Read_deadlines_interrupt_only_the_snapshot_that_registered_them",
                              "Read_deadline_between_statements_still_stops_the_next_query",
                              "Read_deadline_during_mapping_does_not_return_a_late_result"])
+            for case in (
+                "SqliteWorkflowStoreDataTests.Whole_run_projections_order_steps_by_ordinal_then_id_even_when_storage_order_differs",
+                "SqliteWorkflowContractTests.A_run_holds_exactly_its_step_limit_and_the_next_step_call_is_refused_before_any_effect",
+            ):
+                name = f"Runwick.Sqlite.Tests.{case}"
+                outcomes = [r.get("outcome") for r in results if r.get("testName") == name]
+                if outcomes != ["Passed"]:
+                    sys.exit(f"Sqlite: expected one pass for {case}, got {outcomes}")
         for case in required:
             if not any(case in name for name in passed):
                 sys.exit(f"{store}: missing {case}")

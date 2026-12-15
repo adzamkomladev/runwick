@@ -54,6 +54,20 @@ the product and test diff in `926fdc41` byte for byte. TRX SHA-256:
 `8f5929b4e95857247eef705de6c2c6c3b8dcdf76b93b5251beec0a166f67e032`.
 This selection did not exercise the paired natural-maintenance read.
 
+The SQLite provider TRX check now requires exactly one passing result
+under each fully qualified name for the ordering and 10,000-step
+cases. An extra pass cannot mask a failure. The scheduled Windows and
+macOS first-proof-only lane runs a different selection. The frozen
+checkers for `313d5418`, `aab2032d` and `5cd61989` each matched their
+own Git revision; those queues cannot establish the new ordering proof.
+All 14 offline checker cases behaved as expected. A synthetic composite
+and the first-proof-only selection passed. For each required result,
+the checker rejected omission, failure, skip, duplicate pass, mixed
+failure/pass and a substring lookalike. The composite replaced 25
+overlapping results, including the original timeout, so it is only a
+checker fixture. All 19 artifacts matched manifest SHA-256
+`a92da088b8bd483740f1fb2a7555249f7d44f16c6ae9143e4f11b96ff38c2d7d`.
+
 The separate instrumented `926fdc41` diagnostic is scheduled for
 17:13 UTC on 15 December, with a 17:21 cutoff. The independent
 observer bound to the launcher, and its exit watcher held the matching
