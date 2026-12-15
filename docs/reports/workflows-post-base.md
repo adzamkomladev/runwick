@@ -38,6 +38,11 @@ The original suite timeout remains unresolved. All six artifact hashes
 matched; TRX SHA-256
 `4e6ec898ed62c4debfa80ec9c13a481d53fb9add83e18f9580b6fc5430c987b6`.
 
+The clean pack exited zero. All 13 NuGet packages and 13 symbol packages
+carried the full `aab2032d` revision and matched the retained
+[feed manifest](evidence/workflows-post-base/packages-aab2032d.sha256).
+The WF43 harness scripts matched `90862f20` byte for byte.
+
 Qualification for `aab2032d9363f6a113ae511feabdd9602669efba` was
 queued on 15 December. All 11 process identities matched the waiter's
 open process descriptors for the earlier soak, SQLite identity hour
@@ -1203,6 +1208,23 @@ order, which stayed ready until resume; the retry after completion was
 Across 59 trace files, none of 116 observed network calls targeted DNS
 or a non-loopback address. Full isolated operator drills and WF32–41
 coverage are still outstanding.
+
+The `90862f20` drill adds a stale cancellation before each bulk pause
+and resume. To check the retained CLI envelopes independently, run
+`python3 eng/evidence/wf43-bulk.py <evidence-dir>/<store>`. The check
+derives each item command ID from the batch and run UUIDs, compares
+the interrupted retry/cancel responses with both full submissions,
+and matches pause, resume and retry receipts to audit IDs and revisions.
+The cancelled target's audit is read before cancellation, so it cannot
+establish the final cancellation audit.
+
+Offline, all three retained retry/cancel fixtures passed after adding
+synthetic pause/resume records. The initial checker missed an extra
+decision with a different command ID. Checking the bulk-operation
+count on the two targets rejected all 27 mutations while allowing
+the recorded `RevealPayload` entries. The fixture hashes were unchanged.
+Offline results SHA-256:
+`00c68a7308690162dc6f385c8e60c77aa1df751213c38d8d8f2363b96535060c`.
 
 The [extended consumer](evidence/workflows-post-base/wf43-operators.json)
 used packages built from `c4b08fa1` with the dashboard update in `dab20b35`.
