@@ -4,7 +4,13 @@
 [![ci](https://github.com/adzamkomladev/runwick/actions/workflows/ci.yml/badge.svg)](https://github.com/adzamkomladev/runwick/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Runwick is a background-job library for .NET 10. Your app writes a job to a store (PostgreSQL, SQLite or Redis), and a worker picks it up and runs your handler. The worker can run inside your app or in a separate process.
+Runwick runs **background jobs in .NET 10**. Queue work in PostgreSQL, SQLite or Redis, then run your C# handlers in the same process or on a separate worker. You host the app and the store. There’s no Runwick server to deploy.
+
+[![Your app dispatches a job to the store. A worker leases it, runs the handler and records the result.](docs/images/job-lifecycle.svg)](https://runwick.temtem.dev/#how-it-works)
+
+[Interactive walkthroughs](https://runwick.temtem.dev/#how-it-works) · [Quick start](#quick-start) · [Run the workflow sample](samples/Runwick.Samples.Workflows) · [Documentation](https://runwick.temtem.dev/docs/introduction)
+
+## What you can build
 
 - **Three stores, one API.** PostgreSQL is the reference store, for many hosts. SQLite suits a single machine. Redis needs one durable primary.
 - **Honest guarantees.** Delivery is at-least-once, with idempotency keys. Cancellation is cooperative. The one exactly-once case is completing a job in the same PostgreSQL or SQLite transaction as your own work.
@@ -13,8 +19,6 @@ Runwick is a background-job library for .NET 10. Your app writes a job to a stor
 - **Transactional outbox.** It commits a job together with your business data (PostgreSQL or SQLite source), and then delivers it to any store.
 - **Operations included.** There is a management HTTP API, a web dashboard and a `runwick` command line. All three share the same permissions and audit trail.
 - **Observable.** It has OpenTelemetry traces and metrics, structured logs, health checks and shipped alert rules.
-
-![Runwick dashboard: a job's details, status history and the resources each attempt used](docs/images/dashboard-job.png)
 
 ## Install
 
@@ -94,6 +98,8 @@ Runwick verifies each store's durability settings. SQLite defaults to WAL with `
 
 ## Dashboard and API
 
+![Runwick dashboard: a job's details, status history and the resources each attempt used](docs/images/dashboard-job.png)
+
 ```csharp
 builder.Services.AddRunwickManagement(m => m
     .AuthenticationSchemes("Cookies")                        // you bring the sign-in
@@ -108,7 +114,9 @@ There is no anonymous mode. Every request is checked on the server, and changes 
 
 ## Workflows (v0.4.0, not yet released)
 
-A workflow is a C# method that can run for days. Each side effect goes in a named step, whose result is saved. If a worker dies or you deploy, the run goes on from the last finished step. While it waits for an event or a timer it holds no worker.
+A job runs a handler. A workflow coordinates steps, jobs, timers and events over time. An order can wait overnight for approval without holding a worker slot.
+
+On each wake, the method starts at the top. `StepAsync` returns a saved result if one exists. If the card was charged but the worker died **before** saving the result, the payment call can happen again. The payment provider must honor the same idempotency key to prevent a second charge. [Compare the two crash points](https://runwick.temtem.dev/docs/workflows#what-survives-a-crash).
 
 ```csharp
 [WorkflowName("order.fulfil", Version = 1)]
@@ -120,12 +128,24 @@ public sealed class FulfilOrderWorkflow(IPayments payments) : IWorkflowHandler<F
     {
         var charge = await wf.StepAsync("charge", step => payments.ChargeAsync(input.OrderId, input.Amount, step.IdempotencyKey, step.CancellationToken));
         var decision = await wf.WaitForEventAsync<Approval>("approval", timeout: TimeSpan.FromDays(1));   // parks the run
-        return decision.TimedOut ? "expired" : charge;
+        if (decision.TimedOut || decision.Value is not { Approved: true })
+        {
+            await wf.StepAsync("refund", step => payments.RefundAsync(charge, step.IdempotencyKey, step.CancellationToken));
+            return decision.TimedOut ? "expired" : "rejected";
+        }
+
+        return charge;
     }
 }
 ```
 
-Workflows use the packages you already have and need no account or key. They run on PostgreSQL, SQLite and Redis. A v0.3.0 store upgrades in place (PostgreSQL revision 33 to 34, SQLite 4 to 5, Redis layout 3 to 4). Run the order-fulfilment sample on SQLite with `dotnet run --project samples/Runwick.Samples.Workflows`. The [release notes](docs/release/v0.4.0-notes.md) and the docs pages Workflows, Writing workflows and Operating workflows have the rest.
+Run the [complete order example](samples/Runwick.Samples.Workflows) from this checkout. It uses SQLite and fake services, so no payment credentials or database server are needed.
+
+```bash
+dotnet run --project samples/Runwick.Samples.Workflows
+```
+
+The sample handles rejection and timeout with a refund, ships each order line in parallel and waits for a receipt job. See [Writing workflows](docs/Runwick.Docs/content/docs/writing-workflows.mdx), [Operating workflows](docs/Runwick.Docs/content/docs/operating-workflows.mdx) and the [upgrade guide](docs/Runwick.Docs/content/docs/upgrading-to-workflows.mdx).
 
 ## Documentation
 
@@ -141,14 +161,14 @@ The exact rules are in [docs/spec](docs/spec). The guide is the short version.
 
 ## Status
 
-**The current release is 0.1.5; 0.2.0 is prepared and not yet tagged.** The API and storage formats can still change before 1.0. The qualification work for 1.0 is not finished yet:
+**Workflows are in development for [v0.4.0](docs/release/v0.4.0-notes.md).** Check [NuGet](https://www.nuget.org/packages/Runwick) for published versions. The API and storage formats can still change before 1.0. Outstanding qualification includes:
 - the Windows and macOS checks;
 - the benchmark on a dedicated reference machine;
 - the 24-hour soak test.
 
 Stage 6 qualification results (recoverable throughput, transactional outbox, throttled tenant, matched competitor runs) are in the [Stage 6 report](docs/reports/queue-stage6-qualification.md). Stage 7 measurements are in the [Stage 7 report](docs/reports/queue-stage7.md). On the same runner, Runwick 0.3.0 on PostgreSQL adds single jobs from one caller at about 35% of River's rate and about 60% of pg-boss's, and drains at about 20% of River's rate.
 
-Until it is, no store is labelled "certified". The conformance reports are in [docs/conformance](docs/conformance).
+No store is labelled "certified" yet. See the [conformance reports](docs/conformance) and [workflow qualification results](docs/reports/workflows-post-base.md).
 
 ## Building from source
 

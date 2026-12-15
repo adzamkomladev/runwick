@@ -2,7 +2,11 @@
 
 Runwick runs background jobs in .NET 10. Your app writes a job to a database (PostgreSQL, SQLite or Redis); a worker, inside your app or in another process, picks it up and runs your handler.
 
-Read these in order the first time:
+[Watch a dispatch and retry](https://runwick.temtem.dev/docs/introduction#how-it-works) or [follow an outbox message](https://runwick.temtem.dev/docs/outbox#when-the-relay-loses-a-reply). The diagrams let you pause and inspect each handoff.
+
+For **Workflows (unreleased v0.4.0)**, start with the [checkpoint walkthrough](https://runwick.temtem.dev/docs/workflows#what-survives-a-crash), then run the [SQLite order sample](../../samples/Runwick.Samples.Workflows). The [workflow guides](../Runwick.Docs/content/docs/workflows.mdx) cover writing, testing and operating runs.
+
+For background jobs, read these in order the first time:
 
 1. [Getting started](getting-started.md): install, set up each store, dispatch and run a first job.
 2. [What Runwick promises (and does not)](delivery-semantics.md): at-least-once delivery, idempotency keys, the one exactly-once case.

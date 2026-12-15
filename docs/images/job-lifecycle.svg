@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="210" viewBox="0 0 900 210" role="img" aria-labelledby="title desc">
+  <title id="title">How a Runwick job travels</title>
+  <desc id="desc">The app dispatches a job to the store. A worker claims a lease, runs the handler and reports the result to the store.</desc>
+  <style>
+    text { font: 16px system-ui, sans-serif; fill: #c4d9d4; text-anchor: middle }
+    .name { font-weight: 600; font-size: 21px; fill: #fff }
+    .label { font: 15px monospace; fill: #e4f0e2 }
+    .packet { fill: #c7ef00; opacity: 0 }
+    @media (prefers-reduced-motion: no-preference) {
+      .packet { animation: travel 1.25s ease-in-out }
+      .lease { animation-delay: 1.5s }
+      .finish { animation-delay: 3.25s; animation-direction: reverse }
+    }
+    @keyframes travel {
+      0% { opacity: 0; transform: translateX(0) }
+      15%, 85% { opacity: 1 }
+      100% { opacity: 0; transform: translateX(126px) }
+    }
+  </style>
+  <rect width="900" height="210" rx="18" fill="#241623"/>
+  <g fill="#302430" stroke="#675969">
+    <rect x="24" y="24" width="180" height="162" rx="12"/>
+    <rect x="360" y="24" width="180" height="162" rx="12"/>
+    <rect x="696" y="24" width="180" height="162" rx="12"/>
+  </g>
+  <g stroke="#86c8c9" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="90" y="50" width="48" height="36" rx="5"/>
+    <path d="M90 60h48m-39 9 5 5-5 5m13 0h9"/>
+    <ellipse cx="450" cy="55" rx="22" ry="7"/>
+    <path d="M428 55v26a22 7 0 0 0 44 0V55m-44 13a22 7 0 0 0 44 0"/>
+    <rect x="764" y="48" width="44" height="40" rx="7"/>
+    <path d="m781 59 14 9-14 9z" fill="#c7ef00" stroke="none"/>
+    <path d="M219 110h126l-7-7m7 7-7 7M555 87h126l-7-7m7 7-7 7M681 148H555l7-7m-7 7 7 7"/>
+  </g>
+  <text class="name" x="114" y="122">Your app</text>
+  <text x="114" y="150">Create a job</text>
+  <text class="name" x="450" y="122">Store</text>
+  <text x="450" y="150">Keep its state</text>
+  <text class="name" x="786" y="122">Worker</text>
+  <text x="786" y="150">Run the handler</text>
+  <text class="label" x="282" y="93">1. Dispatch</text>
+  <text class="label" x="618" y="70">2. Lease</text>
+  <text class="label" x="618" y="131">3. Finish</text>
+  <circle class="packet" cx="219" cy="110" r="6"/>
+  <circle class="packet lease" cx="555" cy="87" r="6"/>
+  <circle class="packet finish" cx="555" cy="148" r="6"/>
+</svg>
