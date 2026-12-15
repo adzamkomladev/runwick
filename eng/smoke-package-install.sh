@@ -26,6 +26,7 @@ if [[ ${1:-} == wf23 || ${1:-} == wf43 ]]; then
 # pack, then ~2-4 min per store.
 mode=$1
 source eng/evidence/wf43-settled.sh
+source eng/evidence/wf43-stock-dashboard.sh
 profile=${WF43_CUT:-checkpoint}
 exporter=${WF43_EXPORTER-local}
 usage=${WF43_USAGE-on}
@@ -354,7 +355,9 @@ finish_release() {
   hook_signal && hook_duplicate || return 1
   cli admin workflows get "$run" | jq -e '.ok and any(.result.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
   dash_json "/runwick/workflows/$run" 'any(.props.run.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
-  if [ "${1:-}" = refusals ]; then stock_refusals || return 1; fi
+  if [ "${1:-}" = refusals ]; then
+    stock_refusals && stock_dashboard_refusals || return 1
+  fi
   cli admin workflows signal --run "$run" --event stock --message-id inventory --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
     <<< '7' | jq -se --arg run "$run" 'length == 1 and (.[0] | .ok and .result.runId == $run
       and .result.messageId == "inventory" and .result.disposition == "accepted")' || return 1

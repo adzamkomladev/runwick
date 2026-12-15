@@ -2128,6 +2128,30 @@ duplicate JSON fields and multiple documents. Its inputs are saved
 responses and the harness's actor/status log, not an independent
 capture of the HTTP authorization headers.
 
+The current harness checks the same four refusals by run ID, by
+`consumer.release` plus business ID `packed-stock`, and through the
+dashboard. A lookup must identify the partial run before the first
+refusal. The dashboard uses a UUID command header as its message ID;
+only the two API routes share `inventory` with the corrected CLI signal.
+Run `python3 eng/evidence/wf43-stock.py "$store_dir"` on new captures.
+The verifier requires an unchanged group after every refusal and checks
+the rendered run and command ID for both administrator outcomes.
+
+Offline at `053b07f4`, each store fixture sent eight mock API signals
+in the expected actor and route order, with a run read after each.
+A mismatched lookup stopped all three before any signal. The API-only
+verifier rejected nine mutations per fixture. SQLite and Redis used
+normalized history and step records; these checks exercise the harness,
+not the stores or their permission enforcement.
+
+The dashboard function completed 16 mock requests per fixture. The
+checker accepted three synthetic positives and rejected 36 mutations;
+the shell rejected eight injected faults. All 3,000 files in the
+durable copy verified against the source captures (manifest SHA-256
+`5e8ca896f64f0872cdeac4dafd195a86d2d3b9bda84113c3ced364d01e1214d8`).
+Real cookies, server-rendered outcomes and live authorization still
+require an isolated packed run.
+
 For offline composites, intersect the run IDs in `consumer.release`
 CLI start receipts with the runs showing 1/2 progress. This identifies
 one ordinary group per store without selecting on its eventual outcome.

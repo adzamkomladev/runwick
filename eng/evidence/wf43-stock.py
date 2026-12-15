@@ -1,4 +1,4 @@
-"""Reconcile WF43 partial-group HTTP refusals with CLI delivery and completion."""
+"""Reconcile WF43 partial-group API and dashboard refusals with CLI delivery and completion."""
 import json
 import sys
 import uuid
@@ -60,6 +60,30 @@ def verify(folder):
                 for marker in ("invalid-stock-71f4", "packed-note-71f4")), f"{prefix}: wrong error or disclosure")
         require(snapshot(load(folder / f"{prefix}.after.json")) == initial, f"{prefix}: wait changed")
 
+    # Dashboard denials are HTTP errors, while a stale or malformed
+    # signal renders the same run with an Inertia outcome.
+    statuses = (folder / "stock-dashboard-status.txt").read_text().splitlines()
+    command = statuses[0].split()[-1]
+    require(str(uuid.UUID(command)) == command and uuid.UUID(command).int != 0, "invalid dashboard command")
+    require(statuses == [f"{case} {actor} {200 if actor == 'admin' else status} {command}"
+                         for case, actor, status, _ in refusals], "wrong dashboard sequence")
+    for case, actor, _, code in refusals:
+        prefix = f"stock-dashboard-{case}"
+        expected = load(folder / f"stock-run-{case}.request.json")
+        del expected["messageId"]
+        require(load(folder / f"{prefix}.request.json") == expected, f"{prefix}: wrong wait binding")
+        response = load(folder / f"{prefix}.response.json")
+        require(all(marker not in json.dumps(response) for marker in ("invalid-stock-71f4", "packed-note-71f4")),
+                f"{prefix}: disclosure")
+        if actor == "admin":
+            props = response["props"]
+            require(response["component"] == "WorkflowRun" and props["outcome"]["commandId"] == command
+                    and props["outcome"]["code"] == code and snapshot(props["run"]) == initial,
+                    f"{prefix}: wrong outcome or run")
+        else:
+            require(response["code"] == code and "props" not in response, f"{prefix}: wrong denial")
+        require(snapshot(load(folder / f"{prefix}.after.json")) == initial, f"{prefix}: wait changed")
+
     def replies(action):
         target = f"--run_{run}_--event_stock" if action == "signal" else run
         for path in folder.glob(f"cli-admin_workflows_{action}_{target}_*.json"):
@@ -94,7 +118,7 @@ def verify(folder):
     ticket, = steps["items"]
     require(ticket["name"] == "ticket" and ticket["attempts"] == 1 and ticket["state"] == "succeeded",
             "ticket did not succeed once")
-    print(f"{folder.name}: {run} eight refusals, inventory accepted, wake replayed, release completed")
+    print(f"{folder.name}: {run} twelve refusals, inventory accepted, wake replayed, release completed")
 
 
 if __name__ == "__main__":

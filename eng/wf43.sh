@@ -13,6 +13,7 @@
 # - Inside: kill a one-slot peer, recover the same order, compare charge invocations and effects, drop the accepted webhook reply,
 #   retry the approval, and hold one shipment through its sibling's retry. Check dashboard workflows, compare and run pages, analysis,
 #   CLI list, stats, compare, analyze, attribute filter, replayed pause/resume, fork and edit with fresh approval, group progress,
+#   run- and business-addressed API refusals plus dashboard refusals on the same outstanding stock wait,
 #   dashboard start replay, stale-first bulk pause/resume, interrupted bulk retry/cancel, receipt/history/audit parity
 #   for all four decisions, stale controller tab, scoped disclosure, typed repair and version comparison.
 #   Drop the API's committed supply receipt, then recover the exact decision from a new CLI process as the scoped controller.
