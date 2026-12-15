@@ -14,7 +14,9 @@ and .store == $store and .scenario == "soak" and .exitCode == 0 and .safety.pass
 and .requestedSeconds == $seconds and .slots == 4 and .checkpoints == $k
 and (.args | contains("--seconds \($seconds) --epoch-s \($period) --slots 4 --body-ms 10 --checkpoints \($k) --pairs-per-s 1 --out "))
 and (.elapsedSeconds | positive) and .elapsedSeconds >= $seconds and .safety.liveActivations == 0
-and .epochs == $ledger and $n >= (if $full then 2 else 1 end)
+# Elapsed time alone cannot prove all 96 restart drills ran: accumulated
+# cleanup overruns can consume a whole period. Quick runs are smoke checks.
+and .epochs == $ledger and (if $full then $n == 96 else $n >= 1 end)
 and ($ledger | map(.canary) | unique | length) == $n
 and all(range($n); . as $i |
   (if $i == 0 then 0 else $ledger[$i-1].elapsedSeconds end) as $prior |

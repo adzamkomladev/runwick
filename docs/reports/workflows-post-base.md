@@ -2564,6 +2564,22 @@ including the three recorded quick results and synthetic 96-epoch
 fixture. Its SHA-256 is
 `977902a7bdc74b7493a85eec63f81a40991c2695f2def47740ba16c266a27d33`.
 
+Full qualification also requires **96 restart drills per store**.
+The harness starts each 900-second period after the preceding cleanup,
+so accumulated overruns can consume a period even when the ledger
+covers 86,400 seconds. The count check applies only to the full profile.
+At epoch 56 the accumulated overruns were 21.015 seconds on PostgreSQL,
+30.607 on SQLite and 18.454 on Redis. Check the final files separately
+with the count-aware validator (SHA-256
+`4437e7036af23db3e52c0f734d00a4c3bfb15c7d509db31413ca56e117a08a08`).
+
+Offline, `4ba9c03a` accepted a synthetic 95-epoch ledger with
+910-second periods capped at 86,400 seconds and matching counters.
+The count-aware checker rejected it (exit 1). Both accepted the
+96-epoch fixture and all three recorded quick runs and rejected
+concatenated results. The evidence manifest verified (SHA-256
+`2049c11994796b93858aa24e9d3fd9673e4e8ac7ceca3d39463fdb8055ea75df`).
+
 ## Handoff gap coverage by provider
 
 This table tracks the specific missing checks in [B8 §8](workflows-base.md#8-conformance-verdicts-per-store-wf01wf44).
