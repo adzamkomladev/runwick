@@ -1549,6 +1549,16 @@ completion and ticket mutations on each. Retain the PostgreSQL 15/15;
 exclude both misidentified sets in full. Original results SHA-256:
 `1f56d821506fd65ba81313f897d8d3c8449688077cefabf513ebbfcf4f65a77c`.
 
+The corrected SQLite and Redis composites passed **30/30** with the
+unchanged verifier. Including the original PostgreSQL fixture gives
+three accepted baselines and 42 mutations rejected for the expected
+reasons. All 35 CLI files matched the retained originals and each run
+had a CLI start receipt. The HTTP responses were simulated. Each new
+fixture used five GETs and four POSTs with empty stderr. Corrected
+results and mock record SHA-256, respectively:
+`5a3dca73d1d0f17932031eaee7fb33b878ad88cef16959b2e8703232069c5cb4`,
+`201923356076464a4cb801c9ed9c82dd379c8f116de4131abc5de424a48388c8`.
+
 The original shell checks accepted a missing wait list, a different
 paused run, an extra step at recovery and duplicate shipping step IDs
 in all nine tested WF43 store/profile combinations. The revised
