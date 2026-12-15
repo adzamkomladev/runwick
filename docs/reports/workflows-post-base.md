@@ -1691,13 +1691,26 @@ effect but still had two files. Offline results SHA-256:
 
 #### Packed recovery results
 
-The ordinary `5cd61989` checkpoint drill (harness `1f6e403d`, usage
-and local export on, timer race off) closed its PostgreSQL summary at
+The [ordinary `5cd61989` checkpoint drill](evidence/workflows-post-base/wf43-checkpoint-5cd61989.json)
+passed **138/138** checks on harness `1f6e403d` with usage and local
+export on and the timer race off. The drill and launcher both exited
+zero, with all 14 exit receipts verified. The source and copied feeds
+matched the 26-row package and symbol manifest before and after the
+drill. Across 417 trace files, all 1,059 network calls stayed on
+loopback and none targeted DNS. Each store exported traces and metrics;
+the receivers recorded no uninspected bodies or private-note matches.
+
+The [24 branch captures](evidence/workflows-post-base/wf43-checkpoint-branches-5cd61989.sha256)
+cover the original and replay receipts, source audit and source history
+for six distinct commands. Each store recorded a fork at 13→14 and an
+edit at 18→19. The administrator, destination and source revisions
+agreed, and the strict branch checks passed on all three stores.
+
+The PostgreSQL summary closed at
 15:47:44 UTC on 15 December: **46/46**. The charge ledger showed one
 call and one effect. The bulk ledger matched four commands, five
 replays, four audits and four history decisions. Rechecking 137 trace
-files found 329 network calls, all loopback, none to DNS. This is a
-store result, not the combined launcher exit.
+files found 329 network calls, all loopback, none to DNS.
 
 The independent stock verifier matched the live run
 `01a27a61-8603-77aa-8368-8eb72ca03413` to its CLI start. The 403,
@@ -1722,7 +1735,10 @@ SQLite summary and manifest SHA-256, respectively:
 `d51d89d6d4a274eae6f06bcd5edbed3d50e0fb3ceea010bc10540448d7d2bbb2`,
 `f6ecbca1d2fb9c19d6fe7207c5bd99e56049d73ff9ca5c03b661ac27bcc3fab3`.
 
-Redis completed the same signal sequence on
+Redis passed **46/46** with one payment call and one effect. The four
+bulk decisions matched five replays, four audits and four history
+decisions. All 365 calls in 136 trace files stayed on loopback with
+no DNS attempts. Redis completed the same signal sequence on
 `01a27a6c-6da4-726d-9526-f8f767c0cbd1`. The [three-store record](evidence/workflows-post-base/wf43-stock-5cd61989.json)
 binds each business ID to its CLI start command. All 12 refusals left
 the full run summary and open waits unchanged at revision 7. Each
