@@ -764,12 +764,13 @@ the 17:17 kernel entry. The inode, prefix, line and closed log hashes
 matched. This was the `7990cf4b` soak, separate from the `926fdc41`
 diagnostic.
 
-At 19 hours, epoch 76 added 2,664 pairs and no worker warnings.
-PostgreSQL reached 66,566 pairs, SQLite 67,517 and Redis 67,057.
+Epochs 76 and 77 added 2,664 and 2,666 pairs respectively, with no
+new worker warnings. At 19h15, PostgreSQL reached 67,450 pairs,
+SQLite 68,410 and Redis 67,946.
 The [verified prefixes](evidence/workflows-post-base/candidate-7990cf4b.json)
-total 201,140 pairs, 402,508 checkpoint spans, 10,181 cleanup batches
-and 135 PostgreSQL locked skips. All 228 canaries were distinct.
-Reexecutions and prefix replays remained at zero. All three epoch 77
+total 203,806 pairs, 407,843 checkpoint spans, 10,316 cleanup batches
+and 136 PostgreSQL locked skips. All 231 canaries were distinct.
+Reexecutions and prefix replays remained at zero. All three epoch 78
 replacement workers reached readiness; their partial work is excluded.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
