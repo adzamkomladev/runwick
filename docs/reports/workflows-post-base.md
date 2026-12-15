@@ -57,6 +57,14 @@ offsets) and 49 invalid cases failed. Offline results SHA-256:
 These checks do not prove live capture. A copied observation alone
 is insufficient: each final verifier must exit zero.
 
+The observer's process descriptor matched the `aab2032d` driver.
+A read-only compatibility check against `7990cf4b` identified one
+workload per store, confirmed redaction and a closed first epoch,
+matched PostgreSQL and Redis loopback ports to Docker, and identified
+the open SQLite database. It produced no witnesses for `aab2032d`.
+Observer SHA-256:
+`7973100601b422fd01b12bd65fdc6606c17e5f5d7a722173ca6aafcb20da1dca`.
+
 ## Integrated retention candidate `313d5418`
 
 The [integrated Release checks](evidence/workflows-post-base/integrated-313d5418.json)
@@ -369,6 +377,13 @@ The observer received these at 13:17:36.668 and 13:17:37.269 UTC,
 Unlike the earlier generic retention warnings, this one names an
 expired command. It does not identify a lock holder or prove a retry.
 The separate harness cleanup completed 45 batches and 1,754 rows.
+
+At 15 hours all epoch-59 prefixes matched. The six epoch-60 logs
+contained no warnings. Across 60 epochs per store, PostgreSQL completed
+52,510 pairs, SQLite 53,283 and Redis 52,908. These 158,701 pairs
+accounted for 317,582 checkpoint spans including the canaries. The
+harness recorded 8,031 cleanup batches and 112 locked skips. No
+reexecutions or prefix replays were recorded.
 
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
