@@ -10,6 +10,27 @@ soak](#candidate-7990cf4b-release-and-soak-checkpoint) is in progress. Ordinary-
 controls, reference-host confirmation and a single qualified candidate
 are still outstanding. The evidence below covers development builds.
 
+## Dashboard adapter `6a77bbb8`
+
+The dashboard, sample host, tests and docs site moved to Inertia.Net
+1.13.8. The NuGet repository signature verified. The three solution
+lockfiles changed only for Inertia.Net and matched NuGet's content
+hash. The sample host's Debug and Release adapter DLLs matched the
+package's `net10.0` assembly, SHA-256
+`432306049048d59faf59287eca4effaa97727f68053352b47a51df36c4bf6cf4`.
+
+The Debug host mapped that DLL in both Chromium runs on private SQLite.
+Smoke passed, including navigation, cancellation and reveal. All 24
+workflow checks passed with no CSP violations, dialogs or page errors.
+Smoke and workflow output SHA-256, respectively:
+`13ed66be4fe8086e0214385283b5cb6d6dc47fe34bdcc685e160716779846712`,
+`53605971cfc8ff511030970affdc7e6d501efe2d3d3f9e671e59aa38ba8498ee`.
+
+Locked restore and the Release sample build passed. The first Release
+dashboard test invocation hit the harness's 120-second limit after
+discovery and left no TRX. It contributes no test passes. The three
+queued Release matrices and the running soak predate the adapter update.
+
 ## SQLite whole-run step retrieval `926fdc41`
 
 The [failed phase capture](evidence/workflows-post-base/sqlite-phases-5cd61989.json)
