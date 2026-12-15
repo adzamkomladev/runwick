@@ -54,6 +54,17 @@ SHA-256 manifest. The ten-minute result wait and one-second metadata
 budget were unchanged. This separate `sqlite-limit-7990cf4b` TRX
 does not replace the matrix failure or establish its cause.
 
+The original SQLite TRX places the final five seconds of the failed
+test entirely inside the `rated` first-proof test. In a separate
+combined Release selection, all five tests passed and all 235 copied
+files matched before and after. All four first-proof profiles overlapped
+the step-limit test, but `rated` ended 23.707 s before it finished and
+the last profile (`ahead`) ended 6.497 s before it finished. The run
+therefore missed the original overlap near the final metadata read.
+TRX timestamps describe test lifetimes, not query boundaries. The
+combined TRX SHA-256 is
+`63949de7fc0f860d7ce013544e15cc250bd56a4a625b65f1cdcbdf014dc53a7b`.
+
 A separate Debug fixture on `7990cf4b` expanded one real successful
 step and attempt to 10,000 of each, retaining usage JSON. All 12
 `ReadRunMetadataAsync` calls returned both counts under the original
