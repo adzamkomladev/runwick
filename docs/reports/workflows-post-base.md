@@ -31,6 +31,23 @@ dashboard test invocation hit the harness's 120-second limit after
 discovery and left no TRX. It contributes no test passes. The three
 queued Release matrices and the running soak predate the adapter update.
 
+After confirming the test process had exited, the dashboard suite ran
+with `--no-restore --no-build` and exited 0: **144 passed, 0 failed,
+0 skipped**. This is one suite, including eight mount-isolation cases
+and 23 delivery cases. Test names explicitly identified PostgreSQL in
+31 results, SQLite in 32 and Redis in 32. All three dashboard selection
+checks passed on that TRX. The eight result artifacts and four source
+and lockfile hashes verified. TRX SHA-256:
+`d34d8382c6a02e18370e86f2465db635a11c99d71fd1ac90e6c11d4e2834319f`.
+
+The docs site's first custom-port check returned client-only HTML:
+the bundle had baked in port 13715. An unversioned Inertia request
+returned 409. After a TypeScript error in the first edit, `530b5418`
+passed the production build and read the port at runtime. On port
+49573 the renderer supplied the dashboard article with `1.13.8` in
+the body. Both HTML and the Inertia request using the initial page's
+asset version returned 200; JSON identified `Docs/Show`, slug `dashboard`.
+
 ## SQLite whole-run step retrieval `926fdc41`
 
 The [failed phase capture](evidence/workflows-post-base/sqlite-phases-5cd61989.json)
@@ -821,12 +838,12 @@ one PostgreSQL, 19 SQLite and three Redis. The 480-entry manifest in
 the same relative filename order hashes to
 `868e4db1319b268f2ad9847bb99d3d5b585f9762165613a682144cfc63283f12`.
 
-At 20h15, epoch 81 added 2,665 pairs without new worker warnings.
-PostgreSQL reached 70,985 pairs, SQLite 71,979 and Redis 71,498.
+Epochs 81 and 82 added 2,665 and 2,637 pairs without new worker warnings.
+At 20h30, PostgreSQL reached 71,858 pairs, SQLite 72,869 and Redis 72,372.
 The [verified prefixes](evidence/workflows-post-base/candidate-7990cf4b.json)
-total 214,462 pairs, 429,167 checkpoint spans, 10,856 cleanup batches
-and 140 PostgreSQL locked skips. All 243 canaries were distinct, with
-zero reexecutions and prefix replays. All three epoch 82 replacement
+total 217,099 pairs, 434,444 checkpoint spans, 10,989 cleanup batches
+and 143 PostgreSQL locked skips. All 246 canaries were distinct, with
+zero reexecutions and prefix replays. All three epoch 83 replacement
 workers reached readiness; their partial work is excluded.
 
 The 420 closed worker logs through epoch 70 contain one PostgreSQL,
