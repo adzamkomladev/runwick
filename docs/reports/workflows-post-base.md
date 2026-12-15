@@ -445,8 +445,31 @@ The SQLite identity-hour plan (`5986b2e70db711194bc1f2d61faa427dc19acebe5940d218
 matches all ten pinned source hashes at `a4ffbf87`. Its workload tree
 (`2719313c`) matches `313d5418`, but its SQLite tree (`8f9d1958`)
 matches `7990cf4b`. The integrated SQLite tree (`0ad1911d`) includes
-the retention correction. The queued hour can diagnose handler returns
-on the earlier provider; it cannot qualify the integrated provider.
+the retention correction. This hour diagnoses handler returns on the
+earlier provider; it cannot qualify the integrated provider.
+
+### SQLite identity-aware mixed hour `a4ffbf87`
+
+The [15 December result](evidence/workflows-post-base/sqlite-mixed-hour-a4ffbf87.json)
+**failed admission**. At four offers per second, three ordinary jobs
+and four workflows were refused with `local_capacity_exceeded`.
+All 14,393 accepted offers drained. Of 14,280 measured offers, 14,272
+completed in the window (99.944%). One accepted offer finished after
+the window. There were no early calls, unknown outcomes or skipped offers.
+
+All 7,197 accepted ordinary jobs finished with one persisted execution
+and one handler return per identity. All 7,196 accepted workflows
+completed with 14,392 committed steps. The loss checker found no
+authority losses or return mismatches. The earlier repeated returns
+did not recur here. The mixed arm requires `accepted == offers.Scheduled.Count`
+in `WorkflowBench.cs:1026`, so these seven refusals also fail `safety.pass`.
+The workload exited 3; runner, launcher and both independent hour gates
+(`c0b66de3` and the current single-document checker) exited 1.
+
+All ten source and 12 binary hashes matched. The post-exit manifest
+check matched 56/57 files. The first line of `logs/launcher.log` matches
+its expected digest; the second records the launcher exit at 23:34:30 UTC.
+The `313d5418` replacement runner acquired the lock at 23:34:31 UTC.
 
 ## Candidate `7990cf4b`: Release and soak checkpoint
 
@@ -877,8 +900,7 @@ SHA-256 of the filename-sorted `sha256sum` manifest using paths
 At 16h15, epoch 65 added 875 PostgreSQL, 886 SQLite and 883 Redis
 pairs, with no new worker warnings. The three verified prefixes total
 171,943 pairs, 344,081 checkpoint spans, 8,701 cleanup batches and
-117 locked skips, with zero reexecutions or prefix replays. The
-24-hour result and final manifest are still pending.
+117 locked skips, with zero reexecutions or prefix replays.
 
 At 16h30, epoch 66 added 2,647 pairs and no worker warnings.
 PostgreSQL reached 57,769 pairs, SQLite 58,613 and Redis 58,208.
