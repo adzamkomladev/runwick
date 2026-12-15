@@ -1,0 +1,252 @@
+{
+  "base": "926fdc4188aeb4fcdfc70940c9f5486fcf77e271",
+  "sha256": {
+    "ordinal-cluster-1797366051-2486257/experiment.py": "e9cfffbac1d74be42c9c6d7234619d9f165f5d995bc92ce195b1ce352df64048",
+    "ordinal-cluster-1797366051-2486257/results.json": "47b6b4ac017599224c78cf5e498d8b22e36415ed57410e9815c7d6e91c9db15c",
+    "ordinal-cluster-1797366051-2486257/clustered.sqlite": "8420dd308349ce7a722b2a9d55cd05787fb1c8063383398d0dfe8e2d2a39077c",
+    "ordinal-cluster-1797366051-2486257/existing.sqlite": "6347e2e2fa0f1e0f34f8147e60362f06b00e8458c463e0e3819c442583ae13f1",
+    "cache-full-20261215-screen/screen.py": "069a6cf23769463951d8a1a5db46ca39a5ac8dd0ad08f1ce02b20e1e6b1021ac",
+    "cache-full-20261215-screen/results.json": "26d6324e67d5c187a809ad64882b75f8b962b244356c1a5de183ae43b9e67c32",
+    "cache-reader-LZqhxWSD/test.py": "e4c1a155af4b7a1e3aa2f8030c2bf271d1743bc377b753fa3fdbfab6aa0cf6d3",
+    "cache-reader-LZqhxWSD/results.json": "8d24a50977b5faa4213691af541557b1aa21d8dff036a660f9aed6bcd5917084",
+    "sqlite-cluster-offcpu-926fdc41/evidence/trial.patch": "913120ff0935ea8bbcf81b607a1c747c0d1e13e17fadf4999db04a62302c6901"
+  },
+  "nativeMisses": {
+    "-2000": [
+      724,
+      721,
+      725
+    ],
+    "-12288": [
+      724,
+      0,
+      725
+    ]
+  },
+  "snapshotOrder": [
+    "first",
+    "repeat",
+    "post_commit"
+  ],
+  "fullSyscr": {
+    "-2000": [
+      1096,
+      1096,
+      1097
+    ],
+    "-4096": [
+      1096,
+      1090,
+      1097
+    ],
+    "-8192": [
+      1096,
+      2,
+      1097
+    ],
+    "-12288": [
+      1096,
+      2,
+      1097
+    ]
+  },
+  "fullStepsAndAttemptsSha256": [
+    "2ba0bb78a4c8b5826c86158920bd22f80457e1e1e73c3772bf81acb8f4b5da80",
+    "0b42aaabbb0293751dbdbd0a1aa2359b70eae8a28b6efd445c8b4e357473d931"
+  ],
+  "wholeReadPlans": {
+    "existing": [
+      [
+        3,
+        0,
+        0,
+        "SEARCH runwick_wf_steps USING PRIMARY KEY (run_id=?)"
+      ]
+    ],
+    "clustered": [
+      [
+        3,
+        0,
+        0,
+        "SEARCH runwick_wf_steps USING PRIMARY KEY (run_id=?)"
+      ]
+    ]
+  },
+  "fixture": {
+    "existing": {
+      "sqlite_version": "3.45.1",
+      "journal_mode": "wal",
+      "page_size": 4096,
+      "usage_bytes": 123,
+      "rows": 10000,
+      "projection_sha256": "ddc112e5b2106c9e8fe879a032685ad2ad6608967cb03972fc6891154eabed8c",
+      "order_valid": true,
+      "duplicate_ordinal_pairs": 5000,
+      "plans": {
+        "point": [
+          [
+            2,
+            0,
+            0,
+            "SEARCH runwick_wf_steps USING PRIMARY KEY (run_id=? AND step_id=?)"
+          ]
+        ],
+        "ordinal_page": [
+          [
+            5,
+            0,
+            0,
+            "SEARCH runwick_wf_steps USING INDEX runwick_wf_steps_page (run_id=? AND (ordinal,step_id)>(?,?))"
+          ]
+        ]
+      },
+      "upsert": {
+        "before": [
+          61,
+          "process-order-11"
+        ],
+        "after": [
+          61,
+          "upsert-test"
+        ],
+        "ordinal_preserved": true,
+        "single_row": true
+      },
+      "dbstat_pages": [
+        [
+          "runwick_wf_step_attempts",
+          "internal",
+          47
+        ],
+        [
+          "runwick_wf_step_attempts",
+          "leaf",
+          642
+        ],
+        [
+          "runwick_wf_steps",
+          "internal",
+          51
+        ],
+        [
+          "runwick_wf_steps",
+          "leaf",
+          678
+        ],
+        [
+          "runwick_wf_steps_page",
+          "internal",
+          7
+        ],
+        [
+          "runwick_wf_steps_page",
+          "leaf",
+          246
+        ],
+        [
+          "sqlite_schema",
+          "leaf",
+          1
+        ]
+      ],
+      "steps_table_index_pages": 982,
+      "step_table_leaf_locality": {
+        "pages": 678,
+        "transitions": 677,
+        "adjacent_forward_fraction": 0.004431314623338257,
+        "within_8_forward_fraction": 0.029542097488921712,
+        "within_32_forward_fraction": 0.06351550960118169,
+        "median_absolute_jump": 423
+      },
+      "integrity_check": "ok"
+    },
+    "clustered": {
+      "sqlite_version": "3.45.1",
+      "journal_mode": "wal",
+      "page_size": 4096,
+      "usage_bytes": 123,
+      "rows": 10000,
+      "projection_sha256": "ddc112e5b2106c9e8fe879a032685ad2ad6608967cb03972fc6891154eabed8c",
+      "order_valid": true,
+      "duplicate_ordinal_pairs": 5000,
+      "plans": {
+        "point": [
+          [
+            3,
+            0,
+            0,
+            "SEARCH runwick_wf_steps USING INDEX sqlite_autoindex_runwick_wf_steps_2 (run_id=? AND step_id=?)"
+          ]
+        ],
+        "ordinal_page": [
+          [
+            4,
+            0,
+            0,
+            "SEARCH runwick_wf_steps USING PRIMARY KEY (run_id=? AND (ordinal,step_id)>(?,?))"
+          ]
+        ]
+      },
+      "upsert": {
+        "before": [
+          61,
+          "process-order-11"
+        ],
+        "after": [
+          61,
+          "upsert-test"
+        ],
+        "ordinal_preserved": true,
+        "single_row": true
+      },
+      "dbstat_pages": [
+        [
+          "runwick_wf_step_attempts",
+          "internal",
+          47
+        ],
+        [
+          "runwick_wf_step_attempts",
+          "leaf",
+          642
+        ],
+        [
+          "runwick_wf_steps",
+          "internal",
+          46
+        ],
+        [
+          "runwick_wf_steps",
+          "leaf",
+          632
+        ],
+        [
+          "sqlite_autoindex_runwick_wf_steps_2",
+          "internal",
+          8
+        ],
+        [
+          "sqlite_autoindex_runwick_wf_steps_2",
+          "leaf",
+          244
+        ],
+        [
+          "sqlite_schema",
+          "leaf",
+          1
+        ]
+      ],
+      "steps_table_index_pages": 930,
+      "step_table_leaf_locality": {
+        "pages": 632,
+        "transitions": 631,
+        "adjacent_forward_fraction": 0.21236133122028525,
+        "within_8_forward_fraction": 0.9984152139461173,
+        "within_32_forward_fraction": 1.0,
+        "median_absolute_jump": 2
+      },
+      "integrity_check": "ok"
+    },
+    "exact_projection_equal": true
+  }
+}

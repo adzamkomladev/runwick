@@ -163,6 +163,37 @@ instrumentation and are not file-specific. These measurements do not
 isolate device latency, prove the maintenance event caused the failure,
 or attribute the earlier uninstrumented timeout.
 
+### Bounded read-path experiments
+
+The [cache and locality screens](evidence/workflows-post-base/sqlite-read-locality.json)
+used disposable WAL databases. A larger private reader cache helped
+only while the database was unchanged. With bundled SQLite 3.53.3,
+the hashed 10,000-step projection had 721 repeat page-cache misses
+at `cache_size=-2000` and zero at `-12288`. After a second connection
+committed an unrelated change, **both had 725 misses**. The sentinel
+changed from 0 to 1 and every step-row digest matched.
+
+On the separate sequential-ID fixture with 10,000 steps and 10,000
+attempts, SQLite 3.45.1 showed the same limitation. With the synthetic
+attempt-order index removed, `-8192` and `-12288` reduced immediate
+repeat read syscalls from 1,096 to two. After the other writer committed,
+all four cache sizes recorded 1,097. All storage `read_bytes` deltas
+were zero. These counters do not measure cold-storage latency. The
+reader cache default stays unchanged.
+
+A detached trial swaps the roles of the two step B-trees: the table
+uses `(run_id, ordinal, step_id)` and the unique index enforces
+`(run_id, step_id)`. Whole reads use page order directly. In a fixture
+with 10,000 hashed IDs, 5,000 ordinal ties, 100 other-run steps and
+interleaved attempts, the median absolute leaf-page jump in `dbstat`
+path order fell from 423 pages to two. Forward jumps of 1–8 pages
+rose from 2.95% to 99.84%. The table plus its index used 930 pages
+instead of 982. Both whole-read plans used their primary keys and
+produced the same ordered projection digest. A conflicting upsert
+preserved the original ordinal. Point reads now need the secondary
+index. This experiment measures file layout, not physical device
+seeks, write throughput or the one-second deadline.
+
 ## SQLite snapshot deadlines `5cd61989`
 
 On detached `aab2032d`, cancelling the snapshot deadline between
