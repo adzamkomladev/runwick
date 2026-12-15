@@ -3,6 +3,7 @@ import { ArrowRight, Database, FileStack, Zap } from 'lucide-react'
 import { useState, type ComponentProps } from 'react'
 import { GithubIcon } from '../components/icons/GithubIcon'
 import { InstallCommand } from '../components/InstallCommand'
+import { RunwickFlow } from '../components/RunwickFlow'
 import { Seo } from '../components/Seo'
 import { SiteHeader } from '../components/SiteHeader'
 import { cn } from '../lib/utils'
@@ -50,22 +51,7 @@ const reasons = [
   },
 ]
 
-const steps = [
-  {
-    title: 'Dispatch',
-    body: 'Your app calls DispatchAsync. It returns only after the store has confirmed the write, so a job you were told about is a job that exists.',
-  },
-  {
-    title: 'Store',
-    body: 'The job waits in PostgreSQL, SQLite or Redis with its queue, priority, schedule and limits. Nothing lives only in memory.',
-  },
-  {
-    title: 'Run',
-    body: 'A worker, in your app or a separate process, leases the job, runs your handler and records the outcome. Failures retry with backoff.',
-  },
-]
-
-// One job's real status history: the shape the dashboard shows, with the failure left in.
+// Illustrative status history, with the failure left in.
 const history = [
   { state: 'pending', tone: 'muted', time: '09:14:02.118', note: 'Dispatched. The store confirmed the write.' },
   { state: 'running', tone: 'primary', time: '09:14:02.164', note: 'Attempt 1 on worker web-2' },
@@ -111,7 +97,7 @@ function JobHistory() {
         ))}
       </ol>
       <figcaption className="mt-5 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">
-        At-least-once means attempt 2 can happen. The idempotency key is what makes it harmless.
+        Attempt 2 is safe here because the billing service honors the same idempotency key.
       </figcaption>
     </figure>
   )
@@ -198,10 +184,10 @@ export default function Home() {
           <div className="mx-auto grid max-w-[1100px] items-center gap-12 px-6 py-16 lg:grid-cols-[1fr_1fr] lg:py-24">
             <div>
               <h1 className="max-w-xl text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
-                Background jobs for .NET that say what they promise
+                Durable background jobs for .NET
               </h1>
               <p className="mt-5 max-w-lg text-pretty text-base leading-7 text-muted-foreground">
-                Write a job to PostgreSQL, SQLite or Redis. A worker in your app, or in its own process, picks it up and runs your handler. Schedules, retries, rate limits, a dashboard and a CLI come with it.
+                Queue work in PostgreSQL, SQLite or Redis. Run handlers in your app or a separate worker. Follow every attempt in the dashboard.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Link
@@ -221,11 +207,24 @@ export default function Home() {
                   GitHub
                 </a>
               </div>
+              <a href="#how-it-works" className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+                Watch a job run <ArrowRight className="size-4" />
+              </a>
               <div className="mt-6">
                 <InstallCommand command="dotnet add package Runwick" />
               </div>
             </div>
             <CodePreview />
+          </div>
+        </section>
+
+        <section id="how-it-works" className="scroll-mt-16 border-b border-border bg-muted/40">
+          <div className="mx-auto max-w-[1100px] px-6 pt-12 pb-6">
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">How Runwick works</h2>
+            <p className="mt-3 max-w-2xl leading-7 text-muted-foreground">
+              Follow a job from dispatch to completion, or compare a worker crash before and after a workflow checkpoint. Workflows are in the v0.4 preview.
+            </p>
+            <RunwickFlow />
           </div>
         </section>
 
@@ -307,21 +306,6 @@ export default function Home() {
             loading="lazy"
             className="mt-12 w-full rounded-xl border border-border shadow-float"
           />
-          </div>
-        </section>
-
-        <section className="border-y border-border bg-muted/40">
-          <div className="mx-auto max-w-[1100px] px-6 py-16 lg:py-20">
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">How it works</h2>
-            <ol className="mt-10 grid gap-8 sm:grid-cols-3">
-              {steps.map(({ title, body }, index) => (
-                <li key={title}>
-                  <span className="font-mono text-sm text-muted-foreground">{index + 1}</span>
-                  <h3 className="mt-2 font-semibold">{title}</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{body}</p>
-                </li>
-              ))}
-            </ol>
           </div>
         </section>
 

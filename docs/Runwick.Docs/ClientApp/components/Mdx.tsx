@@ -7,6 +7,7 @@ import { Callout } from './Callout'
 import { Cards, Card } from './Cards'
 import { CodeBlock } from './CodeBlock'
 import { Kbd } from './ui/kbd'
+import { RunwickFlow } from './RunwickFlow'
 import { Steps, Step } from './Steps'
 import { Tabs, Tab } from './Tabs'
 
@@ -59,6 +60,7 @@ export const mdxComponents = {
   pre: CodeBlock,
   table: MdxTable,
   Callout,
+  RunwickFlow,
   Cards,
   Card,
   Tabs,

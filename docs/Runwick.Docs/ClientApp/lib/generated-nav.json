@@ -14,6 +14,11 @@
           "depth": 2
         },
         {
+          "id": "from-diagram-to-code",
+          "text": "From diagram to code",
+          "depth": 2
+        },
+        {
           "id": "what-you-get",
           "text": "What you get",
           "depth": 2
@@ -709,6 +714,11 @@
       "order": 1,
       "headings": [
         {
+          "id": "what-survives-a-crash",
+          "text": "What survives a crash?",
+          "depth": 2
+        },
+        {
           "id": "the-one-rule",
           "text": "The one rule",
           "depth": 2
@@ -757,6 +767,11 @@
           "id": "steps",
           "text": "Steps",
           "depth": 2
+        },
+        {
+          "id": "reusing-a-step",
+          "text": "Reusing a step",
+          "depth": 3
         },
         {
           "id": "failures-and-retries",
@@ -1308,6 +1323,11 @@
       "section": "Stores",
       "order": 5,
       "headings": [
+        {
+          "id": "when-the-relay-loses-a-reply",
+          "text": "When the relay loses a reply",
+          "depth": 2
+        },
         {
           "id": "packages",
           "text": "Packages",

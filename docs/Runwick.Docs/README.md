@@ -29,9 +29,9 @@ Pages live in [`content/docs`](content/docs) as MDX with frontmatter:
 
 ```mdx
 ---
-title: Props
-description: Lazy, optional, deferred, merged and cached page data.
-section: Essentials
+title: Dispatching
+description: Queue a job, schedule it for later or dispatch a batch.
+section: Jobs
 order: 2
 ---
 ```
@@ -48,8 +48,19 @@ MDX components available in content:
 | `<Steps>` / `<Step title="...">` | Numbered setup steps |
 | `<Accordion>` / `<AccordionItem title="...">` | Collapsible FAQ entries |
 | `<Badge>`, `<Kbd>` | Inline labels and key hints |
+| `<RunwickFlow start="job" />` | Animated dispatch and retry diagrams. Use `retry` to open on the retry path, `before` or `after` for checkpoint recovery, or `outbox` for relay delivery. |
+
+The homepage uses `<RunwickFlow />` with all five scenarios. Edit the frames in [RunwickFlow.tsx](ClientApp/components/RunwickFlow.tsx). Each row is a button: selecting a handoff pauses playback and shows the explanation. The walkthrough plays once when visible, pauses offscreen and starts paused for reduced motion. Keep the main takeaway in MDX too, so it remains available in plain-text exports.
 
 Internal links use normal Markdown and are rendered with the Inertia `Link` component automatically.
+
+## Check a walkthrough locally
+
+1. Open [How Runwick works](http://localhost:5100/#how-it-works). Pause the animation, select a handoff and step forward. At the end, **Replay** should start from the first handoff.
+2. Open [What survives a crash?](http://localhost:5100/docs/workflows#what-survives-a-crash). Choose **Before checkpoint**. Toggle **Provider honors the key**. Two calls should produce one charge with deduplication and two without. **After checkpoint** should make just one call.
+3. Try the controls with Tab and Enter, and the checkbox with Space. With reduced motion enabled, the first step should wait for input.
+
+The walkthroughs illustrate example outcomes in the browser. They do not enqueue jobs, connect to a store or contact a payment provider.
 
 ## Layout
 

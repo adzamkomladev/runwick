@@ -15,7 +15,9 @@ A handler can run again when:
 - the worker loses its lease while the handler is still running (for example after a long pause), and another worker takes the job;
 - the reply from the store is lost, and the attempt cannot be settled in time.
 
-In each case Runwick runs the job again rather than risk losing it. So write handlers that are safe to repeat.
+If another attempt is allowed, it can repeat an effect that already happened. In this example the billing service sent an invoice, but the worker never saw its reply. Watch what the second worker sends and what the billing service remembers.
+
+<RunwickFlow start="retry" />
 
 With [buffered finish](/docs/configuration), which is on by default with PostgreSQL and SQLite (off with Redis), the first case gets wider. A worker starts its next job before the store has confirmed the previous one finished, so a crash can rerun jobs that already completed in the last few tens of milliseconds, up to the size of the buffer. A normal shutdown sends the buffer first. Set `BufferedFinish = false` in the worker's `Configure` to remove the buffer. A crash can still interrupt settlement of a handler that has returned.
 

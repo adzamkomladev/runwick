@@ -11,6 +11,12 @@ order: 5
 2. A relay reads committed messages and delivers each one to the Runwick store.
 3. The store remembers each delivery, so a message the relay sends twice still creates one job, within a time window.
 
+## When the relay loses a reply
+
+The **source** holds your order and the outbox message. The **store** holds the job. A lost reply can leave the two databases with different views of delivery. Follow the same message through a retry within the deduplication window.
+
+<RunwickFlow start="outbox" />
+
 ## Packages
 
 | Package | What it adds |

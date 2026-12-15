@@ -9,9 +9,13 @@ Runwick is a background-job library for .NET 10. Your app writes a job to a stor
 
 It is a library, not a service. There is no Runwick server to deploy. The store is the single source of truth, and workers never talk to each other: they talk to the store.
 
-![Runwick dashboard: a job's details, status history and the resources each attempt used](/images/dashboard-job.png)
-
 ## How it works
+
+Follow a welcome email from your app to a worker. Choose **Retry a job** to see why a second worker might repeat a request that already succeeded.
+
+<RunwickFlow start="job" />
+
+## From diagram to code
 
 <Steps>
   <Step title="You describe a job and a handler">

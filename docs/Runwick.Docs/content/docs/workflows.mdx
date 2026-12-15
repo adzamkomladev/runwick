@@ -5,9 +5,21 @@ section: Workflows
 order: 1
 ---
 
-A workflow is a C# method that can take days. It charges a card, waits for a person to approve, ships parcels, sleeps for an hour and sends a receipt. If a worker dies in the middle, or you deploy new code, the run carries on from the last thing it finished. While it waits, it holds no worker and no memory.
+A workflow is a C# method that can take days. An order can wait overnight for approval without holding a worker slot. When a worker picks the order up again, it runs the method from the top and reads completed steps from the store.
 
-Workflows are part of Runwick. There is no new package, no account and no licence key. You use them with the same store (PostgreSQL, SQLite or Redis) and the same workers you already run for jobs.
+Workflows are in the **unreleased v0.4.0** source tree. They use the same stores and workers as jobs. To try the order example from a checkout with the .NET 10 SDK:
+
+```bash
+dotnet run --project samples/Runwick.Samples.Workflows
+```
+
+## What survives a crash?
+
+A checkpoint is the step result committed to the Runwick store. Compare the two crash points below. In both cases the provider already charged the card. Choose **Before checkpoint**, then turn off **Provider honors the key**. Watch the charge count change even though Runwick saves only one result.
+
+<RunwickFlow start="after" />
+
+**After the checkpoint**, replay reads the charge ID. **Before the checkpoint**, the step can call the provider again. Pass `step.IdempotencyKey` to a provider that remembers it across retries. The key alone cannot prevent a second charge.
 
 ## The one rule
 
@@ -97,7 +109,7 @@ Console.WriteLine($"approval signal: {receipt.Disposition}");
 var outcome = await client.WaitForResultAsync<OrderResult>(start.RunId).WaitAsync(TimeSpan.FromSeconds(60));
 ```
 
-The complete, runnable version is in `samples/Runwick.Samples.Workflows` in the repository. It uses SQLite, so it needs no server: `dotnet run --project samples/Runwick.Samples.Workflows`.
+The sample prints `approval signal: Accepted` and ends with `payment provider saw 1 charge`. Its fake provider remembers keys only in memory. In production, choose a provider whose deduplication window covers your retries.
 
 ## How it works
 
