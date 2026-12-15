@@ -608,6 +608,14 @@ The verified totals are 182,532 pairs, 365,271 checkpoint spans,
 or prefix replays. All three replacement workers reached readiness
 for epoch 70. This is a partial result for `7990cf4b`.
 
+At 17h30, epoch 70 added 2,646 pairs and no worker warnings.
+PostgreSQL reached 61,274 pairs, SQLite 62,167 and Redis 61,737.
+The [verified prefixes](evidence/workflows-post-base/candidate-7990cf4b.json)
+total 185,178 pairs, 370,566 checkpoint spans, 9,371 cleanup batches
+and 125 PostgreSQL locked skips. Reexecutions and prefix replays
+remained at zero. All three epoch 71 replacement workers reached
+readiness; their partial work is excluded.
+
 Epoch 55's `transient_conflict_exhausted` does not prove that all
 three retries ran. SQLite's
 [retry loop](../../src/Runwick.Sqlite/Store/SqRunner.cs) retries a busy
