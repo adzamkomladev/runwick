@@ -303,6 +303,22 @@ All six pre-run hashes matched. Instrumentation patch and manifest:
 `77464251027d85b51d02e280ba60a5e8dbb87ec2f12d7e2292b9893741faad95`,
 `2a4b64b1c2b4461db362f22191e1315814ce5b5033e3e7944f002c1b1df733ce`.
 
+The initial offline analyzer accepted an extra metadata timing outside
+the marker windows and two matching but incorrect run IDs. Its revision
+requires exactly two metadata records and an independent completed-run
+UUID observed between the initial read and the kernel journal entry.
+Without that witness the pair remains unverified. A failure before
+callback entry has no callback duration. An error between phases can
+legitimately have fewer than five completed phases.
+
+The revised analyzer matched **16/16 synthetic expectations**: three
+interpretable captures (success, interrupted steps, error after four
+phases) and 13 rejected captures. Accepting a capture means its timing
+is interpretable, not that the underlying test passed. Analyzer and
+synthetic result SHA-256, respectively:
+`b0bce3bb5921bfa7668feac0c87db69b67f32df4086282ade58349708de691b4`,
+`e841c211721ad06dbcd000ccb6665a70a044049ba6d199f03f05baf8272bfe4d`.
+
 The synchronized Release diagnostic on `7990cf4b` passed **2/2**.
 Only the test harness changed: step 9,500 released the `rated` test,
 and the final count assertion waited for worker B to start. At
