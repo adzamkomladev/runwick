@@ -2030,6 +2030,25 @@ evidence:
 jq -e --arg store sqlite -f eng/bench-compare/wf-mixed-hour.jq sqlite-hour.json
 ```
 
+For a failed hour, correlate sampled returns with the worker log:
+
+```sh
+python3 eng/bench-compare/wf-mixed-losses.py sqlite-hour.json sqlite-hour-run.log
+```
+
+This diagnostic joins only the `of job` field to the accepted job ID.
+It groups messages by job and attempt, so a settlement warning (1004)
+can explain an authority loss (1003) without counting as another loss.
+`returnSamples: null` means the old harness did not record identities.
+An empty `loggedLossAttemptIds` list means no matching 1003 was logged;
+warnings are rate-limited. Use the independent jq check for the verdict.
+
+Eight offline tests passed. In the retained `26bbde78` SQLite log,
+four warnings resolved to two distinct job/attempt pairs, each with
+one 1003 and one 1004. The two logged losses matched the counter.
+Both return fields remained null. Diagnostic output SHA-256:
+`9efe0fe7114bfa3a52802651174eb0171297cc20391543a9654390a84e6a38e9`.
+
 The four-offer/s profile must admit and drain 14,400 offers. After
 30 seconds of warm-up, at least 14,138 of 14,280 measured offers
 must finish in-window. The checker reconciles the final outstanding
