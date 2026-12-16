@@ -74,7 +74,7 @@ or tag without owner approval; pushing a `v*` tag publishes packages.
 
 The clean detached `ddf9d55c` build passed locked restore, Release solution
 build, package graph, license and release checks. Core passed **624/624**
-with no skips. All 13 packages and 13 symbol packages matched version
+with no skips, including all three SP-030 defaults tests. All 13 packages and 13 symbol packages matched version
 `0.4.0`, repository revision and hashes. The local CI run did not publish.
 
 Original runner evidence: `/root/.cache/runwick-postbase/recovery/alpha-040-ci/`.
@@ -94,8 +94,21 @@ after the backup was absent as expected. Both feeds retained their original
 hashes. The candidate manifests matched the CI feed before and after the
 rehearsal. Receipts: `alpha-040-wf21/`.
 
-Check `alpha-040-wf43` for isolated recovery receipts before starting
-another run. It uses a private copy of the same candidate feed.
+**WF43 isolated recovery passed 141/141** on `ddf9d55c` (47 per store,
+exit 0). The profile used `WF43_CUT=checkpoint`, `WF43_GROUP_RESTART=on`,
+`WF43_USAGE=on`, `WF43_EXPORTER=off` and `WF43_TIMER_RACE=off`. Both
+feed manifests matched the CI manifest. The single-file Linux CLI smoke
+passed. The 424 peer and CLI trace files contained 455 loopback calls
+and no external or DNS attempts. Receipts: `alpha-040-wf43/`.
+
+Independent checks confirmed one charge call and one effect per store.
+After a second crash at 1/2 group progress, each replacement saw the same
+stock wait and deduplicated the approval. Across stores, 36 refused stock
+signals preserved progress and 27 refused branch commands preserved the
+four orders in each store. All corrected stock deliveries completed.
+Bulk command IDs, replay receipts, decision histories and audits matched.
+Do not repeat this profile just to rebuild evidence. The other payment
+cut profiles below were run on earlier builds.
 
 Use the [post-base report](workflows-post-base.md) for individual failures,
 fix commits, original measurements and WF01–44 coverage, and the [test plan](../plans/durable-workflows-test-plan.md)
@@ -126,9 +139,11 @@ bash eng/check-release.sh
 python3 eng/evidence/workflow-feed.py "$rev" --with-symbols > "$out/feed.sha256"
 cp -a artifacts/packages "$out/feed"
 export SKIP_PACK=1 DOTNET_USE_POLLING_FILE_WATCHER=1
+bash eng/smoke-package-install.sh linux-x64
 bash eng/rehearse-wf21.sh all "$out/wf21"
 bash eng/smoke-package-install.sh wf23 all "$out/wf23"
-WF43_GROUP_RESTART=on bash eng/wf43.sh all "$out/wf43"
+WF43_GROUP_RESTART=on WF43_CUT=checkpoint WF43_USAGE=on WF43_EXPORTER=off \
+  WF43_TIMER_RACE=off bash eng/wf43.sh all "$out/wf43"
 (cd artifacts/packages && sha256sum -c "$out/feed.sha256")
 ```
 
