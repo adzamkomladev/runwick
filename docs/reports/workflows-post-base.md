@@ -463,6 +463,14 @@ and 0600 files. The test source, fixture and rules are byte-identical
 on `313d5418`, `aab2032d`, `5cd61989` and `67d6b2e4`. The original
 Core failure remains part of the unfiltered result.
 
+The full `313d5418` matrix closed on 16 December at 01:46:17 UTC
+with exit 1: **2,842 passed, one failed, nine skipped**. All eight
+non-Core assemblies and 21/21 workflow selection checks passed. All nine
+original TRX digests matched `test-times.tsv`; the diagnostic SQLite
+copy is not a tenth assembly. The step-limit test passed in 53.841 s.
+All 12,949 manifest entries verified after exit (manifest SHA-256
+`b256379869042e705dba8ae05da6466aac79f0112c45d804e403e41cce9bbdae`).
+
 On a new private `313d5418` checkout, the test-only Docker fix passed
 **2/2** Release alert tests (exit 0). The logged invocation mounted
 only the staged fixture and rules read-only, with their original

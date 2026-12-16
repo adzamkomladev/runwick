@@ -139,7 +139,12 @@ that used earlier definitions of the same revision.
 there, then separately inspect `qualification-67d6b2e4/queue-receipt.json`
 and `status.json`. The older inventory covers `release-313d5418-v2`,
 `qualification-aab2032d` and `qualification-5cd61989`. All are pre-bump
-builds. Verify boot ID, process start ticks, waiter pidfds, benchmark lock
+builds. `release-313d5418-v2` finished with exit 1: 2,842 passed, nine
+skipped and one Core alert-fixture permission failure across nine assemblies.
+All 21 workflow selections passed. The ten TRX files include a diagnostic
+copy of SQLite; count it once. The later 0.4.0 Core pass includes the fix.
+The `aab2032d` runner acquired the lock at 01:46:35 UTC on 16 December.
+Verify boot ID, process start ticks, waiter pidfds, benchmark lock
 and final receipts before restarting anything. Check `evidence/metadata`,
 TRX, frozen validators, `DONE`, callbacks, binding witnesses and manifests.
 An exit line appended to a launcher log can change its hash; account for
