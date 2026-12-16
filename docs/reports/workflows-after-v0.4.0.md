@@ -72,6 +72,13 @@ or tag without owner approval; pushing a `v*` tag publishes packages.
 
 ### Candidate verification
 
+**Decision: GO for personal alpha use of `ddf9d55cc6310b676779f90f78e38b901aae5553`.**
+The local alpha checklist passed on this candidate. No tag was pushed or
+package published as part of qualification. Later report-only commits are
+not the tested package revision. If publishing a different commit, verify
+its packages and record its own manifest. Production qualification remains
+open, particularly SQLite contention and sustained-load performance.
+
 The clean detached `ddf9d55c` build passed locked restore, Release solution
 build, package graph, license and release checks. Core passed **624/624**
 with no skips, including all three SP-030 defaults tests. All 13 packages and 13 symbol packages matched version
@@ -85,6 +92,10 @@ has SHA-256 `2877f26656384f631b581b719f215eb8b41286ea1662758ce778e5d0ed3e9ed9`.
 and Redis each passed 27/27. The smoke command exited 0. Both the pre-run
 and post-run full-revision manifests matched all 26 files byte for byte.
 Receipts: `alpha-040-wf23/` next to the CI directory. No retry needed.
+
+The separate Linux x64 package-install smoke passed on its first run
+(`5 handled`, exit 0). All 26 hashes matched before and after installation.
+Receipts: `alpha-040-linux/`.
 
 **WF21 migration and rollback passed 127/127** on `ddf9d55c` (exit 0).
 PostgreSQL 33→34 and SQLite 4→5 passed 42 checks each; Redis 3→4 passed
