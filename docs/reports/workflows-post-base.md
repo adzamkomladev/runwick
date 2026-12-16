@@ -2146,7 +2146,7 @@ Use these distinctions when interpreting a passing store summary:
 
 | Cases | What the isolated checks show | Evidence still needed on the isolated feed |
 |---|---|---|
-| WF32–33 | Fork and edit replay, inherited versus fresh charge, new approval | Older-generation fork through independent pruning; unsafe and expired cuts; invalid edits, business-ID conflict and separate source/destination denials |
+| WF32–33 | Fork and edit replay, inherited versus fresh charge, new approval, [API permission denials, invalid edits and business-ID conflicts](evidence/workflows-post-base/wf43-branches-67d6b2e4.json) | Older-generation fork through independent pruning; unsafe and expired cuts; equivalent negative cases through CLI and dashboard |
 | WF34–35 | Cancellation cleanup and replayed bulk decisions with stale items | Kill after undo before acknowledgment, automatic cleanup race and unregistered refusal; hidden and settled targets under a changed filter |
 | WF36–38 | Any/all progress, duplicate webhook, early wake, obsolete single-event timer, [stock refusals on three routes](evidence/workflows-post-base/wf43-before-67d6b2e4.json) and [restart after approval](evidence/workflows-post-base/wf43-group-restart-67d6b2e4.json) | Same-timestamp group ordering, exact cutoff and final-member expiry race |
 | WF39–41 | Version alignment, queue visibility, stored critical path and retry detail | Period and retention comparisons, independent overlap and tie calculations, keyboard traversal from comparison to nested child and resource views |
@@ -2307,6 +2307,16 @@ with `python3 eng/evidence/wf43-branches.py "$store_dir" --check-refusals`.
 Mocked capture verified 19 requests per store using saved CLI summaries.
 Offline verification rejected all 42 mutations. The guard manifest
 verified (`a349926bfbeb2579eb03746c2d19d18cdaa405c5b8ffac41ee059699c1d124d2`).
+
+The [live non-idempotent profile](evidence/workflows-post-base/wf43-branches-67d6b2e4.json)
+passed **144/144** on `67d6b2e4` with usage and local export enabled.
+All 18 exit receipts were zero and all 104 feed comparisons matched.
+The 27 refused commands had distinct IDs. All four completed orders
+on each store retained their exact summaries after every refusal.
+Independent verification matched the branch histories and audits.
+Across 421 traces, all 985 network calls were loopback and none used DNS.
+The payment control deliberately ignored the key: on every store two calls
+with the same key produced **two external effects** but one saved charge.
 
 ### Earlier stock fixture selection
 

@@ -1,0 +1,66 @@
+{
+  "harness": "3fd99edc6177b819a2e61a583b83560d83fa6eec",
+  "candidate": "67d6b2e4406121b8399a7bc3b721c10e2714515f",
+  "profile": "nonidempotent",
+  "usage": true,
+  "exporter": true,
+  "exits": {
+    "copy-after-workflow-feed-with-symbols": 0,
+    "copy-before-workflow-feed-with-symbols": 0,
+    "source-after-sha256": 0,
+    "strict-branches-postgres": 0,
+    "source-before-sha256": 0,
+    "source-before-workflow-feed-with-symbols": 0,
+    "drill": 0,
+    "strict-branches-sqlite": 0,
+    "source-before-workflow-feed-default": 0,
+    "strict-branches-redis": 0,
+    "source-after-workflow-feed-with-symbols": 0,
+    "checkout": 0,
+    "copy-after-sha256": 0,
+    "checkout-status-after": 0,
+    "source-after-workflow-feed-default": 0,
+    "copy-before-workflow-feed-default": 0,
+    "copy-after-workflow-feed-default": 0,
+    "copy-before-sha256": 0
+  },
+  "feedSha256": "251e92368a183a91202f1205a085cf43da1cfd47c71befe98d351e74faec414a",
+  "stores": {
+    "postgres": {
+      "passed": 48,
+      "failed": 0,
+      "summarySha256": "e34e5c59f707c08305fad4e316498e18fd38eac6d22e1b865b67adcabb400a8e",
+      "logSha256": "b3cbc2538835a356b7ea29c34705190c94a3d07863b2f7bf6aaee867192a13b9",
+      "egress": "136 trace files, 325 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "branchManifestSha256": "eabb2d68caf3382c53b00988460b6281ff9e4aadfd5c73dbad803ed391d83e01",
+      "stock": "postgres: 01a27c65-9bfd-7ada-b3a7-b35c22a5df99 twelve refusals, inventory accepted, wake replayed, release completed",
+      "charge": "postgres: nonidempotent, derived key matched, calls=2, effects=2",
+      "bulk": "postgres: 4 derived command IDs, 5 replays, 4 audited decisions, 4 history decisions",
+      "branches": "postgres: nine branch refusals, four unchanged orders\npostgres: fork/book and edit/map reconciled; audits checked=True"
+    },
+    "sqlite": {
+      "passed": 48,
+      "failed": 0,
+      "summarySha256": "42650c334ddbd70a5c6dc97dcbd1e07a5fb7884433f0fc6f557cee5860085bc7",
+      "logSha256": "747fa583ad6e11442e1c3afa4a277ce92fc4a7cb62abcad905fad330c51c3f65",
+      "egress": "149 trace files, 333 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "branchManifestSha256": "68825461f5bce065ef4ba5a30e8b560d8e99efc4fbc435f4b29ffd50231f0ef8",
+      "stock": "sqlite: 01a27c6a-3102-7302-b969-781d965f5a54 twelve refusals, inventory accepted, wake replayed, release completed",
+      "charge": "sqlite: nonidempotent, derived key matched, calls=2, effects=2",
+      "bulk": "sqlite: 4 derived command IDs, 5 replays, 4 audited decisions, 4 history decisions",
+      "branches": "sqlite: nine branch refusals, four unchanged orders\nsqlite: fork/book and edit/map reconciled; audits checked=True"
+    },
+    "redis": {
+      "passed": 48,
+      "failed": 0,
+      "summarySha256": "8d22678624c95cb1120827146360f8a9038ffed1936dccb0c09387671797a398",
+      "logSha256": "657b21af2ba10ed2d8061fadd1b6cd35c9819c3b8e8866aea874cf73c5ef2147",
+      "egress": "136 trace files, 327 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "branchManifestSha256": "f27040c8fab6d0efb4314c0907a7a38603db83f22288d3cd4f07b99c937c0029",
+      "stock": "redis: 01a27c6e-e26d-7672-9149-45d25cc2bcc6 twelve refusals, inventory accepted, wake replayed, release completed",
+      "charge": "redis: nonidempotent, derived key matched, calls=2, effects=2",
+      "bulk": "redis: 4 derived command IDs, 5 replays, 4 audited decisions, 4 history decisions",
+      "branches": "redis: nine branch refusals, four unchanged orders\nredis: fork/book and edit/map reconciled; audits checked=True"
+    }
+  }
+}
