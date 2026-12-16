@@ -1,5 +1,51 @@
 # Runwick Workflows: handoff after v0.4.0
 
+## Start here: move the work to another machine
+
+The portable handoff contains two files. Extract them into the same directory:
+
+| File | Purpose |
+|---|---|
+| `workflows-after-v0.4.0.md` | This document. It covers implementation and test results, known defects, measured throughput, reproduction commands, the v0.4.1 reliability backlog, v0.4.2 performance work and remaining production qualification. |
+| `runwick-0.4.0-candidate.bundle` | Git history for `workflows/b0` through the 0.4.0 candidate, plus the `v0.3.0` control tag. Approximately 24 MB (24,509,842 bytes). No existing clone is required. |
+
+The bundle contains **387 commits after the frozen B8 handoff**. It was
+verified with `git bundle verify` and a fresh clone. It is an immutable
+snapshot of candidate `ddf9d55c`, not a copy of subsequent documentation
+edits, a published release, or the original runner's private test directories.
+Keep this copy of the handoff: the one inside the snapshot predates these
+transfer instructions.
+
+From the directory containing both files, run the following in Bash with
+Git and `sha256sum` installed. Stop if the checksum or revision differs.
+
+```bash
+set -euo pipefail
+echo '4d8f52e7bf63ffda7cb7c6c97c75292d38fde42cf58cb6bb0b34beb676934582  runwick-0.4.0-candidate.bundle' | sha256sum -c -
+git clone -b workflows/b0 runwick-0.4.0-candidate.bundle Runwick
+cd Runwick
+git bundle verify ../runwick-0.4.0-candidate.bundle
+test "$(git rev-parse HEAD)" = ddf9d55cc6310b676779f90f78e38b901aae5553
+test "$(git rev-list --count 750d38a1..HEAD)" = 387
+git status --short --branch
+```
+
+In this clone `origin` points to the local bundle. To check for a later
+release, add the upstream repository separately when online:
+
+```bash
+git remote add upstream https://github.com/adzamkomladev/runwick.git
+git fetch upstream --tags
+git tag --list v0.4.0
+```
+
+If `v0.4.0` exists, verify it as described below, then start a follow-up
+branch with `git switch -c workflows/after-0.4.0 v0.4.0`. Otherwise keep
+the candidate checkout. Resolve this document's relative links from
+`Runwick/docs/reports/`. For a new AI session, give it this handoff and
+the checkout path. Ask it to reconcile release and test receipts first,
+then take the first unresolved v0.4.1 item. Keep the original results.
+
 ## Release scope and starting point
 
 **16 December 2026.** The owner chose `0.4.0` for personal, alpha-stage use.
@@ -8,11 +54,10 @@ Recommend PostgreSQL or Redis. SQLite Workflows are experimental. NuGet treats
 and long-run work below is deferred, not passed. Production qualification is
 still **no-go**. Never infer publication from this document.
 
-**Start here on another machine:** fetch the repository and tags. If published,
+**Verify publication.** If published,
 use `git rev-parse 'v0.4.0^{commit}'` and match it to the GitHub release run
 and all 13 NuGet repository revisions. Record those identifiers and the date.
-If the tag is absent, obtain the owner's branch or Git bundle with the local
-commits, then follow the [alpha checklist](../release/release-checklist.md).
+If the tag is absent, follow the [alpha checklist](../release/release-checklist.md).
 The remote branch alone may still be the original handoff. Do not push, merge
 or tag without owner approval; pushing a `v*` tag publishes packages.
 
@@ -21,7 +66,8 @@ or tag without owner approval; pushing a `v*` tag publishes packages.
 | `750d38a1` | Frozen [B8 handoff](workflows-base.md); compare behavior here, not against a moving branch. |
 | `7990cf4b` | [Earlier Release and soak](evidence/workflows-post-base/candidate-7990cf4b.json). Release 2,836 passed, one failed, nine skipped. SQLite metadata hit the one-second deadline after 10,000 steps. |
 | `67d6b2e4` | Integrated SQLite clustered layout, usage reader, retention fixes and Inertia.Net 1.13.8. Targeted SQLite Release 73/73. Packages still labelled 0.3.0; identify by revision and [hash](evidence/workflows-post-base/packages-67d6b2e4.sha256). |
-| `9cfadd38` | Last pre-version-bump evidence commit. Later harnesses add refusal timing, group restart, operator denials and a private-checkout alert fixture fix. |
+| `9cfadd38` | Last pre-version-bump evidence commit. Includes refusal timing, group restart, operator denials and a private-checkout alert fixture fix. |
+| `ddf9d55c` | Candidate version `0.4.0`. Locked restore passed; 28 lockfiles changed only for internal dependencies. Docs generated 39 pages; client, SSR and TypeScript checks passed. Verify the final build, Core, package and installation receipts separately before treating the candidate as released. |
 
 Use the [post-base report](workflows-post-base.md) for individual failures,
 fix commits, original measurements and WF01–44 coverage, and the [test plan](../plans/durable-workflows-test-plan.md)
