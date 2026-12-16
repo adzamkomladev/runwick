@@ -45,17 +45,40 @@ public sealed class WorkflowAlertFixtureTests
 
     static async Task<(int Exit, string Output)> Promtool()
     {
-        var dir = Path.GetDirectoryName(Fixture)!;
         if (await TryRun("promtool", ["test", "rules", Fixture]) is { } local)
         {
             return local;
         }
 
-        var repo = Repo.Root;
-        var relative = Path.GetRelativePath(repo, dir).Replace('\\', '/');
-        return await TryRun("docker", ["run", "--rm", "-v", repo + ":/repo:ro", "-w", "/repo/" + relative, "--entrypoint", "/bin/promtool", Image,
-            "test", "rules", "workflow-alerts.test.yml"])
-            ?? (127, "neither promtool nor docker could be started: install promtool, or Docker with " + Image);
+        // The image runs as nobody. A private checkout (umask 077) cannot
+        // be traversed by that user. Mount only the two public YAML files,
+        // preserving the fixture's relative rule path and the checkout modes.
+        var staging = Directory.CreateTempSubdirectory("runwick-alerts-");
+        try
+        {
+            static string ContainerPath(string source) => "/repo/" + Path.GetRelativePath(Repo.Root, source).Replace('\\', '/');
+
+            string Mount(string source)
+            {
+                var copy = Path.Combine(staging.FullName, Path.GetFileName(source));
+                File.Copy(source, copy);
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+                }
+
+                return copy + ":" + ContainerPath(source) + ":ro";
+            }
+
+            var rules = Path.Combine(Repo.Root, "ops", "prometheus", "runwick-alerts.yml");
+            return await TryRun("docker", ["run", "--rm", "-v", Mount(Fixture), "-v", Mount(rules),
+                "--entrypoint", "/bin/promtool", Image, "test", "rules", ContainerPath(Fixture)])
+                ?? (127, "neither promtool nor docker could be started: install promtool, or Docker with " + Image);
+        }
+        finally
+        {
+            staging.Delete(recursive: true);
+        }
     }
 
     /// <summary>The exit code and output, or null when the program does not exist.</summary>

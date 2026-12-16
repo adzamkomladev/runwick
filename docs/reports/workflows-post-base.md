@@ -447,6 +447,38 @@ branches use absolute paths under the detached checkout and the SDK
 check runs under `global.json`. Queue receipt SHA-256:
 `0d8068e341d0503a042f3a6dc42c84eb77331630e81c59985c176941539ba8c0`.
 
+The replacement runner's first two closed assemblies were Core
+**616 passed, one failed** (exit 1) and Contract **571 passed, three
+skipped** (exit 0). Both TRX hashes match `test-times.tsv`:
+`367cf11bd7e31cbeef06f25e8c89e00a9cae42658d632dc69e90a789917b36f2`
+and `68d5edb1a82f87f25486c7a7ff56af58352e7ac4197e974833f31a757ca8fddb`.
+
+Core failed `Each_workflow_alert_fires_on_its_fixture_and_clears_when_it_ends`
+before the rules were evaluated. The Docker fallback pulled Prometheus
+v3.5.0, then `promtool` reported `stat workflow-alerts.test.yml:
+permission denied`. The private checkout used mode 0700 directories
+and 0600 files. The test source, fixture and rules are byte-identical
+on `313d5418`, `aab2032d`, `5cd61989` and `67d6b2e4`. The original
+Core failure remains part of the unfiltered result.
+
+On a new private `313d5418` checkout, the test-only Docker fix passed
+**2/2** Release alert tests (exit 0). The logged invocation mounted
+only the staged fixture and rules read-only, with their original
+relative paths. Checkout modes and hashes were unchanged. The applied
+patch and source diff matched (`35d7961f3d66112e57475cdc1a0f931c47eaba359d6add96f7bac5c938be62d2`).
+TRX SHA-256 `19ec85b46693fcc734ba6875344a24b7d12e4e5316e8c2c61f3add338e14ecff`.
+
+The original image (`prom/prometheus@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996`)
+reproduced the denial as `nobody` on a disposable private copy.
+Its own `promtool` 3.5.0 passed the same fixture locally and rejected
+malformed rules. At 00:32:45 UTC on 16 December the verified binary
+(`e59210d5474e2c811a4460fb1593d708b94d58107ae62e9d44e88029bb7e5805`)
+was linked at `/root/.dotnet/promtool` on the existing PATH of the
+three queued runners. Their frozen tests prefer local `promtool`.
+This is a prerequisite change, not a result for those assemblies.
+The durable `promtool-3.5.0/local-path.json` receipt records the
+runner start ticks (SHA-256 `651df54a3d5efe5c7e29cbeb5696b7fc7f29c8b8f5021a6261c5c001c3439a41`).
+
 The SQLite identity-hour plan (`5986b2e70db711194bc1f2d61faa427dc19acebe5940d218877293e2f329504e`)
 matches all ten pinned source hashes at `a4ffbf87`. Its workload tree
 (`2719313c`) matches `313d5418`, but its SQLite tree (`8f9d1958`)
