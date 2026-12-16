@@ -2116,7 +2116,7 @@ Use these distinctions when interpreting a passing store summary:
 |---|---|---|
 | WF32–33 | Fork and edit replay, inherited versus fresh charge, new approval | Older-generation fork through independent pruning; unsafe and expired cuts; invalid edits, business-ID conflict and separate source/destination denials |
 | WF34–35 | Cancellation cleanup and replayed bulk decisions with stale items | Kill after undo before acknowledgment, automatic cleanup race and unregistered refusal; hidden and settled targets under a changed filter |
-| WF36–38 | Any/all progress, duplicate webhook, early wake, obsolete single-event timer and [stock refusal captures on three routes](evidence/workflows-post-base/wf43-stock-67d6b2e4.json) | Same-timestamp group ordering, exact cutoff, partial-group restart, final-member expiry race and a clean integrated verifier pass |
+| WF36–38 | Any/all progress, duplicate webhook, early wake, obsolete single-event timer and [stock refusals on three routes](evidence/workflows-post-base/wf43-before-67d6b2e4.json) | Same-timestamp group ordering, exact cutoff, partial-group restart and final-member expiry race |
 | WF39–41 | Version alignment, queue visibility, stored critical path and retry detail | Period and retention comparisons, independent overlap and tie calculations, keyboard traversal from comparison to nested child and resource views |
 
 For WF32–35, reconcile every action across session, HTTP, CLI and
@@ -2209,6 +2209,19 @@ wake replay, history and single ticket attempt. It also accepted all
 three variants omitting the optional nulls and rejected 39 mutations,
 including an unexpected null key and a changed API snapshot. All 993
 capture hashes matched before and after. The live drill was not retried.
+
+The separate [before-checkpoint drill](evidence/workflows-post-base/wf43-before-67d6b2e4.json)
+on the same packages with harness `7f9d2f15` passed **138/138** (46 per
+store). With usage recording and export off, all 18 exit receipts were
+zero and 104 package comparisons matched. Independent checks of 418
+trace files found 443 loopback calls and no external or DNS attempts.
+Each provider recorded two payment calls with the derived key and one
+effect, four audited bulk decisions with matching history and five
+replays, plus the expected fork and edit branches. All 36 stock refusals
+preserved group progress. Each store accepted the corrected `inventory`
+message, replayed the wake and completed with one successful ticket
+attempt. This verifies the corrected checker in a live pre-checkpoint
+profile; the original checkpoint exit remains 1.
 
 For offline composites, intersect the run IDs in `consumer.release`
 CLI start receipts with the runs showing 1/2 progress. This identifies
