@@ -2,12 +2,13 @@
 
 ## Start here: move the work to another machine
 
-The portable handoff contains two files. Extract them into the same directory:
+Extract the portable handoff into one directory:
 
 | File | Purpose |
 |---|---|
 | `workflows-after-v0.4.0.md` | This document. It covers implementation and test results, known defects, measured throughput, reproduction commands, the v0.4.1 reliability backlog, v0.4.2 performance work and remaining production qualification. |
 | `runwick-0.4.0-candidate.bundle` | Git history for `workflows/b0` through the 0.4.0 candidate, plus the `v0.3.0` control tag. Approximately 24 MB (24,509,842 bytes). No existing clone is required. |
+| `evidence/workflows-post-base/packages-ddf9d55c.sha256` | Checksums for the 26 files in the private candidate feed. The feed itself is separate. |
 
 The bundle contains **387 commits after the frozen B8 handoff**. It was
 verified with `git bundle verify` and a fresh clone. It is an immutable
@@ -67,7 +68,22 @@ or tag without owner approval; pushing a `v*` tag publishes packages.
 | `7990cf4b` | [Earlier Release and soak](evidence/workflows-post-base/candidate-7990cf4b.json). Release 2,836 passed, one failed, nine skipped. SQLite metadata hit the one-second deadline after 10,000 steps. |
 | `67d6b2e4` | Integrated SQLite clustered layout, usage reader, retention fixes and Inertia.Net 1.13.8. Targeted SQLite Release 73/73. Packages still labelled 0.3.0; identify by revision and [hash](evidence/workflows-post-base/packages-67d6b2e4.sha256). |
 | `9cfadd38` | Last pre-version-bump evidence commit. Includes refusal timing, group restart, operator denials and a private-checkout alert fixture fix. |
-| `ddf9d55c` | Candidate version `0.4.0`. Locked restore passed; 28 lockfiles changed only for internal dependencies. Docs generated 39 pages; client, SSR and TypeScript checks passed. Verify the final build, Core, package and installation receipts separately before treating the candidate as released. |
+| `ddf9d55c` | Candidate version `0.4.0`. Locked restore passed; 28 lockfiles changed only for internal dependencies. Docs generated 39 pages; client, SSR and TypeScript checks passed. |
+
+### Candidate verification
+
+The clean detached `ddf9d55c` build passed locked restore, Release solution
+build, package graph, license and release checks. Core passed **624/624**
+with no skips. All 13 packages and 13 symbol packages matched version
+`0.4.0`, repository revision and hashes. The local CI run did not publish.
+
+Original runner evidence: `/root/.cache/runwick-postbase/recovery/alpha-040-ci/`.
+Core TRX SHA-256: `6bb8d4cfc7306b543d1b4028bc0d4bfe9991006f091c00bc048105c81543386a`.
+The [feed manifest](evidence/workflows-post-base/packages-ddf9d55c.sha256)
+has SHA-256 `2877f26656384f631b581b719f215eb8b41286ea1662758ce778e5d0ed3e9ed9`.
+For migration, cold installation and isolated recovery, check the sibling
+`alpha-040-wf21`, `alpha-040-wf23` and `alpha-040-wf43` receipts before
+starting any additional run. These checks use copies of that same feed.
 
 Use the [post-base report](workflows-post-base.md) for individual failures,
 fix commits, original measurements and WF01–44 coverage, and the [test plan](../plans/durable-workflows-test-plan.md)
