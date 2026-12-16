@@ -1,6 +1,6 @@
-# Runwick v0.3.0 release checklist
+# Runwick v0.4.0 alpha-stage release checklist
 
-Record results in the [Stage 7 report](../reports/queue-stage7.md) before publishing.
+Record the exact release commit, feed hashes, test results and outstanding risks in the [Workflows handoff](../reports/workflows-after-v0.4.0.md). The package version is `0.4.0`; NuGet treats it as a stable version. Alpha describes Workflows maturity.
 
 Local checks:
 
@@ -11,13 +11,15 @@ Local checks:
 5. `eng/smoke-package-install.sh [linux-x64|win-x64]`: the packed packages install into a fresh project and run jobs on SQLite (after step 2).
 6. `eng/smoke-cli-publish.sh [linux-x64|win-x64]`: the CLI publishes as one self-contained binary and runs.
 
-The Windows x64 CI job runs SQL-08 and the two Windows smokes. Final qualification also includes all Linux suites, all-store conformance, G-2, steady worker kills at 100 and 500 jobs/s, the 24-hour SP-029 soak and the same-host benchmark. See the [Phase 5 checklist](../plans/queue-throughput-stage-7-handoff.md#phase-5-final-qualification-documents-release-plan-section-phase-5).
+7. Mirror the release workflow: locked solution restore, Release build and the full Core suite. Review failures for data loss, corruption and authorization issues before deciding to ship.
+8. Use the same private feed for WF21 migration and restore, WF23 cold installation and WF43 recovery on PostgreSQL and Redis. Check SQLite separately as experimental. Use new evidence directories and `SKIP_PACK=1` after packing. Keep the v0.3.0 control feed separate.
+9. Confirm the [release notes](v0.4.0-notes.md) describe provider status, backup and rollback, at-least-once effects and performance limits. Track production-only work in the handoff.
 
 Runwick is MIT-licensed, with copyright held by Komla Adzam. Verify package notices against [licenses.md](licenses.md). Build from a clone of [adzamkomladev/runwick](https://github.com/adzamkomladev/runwick) so SourceLink points to the release commit. The separate v1 G-6 qualification is tracked in [SP-030](../reports/sp-030.md).
 
 Publishing:
 
-1. Verify `Directory.Build.props` says `0.3.0`, review the [release notes](v0.3.0-notes.md), and fast-forward local `main` to the release commit.
+1. Verify `Directory.Build.props` says `0.4.0` and review the exact candidate and [release notes](v0.4.0-notes.md).
 2. Show the final qualification and packaging results to the owner and get approval to publish.
-3. Push `main` and tag the same commit `v0.3.0`. Pushing the tag starts [the release workflow](../../.github/workflows/release.yml).
-4. Wait for the workflow to succeed and verify that all 13 packages appear at version `0.3.0` on NuGet.
+3. After approval, release the reviewed commit on `main` and tag that same commit `v0.4.0`. Pushing the tag starts [the release workflow](../../.github/workflows/release.yml).
+4. Verify the workflow succeeded, all 13 packages appear at `0.4.0` on NuGet, and their repository revision matches the tag. Record the workflow URL and publication time.

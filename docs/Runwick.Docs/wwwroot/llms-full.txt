@@ -67,7 +67,7 @@ Producer, worker, scheduler and management are roles, not separate programs. One
 - **Queues and priorities.** Worker pools read named queues with high, medium and low lanes. Queues can be paused.
 - **Uniqueness, rate limits and concurrency caps.** All off until you declare them.
 - **Schedules.** Cron and one-time schedules that create at most one job per occurrence.
-- **Workflows (v0.4.0, unreleased).** Write a long process as C# that survives restarts, waits for events and timers, and can be paused, retried and rerun by an operator. See [Workflows](/docs/workflows).
+- **Workflows (v0.4.0, alpha).** Write a long process as C# that survives restarts, waits for events and timers, and can be paused, retried and rerun by an operator. See [Workflows](/docs/workflows).
 - **Same-transaction work.** On PostgreSQL and SQLite, you can create a job, or complete one, in the same transaction as your own data.
 - **Transactional outbox.** Commit a message with your business data, then deliver it to any store.
 - **Operations.** A management HTTP API, a web dashboard and the `runwick` command line. All three share the same permissions and audit trail.
@@ -2348,7 +2348,9 @@ URL: https://runwick.temtem.dev/docs/workflows
 
 A workflow is a C# method that can take days. An order can wait overnight for approval without holding a worker slot. When a worker picks the order up again, it runs the method from the top and reads completed steps from the store.
 
-Workflows are in the **unreleased v0.4.0** source tree. They use the same stores and workers as jobs. To try the order example from a checkout with the .NET 10 SDK:
+**Workflows are alpha-stage in v0.4.0.** Start with PostgreSQL or Redis. SQLite Workflows are experimental: under sustained writes, a submission can exhaust its lock retries. The local example uses SQLite so you can try it without a server.
+
+Workflows use the same stores and workers as jobs. To try the order example from a checkout with the .NET 10 SDK:
 
 ```bash
 dotnet run --project samples/Runwick.Samples.Workflows

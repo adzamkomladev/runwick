@@ -14,7 +14,7 @@ Runwick runs **background jobs in .NET 10**. Queue work in PostgreSQL, SQLite or
 
 - **Three stores, one API.** PostgreSQL is the reference store, for many hosts. SQLite suits a single machine. Redis needs one durable primary.
 - **Honest guarantees.** Delivery is at-least-once, with idempotency keys. Cancellation is cooperative. The one exactly-once case is completing a job in the same PostgreSQL or SQLite transaction as your own work.
-- **Durable workflows** (v0.4.0, not yet released). A long process written as C# that waits for events and timers, survives restarts and can be paused, retried and rerun by an operator, on all three stores.
+- **Durable workflows** (v0.4.0, alpha). Write a process in C# that waits for events and timers, survives restarts and can be paused, retried and rerun by an operator.
 - **Schedules, retries, rate limits and uniqueness** are built in. So are queues you can pause, and worker pools with fixed or automatic concurrency.
 - **Transactional outbox.** It commits a job together with your business data (PostgreSQL or SQLite source), and then delivers it to any store.
 - **Operations included.** There is a management HTTP API, a web dashboard and a `runwick` command line. All three share the same permissions and audit trail.
@@ -112,7 +112,7 @@ app.MapRunwickDashboard("/runwick");
 
 There is no anonymous mode. Every request is checked on the server, and changes are written to an audit trail. [Management, dashboard and CLI](docs/guide/management.md) explains it.
 
-## Workflows (v0.4.0, not yet released)
+## Workflows (v0.4.0, alpha)
 
 A job runs a handler. A workflow coordinates steps, jobs, timers and events over time. An order can wait overnight for approval without holding a worker slot.
 
@@ -161,7 +161,7 @@ The exact rules are in [docs/spec](docs/spec). The guide is the short version.
 
 ## Status
 
-**Workflows are in development for [v0.4.0](docs/release/v0.4.0-notes.md).** Check [NuGet](https://www.nuget.org/packages/Runwick) for published versions. The API and storage formats can still change before 1.0. Outstanding qualification includes:
+**[Workflows in v0.4.0](docs/release/v0.4.0-notes.md) are alpha-stage.** Use PostgreSQL or Redis for evaluation. SQLite Workflows are experimental: prolonged writer contention can cause a submission to fail. Check [NuGet](https://www.nuget.org/packages/Runwick) for published versions. The API and storage formats can still change before 1.0. Outstanding qualification includes:
 - the Windows and macOS checks;
 - the benchmark on a dedicated reference machine;
 - the 24-hour soak test.

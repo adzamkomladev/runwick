@@ -15,7 +15,7 @@
     <NuGetLockFilePath Condition="'$(RunwickCliSmoke)' == 'true'">$(ArtifactsPath)/obj/$(MSBuildProjectName)/packages.lock.json</NuGetLockFilePath>
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <PackageId>$(MSBuildProjectName)</PackageId>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <Authors>Komla Adzam</Authors>
     <Product>Runwick</Product>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

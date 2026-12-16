@@ -4,6 +4,11 @@ Runwick is a background-job library for .NET 10. Jobs are stored in PostgreSQL, 
 workers inside your application or in separate processes. It includes schedules, retries, rate limits,
 uniqueness, a transactional outbox, a management API, a web dashboard and a command line.
 
+**Durable Workflows (0.4.0) are alpha-stage.** Start with PostgreSQL or Redis.
+SQLite Workflows are experimental: sustained writes can exhaust lock retries.
+External effects can repeat after a crash. Use a provider that honors the step's
+idempotency key. See the [workflow guide](https://runwick.temtem.dev/docs/workflows).
+
 ```csharp
 [JobName("email.welcome")]
 public sealed record SendWelcomeEmail(Guid UserId) : IQueueJob;

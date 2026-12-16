@@ -1,6 +1,6 @@
 # Order-fulfilment workflow sample
 
-A runnable example of the **unreleased v0.4.0** workflow API. Use the .NET 10 SDK from the repository root. After package restore the sample runs locally on SQLite, without a server or a payment account.
+A runnable example of the **v0.4.0 alpha-stage** workflow API. Use the .NET 10 SDK from the repository root. After package restore the sample runs locally on SQLite, without a server or a payment account. SQLite Workflows are experimental; use PostgreSQL or Redis for longer-running evaluations.
 
 [Compare a crash before and after the charge checkpoint](https://runwick.temtem.dev/docs/workflows#what-survives-a-crash). The animation explores both failure paths; the console sample runs the approved order from start to finish.
 

@@ -1,6 +1,8 @@
 # Workflows post-base review — 15 December 2026
 
-**Decision: no-go.** The [B8 handoff](workflows-base.md) is frozen at
+**Production qualification: no-go.** The [v0.4.0 handoff](workflows-after-v0.4.0.md)
+separates the alpha release from these production gates.
+The [B8 handoff](workflows-base.md) is frozen at
 `750d38a1d7ec1bc5d60e6e0bd3e508fb3ae3ea92`. The B and C performance gates failed on
 every store. Both original one-hour mixed rounds failed admission.
 On the default-admission follow-up PostgreSQL and Redis drained every

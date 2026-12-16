@@ -7,7 +7,9 @@ order: 1
 
 A workflow is a C# method that can take days. An order can wait overnight for approval without holding a worker slot. When a worker picks the order up again, it runs the method from the top and reads completed steps from the store.
 
-Workflows are in the **unreleased v0.4.0** source tree. They use the same stores and workers as jobs. To try the order example from a checkout with the .NET 10 SDK:
+**Workflows are alpha-stage in v0.4.0.** Start with PostgreSQL or Redis. SQLite Workflows are experimental: under sustained writes, a submission can exhaust its lock retries. The local example uses SQLite so you can try it without a server.
+
+Workflows use the same stores and workers as jobs. To try the order example from a checkout with the .NET 10 SDK:
 
 ```bash
 dotnet run --project samples/Runwick.Samples.Workflows
