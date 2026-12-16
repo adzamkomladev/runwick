@@ -81,9 +81,14 @@ Original runner evidence: `/root/.cache/runwick-postbase/recovery/alpha-040-ci/`
 Core TRX SHA-256: `6bb8d4cfc7306b543d1b4028bc0d4bfe9991006f091c00bc048105c81543386a`.
 The [feed manifest](evidence/workflows-post-base/packages-ddf9d55c.sha256)
 has SHA-256 `2877f26656384f631b581b719f215eb8b41286ea1662758ce778e5d0ed3e9ed9`.
-For migration, cold installation and isolated recovery, check the sibling
-`alpha-040-wf21`, `alpha-040-wf23` and `alpha-040-wf43` receipts before
-starting any additional run. These checks use copies of that same feed.
+**WF23 cold installation passed 81/81** on `ddf9d55c`: PostgreSQL, SQLite
+and Redis each passed 27/27. The smoke command exited 0. Both the pre-run
+and post-run full-revision manifests matched all 26 files byte for byte.
+Receipts: `alpha-040-wf23/` next to the CI directory. No retry needed.
+
+For migration and isolated recovery, check `alpha-040-wf21` and
+`alpha-040-wf43` receipts before starting any additional run. These
+checks use private copies of the same feed.
 
 Use the [post-base report](workflows-post-base.md) for individual failures,
 fix commits, original measurements and WF01–44 coverage, and the [test plan](../plans/durable-workflows-test-plan.md)
