@@ -122,6 +122,9 @@ var grants = new Dictionary<string, IReadOnlyList<ManagementGrant>>(StringCompar
         new(ManagementPermissions.AuditRead), .. ManagementPermissions.Workflows.Select(p => new ManagementGrant(p))],
     ["viewer"] = ManagementRoles.Viewer, // no workflow permission: workflow reads must be refused
     ["reader"] = [new(ManagementPermissions.WorkflowsRead, queue)],
+    ["branch-source"] = [new(ManagementPermissions.WorkflowsRead, queue), new(ManagementPermissions.WorkflowsStart, queue)],
+    ["branch-destination"] = [new(ManagementPermissions.WorkflowsRead, queue), new(ManagementPermissions.WorkflowsFork, queue),
+        new(ManagementPermissions.WorkflowsEditAndRerun, queue), new(ManagementPermissions.WorkflowsStart, new HashSet<string> { "other" })],
     ["controller"] = [new(ManagementPermissions.WorkflowsRead, queue), new(ManagementPermissions.WorkflowsSupplyResult, queue)],
     ["support"] = [new(ManagementPermissions.WorkflowsRead, queue), new(ManagementPermissions.WorkflowsReadPayload, queue)],
     ["elsewhere"] = [new(ManagementPermissions.WorkflowsRead, new HashSet<string>(StringComparer.Ordinal) { "other" })],

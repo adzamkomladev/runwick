@@ -1022,6 +1022,8 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
       check "branch receipts, audits, source revisions, approval and keyed shipments agree" \
         python3 eng/evidence/wf43-branches.py "$dir"
+      check "branch permission, invalid input and business-ID refusals preserve all four orders" \
+        inns python3 eng/evidence/wf43-branches.py "$dir" --capture-refusals
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress survives denied, hidden, stale and invalid signals; corrected ID succeeds, webhook deduplicates, wake replays and ticket runs once" cli_groups
       if [ "$group_restart" = on ]; then
