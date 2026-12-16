@@ -2223,6 +2223,34 @@ message, replayed the wake and completed with one successful ticket
 attempt. This verifies the corrected checker in a live pre-checkpoint
 profile; the original checkpoint exit remains 1.
 
+### WF37: restart after partial group progress
+
+Harness `6ca8bf6a` adds `WF43_GROUP_RESTART=on`. Use a fresh evidence
+directory for each profile. The charge cut and partial-group cut occur
+in different processes. After approval, the second peer must show 1/2
+progress with only `stock` outstanding. The harness stops that consumer
+with SIGKILL and requires exit 137. A third peer opens the same store
+without seeding another order or dispatching new pings.
+
+Before any further delivery the run and its open waits must match
+the pre-kill snapshot. The application webhook must return HTTP 200
+and `Duplicate` for the same approval. After that replay the stock
+refusal checks must still see the same group. The trace check requires
+a separate listener bind from the third peer, even on file-backed
+SQLite with export disabled. Recheck a retained store with:
+
+```sh
+python3 eng/evidence/wf43-stock.py "$store_dir" --restart
+```
+
+This cut tests persistence and duplicate delivery. It does not race
+the last member with expiry or establish same-timestamp ordering.
+
+The offline guards met **54/54** expectations across three stores:
+nine positive cases and 45 rejected mutations. The restart witnesses
+and third-peer traces were synthetic. The complete guard manifest
+verified (SHA-256 `0776fd78b64436a7a971463079bfc9f94c45cc77ec60283b5f404f0cef013728`).
+
 For offline composites, intersect the run IDs in `consumer.release`
 CLI start receipts with the runs showing 1/2 progress. This identifies
 one ordinary group per store without selecting on its eventual outcome.
