@@ -189,7 +189,12 @@ builds. `release-313d5418-v2` finished with exit 1: 2,842 passed, nine
 skipped and one Core alert-fixture permission failure across nine assemblies.
 All 21 workflow selections passed. The ten TRX files include a diagnostic
 copy of SQLite; count it once. The later 0.4.0 Core pass includes the fix.
-The `aab2032d` runner acquired the lock at 01:46:35 UTC on 16 December.
+**Owner cancelled all three remaining pre-release runs on 16 December.**
+Do not resume them. `aab2032d` stopped during Contract tests after Core
+passed; `5cd61989` and `67d6b2e4` stopped while queued. All three finalized
+with exit 143 and callbacks. No soak started. The benchmark lock was
+released at 02:23:04 UTC. See `owner-cancel-040.json` in the recovery
+directory. Treat missing processes for these runs as expected.
 Verify boot ID, process start ticks, waiter pidfds, benchmark lock
 and final receipts before restarting anything. Check `evidence/metadata`,
 TRX, frozen validators, `DONE`, callbacks, binding witnesses and manifests.
