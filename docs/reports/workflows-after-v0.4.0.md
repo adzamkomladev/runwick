@@ -86,9 +86,16 @@ and Redis each passed 27/27. The smoke command exited 0. Both the pre-run
 and post-run full-revision manifests matched all 26 files byte for byte.
 Receipts: `alpha-040-wf23/` next to the CI directory. No retry needed.
 
-For migration and isolated recovery, check `alpha-040-wf21` and
-`alpha-040-wf43` receipts before starting any additional run. These
-checks use private copies of the same feed.
+**WF21 migration and rollback passed 127/127** on `ddf9d55c` (exit 0).
+PostgreSQL 33→34 and SQLite 4→5 passed 42 checks each; Redis 3→4 passed
+43. Each store restored both a workflow-enabled backup and the pre-upgrade
+backup. After rollback, v0.3.0 finished all pre-backup jobs; the job written
+after the backup was absent as expected. Both feeds retained their original
+hashes. The candidate manifests matched the CI feed before and after the
+rehearsal. Receipts: `alpha-040-wf21/`.
+
+Check `alpha-040-wf43` for isolated recovery receipts before starting
+another run. It uses a private copy of the same candidate feed.
 
 Use the [post-base report](workflows-post-base.md) for individual failures,
 fix commits, original measurements and WF01–44 coverage, and the [test plan](../plans/durable-workflows-test-plan.md)
