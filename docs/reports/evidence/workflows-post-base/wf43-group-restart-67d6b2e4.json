@@ -1,0 +1,97 @@
+{
+  "harness": "6ca8bf6af924a7cd933a8eeac47fa8d289458e12",
+  "candidate": "67d6b2e4406121b8399a7bc3b721c10e2714515f",
+  "profile": "checkpoint",
+  "groupRestart": true,
+  "usage": true,
+  "exporter": false,
+  "exits": {
+    "copy-after-workflow-feed-with-symbols": 0,
+    "copy-before-workflow-feed-with-symbols": 0,
+    "source-after-sha256": 0,
+    "strict-branches-postgres": 0,
+    "source-before-sha256": 0,
+    "source-before-workflow-feed-with-symbols": 0,
+    "drill": 0,
+    "strict-branches-sqlite": 0,
+    "source-before-workflow-feed-default": 0,
+    "strict-branches-redis": 0,
+    "source-after-workflow-feed-with-symbols": 0,
+    "checkout": 0,
+    "copy-after-sha256": 0,
+    "checkout-status-after": 0,
+    "source-after-workflow-feed-default": 0,
+    "copy-before-workflow-feed-default": 0,
+    "copy-after-workflow-feed-default": 0,
+    "copy-before-sha256": 0
+  },
+  "feedSha256": "251e92368a183a91202f1205a085cf43da1cfd47c71befe98d351e74faec414a",
+  "stores": {
+    "postgres": {
+      "runId": "01a27c42-1d9c-730e-bcfc-835eaa15395d",
+      "revision": 7,
+      "passed": 46,
+      "failed": 0,
+      "summarySha256": "5baf3c3e713de02bc10bba7ccbfc64bfa7fe31b54c54218b2e4d04052695446a",
+      "logSha256": "a5e4f1e44968bce498d088f7d3d58a004693336c66ab6da790edacf93c48831f",
+      "egress": "137 trace files, 150 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "witnesses": {
+        "group-cut.exit": "e3b9c2844b5a5c2677b3a2279db2ec8487491dd9a23d6b22fac153391b3bb63c",
+        "group-cut.json": "12688165eaaaa2a819c6e9e57fee72ece444dd5b0b689cb3999eb495678c475e",
+        "group-duplicate.txt": "1653ba1f738111f59bbf4e21bdd1aeacd0f413fda826f3488258869043117c64",
+        "group-resumed.json": "4e84a847eb0bda9356c2116caf1f8a6c063e20772ca0a9877828f27d8280e6f7",
+        "strace-group-host.txt": "3d9ca83e5849810451d417e23d21b46827f91595dba721599f3967fbadc51772",
+        "host.txt": "4311c80a0917b911e36691b8d774e80fddb55a75a95d10e6ac7b3304169780ba"
+      },
+      "dashboardCommand": "d83b0fad-7974-470b-b278-300c03e52981",
+      "stock": "postgres: 01a27c42-1d9c-730e-bcfc-835eaa15395d twelve refusals, inventory accepted, wake replayed, release completed",
+      "charge": "postgres: checkpoint, derived key matched, calls=1, effects=1",
+      "bulk": "postgres: 4 derived command IDs, 5 replays, 4 audited decisions, 4 history decisions",
+      "branches": "postgres: fork/book and edit/map reconciled; audits checked=True"
+    },
+    "sqlite": {
+      "runId": "01a27c48-0f42-7f81-8074-38c2865392dd",
+      "revision": 7,
+      "passed": 46,
+      "failed": 0,
+      "summarySha256": "f0bd2238b9bf387e70848cade85552f6e7e5b182f46630c5e7d913efdc87e960",
+      "logSha256": "06a891e5c017a1468fee5db0d53bcab86cc71017b011e0c4fa5193651f8b0fa6",
+      "egress": "143 trace files, 140 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "witnesses": {
+        "group-cut.exit": "e3b9c2844b5a5c2677b3a2279db2ec8487491dd9a23d6b22fac153391b3bb63c",
+        "group-cut.json": "f0fc7472a95376e5f0ef3be7fb8b93f44afda2ed75b7cf0b5591abf438bdd2ae",
+        "group-duplicate.txt": "1653ba1f738111f59bbf4e21bdd1aeacd0f413fda826f3488258869043117c64",
+        "group-resumed.json": "b518314781dced390c176a9cdc4b9c1f0407dea8741772afca62ffc1ff9ffd7e",
+        "strace-group-host.txt": "a6b4ea13b042815b06be23e29b898a18a7efa40ebfd93242a07394f9e510e9bb",
+        "host.txt": "46625ec4ea214d28ca79c885d7c9b9943d4813cd472183f52a87af186b923879"
+      },
+      "dashboardCommand": "e2779fcc-fd4a-4ad0-9eea-15104e45e0d7",
+      "stock": "sqlite: 01a27c48-0f42-7f81-8074-38c2865392dd twelve refusals, inventory accepted, wake replayed, release completed",
+      "charge": "sqlite: checkpoint, derived key matched, calls=1, effects=1",
+      "bulk": "sqlite: 4 derived command IDs, 5 replays, 4 audited decisions, 4 history decisions",
+      "branches": "sqlite: fork/book and edit/map reconciled; audits checked=True"
+    },
+    "redis": {
+      "runId": "01a27c4d-e7ea-70e6-883b-74a4d110ce7d",
+      "revision": 7,
+      "passed": 46,
+      "failed": 0,
+      "summarySha256": "4f6e5533d6704e3a75ff92b04d7a75e94e386560f0b20be0e397da0addb8af99",
+      "logSha256": "d821b6cb0f06f9954705cbf4cad59b8f31fdd60690e71048154d90c70bdf85aa",
+      "egress": "137 trace files, 158 inet connect/send calls, 0 to a non-loopback address or DNS",
+      "witnesses": {
+        "group-cut.exit": "e3b9c2844b5a5c2677b3a2279db2ec8487491dd9a23d6b22fac153391b3bb63c",
+        "group-cut.json": "46f8fca16be176a8f2ce344957483cd949e893bee20a7369fad6df201bbe038e",
+        "group-duplicate.txt": "1653ba1f738111f59bbf4e21bdd1aeacd0f413fda826f3488258869043117c64",
+        "group-resumed.json": "b08540fd163a1e910672109ab74b5d1af7e003f3bb76a3bd62e42aeb02209bef",
+        "strace-group-host.txt": "4a41ff39cdf014689a10f0655cefac3189f2e0912b360fdd1e1814ff59e4d2bd",
+        "host.txt": "57cedfa115a3b52e57343f483ea63aa8442b81e578f691b458e8f3985e7628bb"
+      },
+      "dashboardCommand": "a78a3a21-7e25-40cc-927a-2ddcd4baf912",
+      "stock": "redis: 01a27c4d-e7ea-70e6-883b-74a4d110ce7d twelve refusals, inventory accepted, wake replayed, release completed",
+      "charge": "redis: checkpoint, derived key matched, calls=1, effects=1",
+      "bulk": "redis: 4 derived command IDs, 5 replays, 4 audited decisions, 4 history decisions",
+      "branches": "redis: fork/book and edit/map reconciled; audits checked=True"
+    }
+  }
+}

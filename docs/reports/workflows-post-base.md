@@ -2148,7 +2148,7 @@ Use these distinctions when interpreting a passing store summary:
 |---|---|---|
 | WF32–33 | Fork and edit replay, inherited versus fresh charge, new approval | Older-generation fork through independent pruning; unsafe and expired cuts; invalid edits, business-ID conflict and separate source/destination denials |
 | WF34–35 | Cancellation cleanup and replayed bulk decisions with stale items | Kill after undo before acknowledgment, automatic cleanup race and unregistered refusal; hidden and settled targets under a changed filter |
-| WF36–38 | Any/all progress, duplicate webhook, early wake, obsolete single-event timer and [stock refusals on three routes](evidence/workflows-post-base/wf43-before-67d6b2e4.json) | Same-timestamp group ordering, exact cutoff, partial-group restart and final-member expiry race |
+| WF36–38 | Any/all progress, duplicate webhook, early wake, obsolete single-event timer, [stock refusals on three routes](evidence/workflows-post-base/wf43-before-67d6b2e4.json) and [restart after approval](evidence/workflows-post-base/wf43-group-restart-67d6b2e4.json) | Same-timestamp group ordering, exact cutoff and final-member expiry race |
 | WF39–41 | Version alignment, queue visibility, stored critical path and retry detail | Period and retention comparisons, independent overlap and tie calculations, keyboard traversal from comparison to nested child and resource views |
 
 For WF32–35, reconcile every action across session, HTTP, CLI and
@@ -2282,6 +2282,33 @@ The offline guards met **54/54** expectations across three stores:
 nine positive cases and 45 rejected mutations. The restart witnesses
 and third-peer traces were synthetic. The complete guard manifest
 verified (SHA-256 `0776fd78b64436a7a971463079bfc9f94c45cc77ec60283b5f404f0cef013728`).
+
+The [live restart profile](evidence/workflows-post-base/wf43-group-restart-67d6b2e4.json)
+passed **138/138** on packages `67d6b2e4`, with usage on and export off.
+All 18 exit receipts were zero and all 104 feed comparisons matched.
+On each store the killed consumer exited 137. The replacement saw the
+same run and waits, and the approval replay returned `Duplicate`.
+The complete run summary and wait list still matched the pre-kill
+snapshot after each of 36 refusals. Each corrected delivery completed
+the release. Each original order had one charge call and one effect.
+Independent trace verification counted 417 files, 448 loopback calls,
+three replacement listener binds and no external or DNS attempts.
+
+### WF32–33: isolated branch refusal checks
+
+Harness `3fd99edc` checks the four completed orders against the CLI
+receipts, then submits nine API requests. For both fork and edit it
+separates missing source permission from a start grant on the wrong
+destination queue, checks hidden-source handling and reuses an occupied
+business ID. The ninth request supplies an invalid edit. Each refusal
+must preserve all four order summaries. Recheck the retained evidence
+with `python3 eng/evidence/wf43-branches.py "$store_dir" --check-refusals`.
+
+Mocked capture verified 19 requests per store using saved CLI summaries.
+Offline verification rejected all 42 mutations. The guard manifest
+verified (`a349926bfbeb2579eb03746c2d19d18cdaa405c5b8ffac41ee059699c1d124d2`).
+
+### Earlier stock fixture selection
 
 For offline composites, intersect the run IDs in `consumer.release`
 CLI start receipts with the runs showing 1/2 progress. This identifies
