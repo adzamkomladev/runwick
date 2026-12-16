@@ -73,8 +73,13 @@ or tag without owner approval; pushing a `v*` tag publishes packages.
 ### Candidate verification
 
 **Decision: GO for personal alpha use of `ddf9d55cc6310b676779f90f78e38b901aae5553`.**
-The local alpha checklist passed on this candidate. No tag was pushed or
-package published as part of qualification. Later report-only commits are
+The local alpha checklist passed. On 16 December 2026 the owner approved
+publication. The atomic push fast-forwarded `main` and created `v0.4.0`;
+both remote refs were verified at the exact tested revision. The bundle
+predates the tag. Follow the [release run](https://github.com/adzamkomladev/runwick/actions/runs/49698003359)
+and [separate CI run](https://github.com/adzamkomladev/runwick/actions/runs/49698003411).
+GitHub release assets and NuGet publication still require verification.
+Do not push another tag or repeat publication. Later report-only commits are
 not the tested package revision. If publishing a different commit, verify
 its packages and record its own manifest. Production qualification remains
 open, particularly SQLite contention and sustained-load performance.
