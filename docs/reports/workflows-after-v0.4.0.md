@@ -78,7 +78,15 @@ publication. The atomic push fast-forwarded `main` and created `v0.4.0`;
 both remote refs were verified at the exact tested revision. The bundle
 predates the tag. Follow the [release run](https://github.com/adzamkomladev/runwick/actions/runs/49698003359)
 and [separate CI run](https://github.com/adzamkomladev/runwick/actions/runs/49698003411).
-GitHub release assets and NuGet publication still require verification.
+**Publication verified.** The release workflow succeeded. [GitHub v0.4.0](https://github.com/adzamkomladev/runwick/releases/tag/v0.4.0)
+was published at 02:09:17 UTC on 16 December 2026 with 13 packages and
+13 symbol packages. All 13 NuGet.org downloads matched the expected IDs,
+version and repository commit. See `/root/runwick-handoffs/v0.4.0/publication/nuget-verification.json`.
+
+**Follow-up for v0.4.1:** the separate [SQLite Chromium job](https://github.com/adzamkomladev/runwick/actions/runs/49698003411/job/153087992150)
+reported 30-second timeouts in the page skeleton and keyboard-only Pause
+dialog checks. The SQLite job's .NET suites had no failures. Reproduce
+both browser failures on the tag before attributing them to timing or product code.
 Do not push another tag or repeat publication. Later report-only commits are
 not the tested package revision. If publishing a different commit, verify
 its packages and record its own manifest. Production qualification remains
