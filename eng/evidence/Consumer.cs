@@ -256,6 +256,15 @@ if (cut == "checkpoint" || raceTimer)
 }
 
 await app.StartAsync();
+// A replacement at the partial-group cut must not seed a second order or
+// dispatch fresh pings. The external caller checks the durable wait first.
+if (Environment.GetEnvironmentVariable("RW_RESUME_GROUP") is { } group)
+{
+    Console.WriteLine($"RESUMED GROUP {Guid.Parse(group):D}");
+    await app.WaitForShutdownAsync();
+    return 0;
+}
+
 var workflows = app.Services.GetRequiredService<IWorkflowClient>();
 var order = new FulfilOrder(orderId, 42.50m, [new("book", 1), new("pen", 3)], CoolOff: TimeSpan.FromSeconds(1));
 var options = new WorkflowStartOptions

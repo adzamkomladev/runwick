@@ -1,6 +1,6 @@
 """Reconcile WF43 partial-group API and dashboard refusals with CLI delivery and completion."""
 import json
-import sys
+import argparse
 import uuid
 from pathlib import Path
 
@@ -33,7 +33,7 @@ def snapshot(detail, *, dashboard=False):
     return run["runId"], run["revision"], sorted(waits, key=lambda w: w["waitId"])
 
 
-def verify(folder):
+def verify(folder, *, restart=False):
     initial = snapshot(load(folder / "stock-before.json"))
     run, revision, waits = initial
     require(str(uuid.UUID(run)) == run and type(revision) is int and revision > 0, "invalid run identity")
@@ -41,6 +41,15 @@ def verify(folder):
     require(group["kind"] == "all" and group["received"] == 1 and group["members"] == 2
             and stock["kind"] == "member" and stock["eventName"] == "stock"
             and stock["waitId"] and stock["waitId"] != group["waitId"], "expected only stock outstanding")
+    if restart:
+        require((folder / "group-cut.exit").read_text().splitlines() == ["137"], "missing killed peer")
+        markers = [line for line in (folder / "host.txt").read_text().splitlines() if line.startswith("RESUMED GROUP ")]
+        require(markers == [f"RESUMED GROUP {run}"], "wrong replacement run")
+        for stage in ("cut", "resumed"):
+            require(snapshot(load(folder / f"group-{stage}.json")) == initial, f"{stage}: partial group changed")
+        body, status = (folder / "group-duplicate.txt").read_text().rstrip("\n").rsplit("\n", 1)
+        require(status == "200" and json.loads(body, object_pairs_hook=unique_fields) == {"disposition": "Duplicate"},
+                "approval was not deduplicated after restart")
     lookup, = load(folder / "stock-lookup.json")["items"]
     require(lookup["runId"] == run and lookup["name"] == "consumer.release"
             and lookup["revision"] == revision and lookup["state"] == "waiting", "wrong business binding")
@@ -128,4 +137,8 @@ def verify(folder):
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--restart", action="store_true", help="require the partial-group restart witnesses")
+    args = parser.parse_args()
+    verify(args.folder, restart=args.restart)

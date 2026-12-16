@@ -31,6 +31,8 @@ profile=${WF43_CUT:-checkpoint}
 exporter=${WF43_EXPORTER-local}
 usage=${WF43_USAGE-on}
 timer_race=${WF43_TIMER_RACE-off}
+group_restart=${WF43_GROUP_RESTART-off}
+case "$mode:$group_restart" in wf43:on|*:off) ;; *) echo "invalid group restart profile" >&2; exit 2 ;; esac
 case "$mode:$timer_race" in wf43:on|*:off) ;; *) echo "invalid timer race profile" >&2; exit 2 ;; esac
 case "$usage" in on|off) ;; *) echo "unknown WF43_USAGE: $usage" >&2; exit 2 ;; esac
 case "$exporter" in local|off) ;; *) echo "unknown WF43_EXPORTER: $exporter" >&2; exit 2 ;; esac
@@ -349,6 +351,40 @@ stale admin 409 stale_wait
 invalid admin 400 workflow_signal_type_mismatch
 CASES
 }
+restart_partial_group() {
+  local target rc=0
+  inns curl -fsS -H 'Authorization: Bearer token-for-admin' "$api/v1/workflows/$run" >"$dir/group-cut.json" || return 1
+  jq -se --arg run "$run" 'length == 1 and (.[0] | .run.runId == $run and .run.state == "waiting"
+    and (.openWaits | length) == 2 and any(.openWaits[]; .kind == "all" and .received == 1 and .members == 2)
+    and any(.openWaits[]; .kind == "member" and .eventName == "stock"))' "$dir/group-cut.json" || return 1
+
+  # strace is the direct child; only stop its one verified consumer.
+  target=$(pgrep -P "$hostpid" -x dotnet) || return 1
+  [[ $target =~ ^[0-9]+$ ]] && grep -Fxzq "$work/consumer/out/Consumer.dll" "/proc/$target/cmdline" || return 1
+  kill -KILL "$target" || return 1
+  wait "$hostpid" || rc=$?
+  hostpid=""
+  echo "$rc" >"$dir/group-cut.exit" || return 1
+  [ "$rc" = 137 ] || return 1
+
+  tracer[-1]="$dir/strace-group-host.txt"
+  "${NS[@]}" env -i "${envs[@]}" RW_RESUME_GROUP="$run" "${tracer[@]}" \
+    dotnet "$work/consumer/out/Consumer.dll" >>"$dir/host.txt" 2>&1 &
+  hostpid=$!
+  for _ in {1..120}; do
+    grep -Fxq "RESUMED GROUP $run" "$dir/host.txt" && break
+    kill -0 "$hostpid" 2>/dev/null || return 1
+    sleep 1
+  done
+  grep -Fxq "RESUMED GROUP $run" "$dir/host.txt" || return 1
+  inns curl -fsS -H 'Authorization: Bearer token-for-admin' "$api/v1/workflows/$run" >"$dir/group-resumed.json" || return 1
+  jq -se 'def snapshot: [.run, (.openWaits | sort_by(.waitId))];
+    length == 2 and (.[0] | snapshot) == (.[1] | snapshot)' "$dir/group-cut.json" "$dir/group-resumed.json" || return 1
+  hook local-hook-secret >"$dir/group-duplicate.txt" || return 1
+  [ "$(tail -1 "$dir/group-duplicate.txt")" = 200 ] &&
+    sed '$d' "$dir/group-duplicate.txt" | jq -se 'length == 1 and .[0].disposition == "Duplicate"' || return 1
+  dash_login && dash_html
+}
 finish_release() {
   local wait
   wait_for_kind all || return 1
@@ -356,6 +392,7 @@ finish_release() {
   cli admin workflows get "$run" | jq -e '.ok and any(.result.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
   dash_json "/runwick/workflows/$run" 'any(.props.run.openWaits[]; .kind == "all" and .received == 1 and .members == 2)' || return 1
   if [ "${1:-}" = refusals ]; then
+    if [ "$group_restart" = on ]; then restart_partial_group || return 1; fi
     stock_refusals && stock_dashboard_refusals || return 1
   fi
   cli admin workflows signal --run "$run" --event stock --message-id inventory --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
@@ -723,12 +760,14 @@ otlp_seen() { # the local receiver got OTLP trace and metric exports from the ho
   cat "$dir/otlp-counts.json" 2>/dev/null; return 1
 }
 egress_none() { # every inet address the host and the CLI connected or sent to: loopback only, and no DNS
-  python3 - "$dir" "$exporter" "$store" <<'PY'
+  python3 - "$dir" "$exporter" "$store" "$group_restart" <<'PY'
 import ipaddress, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 offline = sys.argv[2] == "off"
 replies = set(root.glob("cli-*.json"))
 expected = {root / "strace-first-host.txt", root / "strace-host.txt"} | {root / f"strace-{p.name}.txt" for p in replies}
+if sys.argv[4] == "on":
+    expected.add(root / "strace-group-host.txt")
 traces = set(root.glob("strace-*.txt"))
 if not replies or traces != expected:
     sys.exit("missing CLI evidence or unmatched host/CLI traces")
@@ -777,7 +816,10 @@ for name in sorted(traces):
                 sys.exit(f"unexpected OTLP connection in {name}")
             if not ip.is_loopback or port == 53:
                 bad.append(f"{name}: {line.strip()}")
-    if name.name == "strace-first-host.txt":
+    if name.name == "strace-group-host.txt":
+        if not bound:
+            sys.exit("missing group replacement loopback listener bind")
+    elif name.name == "strace-first-host.txt":
         if not bound:
             sys.exit("missing first peer loopback listener bind")
         print(f"first peer bound 127.0.0.1:5800; {total - before} inet connect/send calls")
@@ -982,7 +1024,12 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
         python3 eng/evidence/wf43-branches.py "$dir"
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress survives denied, hidden, stale and invalid signals; corrected ID succeeds, webhook deduplicates, wake replays and ticket runs once" cli_groups
-      check "partial group refusals agree with CLI delivery, wake history and completion" python3 eng/evidence/wf43-stock.py "$dir"
+      if [ "$group_restart" = on ]; then
+        check "partial group survived a killed peer, deduplicated approval and completed after twelve refusals" \
+          python3 eng/evidence/wf43-stock.py "$dir" --restart
+      else
+        check "partial group refusals agree with CLI delivery, wake history and completion" python3 eng/evidence/wf43-stock.py "$dir"
+      fi
       check "dashboard start, stale-first bulk pause/resume and interrupted retry/cancel replay; support reveals and controller repairs" cli_repair
       check "CLI, HTTP and dashboard compare by queue; both readers see path and rate attempts (usage $usage)" compare_versions
       check "worker retention closes repaired input disclosure and preserves only the original reveal audit" expired_disclosure
@@ -1020,7 +1067,8 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     if [ "$mode" = wf43 ]; then
       echo
       echo "Charge profile: $profile. Compare calls and effect files in charge-cut/ and charge-completed/ for the original order."
-      echo "Egress capture: strace records both peers' binds and every connect, sendto and sendmsg of both peers and each CLI run. Any inet"
+      echo "Partial-group restart: $group_restart."
+      echo "Egress capture: strace records each peer's binds and every connect, sendto and sendmsg of all peers and CLI runs. Any inet"
       echo "address that is not loopback, or any DNS port, counts as an attempt. With no route a connect fails before a packet exists,"
       echo "so a packet capture would see nothing; the system call is the attempt. OTLP exporter: $exporter."
     fi
