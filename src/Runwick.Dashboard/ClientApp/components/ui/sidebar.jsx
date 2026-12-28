@@ -57,7 +57,7 @@ export function Sidebar({ label, children }) {
   }
   return (
     // The outer column stretches to the full page height (background and border); the inner panel sticks to the viewport.
-    <aside aria-label={label} className="w-60 shrink-0 border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out group-data-[sidebar=collapsed]/sidebar:w-14">
+    <aside aria-label={label} className="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out md:block group-data-[sidebar=collapsed]/sidebar:w-14">
       <div className="sticky top-0 flex h-svh flex-col">{children}</div>
     </aside>
   )
