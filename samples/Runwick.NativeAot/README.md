@@ -67,4 +67,17 @@ Runwick generates metadata by default for C# libraries, Native AOT apps and apps
 
 For types the build cannot see, such as a step result hidden behind a generic helper, register a metadata-mode context with `r.AddJsonTypeInfoResolver(JobJson.Default)` and add `r.AddJsonEnum<TEnum>()` for each enum. Explicit resolvers take precedence. For standalone start intents, put `[WorkflowJson<JobJson>]` and `[WorkflowJsonEnum<TEnum>]` on the workflow input. The context needs a public parameterless constructor.
 
+When an operator supplies a step result or signal through the management API, Runwick looks up its recorded type name. Automatically generated contexts include this lookup. If you manage metadata manually, implement `IRunwickJsonTypes` on your registered context and list the step and signal types in `PayloadTypes`.
+
+```csharp
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(PreparedGreeting))]
+[JsonSerializable(typeof(Approval))]
+internal partial class OperatorJson : JsonSerializerContext, IRunwickJsonTypes
+{
+    IReadOnlyList<Type> IRunwickJsonTypes.PayloadTypes { get; } =
+        [typeof(PreparedGreeting), typeof(Approval)];
+}
+```
+
 The native tests target .NET 10 on Linux x64. Test your own published application with its actual dependencies and configuration.
