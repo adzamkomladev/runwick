@@ -1179,6 +1179,7 @@ cat > "$work/FreshInstall.csproj" <<EOF
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifier>$rid</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -1195,6 +1196,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Runwick;
+
+if (!typeof(SendWelcomeEmail).Assembly.IsDefined(typeof(JobScanAttribute), inherit: false))
+{
+    throw new InvalidOperationException("Runwick.Contracts did not generate the assembly scan.");
+}
 
 var dbPath = Path.GetFullPath("fresh.db");
 var connectionString = $"Data Source={dbPath}";

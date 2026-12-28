@@ -81,7 +81,19 @@ See [CLI](/docs/cli) for the full command list.
   - **SQLite** 3.38 or newer. The engine is bundled with `Microsoft.Data.Sqlite`, so there is nothing to install. The file must be on a local disk.
   - **Redis** 8.2 or newer, one standalone primary with durable settings (see below).
 
-The tested operating systems are Linux x64 and Windows x64. Runwick makes no claim for Native AOT or trimming.
+The tested operating systems are Linux x64 and Windows x64. The Native AOT smoke test covers .NET 10 on Linux x64.
+
+### Native AOT
+
+Set `<PublishAot>true</PublishAot>` in your .NET 10 application. The Runwick.Contracts NuGet package includes C# build tools that discover payloads and let System.Text.Json generate their metadata. Rebuild the app and each contracts and handler library with this package. Keep payloads public or internal so generated code can reference them.
+
+Register jobs with `AddJob<TJob>()`, `AddHandler<TJob, THandler>()` or [assembly scanning](/docs/jobs-and-handlers#registration). Runwick also finds historical types in `Upgrade<TFrom, TTo>()` calls and generates strict string converters for payload enums.
+
+Register workflows with `AddWorkflow<TInput, THandler>()` or `AddWorkflow<TInput, TResult, THandler>()`. The build includes workflow inputs, results and concrete types used in steps and signals. You can create a start intent with `WorkflowStartIntent.For(input, businessId)` before building the host. It reads metadata from the workflow input's assembly.
+
+If a type is only known at runtime, comes from another source generator or is hidden behind an open generic helper, supply a metadata-mode `JsonSerializerContext` with `AddJsonTypeInfoResolver(MyJson.Default)` and register its enums with `AddJsonEnum<TEnum>()`. Explicit resolvers take precedence. For a standalone intent with a custom context, put `[WorkflowJson<MyJson>]` and one `[WorkflowJsonEnum<TEnum>]` per enum on the input. Set `<RunwickGenerateJson>false</RunwickGenerateJson>` in a project to manage its metadata manually.
+
+The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) exercises migration, assembly scanning, job handling, start intents, workflow replay, signals and cancellation cleanup on SQLite, PostgreSQL and Redis. It also verifies [outbox](/docs/outbox#native-aot) delivery from both PostgreSQL and SQLite to each store. Separate native checks exercise the management API, dashboard and CLI. Test the published binary with your own authentication schemes, converters and dependencies.
 
 ## Create the schema
 

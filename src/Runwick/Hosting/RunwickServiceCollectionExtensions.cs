@@ -38,14 +38,9 @@ public static class RunwickServiceCollectionExtensions
             provider.Register(services);
         }
 
-        foreach (var (_, handler) in builder.Handlers)
+        foreach (var register in builder.ScopedRegistrations)
         {
-            services.TryAddScoped(handler);
-        }
-
-        foreach (var middleware in builder.GlobalMiddleware.Concat(builder.MiddlewareAliases.Values.SelectMany(t => t)).Distinct())
-        {
-            services.TryAddScoped(middleware);
+            register(services);
         }
 
         var isWorker = builder.Workers.Count > 0;

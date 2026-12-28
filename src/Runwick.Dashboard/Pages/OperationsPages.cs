@@ -26,13 +26,13 @@ internal sealed class QueuesPage : DashboardPage
         "workflows" => r.Has(P.WorkflowsRead) ? await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(), r.Ct) : null,
         "counts" => await Counts(r),
         "stats" => r.Has(P.JobsRead) ? await JobTypesPage.Stats(r, null, queue: null, byQueue: true) : null,
-        _ => new { range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
+        _ => new RangeQuery(r.Q("range"), r.Q("from"), r.Q("to")),
     };
 
     static async Task<object> Counts(DashboardRequest r)
     {
         var all = await QueuePage.All(cursor => r.Session.ListQueuesAsync(r.Caller, ManagementSession.MaxPageSize, cursor, r.Ct));
-        return new { total = all.Count, paused = all.Count(q => q.Paused) };
+        return new QueueCounts(all.Count, all.Count(q => q.Paused));
     }
 
     /// <summary><c>POST /queues/{name}/pause|resume</c>.</summary>
@@ -72,7 +72,7 @@ internal sealed class WorkersPage : DashboardPage
         "workers" => await r.ListAsync(cursor => r.Session.ListWorkersAsync(r.Caller, r.Q("expired") is "true" or "1", r.QInt("limit"), cursor, r.Ct)),
         "scopes" => await r.ListAsync(cursor => r.Session.ListScopesAsync(r.Caller, null, r.QInt("limit"), cursor, r.Ct), "scopeCursor"),
         "fleet" => Fleet.Of(await QueuePage.Live(r)),
-        _ => new { expired = r.Q("expired") is "true" or "1" },
+        _ => new ExpiredQuery(r.Q("expired") is "true" or "1"),
     };
 
     /// <summary>Workflow versions with live runs that no live worker can run (24 §18.7).</summary>
@@ -81,7 +81,7 @@ internal sealed class WorkersPage : DashboardPage
         var can = (await QueuePage.Live(r)).SelectMany(w => w.Detail?["workflows"] is JsonArray a ? a.Select(x => (x?["name"]?.GetValue<string>(), x?["version"]?.GetValue<int>())) : [])
             .ToHashSet();
         return (await r.Session.ListWorkflowTypesAsync(r.Caller, r.Ct)).Where(t => t.ActiveRuns > 0 && !can.Contains((t.Name, t.Version)))
-            .Select(t => new { t.Name, t.Version, t.ActiveRuns }).ToList();
+            .Select(t => new WorkflowGap(t.Name, t.Version, t.ActiveRuns)).ToList();
     }
 
     /// <summary><c>POST /scopes/{kind}/{key}/capacity</c>.</summary>
@@ -130,7 +130,7 @@ internal sealed class SchedulesPage : DashboardPage
             "schedules" => await r.ListAsync(cursor => r.Session.ListSchedulesAsync(r.Caller, r.QInt("limit"), cursor, r.Ct)),
             "stats" => await r.StatsAsync(() => r.Session.GetScheduleStatsAsync(r.Caller, from, to, r.Ct),
                 () => new ScheduleStats(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 0, 0, 0, null, new Dictionary<string, long>(), 0)),
-            _ => new { range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
+            _ => new RangeQuery(r.Q("range"), r.Q("from"), r.Q("to")),
         };
     }
 
@@ -184,7 +184,7 @@ internal sealed class ScalingPage : DashboardPage
             var (from, to) = r.Range();
             return r.Session.ListScalingEventsAsync(r.Caller, new ScalingEventQuery(r.QGuid("instance"), r.Q("pool"), from, to, r.QInt("limit"), cursor), r.Ct);
         }),
-        _ => new { instance = r.Q("instance"), pool = r.Q("pool"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
+        _ => new ScalingQuery(r.Q("instance"), r.Q("pool"), r.Q("range"), r.Q("from"), r.Q("to")),
     };
 }
 
@@ -214,7 +214,7 @@ internal sealed class AuditPage : DashboardPage
 
             return WithoutWorkflowReasons(r.Session.ListAuditAsync(r.Caller, new AuditQuery(r.Q("targetKind"), r.Q("targetId"), from, to, r.QInt("limit"), cursor), r.Ct));
         }),
-        _ => new { targetKind = r.Q("targetKind"), targetId = r.Q("targetId"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
+        _ => new AuditFilter(r.Q("targetKind"), r.Q("targetId"), r.Q("range"), r.Q("from"), r.Q("to")),
     };
 
     /// <summary>
@@ -243,7 +243,7 @@ internal sealed class SettingsPage : DashboardPage
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop == "grants"
         // The caller's own grants, workflow ones with the others (a queue list, or every queue when unscoped).
-        ? r.Caller.Grants.OrderBy(g => g.Permission, StringComparer.Ordinal).Select(g => new { g.Permission, queues = g.Queues?.Order(StringComparer.Ordinal).ToList() })
+        ? r.Caller.Grants.OrderBy(g => g.Permission, StringComparer.Ordinal).Select(g => new GrantSummary(g.Permission, g.Queues?.Order(StringComparer.Ordinal).ToList()))
             .ToList()
         : await r.Session.GetSettingsAsync(r.Caller, r.Ct);
 }
@@ -262,7 +262,7 @@ internal sealed class RetentionPage : DashboardPage
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop)
     {
         var v = await r.Session.GetRetentionAsync(r.Caller, r.Ct);
-        return new { policy = Hours(v.Policy), revision = v.Revision, classes = v.Classes, observedAt = v.ObservedAt };
+        return new RetentionSummary(Hours(v.Policy), v.Revision, v.Classes, v.ObservedAt);
     }
 
     static Dictionary<string, int?> Hours(RetentionPolicy p) => Names.Zip(p.Hours()).ToDictionary(x => x.First, x => x.Second, StringComparer.Ordinal);

@@ -181,7 +181,8 @@ public sealed class WorkflowHarness : IAsyncDisposable
     public async Task SupplyResultAsync<T>(WorkflowRunId runId, string stepName, T value, string? key = null)
     {
         var step = await FailedStepAsync(runId, stepName, key).ConfigureAwait(false);
-        var json = JsonSerializer.Serialize(value, RunwickJsonProfile.V1.Options);
+        var options = _services.GetRequiredService<WorkflowRegistry>().Codec.Options;
+        var json = JsonSerializer.Serialize(value, options.GetTypeInfo(typeof(T)));
         await ControlAsync(runId, (c, cmd) => c.SupplyResultAsync(cmd, step, json)).ConfigureAwait(false);
     }
 
@@ -359,10 +360,7 @@ public sealed class WorkflowHarness : IAsyncDisposable
                 try
                 {
                     var handler = scope.ServiceProvider.GetRequiredService(type);
-                    // DoNotWrapExceptions: a handler that throws before returning its task is classified like one that fails it.
-                    await ((Task)typeof(IJobHandler<>).MakeGenericType(compiled.PayloadType).GetMethod(nameof(IJobHandler<IQueueJob>.HandleAsync))!
-                        .Invoke(handler, System.Reflection.BindingFlags.DoNotWrapExceptions, null, [job.Payload, CancellationToken.None], null)!)
-                        .ConfigureAwait(false);
+                    await compiled.InvokeHandler!(handler, job.Payload, CancellationToken.None).ConfigureAwait(false);
                     error = null;
                     break;
                 }
@@ -498,7 +496,7 @@ internal sealed class HarnessRegistration(RunwickBuilder builder) : IStoreProvid
                 clean(scope, input, new HarnessWorkflowContext(wf, sp.GetRequiredService<WorkflowHarness>(), ct, "cleanup."), reason, ct),
             Compensate = d.Compensate is not { } undo ? null : (scope, input, target, wf, ct) =>
                 undo(scope, input, target, new HarnessWorkflowContext(wf, sp.GetRequiredService<WorkflowHarness>(), ct, null), ct),
-        })]));
+        })], sp.GetRequiredService<JobRegistry>().Profile));
     }
 }
 

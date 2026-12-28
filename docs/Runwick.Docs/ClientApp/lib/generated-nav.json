@@ -69,6 +69,11 @@
           "depth": 2
         },
         {
+          "id": "native-aot",
+          "text": "Native AOT",
+          "depth": 3
+        },
+        {
           "id": "create-the-schema",
           "text": "Create the schema",
           "depth": 2
@@ -729,6 +734,11 @@
           "depth": 2
         },
         {
+          "id": "native-aot",
+          "text": "Native AOT",
+          "depth": 2
+        },
+        {
           "id": "how-it-works",
           "text": "How it works",
           "depth": 2
@@ -1331,6 +1341,11 @@
         {
           "id": "packages",
           "text": "Packages",
+          "depth": 2
+        },
+        {
+          "id": "native-aot",
+          "text": "Native AOT",
           "depth": 2
         },
         {

@@ -83,7 +83,7 @@ internal static class DashboardControls
 
         try
         {
-            return (element.Deserialize<T>(DashboardMount.Json) ?? new T(), id);
+            return ((T?)element.Deserialize(typeof(T), DashboardJson.Default) ?? new T(), id);
         }
         catch (JsonException)
         {
@@ -108,12 +108,12 @@ internal static class DashboardControls
                 return;
             }
 
-            r.Outcome = new { code, commandId, actualRevision = actual };
+            r.Outcome = new ControlFailure(code, commandId, actual);
         }
         catch (RunwickException ex) when (ex is not (ManagementDeniedException or ManagementNotFoundException))
         {
             // Validation, outcome_unknown, store_unavailable, query budget: the same command ID resolves it later.
-            r.Outcome = new { code = ex.Code, commandId };
+            r.Outcome = new ControlError(ex.Code, commandId);
         }
 
         // A refusal is shown on the resource, or where the caller says when that resource can no longer be read.

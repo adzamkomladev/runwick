@@ -40,7 +40,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
     static void MapWorkflowRoutes(RouteGroupBuilder g)
     {
         g.MapGet("workflowtypes", async (HttpContext ctx, CancellationToken _) =>
-            Ok(new { items = await Session(ctx).ListWorkflowTypesAsync(Caller(ctx), ctx.RequestAborted) }));
+            Ok(new WorkflowTypesResponse(await Session(ctx).ListWorkflowTypesAsync(Caller(ctx), ctx.RequestAborted))));
         g.MapGet("workflows", async (HttpContext ctx, CancellationToken _) =>
             Ok(await Session(ctx).ListWorkflowsAsync(Caller(ctx), ListQuery(ctx, null), ctx.RequestAborted)));
         g.MapGet("workflows/stats", async (HttpContext ctx, CancellationToken _) =>
@@ -76,7 +76,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
             var b = await Body<StartBody>(ctx);
             var r = await Session(ctx).StartWorkflowAsync(Caller(ctx), new WorkflowStartRequest(b.CommandId, b.Name ?? "", b.Input, b.Version, b.BusinessId,
                 b.Attributes), ctx.RequestAborted);
-            return Results.Json(new { r.RunId, r.Disposition, r.Revision, r.Queue, commandId = b.CommandId }, Json, statusCode: r.Disposition == "created" ? 201 : 200);
+            return Results.Json(new StartResponse(r.RunId, r.Disposition, r.Revision, r.Queue, b.CommandId), ManagementJson.Default, statusCode: r.Disposition == "created" ? 201 : 200);
         });
         g.MapPost("workflows/{id:guid}/signal", (HttpContext ctx, Guid id) => SignalAsync(ctx, id));
         g.MapPost("workflows:signal", (HttpContext ctx, CancellationToken _) => SignalAsync(ctx, null));
@@ -93,7 +93,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         g.MapPost("workflows:bulk", async (HttpContext ctx, CancellationToken _) =>
         {
             var b = await Body<BulkBody<WorkflowBulkTarget>>(ctx);
-            return Ok(new { items = await Session(ctx).BulkWorkflowsAsync(Caller(ctx), b.Items ?? [], b.Reason, ctx.RequestAborted) });
+            return Ok(new BulkWorkflowResponse(await Session(ctx).BulkWorkflowsAsync(Caller(ctx), b.Items ?? [], b.Reason, ctx.RequestAborted)));
         });
         g.MapPost("workflows:preview", async (HttpContext ctx, CancellationToken _) =>
         {
@@ -110,7 +110,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         var b = await Body<SignalBody>(ctx);
         var r = await Session(ctx).SignalWorkflowAsync(Caller(ctx), id, new WorkflowSignalRequest(b.EventName ?? "", b.MessageId ?? "", b.Payload,
             b.CorrelationId, b.Name, b.BusinessId, b.WaitId, b.ExpectedRevision), ctx.RequestAborted);
-        return Results.Json(r, Json, statusCode: r.Disposition == "accepted" ? 202 : 200);
+        return Results.Json(r, ManagementJson.Default, statusCode: r.Disposition == "accepted" ? 202 : 200);
     }
 
     static async Task<IResult> WorkflowAsync(HttpContext ctx, Guid id, string action, string? stepId)
@@ -123,7 +123,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         }, ctx.RequestAborted);
         // A pending cooperative request (the body still runs to its next checkpoint) is 202; it does not claim the body stopped.
         return r.Succeeded
-            ? Results.Json(r, Json, statusCode: r.Effect is "cancel_requested" or "pause_requested" ? 202 : 200)
+            ? Results.Json(r, ManagementJson.Default, statusCode: r.Effect is "cancel_requested" or "pause_requested" ? 202 : 200)
             : Error(409, r.Code!, "The workflow command was rejected.", b.CommandId, r.Revision);
     }
 

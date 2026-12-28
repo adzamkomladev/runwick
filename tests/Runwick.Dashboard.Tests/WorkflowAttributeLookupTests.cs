@@ -35,7 +35,7 @@ public sealed class WorkflowAttributeLookupTests
 
         static Task<HttpResponseMessage> Post(Browser b, object attributes) =>
             b.SendAsync(HttpMethod.Post, "/runwick/workflows:lookup", inertia: false,
-                body: JsonSerializer.Serialize(new { attributes }, DashboardMount.Json), configure: r => r.Headers.Add("X-Runwick-Csrf", b.Csrf ?? "none"));
+                body: JsonSerializer.Serialize(new { attributes }, Browser.RequestJson), configure: r => r.Headers.Add("X-Runwick-Csrf", b.Csrf ?? "none"));
         async Task<List<Guid>> Find(string user, object attributes)
         {
             var b = h.Browser(user);

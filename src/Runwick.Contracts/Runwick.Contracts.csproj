@@ -1,6 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <RunwickGenerateJson>false</RunwickGenerateJson>
     <RootNamespace>Runwick</RootNamespace>
     <Description>Runwick job contracts: IQueueJob, handler/middleware interfaces, attributes and dispatch types. No dependencies.</Description>
   </PropertyGroup>
+  <Import Project="../../eng/Runwick.Generators/ProjectReference.props" />
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackRunwickGenerators</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <Target Name="PackRunwickGenerators">
+    <MSBuild Projects="$(RunwickGeneratorProject);$(RunwickJsonProject)" Targets="GetTargetPath" RemoveProperties="TargetFramework;RuntimeIdentifier">
+      <Output TaskParameter="TargetOutputs" ItemName="_RunwickGenerators" />
+    </MSBuild>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_RunwickGenerators)" PackagePath="buildTransitive/" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <None Update="Runwick.Contracts.targets" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
 </Project>

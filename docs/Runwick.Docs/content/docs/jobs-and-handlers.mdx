@@ -123,6 +123,8 @@ builder.Services.AddRunwick(runwick =>
 
 Each scan only looks at the one assembly you point it at, and runs in a fixed order.
 
+Under Native AOT, both methods read registrations generated when the marker assembly was compiled. The Runwick.Contracts NuGet package includes the C# generator. Rebuild each scanned library with this package, including separate contracts libraries. Make jobs and handlers public or internal so generated code can reference them. Use explicit registration for inaccessible types, types emitted by other generators or libraries you cannot rebuild. Runwick [generates JSON metadata](/docs/installation#native-aot) for the discovered job types.
+
 Configuration is checked once, at startup. Runwick collects every error and throws one `RunwickConfigurationException` that lists them all, so a typo in a queue name stops the app before it does any work.
 
 ## Payload serialization
@@ -137,7 +139,7 @@ The profile is strict:
 - Members typed `object`, `[Flags]` enums, `[JsonConverter]` and attributes that loosen the rules are rejected at startup. Use `JsonElement` for free-form data.
 - Polymorphism works only for closed hierarchies declared with `[JsonPolymorphic]` and `[JsonDerivedType]`.
 
-You can supply source-generated metadata with `runwick.AddJsonTypeInfoResolver(MyJsonContext.Default)`.
+You can supply additional source-generated metadata with `runwick.AddJsonTypeInfoResolver(MyJsonContext.Default)`.
 
 ### Payload limits
 

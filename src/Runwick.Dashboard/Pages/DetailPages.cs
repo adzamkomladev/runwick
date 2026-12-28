@@ -37,7 +37,7 @@ internal sealed class QueuePage(string name) : DashboardPage
             "stats" => await JobTypesPage.Stats(r, null, queue: name),
             "jobs" => await r.Session.ListJobsAsync(r.Caller, new JobListQuery(Queue: name, From: from, To: to, Limit: RecentJobs), r.Ct),
             "workers" => (await Live(r)).Where(w => Serves(w, name)).ToList(),
-            _ => new { name, range = r.Q("range"), from = r.Q("from"), to = r.Q("to") },
+            _ => new QueueQuery(name, r.Q("range"), r.Q("from"), r.Q("to")),
         };
     }
 
@@ -185,7 +185,7 @@ internal sealed class PoolPage(string name) : DashboardPage
     {
         "workers" => (await QueuePage.Live(r)).Where(w => w.PoolTargets is JsonObject pools && pools.ContainsKey(name)).ToList(),
         "events" => await r.Session.ListScalingEventsAsync(r.Caller, new ScalingEventQuery(Pool: name, From: DateTimeOffset.UtcNow.AddDays(-1), Limit: 100), r.Ct),
-        _ => new { name },
+        _ => new PoolQuery(name),
     };
 }
 
@@ -238,14 +238,6 @@ internal static class Fleet
             }
         }
 
-        return new
-        {
-            live = workers.Count,
-            hosts = workers.Select(w => w.HostName).Distinct(StringComparer.Ordinal).Count(),
-            target, inFlight, workingSetBytes = workingSet,
-            cpuPercent = cpuCount == 0 ? (double?)null : Math.Round(cpu / cpuCount, 1),
-            memoryTotalBytes = hosts.Values.Sum(h => h.Total), memoryAvailableBytes = hosts.Values.Sum(h => h.Available),
-            busiest = busiest is { InFlight: > 0 } b ? new { hostName = b.Host, instanceId = b.Id, inFlight = b.InFlight } : null,
-        };
+        return new FleetSummary(workers.Count, workers.Select(w => w.HostName).Distinct(StringComparer.Ordinal).Count(), target, inFlight, workingSet, cpuCount == 0 ? (double?)null : Math.Round(cpu / cpuCount, 1), hosts.Values.Sum(h => h.Total), hosts.Values.Sum(h => h.Available), busiest is { InFlight: > 0 } b ? new BusiestWorker(b.Host, b.Id, b.InFlight) : null);
     }
 }

@@ -8,6 +8,39 @@ namespace Runwick.Registration;
 /// <summary>Validates a <see cref="RunwickBuilder"/> and compiles the immutable registry (spec 01 §5–§8).</summary>
 internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
 {
+    readonly RunwickJsonProfile _profile = CreateProfile(builder);
+
+    static RunwickJsonProfile CreateProfile(RunwickBuilder builder)
+    {
+        if (RunwickJsonProfile.ReflectionEnabled)
+        {
+            return builder.JsonResolvers.Count == 0 && builder.JsonEnums.Count == 0
+                ? RunwickJsonProfile.V1 : new(builder.JsonResolvers, builder.JsonEnums.Values);
+        }
+
+        // Include handlers for step/event payloads and the entry point for producer calls and upgrades.
+        var assemblies = builder.Jobs.Keys.Select(t => t.Assembly)
+            .Concat(builder.Jobs.Values.SelectMany(d => d.Upgrades.Select(u => u.FromType.Assembly)))
+            .Concat(builder.Handlers.Keys.Select(h => h.Handler.Assembly))
+            .Concat(builder.Workflows.SelectMany(w => new[] { w.InputType.Assembly, w.ResultType.Assembly, w.HandlerType.Assembly }))
+            .Append(Assembly.GetEntryAssembly()).Distinct();
+        var resolvers = builder.JsonResolvers.ToList();
+        var enums = new Dictionary<Type, JsonConverter>(builder.JsonEnums);
+        foreach (var assembly in assemblies)
+        {
+            if (assembly?.GetCustomAttribute<WorkflowJsonAttribute>() is { } metadata)
+            {
+                resolvers.Add(metadata.Context);
+                foreach (var converter in assembly.GetCustomAttributes<WorkflowJsonEnumAttribute>())
+                {
+                    enums.TryAdd(converter.EnumType, converter.Converter);
+                }
+            }
+        }
+
+        return new(resolvers, enums.Values);
+    }
+
     const int MaxScopesPerJob = 8;
     readonly List<ConfigurationError> _errors = [.. builder.EarlyErrors];
 
@@ -56,6 +89,15 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
             }
         }
 
+        if (!RunwickJsonProfile.ReflectionEnabled)
+        {
+            foreach (var workflow in builder.Workflows)
+            {
+                ValidatePayloadType(workflow.InputType, workflow.Name, RunwickErrorCodes.InvalidWorkflow);
+                ValidatePayloadType(workflow.ResultType, workflow.Name, RunwickErrorCodes.InvalidWorkflow);
+            }
+        }
+
         foreach (var group in jobs.GroupBy(j => j.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
             Error(RunwickErrorCodes.DuplicateJobName, group.Key,
@@ -67,7 +109,7 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
             return null;
         }
 
-        var registry = new JobRegistry(application, jobs, queues, builder.GlobalMiddleware);
+        var registry = new JobRegistry(application, jobs, queues, builder.GlobalMiddleware) { Profile = _profile };
         if (isWorker && registry.Capabilities.Count > PayloadBounds.MaxCapabilityTuples)
         {
             Error(RunwickErrorCodes.CapabilitySetTooLarge, "worker",
@@ -213,8 +255,11 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
             Error(RunwickErrorCodes.InvalidPayloadVersion, name, "Payload versions start at 1.");
         }
 
-        ValidateSerializerMetadata(type, name);
         var routes = CompileUpgrades(d, name, version);
+        foreach (var route in routes.Values)
+        {
+            ValidatePayloadType(route.DtoType, name, RunwickErrorCodes.InvalidPolicy);
+        }
 
         // Policy precedence: library → application defaults → attributes → fluent.
         var queue = Resolve(name, "Queue", Identifiers.DefaultQueue, builder.Defaults.Queue,
@@ -325,7 +370,7 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
         }
 
         // Handler.
-        var handlers = builder.Handlers.Where(h => h.Job == type).Select(h => h.Handler).Distinct().ToList();
+        var handlers = builder.Handlers.Keys.Where(h => h.Job == type).Select(h => h.Handler).Distinct().ToList();
         if (handlers.Count > 1)
         {
             Error(RunwickErrorCodes.DuplicateHandler, name, $"Handlers {string.Join(", ", handlers.Select(h => h.Name))} are bound to one job name.");
@@ -364,6 +409,8 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
             d.Resources, d.ActiveSelector.IsSet ? d.ActiveSelector.Value : null, window,
             middleware, handlers.FirstOrDefault(), descriptor)
         {
+            Profile = _profile,
+            InvokeHandler = handlers.Count == 0 ? null : builder.Handlers[(type, handlers[0])],
             Rates = [.. d.Rates],
         };
     }
@@ -537,6 +584,23 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
         return chain;
     }
 
+    void ValidatePayloadType(Type type, string name, string code)
+    {
+        try
+        {
+            if (!RunwickJsonProfile.ReflectionEnabled)
+            {
+                _ = _profile.Options.GetTypeInfo(type);
+            }
+
+            ValidateSerializerMetadata(type, name);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+        {
+            Error(code, name, $"Cannot resolve JSON metadata for {type.Name}. Register a metadata context with AddJsonTypeInfoResolver. {ex.Message}");
+        }
+    }
+
     /// <summary>Rejects member metadata that relaxes the runwick.json v1 profile (spec 02 §3.2).</summary>
     void ValidateSerializerMetadata(Type root, string name)
     {
@@ -554,6 +618,11 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
             if (!seen.Add(type) || type.IsPrimitive || type == typeof(string))
             {
                 continue;
+            }
+
+            if (type.IsEnum && !RunwickJsonProfile.ReflectionEnabled && !_profile.Options.Converters.Any(c => c.CanConvert(type)))
+            {
+                Error(RunwickErrorCodes.InvalidPolicy, name, $"Call AddJsonEnum<{type.Name}>() when JSON reflection is disabled.");
             }
 
             if (type.IsArray)
@@ -598,6 +667,28 @@ internal sealed class RegistryCompiler(RunwickBuilder builder, bool isWorker)
             foreach (var derived in type.GetCustomAttributes<JsonDerivedTypeAttribute>(inherit: false))
             {
                 pending.Push(derived.DerivedType);
+            }
+
+            if (!RunwickJsonProfile.ReflectionEnabled)
+            {
+                var info = _profile.Options.GetTypeInfo(type);
+                foreach (var member in info.Properties)
+                {
+                    if (member.Get is null && member.Set is null)
+                    {
+                        continue;
+                    }
+
+                    if (member.IsExtensionData || member.NumberHandling is not null and not JsonNumberHandling.Strict
+                        || member.CustomConverter is not null)
+                    {
+                        Error(RunwickErrorCodes.InvalidPolicy, name, $"{type.Name}.{member.Name} relaxes the runwick.json v1 profile.");
+                    }
+
+                    pending.Push(member.PropertyType);
+                }
+
+                continue;
             }
 
             foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))

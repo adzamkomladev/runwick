@@ -115,6 +115,10 @@ var outcome = await client.WaitForResultAsync<OrderResult>(start.RunId).WaitAsyn
 
 The sample prints `approval signal: Accepted` and ends with `payment provider saw 1 charge`. Its fake provider remembers keys only in memory. In production, choose a provider whose deduplication window covers your retries.
 
+## Native AOT
+
+For this example, either `AddWorkflow<FulfilOrder, FulfilOrderWorkflow>()` or `AddWorkflow<FulfilOrder, OrderResult, FulfilOrderWorkflow>()` works under Native AOT. The C# build [generates JSON metadata](/docs/installation#native-aot) for inputs, results, signals, values saved by steps and ordinary jobs. Use the same registrations on each worker that can replay the run.
+
 ## How it works
 
 You do not need this to use workflows, but it explains the rules.

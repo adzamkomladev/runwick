@@ -30,6 +30,36 @@ jobs:
         with:
           name: packages
           path: artifacts/packages
+  nativeaot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: local-smoke
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: docker run -d -p 127.0.0.1:6379:6379 redis:8.2 redis-server --appendonly yes --appendfsync always --aof-load-truncated no
+      - name: Publish and run native jobs, workflows and both outboxes on all three stores
+        env:
+          RUNWICK_AOT_POSTGRES: Host=127.0.0.1;Username=postgres;Password=local-smoke;Database=postgres
+          RUNWICK_AOT_REDIS: "127.0.0.1:6379"
+        run: bash eng/smoke-nativeaot.sh
+  nativeaot-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: bash eng/smoke-nativeaot-tools.sh
   workflows:
     runs-on: ubuntu-24.04
     strategy:

@@ -203,15 +203,35 @@ internal static class SqFile
     static string Unescape(string s) => s.Replace("\\040", " ", StringComparison.Ordinal).Replace("\\011", "\t", StringComparison.Ordinal)
         .Replace("\\012", "\n", StringComparison.Ordinal).Replace("\\134", "\\", StringComparison.Ordinal);
 
-    static string ResolveLinks(string full)
+    internal static string ResolveLinks(string full)
     {
         try
         {
-            var dir = new DirectoryInfo(Path.GetDirectoryName(full)!);
-            var target = dir.ResolveLinkTarget(returnFinalTarget: true);
-            var resolvedDir = target?.FullName ?? dir.FullName;
-            var file = new FileInfo(Path.Combine(resolvedDir, Path.GetFileName(full)));
-            return file.Exists ? file.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? file.FullName : file.FullName;
+            // SQLite resolves symlinks in ancestors too, e.g. /var/folders on macOS.
+            // A link's target can itself be beneath a linked directory. Bound the walk for cycles.
+            var path = full;
+            for (var hop = 0; hop < 40; hop++)
+            {
+                var root = Path.GetPathRoot(path)!;
+                var resolved = root;
+                var directory = Path.GetDirectoryName(path)![root.Length..];
+                foreach (var segment in directory.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var dir = new DirectoryInfo(Path.Combine(resolved, segment));
+                    resolved = dir.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? dir.FullName;
+                }
+
+                var file = new FileInfo(Path.Combine(resolved, Path.GetFileName(path)));
+                var next = file.Exists ? file.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? file.FullName : file.FullName;
+                if (path == next)
+                {
+                    return path;
+                }
+
+                path = next;
+            }
+
+            return full;
         }
         catch (IOException)
         {

@@ -40,6 +40,12 @@ dotnet add package Runwick.Postgres   # or Runwick.Sqlite, or Runwick.Redis
 
 Every package targets `net10.0` only. You never need Node or npm, because the dashboard's web files are inside its package.
 
+## Native AOT
+
+On .NET 10 Linux x64, the [native sample](samples/Runwick.NativeAot) runs jobs and durable workflows with SQLite, PostgreSQL or Redis. Both PostgreSQL and SQLite outboxes can deliver to all three stores. Both `AddWorkflow<TInput, THandler>()` and `AddWorkflow<TInput, TResult, THandler>()` support Native AOT. Use explicit registrations or scan C# assemblies built with the Runwick.Contracts generator. Runwick generates JSON metadata for C# jobs and workflows at build time, including the metadata used by `WorkflowStartIntent.For` before the host starts.
+
+See the [0.4.1 release notes](docs/release/v0.4.1-notes.md) for native publishing, management, dashboard and CLI coverage.
+
 ## Quick start
 
 A job, and the handler that runs it:

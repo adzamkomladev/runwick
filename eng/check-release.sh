@@ -69,7 +69,11 @@ for name, spec in graph.items():
     # files: only lib/net10.0 (or tool payload), README, shipped content, and NuGet metadata
     ok = re.compile(r"(lib/net10\.0/[^/]+\.(dll|xml)|README\.md|THIRD-PARTY-NOTICES\.md|content/(grafana|prometheus)/+[^/]+|tools/net10\.0/any/.+"
                     r"|\[Content_Types\]\.xml|_rels/.rels|package/services/metadata/core-properties/.+\.psmdcp|[^/]+\.nuspec)")
+    generator_files = {"buildTransitive/Runwick.Contracts.targets", "buildTransitive/Runwick.Generators.dll", "buildTransitive/Runwick.JsonGenerator.dll"} if name == "Runwick.Contracts" else set()
+    for missing in generator_files.difference(names):
+        errors.append(f"{name}: missing {missing}")
     for n in names:
+        if n in generator_files: continue
         if n.endswith("/"): continue
         if not ok.fullmatch(n): errors.append(f"{name}: unexpected file {n}")
         if re.match(r"(lib|ref|tools)/(?!net10\.0)", n): errors.append(f"{name}: non-net10.0 payload {n}")
