@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/eng/">
+    <Project Path="eng/Runwick.Generators/Runwick.Generators.csproj" />
+    <Project Path="eng/Runwick.JsonGenerator/Runwick.JsonGenerator.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Runwick.Contracts/Runwick.Contracts.csproj" />
     <Project Path="src/Runwick/Runwick.csproj" />
@@ -15,6 +19,7 @@
     <Project Path="src/Runwick.Dashboard/Runwick.Dashboard.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Runwick.NativeAot.Web/Runwick.NativeAot.Web.csproj" />
     <Project Path="tests/Runwick.ReferenceModel/Runwick.ReferenceModel.csproj" />
     <Project Path="tests/Runwick.Harness/Runwick.Harness.csproj" />
     <Project Path="tests/Runwick.Harness.Peer/Runwick.Harness.Peer.csproj" />

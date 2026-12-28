@@ -9,6 +9,10 @@ public interface IWorkflow<TResult>;
 public interface IWorkflowHandler<in TInput, TResult> where TInput : class, IWorkflow<TResult>
 {
     Task<TResult> RunAsync(TInput input, IWorkflowContext wf, CancellationToken cancellationToken);
+
+    // Every implemented handler interface closes this adapter over its own input and result, including value types.
+    internal static async Task<object?> InvokeAsync(object handler, object input, IWorkflowContext wf, CancellationToken cancellationToken) =>
+        await ((IWorkflowHandler<TInput, TResult>)handler).RunAsync((TInput)input, wf, cancellationToken).ConfigureAwait(false);
 }
 
 /// <summary>

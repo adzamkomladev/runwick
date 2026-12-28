@@ -48,7 +48,7 @@ internal sealed partial class PgStore : IOutboxGroupDestinationStore
                 }
             }
 
-            items.Add(item);
+            items.Add((JsonNode)item);
         }
 
         // The call envelope bounds transport for the group. Each command keeps its own deadline in SQL.

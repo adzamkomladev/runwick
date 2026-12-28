@@ -106,10 +106,11 @@ internal sealed class WorkflowActivationHandler(
             var cleanup = reason is not null;
             var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun, compensating, definition.Undoable)
             {
+                Codec = registry.Codec,
                 RecordUsage = recordUsage,
                 AttributeSeq = attributeSeq,
             };
-            var input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
+            var input = registry.Codec.Deserialize(run.Input, definition.InputType)!;
             InvocationOutcome outcome;
             string? finished = null, finishedCode = null, finishedCleanup = null;
             if (compensating)
@@ -213,7 +214,7 @@ internal sealed class WorkflowActivationHandler(
                 byte[] result;
                 try
                 {
-                    result = WorkflowValues.Serialize(o.Result, definition.ResultType, WorkflowValues.MaxResultBytes, "workflow result");
+                    result = registry.Codec.Serialize(o.Result, definition.ResultType, WorkflowValues.MaxResultBytes, "workflow result");
                 }
                 catch (WorkflowException ex)
                 {

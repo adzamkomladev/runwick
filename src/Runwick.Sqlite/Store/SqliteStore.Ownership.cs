@@ -695,12 +695,12 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
 
                     if (refused is not null)
                     {
-                        items.Add(new JsonObject { ["status"] = refused.Status, ["code"] = refused.Code });
+                        items.Add((JsonNode)new JsonObject { ["status"] = refused.Status, ["code"] = refused.Code });
                         continue;
                     }
 
                     renewed++;
-                    items.Add(new JsonObject
+                    items.Add((JsonNode)new JsonObject
                     {
                         ["status"] = "Applied", ["leaseExpiresAt"] = SqTime.Ms(expiry), ["cancelRequested"] = job!.CancelRequestedAt is not null,
                     });
@@ -791,7 +791,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             {
                 firstBlocked ??= r.BlockedScopeId;
                 last = (jobId, eligible);
-                items.Add(new JsonObject
+                items.Add((JsonNode)new JsonObject
                 {
                     ["ordinal"] = i, ["jobId"] = jobId, ["status"] = "CapacityBlocked", ["code"] = "capacity_blocked", ["blockedScopeId"] = r.BlockedScopeId,
                     ["cursor"] = new JsonObject { ["eligibleAt"] = SqTime.Ms(eligible), ["jobId"] = jobId },
@@ -818,7 +818,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
                 begun.Add(jobId);
             }
 
-            items.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = jobId, ["status"] = b.Status, ["code"] = b.Code, ["reserve"] = r.Result, ["begin"] = b.Result });
+            items.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["jobId"] = jobId, ["status"] = b.Status, ["code"] = b.Code, ["reserve"] = r.Result, ["begin"] = b.Result });
         }
 
         if (!reserved)
@@ -938,7 +938,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
                 ["leaseExpiresAt"] = SqTime.Ms(expiry), ["executionNumber"] = g.Started + 1, ["totalExecutionNumber"] = j[0].Executions,
                 ["authorizedAt"] = SqTime.Ms(now),
             };
-            items.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = job.JobId, ["status"] = "Applied", ["code"] = null, ["reserve"] = reserve, ["begin"] = begin });
+            items.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["jobId"] = job.JobId, ["status"] = "Applied", ["code"] = null, ["reserve"] = reserve, ["begin"] = begin });
         }
 
         tx.BeforeMutation();

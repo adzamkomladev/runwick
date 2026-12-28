@@ -123,7 +123,7 @@ internal static class DashboardRouter
     {
         ManagementDeniedException => new(403, "forbidden", "The caller lacks the permission for this operation."),
         ManagementNotFoundException n => new(404, n.Code, n.Message),
-        ManagementDetailExpiredException d => new(410, d.Code, d.Message, new { code = d.Code, message = d.Message, jobId = d.JobId }),
+        ManagementDetailExpiredException d => new(410, d.Code, d.Message, new ExpiredJobError(d.Code, d.Message, d.JobId)),
         ManagementConflictException c => new(409, c.Code, c.Message),
         ManagementValidationException v => new(400, v.Code, v.Message),
         ManagementQueryBudgetException q => new(503, q.Code, "The query did not finish within its budget."),

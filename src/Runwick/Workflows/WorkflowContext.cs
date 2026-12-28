@@ -27,6 +27,8 @@ internal sealed record InvocationOutcome(
 internal sealed class WorkflowContext : IWorkflowContext
 #pragma warning restore CA1001
 {
+    internal WorkflowCodec Codec { get; init; } = WorkflowCodec.Default;
+
     readonly RunSnapshot _run;
     readonly IWorkflowStore _store;
     readonly Guid _attempt;
@@ -571,10 +573,10 @@ internal sealed class WorkflowContext : IWorkflowContext
             return Never<StepOutcome<TResult>>();
         }
 
-        var bytes = WorkflowValues.Serialize(input, typeof(TInput), WorkflowValues.MaxInputBytes, "step input");
+        var bytes = Codec.Serialize(input, typeof(TInput), WorkflowValues.MaxInputBytes, "step input");
         var intent = (TypeName(typeof(TInput)), Convert.ToHexStringLower(WorkflowValues.InputDigest(bytes)));
         return Step(name, key, TypeName(typeof(TResult)), attention,
-            context => step.RunAsync(WorkflowValues.Deserialize<TInput>(bytes)!, context), intent);
+            context => step.RunAsync(Codec.Deserialize<TInput>(bytes)!, context), intent);
     }
 
     /// <summary>
@@ -813,7 +815,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             bool ok;
             (ok, bytes) = await ValueAsync("step", id, saved.Result, saved.Deferred, required: true).ConfigureAwait(false);
             return ok;
-        }, id, dependsOn), () => new StepOutcome<T>(WorkflowValues.Deserialize<T>(bytes!), null));
+        }, id, dependsOn), () => new StepOutcome<T>(Codec.Deserialize<T>(bytes!), null));
     }
 
     /// <summary>Step results read ahead with the one asked for, in call order: replay of a long history reads a page per round trip.</summary>
@@ -1023,7 +1025,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                         byte[] bytes;
                         try
                         {
-                            bytes = WorkflowValues.Serialize(value, type, WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
+                            bytes = Codec.Serialize(value, type, WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
                         }
                         catch (WorkflowException ex)
                         {
@@ -1121,7 +1123,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                     byte[] bytes;
                     try
                     {
-                        bytes = WorkflowValues.Serialize(result.Value, typeof(T), WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
+                        bytes = Codec.Serialize(result.Value, typeof(T), WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
                     }
                     catch (WorkflowException ex)
                     {
@@ -1339,7 +1341,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 bool ok;
                 (ok, payload) = await ValueAsync("message", id, consumed, consumed is null, required: true).ConfigureAwait(false);
                 return ok;
-            }, id, existing.DependsOn ?? observed), () => new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(payload!))).ConfigureAwait(false);
+            }, id, existing.DependsOn ?? observed), () => new EventOutcome<T>(false, Codec.Deserialize<T>(payload!))).ConfigureAwait(false);
         }
 
         var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId)
@@ -1350,7 +1352,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         {
             // Already answered: complete in this invocation without parking.
             return await After(Handover(() => ResolveAsync(wait with { State = "resolved", MessageId = message.MessageId, Seq = message.Seq }), id, wait.DependsOn),
-                () => new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(message.Payload))).ConfigureAwait(false);
+                () => new EventOutcome<T>(false, Codec.Deserialize<T>(message.Payload))).ConfigureAwait(false);
         }
         else if (due <= Now)
         {
@@ -1444,7 +1446,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
 
         List<EventMatch> Matches(IEnumerable<(int Index, byte[] Payload)> found) =>
-            [.. found.Select(f => new EventMatch(members[f.Index], WorkflowValues.Deserialize(f.Payload, members[f.Index].PayloadType)))];
+            [.. found.Select(f => new EventMatch(members[f.Index], Codec.Deserialize(f.Payload, members[f.Index].PayloadType)))];
 
         // The payloads the resolved members consumed, in one read (the claim carries no consumed message, 24 §2.2), the resolution and the
         // handover are one tracked unit (24 §2.1).
@@ -1633,7 +1635,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         // The child's target and canonical input are its intent (WF27): a changed input never reuses the old child's outcome. The input is
         // serialized under the limit it must meet anyway (a workflow input, or a job payload), so an oversized one fails here, bounded.
         var type = child.GetType();
-        var input = WorkflowValues.Serialize(child, type, kind == "workflow" ? WorkflowValues.MaxInputBytes : PayloadBounds.MaxPayloadBytes, "child input");
+        var input = Codec.Serialize(child, type, kind == "workflow" ? WorkflowValues.MaxInputBytes : PayloadBounds.MaxPayloadBytes, "child input");
         var digest = WorkflowValues.WaitDigest(kind, ("target", CanonicalValue.OrNull(type.FullName)),
             ("input", CanonicalValue.Str(Convert.ToHexStringLower(WorkflowValues.InputDigest(input)))));
         if (Changed(existing, digest, name, "target", "input"))
@@ -1657,7 +1659,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 return ok;
             }, id, existing.DependsOn ?? observed), () => existing.ErrorCode is { } code
                 ? new StepOutcome<T>(default, new StepError(code, existing.ErrorMessage ?? ""))
-                : new StepOutcome<T>(kind == "job" ? (T)(object)true : result is null ? default : WorkflowValues.Deserialize<T>(result), null)).ConfigureAwait(false);
+                : new StepOutcome<T>(kind == "job" ? (T)(object)true : result is null ? default : Codec.Deserialize<T>(result), null)).ConfigureAwait(false);
         }
         else if (existing is not null)
         {
@@ -1671,7 +1673,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                     _run.Generation == 1 ? $"{_run.RunId:D}/{id}" : $"{_run.RunId:D}/{id}/{_run.Generation}", typeof(T)) // a rerun's child binds anew
                 // Park happens after parallel branches drain. Never hand the store
                 // a reference the caller can still mutate after this call.
-                : WorkflowValues.Deserialize(input, type) as IQueueJob
+                : Codec.Deserialize(input, type) as IQueueJob
                     ?? throw new InvalidOperationException("The child job payload did not deserialize to a job.");
             Suspend(new WaitRecord(id, kind, null, null, "open", null, Child: created) { DependsOn = observed, Digest = digest, ReplayScope = ReplayScope });
         }
@@ -1772,7 +1774,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             var id = WorkflowValues.Id(K("patch"), changeId, null, 0);
             if (_saved.TryGetValue(id, out var marker))
             {
-                return marker.Result is not null && WorkflowValues.Deserialize<bool>(marker.Result);
+                return marker.Result is not null && Codec.Deserialize<bool>(marker.Result);
             }
 
             if (_decisions.TryGetValue(id, out var decided))
@@ -1787,7 +1789,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             ReserveStep();
             _decisions[id] = !past;
             _markers.Add(new SavedStep(id, _ordinal, "patch", changeId, null, 0, WorkflowValues.StepDigest(K("patch"), changeId, null, 0, "bool"),
-                "succeeded", WorkflowValues.Serialize(!past, typeof(bool), 16, "patch decision"), null, null, 0));
+                "succeeded", Codec.Serialize(!past, typeof(bool), 16, "patch decision"), null, null, 0));
             return !past;
         }
     }

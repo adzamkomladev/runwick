@@ -10,12 +10,12 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <!-- A self-contained CLI smoke publish adds runtime packs to every referenced project.
+    <!-- Self-contained smoke publishing adds runtime packs to every referenced project.
          Keep these per-project lock files beside its isolated intermediate outputs. -->
-    <NuGetLockFilePath Condition="'$(RunwickCliSmoke)' == 'true'">$(ArtifactsPath)/obj/$(MSBuildProjectName)/packages.lock.json</NuGetLockFilePath>
+    <NuGetLockFilePath Condition="'$(RunwickCliSmoke)' == 'true' or '$(RunwickNativeSmoke)' == 'true'">$(ArtifactsPath)/obj/$(MSBuildProjectName)/packages.lock.json</NuGetLockFilePath>
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <PackageId>$(MSBuildProjectName)</PackageId>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <Authors>Komla Adzam</Authors>
     <Product>Runwick</Product>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -29,6 +29,7 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(IsSrcProject)' == 'true'">
+    <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Public XML docs are written per item; missing ones are tracked, not build-breaking, until SP-033. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>

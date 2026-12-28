@@ -119,5 +119,5 @@ internal sealed class DashboardRequest(DashboardMount mount, HttpContext http, M
     }
 
     // The adapter would serialize props with the host's HttpJsonOptions; a JsonElement is written as is (sp-023 gap 2).
-    public static JsonElement Element(object? value) => JsonSerializer.SerializeToElement(value, DashboardMount.Json);
+    public static JsonElement Element(object? value) => JsonSerializer.SerializeToElement(value, DashboardJson.Default.Object);
 }

@@ -31,6 +31,12 @@ The **source** is your business database. The **destination** is the Runwick sto
 dotnet add package Runwick.Outbox.Postgres   # brings Runwick.Outbox
 ```
 
+## Native AOT
+
+Both source adapters use the [generated JSON metadata](/docs/installation#native-aot) from the Runwick job registry. Use the same job contracts in the staging host and the worker. Register the workflow with `AddWorkflow` before staging a `WorkflowStartIntent`. The start intent itself can be created before the host starts.
+
+The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) stages a job and a workflow start in one transaction. It checks rollback, duplicate message IDs, both delivery marks and the payload received by the worker.
+
 ## Set it up
 
 <Steps>

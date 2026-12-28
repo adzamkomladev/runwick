@@ -202,7 +202,19 @@ See [CLI](/docs/cli) for the full command list.
   - **SQLite** 3.38 or newer. The engine is bundled with `Microsoft.Data.Sqlite`, so there is nothing to install. The file must be on a local disk.
   - **Redis** 8.2 or newer, one standalone primary with durable settings (see below).
 
-The tested operating systems are Linux x64 and Windows x64. Runwick makes no claim for Native AOT or trimming.
+The tested operating systems are Linux x64 and Windows x64. The Native AOT smoke test covers .NET 10 on Linux x64.
+
+### Native AOT
+
+Set `<PublishAot>true</PublishAot>` in your .NET 10 application. The Runwick.Contracts NuGet package includes C# build tools that discover payloads and let System.Text.Json generate their metadata. Rebuild the app and each contracts and handler library with this package. Keep payloads public or internal so generated code can reference them.
+
+Register jobs with `AddJob<TJob>()`, `AddHandler<TJob, THandler>()` or [assembly scanning](/docs/jobs-and-handlers#registration). Runwick also finds historical types in `Upgrade<TFrom, TTo>()` calls and generates strict string converters for payload enums.
+
+Register workflows with `AddWorkflow<TInput, THandler>()` or `AddWorkflow<TInput, TResult, THandler>()`. The build includes workflow inputs, results and concrete types used in steps and signals. You can create a start intent with `WorkflowStartIntent.For(input, businessId)` before building the host. It reads metadata from the workflow input's assembly.
+
+If a type is only known at runtime, comes from another source generator or is hidden behind an open generic helper, supply a metadata-mode `JsonSerializerContext` with `AddJsonTypeInfoResolver(MyJson.Default)` and register its enums with `AddJsonEnum<TEnum>()`. Explicit resolvers take precedence. For a standalone intent with a custom context, put `[WorkflowJson<MyJson>]` and one `[WorkflowJsonEnum<TEnum>]` per enum on the input. Set `<RunwickGenerateJson>false</RunwickGenerateJson>` in a project to manage its metadata manually.
+
+The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) exercises migration, assembly scanning, job handling, start intents, workflow replay, signals and cancellation cleanup on SQLite, PostgreSQL and Redis. It also verifies [outbox](/docs/outbox#native-aot) delivery from both PostgreSQL and SQLite to each store. Separate native checks exercise the management API, dashboard and CLI. Test the published binary with your own authentication schemes, converters and dependencies.
 
 ## Create the schema
 
@@ -821,6 +833,8 @@ builder.Services.AddRunwick(runwick =>
 
 Each scan only looks at the one assembly you point it at, and runs in a fixed order.
 
+Under Native AOT, both methods read registrations generated when the marker assembly was compiled. The Runwick.Contracts NuGet package includes the C# generator. Rebuild each scanned library with this package, including separate contracts libraries. Make jobs and handlers public or internal so generated code can reference them. Use explicit registration for inaccessible types, types emitted by other generators or libraries you cannot rebuild. Runwick [generates JSON metadata](/docs/installation#native-aot) for the discovered job types.
+
 Configuration is checked once, at startup. Runwick collects every error and throws one `RunwickConfigurationException` that lists them all, so a typo in a queue name stops the app before it does any work.
 
 ## Payload serialization
@@ -835,7 +849,7 @@ The profile is strict:
 - Members typed `object`, `[Flags]` enums, `[JsonConverter]` and attributes that loosen the rules are rejected at startup. Use `JsonElement` for free-form data.
 - Polymorphism works only for closed hierarchies declared with `[JsonPolymorphic]` and `[JsonDerivedType]`.
 
-You can supply source-generated metadata with `runwick.AddJsonTypeInfoResolver(MyJsonContext.Default)`.
+You can supply additional source-generated metadata with `runwick.AddJsonTypeInfoResolver(MyJsonContext.Default)`.
 
 ### Payload limits
 
@@ -2455,6 +2469,10 @@ var outcome = await client.WaitForResultAsync<OrderResult>(start.RunId).WaitAsyn
 ```
 
 The sample prints `approval signal: Accepted` and ends with `payment provider saw 1 charge`. Its fake provider remembers keys only in memory. In production, choose a provider whose deduplication window covers your retries.
+
+## Native AOT
+
+For this example, either `AddWorkflow<FulfilOrder, FulfilOrderWorkflow>()` or `AddWorkflow<FulfilOrder, OrderResult, FulfilOrderWorkflow>()` works under Native AOT. The C# build [generates JSON metadata](/docs/installation#native-aot) for inputs, results, signals, values saved by steps and ordinary jobs. Use the same registrations on each worker that can replay the run.
 
 ## How it works
 
@@ -4342,6 +4360,12 @@ The **source** is your business database. The **destination** is the Runwick sto
 dotnet add package Runwick.Outbox.Postgres   # brings Runwick.Outbox
 ```
 
+## Native AOT
+
+Both source adapters use the [generated JSON metadata](/docs/installation#native-aot) from the Runwick job registry. Use the same job contracts in the staging host and the worker. Register the workflow with `AddWorkflow` before staging a `WorkflowStartIntent`. The start intent itself can be created before the host starts.
+
+The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) stages a job and a workflow start in one transaction. It checks rollback, duplicate message IDs, both delivery marks and the payload received by the worker.
+
 ## Set it up
 
 <Steps>
@@ -6027,7 +6051,7 @@ To create a job in a store other than your business database, the [outbox](/docs
 - **A schedule creates at most one job per occurrence**, and that job is at-least-once like any other. Pausing a schedule does not pause jobs it already created.
 - **Counts and metrics can be lost on a crash.** They are not for billing or audit.
 - **No high availability claim** for any store. Failover and restored backups are outside what is tested.
-- **No platform claims beyond what is tested**: Linux x64 and Windows x64 on .NET 10. No claim for Native AOT or trimming.
+- **No platform claims beyond what is tested**: Linux x64 and Windows x64 on .NET 10. Native AOT tests cover migration, assembly scanning, job handling, PostgreSQL and SQLite outbox delivery, workflow start intents, replay, signals and cancellation cleanup with generated JSON metadata on .NET 10 Linux x64.
 
 </Callout>
 

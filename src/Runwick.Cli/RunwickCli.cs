@@ -12,12 +12,9 @@ public static class RunwickCli
     internal static readonly string Version = typeof(RunwickCli).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         .Split('+')[0] ?? "0.0.0";
 
-    internal static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        RespectNullableAnnotations = true,
-        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
-    };
+    static JsonSerializerOptions Json => CliJson.Default.Options;
+
+    internal static JsonNode? ToNode<T>(T value) => JsonSerializer.SerializeToNode(value, typeof(T), CliJson.Default);
 
     static readonly JsonSerializerOptions Indented = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -311,7 +308,7 @@ public static class RunwickCli
         if (g.Agent)
         {
             var o = CommandOutcome.Ok(item) with { Revisions = Revisions(item) };
-            env.Out.WriteLine(JsonSerializer.Serialize(Envelope(env, g, command.Name, o, "item"), Json));
+            env.Out.WriteLine(JsonSerializer.Serialize(Envelope(env, g, command.Name, o, "item"), CliJson.Default.AgentEnvelope));
         }
         else if (g.Output == "json")
         {
@@ -330,7 +327,7 @@ public static class RunwickCli
         var name = command?.Name ?? "unknown";
         if (g.Agent)
         {
-            env.Out.WriteLine(JsonSerializer.Serialize(Envelope(env, g, name, o, command?.Streaming == true ? "end" : null), Json));
+            env.Out.WriteLine(JsonSerializer.Serialize(Envelope(env, g, name, o, command?.Streaming == true ? "end" : null), CliJson.Default.AgentEnvelope));
             return;
         }
 
@@ -497,7 +494,7 @@ public static class RunwickCli
         [.. CliCommands.All.Select(c => new DescribeCommand(c.Name, c.Summary, c.Mutation, c.Streaming, c.Permission,
             [.. c.Arguments.Select(a => new DescribeArgument(a.Name, TypeName(a.Type), a.Description))],
             [.. c.Options.Select(o => new DescribeOption(o.Name, TypeName(o.Type), o.Required, o.RequiredInAgentMode, o.Allowed, o.Default, o.Description))],
-            SchemaOf(c.ResultType)))]), Json)!;
+            SchemaOf(c.ResultType)))]), CliJson.Default.DescribeDocument)!;
 
     static string TypeName(CliValueType t) => t.ToString().ToLowerInvariant();
 }

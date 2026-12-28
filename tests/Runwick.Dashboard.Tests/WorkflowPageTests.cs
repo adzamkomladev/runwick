@@ -25,7 +25,7 @@ public sealed class WorkflowPageTests
 
     /// <summary>A POST that answers plain JSON (reveal, lookup, preview): no Inertia header, the token in the header.</summary>
     static Task<HttpResponseMessage> PlainAsync(Browser b, string url, object body) =>
-        b.SendAsync(HttpMethod.Post, url, inertia: false, body: JsonSerializer.Serialize(body, DashboardMount.Json), configure: r => r.Headers.Add("X-Runwick-Csrf", b.Csrf!));
+        b.SendAsync(HttpMethod.Post, url, inertia: false, body: JsonSerializer.Serialize(body, Browser.RequestJson), configure: r => r.Headers.Add("X-Runwick-Csrf", b.Csrf!));
 
     static async Task Seed(DriverFixture f, DashHost h, SuiteScripts scripts, params string[] states)
     {

@@ -13,6 +13,12 @@
           "SQLitePCLRaw.core": "2.1.13"
         }
       },
+      "Microsoft.NET.ILLink.Tasks": {
+        "type": "Direct",
+        "requested": "[10.0.14, )",
+        "resolved": "10.0.14",
+        "contentHash": "YlTamXppEQls6DYWt7RdUuwWDb0lyw/vXCaGeQpLCpsLmfwGuCkOz/vIGgMTV7ECsJcavkCOkxZXv9s8rdAHkQ=="
+      },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
         "resolved": "10.0.14",
@@ -87,7 +93,7 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )",
           "Microsoft.Extensions.Options": "[10.0.14, )",
           "NodaTime": "[3.3.7, )",
-          "Runwick.Contracts": "[0.4.0, )"
+          "Runwick.Contracts": "[0.4.1, )"
         }
       },
       "runwick.contracts": {
@@ -96,7 +102,7 @@
       "runwick.outbox": {
         "type": "Project",
         "dependencies": {
-          "Runwick": "[0.4.0, )"
+          "Runwick": "[0.4.1, )"
         }
       },
       "Cronos": {

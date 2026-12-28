@@ -1,0 +1,20 @@
+<Project>
+  <!-- Source checkouts use a project reference. NuGet consumers get the same generator from Runwick.Contracts. -->
+  <PropertyGroup>
+    <RunwickGeneratorProject>$(MSBuildThisFileDirectory)Runwick.Generators.csproj</RunwickGeneratorProject>
+    <RunwickJsonProject>$(MSBuildThisFileDirectory)../Runwick.JsonGenerator/Runwick.JsonGenerator.csproj</RunwickJsonProject>
+    <_RunwickJsonTaskPath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '$(Configuration)', '$(TargetFramework)', 'Runwick.JsonGenerator.dll'))</_RunwickJsonTaskPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RunwickGeneratorProject)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="$(RunwickJsonProject)" OutputItemType="_RunwickJsonTask" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- UsingTask needs a path at evaluation time, before the project reference resolves its output. -->
+  <Target Name="_RunwickCopyJsonTask" BeforeTargets="_RunwickGenerateJson">
+    <Copy SourceFiles="@(_RunwickJsonTask)" DestinationFiles="$(_RunwickJsonTaskPath)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_RunwickJsonTaskPath)" />
+    </ItemGroup>
+  </Target>
+  <Import Project="../../src/Runwick.Contracts/Runwick.Contracts.targets" />
+</Project>

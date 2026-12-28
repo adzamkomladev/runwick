@@ -1203,7 +1203,7 @@ internal sealed partial class ManagementSession(
         try
         {
             JsonPayloadScanner.ScanPayload(utf8);
-            return JsonSerializer.Deserialize(utf8, job.PayloadType, RunwickJsonProfile.V1.Options) as IQueueJob
+            return JsonSerializer.Deserialize(utf8, job.Profile.Options.GetTypeInfo(job.PayloadType)) as IQueueJob
                 ?? throw new ManagementValidationException("payload_invalid", $"The payload does not bind to {job.Name} at $.");
         }
         catch (JsonException ex)

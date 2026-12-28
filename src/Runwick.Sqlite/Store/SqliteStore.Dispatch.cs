@@ -243,20 +243,20 @@ internal sealed partial class SqliteStore
                 if (!digests.Business.AsSpan().SequenceEqual(wk.Business))
                 {
                     conflicts.Add((i, "window_fingerprint_mismatch", wBound));
-                    results.Add(new JsonObject { ["ordinal"] = i, ["failureCode"] = "uniqueness_conflict", ["conflictingJobId"] = wBound });
+                    results.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["failureCode"] = "uniqueness_conflict", ["conflictingJobId"] = wBound });
                     continue;
                 }
 
                 if (ak is { Bound: { } aBound } && aBound != wBound)
                 {
                     conflicts.Add((i, "uniqueness_composition_conflict", aBound));
-                    results.Add(new JsonObject { ["ordinal"] = i, ["failureCode"] = "uniqueness_composition_conflict", ["conflictingJobId"] = aBound });
+                    results.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["failureCode"] = "uniqueness_composition_conflict", ["conflictingJobId"] = aBound });
                     continue;
                 }
 
                 var match = ak is { Bound: { } b2 } && b2 == wBound ? "ActiveAndWindow" : "Window";
                 var drift = !digests.Policy.AsSpan().SequenceEqual(wk.Policy);
-                results.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = wBound, ["disposition"] = "Reused", ["match"] = match, ["policyDrift"] = drift });
+                results.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["jobId"] = wBound, ["disposition"] = "Reused", ["match"] = match, ["policyDrift"] = drift });
                 if (drift)
                 {
                     drifts.Add((i, wBound, match));
@@ -272,7 +272,7 @@ internal sealed partial class SqliteStore
                     BindWindow(wk, activeJob, items[i], now);
                 }
 
-                results.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = activeJob, ["disposition"] = "Reused", ["match"] = "Active", ["policyDrift"] = false });
+                results.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["jobId"] = activeJob, ["disposition"] = "Reused", ["match"] = "Active", ["policyDrift"] = false });
                 continue;
             }
 
@@ -289,7 +289,7 @@ internal sealed partial class SqliteStore
             }
 
             created.Add(i);
-            results.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = job, ["disposition"] = "Created", ["match"] = "None", ["policyDrift"] = false });
+            results.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["jobId"] = job, ["disposition"] = "Created", ["match"] = "None", ["policyDrift"] = false });
         }
 
         if (conflicts.Count > 0 && !continueOnConflict)

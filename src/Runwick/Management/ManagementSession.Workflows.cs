@@ -985,11 +985,11 @@ internal sealed partial class ManagementSession
     }
 
     /// <summary>JSON bound to a registered type with runwick.json v1, the profile every run's values use; a mismatch is a 400.</summary>
-    static object Bind(JsonNode? json, Type type)
+    object Bind(JsonNode? json, Type type)
     {
         try
         {
-            return JsonSerializer.Deserialize(json?.ToJsonString() ?? "null", type, RunwickJsonProfile.V1.Options)
+            return JsonSerializer.Deserialize(json?.ToJsonString() ?? "null", Registered.Codec.Options.GetTypeInfo(type))
                 ?? throw new ArgumentException("The input is null.");
         }
         catch (JsonException)
@@ -1003,12 +1003,12 @@ internal sealed partial class ManagementSession
     /// The store asks this in its signal transaction about the wait it would resolve, after its duplicate check; a type not loaded in
     /// this host does not bind.
     /// </summary>
-    static bool Binds(byte[] bytes, string type)
+    bool Binds(byte[] bytes, string type)
     {
         try
         {
-            _ = JsonSerializer.Deserialize(bytes, WorkflowControl.ResolveType(type) ?? throw new JsonException($"{type} is not loaded here."),
-                RunwickJsonProfile.V1.Options);
+            _ = JsonSerializer.Deserialize(bytes, Registered.Codec.Options.GetTypeInfo(
+                Registered.Codec.ResolveType(type) ?? throw new JsonException($"{type} is not loaded here.")));
             return true;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException)

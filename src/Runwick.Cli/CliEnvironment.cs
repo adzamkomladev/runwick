@@ -81,12 +81,6 @@ internal sealed class CliConfig
 
     public Dictionary<string, CliContext> Contexts { get; set; } = new(StringComparer.Ordinal);
 
-    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     public static string PathFor(CliEnvironment env) =>
         env.ConfigPath ?? env.Variable("RUNWICK_CONFIG")
         ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "runwick", "config.json");
@@ -94,7 +88,7 @@ internal sealed class CliConfig
     public static CliConfig Load(CliEnvironment env)
     {
         var path = PathFor(env);
-        return File.Exists(path) ? JsonSerializer.Deserialize<CliConfig>(File.ReadAllText(path), Json) ?? new CliConfig() : new CliConfig();
+        return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), ConfigJson.Default.CliConfig) ?? new CliConfig() : new CliConfig();
     }
 
     public void Save(CliEnvironment env)
@@ -108,6 +102,10 @@ internal sealed class CliConfig
         }
 
         using var stream = new FileStream(path, options);
-        JsonSerializer.Serialize(stream, this, Json);
+        JsonSerializer.Serialize(stream, this, ConfigJson.Default.CliConfig);
     }
 }
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(CliConfig))]
+internal sealed partial class ConfigJson : JsonSerializerContext;

@@ -301,9 +301,9 @@ namespace Runwick.Redis.Migrations
             return new RedisMigrationResult(storeId, CurrentLayout, ["expand", "validate", "activate"]);
         }
 
-        static readonly LuaScript SetLayout = LuaScript.Prepare(
-            "local i = redis.call('HGET', @meta, 'intent') if i and i ~= '' then return 'PENDING' end " +
-            "if redis.call('HGET', @meta, 'layout') == '3' then redis.call('HSET', @meta, 'layout', '4', 'digest', @digest) end return 'OK'");
+        const string SetLayout =
+            "local i = redis.call('HGET', KEYS[1], 'intent') if i and i ~= '' then return 'PENDING' end " +
+            "if redis.call('HGET', KEYS[1], 'layout') == '3' then redis.call('HSET', KEYS[1], 'layout', '4', 'digest', ARGV[1]) end return 'OK'";
 
         /// <summary>
         /// Layout 3 → 4 (22 §9.2 step 5, 23): layout 4 only adds the workflow keys, so no data is rewritten. Each application's
@@ -317,7 +317,7 @@ namespace Runwick.Redis.Migrations
             var hex = Convert.ToHexStringLower(digest);
             foreach (var (name, meta) in await RedisOps.ApplicationsAsync(primaries, db, null, ct).ConfigureAwait(false))
             {
-                if ((string?)await db.ScriptEvaluateAsync(SetLayout, new { meta, digest = hex }).ConfigureAwait(false) == "PENDING")
+                if ((string?)await db.ScriptEvaluateAsync(SetLayout, [meta], [hex]).ConfigureAwait(false) == "PENDING")
                 {
                     throw new RedisMigrationException("intent_pending", $"Application {name} has a pending intent; let recovery finish and rerun.");
                 }

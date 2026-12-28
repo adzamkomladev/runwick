@@ -48,7 +48,7 @@ internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry job
         }
 
         using var lease = await EnterAsync(ct).ConfigureAwait(false);
-        var bytes = WorkflowValues.Serialize(payload, typeof(T), WorkflowValues.MaxSignalBytes, "signal payload");
+        var bytes = workflows.Codec.Serialize(payload, typeof(T), WorkflowValues.MaxSignalBytes, "signal payload");
         SignalDisposition? disposition;
         using (var span = WorkflowTelemetry.Scope(WorkflowTelemetry.SignalSpan, runId: runId.Value))
         {
@@ -87,7 +87,7 @@ internal sealed class WorkflowClient(WorkflowRegistry workflows, JobRegistry job
                     // Retention removed the result (24 §17.6): say so rather than hand out a default value the run never produced.
                     throw new WorkflowException("detail_expired", $"The result of workflow run {runId} expired at {run.DetailExpiredAt:O}.");
                 case "completed":
-                    return new(WorkflowOutcomeStatus.Completed, run.Result is null ? default : WorkflowValues.Deserialize<TResult>(run.Result), null);
+                    return new(WorkflowOutcomeStatus.Completed, run.Result is null ? default : workflows.Codec.Deserialize<TResult>(run.Result), null);
                 case "failed" or "cancelled" or "timed_out":
                     var status = run.State switch { "failed" => WorkflowOutcomeStatus.Failed, "cancelled" => WorkflowOutcomeStatus.Cancelled, _ => WorkflowOutcomeStatus.TimedOut };
                     return new(status, default, new WorkflowError(run.ErrorCode ?? "",
