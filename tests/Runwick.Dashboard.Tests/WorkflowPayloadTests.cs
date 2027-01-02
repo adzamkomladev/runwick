@@ -33,8 +33,16 @@ internal sealed record DashboardApproval(int Amount);
 
 [JsonSerializable(typeof(DashboardApproval))]
 [JsonSerializable(typeof(string))]
-internal sealed partial class DashboardEventsJson : JsonSerializerContext;
+internal sealed partial class DashboardEventsJson : JsonSerializerContext, IRunwickJsonTypes
+{
+    IReadOnlyList<Type> IRunwickJsonTypes.PayloadTypes { get; } = [typeof(DashboardApproval), typeof(string)];
+}
 
+// Having metadata alone does not expose a type for workflow repair.
+[JsonSerializable(typeof(long))]
 [JsonSerializable(typeof(int))]
 [JsonSerializable(typeof(string))]
-internal sealed partial class DashboardResultsJson : JsonSerializerContext;
+internal sealed partial class DashboardResultsJson : JsonSerializerContext, IRunwickJsonTypes
+{
+    IReadOnlyList<Type> IRunwickJsonTypes.PayloadTypes { get; } = [typeof(int), typeof(string)];
+}
