@@ -368,8 +368,13 @@ function RunView({ base, can, run: head, runClock, step: detail, steps: pageStep
       {expired && detail && <StepLink href={url} data-testid="back-to-run" className="w-fit text-sm underline">Back to run</StepLink>}
       <div className={`grid min-w-0 grid-cols-1 items-start gap-4 ${active ? 'xl:grid-cols-[minmax(0,1fr)_26rem]' : ''}`}
         onKeyDown={event => {
-          // Dialog events also bubble through their parent via React portals.
-          if (event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.contains(event.target)) back.current?.click()
+          // Ignore React portal events and leave Escape to open editors.
+          // An unrelated hover tooltip can also consume Escape at document
+          // capture, even when focus is on the panel's own Back link.
+          if (event.key !== 'Escape' || !event.currentTarget.contains(event.target) || !back.current) return
+          if (event.defaultPrevented && event.target !== back.current) return
+          event.preventDefault()
+          back.current.click()
         }}>
           {active && <StepPanel back={back} key={r.generation + ':' + active.stepId} url={url} run={run} can={can} detail={detail} command={command} />}
           <Tabs className="min-w-0" value={tab} onValueChange={setTab}>
