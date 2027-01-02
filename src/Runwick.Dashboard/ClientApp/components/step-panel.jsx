@@ -1,6 +1,6 @@
 import { StepLink } from './step-link'
 import { IconArrowLeft, IconEye, IconGitFork, IconPlayerPlay, IconRefresh, IconPencil } from '@tabler/icons-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { duration } from './timeline'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
@@ -11,20 +11,34 @@ import { Copyable, StateBadge, TableCard, time, useSkeleton } from '../lib'
 
 const Field = ({ label, children, testId }) => <div className="grid min-w-0 grid-cols-1 gap-1"><dt className="text-xs text-muted-foreground">{label}</dt><dd data-testid={testId} className="min-w-0 text-sm break-words">{children ?? '—'}</dd></div>
 
+function focusBack(link) {
+  link.focus({ preventScroll: true })
+  link.scrollIntoView({ block: 'nearest' })
+}
+
 /** One step (24 §18.6): is a retry safe, and what else can be done. Values and error text only through an audited reveal. */
 export function StepPanel({ url, can, run, detail, command, back }) {
   const skeleton = useSkeleton()
   const [dialog, setDialog] = useState(null)
   const revoked = !!dialog && !can[dialog.ability]
+  const revokedDialog = useRef(null)
   useEffect(() => {
-    if (!skeleton && revoked) setDialog(null)
-  }, [skeleton, revoked])
-  useEffect(() => {
-    if (!skeleton && !revoked) {
-      back.current.focus({ preventScroll: true })
-      back.current.scrollIntoView({ block: 'nearest' })
+    if (!skeleton && revoked) {
+      revokedDialog.current = dialog
+      setDialog(null)
     }
-  }, [skeleton, back, revoked])
+  }, [skeleton, revoked, dialog])
+  useEffect(() => {
+    if (!skeleton) focusBack(back.current)
+  }, [skeleton, back])
+  // A grant change removes the trigger. Wait until the modal releases its
+  // focus trap before moving focus and accepting Escape on the panel.
+  const restoreAfterRevocation = event => {
+    if (revokedDialog.current !== dialog || !back.current) return
+    revokedDialog.current = null
+    event.preventDefault()
+    focusBack(back.current)
+  }
   const r = run.run
   const s = detail.step
   const allowed = (a, ability) => run.allowedActions.includes(a) && can[ability]
@@ -79,8 +93,8 @@ export function StepPanel({ url, can, run, detail, command, back }) {
           <TableBody>{detail.superseded.map((x) => <TableRow key={`${x.kind}-${x.recordId}-${x.generation}`}><TableCell className="tabular-nums">{x.generation}</TableCell><TableCell>{x.kind}</TableCell>
             <TableCell>{x.state ? <StateBadge state={x.state} /> : '—'}</TableCell><TableCell className="tabular-nums">{x.attempts ?? '—'}</TableCell><TableCell className="whitespace-nowrap text-muted-foreground">{time(x.supersededAt)}</TableCell></TableRow>)}</TableBody></Table>}
       </TableCard>
-      {!revoked && dialog?.action && <ActionDialog action={dialog.action} run={run} step={s} command={command} onClose={() => setDialog(null)} />}
-      {!revoked && dialog?.reveal && <RevealDialog reveal={dialog.reveal} run={run} onClose={() => setDialog(null)} />}
+      {!revoked && dialog?.action && <ActionDialog action={dialog.action} run={run} step={s} command={command} onCloseAutoFocus={restoreAfterRevocation} onClose={() => setDialog(null)} />}
+      {!revoked && dialog?.reveal && <RevealDialog reveal={dialog.reveal} run={run} onCloseAutoFocus={restoreAfterRevocation} onClose={() => setDialog(null)} />}
     </aside>
   )
 }

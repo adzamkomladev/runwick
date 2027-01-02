@@ -662,8 +662,13 @@ async page => {
       await id('dialog-rerun').waitFor({ state: 'hidden' })
       check(await id('action-rerun').count() === 0, 'rerun remained available after loss of grant')
       await focused('back-to-run')
+      await id('back-to-run').evaluate(link => {
+        window.__backClick = false
+        link.addEventListener('click', () => { window.__backClick = true }, { once: true })
+      })
       await page.keyboard.press('Escape')
-      await page.waitForURL(run)
+      check(await page.evaluate(() => window.__backClick), 'Escape did not activate Back to run after revocation')
+      await page.waitForURL(run).catch(error => { throw new Error('Back to run activated but navigation failed: ' + error.message) })
       await focused('map-step')
       check(await charge.evaluate(el => {
         const rect = el.getBoundingClientRect()
